@@ -81,6 +81,10 @@ describe('HoefeCollection', () => {
     await expect(mayWrite('reminderRecipientsOverride', 'update', WEB_TEAM)).resolves.toBe(false);
   });
 
+  it('lets the web team leave a test Hof out of the report by region', async () => {
+    await expect(mayWrite('excludedFromReport', 'update', WEB_TEAM)).resolves.toBe(true);
+  });
+
   it('keeps a Hof closed to editors outside admin, web and billing', async () => {
     const translationTeam = { id: 'translation', groups: [{ id: 106 }] };
     await expect(mayUpdateHof(translationTeam)).resolves.toBe(false);

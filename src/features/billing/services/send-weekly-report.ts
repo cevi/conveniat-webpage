@@ -93,12 +93,12 @@ export function applyReportPlaceholders(template: string, report: WeeklyReport):
 async function findRegionAttachment(
   payload: Payload,
   participants: BillParticipant[],
-  report: WeeklyReport,
+  now: Date,
 ): Promise<{ filename: string; content: Buffer } | undefined> {
   try {
-    const regionReport = await findRegionReport(payload, participants, report.generatedAt);
+    const regionReport = await findRegionReport(payload, participants, now);
     if (regionReport === undefined) return undefined;
-    return await buildRegionReportAttachment(regionReport, report.totals.blocked);
+    return await buildRegionReportAttachment(regionReport);
   } catch (error) {
     payload.logger.error({ err: error, msg: 'Regional report failed; sending without it.' });
     return undefined;
@@ -202,7 +202,7 @@ export async function sendWeeklyReport(
 
     const regionAttachment =
       config?.attachPdf !== false && generalRecipients.length > 0
-        ? await findRegionAttachment(payload, participants, report)
+        ? await findRegionAttachment(payload, participants, report.generatedAt)
         : undefined;
 
     // 2. Prepare Excel attachment if enabled and finance recipients exist

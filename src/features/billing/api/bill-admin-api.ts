@@ -629,7 +629,6 @@ export const billingRegionReportPdfHandler: PayloadHandler = async (request) => 
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { buildWeeklyReport } = await import('@/features/billing/services/weekly-report');
     const { findWeeklyReportParticipants } =
       await import('@/features/billing/services/weekly-report-document');
     const { buildRegionReportAttachment, findRegionReport } =
@@ -641,8 +640,7 @@ export const billingRegionReportPdfHandler: PayloadHandler = async (request) => 
     if (report === undefined) {
       return Response.json({ error: 'There is no Teilnahmeprognose.' }, { status: 404 });
     }
-    const { blocked } = buildWeeklyReport(participants, now).totals;
-    const { filename, content } = await buildRegionReportAttachment(report, blocked);
+    const { filename, content } = await buildRegionReportAttachment(report);
 
     request.payload.logger.info(
       `Regional report PDF generated on demand by ${describeActor(request.user)}.`,

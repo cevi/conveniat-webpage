@@ -122,8 +122,8 @@ const resyncAvpChannelsAfterManualDelete: CollectionAfterDeleteHook<Hof> = async
   return doc;
 };
 
-/** Who may place a Hof in its Quartier: the same people who may open a Hof at all. */
-const canPlaceHofInQuartier: FieldAccess = (args) =>
+/** Who may change what does not come from Cevi.DB: the people who may open a Hof at all. */
+const canMaintainHof: FieldAccess = (args) =>
   hasAdminOrWebAccess({ req: args.req }) || canAccessBillingField(args);
 
 /**
@@ -131,7 +131,7 @@ const canPlaceHofInQuartier: FieldAccess = (args) =>
  *
  * Filled by the subgroup sync of the billing ("Anlässe automatisch aus Cevi.DB laden"), which
  * adds the conveniat27 events a group runs to its Hof. Read-only in the admin panel but for
- * its Quartier and the reminder override: a change is made in Cevi.DB and then synced. The billing reads the events to know
+ * its Quartier, the report checkbox and the reminder override: a change is made in Cevi.DB and then synced. The billing reads the events to know
  * which participations to sync and whom to remind; other areas reference a Hof by its
  * document id.
  */
@@ -167,7 +167,7 @@ export const HoefeCollection: CollectionConfig = {
     // address fields below are narrowed to the billing team on the field.
     read: canReadHoefe,
     // only the sync creates a Hof. What stays writable is narrowed on the field: the reminder
-    // override to the billing team, the Quartier to admin and web as well.
+    // override to the billing team, the Quartier and the report to admin and web as well.
     create: (): boolean => false,
     update: hasBillingOrAdminOrWebAccess,
     // Other collections point at a Hof, so removing one is left to the admins.
@@ -195,13 +195,33 @@ export const HoefeCollection: CollectionConfig = {
       relationTo: 'quartiere',
       label: { en: 'Quartier', de: 'Quartier', fr: 'Quartier' },
       // not from Cevi.DB: the camp assigns it, and the sync leaves it alone
-      access: { update: canPlaceHofInQuartier },
+      access: { update: canMaintainHof },
       admin: {
         position: 'sidebar',
         description: {
           en: 'The Quartier of the campsite this Hof lies in.',
           de: 'Das Quartier des Lagerplatzes, in dem dieser Hof liegt.',
           fr: 'Le quartier du terrain de camp dans lequel se trouve ce Hof.',
+        },
+      },
+    },
+    {
+      name: 'excludedFromReport',
+      type: 'checkbox',
+      defaultValue: false,
+      label: {
+        en: 'Leave out of the registration report',
+        de: 'Im Anmeldestand-Bericht ignorieren',
+        fr: "Ignorer dans le rapport d'inscriptions",
+      },
+      // not from Cevi.DB either: the sync leaves it alone
+      access: { update: canMaintainHof },
+      admin: {
+        position: 'sidebar',
+        description: {
+          en: 'For a test Hof: the weekly report by region counts neither the Hof nor its registrations.',
+          de: 'Für einen Test-Hof: Der wöchentliche Bericht nach Regionen zählt weder den Hof noch seine Anmeldungen.',
+          fr: 'Pour un Hof de test : le rapport hebdomadaire par région ne compte ni le Hof ni ses inscriptions.',
         },
       },
     },

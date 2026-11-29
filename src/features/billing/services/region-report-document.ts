@@ -97,15 +97,26 @@ export async function findRegionReport(
       collection: 'hoefe',
       depth: 0,
       pagination: false,
-      select: { name: true, groupId: true, events: true },
+      select: { name: true, groupId: true, events: true, excludedFromReport: true },
     }),
   ]);
   if (forecast.length === 0) return undefined;
 
+  const excluded = hoefe.docs.filter((hof) => hof.excludedFromReport === true);
+  const excludedGroups = new Set(excluded.map((hof) => hof.groupId));
+  const excludedEvents = new Set(
+    excluded.flatMap((hof) => (hof.events ?? []).map((event) => event.eventId)),
+  );
+  const reported = hoefe.docs.filter((hof) => hof.excludedFromReport !== true);
+
   return buildRegionReport(
     {
-      participants,
-      hoefe: hoefe.docs.map((hof) => ({
+      // without its Hof a registration would still count, as one nobody could place
+      participants: participants.filter(
+        ({ eventId, groupId }) =>
+          !excludedEvents.has(eventId) && !excludedGroups.has(groupId ?? ''),
+      ),
+      hoefe: reported.map((hof) => ({
         id: hof.id,
         name: hof.name,
         groupId: hof.groupId,
@@ -121,10 +132,9 @@ export async function findRegionReport(
 /** Renders the report and names the file the way the weekly mail attaches it. */
 export async function buildRegionReportAttachment(
   report: RegionReport,
-  blocked: number,
 ): Promise<{ filename: string; content: Buffer }> {
   return {
     filename: `anmeldestand-regionen-${report.generatedAt.toISOString().slice(0, 10)}.pdf`,
-    content: await renderRegionReportPdf(report, blocked),
+    content: await renderRegionReportPdf(report),
   };
 }

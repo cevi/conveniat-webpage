@@ -689,6 +689,10 @@ export interface Hof {
    */
   quartier?: (string | null) | Quartier;
   /**
+   * For a test Hof: the weekly report by region counts neither the Hof nor its registrations.
+   */
+  excludedFromReport?: boolean | null;
+  /**
    * Cevi.DB group ID of this Hof (up to 6 digits)
    */
   groupId: string;
@@ -8095,6 +8099,7 @@ export interface BillPdfsSelect<T extends boolean = true> {
 export interface HoefeSelect<T extends boolean = true> {
   name?: T;
   quartier?: T;
+  excludedFromReport?: T;
   groupId?: T;
   events?:
     | T
