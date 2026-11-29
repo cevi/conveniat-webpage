@@ -31,6 +31,7 @@ import { entryHeading } from '@/features/hof-dashboard/utils/entry-heading';
 import type { SubmissionProgress } from '@/features/hof-dashboard/utils/submission-progress';
 import AccordionItem from '@/features/payload-cms/components/accordion/accordion-item';
 import { FormBlock } from '@/features/payload-cms/components/form';
+import { EarlierAnswersContext } from '@/features/payload-cms/components/form/earlier-answers';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
@@ -350,19 +351,21 @@ export const FormDetail: React.FC<{
 
       {mayHandIn && open && (
         <div className="bg-page border-line space-y-2 rounded-xl border p-4 @xl:p-6">
-          <FormBlock
-            form={form.form}
-            withBorder={false}
-            presetValues={presetValues}
-            initialValues={form.initialValues}
-            onSubmitted={() => {
-              setOpen(false);
-              toast.success(translate('handedIn', locale));
-              void queryClient.invalidateQueries(
-                trpc.hofDashboard.getHofDashboard.queryFilter({ hofId }),
-              );
-            }}
-          />
+          <EarlierAnswersContext.Provider value={form.earlierAnswers}>
+            <FormBlock
+              form={form.form}
+              withBorder={false}
+              presetValues={presetValues}
+              initialValues={form.initialValues}
+              onSubmitted={() => {
+                setOpen(false);
+                toast.success(translate('handedIn', locale));
+                void queryClient.invalidateQueries(
+                  trpc.hofDashboard.getHofDashboard.queryFilter({ hofId }),
+                );
+              }}
+            />
+          </EarlierAnswersContext.Provider>
           <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setOpen(false)}>
             {translate('cancel', locale)}
           </button>

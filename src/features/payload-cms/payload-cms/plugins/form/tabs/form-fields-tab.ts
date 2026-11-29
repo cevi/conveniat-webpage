@@ -1559,6 +1559,136 @@ const formMaterialListBlock: Block = {
   labels: { plural: 'Material Lists', singular: 'Material List' },
 };
 
+/**
+ * What the Hof answered in another form, read-only, so it can confirm or change it. Filled in by
+ * the Hof dashboard, which knows the Hof; a form on a page shows nothing in its place.
+ */
+const formEarlierAnswersBlock: Block = {
+  slug: 'earlierAnswers',
+  admin: {
+    components: {
+      Label: {
+        path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
+        clientProps: {
+          label: {
+            en: 'Show earlier answer',
+            de: 'Frühere Antwort anzeigen',
+            fr: 'Afficher une réponse précédente',
+          },
+        },
+      },
+    },
+  },
+  fields: [
+    {
+      name: 'label',
+      type: 'text',
+      required: true,
+      localized: true,
+      label: { en: 'Heading', de: 'Titel', fr: 'Titre' },
+      admin: {
+        description: {
+          en: 'E.g. "Your answers in the participation forecast".',
+          de: 'Z.B. "Eure Angaben in der Teilnahmeprognose".',
+          fr: 'P. ex. « Vos réponses dans les prévisions de participation ».',
+        },
+      },
+    },
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'sourceForm',
+          type: 'relationship',
+          relationTo: 'forms',
+          required: true,
+          // only its id is needed; populated, the other form would travel along with this one
+          maxDepth: 0,
+          label: { en: 'Form', de: 'Formular', fr: 'Formulaire' },
+          admin: {
+            width: '50%',
+            description: {
+              en: 'Shows every submission of it that is linked to the Hof, only on the Hof dashboard.',
+              de: 'Zeigt alle seine Antworten, die mit dem Hof verknüpft sind, nur im Hof-Dashboard.',
+              fr: 'Affiche toutes ses réponses liées au Hof, uniquement sur le tableau de bord du Hof.',
+            },
+          },
+        },
+        {
+          name: 'titleField',
+          type: 'text',
+          validate: optionalFormNameValidation,
+          label: {
+            en: 'Field naming a submission',
+            de: 'Feld als Name',
+            fr: 'Champ servant de nom',
+          },
+          admin: {
+            width: '50%',
+            description: {
+              en: 'Optional field name of that form, e.g. the one asking for the Abteilung, when a Hof has several submissions.',
+              de: 'Optionaler Feldname jenes Formulars, z.B. der nach der Abteilung fragt, wenn ein Hof mehrere Antworten hat.',
+              fr: 'Nom de champ facultatif de ce formulaire, p. ex. celui qui demande l’Abteilung, si un Hof a plusieurs réponses.',
+            },
+          },
+        },
+      ],
+    },
+    {
+      name: 'answers',
+      type: 'array',
+      required: true,
+      label: { en: 'Answers shown', de: 'Angezeigte Antworten', fr: 'Réponses affichées' },
+      labels: {
+        singular: { en: 'Answer', de: 'Antwort', fr: 'Réponse' },
+        plural: { en: 'Answers', de: 'Antworten', fr: 'Réponses' },
+      },
+      admin: {
+        description: {
+          en: 'Only these answers are shown. Everyone in charge of the Hof (AVP) can read them, whoever handed them in.',
+          de: 'Nur diese Antworten werden angezeigt. Jede AVP des Hofs kann sie lesen, egal wer sie abgegeben hat.',
+          fr: 'Seules ces réponses sont affichées. Chaque responsable du Hof (AVP) peut les lire, peu importe qui les a données.',
+        },
+      },
+      fields: [
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'field',
+              type: 'text',
+              required: true,
+              validate: formNameValidation,
+              label: {
+                en: 'Field name in that form',
+                de: 'Feldname in jenem Formular',
+                fr: 'Nom du champ dans ce formulaire',
+              },
+              admin: { width: '50%' },
+            },
+            {
+              name: 'label',
+              type: 'text',
+              localized: true,
+              label: { en: 'Short label', de: 'Kurze Bezeichnung', fr: 'Libellé court' },
+              admin: {
+                width: '50%',
+                description: {
+                  en: 'Optional; otherwise the question as that form asks it.',
+                  de: 'Optional; sonst die Frage, wie jenes Formular sie stellt.',
+                  fr: 'Facultatif ; sinon la question telle que ce formulaire la pose.',
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    placementField(),
+  ],
+  labels: { plural: 'Earlier Answers', singular: 'Earlier Answers' },
+};
+
 const formBlocks: Block[] = [
   formCheckboxBlock,
   formCountryBlock,
@@ -1576,10 +1706,15 @@ const formBlocks: Block[] = [
   formDateSlotSelectionBlock,
   formFileUploadBlock,
   formMaterialListBlock,
+  formEarlierAnswersBlock,
 ];
 
 /** Fields that only mean something on the Hof dashboard. */
-const HOF_DASHBOARD_BLOCK_SLUGS = new Set([formHofSelectionBlock.slug, formMaterialListBlock.slug]);
+const HOF_DASHBOARD_BLOCK_SLUGS = new Set([
+  formHofSelectionBlock.slug,
+  formMaterialListBlock.slug,
+  formEarlierAnswersBlock.slug,
+]);
 
 /**
  * The form fields an editor is offered: the Hof dashboard's own and the Besuchstag's only where

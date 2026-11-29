@@ -1818,6 +1818,38 @@ export interface Form {
                 blockType: 'materialList';
               }
             | {
+                /**
+                 * E.g. "Your answers in the participation forecast".
+                 */
+                label: string;
+                /**
+                 * Shows every submission of it that is linked to the Hof, only on the Hof dashboard.
+                 */
+                sourceForm: string | Form;
+                /**
+                 * Optional field name of that form, e.g. the one asking for the Abteilung, when a Hof has several submissions.
+                 */
+                titleField?: string | null;
+                /**
+                 * Only these answers are shown. Everyone in charge of the Hof (AVP) can read them, whoever handed them in.
+                 */
+                answers: {
+                  field: string;
+                  /**
+                   * Optional; otherwise the question as that form asks it.
+                   */
+                  label?: string | null;
+                  id?: string | null;
+                }[];
+                /**
+                 * Where this field is rendered when "Split" layout is selected for the section.
+                 */
+                placement?: ('sidebar' | 'main') | null;
+                id?: string | null;
+                blockName?: string | null;
+                blockType: 'earlierAnswers';
+              }
+            | {
                 displayCondition?: {
                   field?: string | null;
                   value?: string | null;
@@ -2194,6 +2226,38 @@ export interface Form {
                           id?: string | null;
                           blockName?: string | null;
                           blockType: 'materialList';
+                        }
+                      | {
+                          /**
+                           * E.g. "Your answers in the participation forecast".
+                           */
+                          label: string;
+                          /**
+                           * Shows every submission of it that is linked to the Hof, only on the Hof dashboard.
+                           */
+                          sourceForm: string | Form;
+                          /**
+                           * Optional field name of that form, e.g. the one asking for the Abteilung, when a Hof has several submissions.
+                           */
+                          titleField?: string | null;
+                          /**
+                           * Only these answers are shown. Everyone in charge of the Hof (AVP) can read them, whoever handed them in.
+                           */
+                          answers: {
+                            field: string;
+                            /**
+                             * Optional; otherwise the question as that form asks it.
+                             */
+                            label?: string | null;
+                            id?: string | null;
+                          }[];
+                          /**
+                           * Where this field is rendered when "Split" layout is selected for the section.
+                           */
+                          placement?: ('sidebar' | 'main') | null;
+                          id?: string | null;
+                          blockName?: string | null;
+                          blockType: 'earlierAnswers';
                         }
                     )[]
                   | null;
@@ -8495,6 +8559,23 @@ export interface FormsSelect<T extends boolean = true> {
                           id?: T;
                           blockName?: T;
                         };
+                    earlierAnswers?:
+                      | T
+                      | {
+                          label?: T;
+                          sourceForm?: T;
+                          titleField?: T;
+                          answers?:
+                            | T
+                            | {
+                                field?: T;
+                                label?: T;
+                                id?: T;
+                              };
+                          placement?: T;
+                          id?: T;
+                          blockName?: T;
+                        };
                     conditionedBlock?:
                       | T
                       | {
@@ -8727,6 +8808,23 @@ export interface FormsSelect<T extends boolean = true> {
                                             id?: T;
                                           };
                                       required?: T;
+                                      placement?: T;
+                                      id?: T;
+                                      blockName?: T;
+                                    };
+                                earlierAnswers?:
+                                  | T
+                                  | {
+                                      label?: T;
+                                      sourceForm?: T;
+                                      titleField?: T;
+                                      answers?:
+                                        | T
+                                        | {
+                                            field?: T;
+                                            label?: T;
+                                            id?: T;
+                                          };
                                       placement?: T;
                                       id?: T;
                                       blockName?: T;

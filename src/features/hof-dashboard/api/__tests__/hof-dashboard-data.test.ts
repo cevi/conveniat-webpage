@@ -748,6 +748,142 @@ describe('getHofDashboardData', () => {
   });
 });
 
+/** A questionnaire that shows what the Hof answered before. */
+const guestsForm = (earlier: Record<string, unknown>): Record<string, unknown> => ({
+  id: 'form-guests',
+  title: 'Internationale Gäste',
+  _localized_status: published,
+  hofDashboard: { area: 'program', entries: 'versions' },
+  sections: [
+    {
+      formSection: {
+        fields: [
+          { blockType: 'hofSelection', name: 'hof', label: 'Hof' },
+          { blockType: 'conditionedBlock', fields: [earlier] },
+        ],
+      },
+    },
+  ],
+});
+
+describe('earlier answers', () => {
+  const forecastForm = {
+    id: 'form-forecast',
+    title: 'Teilnahmeprognose',
+    sections: [
+      {
+        formSection: {
+          fields: [
+            { blockType: 'text', name: 'abteilung', label: 'Abteilung' },
+            { blockType: 'text', name: 'ahv', label: 'AHV-Nummer' },
+            { blockType: 'number', name: 'tn', label: 'geschätzte Anzahl Teilnehmende' },
+            {
+              blockType: 'select',
+              name: 'gaeste',
+              label: 'Ist eure Abteilung bereit, internationale Gäste zu integrieren?',
+              options: [{ value: 'yes', label: 'Ja' }],
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const block = {
+    id: 'block-forecast',
+    blockType: 'earlierAnswers',
+    label: 'Eure Angaben in der Teilnahmeprognose',
+    sourceForm: 'form-forecast',
+    titleField: 'abteilung',
+    answers: [
+      { field: 'gaeste', label: 'Internationale Gäste' },
+      { field: 'tn', label: '' },
+      { field: 'gibt_es_nicht' },
+    ],
+  };
+  beforeEach(() => {
+    // the mock answers every query for forms with the same list, as a source it is found by id
+    mockForms = [guestsForm(block), forecastForm];
+    mockSubmissions = [
+      {
+        id: 'forecast-uster',
+        form: 'form-forecast',
+        submissionData: [
+          { field: 'abteilung', value: 'Cevi Uster' },
+          { field: 'ahv', value: '756.0000.0000.00' },
+          { field: 'tn', value: '25' },
+          { field: 'gaeste', value: 'yes' },
+        ],
+      },
+      {
+        id: 'forecast-greifensee',
+        form: 'form-forecast',
+        submissionData: [
+          { field: 'abteilung', value: 'Cevi Greifensee' },
+          { field: 'tn', value: '30' },
+        ],
+      },
+    ];
+  });
+
+  it('shows every submission of the Hof with the answers the block names, and no others', async () => {
+    const form = await formOf('form-guests');
+    expect(form.earlierAnswers).toEqual({
+      'block-forecast': [
+        {
+          id: 'forecast-uster',
+          title: 'Cevi Uster',
+          answers: [
+            { field: 'gaeste', label: 'Internationale Gäste', text: 'Ja' },
+            { field: 'tn', label: 'geschätzte Anzahl Teilnehmende', text: '25' },
+          ],
+        },
+        {
+          id: 'forecast-greifensee',
+          title: 'Cevi Greifensee',
+          answers: [{ field: 'tn', label: 'geschätzte Anzahl Teilnehmende', text: '30' }],
+        },
+      ],
+    });
+    expect(JSON.stringify(form)).not.toContain('756.');
+  });
+
+  it('reads only the submissions linked to the Hof', async () => {
+    await formOf('form-guests');
+    expect(mockPayload.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'form-submissions',
+        where: {
+          and: [{ hof: { equals: 'hof-nord' } }, { form: { in: ['form-forecast'] } }],
+        },
+      }),
+    );
+  });
+
+  it('tells a Hof without an earlier submission apart from a block not set up', async () => {
+    mockSubmissions = [];
+    const found = await formOf('form-guests');
+    expect(found.earlierAnswers).toEqual({ 'block-forecast': [] });
+
+    for (const [draftBlock, expected] of [
+      [{ id: 'block-draft', blockType: 'earlierAnswers' }, {}],
+      [
+        { id: 'block-draft', blockType: 'earlierAnswers', sourceForm: 'form-forecast' },
+        { 'block-draft': [] },
+      ],
+    ] as const) {
+      mockForms = [guestsForm(draftBlock)];
+      const draft = await formOf('form-guests');
+      expect(draft.earlierAnswers).toEqual(expected);
+    }
+  });
+
+  it('hands a reviewer none of it', async () => {
+    const form = await formOf('form-guests', true);
+    expect(form.earlierAnswers).toEqual({ 'block-forecast': [] });
+    expect(JSON.stringify(form)).not.toContain('Cevi Uster');
+  });
+});
+
 describe('summarizeHofSubmission', () => {
   it('names a version as the dashboard heads it, counted from the oldest', async () => {
     await expect(summarizeHofSubmission('hof-nord', 'plan-1', 'de')).resolves.toEqual({
