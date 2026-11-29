@@ -34,6 +34,11 @@ const excelDescription: StaticTranslationString = {
 /** The answers ticked by default: those whose name contains one of these. */
 const DEFAULT_FIELDS = ['firstname', 'lastname', 'vorname', 'name', 'email', 'phone', 'cevi'];
 
+const getDefaultFields = (form: HelperReportForm | undefined): string[] =>
+  (form?.answerFields ?? []).filter((field) =>
+    DEFAULT_FIELDS.some((fragment) => field.toLowerCase().includes(fragment)),
+  );
+
 export default function PdfReportGeneratorUI(): React.ReactNode {
   const { permissions } = useAuth();
   const { code: locale } = useLocale() as { code: Config['locale'] };
@@ -53,7 +58,11 @@ export default function PdfReportGeneratorUI(): React.ReactNode {
       fetch(`/api/helper-jobs/report/forms?locale=${locale}`)
         .then((response) => response.json())
         .then((data: { forms?: HelperReportForm[] }) => {
-          setForms(data.forms ?? []);
+          const loadedForms = data.forms ?? [];
+          setForms(loadedForms);
+          // the helper registration in use comes first, so nobody has to pick it
+          setSelectedFormId(loadedForms[0]?.id ?? '');
+          setSelectedFields(getDefaultFields(loadedForms[0]));
           setLoadingForms(false);
         })
         .catch(() => setLoadingForms(false));
@@ -62,12 +71,7 @@ export default function PdfReportGeneratorUI(): React.ReactNode {
 
   const handleFormChange = (formId: string): void => {
     setSelectedFormId(formId);
-    const fields = forms.find((form) => form.id === formId)?.answerFields ?? [];
-    setSelectedFields(
-      fields.filter((field) =>
-        DEFAULT_FIELDS.some((fragment) => field.toLowerCase().includes(fragment)),
-      ),
-    );
+    setSelectedFields(getDefaultFields(forms.find((form) => form.id === formId)));
   };
 
   const reportQuery = (): URLSearchParams => {
@@ -168,7 +172,7 @@ export default function PdfReportGeneratorUI(): React.ReactNode {
                     color: 'var(--theme-text)',
                   }}
                 >
-                  <option value="">-- Bitte wählen --</option>
+                  {forms.length === 0 && <option value="">-- Bitte wählen --</option>}
                   {forms.map((form) => (
                     <option key={form.id} value={form.id}>
                       {form.title}

@@ -13,7 +13,7 @@ export interface HelperReportForm {
 
 /**
  * Lists the helper forms, those with a day or a job selection, with the names of the answers they
- * ask for.
+ * ask for. The helper registration in use comes first.
  *
  * The Helferpool exports the helpers without reading the forms, which hold every other form as
  * well, so the report dialog asks here for the little it needs of them.
@@ -30,6 +30,8 @@ export const helperReportFormsHandler: PayloadHandler = async (request) => {
       collection: 'forms',
       pagination: false,
       depth: 0,
+      // The dialog preselects the first: the published form, and not a copy someone made of it.
+      sort: ['-_status', 'createdAt'],
       // in the locale of the admin panel
       req: request,
       select: { title: true, sections: true },
