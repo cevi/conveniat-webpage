@@ -2,6 +2,10 @@ import type { RegionReport, SurveyAnswer } from '@/features/billing/services/reg
 import { buildRegionReport } from '@/features/billing/services/region-report';
 import type { ForecastAnswer } from '@/features/billing/services/region-report-forecast';
 import { renderRegionReportPdf } from '@/features/billing/services/render-region-report';
+import {
+  FORECAST_FIELD,
+  SURVEY_FIELD,
+} from '@/features/payload-cms/payload-cms/plugins/form/registration-report-forms';
 import type { BillParticipant, FormSubmission } from '@/features/payload-cms/payload-types';
 import type { Payload } from 'payload';
 
@@ -9,14 +13,6 @@ import type { Payload } from 'payload';
  * The regional registration report as a file, shared by the weekly mail and the download in the
  * admin panel, like `weekly-report-document`.
  */
-
-/**
- * Both forms belong to the editors and are recognised by the questions they ask, not by an id:
- * only the Teilnahmeprognose asks for `tn_count`, only the Standortbestimmung for `tn_insgesamt`.
- * A renamed field has to be renamed here as well.
- */
-const FORECAST_FIELD = 'tn_count';
-const SURVEY_FIELD = 'tn_insgesamt';
 
 type Answers = ReadonlyMap<string, string>;
 
@@ -38,7 +34,11 @@ const findSubmissionsAsking = async (
 ): Promise<FormSubmission[]> => {
   const { docs } = await payload.find({
     collection: 'form-submissions',
-    where: { 'submissionData.field': { equals: field } },
+    where: {
+      'submissionData.field': { equals: field },
+      // answers from before the checkbox have no value
+      excludedFromReport: { not_equals: true },
+    },
     depth: 0,
     pagination: false,
     select: { submissionData: true, hof: true, createdAt: true },
