@@ -2457,6 +2457,10 @@ export interface FormSubmission {
    */
   hof?: (string | null) | Hof;
   /**
+   * For test answers: the answer is kept, but the weekly report by region does not count it.
+   */
+  excludedFromReport?: boolean | null;
+  /**
    * Empty means handed in and not yet looked at. Only "Revision required" asks the Hof for a new version, together with the feedback. To accept a submission, tick "Approved".
    */
   hofReviewStatus?: ('inReview' | 'revisionRequired') | null;
@@ -8839,6 +8843,7 @@ export interface FormSubmissionsSelect<T extends boolean = true> {
   workflowResults?: T;
   'helper-jobs'?: T;
   hof?: T;
+  excludedFromReport?: T;
   hofReviewStatus?: T;
   hofFeedback?: T;
   hofFinal?: T;
@@ -10204,7 +10209,7 @@ export interface BillSetting {
      */
     attachExcel?: boolean | null;
     /**
-     * Comma-separated list of email addresses. Receives the general registration report (PDF). Does not receive confidential financial figures.
+     * Comma-separated list of email addresses. Receives the general registration report and the report by region (PDF). Does not receive confidential financial figures.
      */
     recipients?: string | null;
     /**

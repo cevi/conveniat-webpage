@@ -9,6 +9,10 @@ import {
   findDoublePaymentReport,
 } from '@/features/billing/services/double-payment-report';
 import { buildFinanceOverviewWorkbook } from '@/features/billing/services/finance-overview-export';
+import {
+  buildRegionReportAttachment,
+  findRegionReport,
+} from '@/features/billing/services/region-report-document';
 import type { WeeklyReport } from '@/features/billing/services/weekly-report';
 import { buildWeeklyReport } from '@/features/billing/services/weekly-report';
 import {
@@ -16,6 +20,7 @@ import {
   findWeeklyReportParticipants,
 } from '@/features/billing/services/weekly-report-document';
 import { queueBackgroundEmail } from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import type { BillParticipant } from '@/features/payload-cms/payload-types';
 import type { Payload } from 'payload';
 
 /** The scheduled-report settings, as stored on the `bill-settings` global. */
@@ -82,13 +87,32 @@ export function applyReportPlaceholders(template: string, report: WeeklyReport):
 }
 
 /**
+ * The report by region goes out with the general one. It reads forms the editors may change, so
+ * a failure here costs this attachment and not the whole mail.
+ */
+async function findRegionAttachment(
+  payload: Payload,
+  participants: BillParticipant[],
+  report: WeeklyReport,
+): Promise<{ filename: string; content: Buffer } | undefined> {
+  try {
+    const regionReport = await findRegionReport(payload, participants, report.generatedAt);
+    if (regionReport === undefined) return undefined;
+    return await buildRegionReportAttachment(regionReport, report.totals.blocked);
+  } catch (error) {
+    payload.logger.error({ err: error, msg: 'Regional report failed; sending without it.' });
+    return undefined;
+  }
+}
+
+/**
  * Builds the weekly report and emails it.
  *
  * The mails go into the outgoing mail queue like every other background mail, so a report
  * that falls into an hour full of bills waits for room instead of being refused.
  *
  * Clean separation between General Report and Finance Mail:
- * - `config.recipients` receives the general registration report (PDF).
+ * - `config.recipients` receives the general registration report and the report by region (PDF).
  *   Crucially, this email NEVER contains the confidential billing Excel sheet.
  * - `settings.financeEmailRecipients` receives the finance overview with the Excel sheet,
  *   the overview PDF and the double payments PDF.
@@ -176,6 +200,11 @@ export async function sendWeeklyReport(
       pdfAttachment = await buildWeeklyReportAttachment(report);
     }
 
+    const regionAttachment =
+      config?.attachPdf !== false && generalRecipients.length > 0
+        ? await findRegionAttachment(payload, participants, report)
+        : undefined;
+
     // 2. Prepare Excel attachment if enabled and finance recipients exist
     let excelAttachment: { filename: string; content: Buffer } | undefined;
     if (config?.attachExcel !== false && financeRecipients.length > 0) {
@@ -205,7 +234,9 @@ export async function sendWeeklyReport(
 
     // 3. Send General Registration Report (ONLY PDF, NEVER EXCEL)
     if (generalRecipients.length > 0) {
-      const generalAttachments = pdfAttachment ? [pdfAttachment] : [];
+      const generalAttachments = [pdfAttachment, regionAttachment].filter(
+        (attachment) => attachment !== undefined,
+      );
       const subject = applyReportPlaceholders(
         config?.subject ?? 'conveniat27 – Anmeldestand vom {{date}}',
         report,

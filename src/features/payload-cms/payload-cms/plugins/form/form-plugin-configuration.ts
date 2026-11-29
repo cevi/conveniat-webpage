@@ -17,6 +17,7 @@ import {
 import { getFormSubmissionResendOptionsHandler } from '@/features/payload-cms/payload-cms/plugins/form/endpoints/get-form-submission-resend-options';
 import { resendFormSubmissionEmailsHandler } from '@/features/payload-cms/payload-cms/plugins/form/endpoints/resend-form-submission-emails';
 import { triggerPastWorkflowsHandler } from '@/features/payload-cms/payload-cms/plugins/form/endpoints/trigger-past-workflows';
+import { excludedFromReportField } from '@/features/payload-cms/payload-cms/plugins/form/excluded-from-report-field';
 import { beforeEmailChangeHook } from '@/features/payload-cms/payload-cms/plugins/form/fix-links-in-mails';
 import {
   helperJobsField,
@@ -323,6 +324,7 @@ export const formPluginConfiguration = formBuilderPlugin({
             },
           },
         },
+        excludedFromReportField,
         ...formSubmissionReviewFields,
       ] as Field[];
     },

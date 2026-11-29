@@ -617,6 +617,53 @@ export const billingWeeklyReportPdfHandler: PayloadHandler = async (request) => 
 };
 
 /**
+ * GET /api/confidential/billing/region-report-pdf – Download the regional report now
+ *
+ * The same document the weekly mail attaches, as of right now. Read-only, so it leaves the
+ * mail's schedule alone.
+ */
+export const billingRegionReportPdfHandler: PayloadHandler = async (request) => {
+  try {
+    const hasAccess = await canAccessBilling({ req: request });
+    if (hasAccess !== true) {
+      return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { buildWeeklyReport } = await import('@/features/billing/services/weekly-report');
+    const { findWeeklyReportParticipants } =
+      await import('@/features/billing/services/weekly-report-document');
+    const { buildRegionReportAttachment, findRegionReport } =
+      await import('@/features/billing/services/region-report-document');
+
+    const now = new Date();
+    const participants = await findWeeklyReportParticipants(request.payload);
+    const report = await findRegionReport(request.payload, participants, now);
+    if (report === undefined) {
+      return Response.json({ error: 'There is no Teilnahmeprognose.' }, { status: 404 });
+    }
+    const { blocked } = buildWeeklyReport(participants, now).totals;
+    const { filename, content } = await buildRegionReportAttachment(report, blocked);
+
+    request.payload.logger.info(
+      `Regional report PDF generated on demand by ${describeActor(request.user)}.`,
+    );
+
+    return new Response(new Uint8Array(content), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Cache-Control': 'no-store',
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    request.payload.logger.error({ err: error }, `Regional report download failed: ${message}`);
+    return Response.json({ error: message }, { status: 500 });
+  }
+};
+
+/**
  * GET /api/confidential/billing/double-payments-pdf – Download the double payments now
  *
  * The same document the weekly finance mail attaches, from the payments as they stand right
