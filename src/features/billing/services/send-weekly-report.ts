@@ -9,16 +9,14 @@ import {
   findDoublePaymentReport,
 } from '@/features/billing/services/double-payment-report';
 import { buildFinanceOverviewWorkbook } from '@/features/billing/services/finance-overview-export';
-import {
-  buildRegionReportAttachment,
-  findRegionReport,
-} from '@/features/billing/services/region-report-document';
+import { buildRegionReportAttachment } from '@/features/billing/services/region-report-document';
 import type { WeeklyReport } from '@/features/billing/services/weekly-report';
 import { buildWeeklyReport } from '@/features/billing/services/weekly-report';
 import {
   buildWeeklyReportAttachment,
   findWeeklyReportParticipants,
 } from '@/features/billing/services/weekly-report-document';
+import { findRegionReport } from '@/features/payload-cms/payload-cms/region-report/find-region-report';
 import { queueBackgroundEmail } from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import type { BillParticipant } from '@/features/payload-cms/payload-types';
 import type { Payload } from 'payload';

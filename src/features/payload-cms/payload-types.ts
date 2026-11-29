@@ -87,6 +87,7 @@ export interface Config {
     'bank-imports': BankImport;
     'bill-pdfs': BillPdf;
     hoefe: Hof;
+    'hof-regions': HofRegion;
     wristbands: Wristband;
     'wristband-helpers': WristbandHelper;
     'outgoing-emails': OutgoingEmail;
@@ -180,6 +181,7 @@ export interface Config {
     'bank-imports': BankImportsSelect<false> | BankImportsSelect<true>;
     'bill-pdfs': BillPdfsSelect<false> | BillPdfsSelect<true>;
     hoefe: HoefeSelect<false> | HoefeSelect<true>;
+    'hof-regions': HofRegionsSelect<false> | HofRegionsSelect<true>;
     wristbands: WristbandsSelect<false> | WristbandsSelect<true>;
     'wristband-helpers': WristbandHelpersSelect<false> | WristbandHelpersSelect<true>;
     'outgoing-emails': OutgoingEmailsSelect<false> | OutgoingEmailsSelect<true>;
@@ -689,7 +691,7 @@ export interface Hof {
    */
   quartier?: (string | null) | Quartier;
   /**
-   * For a test Hof: the weekly report by region counts neither the Hof nor its registrations.
+   * For a test Hof: the weekly report by region counts neither the Hof nor its registrations, and region managers do not see it.
    */
   excludedFromReport?: boolean | null;
   /**
@@ -4227,6 +4229,7 @@ export interface AnnouncementChannel {
         | 'billing-team'
         | 'material-team'
         | 'hof-dashboard-reviewer'
+        | 'region-manager'
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
@@ -4296,6 +4299,7 @@ export interface ForumTopic {
         | 'billing-team'
         | 'material-team'
         | 'hof-dashboard-reviewer'
+        | 'region-manager'
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
@@ -5271,6 +5275,25 @@ export interface BankImport {
   createdAt: string;
 }
 /**
+ * Which regions each Hof is in. Region managers see the Hofs of their region on the Hof dashboard, and the report by region counts a Hof in each of its regions. "Load events from Cevi.DB" adds new Hofs with the region of their Cevi.DB group and leaves existing rows alone.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "hof-regions".
+ */
+export interface HofRegion {
+  id: string;
+  hof: string | Hof;
+  /**
+   * One or several. A Hof without a region is in no region view, and the report counts it in the region of its largest Abteilung.
+   */
+  regions?:
+    | ('region_basel' | 'region_zuerich' | 'region_ws' | 'ag_so_lu_zg' | 'region_bern' | 'region_ostschweiz' | 'uc')[]
+    | null;
+  hofName?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * The NFC wristbands, one entry per band. The AVP programs a band in the app and links it to a person of their Hof; here a band is reassigned or blocked without touching the chip. Deleting a band, which only full admins may, resets it: it is unknown again and any Hof programs it anew.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -5941,6 +5964,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'hoefe';
         value: string | Hof;
+      } | null)
+    | ({
+        relationTo: 'hof-regions';
+        value: string | HofRegion;
       } | null)
     | ({
         relationTo: 'wristbands';
@@ -8117,6 +8144,17 @@ export interface HoefeSelect<T extends boolean = true> {
         id?: T;
       };
   reminderRecipientsOverride?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "hof-regions_select".
+ */
+export interface HofRegionsSelect<T extends boolean = true> {
+  hof?: T;
+  regions?: T;
+  hofName?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -11463,6 +11501,7 @@ export interface TaskCreateCollectionExport {
       | 'bank-imports'
       | 'bill-pdfs'
       | 'hoefe'
+      | 'hof-regions'
       | 'wristbands'
       | 'wristband-helpers'
       | 'outgoing-emails'

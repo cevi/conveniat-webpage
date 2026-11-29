@@ -1,5 +1,6 @@
 'use client';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
+import { REGION_NAMES } from '@/config/regions';
 import type { HofDashboardData } from '@/features/hof-dashboard/api/hof-dashboard-data';
 import type { HofOverviewRow } from '@/features/hof-dashboard/api/hof-overview';
 import { AreaView } from '@/features/hof-dashboard/components/area-view';
@@ -26,6 +27,7 @@ import { DocumentsView } from '@/features/hof-dashboard/components/documents-vie
 import { HofOverviewTable } from '@/features/hof-dashboard/components/hof-overview-table';
 import { MaterialOrdersView } from '@/features/hof-dashboard/components/material-orders-view';
 import { OverviewView } from '@/features/hof-dashboard/components/overview-view';
+import { RegionView } from '@/features/hof-dashboard/components/region-view';
 import {
   MATERIAL_AREA,
   type HofDashboardArea,
@@ -67,6 +69,9 @@ const tabIdsOf = (areas: readonly HofDashboardAreaInfo[]): Tab[] => [
   ...areas.map((area) => area.id),
   'documents',
 ];
+
+/** The view beside the regions, for a region manager who also opens Höfe. */
+const HOF_VIEW = 'hof';
 
 const NO_AREAS: HofDashboardAreaInfo[] = [];
 
@@ -291,7 +296,6 @@ const DashboardForAdministrator: React.FC<{
       <DashboardHeader
         crumbs={[hofCrumb(hof, hoefe, setSelectedHofId, locale)]}
         subline={<HofResponsible hofId={hof.id} locale={locale} />}
-        isReviewer={false}
         account={account}
         locale={locale}
       />
@@ -358,7 +362,12 @@ const DashboardForReviewer: React.FC<{
     const title = translate(list === 'orders' ? 'materialOrders' : 'allHoefe', locale);
     return (
       <div className="space-y-6">
-        <DashboardHeader crumbs={[{ label: title }]} isReviewer account={account} locale={locale} />
+        <DashboardHeader
+          crumbs={[{ label: title }]}
+          badge={translate('reviewerView', locale)}
+          account={account}
+          locale={locale}
+        />
         <ReviewerTabs screen={list} onScreen={setScreen} locale={locale} />
         {list === 'orders' ? (
           <MaterialOrdersView
@@ -380,7 +389,7 @@ const DashboardForReviewer: React.FC<{
           hofCrumb(hof, hoefe, setSelectedHofId, locale),
         ]}
         subline={<HofResponsible hofId={hof.id} locale={locale} />}
-        isReviewer
+        badge={translate('reviewerView', locale)}
         account={account}
         locale={locale}
       />
@@ -389,6 +398,7 @@ const DashboardForReviewer: React.FC<{
   );
 };
 
+/** The dashboard of the Höfe a user opens, as their own people or as a reviewer. */
 const DashboardForUser: React.FC<{ account: React.ReactNode; locale: Locale }> = ({
   account,
   locale,
@@ -410,31 +420,119 @@ const DashboardForUser: React.FC<{ account: React.ReactNode; locale: Locale }> =
       meta: { persist: false },
     }),
   );
+  // the regions the user manages, none for nearly everyone
+  const regions = useQuery(
+    trpc.hofDashboard.getRegionOverviewList.queryOptions(
+      { locale },
+      {
+        staleTime: 60_000,
+        refetchOnMount: true,
+        refetchOnWindowFocus: true,
+        meta: { persist: false },
+      },
+    ),
+  );
+  const [view, setView] = useState<string>();
 
-  if (hoefe.isLoading || overview.isLoading) return <DashboardSkeleton locale={locale} />;
-  // without the overview a tab the address names opens the overview; the tabs still show
-  const areas = overview.data?.areas ?? NO_AREAS;
+  if (hoefe.isLoading || overview.isLoading || regions.isLoading) {
+    return <DashboardSkeleton locale={locale} />;
+  }
   if (hoefe.data === undefined) {
     return <RetryMessage locale={locale} onRetry={() => void hoefe.refetch()} />;
   }
-  if (hoefe.data.length === 0) {
+  // without any Hof the regions are all there may be, so a failed load must not read as no access
+  if (hoefe.data.length === 0 && regions.data === undefined) {
+    return <RetryMessage locale={locale} onRetry={() => void regions.refetch()} />;
+  }
+  const managed = regions.data ?? [];
+  if (hoefe.data.length === 0 && managed.length === 0) {
     return (
       <Message>
         <p>{translate('noAccess', locale)}</p>
       </Message>
     );
   }
-  // without the overview a reviewer still reaches every Hof, through the choice of Höfe
-  return overview.data?.isReviewer === true ? (
-    <DashboardForReviewer
-      hoefe={hoefe.data}
-      rows={overview.data.hoefe}
-      areas={areas}
-      account={account}
-      locale={locale}
-    />
-  ) : (
-    <DashboardForAdministrator hoefe={hoefe.data} areas={areas} account={account} locale={locale} />
+
+  // without the overview a tab the address names opens the overview; the tabs still show
+  const areas = overview.data?.areas ?? NO_AREAS;
+  // a link to a tab of a Hof opens the Hof, whatever else its reader is
+  const opensHof =
+    view === undefined
+      ? hoefe.data.length > 0 && globalThis.location.hash !== ''
+      : view === HOF_VIEW;
+  const region =
+    opensHof && hoefe.data.length > 0
+      ? undefined
+      : (managed.find((candidate) => candidate.key === view) ?? managed[0]);
+  const views = [
+    ...managed.map(({ key }) => ({
+      id: key,
+      label: translate('regionTitle', locale, { region: REGION_NAMES[key][locale] }),
+    })),
+    ...(hoefe.data.length > 0 ? [{ id: HOF_VIEW, label: translate('hofDashboards', locale) }] : []),
+  ];
+
+  return (
+    <div className="space-y-6">
+      {views.length > 1 && managed.length > 0 && (
+        <nav
+          aria-label={translate('regionViews', locale)}
+          className={cn(segmentedTrackClassName, 'w-fit max-w-full overflow-x-auto')}
+        >
+          {views.map(({ id, label }) => {
+            const current = id === (region?.key ?? HOF_VIEW);
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={current ? 'page' : undefined}
+                className={cn(segmentClassName(current), 'shrink-0 px-4 text-sm font-semibold')}
+                onClick={() => {
+                  if (region !== undefined || maySwitch(locale)) setView(id);
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+      {region !== undefined && (
+        <>
+          <DashboardHeader
+            crumbs={[
+              {
+                label: translate('regionTitle', locale, {
+                  region: REGION_NAMES[region.key][locale],
+                }),
+              },
+            ]}
+            badge={translate('regionView', locale)}
+            account={account}
+            locale={locale}
+          />
+          <RegionView key={region.key} region={region} locale={locale} />
+        </>
+      )}
+      {/* without the overview a reviewer still reaches every Hof, through the choice of Höfe */}
+      {region === undefined &&
+        (overview.data?.isReviewer === true ? (
+          <DashboardForReviewer
+            hoefe={hoefe.data}
+            rows={overview.data.hoefe}
+            areas={areas}
+            account={account}
+            locale={locale}
+          />
+        ) : (
+          <DashboardForAdministrator
+            hoefe={hoefe.data}
+            areas={areas}
+            account={account}
+            locale={locale}
+          />
+        ))}
+    </div>
   );
 };
 

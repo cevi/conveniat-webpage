@@ -1,10 +1,13 @@
-import type { RegionReport, RegionRow } from '@/features/billing/services/region-report';
+import type {
+  RegionReport,
+  RegionRow,
+} from '@/features/payload-cms/payload-cms/region-report/region-report';
 import {
   HOLIDAYS,
   REGISTRATION_DEADLINE,
   openTimeBetween,
-} from '@/features/billing/services/region-report';
-import { WITHOUT_REGION } from '@/features/billing/services/region-report-forecast';
+} from '@/features/payload-cms/payload-cms/region-report/region-report';
+import { WITHOUT_REGION } from '@/features/payload-cms/payload-cms/region-report/region-report-forecast';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -585,7 +588,7 @@ export async function renderRegionReportPdf(report: RegionReport): Promise<Buffe
       { totalRow: regionCells('Total', totals), gap: mm(2) },
     );
     caption(
-      `Abt.: Abteilungen gemäss Prognose. Aktiv: Abteilung mit Anmeldungen im System oder mit ausgefüllter Standortbestimmung.${
+      `Ein Hof aus mehreren Regionen zählt in jeder davon und im Total einmal. Abt.: Abteilungen gemäss Prognose. Aktiv: Abteilung mit Anmeldungen im System oder mit ausgefüllter Standortbestimmung.${
         hasDeclined
           ? ` ${countNoun(totals.declined, 'Abteilung hat', 'Abteilungen haben')} null Personen gemeldet und ${totals.declined === 1 ? 'zählt' : 'zählen'} weder als aktiv noch als ohne Bewegung.`
           : ''
@@ -797,7 +800,7 @@ export async function renderRegionReportPdf(report: RegionReport): Promise<Buffe
 
       heading('Erwartung pro Region (realistisches Szenario)', { size: 14 });
       paragraph(
-        'Die Erwartung pro Region verbindet die Schätzungen aus der Standortbestimmung, den heutigen Stand im System und die Prognose der Abteilungen. Die Summe ist auf das realistische Szenario abgestimmt. Die Werte sind gerundet und eine Schätzung, keine Zielvorgabe.',
+        'Die Erwartung pro Region verbindet die Schätzungen aus der Standortbestimmung, den heutigen Stand im System und die Prognose der Abteilungen. Das Total ist auf das realistische Szenario abgestimmt. Die Werte sind gerundet und eine Schätzung, keine Zielvorgabe.',
       );
       table(
         [
@@ -887,7 +890,8 @@ export async function renderRegionReportPdf(report: RegionReport): Promise<Buffe
           : `· ${formatShare(region.registered, region.forecast)} der Prognose vom März (${formatNumber(region.forecast)}) · ${formatNumber(region.active)} von ${countNoun(region.abteilungen, 'Abteilung', 'Abteilungen')} aktiv · ${formatGrowth(region.growth)} in den letzten 4 Wochen`,
         { lead: countNoun(region.registered, 'Anmeldung', 'Anmeldungen') },
       );
-      if (region.hoefe.length > 0) {
+      const hoefe = region.hoefe.filter((hof) => hof.registered > 0 || hof.surveyed);
+      if (hoefe.length > 0) {
         table(
           [
             { label: 'Hof', width: mm(66) },
@@ -897,7 +901,7 @@ export async function renderRegionReportPdf(report: RegionReport): Promise<Buffe
             numeric('Zuwachs 4 Wo.', 20),
             { label: 'Standort- bestimmung', width: mm(28) },
           ],
-          region.hoefe.map((hof) => [
+          hoefe.map((hof) => [
             hof.name,
             hof.abteilungen === 0 ? '–' : formatNumber(hof.abteilungen),
             hof.abteilungen === 0 ? '–' : formatNumber(hof.forecast),
@@ -933,7 +937,7 @@ export async function renderRegionReportPdf(report: RegionReport): Promise<Buffe
     bullet('Standortbestimmung:', 'Umfrage im Hof-Dashboard, die neueste Antwort jedes Hofs.');
     bullet(
       'Zuordnung:',
-      'Die Abteilungen aus der Prognose sind den Höfen über ihre Namen zugeordnet, die Höfe den Regionen über ihre Abteilungen. Höfe mit Abteilungen aus mehreren Regionen zählen zur Region mit der grössten Abteilung. Einzelne Zuordnungen können abweichen.',
+      'Die Höfe sind den Regionen im CMS unter «Regionen der Höfe» zugeordnet, die Abteilungen aus der Prognose den Höfen über ihre Namen. Ein Hof aus mehreren Regionen zählt in jeder davon ganz und im Total einmal, darum können die Regionen zusammen mehr ergeben als das Total. Einzelne Zuordnungen können abweichen.',
     );
     bullet(
       'Abteilungen ohne Bewegung:',

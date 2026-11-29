@@ -631,8 +631,10 @@ export const billingRegionReportPdfHandler: PayloadHandler = async (request) => 
 
     const { findWeeklyReportParticipants } =
       await import('@/features/billing/services/weekly-report-document');
-    const { buildRegionReportAttachment, findRegionReport } =
+    const { buildRegionReportAttachment } =
       await import('@/features/billing/services/region-report-document');
+    const { findRegionReport } =
+      await import('@/features/payload-cms/payload-cms/region-report/find-region-report');
 
     const now = new Date();
     const participants = await findWeeklyReportParticipants(request.payload);

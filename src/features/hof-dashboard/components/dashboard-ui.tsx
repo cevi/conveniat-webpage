@@ -223,3 +223,14 @@ export const SegmentBar: React.FC<{
     ))}
   </div>
 );
+
+/** What a colour of the segment bars stands for. */
+export const LegendMark: React.FC<{ className: string; label: string }> = ({
+  className,
+  label,
+}) => (
+  <span className="inline-flex items-center gap-2">
+    <span aria-hidden className={cn('h-1.5 w-5 rounded-full', className)} />
+    {label}
+  </span>
+);

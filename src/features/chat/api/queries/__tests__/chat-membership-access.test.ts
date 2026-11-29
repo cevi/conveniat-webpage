@@ -17,6 +17,7 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_TRANSLATION_TEAM: [],
     CEVIDB_GROUP_PROGRAM_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
+    CEVIDB_GROUP_REGION_MANAGERS: [],
   },
 }));
 jest.mock('@/utils/get-locale-from-cookies', () => ({

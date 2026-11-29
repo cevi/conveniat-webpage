@@ -16,6 +16,7 @@ export const deleteDatabase = async (payload: Payload): Promise<void> => {
     'timelineCategory',
     'users',
     'go',
+    'hof-regions',
     'hoefe',
   ];
 

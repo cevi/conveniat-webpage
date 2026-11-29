@@ -122,6 +122,17 @@ const resyncAvpChannelsAfterManualDelete: CollectionAfterDeleteHook<Hof> = async
   return doc;
 };
 
+/** Its row in the table of regions goes with the Hof, whoever deletes it. */
+const deleteRegionsOfDeletedHof: CollectionAfterDeleteHook<Hof> = async ({ doc, req }) => {
+  await req.payload.delete({
+    collection: 'hof-regions',
+    where: { hof: { equals: doc.id } },
+    overrideAccess: true,
+    req,
+  });
+  return doc;
+};
+
 /** Who may change what does not come from Cevi.DB: the people who may open a Hof at all. */
 const canMaintainHof: FieldAccess = (args) =>
   hasAdminOrWebAccess({ req: args.req }) || canAccessBillingField(args);
@@ -160,7 +171,11 @@ export const HoefeCollection: CollectionConfig = {
   },
   hooks: {
     afterChange: [refreshUsersOfChangedEvents],
-    afterDelete: [refreshUsersOfDeletedHof, resyncAvpChannelsAfterManualDelete],
+    afterDelete: [
+      refreshUsersOfDeletedHof,
+      resyncAvpChannelsAfterManualDelete,
+      deleteRegionsOfDeletedHof,
+    ],
   },
   access: {
     // Name, group and events are not confidential, and other areas build on them. The two
@@ -219,9 +234,9 @@ export const HoefeCollection: CollectionConfig = {
       admin: {
         position: 'sidebar',
         description: {
-          en: 'For a test Hof: the weekly report by region counts neither the Hof nor its registrations.',
-          de: 'Für einen Test-Hof: Der wöchentliche Bericht nach Regionen zählt weder den Hof noch seine Anmeldungen.',
-          fr: 'Pour un Hof de test : le rapport hebdomadaire par région ne compte ni le Hof ni ses inscriptions.',
+          en: 'For a test Hof: the weekly report by region counts neither the Hof nor its registrations, and region managers do not see it.',
+          de: 'Für einen Test-Hof: Der wöchentliche Bericht nach Regionen zählt weder den Hof noch seine Anmeldungen, und Regionsverantwortliche sehen ihn nicht.',
+          fr: 'Pour un Hof de test : le rapport hebdomadaire par région ne compte ni le Hof ni ses inscriptions, et les responsables de région ne le voient pas.',
         },
       },
     },

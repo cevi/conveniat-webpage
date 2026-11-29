@@ -38,8 +38,10 @@ jest.mock('@/features/billing/services/render-double-payment-report', () => ({
 }));
 
 const mockFindRegionReport = jest.fn();
-jest.mock('@/features/billing/services/region-report-document', () => ({
+jest.mock('@/features/payload-cms/payload-cms/region-report/find-region-report', () => ({
   findRegionReport: (...args: unknown[]): unknown => mockFindRegionReport(...args),
+}));
+jest.mock('@/features/billing/services/region-report-document', () => ({
   buildRegionReportAttachment: jest
     .fn()
     .mockResolvedValue({ filename: 'anmeldestand-regionen.pdf', content: Buffer.from('pdf') }),

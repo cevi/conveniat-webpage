@@ -9,6 +9,7 @@ import {
 } from '@/features/hof-dashboard/api/hof-dashboard-mutations';
 import { getHofOverview } from '@/features/hof-dashboard/api/hof-overview';
 import { getMaterialOrders } from '@/features/hof-dashboard/api/material-orders';
+import { getRegionOverviews } from '@/features/hof-dashboard/api/region-overview';
 import { HOF_REVIEW_CHOICES } from '@/features/hof-dashboard/constants';
 import { findHoefe } from '@/features/payload-cms/payload-cms/access-rules/can-access-hof-dashboard';
 import { enabledLocales, LOCALE } from '@/features/payload-cms/payload-cms/locales';
@@ -50,6 +51,20 @@ export const hofDashboardRouter = createTRPCRouter({
         }
       : { isReviewer: false, areas, hoefe: [] };
   }),
+
+  /**
+   * Where the Höfe of the regions stand that the user manages. The regions come from the
+   * user's groups, never from the request, and a user without one gets an empty list.
+   */
+  getRegionOverviewList: hofDashboardProcedure
+    .input(z.object({ locale: z.enum([LOCALE.DE, LOCALE.FR, LOCALE.EN]) }))
+    .query(
+      async ({ ctx, input }) =>
+        await getRegionOverviews(
+          ctx.managedRegions,
+          enabledLocales.includes(input.locale) ? input.locale : ctx.locale,
+        ),
+    ),
 
   /** Every Hof's material orders by form, for the reviewers. */
   getMaterialOrderList: hofDashboardProcedure.query(async ({ ctx }) => {
