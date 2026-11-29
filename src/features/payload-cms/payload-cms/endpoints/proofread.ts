@@ -5,14 +5,14 @@ import {
   collectProofreadSegments,
   ProofreadUnavailableError,
   proofreadWithGemini,
-  type ProofreadModel,
+  type ProofreadFailure,
 } from '@/features/payload-cms/payload-cms/services/gemini-proofread';
 import type { ProofreadResponse } from '@/features/payload-cms/payload-cms/utils/proofread';
 import { defineCounter, defineHistogram } from '@/lib/telemetry/metrics';
 import type { Field, PayloadHandler, PayloadRequest } from 'payload';
 import { z } from 'zod';
 
-type ProofreadOutcome = 'findings' | 'clean' | 'timeout' | 'failed';
+type ProofreadOutcome = 'findings' | 'clean' | ProofreadFailure;
 
 const proofreads = defineCounter<{ outcome: ProofreadOutcome }>({
   scope: 'payload-cms',
@@ -20,13 +20,13 @@ const proofreads = defineCounter<{ outcome: ProofreadOutcome }>({
   description: 'Proofreading checks in the publish dialog, by outcome',
 });
 
-const proofreadDuration = defineHistogram<{ model: ProofreadModel }>({
+const proofreadDuration = defineHistogram<{ outcome: ProofreadOutcome }>({
   scope: 'payload-cms',
   name: 'cms_proofread_duration_seconds',
-  description: 'How long Gemini took to proofread a document before publishing, by model',
-  // Flash-Lite answers in about five seconds, Flash in fifteen to twenty; the request gives
-  // up at forty-five
-  buckets: [2, 5, 8, 12, 16, 20, 25, 30, 45],
+  description: 'How long an editor waited for a proofreading check before publishing, by outcome',
+  // Flash answers in fifteen to twenty seconds; after twenty-five Flash-Lite takes over, and at
+  // forty-five the check gives up
+  buckets: [2, 5, 8, 12, 16, 20, 25, 30, 35, 40, 45, 50],
 });
 
 const requestSchema = z
@@ -98,20 +98,20 @@ export const proofreadHandler: PayloadHandler = async (request) => {
   }
 
   const started = performance.now();
-  const seconds = (): number => (performance.now() - started) / 1000;
+  const record = (outcome: ProofreadOutcome): void => {
+    proofreads.add(1, { outcome });
+    proofreadDuration.record((performance.now() - started) / 1000, { outcome });
+  };
   try {
     const { model, findings } = await proofreadWithGemini(segments, locale, apiKey);
-    proofreads.add(1, { outcome: findings.length > 0 ? 'findings' : 'clean' });
-    // only answered checks: how often the fallback answers shows in its count
-    proofreadDuration.record(seconds(), { model });
+    record(findings.length > 0 ? 'findings' : 'clean');
     payload.logger.debug(
       { collection, global, locale, model, segments: segments.length, findings: findings.length },
       'Proofread a document before publishing',
     );
     return Response.json({ status: 'done', findings, truncated } satisfies ProofreadResponse);
   } catch (error) {
-    const outcome = error instanceof ProofreadUnavailableError ? error.reason : 'failed';
-    proofreads.add(1, { outcome });
+    record(error instanceof ProofreadUnavailableError ? error.reason : 'failed');
     // publishing goes on without the check, so this is worth a look but no alarm
     payload.logger.warn(
       { err: error, collection, global, locale },

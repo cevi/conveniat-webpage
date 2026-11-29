@@ -248,6 +248,45 @@ describe('proofreadWithGemini', () => {
     expect(urls[1]).toContain('gemini-3.5-flash-lite:');
   });
 
+  describe('when a model takes too long', () => {
+    const timedOut = AbortSignal.abort(new DOMException('timed out', 'TimeoutError'));
+    const timeout = jest.spyOn(AbortSignal, 'timeout');
+
+    beforeEach(() => timeout.mockReset());
+    afterAll(() => timeout.mockRestore());
+
+    it('lets the lighter model answer when Flash hangs', async () => {
+      timeout.mockReturnValueOnce(timedOut).mockReturnValueOnce(new AbortController().signal);
+      fetchMock
+        .mockRejectedValueOnce(timedOut.reason)
+        .mockResolvedValueOnce(geminiAnswer([aufbaulager]) as never);
+
+      const result = await proofreadWithGemini(segments, 'de', 'key');
+
+      expect(result.model).toBe('gemini-3.5-flash-lite');
+      expect(result.findings.map(({ suggestion }) => suggestion)).toEqual(['Aufbaulager']);
+    });
+
+    it('names the model when the lighter one hangs as well', async () => {
+      timeout.mockReturnValue(timedOut);
+      fetchMock.mockRejectedValue(timedOut.reason);
+
+      await expect(proofreadWithGemini(segments, 'de', 'key')).rejects.toMatchObject({
+        message: 'gemini-3.5-flash-lite took too long',
+        reason: 'timeout',
+      });
+    });
+  });
+
+  it('asks no second model when Gemini refuses the request', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('bad', { status: 400 }) as never);
+
+    await expect(proofreadWithGemini(segments, 'de', 'key')).rejects.toMatchObject({
+      reason: 'failed',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('fails without findings when the answer is no JSON', async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({ candidates: [{ content: { parts: [{ text: 'Sorry' }] } }] }) as never,
