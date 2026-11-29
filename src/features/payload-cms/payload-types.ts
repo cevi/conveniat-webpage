@@ -5544,7 +5544,7 @@ export interface Import {
   focalY?: number | null;
 }
 /**
- * Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. Point the client at /api/mcp on this site and send the key as the header "Authorization: Bearer <key>". Every capability below is off until you tick it, and the key can never do more than the user it belongs to. Copy the key right after saving — it is only readable while the document is open.
+ * Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. Every capability below is off until you tick it, and the key can never do more than the user it belongs to. Copy the key before saving — it is shown only once.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-mcp-api-keys".

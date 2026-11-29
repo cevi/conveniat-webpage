@@ -41,29 +41,24 @@ const defaultToCurrentUser: DefaultValue = ({ user }) => user?.id;
  * Kept free of interpolated environment values on purpose: Payload copies admin
  * descriptions into `payload-types.ts` as JSDoc, so a host name from `APP_HOST_URL` would
  * make the generated file differ per environment and break CI's "types are up to date"
- * hash check. The path is relative to whichever site the admin is already looking at.
+ * hash check. The connector URL is on each key instead, see `McpConnectorInstructions`.
  */
 const apiKeyCollectionDescription = {
   en:
     `Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. ` +
-    `Point the client at /api/mcp on this site and send the key as the header ` +
-    `"Authorization: Bearer <key>". Every capability below is off until you tick it, and ` +
-    `the key can never do more than the user it belongs to. Copy the key right after ` +
-    `saving — it is only readable while the document is open.`,
+    `Every capability below is off until you tick it, and the key can never do more than ` +
+    `the user it belongs to. Copy the key before saving — it is shown only once.`,
   de:
     `Bearer-Tokens, mit denen ein MCP-Client (Claude, Cursor, …) Inhalte lesen und ` +
-    `bearbeiten kann. Den Client auf /api/mcp dieser Seite richten und den Schlüssel als ` +
-    `Header "Authorization: Bearer <Schlüssel>" mitschicken. Alle Berechtigungen unten sind ` +
-    `deaktiviert, bis du sie anhakst, und ein Schlüssel kann nie mehr als die Person, der ` +
-    `er gehört. Schlüssel direkt nach dem Speichern kopieren — er ist nur sichtbar, ` +
-    `solange das Dokument offen ist.`,
+    `bearbeiten kann. Alle Berechtigungen unten sind deaktiviert, bis du sie anhakst, ` +
+    `und ein Schlüssel kann nie mehr als die Person, der er gehört. ` +
+    `Schlüssel vor dem Speichern kopieren — er wird nur einmal angezeigt.`,
   fr:
     `Jetons Bearer qui permettent à un client MCP (Claude, Cursor, …) de lire et de ` +
-    `modifier du contenu. Dirigez le client vers /api/mcp de ce site et envoyez la clé dans ` +
-    `l'en-tête "Authorization: Bearer <clé>". Toutes les capacités ci-dessous sont ` +
-    `désactivées tant que vous ne les cochez pas, et une clé ne peut jamais faire plus ` +
-    `que la personne à qui elle appartient. Copiez la clé juste après l'enregistrement — ` +
-    `elle n'est lisible que tant que le document est ouvert.`,
+    `modifier du contenu. Toutes les capacités ci-dessous sont désactivées tant ` +
+    `que vous ne les cochez pas, et une clé ne peut jamais faire plus ` +
+    `que la personne à qui elle appartient. Copiez la clé avant d'enregistrer — ` +
+    `elle n'est affichée qu'une seule fois.`,
 };
 
 const userFieldDescription = {
@@ -239,15 +234,28 @@ const configuredMcpPlugin = mcpPlugin({
     // vs. a multi `relationTo`, and spreading the old `admin` across both branches produces
     // a cross product TypeScript rejects. The plugin only puts `description` there, and that
     // is exactly what we are overwriting.
-    fields: collection.fields.map((field) =>
-      field.type === 'relationship' && field.name === 'user'
-        ? {
-            ...field,
-            admin: { description: userFieldDescription },
-            defaultValue: defaultToCurrentUser,
-          }
-        : publishingToggleOffByDefault(field),
-    ),
+    fields: [
+      ...collection.fields.map((field) =>
+        field.type === 'relationship' && field.name === 'user'
+          ? {
+              ...field,
+              admin: { description: userFieldDescription },
+              defaultValue: defaultToCurrentUser,
+            }
+          : publishingToggleOffByDefault(field),
+      ),
+      {
+        name: 'connectorInstructions',
+        type: 'ui',
+        admin: {
+          disableListColumn: true,
+          components: {
+            Field:
+              '@/features/payload-cms/payload-cms/components/mcp-connector/mcp-connector-instructions',
+          },
+        },
+      },
+    ],
     access: {
       read: isFullAdmin,
       create: isFullAdmin,
