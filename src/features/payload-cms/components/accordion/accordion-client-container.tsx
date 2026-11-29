@@ -61,27 +61,17 @@ const sanitizeTitle = (title: string): string => {
 };
 
 /**
- * Gets the unique fragment identifier for an accordion block.
+ * Gets the unique fragment identifier for an accordion block, empty for one without a title or
+ * name. Drafts skip validation, so in the preview both may be missing although they are required.
  */
 const getFragmentFromBlock = (
   accordionBlock: NonNullable<AccordionBlocks['accordionBlocks']>[number],
 ): string => {
-  const titleOrPortrait = accordionBlock.titleOrPortrait;
-  if (titleOrPortrait === 'portrait') {
-    if (accordionBlock.teamLeaderGroup === undefined) {
-      return '';
-    }
-
-    const teamLeaderGroup = accordionBlock.teamLeaderGroup as {
-      name: string;
-    };
-
-    return sanitizeTitle(teamLeaderGroup.name);
-  }
-
-  // Default to title behavior if 'portrait' is not explicitly selected
-  const title = (accordionBlock.title as string | undefined) ?? '';
-  return title === '' ? '' : sanitizeTitle(title);
+  const title =
+    accordionBlock.titleOrPortrait === 'portrait'
+      ? accordionBlock.teamLeaderGroup?.name
+      : accordionBlock.title;
+  return sanitizeTitle(title ?? '');
 };
 
 /**
@@ -92,13 +82,11 @@ const createTitleElement = (
   variant: 'card' | 'row' = 'card',
 ): React.ReactNode => {
   if (accordionBlock.titleOrPortrait === 'portrait') {
-    if (accordionBlock.teamLeaderGroup === undefined) return <></>;
-
     const teamLeaderGroup = accordionBlock.teamLeaderGroup;
 
-    const name: string = teamLeaderGroup.name;
-    const ceviname: string = teamLeaderGroup.ceviname ?? '';
-    const portrait: string | Image | null | undefined = teamLeaderGroup.portrait;
+    const name: string = teamLeaderGroup?.name ?? '';
+    const ceviname: string = teamLeaderGroup?.ceviname ?? '';
+    const portrait: string | Image | null | undefined = teamLeaderGroup?.portrait;
 
     return (
       <div className="group flex w-full cursor-pointer flex-col items-center gap-4 rounded-md px-2 py-4 text-center transition-colors md:flex-row md:py-2 md:text-left">
