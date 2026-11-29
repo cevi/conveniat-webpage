@@ -1,5 +1,8 @@
 import {
+  groupFindingsByField,
   lexicalPlainText,
+  type ProofreadFinding,
+  type ProofreadPiece,
   replaceUniqueInLexical,
   replaceUniqueInText,
 } from '@/features/payload-cms/payload-cms/utils/proofread';
@@ -85,5 +88,90 @@ describe('replaceUniqueInLexical', () => {
   it('refuses a place that spans differently formatted text', () => {
     const state = editorState(paragraph(text('Aufbau'), text('lger', 1)));
     expect(replaceUniqueInLexical(state, 'Aufbaulger', 'Aufbaulager')).toBeUndefined();
+  });
+});
+
+const findingIn = (path: string, content: string, original: string): ProofreadFinding => {
+  const position = content.indexOf(original);
+  return {
+    id: `${path}:${original}`,
+    path,
+    fieldType: 'textarea',
+    fieldLabel: path,
+    category: 'spelling',
+    original,
+    suggestion: original.toUpperCase(),
+    explanation: '',
+    before: content.slice(Math.max(0, position - 30), position),
+    after: content.slice(position + original.length, position + original.length + 30),
+    applicable: true,
+  };
+};
+const readExcerpts = (excerpts: ProofreadPiece[][] | undefined): string[] | undefined =>
+  excerpts?.map((pieces) =>
+    pieces.map((piece) => (typeof piece === 'string' ? piece : `[${piece.original}]`)).join(''),
+  );
+
+describe('groupFindingsByField', () => {
+  it('marks the findings of a field in the order of its text', () => {
+    const texts: Record<string, string> = {
+      title: 'Aufbaulger Höfe',
+      teaser: 'Die Abteilungen trifft sich. Anmeldung über die CeviDB.',
+    };
+    const fields = groupFindingsByField(
+      [
+        findingIn('title', texts['title'] ?? '', 'Aufbaulger'),
+        findingIn('teaser', texts['teaser'] ?? '', 'CeviDB'),
+        findingIn('teaser', texts['teaser'] ?? '', 'trifft'),
+      ],
+      (path) => texts[path],
+    );
+
+    expect(fields.map(({ path }) => path)).toEqual(['title', 'teaser']);
+    expect(readExcerpts(fields[0]?.excerpts)).toEqual(['[Aufbaulger] Höfe']);
+    expect(readExcerpts(fields[1]?.excerpts)).toEqual([
+      'Die Abteilungen [trifft] sich. Anmeldung über die [CeviDB].',
+    ]);
+  });
+
+  it('cuts a long stretch without findings', () => {
+    const content = `Der Hof ligt. ${'Viel Text dazwischen. '.repeat(20)}Das Quartir.`;
+    const [field] = groupFindingsByField(
+      [findingIn('text', content, 'ligt'), findingIn('text', content, 'Quartir')],
+      () => content,
+    );
+
+    const excerpts = readExcerpts(field?.excerpts);
+    expect(excerpts).toHaveLength(2);
+    expect(excerpts?.[0]).toMatch(/^Der Hof \[ligt\]\. Viel Text .*…$/);
+    expect(excerpts?.[1]).toMatch(/^… .*Das \[Quartir\]\.$/);
+  });
+
+  it('leaves out paragraphs without findings', () => {
+    const content = `Ein Absatz davor.\nDer Hof ligt hier.\n${'Viel Text. '.repeat(20)}\nDas Quartir.\nEin Absatz danach.`;
+    const [field] = groupFindingsByField(
+      [findingIn('text', content, 'ligt'), findingIn('text', content, 'Quartir')],
+      () => content,
+    );
+
+    expect(readExcerpts(field?.excerpts)).toEqual(['Der Hof [ligt] hier.', 'Das [Quartir].']);
+  });
+
+  it('keeps a finding whose place is gone or lies within another one', () => {
+    const content = 'Die Abteilungen trifft sich.';
+    const [field] = groupFindingsByField(
+      [
+        findingIn('text', content, 'Abteilungen trifft'),
+        findingIn('text', content, 'trifft'),
+        findingIn('text', 'Ein alter Satz.', 'alter'),
+      ],
+      () => content,
+    );
+
+    expect(readExcerpts(field?.excerpts)).toEqual([
+      'Die [Abteilungen trifft] sich.',
+      '…Ein [alter] Satz.…',
+      '…Die Abteilungen [trifft] sich.…',
+    ]);
   });
 });

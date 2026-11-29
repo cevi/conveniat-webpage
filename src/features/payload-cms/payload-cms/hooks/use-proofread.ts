@@ -1,39 +1,47 @@
 'use client';
 
 import {
+  findingsByPath,
+  groupFindingsByField,
   replaceUniqueInLexical,
   replaceUniqueInText,
+  type ProofreadField,
   type ProofreadFinding,
   type ProofreadResponse,
 } from '@/features/payload-cms/payload-cms/utils/proofread';
 import type { Config } from '@/features/payload-cms/payload-types';
 import { useConfig, useDocumentInfo, useForm } from '@payloadcms/ui';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export type ProofreadState =
   | { kind: 'loading' }
   /** The deployment has no Gemini key, so the dialog shows nothing. */
   | { kind: 'off' }
   | { kind: 'failed' }
-  /** The editor chose to publish without waiting for the check. */
-  | { kind: 'skipped' }
-  | { kind: 'done'; findings: ProofreadFinding[]; truncated: boolean };
+  | { kind: 'done'; fields: ProofreadField[]; truncated: boolean };
+
+export type ProofreadHandling = 'applied' | 'dismissed';
 
 export interface Proofread {
   state: ProofreadState;
-  /** The findings the editor has not applied or dismissed yet. */
-  openFindings: ProofreadFinding[];
+  /** What the editor did with a finding, by its id. Findings not in here are open. */
+  handled: ReadonlyMap<string, ProofreadHandling>;
   /**
-   * Writes the suggestion into the form. Returns false when the text changed meanwhile and
-   * the place is no longer unique, so the editor has to fix it in the field.
+   * Writes the suggestions into the form. Returns the findings it could not apply, because the
+   * text changed meanwhile and the place is no longer unique: the editor fixes those in the field.
    */
-  apply: (finding: ProofreadFinding) => boolean;
+  apply: (findings: ProofreadFinding[]) => ProofreadFinding[];
   dismiss: (finding: ProofreadFinding) => void;
-  /** Cancels a running check, so the editor can publish without it. */
-  skip: () => void;
   /** Checks the text again after a failed check. */
   retry: () => void;
 }
+
+/** The value of a field with a finding fixed, or undefined when its place is not unique. */
+const replaceIn = (value: unknown, finding: ProofreadFinding): unknown => {
+  const { fieldType, original, suggestion } = finding;
+  if (fieldType === 'richText') return replaceUniqueInLexical(value, original, suggestion);
+  return typeof value === 'string' ? replaceUniqueInText(value, original, suggestion) : undefined;
+};
 
 /**
  * Proofreads the unsaved form state of `locale` with Gemini when the component using it mounts,
@@ -42,7 +50,7 @@ export interface Proofread {
  */
 export const useProofread = (
   locale: Config['locale'],
-  /** Told while the check runs, so the dialog can hold its confirm button back meanwhile. */
+  /** Told while the check runs, so the dialog can say that it would publish without one. */
   onCheckingChange: (checking: boolean) => void,
 ): Proofread => {
   const { collectionSlug, globalSlug } = useDocumentInfo();
@@ -50,14 +58,12 @@ export const useProofread = (
   const { getData, getDataByPath, dispatchFields, setModified } = useForm();
   const [state, setState] = useState<ProofreadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
-  const runningCheck = useRef<AbortController | undefined>(undefined);
+  const [handled, setHandled] = useState<ReadonlyMap<string, ProofreadHandling>>(new Map());
 
   const url = `${config.serverURL}${config.routes.api}/proofread`;
 
   useEffect(() => {
     const controller = new AbortController();
-    runningCheck.current = controller;
     const run = async (): Promise<void> => {
       try {
         const response = await fetch(url, {
@@ -77,70 +83,84 @@ export const useProofread = (
           return;
         }
         const result = (await response.json()) as ProofreadResponse;
-        setState(
-          result.status === 'disabled'
-            ? { kind: 'off' }
-            : {
-                kind: 'done',
-                findings: Array.isArray(result.findings) ? result.findings : [],
-                truncated: result.truncated === true,
-              },
-        );
+        if (result.status === 'disabled') {
+          setState({ kind: 'off' });
+          return;
+        }
+        const findings = Array.isArray(result.findings) ? result.findings : [];
+        setState({
+          kind: 'done',
+          // placed once, in the text that was checked: applying a fix moves the others
+          fields: groupFindingsByField(findings, (path) => getDataByPath(path)),
+          truncated: result.truncated === true,
+        });
       } catch {
         if (!controller.signal.aborted) setState({ kind: 'failed' });
       }
     };
     void run();
     return (): void => controller.abort();
-  }, [attempt, collectionSlug, getData, globalSlug, locale, url]);
+  }, [attempt, collectionSlug, getData, getDataByPath, globalSlug, locale, url]);
 
   const checking = state.kind === 'loading';
   useEffect(() => {
     onCheckingChange(checking);
   }, [checking, onCheckingChange]);
-  // the dialog closing unmounts the check, which must not leave its confirm button held back
+  // the dialog closing unmounts the check, which must not leave the next dialog thinking one runs
   useEffect(() => (): void => onCheckingChange(false), [onCheckingChange]);
-
-  const skip = useCallback((): void => {
-    runningCheck.current?.abort();
-    setState({ kind: 'skipped' });
-  }, []);
 
   const retry = useCallback((): void => {
     setState({ kind: 'loading' });
     setAttempt((previous) => previous + 1);
   }, []);
 
-  const markHandled = useCallback((finding: ProofreadFinding): void => {
-    setHandled((previous) => new Set(previous).add(finding.id));
-  }, []);
+  const markHandled = useCallback(
+    (findings: ProofreadFinding[], handling: ProofreadHandling): void => {
+      setHandled((previous) => {
+        const next = new Map(previous);
+        for (const { id } of findings) next.set(id, handling);
+        return next;
+      });
+    },
+    [],
+  );
 
   const apply = useCallback(
-    (finding: ProofreadFinding): boolean => {
-      const current = getDataByPath(finding.path);
-      if (finding.fieldType === 'richText') {
-        const next = replaceUniqueInLexical(current, finding.original, finding.suggestion);
-        if (next === undefined) return false;
-        // the rich text editor only picks up a value from outside when its initial value
-        // changes as well
-        dispatchFields({ type: 'UPDATE', path: finding.path, value: next, initialValue: next });
-      } else {
-        const next =
-          typeof current === 'string'
-            ? replaceUniqueInText(current, finding.original, finding.suggestion)
-            : undefined;
-        if (next === undefined) return false;
-        dispatchFields({ type: 'UPDATE', path: finding.path, value: next });
+    (findings: ProofreadFinding[]): ProofreadFinding[] => {
+      const applied: ProofreadFinding[] = [];
+      // per field, because the form shows a dispatched value only after the next render
+      for (const [path, ofField] of findingsByPath(findings)) {
+        const current: unknown = getDataByPath(path);
+        let value = current;
+        for (const finding of ofField) {
+          const next = replaceIn(value, finding);
+          if (next === undefined) continue;
+          value = next;
+          applied.push(finding);
+        }
+        if (value === current) continue;
+        dispatchFields({
+          type: 'UPDATE',
+          path,
+          value,
+          // the rich text editor only picks up a value from outside when its initial value
+          // changes as well
+          ...(ofField[0]?.fieldType === 'richText' ? { initialValue: value } : {}),
+        });
       }
-      setModified(true);
-      markHandled(finding);
-      return true;
+      if (applied.length > 0) {
+        setModified(true);
+        markHandled(applied, 'applied');
+      }
+      return findings.filter((finding) => !applied.includes(finding));
     },
     [dispatchFields, getDataByPath, markHandled, setModified],
   );
 
-  const openFindings =
-    state.kind === 'done' ? state.findings.filter((finding) => !handled.has(finding.id)) : [];
+  const dismiss = useCallback(
+    (finding: ProofreadFinding): void => markHandled([finding], 'dismissed'),
+    [markHandled],
+  );
 
-  return { state, openFindings, apply, dismiss: markHandled, skip, retry };
+  return { state, handled, apply, dismiss, retry };
 };

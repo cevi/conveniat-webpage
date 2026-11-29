@@ -125,3 +125,87 @@ export const replaceUniqueInLexical = (
   target.text = (target.text as string).replace(original, () => suggestion);
   return copy;
 };
+
+/** A stretch of a field's text: plain text, or the place of a finding. */
+export type ProofreadPiece = string | ProofreadFinding;
+
+/** One field with findings, its text cut into excerpts around them. */
+export interface ProofreadField {
+  path: string;
+  label: string;
+  excerpts: ProofreadPiece[][];
+}
+
+/** Longer stretches without a finding are cut, so a long page stays readable in the dialog. */
+const EXCERPT_CONTEXT = 80;
+
+/** The rest of the paragraph after a finding, shortened when it is long. */
+const head = (text: string): string => {
+  const line = text.split('\n', 1)[0] ?? '';
+  if (line.length <= EXCERPT_CONTEXT) return line;
+  return `${line.slice(0, EXCERPT_CONTEXT).replace(/\S*$/, '')}…`;
+};
+
+/** The start of the paragraph before a finding, shortened when it is long. */
+const tail = (text: string): string => {
+  const line = text.slice(text.lastIndexOf('\n') + 1);
+  if (line.length <= EXCERPT_CONTEXT) return line;
+  return `…${line.slice(-EXCERPT_CONTEXT).replace(/^\S*/, '')}`;
+};
+
+/** Where a finding stands in the text of its field, or -1 when the text changed since. */
+const positionOf = (text: string, { before, original, after }: ProofreadFinding): number => {
+  const position = text.indexOf(before + original + after);
+  return position === -1 ? -1 : position + before.length;
+};
+
+const excerptsOf = (text: string, findings: ProofreadFinding[]): ProofreadPiece[][] => {
+  const excerpts: ProofreadPiece[][] = [];
+  const apart: ProofreadPiece[][] = [];
+  let current: ProofreadPiece[] = [];
+  let end = 0;
+  const placed = findings
+    .map((finding) => ({ finding, position: positionOf(text, finding) }))
+    .toSorted((a, b) => a.position - b.position);
+
+  for (const { finding, position } of placed) {
+    // a place that is gone, or lies within another finding, gets an excerpt of its own
+    if (position < end) {
+      apart.push([`…${finding.before}`, finding, `${finding.after}…`]);
+      continue;
+    }
+    const between = text.slice(end, position);
+    if (current.length === 0) {
+      current.push(tail(between));
+    } else if (between.length > 2 * EXCERPT_CONTEXT) {
+      excerpts.push([...current, head(between)]);
+      current = [tail(between)];
+    } else {
+      current.push(between);
+    }
+    current.push(finding);
+    end = position + finding.original.length;
+  }
+  if (current.length > 0) excerpts.push([...current, head(text.slice(end))]);
+  return [...excerpts, ...apart].map((pieces) => pieces.filter((piece) => piece !== ''));
+};
+
+/** The findings of each field, by its path. By hand: an editor's browser may lack `Map.groupBy`. */
+export const findingsByPath = (findings: ProofreadFinding[]): Map<string, ProofreadFinding[]> => {
+  const byPath = new Map<string, ProofreadFinding[]>();
+  for (const finding of findings) {
+    byPath.set(finding.path, [...(byPath.get(finding.path) ?? []), finding]);
+  }
+  return byPath;
+};
+
+/** Places the findings in the text of their fields, in the order the check reported the fields. */
+export const groupFindingsByField = (
+  findings: ProofreadFinding[],
+  valueOf: (path: string) => unknown,
+): ProofreadField[] =>
+  [...findingsByPath(findings)].map(([path, ofField]) => {
+    const value = valueOf(path);
+    const text = typeof value === 'string' ? value : lexicalPlainText(value);
+    return { path, label: ofField[0]?.fieldLabel ?? '', excerpts: excerptsOf(text, ofField) };
+  });
