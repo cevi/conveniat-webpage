@@ -121,3 +121,38 @@ describe('PayloadSettingsAdapter.deleteUnreferencedHoefe', () => {
     expect(payload.find).not.toHaveBeenCalled();
   });
 });
+
+describe('PayloadSettingsAdapter.addMissingHofRegions', () => {
+  it('adds the Höfe without a row and leaves the rows of the editors alone', async () => {
+    const found: Record<string, unknown[]> = {
+      hoefe: [
+        { id: 'uster', name: 'Uster', groupId: '1' },
+        { id: 'wil', name: 'Wil', groupId: '2' },
+        { id: 'demo', name: 'Demo', groupId: '3' },
+        // its group left the parent group in Cevi.DB
+        { id: 'gone', name: 'Gone', groupId: '9' },
+      ],
+      'hof-regions': [{ id: 'row', hof: 'uster', regions: ['region_bern'] }],
+    };
+    const create = jest.fn();
+    const adapter = new PayloadSettingsAdapter({
+      find: ({ collection }: { collection: string }) =>
+        Promise.resolve({ docs: found[collection] ?? [] }),
+      create,
+    } as unknown as Payload);
+
+    const withoutRegion = await adapter.addMissingHofRegions(
+      new Map([
+        ['1', ['region_zuerich']],
+        ['2', ['region_ostschweiz']],
+        ['3', []],
+      ]),
+    );
+
+    expect(create.mock.calls).toEqual([
+      [{ collection: 'hof-regions', data: { hof: 'wil', regions: ['region_ostschweiz'] } }],
+      [{ collection: 'hof-regions', data: { hof: 'demo', regions: [] } }],
+    ]);
+    expect(withoutRegion).toEqual(['Demo']);
+  });
+});

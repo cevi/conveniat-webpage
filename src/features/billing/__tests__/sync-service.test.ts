@@ -193,6 +193,7 @@ describe('Sync Service', () => {
       getHofEvents: jest.fn().mockResolvedValue([mockEvent]),
       upsertHoefe: jest.fn(),
       deleteUnreferencedHoefe: jest.fn(),
+      addMissingHofRegions: jest.fn(),
       updateNextReferenceNumber: jest.fn(),
     };
 

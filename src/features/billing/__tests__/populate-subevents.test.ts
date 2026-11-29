@@ -56,6 +56,7 @@ describe('populateSubeventsUseCase', () => {
       getHofEvents: jest.fn(),
       upsertHoefe: jest.fn(),
       deleteUnreferencedHoefe: jest.fn().mockResolvedValue([]),
+      addMissingHofRegions: jest.fn().mockResolvedValue([]),
       updateNextReferenceNumber: jest.fn(),
     };
 
@@ -133,7 +134,6 @@ describe('populateSubeventsUseCase', () => {
       {
         groupId: '2',
         name: 'Altstetten & Albisrieden',
-        regions: [],
         events: [
           { eventId: 'e-3', eventName: 'conveniat27 Altstetten Leitende' },
           { eventId: 'e-2', eventName: 'Hauptlager conveniat27 - Altstetten & Albisrieden' },
@@ -149,7 +149,6 @@ describe('populateSubeventsUseCase', () => {
       storedHof({
         groupId: '1',
         name: 'Hof Basel',
-        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'alt@example.com',
         reminderRecipientsOverride: 'chef@example.com',
@@ -196,7 +195,6 @@ describe('populateSubeventsUseCase', () => {
       {
         groupId: '1',
         name: 'Basel',
-        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'neu@example.com, zweite@example.com',
         addressManagers: [manager('neu@example.com'), manager('zweite@example.com')],
@@ -204,7 +202,6 @@ describe('populateSubeventsUseCase', () => {
       {
         groupId: '2',
         name: 'Chur',
-        regions: [],
         events: [{ eventId: 'e-2', eventName: 'conveniat27 Chur' }],
         addressManagerEmails: '',
         addressManagers: [],
@@ -217,7 +214,6 @@ describe('populateSubeventsUseCase', () => {
       storedHof({
         groupId: '1',
         name: 'Basel',
-        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'av@example.com',
         addressManagers: [{ id: 'row-1', ...manager('av@example.com') }],
@@ -260,7 +256,6 @@ describe('populateSubeventsUseCase', () => {
       storedHof({
         groupId: '1',
         name: 'Basel',
-        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'av@example.com',
         addressManagers: [{ id: 'row-1', name: null, email: 'av@example.com' }],
@@ -284,7 +279,6 @@ describe('populateSubeventsUseCase', () => {
       storedHof({
         groupId: '1',
         name: 'Basel',
-        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'av@example.com',
       }),
@@ -301,7 +295,6 @@ describe('populateSubeventsUseCase', () => {
       {
         groupId: '1',
         name: 'Basel',
-        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'av@example.com',
         addressManagers: [manager('av@example.com')],
@@ -506,26 +499,29 @@ describe('populateSubeventsUseCase', () => {
     expect(mockSettingsRepo.deleteUnreferencedHoefe).toHaveBeenCalledWith([]);
   });
 
-  it('reads the regions of a Hof from the name of its group, and follows a rename', async () => {
-    mockSettingsRepo.getHoefe.mockResolvedValue([
-      storedHof({
-        groupId: '1',
-        name: 'Pfäffikon + Windisch',
-        regions: ['region_zuerich'],
-        events: [{ eventId: 'e-1', eventName: 'conveniat27 - Pfäffikon + Windisch' }],
-      }),
-    ]);
+  it('adds missing Höfe to the table of regions, and warns about those without one', async () => {
     mockHitobitoService.fetchSubgroups.mockResolvedValue([
-      { id: '1', name: 'Region Zürich/AGSOLUZG - Pfäffikon + Windisch' },
+      { id: '1', name: 'AGSOLUZG/Ostschweiz - Horw + Herisau' },
+      { id: '2', name: 'Hof ohne Region' },
+      // its name leaves out the region of its second Abteilung
+      { id: '4699', name: 'Region Zürich - Pfäffikon + Windisch' },
     ]);
-    mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
-      { id: 'e-1', name: 'conveniat27 - Pfäffikon + Windisch' },
-    ]);
+    mockHitobitoService.fetchEventsForGroup.mockResolvedValue([]);
+    mockSettingsRepo.addMissingHofRegions.mockResolvedValue(['Hof ohne Region']);
 
     await populateSubeventsUseCase(mockHitobitoService, mockSettingsRepo, mockLogger);
 
-    const [writes] = mockSettingsRepo.upsertHoefe.mock.calls[0] ?? [];
-    expect(writes?.map(({ regions }) => regions)).toEqual([['region_zuerich', 'ag_so_lu_zg']]);
+    expect(mockSettingsRepo.addMissingHofRegions).toHaveBeenCalledWith(
+      new Map([
+        ['1', ['ag_so_lu_zg', 'region_ostschweiz']],
+        ['2', []],
+        ['4699', ['region_zuerich', 'ag_so_lu_zg']],
+      ]),
+    );
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'Added Höfe without a region to the table of regions',
+      { 'billing.hoefe_without_region': 'Hof ohne Region' },
+    );
   });
 
   it('ignores Aufbau- and Abbaulager events and cleans them from the stored Höfe', async () => {
@@ -582,7 +578,6 @@ describe('populateSubeventsUseCase', () => {
       {
         groupId: '2',
         name: 'Bern',
-        regions: [],
         events: [{ eventId: 'e-new-haupt', eventName: 'Hauptlager conveniat27 Bern' }],
         addressManagerEmails: '',
         addressManagers: [],

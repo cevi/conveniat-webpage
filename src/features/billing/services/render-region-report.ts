@@ -937,7 +937,7 @@ export async function renderRegionReportPdf(report: RegionReport): Promise<Buffe
     bullet('Standortbestimmung:', 'Umfrage im Hof-Dashboard, die neueste Antwort jedes Hofs.');
     bullet(
       'Zuordnung:',
-      'Die Höfe sind den Regionen über ihre Gruppe in der Cevi.DB zugeordnet, die Abteilungen aus der Prognose den Höfen über ihre Namen. Ein Hof aus mehreren Regionen zählt in jeder davon ganz und im Total einmal, darum können die Regionen zusammen mehr ergeben als das Total. Einzelne Zuordnungen können abweichen.',
+      'Die Höfe sind den Regionen im CMS unter «Regionen der Höfe» zugeordnet, die Abteilungen aus der Prognose den Höfen über ihre Namen. Ein Hof aus mehreren Regionen zählt in jeder davon ganz und im Total einmal, darum können die Regionen zusammen mehr ergeben als das Total. Einzelne Zuordnungen können abweichen.',
     );
     bullet(
       'Abteilungen ohne Bewegung:',

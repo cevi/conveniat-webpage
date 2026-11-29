@@ -688,9 +688,9 @@ export const text = {
   noAvp: { de: 'keine AVP erfasst', en: 'no AVP recorded', fr: 'aucune AVP saisie' },
   regionHoefe: { de: 'Höfe der Region', en: 'Höfe of the region', fr: 'Hofs de la région' },
   noRegionHoefe: {
-    de: 'In der Cevi.DB ist noch kein Hof dieser Region zugeordnet.',
-    en: 'No Hof is assigned to this region in Cevi.DB yet.',
-    fr: 'Aucun Hof n’est encore attribué à cette région dans Cevi.DB.',
+    de: 'Dieser Region ist noch kein Hof zugeordnet.',
+    en: 'No Hof is assigned to this region yet.',
+    fr: 'Aucun Hof n’est encore attribué à cette région.',
   },
   filterNoRegistration: { de: 'Ohne Anmeldung', en: 'No registration', fr: 'Sans inscription' },
   filterNoSurvey: {

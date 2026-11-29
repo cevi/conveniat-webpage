@@ -260,7 +260,7 @@ export function openTimeBetween(from: Date, to: Date): number {
   return Math.max(0, to.getTime() - from.getTime() - Math.max(0, holidays));
 }
 
-/** The regions of a Hof; until its Cevi.DB group says, that of its largest Abteilung. */
+/** The regions of a Hof; until somebody assigns one, that of its largest Abteilung. */
 function regionsOfHof(
   hof: ReportHof,
   abteilungen: readonly ForecastAbteilung[],

@@ -18,6 +18,7 @@ import {
   REGISTRATION_DEADLINE,
   type ReportParticipant,
 } from '@/features/payload-cms/payload-cms/region-report/region-report';
+import { findHofRegions } from '@/features/payload-cms/payload-cms/utils/find-hof-regions';
 import type { Form } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
 import config from '@payload-config';
@@ -104,19 +105,20 @@ export const getRegionOverviews = async (
   const payload = await getPayload({ config });
   const now = new Date();
 
-  const [areas, dashboardForms, hoefe, participants] = await Promise.all([
+  const [areas, dashboardForms, hoefe, regionsByHof, participants] = await Promise.all([
     getHofDashboardAreas(payload),
     findDashboardForms(payload, locale),
     payload.find({
       collection: 'hoefe',
       // a Hof from before the checkbox has no value
-      where: { regions: { in: [...regions] }, excludedFromReport: { not_equals: true } },
+      where: { excludedFromReport: { not_equals: true } },
       sort: 'name',
       depth: 0,
       pagination: false,
       overrideAccess: true,
-      select: { name: true, regions: true, addressManagerEmails: true, addressManagers: true },
+      select: { name: true, addressManagerEmails: true, addressManagers: true },
     }),
+    findHofRegions(payload),
     payload.find({
       collection: 'bill-participants',
       depth: 0,
@@ -147,14 +149,14 @@ export const getRegionOverviews = async (
     const row = report?.regions.find((region) => region.key === key);
     const reported = new Map((row?.hoefe ?? []).map((hof) => [hof.id, hof]));
     const regionHoefe = hoefe.docs
-      .filter((hof) => hof.regions?.includes(key) === true)
+      .filter((hof) => regionsByHof.get(hof.id)?.includes(key) === true)
       .map((hof): RegionHof => {
         const ofHof = submissions.filter((submission) => idOf(submission.hof) === hof.id);
         const registration = reported.get(hof.id);
         return {
           id: hof.id,
           name: hof.name,
-          alsoIn: (hof.regions ?? []).filter((region) => region !== key),
+          alsoIn: (regionsByHof.get(hof.id) ?? []).filter((region) => region !== key),
           contacts: syncedContactsOf(hof),
           forms: forms.map((form) => {
             const { progress, state } = formStanding(form, ofHof, now);

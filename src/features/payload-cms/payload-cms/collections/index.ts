@@ -20,6 +20,7 @@ import { GenericPage as GenericPageCollection } from '@/features/payload-cms/pay
 import { JobCollection } from '@/features/payload-cms/payload-cms/collections/helper-job-collection';
 import { HelperShiftsCollection } from '@/features/payload-cms/payload-cms/collections/helper-shifts-collection';
 import { HoefeCollection } from '@/features/payload-cms/payload-cms/collections/hoefe-collection';
+import { HofRegionsCollection } from '@/features/payload-cms/payload-cms/collections/hof-regions-collection';
 import { ImageCollection } from '@/features/payload-cms/payload-cms/collections/image-collection';
 import { OutgoingEmails } from '@/features/payload-cms/payload-cms/collections/outgoing-emails';
 import { PayloadWorkersCollection } from '@/features/payload-cms/payload-cms/collections/payload-workers';
@@ -97,6 +98,7 @@ const rawCollectionsConfig: CollectionConfig[] = [
   BankImportsCollection,
   BillPdfsCollection,
   HoefeCollection,
+  HofRegionsCollection,
   WristbandsCollection,
   WristbandHelpersCollection,
   OutgoingEmails,

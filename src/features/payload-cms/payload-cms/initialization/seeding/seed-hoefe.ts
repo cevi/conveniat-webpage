@@ -1,11 +1,12 @@
+import type { RegionKey } from '@/config/regions';
 import { HAUPTLEITUNG_ROLE_TYPE } from '@/features/payload-cms/payload-cms/utils/hof-membership';
 import type { Hof } from '@/features/payload-cms/payload-types';
 import type { Payload } from 'payload';
 
 type HofSeed = Pick<
   Hof,
-  'name' | 'groupId' | 'regions' | 'events' | 'addressManagerEmails' | 'reminderRecipientsOverride'
->;
+  'name' | 'groupId' | 'events' | 'addressManagerEmails' | 'reminderRecipientsOverride'
+> & { regions: RegionKey[] };
 
 /**
  * Fake Höfe, so a local stack has something to pick wherever a Hof is referenced. The ids are
@@ -48,8 +49,9 @@ const HOEFE: HofSeed[] = [
 
 /** Creates the fake Höfe of the dev seed. */
 export const seedHoefe = async (payload: Payload): Promise<void> => {
-  for (const hof of HOEFE) {
-    await payload.create({ collection: 'hoefe', data: hof, context: { internal: true } });
+  for (const { regions, ...data } of HOEFE) {
+    const hof = await payload.create({ collection: 'hoefe', data, context: { internal: true } });
+    await payload.create({ collection: 'hof-regions', data: { hof: hof.id, regions } });
   }
 };
 

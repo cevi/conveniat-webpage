@@ -17,7 +17,7 @@ export interface ReportHof {
   name: string;
   groupId: string;
   eventIds: string[];
-  /** From its Cevi.DB group; empty for a Hof not synced since the regions are kept. */
+  /** From the table of regions; empty for a Hof nobody assigned. */
   regions: RegionKey[];
 }
 

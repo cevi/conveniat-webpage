@@ -100,9 +100,11 @@ describe('HoefeCollection', () => {
 
 describe('deleting a Hof', () => {
   const deleteHooks = HoefeCollection.hooks?.afterDelete ?? [];
+  const deleteDocuments = jest.fn();
   const runDeleteHooks = async (context: Record<string, unknown>): Promise<void> => {
     const payload = {
       find: jest.fn().mockResolvedValue({ docs: [] }),
+      delete: deleteDocuments,
       logger: { error: jest.fn() },
     };
     for (const hook of deleteHooks) {
@@ -118,6 +120,16 @@ describe('deleting a Hof', () => {
   it('brings the AVP channels up to date when an admin deletes a Hof by hand', async () => {
     await runDeleteHooks({});
     expect(resyncAvpChannels).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes its row out of the table of regions', async () => {
+    await runDeleteHooks({ internal: true });
+    expect(deleteDocuments).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'hof-regions',
+        where: { hof: { equals: 'hof-uster' } },
+      }),
+    );
   });
 
   it('leaves that to the end of the sync when the sync deletes a Hof', async () => {

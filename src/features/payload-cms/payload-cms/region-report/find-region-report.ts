@@ -9,6 +9,7 @@ import type {
 } from '@/features/payload-cms/payload-cms/region-report/region-report';
 import { buildRegionReport } from '@/features/payload-cms/payload-cms/region-report/region-report';
 import type { ForecastAnswer } from '@/features/payload-cms/payload-cms/region-report/region-report-forecast';
+import { findHofRegions } from '@/features/payload-cms/payload-cms/utils/find-hof-regions';
 import type { FormSubmission } from '@/features/payload-cms/payload-types';
 import type { Payload } from 'payload';
 
@@ -93,15 +94,16 @@ export async function findRegionReport(
   participants: ReportParticipant[],
   now: Date,
 ): Promise<RegionReport | undefined> {
-  const [forecast, survey, hoefe] = await Promise.all([
+  const [forecast, survey, hoefe, regionsByHof] = await Promise.all([
     findSubmissionsAsking(payload, FORECAST_FIELD),
     findSubmissionsAsking(payload, SURVEY_FIELD),
     payload.find({
       collection: 'hoefe',
       depth: 0,
       pagination: false,
-      select: { name: true, groupId: true, events: true, regions: true, excludedFromReport: true },
+      select: { name: true, groupId: true, events: true, excludedFromReport: true },
     }),
+    findHofRegions(payload),
   ]);
   if (forecast.length === 0) return undefined;
 
@@ -124,7 +126,7 @@ export async function findRegionReport(
         name: hof.name,
         groupId: hof.groupId,
         eventIds: (hof.events ?? []).map((event) => event.eventId),
-        regions: hof.regions ?? [],
+        regions: regionsByHof.get(hof.id) ?? [],
       })),
       forecast: forecast.map((submission) => toForecastAnswer(submission)),
       survey: survey.flatMap((submission) => toSurveyAnswer(submission) ?? []),
