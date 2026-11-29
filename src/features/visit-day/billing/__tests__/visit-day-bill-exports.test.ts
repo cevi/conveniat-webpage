@@ -43,6 +43,8 @@ describe('buildAddressRows', () => {
         Halbtax: 1,
         'kein Abo': 0,
         'unter 6 Jahre': 1,
+        'Übernachtung im Goms': 0,
+        'anderer Fall': 0,
         'anderes / ohne Angabe': 0,
         Anmeldungen: '5321-B007, EXT-B003',
         Bezahlt: 'teilweise',

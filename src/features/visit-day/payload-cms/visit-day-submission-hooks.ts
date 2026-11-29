@@ -13,6 +13,9 @@ import { createVisitDayBill } from '@/features/visit-day/billing/create-visit-da
 import { formatVisitDay } from '@/features/visit-day/format-visit-day';
 import {
   EXTERNAL_VISIT,
+  MAX_CHILDREN,
+  personAnswerName,
+  UNDER_SIX,
   VISITING_CHILD,
   WITH_LUNCH,
   WITHOUT_LUNCH,
@@ -71,6 +74,8 @@ interface VisitDayBlock extends BillAnswerFields {
   visitorTypeField?: string | null;
   /** the most persons per registration, where the field asks for them itself */
   maxPersons?: number | null;
+  /** the answer with the children under 6 who come besides the persons, see `MAX_CHILDREN` */
+  childCountField?: string | null;
   /** the answer with the name of the relative at the camp, required of who visits one */
   childNameField?: string | null;
 }
@@ -268,11 +273,22 @@ export const resolveVisitDay: CollectionBeforeChangeHook<FormSubmission> = async
     visit = { hofId: hof.id, hofName: hof.name, hofEventId, day };
   }
 
-  const persons = Number(answers.find((answer) => answer.field === block.personCountField)?.value);
+  const adults = Number(answers.find((answer) => answer.field === block.personCountField)?.value);
   const maxPersons = typeof block.maxPersons === 'number' ? block.maxPersons : Infinity;
-  if (!Number.isInteger(persons) || persons < 1 || persons > maxPersons) {
+  if (!Number.isInteger(adults) || adults < 1 || adults > maxPersons) {
     return refuse(invalidPersonCountMessage, locale);
   }
+  // a form from before the children, or a client that sent none, brings no children
+  const childAnswer =
+    typeof block.childCountField === 'string' && block.childCountField !== ''
+      ? answers.find((answer) => answer.field === block.childCountField)?.value
+      : undefined;
+  const children = childAnswer === undefined || childAnswer === '' ? 0 : Number(childAnswer);
+  if (!Number.isInteger(children) || children < 0 || children > MAX_CHILDREN) {
+    return refuse(invalidPersonCountMessage, locale);
+  }
+  // every child takes a place and is billed like a person, the SBB day pass aside
+  const persons = adults + children;
 
   let withLunch = true;
   if (asksLunch(block)) {
@@ -292,6 +308,15 @@ export const resolveVisitDay: CollectionBeforeChangeHook<FormSubmission> = async
     }
   }
 
+  // a child travels for free whatever was sent, so its bill and the rail ticket export agree
+  if (typeof block.travelPassField === 'string' && block.travelPassField !== '') {
+    for (let person = adults + 1; person <= persons; person++) {
+      const field = personAnswerName(block.travelPassField, person);
+      const passAnswer = answers.find((answer) => answer.field === field);
+      if (passAnswer === undefined) answers.push({ field, value: UNDER_SIX });
+      else passAnswer.value = UNDER_SIX;
+    }
+  }
   hofAnswer.value = visit.hofName;
   // in German like the rest of the confirmation email, which is written in the default locale
   answers.push({ field: block.dayField, value: formatVisitDay(visit.day.date, 'de') });

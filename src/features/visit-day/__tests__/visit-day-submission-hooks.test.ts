@@ -400,6 +400,57 @@ describe('a Besuchstag field that asks whom they visit and the persons', () => {
   });
 });
 
+/** One person with a GA and children, the first of them sent with a day pass. */
+const withChildren = (children: string, childPass = 'kein_abo'): Answer[] => [
+  { field: 'hof', value: 'uster' },
+  { field: 'anzahl_personen', value: '1' },
+  { field: 'anzahl_kinder', value: children },
+  { field: 'mittagessen', value: 'ja' },
+  { field: 'oev_abo_1', value: 'ga' },
+  { field: 'oev_abo_2', value: childPass },
+];
+
+describe('children under 6 besides the persons', () => {
+  const settings = { maxPersons: 2, childCountField: 'anzahl_kinder', travelPassField: 'oev_abo' };
+
+  it('take a place each, after the persons, and never an SBB day pass', async () => {
+    visitorRows.count.mockResolvedValue(0);
+    const { request } = fakeRequest(settings);
+
+    const answers = await submit(request, withChildren('2'));
+    await save(request, answers);
+
+    expect(answers).toEqual(
+      expect.arrayContaining([
+        { field: 'oev_abo_1', value: 'ga' },
+        { field: 'oev_abo_2', value: 'unter_6' },
+        { field: 'oev_abo_3', value: 'unter_6' },
+      ]),
+    );
+    expect(registrationRows.create.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        visitors: { create: [{ personNumber: 1 }, { personNumber: 2 }, { personNumber: 3 }] },
+      },
+    });
+  });
+
+  it('count against the free places like the persons', async () => {
+    visitorRows.count.mockResolvedValue(498);
+
+    await expect(submit(fakeRequest(settings).request, withChildren('2'))).rejects.toThrow(
+      'nicht mehr genug Plätze',
+    );
+  });
+
+  it('are refused beyond five', async () => {
+    visitorRows.count.mockResolvedValue(0);
+
+    await expect(submit(fakeRequest(settings).request, withChildren('6'))).rejects.toThrow(
+      'Anzahl Personen ist ungültig',
+    );
+  });
+});
+
 /** The answers of a visitor without a Hof for the day in the settings above. */
 const externalVisit = (persons: string): Answer[] => [
   { field: 'besuch', value: 'extern' },

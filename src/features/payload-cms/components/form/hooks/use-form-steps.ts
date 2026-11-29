@@ -8,6 +8,7 @@ import type {
 } from '@/features/payload-cms/components/form/types';
 import { getFormStorageKey } from '@/features/payload-cms/components/form/utils/get-form-storage-key';
 import { getJobPeriodFieldName } from '@/features/payload-cms/components/form/utils/job-period';
+import { MAX_CHILDREN, personAnswerName } from '@/features/visit-day/visit-day-choices';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FieldName, UseFormReturn } from 'react-hook-form';
 import { useWatch } from 'react-hook-form';
@@ -72,12 +73,28 @@ const getFieldNames = (
   }
   // a job with a minimum duration also asks for the helper's days
   if (field.blockType === 'jobSelection') names.push(getJobPeriodFieldName(field.name));
-  // the Besuchstag field also asks whom they visit, the persons, lunch and, without a Hof, the day
+  // the Besuchstag field also asks whom they visit, the persons and children, lunch, each
+  // person's travel pass and, without a Hof, the day
   if (field.blockType === 'visitDaySelection') {
-    for (const name of [field.visitorTypeField, field.childNameField, field.lunchField]) {
-      if (typeof name === 'string' && name !== '') names.push(name);
+    const isName = (name: string | null | undefined): name is string =>
+      typeof name === 'string' && name !== '';
+    for (const name of [
+      field.visitorTypeField,
+      field.childNameField,
+      field.lunchField,
+      field.childCountField,
+    ]) {
+      if (isName(name)) names.push(name);
     }
-    if (typeof field.maxPersons === 'number') names.push(field.personCountField);
+    if (typeof field.maxPersons === 'number') {
+      names.push(field.personCountField);
+      const mostPersons = field.maxPersons + (isName(field.childCountField) ? MAX_CHILDREN : 0);
+      if (isName(field.travelPassField)) {
+        for (let person = 1; person <= mostPersons; person++) {
+          names.push(personAnswerName(field.travelPassField, person));
+        }
+      }
+    }
     names.push(field.dayField);
   }
   return names;

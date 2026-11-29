@@ -17,12 +17,40 @@ export const WITH_LUNCH = 'ja';
 export const WITHOUT_LUNCH = 'nein';
 
 /**
- * The travel pass answers of persons who travel without the SBB day pass the Besuchstag ticket
- * otherwise includes: a GA already covers the journey, and children under 6 travel for free.
- * Whether someone holds a Halbtax does not change the price.
+ * The most children under 6 a registration brings besides its persons. The form offers to add
+ * one until then, without naming the limit.
  */
-const TRAVEL_PASSES_WITHOUT_RAIL_TICKET: ReadonlySet<string> = new Set(['ga', 'unter_6']);
+export const MAX_CHILDREN = 5;
+
+/** The children an answer names, none before any is added. */
+export const childrenOf = (answer: unknown): number => {
+  const count = Number(answer);
+  return Number.isInteger(count) && count > 0 ? Math.min(count, MAX_CHILDREN) : 0;
+};
+
+/** The travel pass answer of a person who gets the SBB day pass with the ticket. */
+export const WITH_RAIL_TICKET = 'kein_abo';
+
+/** The travel pass answer of a child under 6, who travels for free. */
+export const UNDER_SIX = 'unter_6';
+
+/**
+ * The travel pass answers of persons who travel without the SBB day pass the Besuchstag ticket
+ * otherwise includes, in the order the form offers them: who sleeps in the Goms needs no
+ * journey, a GA already covers it, children under 6 travel for free, and other cases are agreed
+ * beforehand. Whether someone holds a Halbtax does not change the price.
+ */
+export const TRAVEL_PASSES_WITHOUT_RAIL_TICKET = ['goms', 'ga', UNDER_SIX, 'andere'] as const;
 
 /** Whether a person with this travel pass answer is billed the SBB day pass. */
 export const needsRailTicket = (travelPass: string | undefined): boolean =>
-  travelPass === undefined || !TRAVEL_PASSES_WITHOUT_RAIL_TICKET.has(travelPass);
+  travelPass === undefined ||
+  !(TRAVEL_PASSES_WITHOUT_RAIL_TICKET as readonly string[]).includes(travelPass);
+
+/**
+ * The persons and children a registration brings, by number: the persons come first as person
+ * 1 and 2, the children follow them. Each person's own answers end in their number, like
+ * `oev_abo_3`.
+ */
+export const personAnswerName = (field: string, personNumber: number): string =>
+  `${field}_${String(personNumber)}`;
