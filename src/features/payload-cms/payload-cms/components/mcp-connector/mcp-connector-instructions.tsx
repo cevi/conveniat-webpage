@@ -5,13 +5,17 @@ import type { StaticTranslationString } from '@/types/types';
 import {
   Collapsible,
   CopyToClipboard,
+  TextInput,
   useConfig,
+  useDocumentInfo,
   useFormFields,
   useTranslation,
 } from '@payloadcms/ui';
 import type React from 'react';
+import { useState } from 'react';
 
-const AUTHORIZATION_HEADER = 'Authorization: Bearer <API-Key>';
+/** Stands in for the key wherever it is not known. */
+const KEY_PLACEHOLDER = '<API-Key>';
 
 const OPERATION_PATH = /^(\w+)\.(find|create|update|delete)$/;
 const TOOL_PATH = /^payload-mcp-tool\.(\w+)$/;
@@ -22,9 +26,9 @@ const titleText: StaticTranslationString = {
   fr: 'Connecter un client',
 };
 const prepareText: StaticTranslationString = {
-  de: 'Hake die Berechtigungen an, die der Client braucht, generiere oben einen API-Schlüssel, kopiere ihn und speichere erst dann. Trage ihn danach im Client ein. Gib ihn nicht weiter: Wer ihn hat, handelt im Namen der Person, der er gehört.',
-  en: 'Tick the capabilities the client needs, generate an API key above, copy it and only then save. Then enter it in the client. Do not pass it on: whoever has it acts as the user it belongs to.',
-  fr: 'Cochez les capacités dont le client a besoin, générez une clé API ci-dessus, copiez-la, puis enregistrez. Saisissez-la ensuite dans le client. Ne la transmettez pas : qui la possède agit au nom de la personne à qui elle appartient.',
+  de: 'Hake die Berechtigungen an, die der Client braucht, generiere oben einen API-Schlüssel, kopiere unten, was dein Client braucht, und speichere erst dann: Danach ist der Schlüssel nicht mehr sichtbar. Gib ihn nicht weiter: Wer ihn hat, handelt im Namen der Person, der er gehört.',
+  en: 'Tick the capabilities the client needs, generate an API key above, copy what your client needs below and only then save: after that the key is no longer visible. Do not pass it on: whoever has it acts as the user it belongs to.',
+  fr: 'Cochez les capacités dont le client a besoin, générez une clé API ci-dessus, copiez ci-dessous ce dont votre client a besoin et n’enregistrez qu’ensuite : la clé n’est alors plus visible. Ne la transmettez pas : qui la possède agit au nom de la personne à qui elle appartient.',
 };
 const urlLabel: StaticTranslationString = {
   de: 'Konnektor-URL',
@@ -32,11 +36,21 @@ const urlLabel: StaticTranslationString = {
   fr: 'URL du connecteur',
 };
 const headerLabel: StaticTranslationString = {
-  de: 'Autorisierung',
-  en: 'Authorization',
-  fr: 'Autorisation',
+  de: 'Authorization-Header',
+  en: 'Authorization header',
+  fr: 'En-tête Authorization',
 };
 const toolsLabel: StaticTranslationString = { de: 'Tools', en: 'Tools', fr: 'Outils' };
+const pasteLabel: StaticTranslationString = {
+  de: 'API-Schlüssel einsetzen',
+  en: 'Fill in the API key',
+  fr: 'Insérer la clé API',
+};
+const pasteDescription: StaticTranslationString = {
+  de: 'Ein gespeicherter Schlüssel ist nicht mehr sichtbar. Füge ihn hier ein, um Header und Befehl vollständig zu kopieren. Er wird nicht gespeichert.',
+  en: 'A saved key is no longer visible. Paste it here to copy the header and the command in full. It is not saved.',
+  fr: 'Une clé enregistrée n’est plus visible. Collez-la ici pour copier l’en-tête et la commande complets. Elle n’est pas enregistrée.',
+};
 const noToolsText: StaticTranslationString = {
   de: 'Keine. Hake mindestens eine Berechtigung an.',
   en: 'None. Tick at least one capability.',
@@ -86,26 +100,26 @@ const clients: ClientInstructions[] = [
       de: [
         'Öffne claude.ai/customize/connectors und füge einen benutzerdefinierten Connector hinzu.',
         'Gib ihm einen Namen und trage die Konnektor-URL ein.',
-        'Wähle «Keine Anmeldung» und füge unter «Request-Header» den Header authorization mit dem Wert «Bearer», Leerschlag, API-Schlüssel hinzu. Fehlt dieser Abschnitt, ist er für dein Konto noch nicht freigeschaltet; nimm dann Claude Code.',
+        'Wähle «Keine Anmeldung» und füge unter «Request-Header» den Header authorization mit dem Wert von oben hinzu. Fehlt dieser Abschnitt, ist er für dein Konto noch nicht freigeschaltet; nimm dann Claude Code.',
       ],
       en: [
         'Open claude.ai/customize/connectors and add a custom connector.',
         'Give it a name and enter the connector URL.',
-        'Choose “No sign-in” and, under “Request headers”, add the header authorization with the value “Bearer”, a space, then the API key. If that section is missing, your account does not have it yet; use Claude Code instead.',
+        'Choose “No sign-in” and, under “Request headers”, add the header authorization with the value from above. If that section is missing, your account does not have it yet; use Claude Code instead.',
       ],
       fr: [
         'Ouvrez claude.ai/customize/connectors et ajoutez un connecteur personnalisé.',
         'Donnez-lui un nom et saisissez l’URL du connecteur.',
-        'Choisissez « Pas de connexion » et ajoutez sous « En-têtes de requête » l’en-tête authorization avec la valeur « Bearer », une espace, puis la clé API. Si cette section manque, votre compte n’y a pas encore accès ; utilisez alors Claude Code.',
+        'Choisissez « Pas de connexion » et ajoutez sous « En-têtes de requête » l’en-tête authorization avec la valeur ci-dessus. Si cette section manque, votre compte n’y a pas encore accès ; utilisez alors Claude Code.',
       ],
     },
   },
   {
     name: 'Claude Code',
     steps: {
-      de: ['Führe diesen Befehl im Terminal aus und ersetze <API-Key> durch den API-Schlüssel:'],
-      en: ['Run this command in a terminal and replace <API-Key> with the key:'],
-      fr: ['Exécutez cette commande dans un terminal en remplaçant <API-Key> par la clé :'],
+      de: ['Kopiere diesen Befehl und führe ihn im Terminal aus:'],
+      en: ['Copy this command and run it in a terminal:'],
+      fr: ['Copiez cette commande et exécutez-la dans un terminal :'],
     },
   },
 ];
@@ -138,7 +152,7 @@ const Copyable: React.FC<{ value: string }> = ({ value }) => (
 
 /**
  * Explains on an MCP API key how to enter it in ChatGPT, Claude and Claude Code, with the
- * connector URL of this deployment and the tools the key currently offers.
+ * connector URL of this deployment, the key as long as it is known, and the tools it currently offers.
  */
 const McpConnectorInstructions: React.FC = () => {
   const { i18n } = useTranslation();
@@ -154,18 +168,42 @@ const McpConnectorInstructions: React.FC = () => {
       .toSorted((a, b) => a.localeCompare(b))
       .join(', '),
   );
-  const command = `claude mcp add --transport http cms ${url} --header "${AUTHORIZATION_HEADER}"`;
+  // the form holds the key only until it is first saved, afterwards Payload masks it
+  const generatedKey = useFormFields(([fields]) => fields['apiKey']?.value);
+  const { id } = useDocumentInfo();
+  const [pastedKey, setPastedKey] = useState('');
+  const knownKey =
+    typeof generatedKey === 'string' && generatedKey !== '' ? generatedKey : pastedKey.trim();
+  const headerValue = `Bearer ${knownKey === '' ? KEY_PLACEHOLDER : knownKey}`;
+  const command = `claude mcp add --transport http cms ${url} --header "Authorization: ${headerValue}"`;
 
   return (
     <section className="field-type mt-8 mb-8">
       <h3 className="m-0 mb-2">{titleText[locale]}</h3>
       <p className="m-0 mb-4">{prepareText[locale]}</p>
+      {id !== undefined && (
+        <div className="mb-4">
+          <TextInput
+            path="mcpConnectorKey"
+            label={pasteLabel[locale]}
+            description={pasteDescription[locale]}
+            value={pastedKey}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+              setPastedKey(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              // the panel sits inside the document form, where Enter would save
+              if (event.key === 'Enter') event.preventDefault();
+            }}
+          />
+        </div>
+      )}
       <dl className="m-0 mb-2 grid gap-x-6 gap-y-2 sm:grid-cols-[max-content_1fr]">
         <Row label={urlLabel[locale]}>
           <Copyable value={url} />
         </Row>
         <Row label={headerLabel[locale]}>
-          <Copyable value={AUTHORIZATION_HEADER} />
+          <Copyable value={headerValue} />
         </Row>
         <Row label={toolsLabel[locale]}>{tools === '' ? noToolsText[locale] : tools}</Row>
       </dl>
