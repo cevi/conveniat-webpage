@@ -29,6 +29,12 @@ const skipString: StaticTranslationString = {
   en: 'Skip AI check',
 };
 
+const retryString: StaticTranslationString = {
+  de: 'Erneut prüfen',
+  fr: 'Vérifier à nouveau',
+  en: 'Check again',
+};
+
 const headingString: StaticTranslationString = {
   de: 'KI-Korrektur',
   fr: 'Correction IA',
@@ -174,7 +180,8 @@ const FindingRow: React.FC<{
 
 /**
  * The proofreading inside the publish dialog. While it runs the dialog holds its confirm button
- * back, and the editor can skip it; when it fails or findings remain open, they can confirm.
+ * back, and the editor can skip it. When it fails they can check again or confirm, and open
+ * findings do not keep them from confirming.
  */
 export const ProofreadPanel: React.FC<{
   locale: Config['locale'];
@@ -182,7 +189,10 @@ export const ProofreadPanel: React.FC<{
   onClose: () => void;
   onCheckingChange: (checking: boolean) => void;
 }> = ({ locale, onClose, onCheckingChange }) => {
-  const { state, openFindings, apply, dismiss, skip } = useProofread(locale, onCheckingChange);
+  const { state, openFindings, apply, dismiss, skip, retry } = useProofread(
+    locale,
+    onCheckingChange,
+  );
 
   if (state.kind === 'off' || state.kind === 'skipped') return <></>;
 
@@ -210,7 +220,14 @@ export const ProofreadPanel: React.FC<{
   }
 
   if (state.kind === 'failed') {
-    return <Notice icon={<Info className="h-4 w-4" aria-hidden />}>{failedString[locale]}</Notice>;
+    return (
+      <div className="flex flex-col items-start gap-2" aria-live="polite">
+        <Notice icon={<Info className="h-4 w-4" aria-hidden />}>{failedString[locale]}</Notice>
+        <Button buttonStyle="secondary" size="small" margin={false} onClick={retry}>
+          {retryString[locale]}
+        </Button>
+      </div>
+    );
   }
 
   if (openFindings.length === 0) {
