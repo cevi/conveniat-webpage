@@ -24,6 +24,9 @@ const manager = (email: string): HofAddressManager => ({ name: `Name of ${email}
 const logLevel = (): jest.Mock<void, [string, Record<string, unknown>?]> =>
   jest.fn<void, [string, Record<string, unknown>?]>();
 
+const groups = (...ids: string[]): { id: string; name: string }[] =>
+  ids.map((id) => ({ id, name: `Hof ${id}` }));
+
 describe('populateSubeventsUseCase', () => {
   let mockHitobitoService: jest.Mocked<HitobitoServicePort>;
   let mockSettingsRepo: jest.Mocked<SettingsPort>;
@@ -38,7 +41,7 @@ describe('populateSubeventsUseCase', () => {
     mockHitobitoService = {
       fetchParticipations: jest.fn(),
       fetchParticipationAnswers: jest.fn(),
-      fetchSubgroupLinks: jest.fn(),
+      fetchSubgroups: jest.fn(),
       fetchEventsForGroup: jest.fn(),
       fetchPersonDetails: jest.fn(),
       fetchAddressManagers: jest.fn().mockResolvedValue([]),
@@ -61,7 +64,7 @@ describe('populateSubeventsUseCase', () => {
 
   it('reports progress per batch and streams the newly discovered events', async () => {
     // Four subgroups: with a concurrency limit of 3 that is two batches.
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1', '2', '3', '4']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1', '2', '3', '4'));
     const eventsPerGroup: Record<string, Array<{ id: string; name: string }>> = {
       '2': [
         { id: 'e-2', name: 'Hauptlager conveniat27 Bern' },
@@ -117,7 +120,7 @@ describe('populateSubeventsUseCase', () => {
   });
 
   it('creates one Hof per group, named after its first event', async () => {
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['2']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('2'));
     mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
       { id: 'e-2', name: 'Hauptlager conveniat27 - Altstetten & Albisrieden' },
       { id: 'e-3', name: 'conveniat27 Altstetten Leitende' },
@@ -130,6 +133,7 @@ describe('populateSubeventsUseCase', () => {
       {
         groupId: '2',
         name: 'Altstetten & Albisrieden',
+        regions: [],
         events: [
           { eventId: 'e-3', eventName: 'conveniat27 Altstetten Leitende' },
           { eventId: 'e-2', eventName: 'Hauptlager conveniat27 - Altstetten & Albisrieden' },
@@ -145,13 +149,14 @@ describe('populateSubeventsUseCase', () => {
       storedHof({
         groupId: '1',
         name: 'Hof Basel',
+        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'alt@example.com',
         reminderRecipientsOverride: 'chef@example.com',
       }),
     ]);
 
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1', '2']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1', '2'));
     mockHitobitoService.fetchEventsForGroup.mockImplementation((groupId: string) =>
       Promise.resolve(
         groupId === '1'
@@ -191,6 +196,7 @@ describe('populateSubeventsUseCase', () => {
       {
         groupId: '1',
         name: 'Basel',
+        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'neu@example.com, zweite@example.com',
         addressManagers: [manager('neu@example.com'), manager('zweite@example.com')],
@@ -198,6 +204,7 @@ describe('populateSubeventsUseCase', () => {
       {
         groupId: '2',
         name: 'Chur',
+        regions: [],
         events: [{ eventId: 'e-2', eventName: 'conveniat27 Chur' }],
         addressManagerEmails: '',
         addressManagers: [],
@@ -210,12 +217,13 @@ describe('populateSubeventsUseCase', () => {
       storedHof({
         groupId: '1',
         name: 'Basel',
+        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'av@example.com',
         addressManagers: [{ id: 'row-1', ...manager('av@example.com') }],
       }),
     ]);
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1'));
     mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
       { id: 'e-1', name: 'conveniat27 Basel' },
     ]);
@@ -235,7 +243,7 @@ describe('populateSubeventsUseCase', () => {
         addressManagers: [{ id: 'row-1', name: 'Alter Name', email: 'av@example.com' }],
       }),
     ]);
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1'));
     mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
       { id: 'e-1', name: 'conveniat27 Basel' },
     ]);
@@ -252,12 +260,13 @@ describe('populateSubeventsUseCase', () => {
       storedHof({
         groupId: '1',
         name: 'Basel',
+        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'av@example.com',
         addressManagers: [{ id: 'row-1', name: null, email: 'av@example.com' }],
       }),
     ]);
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1'));
     mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
       { id: 'e-1', name: 'conveniat27 Basel' },
     ]);
@@ -275,11 +284,12 @@ describe('populateSubeventsUseCase', () => {
       storedHof({
         groupId: '1',
         name: 'Basel',
+        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'av@example.com',
       }),
     ]);
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1'));
     mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
       { id: 'e-1', name: 'conveniat27 Basel' },
     ]);
@@ -291,6 +301,7 @@ describe('populateSubeventsUseCase', () => {
       {
         groupId: '1',
         name: 'Basel',
+        regions: [],
         events: [{ eventId: 'e-1', eventName: 'conveniat27 Basel' }],
         addressManagerEmails: 'av@example.com',
         addressManagers: [manager('av@example.com')],
@@ -311,7 +322,7 @@ describe('populateSubeventsUseCase', () => {
       }),
     ]);
 
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1', '7']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1', '7'));
     mockHitobitoService.fetchEventsForGroup.mockImplementation((groupId: string) =>
       Promise.resolve(
         groupId === '1'
@@ -355,7 +366,7 @@ describe('populateSubeventsUseCase', () => {
       }),
     ]);
 
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1'));
     mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
       { id: 'e-1', name: 'conveniat27 Basel' },
       { id: 'e-2', name: 'conveniat27 Basel Leitende' },
@@ -389,7 +400,7 @@ describe('populateSubeventsUseCase', () => {
   });
 
   it('records how far the walk got after every batch', async () => {
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1', '2', '3', '4']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1', '2', '3', '4'));
     mockHitobitoService.fetchEventsForGroup.mockResolvedValue([]);
 
     await populateSubeventsUseCase(mockHitobitoService, mockSettingsRepo, mockLogger);
@@ -406,7 +417,7 @@ describe('populateSubeventsUseCase', () => {
   });
 
   it('still reports a total of zero subgroups without dividing by zero downstream', async () => {
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue([]);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups());
 
     const progress: PopulateSubeventsProgress[] = [];
     const result = await populateSubeventsUseCase(
@@ -431,7 +442,7 @@ describe('populateSubeventsUseCase', () => {
         reminderRecipientsOverride: 'chef@example.com',
       }),
     ]);
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1'));
     mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
       { id: 'e-1', name: 'Hauptlager conveniat27 - Wil + Wängi' },
     ]);
@@ -462,7 +473,7 @@ describe('populateSubeventsUseCase', () => {
         events: [{ eventId: 'e-3', eventName: 'conveniat27 Teufen' }],
       }),
     ]);
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['1']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1'));
     mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
       { id: 'e-1', name: 'conveniat27 Wil' },
     ]);
@@ -488,11 +499,33 @@ describe('populateSubeventsUseCase', () => {
 
   it('removes no Hof when Cevi.DB lists no subgroup at all', async () => {
     mockSettingsRepo.getHoefe.mockResolvedValue([storedHof({ groupId: '1', name: 'Wil' })]);
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue([]);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups());
 
     await populateSubeventsUseCase(mockHitobitoService, mockSettingsRepo, mockLogger);
 
     expect(mockSettingsRepo.deleteUnreferencedHoefe).toHaveBeenCalledWith([]);
+  });
+
+  it('reads the regions of a Hof from the name of its group, and follows a rename', async () => {
+    mockSettingsRepo.getHoefe.mockResolvedValue([
+      storedHof({
+        groupId: '1',
+        name: 'Pfäffikon + Windisch',
+        regions: ['region_zuerich'],
+        events: [{ eventId: 'e-1', eventName: 'conveniat27 - Pfäffikon + Windisch' }],
+      }),
+    ]);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue([
+      { id: '1', name: 'Region Zürich/AGSOLUZG - Pfäffikon + Windisch' },
+    ]);
+    mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
+      { id: 'e-1', name: 'conveniat27 - Pfäffikon + Windisch' },
+    ]);
+
+    await populateSubeventsUseCase(mockHitobitoService, mockSettingsRepo, mockLogger);
+
+    const [writes] = mockSettingsRepo.upsertHoefe.mock.calls[0] ?? [];
+    expect(writes?.map(({ regions }) => regions)).toEqual([['region_zuerich', 'ag_so_lu_zg']]);
   });
 
   it('ignores Aufbau- and Abbaulager events and cleans them from the stored Höfe', async () => {
@@ -508,7 +541,7 @@ describe('populateSubeventsUseCase', () => {
       }),
     ]);
 
-    mockHitobitoService.fetchSubgroupLinks.mockResolvedValue(['2']);
+    mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('2'));
     mockHitobitoService.fetchEventsForGroup.mockImplementation((groupId: string) =>
       Promise.resolve(
         groupId === '2'
@@ -549,6 +582,7 @@ describe('populateSubeventsUseCase', () => {
       {
         groupId: '2',
         name: 'Bern',
+        regions: [],
         events: [{ eventId: 'e-new-haupt', eventName: 'Hauptlager conveniat27 Bern' }],
         addressManagerEmails: '',
         addressManagers: [],

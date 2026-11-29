@@ -1,3 +1,4 @@
+import { REGION_KEYS, REGION_NAMES } from '@/config/regions';
 import { decodeStoredEventName } from '@/features/billing/collections/decode-stored-event-name';
 import {
   canAccessBillingField,
@@ -219,9 +220,26 @@ export const HoefeCollection: CollectionConfig = {
       admin: {
         position: 'sidebar',
         description: {
-          en: 'For a test Hof: the weekly report by region counts neither the Hof nor its registrations.',
-          de: 'Für einen Test-Hof: Der wöchentliche Bericht nach Regionen zählt weder den Hof noch seine Anmeldungen.',
-          fr: 'Pour un Hof de test : le rapport hebdomadaire par région ne compte ni le Hof ni ses inscriptions.',
+          en: 'For a test Hof: the weekly report by region counts neither the Hof nor its registrations, and region managers do not see it.',
+          de: 'Für einen Test-Hof: Der wöchentliche Bericht nach Regionen zählt weder den Hof noch seine Anmeldungen, und Regionsverantwortliche sehen ihn nicht.',
+          fr: 'Pour un Hof de test : le rapport hebdomadaire par région ne compte ni le Hof ni ses inscriptions, et les responsables de région ne le voient pas.',
+        },
+      },
+    },
+    {
+      name: 'regions',
+      type: 'select',
+      hasMany: true,
+      options: REGION_KEYS.map((key) => ({ value: key, label: REGION_NAMES[key] })),
+      label: { en: 'Regions', de: 'Regionen', fr: 'Régions' },
+      access: syncedFromCeviDatabase,
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: {
+          en: 'Read by every sync from the name of the group in Cevi.DB: "Region Bern - Thurnen", or "AGSOLUZG/Ostschweiz - Horw + Herisau" for a Hof of two regions. Their region managers see this Hof.',
+          de: 'Bei jedem Abgleich aus dem Namen der Gruppe in der Cevi.DB gelesen: "Region Bern - Thurnen", oder "AGSOLUZG/Ostschweiz - Horw + Herisau" für einen Hof aus zwei Regionen. Deren Regionsverantwortliche sehen diesen Hof.',
+          fr: 'Lues à chaque synchronisation dans le nom du groupe dans Cevi.DB : « Region Bern - Thurnen », ou « AGSOLUZG/Ostschweiz - Horw + Herisau » pour un Hof de deux régions. Leurs responsables de région voient ce Hof.',
         },
       },
     },

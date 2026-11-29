@@ -1,3 +1,4 @@
+import type { RegionKey } from '@/config/regions';
 import type { HofAddressManager, HofEventRow } from '@/features/billing/types';
 import type {
   BillSetting,
@@ -14,6 +15,8 @@ export interface HofSyncWrite {
   groupId: string;
   /** Written on every sync: a Hof is read-only in the admin panel, so Cevi.DB names it. */
   name: string;
+  /** Left out when the walk did not list the group, which keeps the stored regions. */
+  regions?: RegionKey[];
   /** The complete event list of the Hof, replacing the stored one. */
   events: Array<{ eventId: string; eventName: string }>;
   /** Left out when the Cevi.DB lookup failed, which keeps the stored addresses. */

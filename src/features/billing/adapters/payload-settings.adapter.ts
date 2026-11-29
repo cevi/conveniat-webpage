@@ -52,6 +52,7 @@ export class PayloadSettingsAdapter implements SettingsPort {
       const syncedFields = {
         name: hof.name,
         events: hof.events,
+        ...(hof.regions === undefined ? {} : { regions: hof.regions }),
         ...(hof.addressManagerEmails === undefined
           ? {}
           : { addressManagerEmails: hof.addressManagerEmails }),

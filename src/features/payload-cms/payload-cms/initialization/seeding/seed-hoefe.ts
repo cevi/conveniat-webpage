@@ -4,7 +4,7 @@ import type { Payload } from 'payload';
 
 type HofSeed = Pick<
   Hof,
-  'name' | 'groupId' | 'events' | 'addressManagerEmails' | 'reminderRecipientsOverride'
+  'name' | 'groupId' | 'regions' | 'events' | 'addressManagerEmails' | 'reminderRecipientsOverride'
 >;
 
 /**
@@ -16,12 +16,14 @@ const HOEFE: HofSeed[] = [
   {
     name: 'Hof Nord',
     groupId: '990001',
+    regions: ['region_zuerich'],
     events: [{ eventId: '991001', eventName: 'Hauptlager conveniat27 - Hof Nord' }],
     addressManagerEmails: 'adressverwaltung@hof-nord.example.com',
   },
   {
     name: 'Hof Süd',
     groupId: '990002',
+    regions: ['region_zuerich', 'region_ostschweiz'],
     events: [
       { eventId: '991002', eventName: 'Hauptlager conveniat27 - Hof Süd' },
       { eventId: '991003', eventName: 'Hauptlager conveniat27 - Hof Süd (Leitende)' },
@@ -32,11 +34,13 @@ const HOEFE: HofSeed[] = [
   {
     name: 'Hof Ost',
     groupId: '990003',
+    regions: ['region_ostschweiz'],
     events: [{ eventId: '991004', eventName: 'Hauptlager conveniat27 - Hof Ost' }],
   },
   {
     name: 'Hof West',
     groupId: '990004',
+    regions: ['region_zuerich'],
     events: [{ eventId: '991005', eventName: 'Hauptlager conveniat27 - Hof West' }],
     addressManagerEmails: 'adressverwaltung@hof-west.example.com',
   },

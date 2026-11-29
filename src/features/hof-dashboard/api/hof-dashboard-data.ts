@@ -158,6 +158,21 @@ export interface HofDashboardData {
  */
 const MAX_RESPONSIBLE = 200;
 
+/** The Hof's address managers as the billing sync copies them from Cevi.DB. */
+export const syncedContactsOf = (
+  hof: Pick<Hof, 'addressManagerEmails' | 'addressManagers'>,
+): HofContact[] =>
+  // a Hof not synced since the names were kept has only the addresses
+  hof.addressManagers === undefined || hof.addressManagers === null
+    ? (hof.addressManagerEmails ?? '')
+        .split(',')
+        .map((email) => ({ name: undefined, email: email.trim() }))
+        .filter(({ email }) => email !== '')
+    : hof.addressManagers.map(({ name, email }) => ({
+        name: name === undefined || name === null || name === '' ? undefined : name,
+        email,
+      }));
+
 /**
  * The Hof's responsible people, from what Cevi.DB already told us: the group's address
  * managers as the billing sync copies them, with their names, and those of them who signed in,
@@ -181,17 +196,7 @@ const findResponsible = async (
     overrideAccess: true,
     select: { fullName: true, nickname: true, email: true, groups: true },
   });
-  // a Hof not synced since the names were kept has only the addresses
-  const synced: HofContact[] =
-    hof.addressManagers === undefined || hof.addressManagers === null
-      ? (hof.addressManagerEmails ?? '')
-          .split(',')
-          .map((email) => ({ name: undefined, email: email.trim() }))
-          .filter(({ email }) => email !== '')
-      : hof.addressManagers.map(({ name, email }) => ({
-          name: name === undefined || name === null || name === '' ? undefined : name,
-          email,
-        }));
+  const synced = syncedContactsOf(hof);
   const syncedNames = new Map(
     synced.flatMap(({ name, email }) =>
       name === undefined ? [] : [[email.toLowerCase(), name] as const],

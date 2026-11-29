@@ -47,7 +47,7 @@ export interface HitobitoServicePort {
     participationId: string,
     groupId?: string,
   ): Promise<Record<string, string>>;
-  fetchSubgroupLinks(parentGroupId: string): Promise<string[]>;
+  fetchSubgroups(parentGroupId: string): Promise<{ id: string; name: string }[]>;
   fetchEventsForGroup(groupId: string): Promise<Array<{ id: string; name: string }>>;
   fetchPersonDetails(personId: string): Promise<HitobitoPersonDetails | null>;
   /**

@@ -9,6 +9,7 @@ import { flattenHofEvents } from '@/features/billing/services/hof-events';
 import type { HofAddressManager, HofEventRow } from '@/features/billing/types';
 import { isAufbauOrAbbaulager } from '@/features/billing/utils';
 import { deriveHofName } from '@/features/payload-cms/payload-cms/utils/hof-name';
+import { regionsOfGroupName } from '@/features/payload-cms/payload-cms/utils/hof-regions';
 import type { Hof } from '@/features/payload-cms/payload-types';
 
 /**
@@ -33,7 +34,9 @@ const CONCURRENCY_LIMIT = 3;
 const MAX_ATTEMPTS = 3;
 
 type StoredHof = Pick<Hof, 'name' | 'groupId' | 'events'> &
-  Partial<Pick<Hof, 'addressManagerEmails' | 'addressManagers' | 'reminderRecipientsOverride'>>;
+  Partial<
+    Pick<Hof, 'regions' | 'addressManagerEmails' | 'addressManagers' | 'reminderRecipientsOverride'>
+  >;
 
 /** An event the walk found, with the address managers of its group when their lookup worked. */
 export interface WalkedEventRow extends HofEventRow {
@@ -58,6 +61,7 @@ const toEventRow = (row: WalkedEventRow): HofEventRow => {
 interface WorkingHof {
   name: string;
   groupId: string;
+  regions?: Hof['regions'];
   events: Array<{ eventId: string; eventName: string }>;
   addressManagerEmails?: string | null | undefined;
   addressManagers?: Hof['addressManagers'];
@@ -66,10 +70,11 @@ interface WorkingHof {
 
 /** What a sync write would change on a Hof, to tell the Höfe it has to touch from the rest. */
 const syncedState = (
-  hof: Pick<WorkingHof, 'name' | 'events' | 'addressManagerEmails' | 'addressManagers'>,
+  hof: Pick<WorkingHof, 'name' | 'regions' | 'events' | 'addressManagerEmails' | 'addressManagers'>,
 ): string =>
   JSON.stringify({
     name: hof.name,
+    regions: hof.regions ?? [],
     events: hof.events.map(({ eventId, eventName }) => ({ eventId, eventName })),
     addressManagerEmails: hof.addressManagerEmails ?? '',
     // a Hof synced before the names were kept has none yet, and is written once to get them
@@ -84,7 +89,7 @@ const syncedState = (
  *
  * A known Hof keeps its document — most of all its `reminderRecipientsOverride`, which an
  * editor set by hand and a sync must never wipe — and has every field Cevi.DB owns refreshed:
- * its name, the names of its events, new events appended, and its address managers unless
+ * its name, its regions, the names of its events, new events appended, and its address managers unless
  * their lookup failed. A Hof is named after the first event the walk found for its group, a new
  * one as much as a known one.
  *
@@ -97,6 +102,7 @@ const syncedState = (
 export function mergeWalkIntoHoefe(
   stored: readonly StoredHof[],
   walked: readonly WalkedEventRow[],
+  groupNames: ReadonlyMap<string, string> = new Map(),
 ): { writes: HofSyncWrite[]; newEvents: HofEventRow[]; allEvents: HofEventRow[] } {
   const hoefe = new Map<string, WorkingHof>();
   const storedState = new Map<string, string>();
@@ -109,6 +115,7 @@ export function mergeWalkIntoHoefe(
     hoefe.set(hof.groupId, {
       name: hof.name,
       groupId: hof.groupId,
+      regions: hof.regions,
       events: events.filter((event) => !isAufbauOrAbbaulager(event.eventName)),
       addressManagerEmails: hof.addressManagerEmails,
       addressManagers: hof.addressManagers,
@@ -160,6 +167,8 @@ export function mergeWalkIntoHoefe(
 
   const writes: HofSyncWrite[] = [];
   for (const hof of hoefe.values()) {
+    const groupName = groupNames.get(hof.groupId);
+    if (groupName !== undefined) hof.regions = regionsOfGroupName(groupName);
     hof.events.sort((a, b) => a.eventName.localeCompare(b.eventName));
     if (storedState.get(hof.groupId) === syncedState(hof)) continue;
 
@@ -167,6 +176,7 @@ export function mergeWalkIntoHoefe(
     writes.push({
       groupId: hof.groupId,
       name: hof.name,
+      ...(groupName === undefined ? {} : { regions: hof.regions ?? [] }),
       events: hof.events,
       ...(addressManagers === undefined
         ? {}
@@ -209,7 +219,8 @@ export async function populateSubeventsUseCase(
   logger.info('Fetching the subgroups of the conveniat27 parent group from Cevi.DB', {
     'billing.parent_group_id': PARENT_GROUP_ID,
   });
-  const subgroupLinks = await hitobitoService.fetchSubgroupLinks(PARENT_GROUP_ID);
+  const subgroups = await hitobitoService.fetchSubgroups(PARENT_GROUP_ID);
+  const subgroupLinks = subgroups.map(({ id }) => id);
   logger.info('Walking the subgroups for their conveniat27 events', {
     'billing.parent_group_id': PARENT_GROUP_ID,
     'billing.total_groups': subgroupLinks.length,
@@ -349,7 +360,11 @@ export async function populateSubeventsUseCase(
   }
 
   const storedHoefe = await settingsRepo.getHoefe();
-  const { writes, newEvents, allEvents } = mergeWalkIntoHoefe(storedHoefe, results);
+  const { writes, newEvents, allEvents } = mergeWalkIntoHoefe(
+    storedHoefe,
+    results,
+    new Map(subgroups.map(({ id, name }) => [id, name])),
+  );
 
   logger.info('Writing the walked events to the Höfe', {
     'billing.total_groups': subgroupLinks.length,
@@ -358,6 +373,13 @@ export async function populateSubeventsUseCase(
     'billing.events_stored': allEvents.length,
     'billing.hoefe_written': writes.length,
   });
+  // Nobody sees such a Hof on the region view until its group is renamed in Cevi.DB.
+  const withoutRegion = subgroups.filter(({ name }) => regionsOfGroupName(name).length === 0);
+  if (withoutRegion.length > 0) {
+    logger.info('Some groups name no region', {
+      'billing.groups_without_region': withoutRegion.map(({ name }) => name).join(', '),
+    });
+  }
 
   await settingsRepo.upsertHoefe(writes);
 

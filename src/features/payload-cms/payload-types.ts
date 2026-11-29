@@ -689,9 +689,15 @@ export interface Hof {
    */
   quartier?: (string | null) | Quartier;
   /**
-   * For a test Hof: the weekly report by region counts neither the Hof nor its registrations.
+   * For a test Hof: the weekly report by region counts neither the Hof nor its registrations, and region managers do not see it.
    */
   excludedFromReport?: boolean | null;
+  /**
+   * Read by every sync from the name of the group in Cevi.DB: "Region Bern - Thurnen", or "AGSOLUZG/Ostschweiz - Horw + Herisau" for a Hof of two regions. Their region managers see this Hof.
+   */
+  regions?:
+    | ('region_basel' | 'region_zuerich' | 'region_ws' | 'ag_so_lu_zg' | 'region_bern' | 'region_ostschweiz' | 'uc')[]
+    | null;
   /**
    * Cevi.DB group ID of this Hof (up to 6 digits)
    */
@@ -4227,6 +4233,7 @@ export interface AnnouncementChannel {
         | 'billing-team'
         | 'material-team'
         | 'hof-dashboard-reviewer'
+        | 'region-manager'
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
@@ -4296,6 +4303,7 @@ export interface ForumTopic {
         | 'billing-team'
         | 'material-team'
         | 'hof-dashboard-reviewer'
+        | 'region-manager'
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
@@ -8100,6 +8108,7 @@ export interface HoefeSelect<T extends boolean = true> {
   name?: T;
   quartier?: T;
   excludedFromReport?: T;
+  regions?: T;
   groupId?: T;
   events?:
     | T

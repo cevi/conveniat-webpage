@@ -162,7 +162,7 @@ describe('Sync Service', () => {
     mockHitobitoService = {
       fetchParticipations: jest.fn(),
       fetchParticipationAnswers: jest.fn(),
-      fetchSubgroupLinks: jest.fn(),
+      fetchSubgroups: jest.fn(),
       fetchEventsForGroup: jest.fn(),
       fetchPersonDetails: jest.fn(),
       fetchAddressManagers: jest.fn(),

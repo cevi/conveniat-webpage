@@ -1,26 +1,34 @@
-import type {
-  RegionReport,
-  RegionReportInput,
-  RegionRow,
-} from '@/features/billing/services/region-report';
-import { buildRegionReport, openTimeBetween } from '@/features/billing/services/region-report';
+import { renderRegionReportPdf } from '@/features/billing/services/render-region-report';
 import {
   findRegionReport,
   toForecastAnswer,
   toSurveyAnswer,
-} from '@/features/billing/services/region-report-document';
-import { findHofByName } from '@/features/billing/services/region-report-forecast';
-import { renderRegionReportPdf } from '@/features/billing/services/render-region-report';
+} from '@/features/payload-cms/payload-cms/region-report/find-region-report';
+import type {
+  RegionReport,
+  RegionReportInput,
+  RegionRow,
+} from '@/features/payload-cms/payload-cms/region-report/region-report';
+import {
+  buildRegionReport,
+  openTimeBetween,
+} from '@/features/payload-cms/payload-cms/region-report/region-report';
+import { findHofByName } from '@/features/payload-cms/payload-cms/region-report/region-report-forecast';
 import type { BillParticipant, FormSubmission } from '@/features/payload-cms/payload-types';
 import type { Payload } from 'payload';
 
 const NOW = new Date('2026-11-23T06:05:00Z');
 
-const hof = (id: string, name: string): RegionReportInput['hoefe'][number] => ({
+const hof = (
+  id: string,
+  name: string,
+  regions: RegionReportInput['hoefe'][number]['regions'] = [],
+): RegionReportInput['hoefe'][number] => ({
   id,
   name,
   groupId: `group-${id}`,
   eventIds: [`event-${id}`],
+  regions,
 });
 
 const HOEFE = [
@@ -114,7 +122,7 @@ describe('buildRegionReport', () => {
     expect(region(report, 'region_ostschweiz')).toMatchObject({
       registered: 0,
       idle: 1,
-      idleAbteilungen: [{ name: 'Cevi Wil', persons: 18 }],
+      idleAbteilungen: [{ name: 'Cevi Wil', persons: 18, hofId: 'wil' }],
     });
   });
 
@@ -192,6 +200,59 @@ describe('buildRegionReport', () => {
         syncHistory: [{ date: '2026-11-05T02:00:00Z', action: 'removed_detected' }],
       }),
     ).toEqual([1, 1, 1, 1]);
+  });
+
+  it('counts a Hof of two regions in both and once in the total', () => {
+    const report = build({
+      hoefe: [hof('shared', 'Horw + Herisau', ['ag_so_lu_zg', 'region_ostschweiz'])],
+      forecast: [
+        forecast('Cevi Horw', 'ag_so_lu_zg', 30),
+        forecast('Cevi Herisau', 'region_ostschweiz', 50),
+        forecast('Cevi Aarburg', 'ag_so_lu_zg', 10),
+      ],
+      participants: [participant('shared', '2026-11-20')],
+    });
+
+    expect(region(report, 'ag_so_lu_zg')).toMatchObject({ registered: 1, forecast: 90, idle: 1 });
+    expect(region(report, 'region_ostschweiz')).toMatchObject({ registered: 1, forecast: 80 });
+    expect(report.totals).toMatchObject({ registered: 1, forecast: 90, abteilungen: 3 });
+  });
+
+  it('lets the Cevi.DB group place a Hof, not its largest Abteilung', () => {
+    const report = build({
+      hoefe: [hof('pfaeffikon', 'Pfäffikon + Windisch', ['region_zuerich'])],
+      forecast: [
+        forecast('Cevi Pfäffikon', 'region_zuerich', 35),
+        forecast('Cevi Windisch', 'ag_so_lu_zg', 40),
+      ],
+      participants: [participant('pfaeffikon', '2026-11-20')],
+    });
+
+    expect(region(report, 'region_zuerich')).toMatchObject({ registered: 1, forecast: 75 });
+    expect(report.regions.map(({ key }) => key)).not.toContain('ag_so_lu_zg');
+  });
+
+  it('lists the Höfe of a region without any movement, and what is blocked', () => {
+    const report = build({
+      hoefe: [
+        hof('uster', 'Uster', ['region_zuerich']),
+        hof('zueri10', 'Züri 10', ['region_zuerich']),
+      ],
+      forecast: [forecast('Cevi Uster', 'region_zuerich', 40)],
+      participants: [
+        participant('uster', '2026-11-20', { status: 'pflichtangaben_missing' }),
+        participant('uster', '2026-11-20'),
+      ],
+    });
+
+    expect(region(report, 'region_zuerich')).toMatchObject({
+      blocked: 1,
+      newThisWeek: 2,
+      hoefe: [
+        { name: 'Uster', registered: 2, blocked: 1 },
+        { name: 'Züri 10', registered: 0, surveyed: false },
+      ],
+    });
   });
 
   it('keeps registrations nobody could place in the total', () => {

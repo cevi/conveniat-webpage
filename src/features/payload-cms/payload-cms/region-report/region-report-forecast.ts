@@ -1,29 +1,15 @@
+import { isRegionKey, type RegionKey } from '@/config/regions';
+
 /**
  * Who a Hof is made of, according to the Teilnahmeprognose: the form the Abteilungen filled in
  * asks for a name and a region in free text and a dropdown, and knows nothing of the Höfe that
  * were formed later. This file turns its answers into Abteilungen and finds the Hof of each.
  */
 
-/** The regions in the order the report falls back to, keyed by the values of the form. */
-export const REGION_LABELS = {
-  region_basel: 'Basel',
-  region_zuerich: 'Zürich',
-  region_ws: 'Winterthur-Schaffhausen',
-  ag_so_lu_zg: 'AG-SO-LU-ZG',
-  region_bern: 'Bern',
-  region_ostschweiz: 'Ostschweiz',
-  uc: 'Romandie (UC)',
-} as const;
-
-export type RegionKey = keyof typeof REGION_LABELS;
-
 /** Where Höfe nobody could place are counted, so the totals still add up. */
 export const WITHOUT_REGION = 'none';
 
 export type ReportRegionKey = RegionKey | typeof WITHOUT_REGION;
-
-export const isRegionKey = (value: string): value is RegionKey =>
-  Object.hasOwn(REGION_LABELS, value);
 
 /** A Hof as the report needs it. */
 export interface ReportHof {
@@ -31,6 +17,8 @@ export interface ReportHof {
   name: string;
   groupId: string;
   eventIds: string[];
+  /** From its Cevi.DB group; empty for a Hof not synced since the regions are kept. */
+  regions: RegionKey[];
 }
 
 /** One answer to the Teilnahmeprognose. */

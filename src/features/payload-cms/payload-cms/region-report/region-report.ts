@@ -1,16 +1,12 @@
+import { REGION_KEYS, REGION_NAMES, isRegionKey } from '@/config/regions';
 import {
-  REGION_LABELS,
   WITHOUT_REGION,
   abteilungenOf,
-  isRegionKey,
   type ForecastAbteilung,
   type ForecastAnswer,
-  type RegionKey,
   type ReportHof,
   type ReportRegionKey,
-} from '@/features/billing/services/region-report-forecast';
-import type { SyncHistoryEntry } from '@/features/billing/services/sync-history-summary';
-import { buildWeeklyReport } from '@/features/billing/services/weekly-report';
+} from '@/features/payload-cms/payload-cms/region-report/region-report-forecast';
 import type { BillParticipant } from '@/features/payload-cms/payload-types';
 
 /**
@@ -64,21 +60,42 @@ export interface SurveyAnswer {
   wishes: string[];
 }
 
+/** What the report reads of a registration. */
+export type ReportParticipant = Pick<
+  BillParticipant,
+  'eventId' | 'groupId' | 'status' | 'firstSyncDate' | 'createdAt' | 'syncHistory'
+>;
+
 export interface RegionReportInput {
-  participants: BillParticipant[];
+  participants: ReportParticipant[];
   hoefe: ReportHof[];
   forecast: ForecastAnswer[];
   survey: SurveyAnswer[];
 }
 
 export interface HofRow {
+  id: string;
   name: string;
+  /** Every region the Hof is in; more than one for a Hof of Abteilungen from several. */
+  regions: ReportRegionKey[];
   /** Abteilungen of the forecast in this Hof; 0 when none could be matched. */
   abteilungen: number;
   forecast: number;
   registered: number;
   growth: number;
+  /** Registrations that cannot be billed as they stand, part of `registered`. */
+  blocked: number;
   surveyed: boolean;
+  /** How many the Hof itself expects in the end, from its newest survey answer. */
+  expected: number | undefined;
+}
+
+/** An Abteilung of the forecast nobody has registered for. */
+export interface IdleAbteilung {
+  name: string;
+  persons: number;
+  /** Missing when no Hof could be matched. */
+  hofId: string | undefined;
 }
 
 export interface RegionRow {
@@ -91,11 +108,15 @@ export interface RegionRow {
   forecast: number;
   registered: number;
   growth: number;
+  newThisWeek: number;
+  /** Registrations that cannot be billed as they stand, part of `registered`. */
+  blocked: number;
   /** Registrations at every point of the report's series. */
   series: number[];
   expected: number;
+  /** Every Hof of the region, those without a registration as well. */
   hoefe: HofRow[];
-  idleAbteilungen: { name: string; persons: number }[];
+  idleAbteilungen: IdleAbteilung[];
 }
 
 export interface RegionReportOutlook {
@@ -119,7 +140,11 @@ export interface RegionReport {
   /** Registered by the Höfe's own count, but not in the Cevi.DB yet. */
   collectedNotEntered: number;
   regions: RegionRow[];
-  totals: Omit<RegionRow, 'key' | 'label' | 'series' | 'hoefe' | 'idleAbteilungen'> & {
+  /** A Hof of two regions counts in both, and here once: the regions may add up to more. */
+  totals: Omit<
+    RegionRow,
+    'key' | 'label' | 'series' | 'hoefe' | 'idleAbteilungen' | 'newThisWeek' | 'blocked'
+  > & {
     idlePersons: number;
   };
   surveyedHoefe: number;
@@ -153,16 +178,29 @@ interface Period {
 
 interface Registration {
   hofId: string | undefined;
+  blocked: boolean;
   /** Oldest first; more than one when somebody left and came back under the same registration. */
   periods: Period[];
+}
+
+const BLOCKED_STATUSES: ReadonlySet<string> = new Set([
+  'pflichtangaben_missing',
+  'invalid_anmeldeangaben',
+]);
+
+/** What the report reads of an entry of `syncHistory`, which the billing writes. */
+interface HistoryEntry {
+  action?: string;
+  date?: string;
+  diff?: Partial<Record<string, { from: string; to: string }>>;
 }
 
 const REMOVAL_ACTIONS = new Set(['removed_detected', 'manually_removed']);
 
 /** From when until when a participant was registered, as far as the history says. */
-function periodsOf(participant: BillParticipant): Period[] {
+function periodsOf(participant: ReportParticipant): Period[] {
   const history: unknown = participant.syncHistory;
-  const entries = (Array.isArray(history) ? history : []) as Partial<SyncHistoryEntry>[];
+  const entries = (Array.isArray(history) ? history : []) as HistoryEntry[];
   const start = new Date(participant.firstSyncDate ?? participant.createdAt).getTime();
 
   const periods: Period[] = [];
@@ -187,7 +225,7 @@ function periodsOf(participant: BillParticipant): Period[] {
 
 /** When each participant was registered, and where. */
 function registrationsOf(
-  participants: readonly BillParticipant[],
+  participants: readonly ReportParticipant[],
   hoefe: readonly ReportHof[],
 ): Registration[] {
   const hofByEvent = new Map(hoefe.flatMap((hof) => hof.eventIds.map((id) => [id, hof.id])));
@@ -195,6 +233,7 @@ function registrationsOf(
 
   return participants.map((participant) => ({
     hofId: hofByEvent.get(participant.eventId) ?? hofByGroup.get(participant.groupId ?? ''),
+    blocked: BLOCKED_STATUSES.has(participant.status),
     periods: periodsOf(participant),
   }));
 }
@@ -221,19 +260,23 @@ export function openTimeBetween(from: Date, to: Date): number {
   return Math.max(0, to.getTime() - from.getTime() - Math.max(0, holidays));
 }
 
-/** The region of a Hof is that of its largest Abteilung. */
-function regionOfHof(hofId: string, abteilungen: readonly ForecastAbteilung[]): ReportRegionKey {
+/** The regions of a Hof; until its Cevi.DB group says, that of its largest Abteilung. */
+function regionsOfHof(
+  hof: ReportHof,
+  abteilungen: readonly ForecastAbteilung[],
+): ReportRegionKey[] {
+  if (hof.regions.length > 0) return hof.regions;
   const largest = abteilungen
-    .filter((abteilung) => abteilung.hofId === hofId)
+    .filter((abteilung) => abteilung.hofId === hof.id)
     .toSorted((a, b) => b.persons - a.persons)[0];
-  return largest?.region ?? WITHOUT_REGION;
+  return [largest?.region ?? WITHOUT_REGION];
 }
 
 /**
  * Builds the report as of `now`.
  *
- * Registrations count per Hof and the forecast per Abteilung, so a Hof with Abteilungen of two
- * regions brings its registrations to one region and its forecast to both. The report says so.
+ * Registrations count per Hof, so the forecast of an Abteilung goes where its Hof does: a Hof of
+ * two regions brings both to each of them in full, and to the totals once. The report says so.
  */
 export function buildRegionReport(input: RegionReportInput, now: Date = new Date()): RegionReport {
   const { hoefe } = input;
@@ -272,11 +315,14 @@ export function buildRegionReport(input: RegionReportInput, now: Date = new Date
     return {
       id: hof.id,
       name: hof.name,
-      region: regionOfHof(hof.id, allAbteilungen),
+      regions: regionsOfHof(hof, allAbteilungen),
       abteilungen: own.length,
       forecast: sum(own.map((abteilung) => abteilung.persons)),
       registered,
       growth: registered - countAt(weeksAgo(GROWTH_WEEKS), ids),
+      blocked: registrations.filter(
+        (registration) => registration.blocked && registration.hofId === hof.id,
+      ).length,
       survey: surveyByHof.get(hof.id),
     };
   });
@@ -295,74 +341,89 @@ export function buildRegionReport(input: RegionReportInput, now: Date = new Date
       : Math.min(1, sum(answered.map((hof) => hof.survey?.expected ?? 0)) / answeredForecast);
 
   // ── Per region ────────────────────────────────────────────────────────────
-  const regionKeys = [...(Object.keys(REGION_LABELS) as RegionKey[]), WITHOUT_REGION] as const;
+  const isDeclined = (abteilung: ForecastAbteilung): boolean =>
+    abteilung.persons === 0 && !isActive(abteilung.hofId);
+  const isIdle = (abteilung: ForecastAbteilung): boolean =>
+    abteilung.persons > 0 && !isActive(abteilung.hofId);
+  const regionsOfAbteilung = (abteilung: ForecastAbteilung): ReportRegionKey[] =>
+    (abteilung.hofId === undefined ? undefined : factsById.get(abteilung.hofId)?.regions) ?? [
+      abteilung.region,
+    ];
+
+  /** What a set of Höfe and Abteilungen comes to, for a region and for the camp alike. */
+  const countsOf = (
+    ofHoefe: typeof hofFacts,
+    own: readonly ForecastAbteilung[],
+  ): Pick<RegionRow, 'abteilungen' | 'active' | 'idle' | 'declined' | 'forecast' | 'expected'> => {
+    const idle = own.filter((abteilung) => isIdle(abteilung));
+    const declined = own.filter((abteilung) => isDeclined(abteilung)).length;
+    const expected = ofHoefe.map((hof) => {
+      if (hof.survey?.expected !== undefined) return Math.max(hof.registered, hof.survey.expected);
+      return hof.registered > 0 ? Math.max(hof.registered, hof.forecast * expectationShare) : 0;
+    });
+    return {
+      abteilungen: own.length,
+      active: own.length - idle.length - declined,
+      idle: idle.length,
+      declined,
+      forecast: sum(own.map((abteilung) => abteilung.persons)),
+      expected: sum(expected) + IDLE_SHARE * sum(idle.map((abteilung) => abteilung.persons)),
+    };
+  };
+
+  const unplaced = countAt(now, new Set([undefined]));
+  const regionKeys = [...REGION_KEYS, WITHOUT_REGION] as const;
   const regions = regionKeys.map((key): RegionRow => {
-    const inRegion = hofFacts.filter((hof) => hof.region === key);
+    const inRegion = hofFacts.filter((hof) => hof.regions.includes(key));
     const ids = new Set<string | undefined>(inRegion.map((hof) => hof.id));
     // a registration whose Hof is gone belongs nowhere, and must not go missing in the total
     if (key === WITHOUT_REGION) ids.add(undefined);
-    const own = abteilungen.filter((abteilung) => abteilung.region === key);
-    const declined = own.filter(
-      (abteilung) => abteilung.persons === 0 && !isActive(abteilung.hofId),
-    );
-    const idle = own.filter((abteilung) => abteilung.persons > 0 && !isActive(abteilung.hofId));
+    const own = abteilungen.filter((abteilung) => regionsOfAbteilung(abteilung).includes(key));
     const registered = countAt(now, ids);
-    const ofHoefe = sum(
-      inRegion.map((hof) => {
-        if (hof.survey?.expected !== undefined)
-          return Math.max(hof.registered, hof.survey.expected);
-        return hof.registered > 0 ? Math.max(hof.registered, hof.forecast * expectationShare) : 0;
-      }),
-    );
 
-    const unplaced = key === WITHOUT_REGION ? countAt(now, new Set([undefined])) : 0;
+    const counts = countsOf(inRegion, own);
 
     return {
       key,
-      label: isRegionKey(key) ? REGION_LABELS[key] : 'Ohne Region',
-      abteilungen: own.length,
-      active: own.length - idle.length - declined.length,
-      idle: idle.length,
-      declined: declined.length,
-      forecast: sum(own.map((abteilung) => abteilung.persons)),
+      label: isRegionKey(key) ? REGION_NAMES[key].de : 'Ohne Region',
+      ...counts,
+      expected: counts.expected + (key === WITHOUT_REGION ? unplaced : 0),
       registered,
       growth: registered - countAt(weeksAgo(GROWTH_WEEKS), ids),
+      newThisWeek: registered - countAt(weeksAgo(1), ids),
+      blocked: sum(inRegion.map((hof) => hof.blocked)),
       series: dates.map((date) => countAt(date, ids)),
-      expected: ofHoefe + unplaced + IDLE_SHARE * sum(idle.map((abteilung) => abteilung.persons)),
       hoefe: inRegion
-        .filter((hof) => hof.registered > 0 || hof.survey !== undefined)
-        .map((hof) => ({
-          name: hof.name,
-          abteilungen: hof.abteilungen,
-          forecast: hof.forecast,
-          registered: hof.registered,
-          growth: hof.growth,
-          surveyed: hof.survey !== undefined,
+        .map(({ survey, ...hof }) => ({
+          ...hof,
+          surveyed: survey !== undefined,
+          expected: survey?.expected,
         }))
         .toSorted((a, b) => b.registered - a.registered || a.name.localeCompare(b.name, 'de')),
-      idleAbteilungen: idle
-        .map(({ name, persons }) => ({ name, persons }))
+      idleAbteilungen: own
+        .filter((abteilung) => isIdle(abteilung))
+        .map(({ name, persons, hofId }) => ({ name, persons, hofId }))
         .toSorted((a, b) => b.persons - a.persons || a.name.localeCompare(b.name, 'de')),
     };
   });
 
   const shown = regions
-    .filter((region) => region.abteilungen > 0 || region.registered > 0 || region.hoefe.length > 0)
+    .filter(
+      (region) =>
+        region.abteilungen > 0 || region.registered > 0 || region.hoefe.some((hof) => hof.surveyed),
+    )
     .toSorted((a, b) => shareOf(b) - shareOf(a));
 
   const total = countAt(now);
   const newThisWeek = total - countAt(weeksAgo(1));
+  const campCounts = countsOf(hofFacts, abteilungen);
   const totals = {
-    abteilungen: sum(shown.map((region) => region.abteilungen)),
-    active: sum(shown.map((region) => region.active)),
-    idle: sum(shown.map((region) => region.idle)),
-    declined: sum(shown.map((region) => region.declined)),
-    forecast: sum(shown.map((region) => region.forecast)),
-    registered: sum(shown.map((region) => region.registered)),
-    growth: sum(shown.map((region) => region.growth)),
-    expected: sum(shown.map((region) => region.expected)),
+    ...campCounts,
+    expected: campCounts.expected + unplaced,
+    registered: total,
+    growth: total - countAt(weeksAgo(GROWTH_WEEKS)),
     idlePersons: sum(
-      shown.flatMap((region) => region.idleAbteilungen.map((abteilung) => abteilung.persons)),
+      abteilungen.filter((abteilung) => isIdle(abteilung)).map((abteilung) => abteilung.persons),
     ),
   };
 
@@ -375,13 +436,13 @@ export function buildRegionReport(input: RegionReportInput, now: Date = new Date
     const realistic = Math.max(cautious, totals.expected);
     const optimistic = Math.max(realistic, totals.forecast * expectationShare);
 
-    // The regions add up to the realistic scenario. What the pace brings on top of their own
-    // estimates spreads by what they have registered; without registrations there is no pace.
+    // The camp comes to the realistic scenario. What the pace brings on top of the estimates
+    // spreads by what the regions have registered; without registrations there is no pace.
     const surplus = realistic - totals.expected;
     if (surplus > 0) {
       for (const region of shown) region.expected += (surplus * region.registered) / total;
     }
-    totals.expected = sum(shown.map((region) => region.expected));
+    totals.expected = realistic;
 
     outlook = {
       weeksLeft: (REGISTRATION_DEADLINE.getTime() - now.getTime()) / WEEK_MS,
@@ -399,7 +460,7 @@ export function buildRegionReport(input: RegionReportInput, now: Date = new Date
     points: dates.map((date) => ({ date, total: countAt(date) })),
     total,
     newThisWeek,
-    blocked: buildWeeklyReport(input.participants, now).totals.blocked,
+    blocked: registrations.filter((registration) => registration.blocked).length,
     collectedNotEntered: sum(
       hofFacts.map((hof) => Math.max(0, (hof.survey?.reported ?? 0) - hof.registered)),
     ),
