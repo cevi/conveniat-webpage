@@ -9108,6 +9108,10 @@ export interface Header {
          * Shown next to "Menu" on large screens. An entry with sub entries opens the menu at its column. Entries that do not fit are left out of the bar, never out of the menu.
          */
         pinnedToHeader?: boolean | null;
+        /**
+         * Shown in red on a light red background in the header bar and in red in the menu on phones. Best used for a single entry.
+         */
+        highlightInRed?: boolean | null;
         linkField?: {
           type?: ('reference' | 'custom' | 'email') | null;
           reference?:
@@ -10478,6 +10482,7 @@ export interface HeaderSelect<T extends boolean = true> {
     | {
         label?: T;
         pinnedToHeader?: T;
+        highlightInRed?: T;
         linkField?:
           | T
           | {
