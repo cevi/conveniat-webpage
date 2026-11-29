@@ -134,6 +134,7 @@ import { default as default_cd35b3d8d72e9d0e9e863a18826ee991 } from '@/features/
 import { default as default_95aac01a1d24126400a908467acf9d8a } from '@/features/presence/payload-cms/components/open-people-list-field'
 import { FeatureFlagToggle as FeatureFlagToggle_970a7ebdf4155aada53759bd86956a49 } from '@/features/payload-cms/payload-cms/components/fields/feature-flag-toggle'
 import { WeeklyReportDownloadButton as WeeklyReportDownloadButton_4feb29f94908f9b1a61df99625cd4f11 } from '@/features/billing/components/weekly-report-download-button'
+import { RegionReportDownloadButton as RegionReportDownloadButton_4dafea25a812fa7304335e3f509900f5 } from '@/features/billing/components/region-report-download-button'
 import { FinanceOverviewDownloadButton as FinanceOverviewDownloadButton_ff022ac0ed53841b3398e8154467b8f0 } from '@/features/billing/components/finance-overview-download-button'
 import { DoublePaymentsDownloadButton as DoublePaymentsDownloadButton_41d9ab87954b036d3722d2b9a61e8a94 } from '@/features/billing/components/double-payments-download-button'
 import { ReferenceNumberExplainer as ReferenceNumberExplainer_3438cefe1bd20b8f7d90da4caac51a64 } from '@/features/billing/components/reference-number-explainer'
@@ -298,6 +299,7 @@ export const importMap = {
   "@/features/presence/payload-cms/components/open-people-list-field#default": default_95aac01a1d24126400a908467acf9d8a,
   "@/features/payload-cms/payload-cms/components/fields/feature-flag-toggle#FeatureFlagToggle": FeatureFlagToggle_970a7ebdf4155aada53759bd86956a49,
   "@/features/billing/components/weekly-report-download-button#WeeklyReportDownloadButton": WeeklyReportDownloadButton_4feb29f94908f9b1a61df99625cd4f11,
+  "@/features/billing/components/region-report-download-button#RegionReportDownloadButton": RegionReportDownloadButton_4dafea25a812fa7304335e3f509900f5,
   "@/features/billing/components/finance-overview-download-button#FinanceOverviewDownloadButton": FinanceOverviewDownloadButton_ff022ac0ed53841b3398e8154467b8f0,
   "@/features/billing/components/double-payments-download-button#DoublePaymentsDownloadButton": DoublePaymentsDownloadButton_41d9ab87954b036d3722d2b9a61e8a94,
   "@/features/billing/components/reference-number-explainer#ReferenceNumberExplainer": ReferenceNumberExplainer_3438cefe1bd20b8f7d90da4caac51a64,

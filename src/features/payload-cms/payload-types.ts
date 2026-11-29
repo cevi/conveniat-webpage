@@ -10204,7 +10204,7 @@ export interface BillSetting {
      */
     attachExcel?: boolean | null;
     /**
-     * Comma-separated list of email addresses. Receives the general registration report (PDF). Does not receive confidential financial figures.
+     * Comma-separated list of email addresses. Receives the general registration report and the report by region (PDF). Does not receive confidential financial figures.
      */
     recipients?: string | null;
     /**

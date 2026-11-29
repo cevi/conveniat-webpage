@@ -1,0 +1,276 @@
+import type {
+  RegionReport,
+  RegionReportInput,
+  RegionRow,
+} from '@/features/billing/services/region-report';
+import { buildRegionReport, openTimeBetween } from '@/features/billing/services/region-report';
+import {
+  toForecastAnswer,
+  toSurveyAnswer,
+} from '@/features/billing/services/region-report-document';
+import { findHofByName } from '@/features/billing/services/region-report-forecast';
+import { renderRegionReportPdf } from '@/features/billing/services/render-region-report';
+import type { BillParticipant, FormSubmission } from '@/features/payload-cms/payload-types';
+
+const NOW = new Date('2026-11-23T06:05:00Z');
+
+const hof = (id: string, name: string): RegionReportInput['hoefe'][number] => ({
+  id,
+  name,
+  groupId: `group-${id}`,
+  eventIds: [`event-${id}`],
+});
+
+const HOEFE = [
+  hof('uster', 'Uster'),
+  hof('zueri10', 'Züri 10'),
+  hof('zueri11', 'Züri 11'),
+  hof('wil', 'Wil + Wängi'),
+];
+
+const forecast = (
+  name: string,
+  region: string,
+  persons: number,
+  submittedAt = '2025-09-01',
+): RegionReportInput['forecast'][number] => ({
+  name,
+  region,
+  persons,
+  submittedAt: new Date(submittedAt),
+  hofId: undefined,
+});
+
+const participant = (
+  hofId: string,
+  firstSyncDate: string,
+  extra: Partial<BillParticipant> = {},
+): BillParticipant =>
+  ({ eventId: `event-${hofId}`, status: 'new', firstSyncDate, ...extra }) as BillParticipant;
+
+const survey = (
+  hofId: string,
+  extra: Partial<RegionReportInput['survey'][number]> = {},
+): RegionReportInput['survey'][number] => ({
+  hofId,
+  submittedAt: new Date('2026-11-21T10:00:00Z'),
+  reported: 0,
+  expected: undefined,
+  progress: 'intern_angelaufen',
+  parents: 'geplant',
+  wishes: [],
+  ...extra,
+});
+
+const build = (input: Partial<RegionReportInput>, now = NOW): RegionReport =>
+  buildRegionReport({ participants: [], hoefe: HOEFE, forecast: [], survey: [], ...input }, now);
+
+const region = (report: RegionReport, key: string): RegionRow => {
+  const found = report.regions.find((row) => row.key === key);
+  if (found === undefined) throw new Error(`no region ${key}`);
+  return found;
+};
+
+describe('findHofByName', () => {
+  it.each([
+    ['Cevi Züri 11', 'zueri11'],
+    ['Cevi Züri 10', 'zueri10'],
+    ['CEVI Wängi ', 'wil'],
+    ['Cevi Uster-Greifensee', 'uster'],
+  ])('places %s', (name, expected) => {
+    expect(findHofByName(name, HOEFE)?.id).toBe(expected);
+  });
+
+  it('does not place a name that only shares generic words', () => {
+    expect(findHofByName('Cevi Jungschar Oberwil', HOEFE)).toBeUndefined();
+  });
+});
+
+describe('buildRegionReport', () => {
+  it('measures the registrations of a region against the forecast of its Abteilungen', () => {
+    const report = build({
+      forecast: [
+        forecast('Cevi Uster', 'region_zuerich', 40),
+        forecast('Cevi Wil', 'region_ostschweiz', 18),
+      ],
+      participants: [participant('uster', '2026-11-20'), participant('uster', '2026-09-20')],
+    });
+
+    expect(region(report, 'region_zuerich')).toMatchObject({
+      forecast: 40,
+      registered: 2,
+      growth: 1,
+      active: 1,
+      idle: 0,
+    });
+    expect(region(report, 'region_ostschweiz')).toMatchObject({
+      registered: 0,
+      idle: 1,
+      idleAbteilungen: [{ name: 'Cevi Wil', persons: 18 }],
+    });
+  });
+
+  it('counts a Hof with a survey answer as active, and a forecast of nobody as declined', () => {
+    const report = build({
+      forecast: [
+        forecast('Cevi Uster', 'region_zuerich', 40),
+        forecast('Cevi Beispiel', 'region_zuerich', 0),
+      ],
+      survey: [survey('uster')],
+    });
+
+    expect(region(report, 'region_zuerich')).toMatchObject({ active: 1, idle: 0, declined: 1 });
+  });
+
+  it('keeps the newest forecast of an Abteilung and ignores what came after the baseline', () => {
+    const report = build({
+      forecast: [
+        forecast('Cevi Uster', 'region_zuerich', 20, '2025-08-01'),
+        forecast('cevi uster ', 'region_zuerich', 40, '2025-10-01'),
+        forecast('Cevi Uster', 'region_zuerich', 5, '2026-09-01'),
+        forecast('Cevi Züri 11', 'region_zuerich', 30, '2026-09-01'),
+      ],
+      participants: [participant('zueri11', '2026-11-20')],
+    });
+
+    // the late answer still places its Hof in the region
+    expect(region(report, 'region_zuerich')).toMatchObject({
+      abteilungen: 1,
+      forecast: 40,
+      registered: 1,
+    });
+  });
+
+  it('counts a cancelled registration until it was removed', () => {
+    const report = build({
+      participants: [
+        participant('uster', '2026-11-01'),
+        participant('uster', '2026-11-01', {
+          status: 'removed',
+          syncHistory: [{ date: '2026-11-18T02:00:00Z', action: 'removed_detected' }],
+        }),
+      ],
+    });
+
+    expect(report.points.map((point) => point.total)).toEqual([2, 2, 2, 1]);
+    expect(report.newThisWeek).toBe(-1);
+  });
+
+  it('keeps registrations nobody could place in the total', () => {
+    const report = build({
+      forecast: [forecast('Cevi Uster', 'region_zuerich', 40)],
+      participants: [participant('uster', '2026-11-20'), participant('gone', '2026-11-20')],
+    });
+
+    expect(report.total).toBe(2);
+    expect(region(report, 'none').registered).toBe(1);
+    expect(report.totals.registered).toBe(2);
+  });
+
+  it('reads only the newest survey answer of a Hof', () => {
+    const report = build({
+      survey: [
+        survey('uster', {
+          submittedAt: new Date('2026-11-22'),
+          reported: 12,
+          wishes: ['elternbrief'],
+        }),
+        survey('uster', {
+          submittedAt: new Date('2026-11-20'),
+          reported: 99,
+          wishes: ['kontakt_ok'],
+        }),
+      ],
+      participants: [participant('uster', '2026-11-20')],
+    });
+
+    expect(report.surveyedHoefe).toBe(1);
+    expect(report.collectedNotEntered).toBe(11);
+    expect([...report.wishes]).toEqual([['elternbrief', 1]]);
+  });
+
+  it('keeps the scenarios in order and lets the regions add up to the realistic one', () => {
+    const report = build({
+      forecast: [
+        forecast('Cevi Uster', 'region_zuerich', 40),
+        forecast('Cevi Wil', 'region_ostschweiz', 30),
+      ],
+      survey: [survey('uster', { expected: 20 })],
+      participants: Array.from({ length: 12 }, () => participant('uster', '2026-11-20')),
+    });
+
+    const { outlook } = report;
+    if (outlook === undefined) throw new Error('no outlook');
+    expect(outlook.expectationShare).toBe(0.5);
+    expect(outlook.realistic).toBeGreaterThanOrEqual(outlook.cautious);
+    expect(outlook.optimistic).toBeGreaterThanOrEqual(outlook.realistic);
+    expect(report.totals.expected).toBeCloseTo(outlook.realistic);
+  });
+
+  it('has no outlook once registration is closed', () => {
+    expect(build({}, new Date('2027-02-01T06:00:00Z')).outlook).toBeUndefined();
+  });
+
+  it('lets the outlook stand still over the holidays', () => {
+    expect(
+      openTimeBetween(new Date('2026-12-20T00:00:00+01:00'), new Date('2027-01-05T00:00:00+01:00')),
+    ).toBe(2 * 86_400_000);
+  });
+});
+
+const submission = (answers: Record<string, string>, hofId?: string): FormSubmission =>
+  ({
+    createdAt: '2026-11-21T10:00:00Z',
+    hof: hofId,
+    submissionData: Object.entries(answers).map(([field, value]) => ({ field, value })),
+  }) as FormSubmission;
+
+describe('form answers', () => {
+  it('reads the forecast of an Abteilung', () => {
+    expect(
+      toForecastAnswer(
+        submission({
+          local_group_name: 'Cevi Uster',
+          region: 'region_zuerich',
+          tn_count: '30',
+          leader_count: '10',
+        }),
+      ),
+    ).toMatchObject({ name: 'Cevi Uster', region: 'region_zuerich', persons: 40 });
+  });
+
+  it('does not count with a negative number', () => {
+    expect(
+      toSurveyAnswer(
+        submission({ tn_insgesamt: '2', lt_insgesamt: '-16', tn_angemeldet: '3' }, 'uster'),
+      ),
+    ).toMatchObject({ expected: undefined, reported: 3 });
+  });
+
+  it('skips a survey answer without a Hof', () => {
+    expect(toSurveyAnswer(submission({ tn_insgesamt: '2' }))).toBeUndefined();
+  });
+});
+
+describe('renderRegionReportPdf', () => {
+  it.each([
+    ['a full report', NOW],
+    ['a report after the Anmeldeschluss', new Date('2027-02-08T06:05:00Z')],
+  ])('renders %s', async (_name, now) => {
+    const report = build(
+      {
+        forecast: [forecast('Cevi Uster', 'region_zuerich', 40), forecast('Cevi Wil', 'uc', 30)],
+        participants: [participant('uster', '2026-11-01')],
+        survey: [survey('uster', { wishes: ['elternbrief'] })],
+      },
+      now,
+    );
+    const pdf = await renderRegionReportPdf(report, 1);
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('renders a camp without a single registration', async () => {
+    const pdf = await renderRegionReportPdf(build({}), 0);
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+});
