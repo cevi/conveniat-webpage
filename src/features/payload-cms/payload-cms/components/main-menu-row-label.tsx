@@ -25,10 +25,16 @@ const linkOfGroup: StaticTranslationString = {
 };
 const subLink: StaticTranslationString = { de: 'Unterlink', en: 'Sub link', fr: 'Sous-lien' };
 const pinned: StaticTranslationString = { de: 'Kopfzeile', en: 'Header bar', fr: 'En-tête' };
+const highlighted: StaticTranslationString = {
+  de: 'Rot hervorgehoben',
+  en: 'Highlighted in red',
+  fr: 'Mis en évidence en rouge',
+};
 
 interface MenuRowData {
   label?: string;
   pinnedToHeader?: boolean;
+  highlightInRed?: boolean;
   subMenu?: unknown;
 }
 
@@ -69,6 +75,14 @@ export const MainEntryRowLabel: React.FC = () => {
           <span className="flex items-center gap-1">
             {pinned[locale]}
             <Pin aria-hidden className="size-3 shrink-0" />
+            {data.highlightInRed === true && (
+              <span
+                role="img"
+                aria-label={highlighted[locale]}
+                title={highlighted[locale]}
+                className="size-2 shrink-0 rounded-full bg-(--theme-error-500)"
+              />
+            )}
           </span>
         </Pill>
       )}

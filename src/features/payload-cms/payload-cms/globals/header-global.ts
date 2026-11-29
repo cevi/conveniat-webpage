@@ -79,6 +79,24 @@ const MainMenu: Field = {
         },
       },
     },
+    {
+      name: 'highlightInRed',
+      label: {
+        en: 'Highlight in red',
+        de: 'Rot hervorheben',
+        fr: 'Mettre en évidence en rouge',
+      },
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        condition: (_, siblingData) => siblingData['pinnedToHeader'] === true,
+        description: {
+          en: 'Shown as a red button in the header bar and in red in the menu on phones. Best used for a single entry.',
+          de: 'Steht als roter Knopf in der Kopfzeile und im Menü auf dem Handy in roter Schrift. Am besten nur für einen einzigen Eintrag verwenden.',
+          fr: 'Affiché comme bouton rouge dans la barre d’en-tête et en rouge dans le menu sur le téléphone. À utiliser de préférence pour une seule entrée.',
+        },
+      },
+    },
     LinkField(false),
     subMenuLevel(
       {
