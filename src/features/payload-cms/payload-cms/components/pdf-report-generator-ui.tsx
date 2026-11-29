@@ -1,6 +1,6 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
 'use client';
 
+import type { HelperReportForm } from '@/features/payload-cms/payload-cms/endpoints/helper-report-forms';
 import type { Config } from '@/features/payload-cms/payload-types';
 import type { StaticTranslationString } from '@/types/types';
 import { useAuth, useLocale } from '@payloadcms/ui';
@@ -31,70 +31,44 @@ const excelDescription: StaticTranslationString = {
   fr: 'Une ligne par helper et une colonne par jour, avec un x les jours sur place et un total par jour. Le filtre de la colonne Ressort montre les helpers et les totaux d’un Ressort. Une feuille pour les helpers selon leur disponibilité, une pour ceux avec un job fixe.',
 };
 
+/** The answers ticked by default: those whose name contains one of these. */
+const DEFAULT_FIELDS = ['firstname', 'lastname', 'vorname', 'name', 'email', 'phone', 'cevi'];
+
 export default function PdfReportGeneratorUI(): React.ReactNode {
   const { permissions } = useAuth();
   const { code: locale } = useLocale() as { code: Config['locale'] };
   const [open, setOpen] = useState(false);
-  const [forms, setForms] = useState<any[]>([]);
+  const [forms, setForms] = useState<HelperReportForm[]>([]);
   const [selectedFormId, setSelectedFormId] = useState<string>('');
-  const [availableFields, setAvailableFields] = useState<string[]>([]);
   const [selectedFields, setSelectedFields] = useState<string[]>([]);
   const [loadingForms, setLoadingForms] = useState(false);
-  const [loadingFields, setLoadingFields] = useState(false);
   const [includeDetails, setIncludeDetails] = useState(true);
+
+  const availableFields = forms.find((form) => form.id === selectedFormId)?.answerFields ?? [];
 
   useEffect(() => {
     if (open && forms.length === 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoadingForms(true);
-      fetch('/api/forms?limit=100&locale=all')
+      fetch(`/api/helper-jobs/report/forms?locale=${locale}`)
         .then((response) => response.json())
-        .then((data) => {
-          setForms(data.docs ?? []);
+        .then((data: { forms?: HelperReportForm[] }) => {
+          setForms(data.forms ?? []);
           setLoadingForms(false);
         })
         .catch(() => setLoadingForms(false));
     }
-  }, [open, forms.length]);
+  }, [open, forms.length, locale]);
 
-  useEffect(() => {
-    if (selectedFormId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLoadingFields(true);
-      fetch(`/api/form-submissions?where[form][equals]=${selectedFormId}&limit=1`)
-        .then((response) => response.json())
-        .then((data) => {
-          if (Array.isArray(data.docs) && data.docs.length > 0) {
-            const sub = data.docs[0];
-            if (sub !== null && sub !== undefined && Array.isArray(sub.submissionData)) {
-              const fields = sub.submissionData.map((d: any) => d.field);
-              setAvailableFields(fields);
-              const defaults = [
-                'firstName',
-                'lastName',
-                'vorname',
-                'name',
-                'email',
-                'phone',
-                'cevi',
-              ];
-              setSelectedFields(
-                fields.filter((f: string) => defaults.some((d) => f.toLowerCase().includes(d))),
-              );
-            } else {
-              setAvailableFields([]);
-            }
-          } else {
-            setAvailableFields([]);
-          }
-          setLoadingFields(false);
-        })
-        .catch(() => setLoadingFields(false));
-    } else {
-      setAvailableFields([]);
-      setSelectedFields([]);
-    }
-  }, [selectedFormId]);
+  const handleFormChange = (formId: string): void => {
+    setSelectedFormId(formId);
+    const fields = forms.find((form) => form.id === formId)?.answerFields ?? [];
+    setSelectedFields(
+      fields.filter((field) =>
+        DEFAULT_FIELDS.some((fragment) => field.toLowerCase().includes(fragment)),
+      ),
+    );
+  };
 
   const reportQuery = (): URLSearchParams => {
     const query = new URLSearchParams();
@@ -125,9 +99,8 @@ export default function PdfReportGeneratorUI(): React.ReactNode {
     );
   };
 
-  // The report is built from the form submissions, so it is offered to whoever may read those;
-  // the endpoint refuses everybody else anyway.
-  if (permissions?.collections?.['form-submissions']?.read !== true) return <></>;
+  // The report is offered to whoever plans the Schichteinsätze, the rule the endpoints check too.
+  if (permissions?.collections?.['helper-shifts']?.create !== true) return <></>;
 
   return (
     <div style={{ marginBottom: '1rem', marginTop: '1rem' }}>
@@ -185,7 +158,7 @@ export default function PdfReportGeneratorUI(): React.ReactNode {
                 <select
                   id="form-select"
                   value={selectedFormId}
-                  onChange={(event) => setSelectedFormId(event.target.value)}
+                  onChange={(event) => handleFormChange(event.target.value)}
                   style={{
                     width: '100%',
                     padding: '0.5rem',
@@ -196,23 +169,11 @@ export default function PdfReportGeneratorUI(): React.ReactNode {
                   }}
                 >
                   <option value="">-- Bitte wählen --</option>
-                  {forms.map((f) => {
-                    let displayName = f.id;
-                    if (f.title) {
-                      if (typeof f.title === 'string') {
-                        displayName = f.title;
-                      } else if (typeof f.title === 'object') {
-                        displayName = f.title.de || f.title.en || f.title.fr || f.id;
-                      }
-                    }
-                    if (!displayName || displayName === '') displayName = f.id;
-
-                    return (
-                      <option key={f.id} value={f.id}>
-                        {displayName}
-                      </option>
-                    );
-                  })}
+                  {forms.map((form) => (
+                    <option key={form.id} value={form.id}>
+                      {form.title}
+                    </option>
+                  ))}
                 </select>
               )}
             </div>
@@ -243,14 +204,7 @@ export default function PdfReportGeneratorUI(): React.ReactNode {
                 <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 500 }}>
                   {fieldsLabel[locale]}
                 </label>
-                {loadingFields && <p>Lade Felder...</p>}
-                {!loadingFields && availableFields.length === 0 && (
-                  <p style={{ fontSize: '0.875rem', opacity: 0.7 }}>
-                    Keine Felder gefunden (Bisher keine Anmeldungen für dieses Formular, weshalb das
-                    PDF-Schema nicht geladen werden konnte).
-                  </p>
-                )}
-                {!loadingFields && availableFields.length > 0 && (
+                {availableFields.length > 0 && (
                   <div
                     style={{
                       display: 'flex',
