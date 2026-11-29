@@ -9,6 +9,7 @@ import {
   type ReportHof,
   type ReportRegionKey,
 } from '@/features/billing/services/region-report-forecast';
+import type { SyncHistoryEntry } from '@/features/billing/services/sync-history-summary';
 import type { BillParticipant } from '@/features/payload-cms/payload-types';
 
 /**
@@ -142,27 +143,46 @@ const tally = (values: readonly string[]): Map<string, number> => {
 const shareOf = (region: RegionRow): number =>
   region.forecast === 0 ? -1 : region.registered / region.forecast;
 
-interface Registration {
-  hofId: string | undefined;
+interface Period {
   from: number;
   until: number;
 }
 
+interface Registration {
+  hofId: string | undefined;
+  /** Oldest first; more than one when somebody left and came back under the same registration. */
+  periods: Period[];
+}
+
 const REMOVAL_ACTIONS = new Set(['removed_detected', 'manually_removed']);
 
-/** When a removed registration left; undefined when its history does not say. */
-const removedAt = (history: unknown): number | undefined => {
-  if (!Array.isArray(history)) return undefined;
-  for (const entry of history.toReversed() as { action?: unknown; date?: unknown }[]) {
-    if (REMOVAL_ACTIONS.has(String(entry.action))) {
-      const time = new Date(String(entry.date)).getTime();
-      return Number.isNaN(time) ? undefined : time;
+/** From when until when a participant was registered, as far as the history says. */
+function periodsOf(participant: BillParticipant): Period[] {
+  const history: unknown = participant.syncHistory;
+  const entries = (Array.isArray(history) ? history : []) as Partial<SyncHistoryEntry>[];
+  const start = new Date(participant.firstSyncDate ?? participant.createdAt).getTime();
+
+  const periods: Period[] = [];
+  let from: number | undefined = start;
+  for (const { action, date, diff } of entries) {
+    const time = new Date(date ?? '').getTime();
+    if (Number.isNaN(time)) continue;
+    if (from !== undefined && REMOVAL_ACTIONS.has(action ?? '')) {
+      periods.push({ from, until: time });
+      from = undefined;
+    } else if (from === undefined && diff?.['status']?.from === 'removed') {
+      from = time;
     }
   }
-  return undefined;
-};
 
-/** From when until when each participant was registered, and where. */
+  // the status decides whether somebody is registered now, whatever the history left out
+  if (participant.status !== 'removed') {
+    periods.push({ from: from ?? periods.pop()?.from ?? start, until: Number.POSITIVE_INFINITY });
+  }
+  return periods;
+}
+
+/** When each participant was registered, and where. */
 function registrationsOf(
   participants: readonly BillParticipant[],
   hoefe: readonly ReportHof[],
@@ -170,21 +190,17 @@ function registrationsOf(
   const hofByEvent = new Map(hoefe.flatMap((hof) => hof.eventIds.map((id) => [id, hof.id])));
   const hofByGroup = new Map(hoefe.map((hof) => [hof.groupId, hof.id]));
 
-  return participants.flatMap((participant): Registration[] => {
-    const from = new Date(participant.firstSyncDate ?? participant.createdAt).getTime();
-    const until =
-      participant.status === 'removed'
-        ? removedAt(participant.syncHistory)
-        : Number.POSITIVE_INFINITY;
-    if (until === undefined) return [];
-    const hofId = hofByEvent.get(participant.eventId) ?? hofByGroup.get(participant.groupId ?? '');
-    return [{ hofId, from, until }];
-  });
+  return participants.map((participant) => ({
+    hofId: hofByEvent.get(participant.eventId) ?? hofByGroup.get(participant.groupId ?? ''),
+    periods: periodsOf(participant),
+  }));
 }
 
 /** The same weekday and time in the weeks before, as far back as the sync reaches. */
 function weeklyDates(now: Date, registrations: readonly Registration[]): Date[] {
-  const first = Math.min(...registrations.map((registration) => registration.from));
+  const first = Math.min(
+    ...registrations.flatMap(({ periods }) => periods.map((period) => period.from)),
+  );
   const dates = [now];
   while (dates.length < MAX_POINTS) {
     const previous = new Date((dates[0] ?? now).getTime() - WEEK_MS);
@@ -224,8 +240,9 @@ export function buildRegionReport(input: RegionReportInput, now: Date = new Date
   const countAt = (date: Date, hofIds?: ReadonlySet<string | undefined>): number =>
     registrations.filter(
       (registration) =>
-        registration.from <= date.getTime() &&
-        registration.until > date.getTime() &&
+        registration.periods.some(
+          ({ from, until }) => from <= date.getTime() && until > date.getTime(),
+        ) &&
         (hofIds === undefined || hofIds.has(registration.hofId)),
     ).length;
   const weeksAgo = (weeks: number): Date => new Date(now.getTime() - weeks * WEEK_MS);
@@ -295,6 +312,8 @@ export function buildRegionReport(input: RegionReportInput, now: Date = new Date
       }),
     );
 
+    const unplaced = key === WITHOUT_REGION ? countAt(now, new Set([undefined])) : 0;
+
     return {
       key,
       label: isRegionKey(key) ? REGION_LABELS[key] : 'Ohne Region',
@@ -306,7 +325,7 @@ export function buildRegionReport(input: RegionReportInput, now: Date = new Date
       registered,
       growth: registered - countAt(weeksAgo(GROWTH_WEEKS), ids),
       series: dates.map((date) => countAt(date, ids)),
-      expected: ofHoefe + IDLE_SHARE * sum(idle.map((abteilung) => abteilung.persons)),
+      expected: ofHoefe + unplaced + IDLE_SHARE * sum(idle.map((abteilung) => abteilung.persons)),
       hoefe: inRegion
         .filter((hof) => hof.registered > 0 || hof.survey !== undefined)
         .map((hof) => ({
@@ -353,11 +372,11 @@ export function buildRegionReport(input: RegionReportInput, now: Date = new Date
     const realistic = Math.max(cautious, totals.expected);
     const optimistic = Math.max(realistic, totals.forecast * expectationShare);
 
-    // the regions add up to the realistic scenario: what it has more spreads like the rest
-    const missing = totals.expected - total;
-    const factor = missing > 0 ? (realistic - total) / missing : 1;
-    for (const region of shown) {
-      region.expected = region.registered + (region.expected - region.registered) * factor;
+    // The regions add up to the realistic scenario. What the pace brings on top of their own
+    // estimates spreads by what they have registered; without registrations there is no pace.
+    const surplus = realistic - totals.expected;
+    if (surplus > 0) {
+      for (const region of shown) region.expected += (surplus * region.registered) / total;
     }
     totals.expected = sum(shown.map((region) => region.expected));
 

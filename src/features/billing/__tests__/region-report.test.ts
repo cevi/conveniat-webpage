@@ -86,6 +86,12 @@ describe('findHofByName', () => {
   });
 });
 
+/** The weekly totals of a camp with this one participant. */
+const weeklyTotals = (extra: Partial<BillParticipant>): number[] =>
+  build({ participants: [participant('uster', '2026-11-01', extra)] }).points.map(
+    (point) => point.total,
+  );
+
 describe('buildRegionReport', () => {
   it('measures the registrations of a region against the forecast of its Abteilungen', () => {
     const report = build({
@@ -156,6 +162,36 @@ describe('buildRegionReport', () => {
     expect(report.newThisWeek).toBe(-1);
   });
 
+  it('keeps the weeks somebody was away when they come back, also when they leave again', () => {
+    const syncHistory = [
+      { date: '2026-11-01T02:00:00Z', action: 'first_sync' },
+      { date: '2026-11-05T02:00:00Z', action: 'removed_detected' },
+      {
+        date: '2026-11-12T02:00:00Z',
+        action: 'participant_updated',
+        diff: { status: { from: 'removed', to: 're_added' } },
+      },
+    ];
+
+    // 2, 9, 16 and 23 November
+    expect(weeklyTotals({ status: 're_added', syncHistory })).toEqual([1, 0, 1, 1]);
+    expect(
+      weeklyTotals({
+        status: 'removed',
+        syncHistory: [...syncHistory, { date: '2026-11-18T02:00:00Z', action: 'manually_removed' }],
+      }),
+    ).toEqual([1, 0, 1, 0]);
+  });
+
+  it('counts somebody registered whose history does not say when they came back', () => {
+    expect(
+      weeklyTotals({
+        status: 'paid',
+        syncHistory: [{ date: '2026-11-05T02:00:00Z', action: 'removed_detected' }],
+      }),
+    ).toEqual([1, 1, 1, 1]);
+  });
+
   it('keeps registrations nobody could place in the total', () => {
     const report = build({
       forecast: [forecast('Cevi Uster', 'region_zuerich', 40)],
@@ -205,6 +241,36 @@ describe('buildRegionReport', () => {
     expect(outlook.realistic).toBeGreaterThanOrEqual(outlook.cautious);
     expect(outlook.optimistic).toBeGreaterThanOrEqual(outlook.realistic);
     expect(report.totals.expected).toBeCloseTo(outlook.realistic);
+  });
+
+  it('lets the regions add up to the realistic scenario beyond their forecast', () => {
+    const report = build({
+      forecast: [forecast('Cevi Uster', 'region_zuerich', 2)],
+      participants: Array.from({ length: 6 }, () => participant('uster', '2026-11-20')),
+    });
+
+    const { outlook } = report;
+    if (outlook === undefined) throw new Error('no outlook');
+    expect(outlook.realistic).toBeGreaterThan(6);
+    expect(report.totals.expected).toBeCloseTo(outlook.realistic);
+  });
+
+  it('never expects fewer than are registered, also of registrations without a Hof', () => {
+    const report = build({
+      forecast: [
+        forecast('Cevi Uster', 'region_zuerich', 8),
+        forecast('Cevi Wil', 'region_ostschweiz', 3),
+      ],
+      participants: [
+        ...Array.from({ length: 6 }, () => participant('uster', '2026-11-20')),
+        ...Array.from({ length: 4 }, () => participant('gone', '2026-11-20')),
+      ],
+    });
+
+    for (const row of report.regions) {
+      expect(row.expected).toBeGreaterThanOrEqual(row.registered);
+    }
+    expect(report.totals.expected).toBeCloseTo(report.outlook?.realistic ?? 0);
   });
 
   it('has no outlook once registration is closed', () => {
