@@ -8,6 +8,7 @@ const mockComment = jest.fn();
 const mockOverview = jest.fn();
 const mockAcceptArea = jest.fn();
 const mockMaterialOrders = jest.fn();
+const mockRegions = jest.fn();
 
 const HOEFE = [
   { id: 'hof-nord', name: 'Hof Nord', groupId: '990001' },
@@ -51,6 +52,10 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_TRANSLATION_TEAM: [543],
     CEVIDB_GROUP_PROGRAM_TEAM: [544],
     CEVIDB_GROUP_HELPER_POOL: [],
+    CEVIDB_GROUP_REGION_MANAGERS: [
+      { region: 'region_bern', groupId: 801 },
+      { region: 'region_basel', groupId: 802 },
+    ],
   },
 }));
 jest.mock('@/features/hof-dashboard/api/hof-dashboard-data', () => ({
@@ -67,6 +72,9 @@ jest.mock('@/features/hof-dashboard/api/material-orders', () => ({
 }));
 jest.mock('@/features/hof-dashboard/api/hof-overview', () => ({
   getHofOverview: (...parameters: unknown[]): unknown => mockOverview(...parameters),
+}));
+jest.mock('@/features/hof-dashboard/api/region-overview', () => ({
+  getRegionOverviews: (...parameters: unknown[]): unknown => mockRegions(...parameters),
 }));
 // see admin-router-access.test.ts: a direct caller never serializes anything
 jest.mock('superjson', () => ({
@@ -91,6 +99,7 @@ const callerAs = (user?: unknown): ReturnType<typeof createCaller> =>
 
 const hofNordAdmin = callerAs({ uuid: 'user-8', group_ids: [990_001] });
 // the session's name already reads "First Last v/o Cevi name"
+const regionManager = callerAs({ uuid: 'region-1', group_ids: [801] });
 const reviewer = callerAs({ uuid: 'web-1', name: 'Sara Keller v/o Biber', group_ids: [542] });
 
 beforeEach(() => {
@@ -135,6 +144,36 @@ describe('hofDashboardRouter', () => {
   it("falls back to the reader's language without one asked for", async () => {
     await hofNordAdmin.getHofDashboard({ hofId: 'hof-nord' });
     expect(mockData).toHaveBeenCalledWith('hof-nord', 'de', false);
+  });
+
+  it('shows a region manager their own region and no other', async () => {
+    mockRegions.mockResolvedValue([]);
+    await regionManager.getRegionOverviewList({ locale: 'fr' });
+    expect(mockRegions).toHaveBeenCalledWith(['region_bern'], 'fr');
+  });
+
+  it('shows no region to a Hof or a reviewer', async () => {
+    mockRegions.mockResolvedValue([]);
+    await hofNordAdmin.getRegionOverviewList({ locale: 'de' });
+    await reviewer.getRegionOverviewList({ locale: 'de' });
+    expect(mockRegions.mock.calls).toEqual([
+      [[], 'de'],
+      [[], 'de'],
+    ]);
+  });
+
+  it('opens no Hof to a region manager, nor what the reviewers do', async () => {
+    mockPayload.findByID.mockResolvedValueOnce({ groups: [] });
+    await expect(regionManager.getHofDashboard({ hofId: 'hof-nord' })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    await expect(
+      regionManager.updateSubmissionReview({ hofId: 'hof-nord', submissionId: 'a' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(regionManager.getMaterialOrderList()).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    await expect(regionManager.getHofOverview()).resolves.toMatchObject({ hoefe: [] });
   });
 
   it('lets a reviewer open any Hof, as a reviewer', async () => {

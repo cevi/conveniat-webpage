@@ -9,6 +9,7 @@ import type {
 import {
   AreaIcon,
   LABEL_CLASS,
+  LegendMark,
   Panel,
   SECONDARY_BUTTON_CLASS,
   SectionHeading,
@@ -199,13 +200,6 @@ const AreaCell: React.FC<{
     </div>
   );
 };
-
-const LegendMark: React.FC<{ className: string; label: string }> = ({ className, label }) => (
-  <span className="inline-flex items-center gap-2">
-    <span aria-hidden className={cn('h-1.5 w-5 rounded-full', className)} />
-    {label}
-  </span>
-);
 
 /**
  * Where every Hof stands, for the reviewers: first what waits for them, by Hof, with accepting

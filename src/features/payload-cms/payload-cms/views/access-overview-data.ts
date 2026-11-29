@@ -13,6 +13,7 @@ import {
   HOF_DASHBOARD_REVIEWER_ROLES,
   listRoleGroups,
   MATERIAL_DEPOT_ROLES,
+  REGION_MANAGER_ROLES,
   WRISTBAND_ADMIN_ROLES,
   WRISTBAND_READER_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
@@ -37,6 +38,7 @@ export const CAPABILITIES = {
   editor: EDITOR_ROLES,
   materialDepot: MATERIAL_DEPOT_ROLES,
   hofDashboard: HOF_DASHBOARD_REVIEWER_ROLES,
+  regionOverview: REGION_MANAGER_ROLES,
   wristbandReader: WRISTBAND_READER_ROLES,
   wristbandAdmin: WRISTBAND_ADMIN_ROLES,
   forumZentrale: FORUM_ZENTRALE_ROLES,
@@ -48,7 +50,9 @@ export type Capability = keyof typeof CAPABILITIES;
 export const listCapabilities = (): Capability[] => {
   const capabilities: Capability[] = ['adminPanel', 'editor', 'forumZentrale'];
   if (environmentVariables.FEATURE_ENABLE_MATERIAL_MANAGEMENT) capabilities.push('materialDepot');
-  if (environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD) capabilities.push('hofDashboard');
+  if (environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD) {
+    capabilities.push('hofDashboard', 'regionOverview');
+  }
   if (environmentVariables.FEATURE_ENABLE_NFC_WRISTBANDS) {
     capabilities.push('wristbandReader', 'wristbandAdmin');
   }

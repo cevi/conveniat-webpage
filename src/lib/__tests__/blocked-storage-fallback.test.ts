@@ -50,6 +50,37 @@ describe('installBlockedStorageFallback', () => {
     });
   });
 
+  it('keeps values for the tab where Firefox hands out no storage at all', () => {
+    const target = { localStorage: null, sessionStorage: null } as unknown as Window;
+
+    installBlockedStorageFallback(target);
+    target.localStorage.setItem('key', 'value');
+
+    expect(target.localStorage.getItem('key')).toBe('value');
+  });
+
+  it('takes a blocked BroadcastChannel away, so next-auth does without', () => {
+    const BlockedChannel = jest.fn(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+    const target = Object.assign(blockedWindow(), { BroadcastChannel: BlockedChannel });
+
+    installBlockedStorageFallback(target);
+
+    expect(target.BroadcastChannel).toBeUndefined();
+  });
+
+  it('leaves a working BroadcastChannel alone and closes the one it tried', () => {
+    const close = jest.fn();
+    const Channel = jest.fn(() => ({ close }));
+    const target = Object.assign(blockedWindow(), { BroadcastChannel: Channel });
+
+    installBlockedStorageFallback(target);
+
+    expect(target.BroadcastChannel).toBe(Channel);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves working storage alone', () => {
     const localStorage = { getItem: (): null => null } as unknown as Storage;
     const sessionStorage = { getItem: (): null => null } as unknown as Storage;

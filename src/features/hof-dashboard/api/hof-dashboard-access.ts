@@ -4,6 +4,7 @@ import {
   listAccessibleHoefe,
 } from '@/features/payload-cms/payload-cms/access-rules/accessible-hoefe';
 import type { HofName } from '@/features/payload-cms/payload-cms/access-rules/can-access-hof-dashboard';
+import { getManagedRegions } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { middleware, trpcBaseProcedure } from '@/trpc/init';
 import config from '@payload-config';
 import { TRPCError } from '@trpc/server';
@@ -36,6 +37,7 @@ export const hofDashboardProcedure = trpcBaseProcedure
         accessibleHoefe,
         assertHofAccess,
         isReviewer: isHofDashboardReviewer(ctx.user),
+        managedRegions: getManagedRegions(ctx.user.group_ids),
       },
     });
   });

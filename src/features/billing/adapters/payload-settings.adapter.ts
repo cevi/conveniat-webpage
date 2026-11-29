@@ -1,3 +1,4 @@
+import type { RegionKey } from '@/config/regions';
 import type {
   HofRemoval,
   HofSyncWrite,
@@ -5,6 +6,7 @@ import type {
 } from '@/features/billing/ports/settings.port';
 import { flattenHofEvents } from '@/features/billing/services/hof-events';
 import type { HofEventRow } from '@/features/billing/types';
+import { findHofRegions } from '@/features/payload-cms/payload-cms/utils/find-hof-regions';
 import type {
   BillSetting,
   Hof,
@@ -138,6 +140,18 @@ export class PayloadSettingsAdapter implements SettingsPort {
       });
     }
     return removals;
+  }
+
+  async addMissingHofRegions(regionsByGroup: ReadonlyMap<string, RegionKey[]>): Promise<string[]> {
+    const [hoefe, assigned] = await Promise.all([this.getHoefe(), findHofRegions(this.payload)]);
+    const withoutRegion: string[] = [];
+    for (const hof of hoefe) {
+      const regions = regionsByGroup.get(hof.groupId);
+      if (regions === undefined || assigned.has(hof.id)) continue;
+      await this.payload.create({ collection: 'hof-regions', data: { hof: hof.id, regions } });
+      if (regions.length === 0) withoutRegion.push(hof.name);
+    }
+    return withoutRegion;
   }
 
   async updateNextReferenceNumber(nextReferenceNumber: number): Promise<void> {

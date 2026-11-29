@@ -286,9 +286,9 @@ export class HitobitoServiceAdapter implements HitobitoServicePort {
     return merged;
   }
 
-  async fetchSubgroupLinks(parentGroupId: string): Promise<string[]> {
+  async fetchSubgroups(parentGroupId: string): Promise<{ id: string; name: string }[]> {
     const subgroups = await this.groupService.listSubgroups(parentGroupId);
-    return subgroups.map((group) => group.id);
+    return subgroups.map(({ id, name }) => ({ id, name: decodeDisplayText(name) }));
   }
 
   async fetchEventsForGroup(groupId: string): Promise<Array<{ id: string; name: string }>> {
