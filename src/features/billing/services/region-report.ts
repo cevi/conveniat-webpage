@@ -10,6 +10,7 @@ import {
   type ReportRegionKey,
 } from '@/features/billing/services/region-report-forecast';
 import type { SyncHistoryEntry } from '@/features/billing/services/sync-history-summary';
+import { buildWeeklyReport } from '@/features/billing/services/weekly-report';
 import type { BillParticipant } from '@/features/payload-cms/payload-types';
 
 /**
@@ -113,6 +114,8 @@ export interface RegionReport {
   points: { date: Date; total: number }[];
   total: number;
   newThisWeek: number;
+  /** Registered, but not billable yet; counted the way the general report counts it. */
+  blocked: number;
   /** Registered by the Höfe's own count, but not in the Cevi.DB yet. */
   collectedNotEntered: number;
   regions: RegionRow[];
@@ -396,6 +399,7 @@ export function buildRegionReport(input: RegionReportInput, now: Date = new Date
     points: dates.map((date) => ({ date, total: countAt(date) })),
     total,
     newThisWeek,
+    blocked: buildWeeklyReport(input.participants, now).totals.blocked,
     collectedNotEntered: sum(
       hofFacts.map((hof) => Math.max(0, (hof.survey?.reported ?? 0) - hof.registered)),
     ),

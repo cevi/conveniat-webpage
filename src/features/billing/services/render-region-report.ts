@@ -105,10 +105,7 @@ interface Column {
 
 type Pdf = PDFKit.PDFDocument;
 
-export async function renderRegionReportPdf(
-  report: RegionReport,
-  blocked: number,
-): Promise<Buffer> {
+export async function renderRegionReportPdf(report: RegionReport): Promise<Buffer> {
   const { default: PDFDocument } = await import('pdfkit');
 
   return new Promise<Buffer>((resolve, reject) => {
@@ -465,6 +462,7 @@ export async function renderRegionReportPdf(
       `Abbildung 1: Anmeldungen total und neue Anmeldungen pro Woche, ${formatDay(points[0]?.date ?? report.generatedAt)} bis ${formatDate(report.generatedAt)}.`,
     );
 
+    const { blocked } = report;
     if (blocked > 0) {
       paragraph(
         `${countNoun(blocked, 'Anmeldung ist', 'Anmeldungen sind')} im System noch blockiert, die meisten wegen fehlender Pflichtangaben. Sie zählen in diesem Bericht als Anmeldung, können aber erst verrechnet werden, wenn die Angaben vollständig sind.`,
@@ -512,12 +510,19 @@ export async function renderRegionReportPdf(
       y += mm(3);
     };
     const legend = (entries: readonly { text: string; color: string }[]): void => {
-      let x = LEFT + mm(42);
-      for (const entry of entries) {
-        box(x, y, 14, 7, entry.color);
-        label(entry.text, x + 18, y, { color: INK, width: mm(60) });
-        document_.font('Helvetica').fontSize(7.5);
-        x += 30 + document_.widthOfString(entry.text);
+      document_.font('Helvetica').fontSize(7.5);
+      const gap = 12;
+      const items = entries.map((entry) => ({
+        ...entry,
+        width: 18 + document_.widthOfString(entry.text),
+      }));
+      const total = items.reduce((sum, item) => sum + item.width + gap, -gap);
+      // in line with the bars, unless the entries would run over the margin from there
+      let x = Math.min(LEFT + mm(42), RIGHT - total);
+      for (const item of items) {
+        box(x, y, 14, 7, item.color);
+        label(item.text, x + 18, y, { color: INK, width: mm(60) });
+        x += item.width + gap;
       }
       y += mm(6);
     };
@@ -919,7 +924,7 @@ export async function renderRegionReportPdf(
     chapter('Grundlagen und Hinweise');
     bullet(
       'Anmeldungen:',
-      'Stand des letzten Cevi.DB-Abgleichs, die Wochenwerte aus dem Verlauf der Anmeldungen. Blockierte Anmeldungen sind enthalten, Abmeldungen ab ihrem Datum nicht mehr.',
+      'Stand des letzten Cevi.DB-Abgleichs, die Wochenwerte aus dem Verlauf der Anmeldungen. Blockierte Anmeldungen sind enthalten, Abmeldungen ab ihrem Datum nicht mehr. Test-Höfe zählen nicht mit, deshalb kann das Total vom allgemeinen Anmeldestand abweichen.',
     );
     bullet(
       'Prognose März:',

@@ -5,12 +5,14 @@ import type {
 } from '@/features/billing/services/region-report';
 import { buildRegionReport, openTimeBetween } from '@/features/billing/services/region-report';
 import {
+  findRegionReport,
   toForecastAnswer,
   toSurveyAnswer,
 } from '@/features/billing/services/region-report-document';
 import { findHofByName } from '@/features/billing/services/region-report-forecast';
 import { renderRegionReportPdf } from '@/features/billing/services/render-region-report';
 import type { BillParticipant, FormSubmission } from '@/features/payload-cms/payload-types';
+import type { Payload } from 'payload';
 
 const NOW = new Date('2026-11-23T06:05:00Z');
 
@@ -318,6 +320,44 @@ describe('form answers', () => {
   });
 });
 
+describe('findRegionReport', () => {
+  it('counts neither an excluded Hof nor its registrations', async () => {
+    const found: Record<string, unknown[]> = {
+      'form-submissions': [
+        submission({ local_group_name: 'Cevi Uster', region: 'region_zuerich', tn_count: '40' }),
+      ],
+      hoefe: [
+        { id: 'uster', name: 'Uster', groupId: '1', events: [{ eventId: 'event-uster' }] },
+        {
+          id: 'zueri11',
+          name: 'Züri 11',
+          groupId: '2',
+          events: [{ eventId: 'event-zueri11' }],
+          excludedFromReport: true,
+        },
+      ],
+    };
+    const payload = {
+      find: ({ collection }: { collection: string }) =>
+        Promise.resolve({ docs: found[collection] ?? [] }),
+    } as unknown as Payload;
+
+    const report = await findRegionReport(
+      payload,
+      [
+        participant('uster', '2026-11-20', { status: 'pflichtangaben_missing' }),
+        participant('zueri11', '2026-11-20', { status: 'pflichtangaben_missing' }),
+        // an event the Hof no longer runs
+        participant('gone', '2026-11-20', { groupId: '2' }),
+      ],
+      NOW,
+    );
+
+    expect(report).toMatchObject({ total: 1, blocked: 1, hofCount: 1 });
+    expect(report?.regions.map((row) => row.key)).toEqual(['region_zuerich']);
+  });
+});
+
 describe('renderRegionReportPdf', () => {
   it.each([
     ['a full report', NOW],
@@ -331,12 +371,12 @@ describe('renderRegionReportPdf', () => {
       },
       now,
     );
-    const pdf = await renderRegionReportPdf(report, 1);
+    const pdf = await renderRegionReportPdf(report);
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   });
 
   it('renders a camp without a single registration', async () => {
-    const pdf = await renderRegionReportPdf(build({}), 0);
+    const pdf = await renderRegionReportPdf(build({}));
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   });
 });
