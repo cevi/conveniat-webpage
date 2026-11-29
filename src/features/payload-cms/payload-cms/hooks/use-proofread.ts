@@ -31,12 +31,14 @@ export interface Proofread {
   dismiss: (finding: ProofreadFinding) => void;
   /** Cancels a running check, so the editor can publish without it. */
   skip: () => void;
+  /** Checks the text again after a failed check. */
+  retry: () => void;
 }
 
 /**
- * Proofreads the unsaved form state of `locale` with Gemini once, when the component using it
- * mounts. The publish dialog mounts it on every opening, and closing the dialog cancels a check
- * still running.
+ * Proofreads the unsaved form state of `locale` with Gemini when the component using it mounts,
+ * and again on `retry`. The publish dialog mounts it on every opening, and closing the dialog
+ * cancels a check still running.
  */
 export const useProofread = (
   locale: Config['locale'],
@@ -47,6 +49,7 @@ export const useProofread = (
   const { config } = useConfig();
   const { getData, getDataByPath, dispatchFields, setModified } = useForm();
   const [state, setState] = useState<ProofreadState>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
   const runningCheck = useRef<AbortController | undefined>(undefined);
 
@@ -89,7 +92,7 @@ export const useProofread = (
     };
     void run();
     return (): void => controller.abort();
-  }, [collectionSlug, getData, globalSlug, locale, url]);
+  }, [attempt, collectionSlug, getData, globalSlug, locale, url]);
 
   const checking = state.kind === 'loading';
   useEffect(() => {
@@ -101,6 +104,11 @@ export const useProofread = (
   const skip = useCallback((): void => {
     runningCheck.current?.abort();
     setState({ kind: 'skipped' });
+  }, []);
+
+  const retry = useCallback((): void => {
+    setState({ kind: 'loading' });
+    setAttempt((previous) => previous + 1);
   }, []);
 
   const markHandled = useCallback((finding: ProofreadFinding): void => {
@@ -134,5 +142,5 @@ export const useProofread = (
   const openFindings =
     state.kind === 'done' ? state.findings.filter((finding) => !handled.has(finding.id)) : [];
 
-  return { state, openFindings, apply, dismiss: markHandled, skip };
+  return { state, openFindings, apply, dismiss: markHandled, skip, retry };
 };
