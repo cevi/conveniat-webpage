@@ -33,7 +33,7 @@ const searchLabel: StaticTranslationString = {
 
 const pinnedItemClassName =
   'flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap';
-const highlightedItemClassName = 'bg-cevi-red text-white hover:bg-red-800 hover:text-white';
+const highlightedItemClassName = 'bg-red-50 text-cevi-red hover:bg-red-100 hover:text-red-800';
 const pinnedRowClassName = 'flex items-center gap-1 xl:gap-1.5';
 
 const columnHeadingClassName =
@@ -179,7 +179,7 @@ const PinnedItem: React.FC<{
           pinnedItemClassName,
           'transition-colors duration-150',
           isOpen ? 'bg-tint text-heading' : 'hover:bg-tint hover:text-heading text-gray-700',
-          item.isHighlighted && [highlightedItemClassName, isOpen && 'bg-red-800'],
+          item.isHighlighted && [highlightedItemClassName, isOpen && 'bg-red-100 text-red-800'],
         )}
       >
         <span>{item.label}</span>
@@ -187,7 +187,7 @@ const PinnedItem: React.FC<{
           aria-hidden
           className={cn(
             'size-4 transition-transform',
-            item.isHighlighted ? 'text-white' : 'text-gray-400',
+            !item.isHighlighted && 'text-gray-400',
             isOpen && 'rotate-180',
           )}
         />

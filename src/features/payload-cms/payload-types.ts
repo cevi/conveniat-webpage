@@ -9109,7 +9109,7 @@ export interface Header {
          */
         pinnedToHeader?: boolean | null;
         /**
-         * Shown as a red button in the header bar and in red in the menu on phones. Best used for a single entry.
+         * Shown in red on a light red background in the header bar and in red in the menu on phones. Best used for a single entry.
          */
         highlightInRed?: boolean | null;
         linkField?: {
