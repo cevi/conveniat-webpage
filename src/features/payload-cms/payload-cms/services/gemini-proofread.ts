@@ -8,14 +8,15 @@ import {
   replaceUniqueInText,
 } from '@/features/payload-cms/payload-cms/utils/proofread';
 import type { Config } from '@/features/payload-cms/payload-types';
-import { Agent, fetch, type Response } from 'undici';
+import { defineHistogram } from '@/lib/telemetry/metrics';
+import { Agent, fetch } from 'undici';
 import { z } from 'zod';
 
 /**
  * On a page with ten planted mistakes (November 2026), 3.6 Flash found all ten in 14 to 21
  * seconds and Flash-Lite seven or eight in 5 to 9, missing "PROST!" and a wrong article. The
- * dialog waits with a skip button, so quality wins; Flash-Lite answers when Flash is overloaded,
- * which it is often enough. Thinking `minimal` is as good as `low` here and faster.
+ * dialog waits with a skip button, so quality wins; Flash-Lite answers when Flash is overloaded or
+ * hangs, which it does often enough. Thinking `minimal` is as good as `low` here and faster.
  */
 export const PROOFREAD_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] as const;
 
@@ -24,17 +25,38 @@ export type ProofreadModel = (typeof PROOFREAD_MODELS)[number];
 const modelUrl = (model: ProofreadModel): string =>
   `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
-/** Longer than the slowest answer we measured, shorter than an editor's patience. */
-const TIMEOUT_MS = 45_000;
+/**
+ * How long each model gets. The slowest page Flash answered took 21 seconds and Flash-Lite 9, so
+ * a Flash slower than that is hanging, and Flash-Lite still answers within an editor's patience.
+ */
+const MODEL_TIMEOUT_MS: Record<ProofreadModel, number> = {
+  'gemini-3.6-flash': 25_000,
+  'gemini-3.5-flash-lite': 20_000,
+};
+
+/** Why a check got no answer: the model took too long, was overloaded, or failed otherwise. */
+export type ProofreadFailure = 'timeout' | 'busy' | 'failed';
+
+const callDuration = defineHistogram<{
+  model: ProofreadModel;
+  outcome: 'answered' | ProofreadFailure;
+}>({
+  scope: 'payload-cms',
+  name: 'cms_proofread_call_duration_seconds',
+  description: 'How long one call to a Gemini model took, by model and outcome',
+  // a timeout ends at 20 or 25 seconds and lands in the bucket above
+  buckets: [1, 2, 3, 5, 8, 12, 16, 20, 25, 30],
+});
 
 /**
  * Gemini sends its headers only with the finished answer. The process-wide agent from
  * `next-auth-config.ts` and `http-client.ts` gives up after 5 or 10 seconds without headers,
- * which suits Cevi.DB but cuts off every Flash answer, so this request brings its own.
+ * which suits Cevi.DB but cuts off every Flash answer, so this request brings its own,
+ * longer than any model timeout.
  */
 const geminiAgent = new Agent({
-  headersTimeout: TIMEOUT_MS,
-  bodyTimeout: TIMEOUT_MS,
+  headersTimeout: 30_000,
+  bodyTimeout: 30_000,
   connect: { timeout: 10_000 },
 });
 
@@ -246,7 +268,7 @@ const geminiResponseSchema = z.object({
 export class ProofreadUnavailableError extends Error {
   constructor(
     message: string,
-    readonly reason: 'timeout' | 'failed',
+    readonly reason: ProofreadFailure,
   ) {
     super(message);
     this.name = 'ProofreadUnavailableError';
@@ -328,19 +350,75 @@ export const proofreadRequest = (
   },
 });
 
+const requestFindings = async (
+  model: ProofreadModel,
+  body: string,
+  apiKey: string,
+): Promise<ModelFinding[]> => {
+  const signal = AbortSignal.timeout(MODEL_TIMEOUT_MS[model]);
+  let json: unknown;
+  try {
+    const response = await fetch(modelUrl(model), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+      body,
+      signal,
+      dispatcher: geminiAgent,
+    });
+    if (!response.ok) {
+      const busy = response.status === 503 || response.status === 429;
+      throw new ProofreadUnavailableError(
+        `${model} answered ${response.status}`,
+        busy ? 'busy' : 'failed',
+      );
+    }
+    json = await response.json();
+  } catch (error) {
+    if (error instanceof ProofreadUnavailableError) throw error;
+    if (signal.aborted) throw new ProofreadUnavailableError(`${model} took too long`, 'timeout');
+    // undici hides the reason, like a refused connection, in the cause of "fetch failed"
+    const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+    throw new ProofreadUnavailableError(
+      `${model} unreachable: ${cause instanceof Error ? cause.message : String(cause)}`,
+      'failed',
+    );
+  }
+
+  const parsed = geminiResponseSchema.safeParse(json);
+  const text =
+    parsed.data?.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('') ?? '';
+  let modelFindings: unknown;
+  try {
+    modelFindings = JSON.parse(text);
+  } catch {
+    throw new ProofreadUnavailableError(`${model} answered without JSON`, 'failed');
+  }
+  const findings = modelFindingsSchema.safeParse(modelFindings);
+  if (!findings.success) {
+    throw new ProofreadUnavailableError(`${model} answered outside the schema`, 'failed');
+  }
+  return findings.data.findings;
+};
+
+/** One measured call, the failed ones included: leaving them out would hide the slow ones. */
 const callGemini = async (
   model: ProofreadModel,
   body: string,
   apiKey: string,
-  signal: AbortSignal,
-): Promise<Response> =>
-  fetch(modelUrl(model), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-    body,
-    signal,
-    dispatcher: geminiAgent,
-  });
+): Promise<ModelFinding[]> => {
+  const started = performance.now();
+  let outcome: 'answered' | ProofreadFailure = 'failed';
+  try {
+    const findings = await requestFindings(model, body, apiKey);
+    outcome = 'answered';
+    return findings;
+  } catch (error) {
+    if (error instanceof ProofreadUnavailableError) outcome = error.reason;
+    throw error;
+  } finally {
+    callDuration.record((performance.now() - started) / 1000, { model, outcome });
+  }
+};
 
 /**
  * Asks Gemini for the problems in `segments`.
@@ -360,42 +438,15 @@ export const proofreadWithGemini = async (
   if (segments.length === 0) return { model: primary, findings: [] };
 
   const body = JSON.stringify(proofreadRequest(segments, locale));
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
-  let model: ProofreadModel = primary;
-  let response: Response;
   try {
-    response = await callGemini(model, body, apiKey, signal);
-    // "high demand" on Flash can last for hours, so the lighter model answers instead
-    if (response.status === 503 || response.status === 429) {
-      model = fallback;
-      response = await callGemini(model, body, apiKey, signal);
-    }
+    const findings = await callGemini(primary, body, apiKey);
+    return { model: primary, findings: toFindings(findings, segments) };
   } catch (error) {
-    if (signal.aborted) throw new ProofreadUnavailableError('Gemini took too long', 'timeout');
-    // undici hides the reason, like a refused connection, in the cause of "fetch failed"
-    const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-    throw new ProofreadUnavailableError(
-      `${model} unreachable: ${cause instanceof Error ? cause.message : String(cause)}`,
-      'failed',
-    );
+    // "high demand" on Flash can last for hours, as an error or as a hanging request, so the
+    // lighter model answers instead; a request Gemini refuses it would refuse as well
+    const unavailable = error instanceof ProofreadUnavailableError && error.reason !== 'failed';
+    if (!unavailable) throw error;
   }
-
-  if (!response.ok) {
-    throw new ProofreadUnavailableError(`${model} answered ${response.status}`, 'failed');
-  }
-
-  const parsed = geminiResponseSchema.safeParse(await response.json());
-  const text =
-    parsed.data?.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('') ?? '';
-  let modelFindings: unknown;
-  try {
-    modelFindings = JSON.parse(text);
-  } catch {
-    throw new ProofreadUnavailableError('Gemini answered without JSON', 'failed');
-  }
-  const findings = modelFindingsSchema.safeParse(modelFindings);
-  if (!findings.success) {
-    throw new ProofreadUnavailableError('Gemini answered outside the schema', 'failed');
-  }
-  return { model, findings: toFindings(findings.data.findings, segments) };
+  const findings = await callGemini(fallback, body, apiKey);
+  return { model: fallback, findings: toFindings(findings, segments) };
 };
