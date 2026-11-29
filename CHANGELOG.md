@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.66.0](https://github.com/cevi/conveniat-webpage/compare/v1.65.0...v1.66.0) (2026-11-29)
+
+
+### Features
+
+* **billing:** leave single form answers out of the report by region ([923cd60](https://github.com/cevi/conveniat-webpage/commit/923cd60a64c8e61c73b3db36392204a21bad5f7f))
+* **billing:** weekly mail attaches the Anmeldestand by region ([97ab1f8](https://github.com/cevi/conveniat-webpage/commit/97ab1f890ebf58cda7c57475c2cd0e87fcfdb4d1))
+* **billing:** weekly mail attaches the Anmeldestand by region ([fe89ca8](https://github.com/cevi/conveniat-webpage/commit/fe89ca8314e12b1db583cee8a8caac9095684013))
+* **cms:** check the text again when the KI-Korrektur fails ([262532a](https://github.com/cevi/conveniat-webpage/commit/262532a7d489dd62e28327138beae21578f31f09))
+* **cms:** check the text again when the KI-Korrektur fails ([c0dd6aa](https://github.com/cevi/conveniat-webpage/commit/c0dd6aa5ba18d83bcfef09c48fb187ba6aca0ebe))
+* **hof-dashboard:** editors assign the Höfe to their regions ([3d49005](https://github.com/cevi/conveniat-webpage/commit/3d49005d13aad00143b780a4048f9c8607111266))
+* **hof-dashboard:** region managers see where the Höfe of their region stand ([5a254ba](https://github.com/cevi/conveniat-webpage/commit/5a254ba719309c713fad02036195425ccf48c47e))
+* **hof-dashboard:** region managers see where the Höfe of their region stand ([8cf846f](https://github.com/cevi/conveniat-webpage/commit/8cf846f6f571042cdd9993dfa67ad70b91c216b1))
+* **menu:** editors can highlight a pinned menu entry in red ([436c0e2](https://github.com/cevi/conveniat-webpage/commit/436c0e273e93b3d5301bd0f952efd1e5e73cc51d))
+* **menu:** editors can highlight a pinned menu entry in red ([c57790c](https://github.com/cevi/conveniat-webpage/commit/c57790c808ff2ccdc9d2c658731d213b63319e95))
+* **menu:** highlighted entry is red on a light red background ([5ed601b](https://github.com/cevi/conveniat-webpage/commit/5ed601b48860dc1a535eda14d5f5a2f6ce1279d9))
+
+
+### Bug Fixes
+
+* **app:** a dropped connection no longer ends in the error or 404 page ([4b79b34](https://github.com/cevi/conveniat-webpage/commit/4b79b3450870796efad998d5c747df2c91d09047))
+* **app:** a dropped connection no longer ends in the error or 404 page ([39c3580](https://github.com/cevi/conveniat-webpage/commit/39c3580199c2ea9bfef293b0d66c9796fa7ae1bf))
+* **app:** load in Firefox when it blocks site data ([d1c2f5a](https://github.com/cevi/conveniat-webpage/commit/d1c2f5ab7f34242322937ce35d0510708ea4f69e))
+* **app:** load in Firefox when it blocks site data ([fa9227c](https://github.com/cevi/conveniat-webpage/commit/fa9227cfc39badaacf1fa4ed7bcaba69747d001c))
+* **billing:** report by region keeps absences and adds up to the outlook ([0989a0b](https://github.com/cevi/conveniat-webpage/commit/0989a0bd70eac6d7f5b95a36056d47919a58e954))
+* **billing:** report by region leaves test Höfe out and keeps its legend on the page ([e07059f](https://github.com/cevi/conveniat-webpage/commit/e07059fe0f87c4161d92bad0c200ac3bcd7f6141))
+* **billing:** report by region leaves test Höfe out and keeps its legend on the page ([cd28fcf](https://github.com/cevi/conveniat-webpage/commit/cd28fcf3cdc51851ae0025674834e394f096ea1f))
+* **cms:** a hanging Gemini Flash falls back to Flash-Lite ([b05a403](https://github.com/cevi/conveniat-webpage/commit/b05a403106513d82f1de47057ea1236778b55e1e))
+* **cms:** a hanging Gemini Flash falls back to Flash-Lite ([a2e74d9](https://github.com/cevi/conveniat-webpage/commit/a2e74d9f645d603fce9dde7910dc61a5bd766eee))
+
 ## [1.65.0](https://github.com/cevi/conveniat-webpage/compare/v1.64.0...v1.65.0) (2026-11-29)
 
 
