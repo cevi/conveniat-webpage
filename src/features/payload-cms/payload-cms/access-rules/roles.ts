@@ -14,7 +14,8 @@ group may hold several roles.
   admin panel
 - safety team: security and first aid, who read the NFC wristbands in the app
 - Forum-Zentrale: moderates every topic of the forum in the app all year, from its Zentrale
-- Helferpool: plans the Schichteinsätze, their Schichtleitung and what each Hof owes
+- Helferpool: plans the Schichteinsätze, their Schichtleitung and what each Hof owes, and exports
+  the helpers who signed up for a Helfende Job or by availability
 
 `/admin/access-overview` renders these roles against every collection and global.
 */
@@ -170,7 +171,8 @@ export const EDITOR_ROLES: Roles[] = [
 
 /**
  * Who plans the Schichteinsätze: creates, changes and deletes them, names their Schichtleitung,
- * enrols and removes helpers by hand and exports who did how many hours. The full admins, the
+ * enrols and removes helpers by hand and exports who did how many hours. They also export the
+ * helpers who signed up through a helper form, from the list of Helfende Jobs. The full admins, the
  * web core team, and the Helferpool, which gets this without the web team's other rights.
  */
 export const HELPER_SHIFT_ROLES: Roles[] = [Roles.FullAdmin, Roles.WebCoreTeam, Roles.HelperPool];
@@ -178,6 +180,14 @@ export const HELPER_SHIFT_ROLES: Roles[] = [Roles.FullAdmin, Roles.WebCoreTeam, 
 /** Whether the user plans the Schichteinsätze, see `HELPER_SHIFT_ROLES`. */
 export const canManageHelperShifts: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
   hasAccessToThis({ req, requiredRoles: HELPER_SHIFT_ROLES });
+
+/**
+ * Who reads the Helfende Jobs: whoever edits them, and the Helferpool, which exports the helpers
+ * from their list. The Helferpool only reads: it neither writes the jobs nor reads the form
+ * submissions, which hold every other form as well.
+ */
+export const canReadHelperJobs: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
+  hasEditorialAccess({ req }) || canManageHelperShifts({ req });
 
 /**
  * Who reads the camp's reference data, the places on the map, the camp categories and the

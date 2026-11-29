@@ -1,12 +1,14 @@
 import { getJobSelectableDays } from '@/features/payload-cms/components/form/utils/job-period';
 import { RESSORT_OPTIONS } from '@/features/payload-cms/constants/ressort-options';
 import {
+  canReadHelperJobs,
   hasAdminOrWebAccess,
   hasEditorialAccess,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { helperAvailabilityExportHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-availability-export';
 import { helperJobsPdfReportHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-jobs-pdf-report';
+import { helperReportFormsHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-report-forms';
 import { asLocalizedCollection } from '@/features/payload-cms/payload-cms/utils/localized-collection';
 import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
 import type { CollectionConfig, DateFieldValidation, NumberFieldSingleValidation } from 'payload';
@@ -77,6 +79,11 @@ export const JobCollection: CollectionConfig = asLocalizedCollection({
   },
   endpoints: [
     {
+      path: '/report/forms',
+      method: 'get',
+      handler: helperReportFormsHandler,
+    },
+    {
       path: '/report/pdf',
       method: 'get',
       handler: helperJobsPdfReportHandler,
@@ -88,7 +95,7 @@ export const JobCollection: CollectionConfig = asLocalizedCollection({
     },
   ],
   access: {
-    read: hasEditorialAccess,
+    read: canReadHelperJobs,
     create: hasAdminOrWebAccess,
     update: hasEditorialAccess,
     delete: hasAdminOrWebAccess,

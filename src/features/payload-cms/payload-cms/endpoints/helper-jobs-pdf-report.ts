@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/prefer-promise-reject-errors, unicorn/prefer-logical-operator-over-ternary, @typescript-eslint/strict-boolean-expressions */
 import { RESSORT_OPTIONS } from '@/features/payload-cms/constants/ressort-options';
-import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { canManageHelperShifts } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import {
   getHelperFormBlocks,
   getPickedJobDays,
@@ -18,7 +18,7 @@ interface PDFDocumentConstructor {
 
 export const helperJobsPdfReportHandler: PayloadHandler = async (request) => {
   try {
-    const hasAccess = hasAdminOrWebAccess({ req: request });
+    const hasAccess = canManageHelperShifts({ req: request });
     if (!hasAccess) {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
