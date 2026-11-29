@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.65.0](https://github.com/cevi/conveniat-webpage/compare/v1.64.0...v1.65.0) (2026-11-29)
+
+
+### Features
+
+* **helper-jobs:** the Helferpool exports the helpers again ([96d7dd2](https://github.com/cevi/conveniat-webpage/commit/96d7dd20a2d2b522ac6f609994a72bc6e820d03d))
+* **helper-jobs:** the Helferpool exports the helpers again ([90cca4d](https://github.com/cevi/conveniat-webpage/commit/90cca4d317432cf088922be7f9bc55b274d0fa1d))
+* **helper-jobs:** the report dialog preselects the helper registration ([ef3ff1e](https://github.com/cevi/conveniat-webpage/commit/ef3ff1eb74f68372c5dbd445ea9f4dcb6d7eabad))
+
+
+### Dependencies
+
+* **deps:** bump @payloadcms/storage-s3 to 3.94.2 like the rest of Payload ([7294c39](https://github.com/cevi/conveniat-webpage/commit/7294c3933abf9ec7b5deaecf64afb0a95edcf97e))
+* **deps:** bump @payloadcms/storage-s3 to 3.94.2 like the rest of Payload ([2e691ad](https://github.com/cevi/conveniat-webpage/commit/2e691ad44a00091bbfe6e19bb1e819dfb857131f))
+
 ## [1.64.0](https://github.com/cevi/conveniat-webpage/compare/v1.63.0...v1.64.0) (2026-11-25)
 
 
