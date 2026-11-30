@@ -1,17 +1,17 @@
 'use client';
 
 import {
+  applyFindings,
   findingsByPath,
   groupFindingsByField,
-  replaceUniqueInLexical,
-  replaceUniqueInText,
+  undoFindings,
   type ProofreadField,
   type ProofreadFinding,
   type ProofreadResponse,
 } from '@/features/payload-cms/payload-cms/utils/proofread';
 import type { Config } from '@/features/payload-cms/payload-types';
 import { useConfig, useDocumentInfo, useForm } from '@payloadcms/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 export type ProofreadState =
   | { kind: 'loading' }
@@ -21,6 +21,12 @@ export type ProofreadState =
   | { kind: 'done'; fields: ProofreadField[]; truncated: boolean };
 
 export type ProofreadHandling = 'applied' | 'dismissed';
+
+/** One thing the editor did: a click on "apply all" handles several findings at once. */
+export interface ProofreadAction {
+  handling: ProofreadHandling;
+  findings: ProofreadFinding[];
+}
 
 export interface Proofread {
   state: ProofreadState;
@@ -32,18 +38,16 @@ export interface Proofread {
    */
   apply: (findings: ProofreadFinding[]) => ProofreadFinding[];
   dismiss: (finding: ProofreadFinding) => void;
-  /** Takes a dismissal back, so the finding is open again. */
-  restore: (finding: ProofreadFinding) => void;
+  /** What the editor did last, if it is not undone. */
+  lastAction: ProofreadAction | undefined;
+  /**
+   * Opens findings again, with the text they had. Returns those it could not undo, because the
+   * text changed meanwhile: the editor fixes those in the field.
+   */
+  undo: (findings: ProofreadFinding[]) => ProofreadFinding[];
   /** Checks the text again after a failed check. */
   retry: () => void;
 }
-
-/** The value of a field with a finding fixed, or undefined when its place is not unique. */
-const replaceIn = (value: unknown, finding: ProofreadFinding): unknown => {
-  const { fieldType, original, suggestion } = finding;
-  if (fieldType === 'richText') return replaceUniqueInLexical(value, original, suggestion);
-  return typeof value === 'string' ? replaceUniqueInText(value, original, suggestion) : undefined;
-};
 
 /**
  * Proofreads the unsaved form state of `locale` with Gemini when the component using it mounts,
@@ -60,7 +64,7 @@ export const useProofread = (
   const { getData, getDataByPath, dispatchFields, setModified } = useForm();
   const [state, setState] = useState<ProofreadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [handled, setHandled] = useState<ReadonlyMap<string, ProofreadHandling>>(new Map());
+  const [history, setHistory] = useState<ProofreadAction[]>([]);
 
   const url = `${config.serverURL}${config.routes.api}/proofread`;
 
@@ -116,15 +120,29 @@ export const useProofread = (
     setAttempt((previous) => previous + 1);
   }, []);
 
-  const markHandled = useCallback(
-    (findings: ProofreadFinding[], handling: ProofreadHandling): void => {
-      setHandled((previous) => {
-        const next = new Map(previous);
-        for (const { id } of findings) next.set(id, handling);
-        return next;
+  const handled = useMemo(
+    (): ReadonlyMap<string, ProofreadHandling> =>
+      new Map(
+        history.flatMap(({ findings, handling }) =>
+          findings.map(({ id }) => [id, handling] as const),
+        ),
+      ),
+    [history],
+  );
+
+  const writeField = useCallback(
+    (path: string, value: unknown, { fieldType }: ProofreadFinding): void => {
+      dispatchFields({
+        type: 'UPDATE',
+        path,
+        value,
+        // the rich text editor only picks up a value from outside when its initial value
+        // changes as well
+        ...(fieldType === 'richText' ? { initialValue: value } : {}),
       });
+      setModified(true);
     },
-    [],
+    [dispatchFields, setModified],
   );
 
   const apply = useCallback(
@@ -132,45 +150,60 @@ export const useProofread = (
       const applied: ProofreadFinding[] = [];
       // per field, because the form shows a dispatched value only after the next render
       for (const [path, ofField] of findingsByPath(findings)) {
-        const current: unknown = getDataByPath(path);
-        let value = current;
-        for (const finding of ofField) {
-          const next = replaceIn(value, finding);
-          if (next === undefined) continue;
-          value = next;
-          applied.push(finding);
-        }
-        if (value === current) continue;
-        dispatchFields({
-          type: 'UPDATE',
-          path,
-          value,
-          // the rich text editor only picks up a value from outside when its initial value
-          // changes as well
-          ...(ofField[0]?.fieldType === 'richText' ? { initialValue: value } : {}),
-        });
+        const result = applyFindings(getDataByPath(path), ofField);
+        const [first] = result.applied;
+        if (first === undefined) continue;
+        writeField(path, result.value, first);
+        applied.push(...result.applied);
       }
       if (applied.length > 0) {
-        setModified(true);
-        markHandled(applied, 'applied');
+        setHistory((previous) => [...previous, { handling: 'applied', findings: applied }]);
       }
       return findings.filter((finding) => !applied.includes(finding));
     },
-    [dispatchFields, getDataByPath, markHandled, setModified],
+    [getDataByPath, writeField],
   );
 
   const dismiss = useCallback(
-    (finding: ProofreadFinding): void => markHandled([finding], 'dismissed'),
-    [markHandled],
+    (finding: ProofreadFinding): void =>
+      setHistory((previous) => [...previous, { handling: 'dismissed', findings: [finding] }]),
+    [],
   );
 
-  const restore = useCallback((finding: ProofreadFinding): void => {
-    setHandled((previous) => {
-      const next = new Map(previous);
-      next.delete(finding.id);
-      return next;
-    });
-  }, []);
+  const undo = useCallback(
+    (findings: ProofreadFinding[]): ProofreadFinding[] => {
+      const applied = history.flatMap((action) =>
+        action.handling === 'applied' ? action.findings : [],
+      );
+      const failed: ProofreadFinding[] = [];
+      const undoneByPath = findingsByPath(findings.filter((finding) => applied.includes(finding)));
+      for (const field of state.kind === 'done' ? state.fields : []) {
+        const { path, value: checked } = field;
+        const undone = undoneByPath.get(path) ?? [];
+        const [first] = undone;
+        if (first === undefined) continue;
+        const value = undoFindings(
+          { checked, current: getDataByPath(path) },
+          applied.filter((finding) => finding.path === path),
+          undone,
+        );
+        if (value === undefined) failed.push(...undone);
+        else writeField(path, value, first);
+      }
+      const isUndone = (finding: ProofreadFinding): boolean =>
+        findings.includes(finding) && !failed.includes(finding);
+      setHistory((previous) =>
+        previous
+          .map((action) => ({
+            ...action,
+            findings: action.findings.filter((finding) => !isUndone(finding)),
+          }))
+          .filter((action) => action.findings.length > 0),
+      );
+      return failed;
+    },
+    [getDataByPath, history, state, writeField],
+  );
 
-  return { state, handled, apply, dismiss, restore, retry };
+  return { state, handled, lastAction: history.at(-1), apply, dismiss, undo, retry };
 };

@@ -2,6 +2,7 @@
 
 import {
   useProofread,
+  type ProofreadAction,
   type ProofreadHandling,
 } from '@/features/payload-cms/payload-cms/hooks/use-proofread';
 import type {
@@ -20,6 +21,7 @@ import {
   Info,
   LoaderCircle,
   TriangleAlert,
+  Undo2,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -125,16 +127,25 @@ const dismissString: StaticTranslationString = {
   en: 'Dismiss',
 };
 
-const dismissedString: StaticTranslationString = {
-  de: 'Ignoriert',
-  fr: 'Ignoré',
-  en: 'Dismissed',
+const handlingStrings: Record<ProofreadHandling, StaticTranslationString> = {
+  applied: { de: 'Übernommen', fr: 'Appliqué', en: 'Applied' },
+  dismissed: { de: 'Ignoriert', fr: 'Ignoré', en: 'Dismissed' },
 };
 
-const restoreString: StaticTranslationString = {
-  de: 'Zurückholen',
-  fr: 'Rétablir',
-  en: 'Restore',
+// not "Annuler" in French, which is what closes the dialog
+const undoString: StaticTranslationString = {
+  de: 'Rückgängig',
+  fr: 'Défaire',
+  en: 'Undo',
+};
+
+/** Names what would be undone, like "Rückgängig: 5 Hinweise, übernommen". */
+const undoLastString = ({ handling, findings }: ProofreadAction): StaticTranslationString => {
+  const phrase = (locale: Config['locale']): string => {
+    const noun = findings.length === 1 ? oneFindingString[locale] : manyFindingsString[locale];
+    return `${undoString[locale]}: ${findings.length} ${noun}, ${handlingStrings[handling][locale].toLowerCase()}`;
+  };
+  return { de: phrase('de'), fr: phrase('fr'), en: phrase('en') };
 };
 
 const previousString: StaticTranslationString = {
@@ -216,7 +227,7 @@ const useScrolledIntoView = (selected: boolean): React.RefObject<HTMLButtonEleme
 
 /**
  * A finding in its sentence: what is there struck out, followed by what would replace it. A
- * dismissed one shows only what is there, and can still be selected to take the dismissal back.
+ * handled one shows only the text that is there now, and can still be selected to undo that.
  */
 const Mark: React.FC<{
   finding: ProofreadFinding;
@@ -225,13 +236,6 @@ const Mark: React.FC<{
   onSelect: () => void;
 }> = ({ finding, handling, selected, onSelect }) => {
   const reference = useScrolledIntoView(selected);
-  if (handling === 'applied') {
-    return (
-      <span className="underline decoration-(--theme-success-500) underline-offset-2">
-        {finding.suggestion}
-      </span>
-    );
-  }
   return (
     <button
       ref={reference}
@@ -243,9 +247,15 @@ const Mark: React.FC<{
         { 'outline-2 outline-offset-1 outline-(--theme-success-500)': selected },
       )}
     >
-      {handling === 'dismissed' ? (
+      {handling === 'applied' && (
+        <span className="underline decoration-(--theme-success-500) underline-offset-2">
+          {finding.suggestion}
+        </span>
+      )}
+      {handling === 'dismissed' && (
         <span className="underline decoration-dotted underline-offset-2">{finding.original}</span>
-      ) : (
+      )}
+      {handling === undefined && (
         <>
           <del className="rounded-sm bg-(--theme-error-100) px-0.5 text-(--theme-error-750)">
             {finding.original}
@@ -265,26 +275,26 @@ const Mark: React.FC<{
  */
 const FindingCard: React.FC<{
   finding: ProofreadFinding;
-  dismissed: boolean;
+  handling: ProofreadHandling | undefined;
   /** Where the finding stands among the open ones, from 1. */
   position: number;
   openCount: number;
   locale: Config['locale'];
   onApply: () => void;
   onDismiss: () => void;
-  onRestore: () => void;
+  onUndo: () => void;
   onJump: () => void;
   onPrevious: () => void;
   onNext: () => void;
 }> = ({
   finding,
-  dismissed,
+  handling,
   position,
   openCount,
   locale,
   onApply,
   onDismiss,
-  onRestore,
+  onUndo,
   onJump,
   onPrevious,
   onNext,
@@ -296,14 +306,7 @@ const FindingCard: React.FC<{
       {finding.explanation !== '' && `: ${finding.explanation}`}
     </p>
     <div className="mt-2 flex items-center gap-2">
-      {dismissed ? (
-        <>
-          <Button buttonStyle="secondary" size="small" margin={false} onClick={onRestore}>
-            {restoreString[locale]}
-          </Button>
-          <span className="text-(--theme-elevation-600)">{dismissedString[locale]}</span>
-        </>
-      ) : (
+      {handling === undefined ? (
         <>
           <Button
             buttonStyle="primary"
@@ -317,13 +320,20 @@ const FindingCard: React.FC<{
             {dismissString[locale]}
           </Button>
         </>
+      ) : (
+        <>
+          <Button buttonStyle="secondary" size="small" margin={false} onClick={onUndo}>
+            {undoString[locale]}
+          </Button>
+          <span className="text-(--theme-elevation-600)">{handlingStrings[handling][locale]}</span>
+        </>
       )}
-      {(openCount > 1 || (dismissed && openCount > 0)) && (
+      {(openCount > 1 || (handling !== undefined && openCount > 0)) && (
         <div className="ml-auto flex items-center text-(--theme-elevation-600)">
           <IconButton label={previousString[locale]} onClick={onPrevious}>
             <ChevronLeft className="h-4 w-4" aria-hidden />
           </IconButton>
-          {!dismissed && (
+          {handling === undefined && (
             <span className="whitespace-nowrap">{positionString(position, openCount)[locale]}</span>
           )}
           <IconButton label={nextString[locale]} onClick={onNext}>
@@ -396,7 +406,10 @@ export const ProofreadPanel: React.FC<{
   onClose: () => void;
   onCheckingChange: (checking: boolean) => void;
 }> = ({ locale, onClose, onCheckingChange }) => {
-  const { state, handled, apply, dismiss, restore, retry } = useProofread(locale, onCheckingChange);
+  const { state, handled, lastAction, apply, dismiss, undo, retry } = useProofread(
+    locale,
+    onCheckingChange,
+  );
   const [selectedId, setSelectedId] = useState<string | undefined>();
 
   if (state.kind === 'off') return <></>;
@@ -442,18 +455,11 @@ export const ProofreadPanel: React.FC<{
     .filter((piece) => typeof piece !== 'string');
   const openFindings = findings.filter(({ id }) => !handled.has(id));
 
-  const doneNotice =
-    openFindings.length === 0 ? (
-      <DoneNotice locale={locale} anyHandled={findings.length > 0} truncated={state.truncated} />
-    ) : undefined;
-  // dismissed findings stay on screen, so the editor can take a dismissal back
-  if (doneNotice !== undefined && !findings.some(({ id }) => handled.get(id) === 'dismissed')) {
-    return doneNotice;
+  if (findings.length === 0) {
+    return <DoneNotice locale={locale} anyHandled={false} truncated={state.truncated} />;
   }
 
-  const selected =
-    findings.find(({ id }) => id === selectedId && handled.get(id) !== 'applied') ??
-    openFindings[0];
+  const selected = findings.find(({ id }) => id === selectedId) ?? openFindings[0];
   const selectedIndex = selected === undefined ? -1 : findings.indexOf(selected);
   const isOther = (finding: ProofreadFinding): boolean =>
     finding !== selected && !handled.has(finding.id);
@@ -469,6 +475,12 @@ export const ProofreadPanel: React.FC<{
     scrollToField(finding.path);
   };
 
+  const undoAll = (undone: ProofreadFinding[]): void => {
+    const [failed] = undo(undone);
+    if (failed === undefined) setSelectedId(undone[0]?.id);
+    else jumpTo(failed);
+  };
+
   // a style suggestion is a matter of judgement, so it is never applied unseen
   const applicable = openFindings.filter(
     (finding) => finding.applicable && finding.category !== 'style',
@@ -477,9 +489,13 @@ export const ProofreadPanel: React.FC<{
 
   return (
     <div>
-      {doneNotice === undefined ? (
-        <div className="mb-3 flex items-center justify-between gap-3 text-sm text-(--theme-elevation-800)">
-          <span aria-live="polite">
+      <div className="mb-3 flex items-center justify-between gap-2 text-sm text-(--theme-elevation-800)">
+        {openFindings.length === 0 ? (
+          <div className="min-w-0 flex-1">
+            <DoneNotice locale={locale} anyHandled truncated={state.truncated} />
+          </div>
+        ) : (
+          <span aria-live="polite" className="min-w-0 flex-1">
             <span className="font-semibold">
               {openFindings.length}{' '}
               {openFindings.length === 1 ? oneFindingString[locale] : manyFindingsString[locale]}
@@ -488,22 +504,23 @@ export const ProofreadPanel: React.FC<{
               {fieldCount === 1 ? inOneFieldString[locale] : inFieldsString(fieldCount)[locale]}
             </span>
           </span>
-          {applicable.length > 1 && (
-            <span title={applyAllHintString[locale]}>
-              <Button
-                buttonStyle="secondary"
-                size="small"
-                margin={false}
-                onClick={() => apply(applicable)}
-              >
-                {applyAllString[locale]}
-              </Button>
-            </span>
-          )}
-        </div>
-      ) : (
-        <div className="mb-3">{doneNotice}</div>
-      )}
+        )}
+        {applicable.length > 1 && (
+          <span title={applyAllHintString[locale]} className="shrink-0">
+            <Button
+              buttonStyle="secondary"
+              size="small"
+              margin={false}
+              onClick={() => {
+                apply(applicable);
+                setSelectedId(undefined);
+              }}
+            >
+              {applyAllString[locale]}
+            </Button>
+          </span>
+        )}
+      </div>
       <div className="flex max-h-[35vh] flex-col gap-3 overflow-y-auto">
         {state.fields.map((field) => (
           <FieldExcerpts
@@ -518,7 +535,7 @@ export const ProofreadPanel: React.FC<{
       {selected !== undefined && (
         <FindingCard
           finding={selected}
-          dismissed={handled.get(selected.id) === 'dismissed'}
+          handling={handled.get(selected.id)}
           position={openFindings.indexOf(selected) + 1}
           openCount={openFindings.length}
           locale={locale}
@@ -530,16 +547,32 @@ export const ProofreadPanel: React.FC<{
             dismiss(selected);
             setSelectedId(nextOpen?.id);
           }}
-          onRestore={() => restore(selected)}
+          onUndo={() => undoAll([selected])}
           onJump={() => jumpTo(selected)}
           onPrevious={() => setSelectedId(previousOpen?.id)}
           onNext={() => setSelectedId(nextOpen?.id)}
         />
       )}
-      <p className="m-0 mt-3 text-xs text-(--theme-elevation-600)">
-        {state.truncated ? `${truncatedString[locale]} ` : ''}
-        {footnoteString[locale]}
-      </p>
+      <div className="mt-3 flex min-h-8 items-start gap-2">
+        <p className="m-0 min-w-0 flex-1 text-xs text-(--theme-elevation-600)">
+          {state.truncated ? `${truncatedString[locale]} ` : ''}
+          {footnoteString[locale]}
+        </p>
+        {/* not next to "apply all", whose place it would take under the pointer once that is gone */}
+        {/* the card offers to undo a handled finding itself, and a second undo would be ambiguous */}
+        {lastAction !== undefined && (selected === undefined || !handled.has(selected.id)) && (
+          <button
+            type="button"
+            title={undoLastString(lastAction)[locale]}
+            aria-label={undoLastString(lastAction)[locale]}
+            onClick={() => undoAll(lastAction.findings)}
+            className="flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-2 text-xs text-(--theme-elevation-800) hover:bg-(--theme-elevation-100)"
+          >
+            <Undo2 className="h-4 w-4" aria-hidden />
+            {undoString[locale]}
+          </button>
+        )}
+      </div>
     </div>
   );
 };

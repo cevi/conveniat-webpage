@@ -1,10 +1,12 @@
 import {
+  applyFindings,
   groupFindingsByField,
   lexicalPlainText,
   type ProofreadFinding,
   type ProofreadPiece,
   replaceUniqueInLexical,
   replaceUniqueInText,
+  undoFindings,
 } from '@/features/payload-cms/payload-cms/utils/proofread';
 
 const text = (value: string, format = 0): Record<string, unknown> => ({
@@ -183,5 +185,38 @@ describe('groupFindingsByField', () => {
       '…Ein [alter] Satz.…',
       '…Die Abteilungen [trifft] sich.…',
     ]);
+  });
+});
+
+describe('undoFindings', () => {
+  const checked = 'Die AVP fragt den Adressverwalter und den Koch Koch.';
+  const term = { ...findingIn('text', checked, 'Adressverwalter'), suggestion: 'AVP' };
+  const repeated = { ...findingIn('text', checked, ' Koch Koch'), suggestion: ' Koch' };
+  const removed = { ...findingIn('text', checked, ' fragt'), suggestion: '' };
+  const applied = [term, repeated, removed];
+  const current = applyFindings(checked, applied).value;
+
+  it('brings a replaced text back, also when the suggestion stands there twice or is empty', () => {
+    expect(current).toBe('Die AVP den AVP und den Koch.');
+    expect(undoFindings({ checked, current }, applied, [term])).toBe(
+      'Die AVP den Adressverwalter und den Koch.',
+    );
+    expect(undoFindings({ checked, current }, applied, [removed])).toBe(
+      'Die AVP fragt den AVP und den Koch.',
+    );
+    expect(undoFindings({ checked, current }, applied, applied)).toBe(checked);
+  });
+
+  it('keeps its hands off a field that changed otherwise', () => {
+    const edited = `${String(current)} Neuer Satz.`;
+    expect(undoFindings({ checked, current: edited }, applied, [term])).toBeUndefined();
+  });
+
+  it('refuses to undo a fix that another one builds on', () => {
+    const first = { ...findingIn('text', 'ein Hof', 'ein'), suggestion: 'zwei' };
+    const second = { ...findingIn('text', 'zwei Hof', 'zwei Hof'), suggestion: 'zwei Höfe' };
+    expect(
+      undoFindings({ checked: 'ein Hof', current: 'zwei Höfe' }, [first, second], [first]),
+    ).toBeUndefined();
   });
 });

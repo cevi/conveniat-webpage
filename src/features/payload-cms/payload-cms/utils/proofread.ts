@@ -126,6 +126,49 @@ export const replaceUniqueInLexical = (
   return copy;
 };
 
+/** The value of a field with a finding fixed, or undefined when its place is not unique. */
+const replaceIn = (value: unknown, finding: ProofreadFinding): unknown => {
+  const { fieldType, original, suggestion } = finding;
+  if (fieldType === 'richText') return replaceUniqueInLexical(value, original, suggestion);
+  return typeof value === 'string' ? replaceUniqueInText(value, original, suggestion) : undefined;
+};
+
+/** Fixes the findings of a field one after the other, leaving out those it cannot place. */
+export const applyFindings = (
+  value: unknown,
+  findings: ProofreadFinding[],
+): { value: unknown; applied: ProofreadFinding[] } => {
+  const applied: ProofreadFinding[] = [];
+  let current = value;
+  for (const finding of findings) {
+    const next = replaceIn(current, finding);
+    if (next === undefined) continue;
+    current = next;
+    applied.push(finding);
+  }
+  return { value: current, applied };
+};
+
+const textOf = (value: unknown): string =>
+  typeof value === 'string' ? value : lexicalPlainText(value);
+
+/**
+ * The value of a field without the fixes in `undone`, or undefined when it cannot tell: the field
+ * changed otherwise since the check, or a fix that stays builds on one that goes. It starts over
+ * from the checked value, because the suggestion may stand in the text several times, or be empty.
+ */
+export const undoFindings = (
+  { checked, current }: { checked: unknown; current: unknown },
+  /** Every fix applied to the field, in the order of applying. */
+  applied: ProofreadFinding[],
+  undone: ProofreadFinding[],
+): unknown => {
+  if (textOf(applyFindings(checked, applied).value) !== textOf(current)) return undefined;
+  const staying = applied.filter((finding) => !undone.includes(finding));
+  const result = applyFindings(checked, staying);
+  return result.applied.length === staying.length ? result.value : undefined;
+};
+
 /** A stretch of a field's text: plain text, or the place of a finding. */
 export type ProofreadPiece = string | ProofreadFinding;
 
@@ -133,6 +176,8 @@ export type ProofreadPiece = string | ProofreadFinding;
 export interface ProofreadField {
   path: string;
   label: string;
+  /** The value that was checked. */
+  value: unknown;
   excerpts: ProofreadPiece[][];
 }
 
@@ -206,6 +251,10 @@ export const groupFindingsByField = (
 ): ProofreadField[] =>
   [...findingsByPath(findings)].map(([path, ofField]) => {
     const value = valueOf(path);
-    const text = typeof value === 'string' ? value : lexicalPlainText(value);
-    return { path, label: ofField[0]?.fieldLabel ?? '', excerpts: excerptsOf(text, ofField) };
+    return {
+      path,
+      label: ofField[0]?.fieldLabel ?? '',
+      value,
+      excerpts: excerptsOf(textOf(value), ofField),
+    };
   });
