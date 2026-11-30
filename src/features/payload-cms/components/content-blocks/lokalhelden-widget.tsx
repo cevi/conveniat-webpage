@@ -25,8 +25,8 @@ type WidgetStatus = 'loading' | 'ready' | 'failed';
 /**
  * Renders the widget into a container of its own.
  *
- * The lokalhelden script only starts itself on DOMContentLoaded, which has long
- * passed after a client-side navigation, so `loadWidget` is called by hand.
+ * The lokalhelden script only starts itself on DOMContentLoaded, which has
+ * always passed when we load it, so `loadWidget` is called by hand.
  * It renders every widget container in the document, so a second block on the
  * same page would render the first one again; one block per page is all we use.
  */
@@ -89,9 +89,11 @@ const LokalheldenWidgetEmbed: React.FC<{
 
   return (
     <>
+      {/* Not before the page has loaded: the block can hydrate while the HTML still streams in, and a
+          script that arrives then renders every widget once more on DOMContentLoaded. */}
       <Script
         src={WIDGET_SCRIPT_URL}
-        strategy="afterInteractive"
+        strategy="lazyOnload"
         onReady={() => setStatus('ready')}
         onError={() => setStatus('failed')}
       />
