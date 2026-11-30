@@ -45,6 +45,13 @@ export const UNDER_SIX = 'unter_6';
  */
 export const TRAVEL_PASSES_WITHOUT_RAIL_TICKET = ['goms', 'ga', UNDER_SIX, 'andere'] as const;
 
+/** Every travel pass answer a registration may hold; `halbtax` is from the form's first weeks. */
+export const TRAVEL_PASSES: readonly string[] = [
+  WITH_RAIL_TICKET,
+  'halbtax',
+  ...TRAVEL_PASSES_WITHOUT_RAIL_TICKET,
+];
+
 /** Whether a person with this travel pass answer is billed the SBB day pass. */
 export const needsRailTicket = (travelPass: string | undefined): boolean =>
   travelPass === undefined ||
