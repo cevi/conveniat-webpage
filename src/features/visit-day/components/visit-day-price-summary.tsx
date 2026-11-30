@@ -5,7 +5,12 @@ import { formatChf } from '@/features/billing-core/money';
 import type { VisitDaySelectionBlock } from '@/features/payload-cms/components/form/types';
 import type { VisitDayPrices } from '@/features/visit-day/billing/visit-day-bill-amount';
 import { calculateVisitDayBill } from '@/features/visit-day/billing/visit-day-bill-amount';
-import { WITHOUT_LUNCH } from '@/features/visit-day/visit-day-choices';
+import {
+  childrenOf,
+  personAnswerName,
+  UNDER_SIX,
+  WITHOUT_LUNCH,
+} from '@/features/visit-day/visit-day-choices';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -35,9 +40,31 @@ const choosePersonsText: StaticTranslationString = {
 };
 
 const withoutRailTicketText: StaticTranslationString = {
-  de: 'SBB-Tageskarte entfällt (GA, unter 6)',
-  en: 'No SBB day pass needed (GA, under 6)',
-  fr: 'Pas de carte journalière CFF (AG, moins de 6 ans)',
+  de: 'SBB-Tageskarte entfällt (Goms, GA, unter 6, Spezialfall)',
+  en: 'No SBB day pass needed (Goms, GA, under 6, special case)',
+  fr: 'Pas de carte journalière CFF (Conches, AG, moins de 6 ans, cas spécial)',
+};
+
+/** Who the tickets are for, e.g. "2 Personen, 1 Kind unter 6". */
+const visitorsText = (persons: number, children: number, locale: Locale): string => {
+  const texts: Record<Locale, [string, string]> = {
+    de: [
+      persons === 1 ? '1 Person' : `${String(persons)} Personen`,
+      children === 1 ? '1 Kind unter 6' : `${String(children)} Kinder unter 6`,
+    ],
+    en: [
+      persons === 1 ? '1 person' : `${String(persons)} persons`,
+      children === 1 ? '1 child under 6' : `${String(children)} children under 6`,
+    ],
+    fr: [
+      persons === 1 ? '1 personne' : `${String(persons)} personnes`,
+      children === 1
+        ? '1 enfant de moins de 6 ans'
+        : `${String(children)} enfants de moins de 6 ans`,
+    ],
+  };
+  const [personsPart, childrenPart] = texts[locale];
+  return children > 0 ? `${personsPart}, ${childrenPart}` : personsPart;
 };
 
 const vatText = (rate: number, locale: Locale): string => {
@@ -129,8 +156,8 @@ export const VisitDayPriceSummary: React.FC<{ field: VisitDaySelectionBlock }> =
     vatRate: data.vatRate ?? 0,
   };
 
-  const persons = personsOf(personsAnswer, maxPersons);
-  if (persons === undefined) {
+  const adults = personsOf(personsAnswer, maxPersons);
+  if (adults === undefined) {
     return (
       <aside className="flex flex-col gap-2">
         <SectionLabel>{titleText[locale]}</SectionLabel>
@@ -138,18 +165,31 @@ export const VisitDayPriceSummary: React.FC<{ field: VisitDaySelectionBlock }> =
       </aside>
     );
   }
+  // the children come after the persons and never get the SBB day pass, as the server bills it
+  const children = isFieldName(field.childCountField)
+    ? childrenOf(answers[field.childCountField])
+    : 0;
+  const persons = adults + children;
+  const childPasses = Array.from({ length: children }, () => UNDER_SIX);
   // until they say they bring their own lunch, and until a travel pass spares the day pass,
-  // everybody counts with both
+  // every person counts with both
   const withLunch = !isFieldName(field.lunchField) || lunchAnswer !== WITHOUT_LUNCH;
   const travelPassField = field.travelPassField;
-  const passes = isFieldName(travelPassField)
-    ? Array.from({ length: persons }, (_, index) => {
-        const answer = answers[`${travelPassField}_${String(index + 1)}`];
-        return typeof answer === 'string' ? answer : '';
-      })
-    : [];
+  const passes = [
+    ...Array.from({ length: adults }, (_, index) => {
+      const answer = isFieldName(travelPassField)
+        ? answers[personAnswerName(travelPassField, index + 1)]
+        : undefined;
+      return typeof answer === 'string' ? answer : '';
+    }),
+    ...childPasses,
+  ];
   const fullPackage = calculateVisitDayBill(
-    { persons, withLunch, travelPasses: [] },
+    {
+      persons,
+      withLunch,
+      travelPasses: [...Array.from({ length: adults }, () => ''), ...childPasses],
+    },
     priceList,
     locale,
   );
@@ -166,6 +206,9 @@ export const VisitDayPriceSummary: React.FC<{ field: VisitDaySelectionBlock }> =
     <aside aria-live="polite" className="flex flex-col gap-2">
       <SectionLabel>{titleText[locale]}</SectionLabel>
       <Card divided>
+        <p className="text-heading px-5 py-3 text-[15px] font-medium">
+          {visitorsText(adults, children, locale)}
+        </p>
         <ul className="flex flex-col gap-2 px-5 py-4">
           {fullPackage.lines.map((line) => (
             <SummaryRow

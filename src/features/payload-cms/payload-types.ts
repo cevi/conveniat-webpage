@@ -494,6 +494,7 @@ export interface GenericPage {
         }
       | DonationCtaBlock
       | DonationBarometerBlock
+      | LokalheldenWidgetBlock
       | {
           linkField?: {
             type?: ('reference' | 'custom' | 'email') | null;
@@ -1726,6 +1727,14 @@ export interface Form {
                  * The field asks for the number of persons, from 1 up to this. Empty: the form asks in a field of its own.
                  */
                 maxPersons?: number | null;
+                /**
+                 * Besides the persons, the field offers to add children under 6, up to five. Each takes a place and pays the entry and lunch, but no SBB day pass. Stored under this name, e.g. {{anzahl_kinder}}; they follow the persons as person 2, 3 and so on. Empty: not offered.
+                 */
+                childCountField?: string | null;
+                /**
+                 * With lunch, the field asks each person and each child what they eat: meat, vegetarian or lactose-free (vegetarian). Stored as essen_1, essen_2 and so on. Empty: not asked.
+                 */
+                mealField?: string | null;
                 issuesBill?: boolean | null;
                 billFirstNameField?: string | null;
                 billLastNameField?: string | null;
@@ -1734,7 +1743,7 @@ export interface Form {
                 billPostalCodeField?: string | null;
                 billCityField?: string | null;
                 /**
-                 * Read as oev_abo_1, oev_abo_2 for each person, and counted per address in the export of the rail tickets.
+                 * The field asks each person whether they get the SBB day pass or why not: Goms, GA, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.
                  */
                 travelPassField?: string | null;
                 required?: boolean | null;
@@ -2136,6 +2145,14 @@ export interface Form {
                            * The field asks for the number of persons, from 1 up to this. Empty: the form asks in a field of its own.
                            */
                           maxPersons?: number | null;
+                          /**
+                           * Besides the persons, the field offers to add children under 6, up to five. Each takes a place and pays the entry and lunch, but no SBB day pass. Stored under this name, e.g. {{anzahl_kinder}}; they follow the persons as person 2, 3 and so on. Empty: not offered.
+                           */
+                          childCountField?: string | null;
+                          /**
+                           * With lunch, the field asks each person and each child what they eat: meat, vegetarian or lactose-free (vegetarian). Stored as essen_1, essen_2 and so on. Empty: not asked.
+                           */
+                          mealField?: string | null;
                           issuesBill?: boolean | null;
                           billFirstNameField?: string | null;
                           billLastNameField?: string | null;
@@ -2144,7 +2161,7 @@ export interface Form {
                           billPostalCodeField?: string | null;
                           billCityField?: string | null;
                           /**
-                           * Read as oev_abo_1, oev_abo_2 for each person, and counted per address in the export of the rail tickets.
+                           * The field asks each person whether they get the SBB day pass or why not: Goms, GA, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.
                            */
                           travelPassField?: string | null;
                           required?: boolean | null;
@@ -3370,6 +3387,23 @@ export interface DonationBarometerBlock {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LokalheldenWidgetBlock".
+ */
+export interface LokalheldenWidgetBlock {
+  /**
+   * Found in the project’s widget code under data-id, e.g. 27125 in data-id="27125".
+   */
+  projectId: number;
+  /**
+   * e.g. https://www.lokalhelden.ch/conveniat27-mir-sind-cevi. Shown when the widget cannot load.
+   */
+  projectUrl: string;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'lokalheldenWidget';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "CardGridBlock".
  */
 export interface CardGridBlock {
@@ -3683,6 +3717,7 @@ export interface TwoColumnBlock {
     | CardGridBlock
     | ContactPersonBlock
     | ProcessStepsBlock
+    | LokalheldenWidgetBlock
   )[];
   /**
    * Content for the right column.
@@ -3853,6 +3888,7 @@ export interface TwoColumnBlock {
     | CardGridBlock
     | ContactPersonBlock
     | ProcessStepsBlock
+    | LokalheldenWidgetBlock
   )[];
   id?: string | null;
   blockName?: string | null;
@@ -4170,6 +4206,7 @@ export interface TabsBlock {
       | CardGridBlock
       | ContactPersonBlock
       | ProcessStepsBlock
+      | LokalheldenWidgetBlock
     )[];
     id?: string | null;
   }[];
@@ -6228,6 +6265,7 @@ export interface GenericPageSelect<T extends boolean = true> {
                   };
               donationCta?: T | DonationCtaBlockSelect<T>;
               donationBarometer?: T | DonationBarometerBlockSelect<T>;
+              lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
               newsCard?:
                 | T
                 | {
@@ -6740,6 +6778,16 @@ export interface DonationBarometerBlockSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LokalheldenWidgetBlock_select".
+ */
+export interface LokalheldenWidgetBlockSelect<T extends boolean = true> {
+  projectId?: T;
+  projectUrl?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "CardGridBlock_select".
  */
 export interface CardGridBlockSelect<T extends boolean = true> {
@@ -6891,6 +6939,7 @@ export interface TwoColumnBlockSelect<T extends boolean = true> {
         cardGrid?: T | CardGridBlockSelect<T>;
         contactPerson?: T | ContactPersonBlockSelect<T>;
         processSteps?: T | ProcessStepsBlockSelect<T>;
+        lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
       };
   rightColumn?:
     | T
@@ -6985,6 +7034,7 @@ export interface TwoColumnBlockSelect<T extends boolean = true> {
         cardGrid?: T | CardGridBlockSelect<T>;
         contactPerson?: T | ContactPersonBlockSelect<T>;
         processSteps?: T | ProcessStepsBlockSelect<T>;
+        lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
       };
   id?: T;
   blockName?: T;
@@ -7168,6 +7218,7 @@ export interface TabsBlockSelect<T extends boolean = true> {
               cardGrid?: T | CardGridBlockSelect<T>;
               contactPerson?: T | ContactPersonBlockSelect<T>;
               processSteps?: T | ProcessStepsBlockSelect<T>;
+              lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
             };
         id?: T;
       };
@@ -8544,6 +8595,8 @@ export interface FormsSelect<T extends boolean = true> {
                           visitorTypeField?: T;
                           childNameField?: T;
                           maxPersons?: T;
+                          childCountField?: T;
+                          mealField?: T;
                           issuesBill?: T;
                           billFirstNameField?: T;
                           billLastNameField?: T;
@@ -8797,6 +8850,8 @@ export interface FormsSelect<T extends boolean = true> {
                                       visitorTypeField?: T;
                                       childNameField?: T;
                                       maxPersons?: T;
+                                      childCountField?: T;
+                                      mealField?: T;
                                       issuesBill?: T;
                                       billFirstNameField?: T;
                                       billLastNameField?: T;
@@ -9759,6 +9814,7 @@ export interface AppLandingPage {
           }
         | DonationCtaBlock
         | DonationBarometerBlock
+        | LokalheldenWidgetBlock
         | {
             linkField?: {
               type?: ('reference' | 'custom' | 'email') | null;
@@ -10871,6 +10927,7 @@ export interface AppLandingPageSelect<T extends boolean = true> {
             };
         donationCta?: T | DonationCtaBlockSelect<T>;
         donationBarometer?: T | DonationBarometerBlockSelect<T>;
+        lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
         newsCard?:
           | T
           | {

@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '@/components/ui/buttons/button';
 import { Select } from '@/features/payload-cms/components/form/select';
 import { Text } from '@/features/payload-cms/components/form/text';
 import type { VisitDaySelectionBlock } from '@/features/payload-cms/components/form/types';
@@ -6,15 +7,23 @@ import type { VisitDayChoice } from '@/features/visit-day/components/visit-day-c
 import { VisitDayChoiceList } from '@/features/visit-day/components/visit-day-choice-list';
 import { formatVisitDay } from '@/features/visit-day/format-visit-day';
 import {
+  childrenOf,
   EXTERNAL_VISIT,
+  MAX_CHILDREN,
+  MEALS,
+  personAnswerName,
+  TRAVEL_PASSES_WITHOUT_RAIL_TICKET,
+  UNDER_SIX,
   VISITING_CHILD,
   WITH_LUNCH,
+  WITH_RAIL_TICKET,
   WITHOUT_LUNCH,
 } from '@/features/visit-day/visit-day-choices';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { Plus, X } from 'lucide-react';
 import type React from 'react';
 import type {
   Control,
@@ -24,9 +33,12 @@ import type {
   Merge,
   UseFormRegister,
 } from 'react-hook-form';
-import { useFormContext, useWatch } from 'react-hook-form';
+import { useController, useFormContext, useWatch } from 'react-hook-form';
 
 import { useQuery } from '@tanstack/react-query';
+
+/** The answer of a person without the SBB day pass who has not yet said why; never sent. */
+const WITHOUT_RAIL_TICKET = 'ohne';
 
 /** The free places are read again this often while the form is open. */
 const PLACES_REFRESH_MS = 60_000;
@@ -100,6 +112,105 @@ const personsText = (count: number, locale: Locale): string => {
     fr: count === 1 ? '1 personne' : `${count} personnes`,
   };
   return texts[locale];
+};
+
+const childrenLegend: StaticTranslationString = {
+  de: 'Kinder unter 6 Jahren',
+  en: 'Children under 6',
+  fr: 'Enfants de moins de 6 ans',
+};
+
+const addChildText: StaticTranslationString = {
+  de: 'Kind unter 6 Jahren hinzufügen',
+  en: 'Add a child under 6',
+  fr: 'Ajouter un enfant de moins de 6 ans',
+};
+
+const personHeading = (personNumber: number, locale: Locale): string => {
+  const texts: Record<Locale, string> = {
+    de: `Person ${String(personNumber)}`,
+    en: `Person ${String(personNumber)}`,
+    fr: `Personne ${String(personNumber)}`,
+  };
+  return texts[locale];
+};
+
+const childHeading = (childNumber: number, locale: Locale): string => {
+  const texts: Record<Locale, string> = {
+    de: `Kind ${String(childNumber)} (unter 6 Jahren)`,
+    en: `Child ${String(childNumber)} (under 6)`,
+    fr: `Enfant ${String(childNumber)} (moins de 6 ans)`,
+  };
+  return texts[locale];
+};
+
+const removeChildText = (childNumber: number, locale: Locale): string => {
+  const texts: Record<Locale, string> = {
+    de: `Kind ${String(childNumber)} entfernen`,
+    en: `Remove child ${String(childNumber)}`,
+    fr: `Retirer l’enfant ${String(childNumber)}`,
+  };
+  return texts[locale];
+};
+
+const travelPassLegend: StaticTranslationString = {
+  de: 'SBB-Tageskarte',
+  en: 'SBB day pass',
+  fr: 'Carte journalière CFF',
+};
+
+const withRailTicketText: StaticTranslationString = {
+  de: 'Mit SBB-Tageskarte',
+  en: 'With SBB day pass',
+  fr: 'Avec carte journalière CFF',
+};
+
+const withoutRailTicketText: StaticTranslationString = {
+  de: 'Ohne SBB-Tageskarte',
+  en: 'Without SBB day pass',
+  fr: 'Sans carte journalière CFF',
+};
+
+const travelPassReasonText: Record<
+  (typeof TRAVEL_PASSES_WITHOUT_RAIL_TICKET)[number],
+  StaticTranslationString
+> = {
+  goms: {
+    de: 'Übernachtung in der Region Goms',
+    en: 'Staying overnight in the Goms region',
+    fr: 'Nuit dans la région de Conches (Goms)',
+  },
+  ga: {
+    de: 'GA (Generalabonnement)',
+    en: 'GA travelcard',
+    fr: 'AG (abonnement général)',
+  },
+  unter_6: {
+    de: 'Unter 6 Jahre alt',
+    en: 'Under 6 years old',
+    fr: 'Moins de 6 ans',
+  },
+  andere: {
+    de: 'Anderer Fall, nach Rücksprache mit uns',
+    en: 'Another case, agreed with us beforehand',
+    fr: 'Autre cas, après accord avec nous',
+  },
+};
+
+const mealLegend: StaticTranslationString = {
+  de: 'Essgewohnheiten',
+  en: 'Eating habits',
+  fr: 'Habitudes alimentaires',
+};
+
+const mealText: Record<(typeof MEALS)[number], StaticTranslationString> = {
+  fleisch: { de: 'Fleisch', en: 'Meat', fr: 'Viande' },
+  vegi: { de: 'Vegi', en: 'Vegetarian', fr: 'Végétarien' },
+  laktosefrei_vegi: {
+    de: 'Laktosefrei (Vegi)',
+    en: 'Lactose-free (vegetarian)',
+    fr: 'Sans lactose (végétarien)',
+  },
 };
 
 const lunchLegend: StaticTranslationString = {
@@ -182,6 +293,68 @@ const isFieldName = (name: string | null | undefined): name is string =>
   typeof name === 'string' && name !== '';
 
 /**
+ * The children under 6 who come besides the persons, one row each, and the button that adds
+ * one. It disappears at the most a registration takes, without naming the number.
+ */
+const ChildList: React.FC<{
+  control: Control;
+  name: string;
+  count: number;
+  /** false once the day has no place left for one more */
+  canAdd: boolean;
+  onAdd: () => void;
+  /** called with the child's place among the children, from 0 */
+  onRemove: (index: number) => void;
+}> = ({ control, name, count, canAdd, onAdd, onRemove }) => {
+  const locale = useCurrentLocale(i18nConfig) as Locale;
+  // registered, so the number is sent as an answer even while nobody adds a child
+  useController({ control, name, defaultValue: '0' });
+  return (
+    <div className="mb-4">
+      {count > 0 && (
+        <>
+          <p className="font-body mb-1 text-sm font-medium text-gray-500">
+            {childrenLegend[locale]}
+          </p>
+          <ul className="border-line divide-line mb-2 divide-y overflow-hidden rounded-[14px] border bg-white">
+            {Array.from({ length: count }, (_, index) => (
+              <li
+                key={index}
+                className="text-heading flex min-h-11 items-center justify-between gap-2 py-1 pr-1 pl-4 text-[15px] font-medium"
+              >
+                {childHeading(index + 1, locale)}
+                <Button
+                  type="button"
+                  variant="plain"
+                  size="touchIcon"
+                  aria-label={removeChildText(index + 1, locale)}
+                  onClick={() => onRemove(index)}
+                >
+                  <X aria-hidden />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {count < MAX_CHILDREN && (
+        <Button
+          type="button"
+          variant="outlined"
+          size="touch"
+          className="w-full"
+          disabled={!canAdd}
+          onClick={onAdd}
+        >
+          <Plus aria-hidden />
+          {addChildText[locale]}
+        </Button>
+      )}
+    </div>
+  );
+};
+
+/**
  * The whole Besuchstag choice, in the order in which each answer limits the next. Relatives
  * first say whom they visit: those visiting a child pick its Hof, whose Quartier sets the day,
  * and may name the child; visitors without a Hof pick the day. Then come the number of persons
@@ -209,6 +382,9 @@ export const VisitDaySelection: React.FC<
   visitorTypeField,
   childNameField,
   maxPersons,
+  childCountField,
+  mealField,
+  travelPassField,
   control,
   registerAction,
   error,
@@ -227,8 +403,12 @@ export const VisitDaySelection: React.FC<
   );
   const formAsksVisitorType = isFieldName(visitorTypeField);
   const asksLunch = isFieldName(lunchField);
+  // everybody has lunch where the form does not ask
+  const asksMeals = isFieldName(mealField);
   const asksPersons = typeof maxPersons === 'number' && maxPersons >= 1;
-  const [selectedHofId, lunch, pickedDay, persons, visitorType] = useWatch({
+  // children are added besides the persons the field counts itself
+  const offersChildren = asksPersons && isFieldName(childCountField);
+  const [selectedHofId, lunch, pickedDay, persons, visitorType, childAnswer] = useWatch({
     control,
     name: [
       name,
@@ -236,8 +416,9 @@ export const VisitDaySelection: React.FC<
       dayField,
       personCountField,
       formAsksVisitorType ? visitorTypeField : name,
+      offersChildren ? childCountField : name,
     ],
-  }) as [unknown, unknown, unknown, unknown, unknown];
+  }) as [unknown, unknown, unknown, unknown, unknown, unknown];
 
   // a client restoring a cache from before the places without lunch or the Kontingent for
   // visitors without a Hof has none of the former and no limit of the latter
@@ -263,8 +444,10 @@ export const VisitDaySelection: React.FC<
   const unavailable = hoefe.data === undefined && (hoefe.isError || hoefe.fetchStatus === 'paused');
   const visitDay = dayPlaces.find((day) => day.date === ownDay);
   const chosenPersons = Number(persons);
-  // until the persons are chosen, a choice needs a place for one
-  const personCount = Number.isInteger(chosenPersons) && chosenPersons > 1 ? chosenPersons : 1;
+  const children = offersChildren ? childrenOf(childAnswer) : 0;
+  const adults = Number.isInteger(chosenPersons) && chosenPersons >= 1 ? chosenPersons : 0;
+  // until the persons are chosen, a choice needs a place for one; every child takes one too
+  const personCount = Math.max(adults, 1) + children;
 
   // all persons of a registration take places of one kind, and those without a Hof one of
   // their Kontingent besides
@@ -333,7 +516,7 @@ export const VisitDaySelection: React.FC<
       return {
         value: String(count),
         label: personsText(count, locale),
-        disabled: visitDay !== undefined && freeOfBestKind(visitDay) < count,
+        disabled: visitDay !== undefined && freeOfBestKind(visitDay) < count + children,
       };
     },
   );
@@ -351,6 +534,76 @@ export const VisitDaySelection: React.FC<
       disabled: free < personCount,
     };
   });
+
+  /*
+   * Each person's answers end in their number, the persons first and the children after them, so
+   * a change of either renumbers the children. `keptChildren` lists the children who still come
+   * by their number so far, undefined for a new one. A meal moves with its person; a child travels
+   * for free; a number nobody has any longer loses its answers, which are then not sent.
+   */
+  const renumber = (toAdults: number, keptChildren: (number | undefined)[]): void => {
+    const previousNumbers = [
+      ...Array.from({ length: toAdults }, (_, index) => (index < adults ? index + 1 : undefined)),
+      ...keptChildren,
+    ];
+    const highest = Math.max(adults + children, previousNumbers.length);
+    const numbers = Array.from({ length: highest }, (_, index) => index + 1);
+    if (asksMeals) {
+      const meals = numbers.map((person): unknown =>
+        getValues(personAnswerName(mealField, person)),
+      );
+      for (const person of numbers) {
+        const previousNumber = previousNumbers[person - 1];
+        setValue(
+          personAnswerName(mealField, person),
+          previousNumber === undefined ? undefined : meals[previousNumber - 1],
+        );
+      }
+    }
+    if (isFieldName(travelPassField)) {
+      for (const person of numbers) {
+        const answerName = personAnswerName(travelPassField, person);
+        if (person > previousNumbers.length) setValue(answerName, undefined);
+        else if (person > toAdults) setValue(answerName, UNDER_SIX);
+        // a person who was a child before chooses anew
+        else if (person > adults) setValue(answerName, undefined);
+      }
+    }
+  };
+  const childNumbers = Array.from({ length: children }, (_, index) => adults + index + 1);
+  const setChildren = (keptChildren: (number | undefined)[]): void => {
+    renumber(adults, keptChildren);
+    if (isFieldName(childCountField)) {
+      setValue(childCountField, String(keptChildren.length), { shouldDirty: true });
+    }
+  };
+  const onPersonsChosen = (value: string): void => {
+    if (Number(value) !== adults) renumber(Number(value), childNumbers);
+  };
+  // a meal chosen before they bring their own lunch is not sent
+  const onLunchChosen = (value: string): void => {
+    if (!asksMeals || value === WITH_LUNCH) return;
+    for (let person = 1; person <= adults + children; person++) {
+      setValue(personAnswerName(mealField, person), undefined);
+    }
+  };
+  // a child cannot be added once the day has no place left for it
+  const childFits = visitDay === undefined || freeOfBestKind(visitDay) >= personCount + 1;
+
+  const travelPassChoices = (isChild: boolean): VisitDayChoice[] => [
+    { value: WITH_RAIL_TICKET, label: withRailTicketText[locale], disabled: isChild },
+    {
+      value: WITHOUT_RAIL_TICKET,
+      label: withoutRailTicketText[locale],
+      reasons: TRAVEL_PASSES_WITHOUT_RAIL_TICKET.map((reason) => ({
+        value: reason,
+        label: travelPassReasonText[reason][locale],
+        disabled: isChild && reason !== UNDER_SIX,
+      })),
+    },
+  ];
+  const showsMeals = asksMeals && (!asksLunch || lunch === WITH_LUNCH);
+  const personNumbers = Array.from({ length: adults + children }, (_, index) => index + 1);
 
   return (
     <div className="mb-4">
@@ -430,6 +683,18 @@ export const VisitDaySelection: React.FC<
           name={personCountField}
           legend={personsLegend[locale]}
           choices={personChoices}
+          onChosen={onPersonsChosen}
+        />
+      )}
+
+      {offersChildren && (
+        <ChildList
+          control={control}
+          name={childCountField}
+          count={children}
+          canAdd={childFits}
+          onAdd={() => setChildren([...childNumbers, undefined])}
+          onRemove={(index) => setChildren(childNumbers.toSpliced(index, 1))}
         />
       )}
 
@@ -439,6 +704,7 @@ export const VisitDaySelection: React.FC<
           name={lunchField}
           legend={lunchLegend[locale]}
           choices={lunchChoices}
+          onChosen={onLunchChosen}
           // places may run out after choosing, or the persons change afterwards
           validate={(value) => {
             if (visitDay === undefined) return true;
@@ -447,6 +713,44 @@ export const VisitDaySelection: React.FC<
           }}
         />
       )}
+
+      {(showsMeals || isFieldName(travelPassField)) &&
+        personNumbers.map((person) => {
+          const isChild = person > adults;
+          const mealName = asksMeals ? personAnswerName(mealField, person) : '';
+          return (
+            <section key={person} className="mt-6">
+              <h3 className="text-heading font-heading mb-2 text-base font-bold">
+                {isChild ? childHeading(person - adults, locale) : personHeading(person, locale)}
+              </h3>
+              {showsMeals && (
+                <Select
+                  blockType="select"
+                  name={mealName}
+                  label={mealLegend[locale]}
+                  required
+                  control={control}
+                  registerAction={registerAction}
+                  {...(formState.errors[mealName] === undefined
+                    ? {}
+                    : { error: formState.errors[mealName] })}
+                  optionType="dropdown"
+                  allowMultiple={false}
+                  options={MEALS.map((meal) => ({ value: meal, label: mealText[meal][locale] }))}
+                />
+              )}
+              {isFieldName(travelPassField) && (
+                <VisitDayChoiceList
+                  control={control}
+                  name={personAnswerName(travelPassField, person)}
+                  legend={travelPassLegend[locale]}
+                  choices={travelPassChoices(isChild)}
+                  {...(isChild ? { defaultValue: UNDER_SIX } : {})}
+                />
+              )}
+            </section>
+          );
+        })}
     </div>
   );
 };

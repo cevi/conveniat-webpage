@@ -19,6 +19,8 @@ describe('calculateVisitDayBill', () => {
     expect(totalFor('ga', false)).toBe(16.22); // 15 + 8.1 %
     expect(totalFor('unter_6', true)).toBe(21.62);
     expect(totalFor('unter_6', false)).toBe(16.22);
+    expect(totalFor('goms', true)).toBe(21.62);
+    expect(totalFor('andere', true)).toBe(21.62);
   });
 
   it('bills each part on a line of its own, the day pass only for who needs one', () => {
