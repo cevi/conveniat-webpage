@@ -8,7 +8,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 // the real module pulls in the Next.js server renderer, which jsdom cannot load
 jest.mock('@/utils/node-to-anchor-reference', () => ({
-  replaceUmlautsAndAccents: (text: string): string => text,
+  // like the real one, it cannot take a missing text
+  replaceUmlautsAndAccents: (text: string): string => text.toLowerCase(),
 }));
 
 type Entry = NonNullable<AccordionBlocks['accordionBlocks']>[number];
@@ -114,5 +115,36 @@ describe('AccordionClientContainer with categories', () => {
     expect(screen.queryByRole('group', { name: 'Nach Kategorie filtern' })).toBeNull();
     expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
     expect(titles()).toHaveLength(5);
+  });
+});
+
+describe('AccordionClientContainer with a portrait an editor has not filled in yet', () => {
+  const renderPortrait = (teamLeaderGroup: unknown): void => {
+    const portrait = {
+      id: 'draft',
+      titleOrPortrait: 'portrait',
+      teamLeaderGroup,
+      valueBlocks: [],
+    } as unknown as Entry;
+    render(
+      <AccordionClientContainer
+        accordionBlocks={[portrait, entry('hof', 'Was ist ein Hof?')]}
+        childs={{ draft: <p>Inhalt des Entwurfs</p> }}
+        locale="de"
+      />,
+    );
+  };
+
+  // drafts skip validation, so the preview gets the group without its required name
+  it.each([
+    ['an empty group', {}],
+    ['a group whose name was cleared', { name: null, ceviname: null }],
+    ['no group', null],
+  ])('renders the page and opens the entry with %s', (_case, teamLeaderGroup) => {
+    renderPortrait(teamLeaderGroup);
+
+    expect(screen.getByText('Was ist ein Hof?')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button')[0] as HTMLElement);
+    expect(screen.getByText('Inhalt des Entwurfs')).toBeInTheDocument();
   });
 });
