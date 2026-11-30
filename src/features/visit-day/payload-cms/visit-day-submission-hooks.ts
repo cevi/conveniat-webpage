@@ -45,7 +45,10 @@ interface PendingVisit {
   hofId: string | undefined;
   hofEventId: string;
   date: string;
+  /** everybody who takes a place, the children included */
   persons: number;
+  /** the children under 6 among them */
+  children: number;
   withLunch: boolean;
   /** the places of this kind the day has */
   capacity: number;
@@ -308,7 +311,7 @@ export const resolveVisitDay: CollectionBeforeChangeHook<FormSubmission> = async
     }
   }
 
-  // a child travels for free whatever was sent, so its bill and the rail ticket export agree
+  // a child travels for free whatever was sent, so its answer and its bill agree
   if (typeof block.travelPassField === 'string' && block.travelPassField !== '') {
     for (let person = adults + 1; person <= persons; person++) {
       const field = personAnswerName(block.travelPassField, person);
@@ -327,6 +330,7 @@ export const resolveVisitDay: CollectionBeforeChangeHook<FormSubmission> = async
     hofEventId: visit.hofEventId,
     date: visit.day.date,
     persons,
+    children,
     withLunch,
     capacity,
     ...(externalCapacity === undefined ? {} : { externalCapacity }),
@@ -399,6 +403,7 @@ export const reserveVisitDayPlaces: CollectionAfterChangeHook<FormSubmission> = 
         date: pending.date,
         hofId: pending.hofId,
         persons: pending.persons,
+        children: pending.children,
         withLunch: pending.withLunch,
         locale: pending.locale,
         answers: submissionData,

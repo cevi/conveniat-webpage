@@ -432,6 +432,12 @@ describe('children under 6 besides the persons', () => {
         visitors: { create: [{ personNumber: 1 }, { personNumber: 2 }, { personNumber: 3 }] },
       },
     });
+    expect(createVisitDayBill).toHaveBeenCalledWith(
+      request.payload,
+      expect.objectContaining({ persons: 3, children: 2 }),
+      expect.anything(),
+      request,
+    );
   });
 
   it('count against the free places like the persons', async () => {
