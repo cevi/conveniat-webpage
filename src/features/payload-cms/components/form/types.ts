@@ -26,6 +26,22 @@ export interface MaterialListBlock {
   placement?: 'sidebar' | 'main';
 }
 
+/** What the Hof answered in another form; the Hof dashboard provides the answers. */
+export interface EarlierAnswersBlock {
+  blockType: 'earlierAnswers';
+  id?: string | null;
+  label?: string | null;
+  placement?: 'sidebar' | 'main';
+}
+
+/** One submission of another form, as far as an earlier answers block shows it. */
+export interface EarlierSubmission {
+  id: string;
+  /** What names it among several, e.g. the Abteilung. */
+  title: string | undefined;
+  answers: { field: string; label: string; text: string }[];
+}
+
 /**
  * The Hof relatives register for on the Besuchstag; the day follows from its Quartier, or is
  * picked by a visitor without a Hof.
@@ -57,7 +73,11 @@ export interface VisitDaySelectionBlock {
 }
 
 export type FormFieldBlock = (
-  PayloadFormFieldBlock | FileUploadBlock | MaterialListBlock | VisitDaySelectionBlock
+  | PayloadFormFieldBlock
+  | FileUploadBlock
+  | MaterialListBlock
+  | EarlierAnswersBlock
+  | VisitDaySelectionBlock
 ) & {
   placement?: 'sidebar' | 'main';
 };

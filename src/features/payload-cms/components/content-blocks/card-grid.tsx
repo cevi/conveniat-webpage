@@ -41,7 +41,8 @@ export interface CardGridCard {
   id?: string | null;
   iconType?: 'icon' | 'image';
   icon: string;
-  customImage?: Image;
+  // a draft can have no image yet, and a deleted one stays behind as its id
+  customImage?: Image | string | null;
   title: string;
   description: string;
   linkLabel?: string | null;
@@ -83,12 +84,18 @@ const CardGridItem: React.FC<{
   const IconComponent = iconMap[card.icon] ?? Users;
   const url = getURLForLinkField(card.linkField, locale) ?? '';
 
+  // without a usable image the card shows its icon
+  const image =
+    card.iconType === 'image' && typeof card.customImage === 'object'
+      ? card.customImage
+      : undefined;
+
   const renderIcon = (): React.ReactNode => {
-    if (card.iconType === 'image' && typeof card.customImage === 'object' && card.customImage.url) {
+    if (image?.url) {
       return (
         <ImageNode
-          src={getRelativeImageUrl(card.customImage.url)}
-          alt={getImageAltInLocale(locale, card.customImage)}
+          src={getRelativeImageUrl(image.url)}
+          alt={getImageAltInLocale(locale, image)}
           width={48}
           height={48}
           className="size-full object-contain"
@@ -104,11 +111,7 @@ const CardGridItem: React.FC<{
         <div
           className={cn(
             'bg-conveniat-green/5 text-conveniat-green mb-4 inline-flex size-12 items-center justify-center overflow-hidden rounded-xl',
-            card.iconType === 'image' &&
-              typeof card.customImage === 'object' &&
-              card.customImage.url
-              ? 'p-0'
-              : 'p-3',
+            image?.url ? 'p-0' : 'p-3',
           )}
         >
           {renderIcon()}
