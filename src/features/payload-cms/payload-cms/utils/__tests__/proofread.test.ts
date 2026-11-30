@@ -147,6 +147,16 @@ describe('groupFindingsByField', () => {
     expect(excerpts?.[1]).toMatch(/^… .*Das \[Quartir\]\.$/);
   });
 
+  it('gives each paragraph an excerpt of its own', () => {
+    const content = 'Der Hof ligt hier.\nDas Quartir.';
+    const [field] = groupFindingsByField(
+      [findingIn('text', content, 'ligt'), findingIn('text', content, 'Quartir')],
+      () => content,
+    );
+
+    expect(readExcerpts(field?.excerpts)).toEqual(['Der Hof [ligt] hier.', 'Das [Quartir].']);
+  });
+
   it('leaves out paragraphs without findings', () => {
     const content = `Ein Absatz davor.\nDer Hof ligt hier.\n${'Viel Text. '.repeat(20)}\nDas Quartir.\nEin Absatz danach.`;
     const [field] = groupFindingsByField(

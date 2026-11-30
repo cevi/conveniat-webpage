@@ -13,8 +13,15 @@ import type { Config } from '@/features/payload-cms/payload-types';
 import type { StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { Button } from '@payloadcms/ui';
-import { Check, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from 'lucide-react';
-import React, { useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Info,
+  LoaderCircle,
+  TriangleAlert,
+} from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const checkingString: StaticTranslationString = {
   de: 'KI prüft den Text …',
@@ -118,6 +125,36 @@ const dismissString: StaticTranslationString = {
   en: 'Dismiss',
 };
 
+const dismissedString: StaticTranslationString = {
+  de: 'Ignoriert',
+  fr: 'Ignoré',
+  en: 'Dismissed',
+};
+
+const restoreString: StaticTranslationString = {
+  de: 'Zurückholen',
+  fr: 'Rétablir',
+  en: 'Restore',
+};
+
+const previousString: StaticTranslationString = {
+  de: 'Vorheriger Hinweis',
+  fr: 'Remarque précédente',
+  en: 'Previous suggestion',
+};
+
+const nextString: StaticTranslationString = {
+  de: 'Nächster Hinweis',
+  fr: 'Remarque suivante',
+  en: 'Next suggestion',
+};
+
+const positionString = (position: number, count: number): StaticTranslationString => ({
+  de: `${position} von ${count}`,
+  fr: `${position} sur ${count}`,
+  en: `${position} of ${count}`,
+});
+
 const jumpString: StaticTranslationString = {
   de: 'Zum Feld',
   fr: 'Aller au champ',
@@ -162,20 +199,32 @@ const IconButton: React.FC<{ label: string; onClick: () => void; children: React
     aria-label={label}
     title={label}
     onClick={onClick}
-    className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-(--theme-elevation-150) bg-(--theme-elevation-0) text-(--theme-elevation-800) hover:bg-(--theme-elevation-100)"
+    className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-(--theme-elevation-800) hover:bg-(--theme-elevation-100)"
   >
     {children}
   </button>
 );
 
-/** A finding in its sentence: what is there struck out, followed by what would replace it. */
+/** Keeps the selected mark in view while the editor works through the list. */
+const useScrolledIntoView = (selected: boolean): React.RefObject<HTMLButtonElement | null> => {
+  const reference = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (selected) reference.current?.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
+  return reference;
+};
+
+/**
+ * A finding in its sentence: what is there struck out, followed by what would replace it. A
+ * dismissed one shows only what is there, and can still be selected to take the dismissal back.
+ */
 const Mark: React.FC<{
   finding: ProofreadFinding;
   handling: ProofreadHandling | undefined;
   selected: boolean;
   onSelect: () => void;
 }> = ({ finding, handling, selected, onSelect }) => {
-  if (handling === 'dismissed') return <>{finding.original}</>;
+  const reference = useScrolledIntoView(selected);
   if (handling === 'applied') {
     return (
       <span className="underline decoration-(--theme-success-500) underline-offset-2">
@@ -185,6 +234,7 @@ const Mark: React.FC<{
   }
   return (
     <button
+      ref={reference}
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
@@ -193,41 +243,95 @@ const Mark: React.FC<{
         { 'outline-2 outline-offset-1 outline-(--theme-success-500)': selected },
       )}
     >
-      <del className="rounded-sm bg-(--theme-error-100) px-0.5 text-(--theme-error-750)">
-        {finding.original}
-      </del>{' '}
-      <ins className="rounded-sm bg-(--theme-success-100) px-0.5 text-(--theme-success-750) no-underline">
-        {finding.suggestion}
-      </ins>
+      {handling === 'dismissed' ? (
+        <span className="underline decoration-dotted underline-offset-2">{finding.original}</span>
+      ) : (
+        <>
+          <del className="rounded-sm bg-(--theme-error-100) px-0.5 text-(--theme-error-750)">
+            {finding.original}
+          </del>{' '}
+          <ins className="rounded-sm bg-(--theme-success-100) px-0.5 text-(--theme-success-750) no-underline">
+            {finding.suggestion}
+          </ins>
+        </>
+      )}
     </button>
   );
 };
 
-/** What is wrong with the selected finding, and what to do about it. */
-const FindingActions: React.FC<{
+/**
+ * What is wrong with the selected finding, and what to do about it. It stands below the text
+ * instead of in it, so its buttons are always in view and stay under the pointer.
+ */
+const FindingCard: React.FC<{
   finding: ProofreadFinding;
+  dismissed: boolean;
+  /** Where the finding stands among the open ones, from 1. */
+  position: number;
+  openCount: number;
   locale: Config['locale'];
   onApply: () => void;
   onDismiss: () => void;
+  onRestore: () => void;
   onJump: () => void;
-}> = ({ finding, locale, onApply, onDismiss, onJump }) => (
-  <div className="mt-2 flex items-center gap-2 rounded-md border border-(--theme-elevation-150) bg-(--theme-elevation-0) py-1.5 pr-1.5 pl-3 text-xs">
-    <span className="min-w-0 flex-1 text-(--theme-elevation-800)">
+  onPrevious: () => void;
+  onNext: () => void;
+}> = ({
+  finding,
+  dismissed,
+  position,
+  openCount,
+  locale,
+  onApply,
+  onDismiss,
+  onRestore,
+  onJump,
+  onPrevious,
+  onNext,
+}) => (
+  <div className="mt-2 rounded-md border border-(--theme-elevation-150) px-3 py-2 text-xs">
+    {/* room for two lines, so the buttons do not move with the length of the reason */}
+    <p className="m-0 min-h-8 leading-4 text-(--theme-elevation-800)">
       <span className="font-semibold">{categoryStrings[finding.category][locale]}</span>
       {finding.explanation !== '' && `: ${finding.explanation}`}
-    </span>
-    {finding.applicable ? (
-      <IconButton label={applyString[locale]} onClick={onApply}>
-        <Check className="h-4 w-4 text-(--theme-success-600)" aria-hidden />
-      </IconButton>
-    ) : (
-      <Button buttonStyle="secondary" size="xsmall" margin={false} onClick={onJump}>
-        {jumpString[locale]}
-      </Button>
-    )}
-    <IconButton label={dismissString[locale]} onClick={onDismiss}>
-      <X className="h-4 w-4" aria-hidden />
-    </IconButton>
+    </p>
+    <div className="mt-2 flex items-center gap-2">
+      {dismissed ? (
+        <>
+          <Button buttonStyle="secondary" size="small" margin={false} onClick={onRestore}>
+            {restoreString[locale]}
+          </Button>
+          <span className="text-(--theme-elevation-600)">{dismissedString[locale]}</span>
+        </>
+      ) : (
+        <>
+          <Button
+            buttonStyle="primary"
+            size="small"
+            margin={false}
+            onClick={finding.applicable ? onApply : onJump}
+          >
+            {finding.applicable ? applyString[locale] : jumpString[locale]}
+          </Button>
+          <Button buttonStyle="secondary" size="small" margin={false} onClick={onDismiss}>
+            {dismissString[locale]}
+          </Button>
+        </>
+      )}
+      {(openCount > 1 || (dismissed && openCount > 0)) && (
+        <div className="ml-auto flex items-center text-(--theme-elevation-600)">
+          <IconButton label={previousString[locale]} onClick={onPrevious}>
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+          </IconButton>
+          {!dismissed && (
+            <span className="whitespace-nowrap">{positionString(position, openCount)[locale]}</span>
+          )}
+          <IconButton label={nextString[locale]} onClick={onNext}>
+            <ChevronRight className="h-4 w-4" aria-hidden />
+          </IconButton>
+        </div>
+      )}
+    </div>
   </div>
 );
 
@@ -236,8 +340,7 @@ const FieldExcerpts: React.FC<{
   handled: ReadonlyMap<string, ProofreadHandling>;
   selected: ProofreadFinding | undefined;
   onSelect: (finding: ProofreadFinding) => void;
-  actions: React.ReactNode;
-}> = ({ field, handled, selected, onSelect, actions }) => (
+}> = ({ field, handled, selected, onSelect }) => (
   <section>
     <h4 className="m-0 mb-1 text-xs font-normal text-(--theme-elevation-600)">{field.label}</h4>
     <div className="flex flex-col gap-1">
@@ -261,12 +364,27 @@ const FieldExcerpts: React.FC<{
               ),
             )}
           </p>
-          {selected !== undefined && pieces.includes(selected) && actions}
         </div>
       ))}
     </div>
   </section>
 );
+
+/** Nothing is left to decide. A clean result says so only for the text that was checked. */
+const DoneNotice: React.FC<{
+  locale: Config['locale'];
+  anyHandled: boolean;
+  truncated: boolean;
+}> = ({ locale, anyHandled, truncated }) =>
+  truncated ? (
+    <Notice icon={<Info className="h-4 w-4" aria-hidden />}>
+      {anyHandled ? allHandledString[locale] : cleanPartString[locale]} {truncatedString[locale]}
+    </Notice>
+  ) : (
+    <Notice icon={<CircleCheck className="h-4 w-4 text-(--theme-success-500)" aria-hidden />}>
+      {anyHandled ? allHandledString[locale] : cleanString[locale]}
+    </Notice>
+  );
 
 /**
  * The proofreading inside the publish dialog: the findings marked in the text of their fields.
@@ -278,7 +396,7 @@ export const ProofreadPanel: React.FC<{
   onClose: () => void;
   onCheckingChange: (checking: boolean) => void;
 }> = ({ locale, onClose, onCheckingChange }) => {
-  const { state, handled, apply, dismiss, retry } = useProofread(locale, onCheckingChange);
+  const { state, handled, apply, dismiss, restore, retry } = useProofread(locale, onCheckingChange);
   const [selectedId, setSelectedId] = useState<string | undefined>();
 
   if (state.kind === 'off') return <></>;
@@ -324,28 +442,27 @@ export const ProofreadPanel: React.FC<{
     .filter((piece) => typeof piece !== 'string');
   const openFindings = findings.filter(({ id }) => !handled.has(id));
 
-  if (openFindings.length === 0) {
-    const anyHandled = findings.length > 0;
-    // a clean result says so only for the text that was actually checked
-    if (state.truncated) {
-      return (
-        <Notice icon={<Info className="h-4 w-4" aria-hidden />}>
-          {anyHandled ? allHandledString[locale] : cleanPartString[locale]}{' '}
-          {truncatedString[locale]}
-        </Notice>
-      );
-    }
-    return (
-      <Notice icon={<CircleCheck className="h-4 w-4 text-(--theme-success-500)" aria-hidden />}>
-        {anyHandled ? allHandledString[locale] : cleanString[locale]}
-      </Notice>
-    );
+  const doneNotice =
+    openFindings.length === 0 ? (
+      <DoneNotice locale={locale} anyHandled={findings.length > 0} truncated={state.truncated} />
+    ) : undefined;
+  // dismissed findings stay on screen, so the editor can take a dismissal back
+  if (doneNotice !== undefined && !findings.some(({ id }) => handled.get(id) === 'dismissed')) {
+    return doneNotice;
   }
 
-  const selectedIndex = findings.findIndex(({ id }) => id === selectedId);
   const selected =
-    findings.slice(Math.max(0, selectedIndex)).find(({ id }) => !handled.has(id)) ??
+    findings.find(({ id }) => id === selectedId && handled.get(id) !== 'applied') ??
     openFindings[0];
+  const selectedIndex = selected === undefined ? -1 : findings.indexOf(selected);
+  const isOther = (finding: ProofreadFinding): boolean =>
+    finding !== selected && !handled.has(finding.id);
+  const nextOpen =
+    findings.slice(selectedIndex + 1).find((finding) => isOther(finding)) ??
+    findings.find((finding) => isOther(finding));
+  const previousOpen =
+    findings.slice(0, Math.max(0, selectedIndex)).findLast((finding) => isOther(finding)) ??
+    findings.findLast((finding) => isOther(finding));
 
   const jumpTo = (finding: ProofreadFinding): void => {
     onClose();
@@ -360,30 +477,34 @@ export const ProofreadPanel: React.FC<{
 
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between gap-3 text-sm text-(--theme-elevation-800)">
-        <span aria-live="polite">
-          <span className="font-semibold">
-            {openFindings.length}{' '}
-            {openFindings.length === 1 ? oneFindingString[locale] : manyFindingsString[locale]}
-          </span>{' '}
-          <span className="text-(--theme-elevation-600)">
-            {fieldCount === 1 ? inOneFieldString[locale] : inFieldsString(fieldCount)[locale]}
+      {doneNotice === undefined ? (
+        <div className="mb-3 flex items-center justify-between gap-3 text-sm text-(--theme-elevation-800)">
+          <span aria-live="polite">
+            <span className="font-semibold">
+              {openFindings.length}{' '}
+              {openFindings.length === 1 ? oneFindingString[locale] : manyFindingsString[locale]}
+            </span>{' '}
+            <span className="text-(--theme-elevation-600)">
+              {fieldCount === 1 ? inOneFieldString[locale] : inFieldsString(fieldCount)[locale]}
+            </span>
           </span>
-        </span>
-        {applicable.length > 1 && (
-          <span title={applyAllHintString[locale]}>
-            <Button
-              buttonStyle="secondary"
-              size="small"
-              margin={false}
-              onClick={() => apply(applicable)}
-            >
-              {applyAllString[locale]}
-            </Button>
-          </span>
-        )}
-      </div>
-      <div className="flex max-h-[45vh] flex-col gap-3 overflow-y-auto">
+          {applicable.length > 1 && (
+            <span title={applyAllHintString[locale]}>
+              <Button
+                buttonStyle="secondary"
+                size="small"
+                margin={false}
+                onClick={() => apply(applicable)}
+              >
+                {applyAllString[locale]}
+              </Button>
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="mb-3">{doneNotice}</div>
+      )}
+      <div className="flex max-h-[35vh] flex-col gap-3 overflow-y-auto">
         {state.fields.map((field) => (
           <FieldExcerpts
             key={field.path}
@@ -391,26 +512,30 @@ export const ProofreadPanel: React.FC<{
             handled={handled}
             selected={selected}
             onSelect={(finding) => setSelectedId(finding.id)}
-            actions={
-              selected !== undefined && (
-                <FindingActions
-                  finding={selected}
-                  locale={locale}
-                  onApply={() => {
-                    setSelectedId(selected.id);
-                    if (apply([selected]).length > 0) jumpTo(selected);
-                  }}
-                  onDismiss={() => {
-                    setSelectedId(selected.id);
-                    dismiss(selected);
-                  }}
-                  onJump={() => jumpTo(selected)}
-                />
-              )
-            }
           />
         ))}
       </div>
+      {selected !== undefined && (
+        <FindingCard
+          finding={selected}
+          dismissed={handled.get(selected.id) === 'dismissed'}
+          position={openFindings.indexOf(selected) + 1}
+          openCount={openFindings.length}
+          locale={locale}
+          onApply={() => {
+            if (apply([selected]).length > 0) jumpTo(selected);
+            else setSelectedId(nextOpen?.id);
+          }}
+          onDismiss={() => {
+            dismiss(selected);
+            setSelectedId(nextOpen?.id);
+          }}
+          onRestore={() => restore(selected)}
+          onJump={() => jumpTo(selected)}
+          onPrevious={() => setSelectedId(previousOpen?.id)}
+          onNext={() => setSelectedId(nextOpen?.id)}
+        />
+      )}
       <p className="m-0 mt-3 text-xs text-(--theme-elevation-600)">
         {state.truncated ? `${truncatedString[locale]} ` : ''}
         {footnoteString[locale]}

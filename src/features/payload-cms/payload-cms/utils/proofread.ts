@@ -129,7 +129,7 @@ export const replaceUniqueInLexical = (
 /** A stretch of a field's text: plain text, or the place of a finding. */
 export type ProofreadPiece = string | ProofreadFinding;
 
-/** One field with findings, its text cut into excerpts around them. */
+/** One field with findings, its text cut into excerpts around them, at most a paragraph each. */
 export interface ProofreadField {
   path: string;
   label: string;
@@ -177,7 +177,7 @@ const excerptsOf = (text: string, findings: ProofreadFinding[]): ProofreadPiece[
     const between = text.slice(end, position);
     if (current.length === 0) {
       current.push(tail(between));
-    } else if (between.length > 2 * EXCERPT_CONTEXT) {
+    } else if (between.length > 2 * EXCERPT_CONTEXT || between.includes('\n')) {
       excerpts.push([...current, head(between)]);
       current = [tail(between)];
     } else {

@@ -32,6 +32,8 @@ export interface Proofread {
    */
   apply: (findings: ProofreadFinding[]) => ProofreadFinding[];
   dismiss: (finding: ProofreadFinding) => void;
+  /** Takes a dismissal back, so the finding is open again. */
+  restore: (finding: ProofreadFinding) => void;
   /** Checks the text again after a failed check. */
   retry: () => void;
 }
@@ -162,5 +164,13 @@ export const useProofread = (
     [markHandled],
   );
 
-  return { state, handled, apply, dismiss, retry };
+  const restore = useCallback((finding: ProofreadFinding): void => {
+    setHandled((previous) => {
+      const next = new Map(previous);
+      next.delete(finding.id);
+      return next;
+    });
+  }, []);
+
+  return { state, handled, apply, dismiss, restore, retry };
 };
