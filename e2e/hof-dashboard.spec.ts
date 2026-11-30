@@ -1,3 +1,4 @@
+import { DEFAULT_HOF_DASHBOARD_AREAS as AREAS } from '@/features/hof-dashboard/constants';
 import { expect, test, type Page } from '@playwright/test';
 import superjson, { type SuperJSONResult } from 'superjson';
 
@@ -239,6 +240,7 @@ interface Dashboard {
   hof: { id: string; name: string };
   responsible: { name?: string; email: string }[];
   deadlines: unknown[];
+  areas: typeof AREAS;
   forms: Record<string, unknown>[];
   documents: unknown[];
   isReviewer: boolean;
@@ -255,6 +257,7 @@ const dashboardOf = (
     { email: 'bau@hof-nord.example.com' },
   ],
   deadlines: [],
+  areas: AREAS,
   forms,
   documents: [],
   isReviewer: false,
@@ -293,6 +296,7 @@ const mockBackend = async (
     deleteError,
     onSubmission,
     overview,
+    ownHoefe = [],
   }: {
     signedIn?: boolean;
     hoefe?: { id: string; name: string }[];
@@ -303,6 +307,8 @@ const mockBackend = async (
     onSubmission?: () => void;
     /** Every Hof as the reviewers' overview counts it; makes the user a reviewer. */
     overview?: Record<string, unknown>[];
+    /** The Höfe a reviewer is AVP of. */
+    ownHoefe?: { id: string; name: string }[];
   } = {},
 ): Promise<Backend> => {
   const backend: Backend = {
@@ -362,16 +368,17 @@ const mockBackend = async (
         return {
           data:
             overview === undefined
-              ? { isReviewer: false, hoefe: [] }
-              : { isReviewer: true, hoefe: overview },
+              ? { isReviewer: false, areas: AREAS, hoefe: [] }
+              : { isReviewer: true, areas: AREAS, hoefe: overview, ownHoefe },
         };
       }
       if (procedure === 'hofDashboard.getHofDashboard') {
-        const hofId = (input as { hofId?: string } | undefined)?.hofId ?? '';
+        const { hofId = '', asAvp = false } =
+          (input as { hofId?: string; asAvp?: boolean } | undefined) ?? {};
         const dashboard = dashboards[hofId];
         return dashboard === undefined
           ? { message: 'FORBIDDEN', code: -32_003, httpStatus: 403, name: 'FORBIDDEN' }
-          : { data: dashboard };
+          : { data: { ...dashboard, isReviewer: dashboard.isReviewer && !asAvp } };
       }
       if (procedure === 'hofDashboard.deleteSubmission' && deleteError !== undefined) {
         return deleteError;
@@ -506,6 +513,56 @@ test.describe('Hof dashboard', () => {
     );
     await page.goBack();
     await expect(here).toHaveText('Alle Höfe');
+  });
+
+  test('lets a reviewer who is AVP of a Hof choose to see it as its AVP', async ({ page }) => {
+    const backend = await mockBackend(page, {
+      hoefe: [HOF_NORD, HOF_SUED],
+      dashboards: { [HOF_NORD.id]: { ...DASHBOARD, isReviewer: true } },
+      overview: [
+        overviewRow(HOF_NORD, areaSummary(['waiting', 'missing'], 1), 2),
+        overviewRow(HOF_SUED, areaSummary(['missing', 'missing']), 0),
+      ],
+      ownHoefe: [HOF_NORD],
+    });
+    await page.goto('/hof-dashboard');
+
+    const role = page.getByRole('combobox', { name: 'Rolle' });
+    const here = page.getByRole('navigation', { name: 'Pfad' }).locator('[aria-current="page"]');
+    await expect(role).toHaveText('Ressort-Ansicht');
+    await expect(here).toHaveText('Alle Höfe');
+
+    await role.click();
+    await page.getByRole('option', { name: 'AVP-Ansicht' }).click();
+    // the only Hof of theirs, so there is none to choose
+    await expect(here).toHaveText('Hof Nord');
+    await openTab(page, 'Infrastruktur');
+    const infrastructure = page.getByRole('tabpanel', { name: 'Infrastruktur' });
+    const handIn = infrastructure.getByRole('button', { name: /abgeben$/i });
+    await expect(handIn).toBeVisible();
+    expect(
+      backend.calls.find(({ procedure }) => procedure === 'hofDashboard.getHofDashboard')?.input,
+    ).toMatchObject({ hofId: HOF_NORD.id, asAvp: true });
+
+    // a reload to check an upload finds the same role and tab
+    await page.reload();
+    await expect(role).toHaveText('AVP-Ansicht');
+    await expect(handIn).toBeVisible();
+
+    await role.click();
+    await page.getByRole('option', { name: 'Ressort-Ansicht' }).click();
+    await expect(here).toContainText('Hof Nord');
+    await expect(
+      infrastructure.getByRole('heading', { name: 'Abgaben des Hofs' }).first(),
+    ).toBeVisible();
+    await expect(handIn).toHaveCount(0);
+  });
+
+  test('offers no role to choose to those with one', async ({ page }) => {
+    await mockBackend(page);
+    await page.goto('/hof-dashboard');
+    await expect(page.getByRole('tab', { name: /^Übersicht/ })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Rolle' })).toHaveCount(0);
   });
 
   test('asks a signed-out visitor to sign in and loads nothing of a Hof', async ({ page }) => {
