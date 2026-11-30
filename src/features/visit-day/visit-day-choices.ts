@@ -28,6 +28,9 @@ export const childrenOf = (answer: unknown): number => {
   return Number.isInteger(count) && count > 0 ? Math.min(count, MAX_CHILDREN) : 0;
 };
 
+/** The eating habits a visitor with lunch chooses from, in the order the form offers them. */
+export const MEALS = ['fleisch', 'vegi', 'laktosefrei_vegi'] as const;
+
 /** The travel pass answer of a person who gets the SBB day pass with the ticket. */
 export const WITH_RAIL_TICKET = 'kein_abo';
 

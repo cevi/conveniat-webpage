@@ -1063,6 +1063,25 @@ const formVisitDaySelectionBlock: Block = {
             },
           },
         },
+        {
+          name: 'mealField',
+          type: 'text',
+          label: {
+            en: 'Answer with the eating habits, per person',
+            de: 'Antwort mit den Essgewohnheiten, pro Person',
+            fr: 'Réponse avec les habitudes alimentaires, par personne',
+          },
+          validate: optionalFormNameValidation,
+          defaultValue: 'essen',
+          admin: {
+            width: '50%',
+            description: {
+              en: 'With lunch, the field asks each person and each child what they eat: meat, vegetarian or lactose-free (vegetarian). Stored as essen_1, essen_2 and so on. Empty: not asked.',
+              de: 'Mit Mittagessen fragt das Feld jede Person und jedes Kind nach den Essgewohnheiten: Fleisch, Vegi oder Laktosefrei (Vegi). Gespeichert als essen_1, essen_2 usw. Leer: wird nicht gefragt.',
+              fr: 'Avec repas, le champ demande à chaque personne et à chaque enfant ce qu’ils mangent : viande, végétarien ou sans lactose (végétarien). Enregistré comme essen_1, essen_2, etc. Vide : pas demandé.',
+            },
+          },
+        },
       ],
     },
     {

@@ -51,6 +51,8 @@ export interface VisitDaySelectionBlock {
   maxPersons?: number | null;
   /** the answer with the children under 6 besides the persons; without it none are offered */
   childCountField?: string | null;
+  /** asked as `<name>_1`, `<name>_2` of each person and child with lunch: what they eat */
+  mealField?: string | null;
   /** whether the registration is billed, which shows the price next to the form */
   issuesBill?: boolean | null;
   /** asked as `<name>_1`, `<name>_2` of each person; a GA or a child under 6 needs no day pass */

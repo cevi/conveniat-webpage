@@ -73,8 +73,8 @@ const getFieldNames = (
   }
   // a job with a minimum duration also asks for the helper's days
   if (field.blockType === 'jobSelection') names.push(getJobPeriodFieldName(field.name));
-  // the Besuchstag field also asks whom they visit, the persons and children, lunch, each
-  // person's travel pass and, without a Hof, the day
+  // the Besuchstag field also asks whom they visit, the persons and children, lunch, what each
+  // person eats and their travel pass and, without a Hof, the day
   if (field.blockType === 'visitDaySelection') {
     const isName = (name: string | null | undefined): name is string =>
       typeof name === 'string' && name !== '';
@@ -89,9 +89,10 @@ const getFieldNames = (
     if (typeof field.maxPersons === 'number') {
       names.push(field.personCountField);
       const mostPersons = field.maxPersons + (isName(field.childCountField) ? MAX_CHILDREN : 0);
-      if (isName(field.travelPassField)) {
+      for (const name of [field.mealField, field.travelPassField]) {
+        if (!isName(name)) continue;
         for (let person = 1; person <= mostPersons; person++) {
-          names.push(personAnswerName(field.travelPassField, person));
+          names.push(personAnswerName(name, person));
         }
       }
     }

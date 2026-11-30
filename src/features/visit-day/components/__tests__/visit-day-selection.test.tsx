@@ -42,6 +42,7 @@ const field: VisitDaySelectionBlock = {
   lunchField: 'mittagessen',
   maxPersons: 2,
   childCountField: 'anzahl_kinder',
+  mealField: 'essen',
   travelPassField: 'oev_abo',
 };
 
@@ -144,5 +145,94 @@ describe('children under 6 in the Besuchstag field', () => {
 
     press('Übernachtung in der Region Goms');
     expect(answers()['oev_abo_1']).toBe('goms');
+  });
+});
+
+/** Opens a person's meal dropdown and takes an option of it. */
+const chooseMeal = (heading: string, meal: string): void => {
+  const section = screen.getByRole('heading', { name: heading }).closest('section');
+  if (section === null) throw new Error(`no section ${heading}`);
+  fireEvent.keyDown(within(section).getByRole('combobox'), { key: 'ArrowDown' });
+  fireEvent.click(within(section).getByRole('option', { name: meal }));
+};
+
+/** The meal a person's dropdown shows, or its placeholder. */
+const shownMeal = (heading: string): string => {
+  const section = screen.getByRole('heading', { name: heading }).closest('section');
+  return (
+    section?.querySelector('[class*="singleValue"],[class*="single-value"]')?.textContent ?? ''
+  );
+};
+
+describe('the eating habits in the Besuchstag field', () => {
+  const familyWithLunch = (): void => {
+    render(<Harness />);
+    press('1 Person');
+    press('Kind unter 6 Jahren hinzufügen');
+    press('Kind unter 6 Jahren hinzufügen');
+    press(/Ja, wir essen/);
+    chooseMeal('Person 1', 'Fleisch');
+    chooseMeal('Kind 1 (unter 6 Jahren)', 'Vegi');
+    chooseMeal('Kind 2 (unter 6 Jahren)', 'Laktosefrei (Vegi)');
+  };
+
+  it('are asked of every person and child, each under their own number', () => {
+    familyWithLunch();
+
+    expect(answers()).toMatchObject({
+      essen_1: 'fleisch',
+      essen_2: 'vegi',
+      essen_3: 'laktosefrei_vegi',
+    });
+  });
+
+  it('are required of a child too', async () => {
+    render(<Harness />);
+    press('1 Person');
+    press('Kind unter 6 Jahren hinzufügen');
+    press(/Ja, wir essen/);
+    chooseMeal('Person 1', 'Fleisch');
+
+    let isValid: boolean | undefined;
+    await act(async () => {
+      isValid = await form?.trigger('essen_2');
+    });
+
+    expect(isValid).toBe(false);
+  });
+
+  it('stay with the child when a second person comes', () => {
+    familyWithLunch();
+
+    press('2 Personen');
+
+    expect(answers()).toMatchObject({
+      essen_1: 'fleisch',
+      essen_3: 'vegi',
+      essen_4: 'laktosefrei_vegi',
+    });
+    expect(answers()['essen_2']).toBeUndefined();
+    expect(shownMeal('Person 2')).toBe('');
+    expect(shownMeal('Kind 1 (unter 6 Jahren)')).toBe('Vegi');
+  });
+
+  it('go with the child that is removed, not with the last one', () => {
+    familyWithLunch();
+
+    press('Kind 1 entfernen');
+
+    expect(answers()).toMatchObject({ essen_1: 'fleisch', essen_2: 'laktosefrei_vegi' });
+    expect(answers()['essen_3']).toBeUndefined();
+    expect(shownMeal('Kind 1 (unter 6 Jahren)')).toBe('Laktosefrei (Vegi)');
+  });
+
+  it('are neither asked nor sent without lunch', () => {
+    familyWithLunch();
+
+    press(/Nein, wir verpflegen/);
+
+    expect(screen.queryByText('Essgewohnheiten')).toBeNull();
+    expect(answers()['essen_1']).toBeUndefined();
+    expect(answers()['essen_3']).toBeUndefined();
   });
 });
