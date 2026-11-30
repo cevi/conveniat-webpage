@@ -494,6 +494,7 @@ export interface GenericPage {
         }
       | DonationCtaBlock
       | DonationBarometerBlock
+      | LokalheldenWidgetBlock
       | {
           linkField?: {
             type?: ('reference' | 'custom' | 'email') | null;
@@ -3370,6 +3371,23 @@ export interface DonationBarometerBlock {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LokalheldenWidgetBlock".
+ */
+export interface LokalheldenWidgetBlock {
+  /**
+   * Found in the project’s widget code under data-id, e.g. 27125 in data-id="27125".
+   */
+  projectId: number;
+  /**
+   * e.g. https://www.lokalhelden.ch/conveniat27-mir-sind-cevi. Shown when the widget cannot load.
+   */
+  projectUrl: string;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'lokalheldenWidget';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "CardGridBlock".
  */
 export interface CardGridBlock {
@@ -3683,6 +3701,7 @@ export interface TwoColumnBlock {
     | CardGridBlock
     | ContactPersonBlock
     | ProcessStepsBlock
+    | LokalheldenWidgetBlock
   )[];
   /**
    * Content for the right column.
@@ -3853,6 +3872,7 @@ export interface TwoColumnBlock {
     | CardGridBlock
     | ContactPersonBlock
     | ProcessStepsBlock
+    | LokalheldenWidgetBlock
   )[];
   id?: string | null;
   blockName?: string | null;
@@ -4170,6 +4190,7 @@ export interface TabsBlock {
       | CardGridBlock
       | ContactPersonBlock
       | ProcessStepsBlock
+      | LokalheldenWidgetBlock
     )[];
     id?: string | null;
   }[];
@@ -6228,6 +6249,7 @@ export interface GenericPageSelect<T extends boolean = true> {
                   };
               donationCta?: T | DonationCtaBlockSelect<T>;
               donationBarometer?: T | DonationBarometerBlockSelect<T>;
+              lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
               newsCard?:
                 | T
                 | {
@@ -6740,6 +6762,16 @@ export interface DonationBarometerBlockSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LokalheldenWidgetBlock_select".
+ */
+export interface LokalheldenWidgetBlockSelect<T extends boolean = true> {
+  projectId?: T;
+  projectUrl?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "CardGridBlock_select".
  */
 export interface CardGridBlockSelect<T extends boolean = true> {
@@ -6891,6 +6923,7 @@ export interface TwoColumnBlockSelect<T extends boolean = true> {
         cardGrid?: T | CardGridBlockSelect<T>;
         contactPerson?: T | ContactPersonBlockSelect<T>;
         processSteps?: T | ProcessStepsBlockSelect<T>;
+        lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
       };
   rightColumn?:
     | T
@@ -6985,6 +7018,7 @@ export interface TwoColumnBlockSelect<T extends boolean = true> {
         cardGrid?: T | CardGridBlockSelect<T>;
         contactPerson?: T | ContactPersonBlockSelect<T>;
         processSteps?: T | ProcessStepsBlockSelect<T>;
+        lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
       };
   id?: T;
   blockName?: T;
@@ -7168,6 +7202,7 @@ export interface TabsBlockSelect<T extends boolean = true> {
               cardGrid?: T | CardGridBlockSelect<T>;
               contactPerson?: T | ContactPersonBlockSelect<T>;
               processSteps?: T | ProcessStepsBlockSelect<T>;
+              lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
             };
         id?: T;
       };
@@ -9759,6 +9794,7 @@ export interface AppLandingPage {
           }
         | DonationCtaBlock
         | DonationBarometerBlock
+        | LokalheldenWidgetBlock
         | {
             linkField?: {
               type?: ('reference' | 'custom' | 'email') | null;
@@ -10871,6 +10907,7 @@ export interface AppLandingPageSelect<T extends boolean = true> {
             };
         donationCta?: T | DonationCtaBlockSelect<T>;
         donationBarometer?: T | DonationBarometerBlockSelect<T>;
+        lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
         newsCard?:
           | T
           | {

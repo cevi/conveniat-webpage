@@ -34,6 +34,10 @@ import {
 } from '@/features/payload-cms/components/content-blocks/instagram-embed';
 import type { LexicalRichTextSectionType } from '@/features/payload-cms/components/content-blocks/lexical-rich-text-section';
 import { LexicalRichTextSection } from '@/features/payload-cms/components/content-blocks/lexical-rich-text-section';
+import {
+  LokalheldenWidget,
+  type LokalheldenWidgetType,
+} from '@/features/payload-cms/components/content-blocks/lokalhelden-widget';
 import { MediaText } from '@/features/payload-cms/components/content-blocks/media-text';
 import { ProcessSteps } from '@/features/payload-cms/components/content-blocks/process-steps';
 import { ShowForm } from '@/features/payload-cms/components/content-blocks/show-form';
@@ -103,6 +107,7 @@ export type ContentBlockTypeNames =
   | 'callToAction'
   | 'donationCta'
   | 'donationBarometer'
+  | 'lokalheldenWidget'
   | 'newsCard'
   | 'campScheduleEntryBlock'
   | 'twoColumnBlock'
@@ -684,6 +689,36 @@ export const RenderDonationCta: SectionRenderer<DonationCtaType> = ({
       locale={locale}
     >
       <DonationCta {...block} locale={locale} />
+    </SectionWrapper>
+  );
+};
+
+export const RenderLokalheldenWidget: SectionRenderer<LokalheldenWidgetType> = ({
+  block,
+  sectionClassName,
+  sectionOverrides,
+  locale,
+}) => {
+  return (
+    <SectionWrapper
+      block={block}
+      sectionClassName={sectionClassName}
+      sectionOverrides={sectionOverrides}
+      errorFallbackMessage={errorMessageForType(
+        {
+          de: 'Das lokalhelden.ch-Widget',
+          en: 'lokalhelden.ch widget',
+          fr: 'le widget lokalhelden.ch',
+        },
+        locale,
+      )}
+      locale={locale}
+    >
+      <LokalheldenWidget
+        projectId={block.projectId}
+        projectUrl={block.projectUrl}
+        locale={locale}
+      />
     </SectionWrapper>
   );
 };
