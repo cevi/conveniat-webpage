@@ -1727,6 +1727,14 @@ export interface Form {
                  * The field asks for the number of persons, from 1 up to this. Empty: the form asks in a field of its own.
                  */
                 maxPersons?: number | null;
+                /**
+                 * Besides the persons, the field offers to add children under 6, up to five. Each takes a place and pays the entry and lunch, but no SBB day pass. Stored under this name, e.g. {{anzahl_kinder}}; they follow the persons as person 2, 3 and so on. Empty: not offered.
+                 */
+                childCountField?: string | null;
+                /**
+                 * With lunch, the field asks each person and each child what they eat: meat, vegetarian or lactose-free (vegetarian). Stored as essen_1, essen_2 and so on. Empty: not asked.
+                 */
+                mealField?: string | null;
                 issuesBill?: boolean | null;
                 billFirstNameField?: string | null;
                 billLastNameField?: string | null;
@@ -1735,7 +1743,7 @@ export interface Form {
                 billPostalCodeField?: string | null;
                 billCityField?: string | null;
                 /**
-                 * Read as oev_abo_1, oev_abo_2 for each person, and counted per address in the export of the rail tickets.
+                 * The field asks each person whether they get the SBB day pass or why not: Goms, GA, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.
                  */
                 travelPassField?: string | null;
                 required?: boolean | null;
@@ -2137,6 +2145,14 @@ export interface Form {
                            * The field asks for the number of persons, from 1 up to this. Empty: the form asks in a field of its own.
                            */
                           maxPersons?: number | null;
+                          /**
+                           * Besides the persons, the field offers to add children under 6, up to five. Each takes a place and pays the entry and lunch, but no SBB day pass. Stored under this name, e.g. {{anzahl_kinder}}; they follow the persons as person 2, 3 and so on. Empty: not offered.
+                           */
+                          childCountField?: string | null;
+                          /**
+                           * With lunch, the field asks each person and each child what they eat: meat, vegetarian or lactose-free (vegetarian). Stored as essen_1, essen_2 and so on. Empty: not asked.
+                           */
+                          mealField?: string | null;
                           issuesBill?: boolean | null;
                           billFirstNameField?: string | null;
                           billLastNameField?: string | null;
@@ -2145,7 +2161,7 @@ export interface Form {
                           billPostalCodeField?: string | null;
                           billCityField?: string | null;
                           /**
-                           * Read as oev_abo_1, oev_abo_2 for each person, and counted per address in the export of the rail tickets.
+                           * The field asks each person whether they get the SBB day pass or why not: Goms, GA, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.
                            */
                           travelPassField?: string | null;
                           required?: boolean | null;
@@ -8579,6 +8595,8 @@ export interface FormsSelect<T extends boolean = true> {
                           visitorTypeField?: T;
                           childNameField?: T;
                           maxPersons?: T;
+                          childCountField?: T;
+                          mealField?: T;
                           issuesBill?: T;
                           billFirstNameField?: T;
                           billLastNameField?: T;
@@ -8832,6 +8850,8 @@ export interface FormsSelect<T extends boolean = true> {
                                       visitorTypeField?: T;
                                       childNameField?: T;
                                       maxPersons?: T;
+                                      childCountField?: T;
+                                      mealField?: T;
                                       issuesBill?: T;
                                       billFirstNameField?: T;
                                       billLastNameField?: T;

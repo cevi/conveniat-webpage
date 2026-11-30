@@ -1042,6 +1042,49 @@ const formVisitDaySelectionBlock: Block = {
       },
     },
     {
+      type: 'row',
+      fields: [
+        {
+          name: 'childCountField',
+          type: 'text',
+          label: {
+            en: 'Answer with the number of children under 6',
+            de: 'Antwort mit der Anzahl Kinder unter 6',
+            fr: 'Réponse avec le nombre d’enfants de moins de 6 ans',
+          },
+          validate: optionalFormNameValidation,
+          defaultValue: 'anzahl_kinder',
+          admin: {
+            width: '50%',
+            description: {
+              en: 'Besides the persons, the field offers to add children under 6, up to five. Each takes a place and pays the entry and lunch, but no SBB day pass. Stored under this name, e.g. {{anzahl_kinder}}; they follow the persons as person 2, 3 and so on. Empty: not offered.',
+              de: 'Neben den Personen bietet das Feld an, Kinder unter 6 hinzuzufügen, bis zu fünf. Jedes belegt einen Platz und zahlt Eintritt und Mittagessen, aber keine SBB-Tageskarte. Unter diesem Namen gespeichert, z.B. {{anzahl_kinder}}; sie folgen den Personen als Person 2, 3 usw. Leer: wird nicht angeboten.',
+              fr: 'En plus des personnes, le champ propose d’ajouter des enfants de moins de 6 ans, jusqu’à cinq. Chacun occupe une place et paie l’entrée et le repas, mais pas de carte journalière CFF. Enregistré sous ce nom, p. ex. {{anzahl_kinder}} ; ils suivent les personnes comme personne 2, 3, etc. Vide : pas proposé.',
+            },
+          },
+        },
+        {
+          name: 'mealField',
+          type: 'text',
+          label: {
+            en: 'Answer with the eating habits, per person',
+            de: 'Antwort mit den Essgewohnheiten, pro Person',
+            fr: 'Réponse avec les habitudes alimentaires, par personne',
+          },
+          validate: optionalFormNameValidation,
+          defaultValue: 'essen',
+          admin: {
+            width: '50%',
+            description: {
+              en: 'With lunch, the field asks each person and each child what they eat: meat, vegetarian or lactose-free (vegetarian). Stored as essen_1, essen_2 and so on. Empty: not asked.',
+              de: 'Mit Mittagessen fragt das Feld jede Person und jedes Kind nach den Essgewohnheiten: Fleisch, Vegi oder Laktosefrei (Vegi). Gespeichert als essen_1, essen_2 usw. Leer: wird nicht gefragt.',
+              fr: 'Avec repas, le champ demande à chaque personne et à chaque enfant ce qu’ils mangent : viande, végétarien ou sans lactose (végétarien). Enregistré comme essen_1, essen_2, etc. Vide : pas demandé.',
+            },
+          },
+        },
+      ],
+    },
+    {
       type: 'collapsible',
       label: { en: 'Bill', de: 'Rechnung', fr: 'Facture' },
       admin: {
@@ -1157,9 +1200,9 @@ const formVisitDaySelectionBlock: Block = {
           defaultValue: 'oev_abo',
           admin: {
             description: {
-              en: 'Read as oev_abo_1, oev_abo_2 for each person, and counted per address in the export of the rail tickets.',
-              de: 'Wird pro Person als oev_abo_1, oev_abo_2 gelesen und im Export der SBB-Billette pro Adresse gezählt.',
-              fr: 'Lu par personne comme oev_abo_1, oev_abo_2 et compté par adresse dans l’export des billets CFF.',
+              en: 'The field asks each person whether they get the SBB day pass or why not: Goms, GA, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.',
+              de: 'Das Feld fragt jede Person, ob sie die SBB-Tageskarte erhält oder weshalb nicht: Goms, GA, unter 6 oder ein abgesprochener Fall; bei einem Kind ist es unter 6. Gespeichert als oev_abo_1, oev_abo_2 usw. und im Export der SBB-Billette pro Adresse gezählt. Leer: wird nicht gefragt, alle mit Tageskarte.',
+              fr: 'Le champ demande à chaque personne si elle reçoit la carte journalière CFF ou pourquoi pas : Goms, AG, moins de 6 ans ou un autre cas convenu ; pour un enfant, c’est moins de 6 ans. Enregistré comme oev_abo_1, oev_abo_2, etc. et compté par adresse dans l’export des billets CFF. Vide : pas demandé, tout le monde avec la carte.',
             },
           },
         },

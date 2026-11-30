@@ -117,7 +117,8 @@ export const Select: React.FC<
                   allowMultiple
                     ? // eslint-disable-next-line @typescript-eslint/no-unsafe-call,@typescript-eslint/no-unsafe-member-access
                       options.filter((option): boolean => value?.includes(option.value))
-                    : options.find((option) => option.value === value)
+                    : // without a value react-select would keep showing the last one chosen
+                      (options.find((option) => option.value === value) ?? null)
                 }
                 ref={ref}
                 classNamePrefix="react-select"

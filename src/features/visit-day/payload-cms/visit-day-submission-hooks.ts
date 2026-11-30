@@ -13,6 +13,11 @@ import { createVisitDayBill } from '@/features/visit-day/billing/create-visit-da
 import { formatVisitDay } from '@/features/visit-day/format-visit-day';
 import {
   EXTERNAL_VISIT,
+  MAX_CHILDREN,
+  MEALS,
+  personAnswerName,
+  TRAVEL_PASSES,
+  UNDER_SIX,
   VISITING_CHILD,
   WITH_LUNCH,
   WITHOUT_LUNCH,
@@ -42,7 +47,10 @@ interface PendingVisit {
   hofId: string | undefined;
   hofEventId: string;
   date: string;
+  /** everybody who takes a place, the children included */
   persons: number;
+  /** the children under 6 among them */
+  children: number;
   withLunch: boolean;
   /** the places of this kind the day has */
   capacity: number;
@@ -71,6 +79,10 @@ interface VisitDayBlock extends BillAnswerFields {
   visitorTypeField?: string | null;
   /** the most persons per registration, where the field asks for them itself */
   maxPersons?: number | null;
+  /** the answer with the children under 6 who come besides the persons, see `MAX_CHILDREN` */
+  childCountField?: string | null;
+  /** the answer with what each person and child with lunch eats, `essen_1`, `essen_2` */
+  mealField?: string | null;
   /** the answer with the name of the relative at the camp, required of who visits one */
   childNameField?: string | null;
 }
@@ -155,6 +167,13 @@ const invalidPersonCountMessage: StaticTranslationString = {
   fr: 'Le nombre de personnes n’est pas valable.',
 };
 
+// an old tab on the new form, whose code does not ask for them yet
+const missingPersonAnswersMessage: StaticTranslationString = {
+  de: 'Es fehlen Angaben zu einzelnen Personen. Bitte lade die Seite neu und fülle das Formular nochmals aus.',
+  en: 'Some answers about single persons are missing. Please reload the page and fill in the form again.',
+  fr: 'Il manque des indications sur certaines personnes. Recharge la page et remplis à nouveau le formulaire.',
+};
+
 const localeOf = (request: { locale?: unknown }): Locale =>
   request.locale === 'fr' || request.locale === 'en' ? request.locale : 'de';
 
@@ -173,6 +192,30 @@ const fullMessageFor = (
 
 const asksLunch = (block: VisitDayBlock): block is VisitDayBlock & { lunchField: string } =>
   typeof block.lunchField === 'string' && block.lunchField !== '';
+
+/**
+ * The answers with one of the allowed values for each person a question is asked of, and without
+ * those of anybody else, so the exports hold one answer per person. `undefined` when one is missing.
+ */
+const keepPersonAnswers = (
+  answers: SubmissionField[],
+  field: string | null | undefined,
+  persons: number,
+  allowed: readonly string[],
+): SubmissionField[] | undefined => {
+  if (typeof field !== 'string' || field === '') return answers;
+  const asked = new Set(
+    Array.from({ length: persons }, (_, index) => personAnswerName(field, index + 1)),
+  );
+  const isComplete = [...asked].every((name) => {
+    const value = answers.find((answer) => answer.field === name)?.value;
+    return typeof value === 'string' && allowed.includes(value);
+  });
+  if (!isComplete) return undefined;
+  const isPersonAnswer = (name: string): boolean =>
+    name.startsWith(`${field}_`) && /^\d+$/.test(name.slice(field.length + 1));
+  return answers.filter((answer) => !isPersonAnswer(answer.field) || asked.has(answer.field));
+};
 
 /**
  * Checks a new Besuchstag registration and fills in what the person does not pick: the Hof's
@@ -268,11 +311,22 @@ export const resolveVisitDay: CollectionBeforeChangeHook<FormSubmission> = async
     visit = { hofId: hof.id, hofName: hof.name, hofEventId, day };
   }
 
-  const persons = Number(answers.find((answer) => answer.field === block.personCountField)?.value);
+  const adults = Number(answers.find((answer) => answer.field === block.personCountField)?.value);
   const maxPersons = typeof block.maxPersons === 'number' ? block.maxPersons : Infinity;
-  if (!Number.isInteger(persons) || persons < 1 || persons > maxPersons) {
+  if (!Number.isInteger(adults) || adults < 1 || adults > maxPersons) {
     return refuse(invalidPersonCountMessage, locale);
   }
+  // a form from before the children, or a client that sent none, brings no children
+  const childAnswer =
+    typeof block.childCountField === 'string' && block.childCountField !== ''
+      ? answers.find((answer) => answer.field === block.childCountField)?.value
+      : undefined;
+  const children = childAnswer === undefined || childAnswer === '' ? 0 : Number(childAnswer);
+  if (!Number.isInteger(children) || children < 0 || children > MAX_CHILDREN) {
+    return refuse(invalidPersonCountMessage, locale);
+  }
+  // every child takes a place and is billed like a person, the SBB day pass aside
+  const persons = adults + children;
 
   let withLunch = true;
   if (asksLunch(block)) {
@@ -292,16 +346,31 @@ export const resolveVisitDay: CollectionBeforeChangeHook<FormSubmission> = async
     }
   }
 
+  // a child travels for free whatever was sent, so its answer and its bill agree
+  if (typeof block.travelPassField === 'string' && block.travelPassField !== '') {
+    for (let person = adults + 1; person <= persons; person++) {
+      const field = personAnswerName(block.travelPassField, person);
+      const passAnswer = answers.find((answer) => answer.field === field);
+      if (passAnswer === undefined) answers.push({ field, value: UNDER_SIX });
+      else passAnswer.value = UNDER_SIX;
+    }
+  }
+  const withPasses = keepPersonAnswers(answers, block.travelPassField, persons, TRAVEL_PASSES);
+  const checked =
+    withPasses && keepPersonAnswers(withPasses, block.mealField, withLunch ? persons : 0, MEALS);
+  if (checked === undefined) return refuse(missingPersonAnswersMessage, locale);
+
   hofAnswer.value = visit.hofName;
   // in German like the rest of the confirmation email, which is written in the default locale
-  answers.push({ field: block.dayField, value: formatVisitDay(visit.day.date, 'de') });
-  data.submissionData = answers as NonNullable<FormSubmission['submissionData']>;
+  checked.push({ field: block.dayField, value: formatVisitDay(visit.day.date, 'de') });
+  data.submissionData = checked as NonNullable<FormSubmission['submissionData']>;
 
   const pending: PendingVisit = {
     hofId: visit.hofId,
     hofEventId: visit.hofEventId,
     date: visit.day.date,
     persons,
+    children,
     withLunch,
     capacity,
     ...(externalCapacity === undefined ? {} : { externalCapacity }),
@@ -374,6 +443,7 @@ export const reserveVisitDayPlaces: CollectionAfterChangeHook<FormSubmission> = 
         date: pending.date,
         hofId: pending.hofId,
         persons: pending.persons,
+        children: pending.children,
         withLunch: pending.withLunch,
         locale: pending.locale,
         answers: submissionData,
