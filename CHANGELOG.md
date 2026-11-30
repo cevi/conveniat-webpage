@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.67.0](https://github.com/cevi/conveniat-webpage/compare/v1.66.0...v1.67.0) (2026-11-30)
+
+
+### Features
+
+* **forms:** show a Hof its earlier answers from another form ([f721a6e](https://github.com/cevi/conveniat-webpage/commit/f721a6e064c5ed20262a7482953bd2b260de99ac))
+* **mcp:** copy the header value and the Claude Code command with the key filled in ([ab8e8e4](https://github.com/cevi/conveniat-webpage/commit/ab8e8e45c1155ae99b16017cba6f282324e04032))
+* **mcp:** say on an API key how to connect ChatGPT and Claude ([cc53f96](https://github.com/cevi/conveniat-webpage/commit/cc53f96a3ff9ce1f3c2a5df27d9500dcbc17af7c))
+
+
+### Bug Fixes
+
+* **cms:** preview shows a card grid whose image is not picked yet ([7384add](https://github.com/cevi/conveniat-webpage/commit/7384add35b4c22438cbe8a3cb4efaf32b04f9145))
+* **cms:** preview shows a card grid whose image is not picked yet ([59524c2](https://github.com/cevi/conveniat-webpage/commit/59524c2ea99d0a319c9a05ffe5d2bda1358914f4)), closes [#2357](https://github.com/cevi/conveniat-webpage/issues/2357)
+* **cms:** preview shows an accordion whose portrait has no name yet ([a3a2037](https://github.com/cevi/conveniat-webpage/commit/a3a20372a94a6af640f8cc1d2c74ebbc5b8a979f))
+* **cms:** preview shows an accordion whose portrait has no name yet ([e45a16b](https://github.com/cevi/conveniat-webpage/commit/e45a16bd4c2b45c8564bad6729ee1f9082980cd2)), closes [#2847](https://github.com/cevi/conveniat-webpage/issues/2847)
+* **tracing:** exporting spans no longer aborts a page prerender ([851a09c](https://github.com/cevi/conveniat-webpage/commit/851a09c7ee714e8153442800f2d705f09d882f19))
+* **tracing:** exporting spans no longer aborts a page prerender ([11e8e5b](https://github.com/cevi/conveniat-webpage/commit/11e8e5b7e19dce954d49a09bc182841cf9db7777))
+
 ## [1.66.0](https://github.com/cevi/conveniat-webpage/compare/v1.65.0...v1.66.0) (2026-11-29)
 
 
