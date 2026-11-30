@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.68.0](https://github.com/cevi/conveniat-webpage/compare/v1.67.0...v1.68.0) (2026-11-30)
+
+
+### Features
+
+* **cms:** applied and ignored corrections can be undone in the publish dialog ([22750e3](https://github.com/cevi/conveniat-webpage/commit/22750e3044334b51497aa4fd48afcfa497098611))
+* **cms:** lokalhelden.ch widget block ([0a1e293](https://github.com/cevi/conveniat-webpage/commit/0a1e293032e467a1e788df3562b7b073deffe97e))
+* **cms:** the KI-Korrektur keeps Übernehmen and Ignorieren in view ([53ddaf8](https://github.com/cevi/conveniat-webpage/commit/53ddaf8c6a5b5dbcb3c4b5948aa85c271e5f23ed))
+* **cms:** the KI-Korrektur marks its suggestions in the text ([0c6f7d3](https://github.com/cevi/conveniat-webpage/commit/0c6f7d311f88bcf8647d9781508d61e77fab49bb))
+* **native-push:** read events the app buffered before the listener existed ([a4a2d8a](https://github.com/cevi/conveniat-webpage/commit/a4a2d8a904eab12524066dbda89a4e64c0f3afd0))
+* **visit-day:** children under 6 and reasons for travelling without the SBB day pass ([99794df](https://github.com/cevi/conveniat-webpage/commit/99794df1cc44ee1c098fb056efcc7e97bb8eff47))
+* **visit-day:** every person and child with lunch is asked what they eat ([ff552f9](https://github.com/cevi/conveniat-webpage/commit/ff552f96c3914dfdf6fb54aaf1e96c2a15086af6))
+
+
+### Bug Fixes
+
+* **cms:** lokalhelden widget renders once while the page still loads ([7fd9702](https://github.com/cevi/conveniat-webpage/commit/7fd9702b2af4d4c85ebf68d387240b684f4942f2))
+* **cms:** undoing a correction keeps newer formatting, and a deletion stays clickable ([a8947e4](https://github.com/cevi/conveniat-webpage/commit/a8947e4b733c1eef3eb09dd05b665bbe9fd37bb7))
+* **native-push:** settings no longer repeat events the app buffered ([ba771f0](https://github.com/cevi/conveniat-webpage/commit/ba771f0e0b8cafe149b9b40d26edf1be4c488d3e))
+* **visit-day:** a registration holds one travel pass and one meal per person ([7e65703](https://github.com/cevi/conveniat-webpage/commit/7e65703f7a58b1ae51009da979bc1ef0167150bc))
+* **visit-day:** children are billed no SBB day pass where the form asks nobody about it ([59adcd6](https://github.com/cevi/conveniat-webpage/commit/59adcd6cd2ceef8d705c4a716429f0844407b58f))
+
 ## [1.67.0](https://github.com/cevi/conveniat-webpage/compare/v1.66.0...v1.67.0) (2026-11-30)
 
 
