@@ -11,6 +11,7 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_SAFETY_TEAM: [110],
     CEVIDB_GROUP_FORUM_ZENTRALE: [111],
     CEVIDB_GROUP_HELPER_POOL: [112],
+    CEVIDB_GROUP_REGION_MANAGERS: [],
   },
 }));
 
@@ -19,6 +20,7 @@ import {
   canManageHelperShifts,
   canOpenAdminPanel,
   canReadCampReferences,
+  canReadHelperJobs,
   canReadHoefe,
   canReadOutgoingEmail,
   canReadUser,
@@ -230,6 +232,18 @@ describe('canReadUser', () => {
 
   it('stops an anonymous request', () => {
     expect(canReadUser({ req: anonymous })).toBe(false);
+  });
+});
+
+describe('canReadHelperJobs', () => {
+  it('lets the Helferpool read the Helfende Jobs next to those who edit them', () => {
+    for (const groupId of [FULL_ADMIN, WEB_CORE_TEAM, TRANSLATION_TEAM, HELPER_POOL]) {
+      expect(canReadHelperJobs({ req: requestFor(groupId) })).toBe(true);
+    }
+    for (const groupId of [PROGRAM_TEAM, BILLING, PARTICIPANT]) {
+      expect(canReadHelperJobs({ req: requestFor(groupId) })).toBe(false);
+    }
+    expect(canReadHelperJobs({ req: anonymous })).toBe(false);
   });
 });
 

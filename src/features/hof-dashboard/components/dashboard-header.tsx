@@ -192,19 +192,20 @@ export const ResponsibleLine: React.FC<{ people: HofContact[]; locale: Locale }>
  */
 export const DashboardHeader: React.FC<{
   crumbs: Crumb[];
-  isReviewer: boolean;
+  /** Names the view where it is not a Hof's own: the Ressort's or the region's. */
+  badge?: string;
   account: React.ReactNode;
   subline?: React.ReactNode;
   locale: Locale;
-}> = ({ crumbs, isReviewer, account, subline, locale }) => (
+}> = ({ crumbs, badge, account, subline, locale }) => (
   <>
     <SetPageBar>
       <div className={PAGE_BAR_ROW_CLASS}>
         <Breadcrumbs crumbs={crumbs} locale={locale} />
         <div className="flex shrink-0 items-center gap-2">
-          {isReviewer && (
+          {badge !== undefined && (
             <span className="border-line hidden rounded-full border bg-white px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-green-700 lg:inline">
-              {translate('reviewerView', locale)}
+              {badge}
             </span>
           )}
           {account}

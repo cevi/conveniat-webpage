@@ -1,3 +1,4 @@
+import { isRegionKey, type RegionKey } from '@/config/regions';
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 
@@ -7,6 +8,13 @@ const parseGroupIds = (value: string): number[] =>
     .split(',')
     .map((s) => Number(s.trim()))
     .filter((n) => Number.isInteger(n) && n > 0);
+
+/** Reads a comma-separated list of `region:group id`; a region may name several groups. */
+const parseRegionGroups = (value: string): { region: RegionKey; groupId: number }[] =>
+  value.split(',').flatMap((entry) => {
+    const [region = '', groupId = ''] = entry.trim().split(':');
+    return isRegionKey(region) ? parseGroupIds(groupId).map((id) => ({ region, groupId: id })) : [];
+  });
 
 /** The groups of a role every deployment has to name. */
 const groupIds = z.string().transform(parseGroupIds);
@@ -41,6 +49,8 @@ export const environmentVariables = createEnv({
       .transform((value) => value === 'true'),
     BREVO_API_KEY: z.string().optional(),
     GOOGLE_TRANSLATE_API_KEY: z.string().optional(),
+    // switches on the proofreading in the publish dialog
+    GEMINI_API_KEY: z.string().optional(),
     FIREBASE_SERVICE_ACCOUNT_KEY_PATH: z.string().optional(),
     /**
      * The TURN relays voice calls fall back to when two phones cannot reach each other
@@ -92,6 +102,26 @@ export const environmentVariables = createEnv({
      * Infrastruktur and Programm. Grants the dashboard only, not the admin panel.
      */
     CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: optionalGroupIds,
+
+    /**
+     * optional: the Cevi.DB group of the region managers of each region, who see on the Hof
+     * dashboard where the Höfe of their region stand, e.g.
+     * `region_bern:4801,region_basel:4802`. See `REGION_KEYS` for the names of the regions.
+     */
+    CEVIDB_GROUP_REGION_MANAGERS: z
+      .string()
+      .default('')
+      // a typo would leave a region without its managers, and nobody would notice
+      .refine(
+        (value) =>
+          value.trim() === '' ||
+          value.split(',').every((entry) => {
+            const [region, groupId] = entry.trim().split(':');
+            return isRegionKey(region) && /^\d{1,6}$/.test(groupId ?? '');
+          }),
+        { error: 'Expected a comma-separated list of region:group id' },
+      )
+      .transform(parseRegionGroups),
 
     /**
      * optional: Cevi.DB groups of security and first aid, who read the NFC wristbands. Without

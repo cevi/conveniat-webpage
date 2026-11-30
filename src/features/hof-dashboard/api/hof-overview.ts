@@ -1,3 +1,4 @@
+import { getHofDashboardAreas } from '@/features/hof-dashboard/api/hof-dashboard-areas';
 import {
   countedSubmissions,
   findDashboardForms,
@@ -7,18 +8,17 @@ import {
   sortDashboardForms,
   statusOf,
 } from '@/features/hof-dashboard/api/hof-dashboard-data';
+import type { HofDashboardArea, HofEntryStatus } from '@/features/hof-dashboard/constants';
 import {
-  HOF_DASHBOARD_AREAS,
-  type HofDashboardArea,
-  type HofEntryStatus,
-} from '@/features/hof-dashboard/constants';
-import { getSubmissionProgress } from '@/features/hof-dashboard/utils/submission-progress';
+  getSubmissionProgress,
+  type SubmissionProgress,
+} from '@/features/hof-dashboard/utils/submission-progress';
 import type { HofName } from '@/features/payload-cms/payload-cms/access-rules/can-access-hof-dashboard';
-import type { FormSubmission } from '@/features/payload-cms/payload-types';
+import type { Form, FormSubmission } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
-import { getPayload } from 'payload';
+import { getPayload, type Payload } from 'payload';
 
 const logger = createLogger('hof-dashboard:overview');
 
@@ -51,6 +51,7 @@ export interface HofAreaSummary {
 export interface HofOverviewRow {
   id: string;
   name: string;
+  /** By tab, for every tab of the dashboard. */
   areas: Record<HofDashboardArea, HofAreaSummary>;
   /**
    * What the Hof's ZIP holds: the files it handed in with any submission of a form on the
@@ -65,10 +66,63 @@ const formState = (done: boolean, statuses: readonly HofEntryStatus[]): HofFormS
   return statuses.every((status) => status === 'accepted') ? 'accepted' : 'waiting';
 };
 
-type OverviewSubmission = Pick<
+export type OverviewSubmission = Pick<
   FormSubmission,
   'id' | 'form' | 'hof' | 'approved' | 'hofReviewStatus' | 'hofFinal'
 >;
+
+/** Where one Hof stands with one form, as its own dashboard counts it. */
+export const formStanding = (
+  form: Form,
+  submissionsOfHof: readonly OverviewSubmission[],
+  now: Date,
+): {
+  counted: OverviewSubmission[];
+  statuses: HofEntryStatus[];
+  progress: SubmissionProgress;
+  state: HofFormState;
+} => {
+  const versions = form.hofDashboard?.entries !== 'entries';
+  const counted = countedSubmissions(form, submissionsOfHof);
+  const statuses = counted.map((submission) => statusOf(submission));
+  const progress = getSubmissionProgress(
+    {
+      mode: versions ? 'versions' : 'entries',
+      deadline: form.hofDashboard?.deadline ?? undefined,
+      statuses,
+      closed:
+        isClosedAtDeadline(form.hofDashboard, now) || (versions && counted[0]?.hofFinal === true),
+    },
+    now,
+  );
+  return { counted, statuses, progress, state: formState(progress.state === 'done', statuses) };
+};
+
+/** What the Höfe handed in of the given forms, newest first, without the answers. */
+export const findOverviewSubmissions = async (
+  payload: Payload,
+  forms: readonly Form[],
+  hofIds: readonly string[],
+): Promise<OverviewSubmission[]> => {
+  if (forms.length === 0 || hofIds.length === 0) return [];
+  const submissions = await payload.find({
+    collection: 'form-submissions',
+    where: {
+      and: [{ form: { in: forms.map((form) => form.id) } }, { hof: { in: hofIds } }],
+    },
+    sort: '-createdAt',
+    depth: 0,
+    limit: MAX_SUBMISSIONS,
+    overrideAccess: true,
+    select: { form: true, hof: true, approved: true, hofReviewStatus: true, hofFinal: true },
+  });
+  if (submissions.totalDocs > submissions.docs.length) {
+    logger.warn('The Höfe have more submissions than the overview reads', {
+      'hof_dashboard.submissions': submissions.totalDocs,
+    });
+  }
+  return submissions.docs;
+};
 
 /**
  * Where every given Hof stands, area by area, for the reviewers: how many forms it has handed
@@ -80,31 +134,17 @@ export const getHofOverview = async (
   locale: Locale,
 ): Promise<HofOverviewRow[]> => {
   const payload = await getPayload({ config });
-  const forms = sortDashboardForms(await findDashboardForms(payload, locale), locale);
+  const [areas, dashboardForms] = await Promise.all([
+    getHofDashboardAreas(payload),
+    findDashboardForms(payload, locale),
+  ]);
+  const forms = sortDashboardForms(dashboardForms, locale);
 
-  const submissions =
-    forms.length === 0 || hoefe.length === 0
-      ? { docs: [], totalDocs: 0 }
-      : await payload.find({
-          collection: 'form-submissions',
-          where: {
-            and: [
-              { form: { in: forms.map((form) => form.id) } },
-              { hof: { in: hoefe.map((hof) => hof.id) } },
-            ],
-          },
-          sort: '-createdAt',
-          depth: 0,
-          limit: MAX_SUBMISSIONS,
-          overrideAccess: true,
-          select: { form: true, hof: true, approved: true, hofReviewStatus: true, hofFinal: true },
-        });
-  if (submissions.totalDocs > submissions.docs.length) {
-    logger.warn('The Höfe have more submissions than the overview reads', {
-      'hof_dashboard.submissions': submissions.totalDocs,
-    });
-  }
-  const stored = submissions.docs as OverviewSubmission[];
+  const stored = await findOverviewSubmissions(
+    payload,
+    forms,
+    hoefe.map((hof) => hof.id),
+  );
 
   const { docs: files } =
     stored.length === 0
@@ -133,8 +173,8 @@ export const getHofOverview = async (
   const now = new Date();
   return hoefe.map((hof): HofOverviewRow => {
     const ofHof = stored.filter((submission) => idOf(submission.hof) === hof.id);
-    const areas = Object.fromEntries(
-      HOF_DASHBOARD_AREAS.map((area): [HofDashboardArea, HofAreaSummary] => {
+    const summaries = Object.fromEntries(
+      areas.map(({ id: area }): [HofDashboardArea, HofAreaSummary] => {
         const summary: HofAreaSummary = {
           forms: 0,
           done: 0,
@@ -146,22 +186,10 @@ export const getHofOverview = async (
         for (const form of forms) {
           if (form.hofDashboard?.area !== area) continue;
           const versions = form.hofDashboard.entries !== 'entries';
-          const counted = countedSubmissions(form, ofHof);
-          const statuses = counted.map((submission) => statusOf(submission));
-          const progress = getSubmissionProgress(
-            {
-              mode: versions ? 'versions' : 'entries',
-              deadline: form.hofDashboard.deadline ?? undefined,
-              statuses,
-              closed:
-                isClosedAtDeadline(form.hofDashboard, now) ||
-                (versions && counted[0]?.hofFinal === true),
-            },
-            now,
-          );
+          const { counted, statuses, progress, state } = formStanding(form, ofHof, now);
           summary.forms += 1;
           if (progress.state === 'done') summary.done += 1;
-          summary.formStates.push(formState(progress.state === 'done', statuses));
+          summary.formStates.push(state);
           if (progress.state === 'overdue') summary.overdue += 1;
           summary.toReview += statuses.filter(
             (status) => status === 'submitted' || status === 'inReview',
@@ -172,7 +200,7 @@ export const getHofOverview = async (
         }
         return [area, summary];
       }),
-    ) as Record<HofDashboardArea, HofAreaSummary>;
-    return { id: hof.id, name: hof.name, areas, files: filesByHof.get(hof.id) ?? 0 };
+    );
+    return { id: hof.id, name: hof.name, areas: summaries, files: filesByHof.get(hof.id) ?? 0 };
   });
 };

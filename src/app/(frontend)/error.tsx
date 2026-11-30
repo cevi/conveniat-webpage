@@ -1,4 +1,5 @@
 'use client';
+import { ConnectionLost } from '@/components/error-boundary/connection-lost';
 import { LinkComponent } from '@/components/ui/link-component';
 import { HeadlineH1 } from '@/components/ui/typography/headline-h1';
 import { TeaserText } from '@/components/ui/typography/teaser-text';
@@ -9,13 +10,9 @@ import {
   attemptMixedBuildRecovery,
   attemptStaleBundleRecovery,
 } from '@/utils/chunk-error-recovery';
+import { isConnectionLostError } from '@/utils/connection-lost-error';
 import { isDraftOrPreviewMode } from '@/utils/draft-mode';
-import {
-  errorMessageTranslation,
-  offlineDescriptionTranslation,
-  offlineTitleTranslation,
-  retryButtonTranslation,
-} from '@/utils/shared-translations';
+import { errorMessageTranslation, retryButtonTranslation } from '@/utils/shared-translations';
 import { Loader2 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 
@@ -91,14 +88,7 @@ const ErrorPage: React.FC<{
   const [isOffline, setIsOffline] = useState(false);
 
   useEffect(() => {
-    // Check if the error is due to being offline (failed fetch for RSC chunk)
-    if (
-      !navigator.onLine ||
-      (error instanceof TypeError && error.message.includes('Failed to fetch'))
-    ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIsOffline(true);
-    } else {
+    if (navigator.onLine) {
       console.error(error);
       console.error(error.stack);
       if (!isPreviewMode) {
@@ -115,6 +105,9 @@ const ErrorPage: React.FC<{
             if (!attemptStaleBundleRecovery(error)) void attemptMixedBuildRecovery(error);
           });
       }
+    } else {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsOffline(true);
     }
   }, [error, isPreviewMode]);
 
@@ -190,27 +183,7 @@ const ErrorPage: React.FC<{
     );
   }
 
-  if (isOffline) {
-    return (
-      <article className="my-8 w-full max-w-2xl px-8 max-xl:mx-auto">
-        <div className="flex flex-col gap-4 rounded-lg border border-gray-200 bg-gray-50 p-6 text-center shadow-sm">
-          <HeadlineH1>{offlineTitleTranslation[locale as Locale]}</HeadlineH1>
-          <TeaserText>{offlineDescriptionTranslation[locale as Locale]}</TeaserText>
-          <div className="mt-4">
-            <button
-              onClick={handleRetry}
-              disabled={isRetrying}
-              className="bg-cevicored hover:bg-cevicored/90 inline-flex items-center gap-2 rounded px-6 py-2 text-sm font-medium text-white transition-colors disabled:opacity-50"
-              type="button"
-            >
-              {isRetrying && <Loader2 className="h-4 w-4 animate-spin" />}
-              {retryButtonTranslation[locale as Locale]}
-            </button>
-          </div>
-        </div>
-      </article>
-    );
-  }
+  if (isOffline || isConnectionLostError(error)) return <ConnectionLost />;
 
   return (
     <>

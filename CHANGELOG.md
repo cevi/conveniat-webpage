@@ -1,5 +1,99 @@
 # Changelog
 
+## [1.66.0](https://github.com/cevi/conveniat-webpage/compare/v1.65.0...v1.66.0) (2026-11-29)
+
+
+### Features
+
+* **billing:** leave single form answers out of the report by region ([923cd60](https://github.com/cevi/conveniat-webpage/commit/923cd60a64c8e61c73b3db36392204a21bad5f7f))
+* **billing:** weekly mail attaches the Anmeldestand by region ([97ab1f8](https://github.com/cevi/conveniat-webpage/commit/97ab1f890ebf58cda7c57475c2cd0e87fcfdb4d1))
+* **billing:** weekly mail attaches the Anmeldestand by region ([fe89ca8](https://github.com/cevi/conveniat-webpage/commit/fe89ca8314e12b1db583cee8a8caac9095684013))
+* **cms:** check the text again when the KI-Korrektur fails ([262532a](https://github.com/cevi/conveniat-webpage/commit/262532a7d489dd62e28327138beae21578f31f09))
+* **cms:** check the text again when the KI-Korrektur fails ([c0dd6aa](https://github.com/cevi/conveniat-webpage/commit/c0dd6aa5ba18d83bcfef09c48fb187ba6aca0ebe))
+* **hof-dashboard:** editors assign the Höfe to their regions ([3d49005](https://github.com/cevi/conveniat-webpage/commit/3d49005d13aad00143b780a4048f9c8607111266))
+* **hof-dashboard:** region managers see where the Höfe of their region stand ([5a254ba](https://github.com/cevi/conveniat-webpage/commit/5a254ba719309c713fad02036195425ccf48c47e))
+* **hof-dashboard:** region managers see where the Höfe of their region stand ([8cf846f](https://github.com/cevi/conveniat-webpage/commit/8cf846f6f571042cdd9993dfa67ad70b91c216b1))
+* **menu:** editors can highlight a pinned menu entry in red ([436c0e2](https://github.com/cevi/conveniat-webpage/commit/436c0e273e93b3d5301bd0f952efd1e5e73cc51d))
+* **menu:** editors can highlight a pinned menu entry in red ([c57790c](https://github.com/cevi/conveniat-webpage/commit/c57790c808ff2ccdc9d2c658731d213b63319e95))
+* **menu:** highlighted entry is red on a light red background ([5ed601b](https://github.com/cevi/conveniat-webpage/commit/5ed601b48860dc1a535eda14d5f5a2f6ce1279d9))
+
+
+### Bug Fixes
+
+* **app:** a dropped connection no longer ends in the error or 404 page ([4b79b34](https://github.com/cevi/conveniat-webpage/commit/4b79b3450870796efad998d5c747df2c91d09047))
+* **app:** a dropped connection no longer ends in the error or 404 page ([39c3580](https://github.com/cevi/conveniat-webpage/commit/39c3580199c2ea9bfef293b0d66c9796fa7ae1bf))
+* **app:** load in Firefox when it blocks site data ([d1c2f5a](https://github.com/cevi/conveniat-webpage/commit/d1c2f5ab7f34242322937ce35d0510708ea4f69e))
+* **app:** load in Firefox when it blocks site data ([fa9227c](https://github.com/cevi/conveniat-webpage/commit/fa9227cfc39badaacf1fa4ed7bcaba69747d001c))
+* **billing:** report by region keeps absences and adds up to the outlook ([0989a0b](https://github.com/cevi/conveniat-webpage/commit/0989a0bd70eac6d7f5b95a36056d47919a58e954))
+* **billing:** report by region leaves test Höfe out and keeps its legend on the page ([e07059f](https://github.com/cevi/conveniat-webpage/commit/e07059fe0f87c4161d92bad0c200ac3bcd7f6141))
+* **billing:** report by region leaves test Höfe out and keeps its legend on the page ([cd28fcf](https://github.com/cevi/conveniat-webpage/commit/cd28fcf3cdc51851ae0025674834e394f096ea1f))
+* **cms:** a hanging Gemini Flash falls back to Flash-Lite ([b05a403](https://github.com/cevi/conveniat-webpage/commit/b05a403106513d82f1de47057ea1236778b55e1e))
+* **cms:** a hanging Gemini Flash falls back to Flash-Lite ([a2e74d9](https://github.com/cevi/conveniat-webpage/commit/a2e74d9f645d603fce9dde7910dc61a5bd766eee))
+
+## [1.65.0](https://github.com/cevi/conveniat-webpage/compare/v1.64.0...v1.65.0) (2026-11-29)
+
+
+### Features
+
+* **helper-jobs:** the Helferpool exports the helpers again ([96d7dd2](https://github.com/cevi/conveniat-webpage/commit/96d7dd20a2d2b522ac6f609994a72bc6e820d03d))
+* **helper-jobs:** the Helferpool exports the helpers again ([90cca4d](https://github.com/cevi/conveniat-webpage/commit/90cca4d317432cf088922be7f9bc55b274d0fa1d))
+* **helper-jobs:** the report dialog preselects the helper registration ([ef3ff1e](https://github.com/cevi/conveniat-webpage/commit/ef3ff1eb74f68372c5dbd445ea9f4dcb6d7eabad))
+
+
+### Dependencies
+
+* **deps:** bump @payloadcms/storage-s3 to 3.94.2 like the rest of Payload ([7294c39](https://github.com/cevi/conveniat-webpage/commit/7294c3933abf9ec7b5deaecf64afb0a95edcf97e))
+* **deps:** bump @payloadcms/storage-s3 to 3.94.2 like the rest of Payload ([2e691ad](https://github.com/cevi/conveniat-webpage/commit/2e691ad44a00091bbfe6e19bb1e819dfb857131f))
+
+## [1.64.0](https://github.com/cevi/conveniat-webpage/compare/v1.63.0...v1.64.0) (2026-11-25)
+
+
+### Features
+
+* **cms:** FAQ entries are filed under categories to filter by ([7ffc61f](https://github.com/cevi/conveniat-webpage/commit/7ffc61f67ccffaefbfbb928a7c68a7ef1b9a4e84))
+* **cms:** FAQ entries are filed under categories to filter by ([81d3a56](https://github.com/cevi/conveniat-webpage/commit/81d3a56da88806ea83366ed64f61da063ede38e9))
+* **cms:** Gemini proofreads the text in the publish dialog ([480c2db](https://github.com/cevi/conveniat-webpage/commit/480c2db66c38518592df1b6e8c156ac805cb7dd3))
+* **cms:** Gemini proofreads the text in the publish dialog ([917bc6e](https://github.com/cevi/conveniat-webpage/commit/917bc6e9278e43475c792100dbe8c730ce5dafed))
+* **cms:** proofread with Gemini 3.6 Flash, wait for it with a skip button ([466c911](https://github.com/cevi/conveniat-webpage/commit/466c911ae3f128f5e910d0df8b13f2f71ea5d011))
+
+
+### Bug Fixes
+
+* **auth:** log the reason Cevi.DB gives when it refuses a login ([82c5667](https://github.com/cevi/conveniat-webpage/commit/82c56670a5087292dc60a91f5834397a65fe4c89))
+* **auth:** log the reason Cevi.DB gives when it refuses a login ([0d191d2](https://github.com/cevi/conveniat-webpage/commit/0d191d24e5bd30398ac8b1e52d80258e11fb9dd1))
+* **cms:** FAQ row titles follow the website's larger desktop font ([0027bf1](https://github.com/cevi/conveniat-webpage/commit/0027bf1b5a0d3ba1d4425b613a9af85caf76c8da))
+* **cms:** proofreading offers only fixes it can apply and checks long text in part ([4c23cf6](https://github.com/cevi/conveniat-webpage/commit/4c23cf649a5a63df9743b8ebf71d56f22848228b))
+* **cms:** slug check no longer crashes in the admin form after a failed save ([9b26f96](https://github.com/cevi/conveniat-webpage/commit/9b26f96cecac9618743f1ac4fd9443c6f2837251))
+* **cms:** slug check no longer crashes in the admin form after a failed save ([9ff2440](https://github.com/cevi/conveniat-webpage/commit/9ff24405d4d11f3c18a72b3a821dc633377317bc))
+* **login:** a failed Cevi.DB login says so and returns to the page it started on ([70ad716](https://github.com/cevi/conveniat-webpage/commit/70ad716fb82bad30d1b5a4bcb275dd8d9acb75d2))
+* **login:** a failed Cevi.DB login says so and returns to the page it started on ([382e2c9](https://github.com/cevi/conveniat-webpage/commit/382e2c946a519ded2e9030ed357bfe43f495949f))
+* **menu:** language button on desktop opens on the first click ([343c7d4](https://github.com/cevi/conveniat-webpage/commit/343c7d4110cf0379df15705c7171623f8d27ece0))
+* **menu:** language button on desktop opens on the first click ([603e9c4](https://github.com/cevi/conveniat-webpage/commit/603e9c469c5897505aa46a02f058de23cc61c753))
+
+
+### Dependencies
+
+* **deps:** bump Payload CMS to 3.94.2 ([be44cb0](https://github.com/cevi/conveniat-webpage/commit/be44cb04c9a2eb90043f794ec33ab1fde51d7b1a))
+* **deps:** bump Payload CMS to 3.94.2 ([24a2e6a](https://github.com/cevi/conveniat-webpage/commit/24a2e6a39fc2207769b4005cd9e400a7ac65afc4))
+
+## [1.63.0](https://github.com/cevi/conveniat-webpage/compare/v1.62.0...v1.63.0) (2026-11-22)
+
+
+### Features
+
+* **admin:** show queue wait and attempts on an outgoing mail ([42b793a](https://github.com/cevi/conveniat-webpage/commit/42b793a8d763662543e9347796922e283579d5f9))
+* **admin:** show queue wait and attempts on an outgoing mail ([30b168a](https://github.com/cevi/conveniat-webpage/commit/30b168a84de5cb9280de4dfb29164b7269cd538e))
+* **hof-dashboard:** editors set up the dashboard's tabs in the CMS ([4f9bc97](https://github.com/cevi/conveniat-webpage/commit/4f9bc978ff99a57e27e5cca360fe3c896f92bfc0))
+* **hof-dashboard:** editors set up the dashboard's tabs in the CMS ([370ae2c](https://github.com/cevi/conveniat-webpage/commit/370ae2cc8ca78b593df149bef0b0e3c28690e6ec))
+
+
+### Bug Fixes
+
+* **admin:** read older overrides and reports in the mail history ([cfa139a](https://github.com/cevi/conveniat-webpage/commit/cfa139a31de893a1e3f91de4bc67d6c216f693da))
+* **billing:** bill a participation by its highest event role ([b6a5c6b](https://github.com/cevi/conveniat-webpage/commit/b6a5c6b751fb46b920ff8ad8f2cf3459da5b76a6))
+* **billing:** bill a participation by its highest event role ([8dc3627](https://github.com/cevi/conveniat-webpage/commit/8dc3627349fe0a4a077007615b64e3de072540c3))
+* **billing:** pick the billed role among the priced ones ([27e876b](https://github.com/cevi/conveniat-webpage/commit/27e876b884dea2d6cb721dd2aae569aaaa9dd130))
+
 ## [1.62.0](https://github.com/cevi/conveniat-webpage/compare/v1.61.2...v1.62.0) (2026-11-16)
 
 

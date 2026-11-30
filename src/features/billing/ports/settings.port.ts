@@ -1,3 +1,4 @@
+import type { RegionKey } from '@/config/regions';
 import type { HofAddressManager, HofEventRow } from '@/features/billing/types';
 import type {
   BillSetting,
@@ -45,5 +46,12 @@ export interface SettingsPort {
    * submission, a material loan, or a billing participant registered for one of its events.
    */
   deleteUnreferencedHoefe(groupIds: string[]): Promise<HofRemoval[]>;
+  /**
+   * Adds the Höfe missing in the table of regions, with the regions given for their group. Rows
+   * that are there are the editors'.
+   *
+   * @returns the names of the Höfe added without a region
+   */
+  addMissingHofRegions(regionsByGroup: ReadonlyMap<string, RegionKey[]>): Promise<string[]>;
   updateNextReferenceNumber(nextReferenceNumber: number): Promise<void>;
 }

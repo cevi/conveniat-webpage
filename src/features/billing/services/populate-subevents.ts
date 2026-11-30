@@ -9,6 +9,7 @@ import { flattenHofEvents } from '@/features/billing/services/hof-events';
 import type { HofAddressManager, HofEventRow } from '@/features/billing/types';
 import { isAufbauOrAbbaulager } from '@/features/billing/utils';
 import { deriveHofName } from '@/features/payload-cms/payload-cms/utils/hof-name';
+import { initialRegionsOf } from '@/features/payload-cms/payload-cms/utils/hof-regions';
 import type { Hof } from '@/features/payload-cms/payload-types';
 
 /**
@@ -209,7 +210,8 @@ export async function populateSubeventsUseCase(
   logger.info('Fetching the subgroups of the conveniat27 parent group from Cevi.DB', {
     'billing.parent_group_id': PARENT_GROUP_ID,
   });
-  const subgroupLinks = await hitobitoService.fetchSubgroupLinks(PARENT_GROUP_ID);
+  const subgroups = await hitobitoService.fetchSubgroups(PARENT_GROUP_ID);
+  const subgroupLinks = subgroups.map(({ id }) => id);
   logger.info('Walking the subgroups for their conveniat27 events', {
     'billing.parent_group_id': PARENT_GROUP_ID,
     'billing.total_groups': subgroupLinks.length,
@@ -381,6 +383,15 @@ export async function populateSubeventsUseCase(
   const deletedGroupIds = new Set(
     removedHoefe.filter(({ deleted }) => deleted).map(({ groupId }) => groupId),
   );
+  const withoutRegion = await settingsRepo.addMissingHofRegions(
+    new Map(subgroups.map((group) => [group.id, initialRegionsOf(group)])),
+  );
+  if (withoutRegion.length > 0) {
+    // Needs a human: no region manager sees such a Hof until an editor assigns its regions.
+    logger.warn('Added Höfe without a region to the table of regions', {
+      'billing.hoefe_without_region': withoutRegion.join(', '),
+    });
+  }
   logger.info('Removed the Höfe whose group left Cevi.DB', {
     'billing.hoefe_gone': goneGroupIds.length,
     'billing.hoefe_deleted': deletedGroupIds.size,

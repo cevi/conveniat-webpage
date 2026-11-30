@@ -79,4 +79,20 @@ describe('processMenuTree', () => {
       ['Kontakt', false],
     ]);
   });
+
+  it('highlights an entry only while it is pinned', async () => {
+    const menu = [
+      { id: 'red', label: 'Spenden', pinnedToHeader: true, highlightInRed: true },
+      { id: 'plain', label: 'Mitmachen', pinnedToHeader: true },
+      { id: 'unpinned', label: 'News', pinnedToHeader: false, highlightInRed: true },
+    ] as unknown as NonNullable<Header['mainMenu']>;
+
+    const items = await processMenuTree(menu, 'de', false);
+
+    expect(items.map((item) => [item.label, item.isHighlighted])).toEqual([
+      ['Spenden', true],
+      ['Mitmachen', false],
+      ['News', false],
+    ]);
+  });
 });

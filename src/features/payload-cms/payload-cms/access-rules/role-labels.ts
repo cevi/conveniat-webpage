@@ -18,6 +18,11 @@ export const ROLE_LABELS: Record<Roles, StaticTranslationString> = {
     en: 'Hof dashboard reviewers',
     fr: 'Vérification du tableau de bord des Hofs',
   },
+  [Roles.RegionManager]: {
+    de: 'Regionsverantwortliche',
+    en: 'Region managers',
+    fr: 'Responsables de région',
+  },
   [Roles.SafetyTeam]: {
     de: 'Sicherheit & Sanität',
     en: 'Security & first aid',

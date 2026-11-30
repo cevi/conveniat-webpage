@@ -5,6 +5,7 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_TRANSLATION_TEAM: [106],
     CEVIDB_GROUP_PROGRAM_TEAM: [107],
     CEVIDB_GROUP_HELPER_POOL: [112],
+    CEVIDB_GROUP_REGION_MANAGERS: [],
     BILLING_ADMIN_GROUP_ID: [900],
     CEVIDB_GROUP_MATERIAL_TEAM: [108],
     CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [109],
@@ -38,6 +39,7 @@ import { courseParticipantsExportHandler } from '@/features/payload-cms/payload-
 import { handleParticipantMutation } from '@/features/payload-cms/payload-cms/endpoints/course-participants-manager';
 import { helperAvailabilityExportHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-availability-export';
 import { helperJobsPdfReportHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-jobs-pdf-report';
+import { helperReportFormsHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-report-forms';
 import { helperShiftParticipationExportHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-shift-participation-export';
 import type { PayloadHandler, PayloadRequest } from 'payload';
 
@@ -131,7 +133,21 @@ const endpoints: {
     handler: helperAvailabilityExportHandler,
     request: { url: 'http://localhost/api/helper-jobs/report/availability?formId=f1' },
   },
+  {
+    name: 'helper report forms',
+    handler: helperReportFormsHandler,
+    request: { url: 'http://localhost/api/helper-jobs/report/forms' },
+  },
 ];
+
+const sectionWith = (blockType: string): unknown => ({
+  formSection: {
+    fields: [
+      { blockType: 'text', name: 'firstName' },
+      { blockType, name: 'job', dateRangeCategory: 'main' },
+    ],
+  },
+});
 
 describe('the endpoints that hand out participant data', () => {
   beforeEach(() => {
@@ -222,5 +238,47 @@ describe('the endpoints that hand out participant data', () => {
 
     expect(response.status).toBe(401);
     expect(mockEnrollment.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['availability export', helperAvailabilityExportHandler, 'availability'],
+    ['PDF report', helperJobsPdfReportHandler, 'pdf'],
+  ])('lets the Helferpool build the %s of a helper form', async (_, handler, path) => {
+    const { request, find, findByID } = createRequest({
+      groupId: HELPER_POOL,
+      url: `http://localhost/api/helper-jobs/report/${path}?formId=f1`,
+    });
+    findByID.mockResolvedValue({ id: 'f1', sections: [] });
+
+    const response = await handler(request);
+
+    expect(response.status).not.toBe(401);
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ collection: 'form-submissions' }));
+  });
+
+  it('lists only the helper forms to the Helferpool, and reads no submission for it', async () => {
+    const { request, find } = createRequest({
+      groupId: HELPER_POOL,
+      url: 'http://localhost/api/helper-jobs/report/forms',
+    });
+    find.mockResolvedValue({
+      docs: [
+        { id: 'helpers', title: 'Helfende', sections: [sectionWith('jobSelection')] },
+        { id: 'visitors', title: 'Besuchstag', sections: [sectionWith('text')] },
+        { id: 'draft', title: 'Entwurf' },
+      ],
+    });
+
+    const response = await helperReportFormsHandler(request);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      forms: [
+        { id: 'helpers', title: 'Helfende', answerFields: ['firstName', 'job', 'job_zeitraum'] },
+      ],
+    });
+    expect(find).not.toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'form-submissions' }),
+    );
   });
 });

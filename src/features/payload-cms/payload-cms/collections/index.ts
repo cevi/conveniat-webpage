@@ -12,6 +12,7 @@ import { ChatImagesCollection } from '@/features/payload-cms/payload-cms/collect
 import { DocumentsCollection } from '@/features/payload-cms/payload-cms/collections/documents-collection';
 import { EmailSuppressions } from '@/features/payload-cms/payload-cms/collections/email-suppressions';
 import { EmergencyCardsCollection } from '@/features/payload-cms/payload-cms/collections/emergency-cards';
+import { FaqCategoriesCollection } from '@/features/payload-cms/payload-cms/collections/faq-categories-collection';
 import { FormCollection } from '@/features/payload-cms/payload-cms/collections/form-collection';
 import { ForumTopicsCollection } from '@/features/payload-cms/payload-cms/collections/forum-topics';
 import { FunktionenCollection } from '@/features/payload-cms/payload-cms/collections/funktionen-collection';
@@ -19,6 +20,7 @@ import { GenericPage as GenericPageCollection } from '@/features/payload-cms/pay
 import { JobCollection } from '@/features/payload-cms/payload-cms/collections/helper-job-collection';
 import { HelperShiftsCollection } from '@/features/payload-cms/payload-cms/collections/helper-shifts-collection';
 import { HoefeCollection } from '@/features/payload-cms/payload-cms/collections/hoefe-collection';
+import { HofRegionsCollection } from '@/features/payload-cms/payload-cms/collections/hof-regions-collection';
 import { ImageCollection } from '@/features/payload-cms/payload-cms/collections/image-collection';
 import { OutgoingEmails } from '@/features/payload-cms/payload-cms/collections/outgoing-emails';
 import { PayloadWorkersCollection } from '@/features/payload-cms/payload-cms/collections/payload-workers';
@@ -58,6 +60,7 @@ const rawCollectionsConfig: CollectionConfig[] = [
   GenericPageCollection,
   TimelineCollection,
   TimelineEntryCategory,
+  FaqCategoriesCollection,
   ImageCollection,
   UserSubmittedImagesCollection,
   DocumentsCollection,
@@ -95,6 +98,7 @@ const rawCollectionsConfig: CollectionConfig[] = [
   BankImportsCollection,
   BillPdfsCollection,
   HoefeCollection,
+  HofRegionsCollection,
   WristbandsCollection,
   WristbandHelpersCollection,
   OutgoingEmails,

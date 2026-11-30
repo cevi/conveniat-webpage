@@ -938,9 +938,9 @@ export const BillSettingsGlobal: GlobalConfig = {
                       type: 'checkbox',
                       defaultValue: true,
                       label: {
-                        en: 'Attach the registration report (PDF)',
-                        de: 'Anmeldestand-Bericht anhängen (PDF)',
-                        fr: "Joindre le rapport d'inscriptions (PDF)",
+                        en: 'Attach the registration reports (PDF)',
+                        de: 'Anmeldestand-Berichte anhängen (PDF)',
+                        fr: "Joindre les rapports d'inscriptions (PDF)",
                       },
                     },
                     {
@@ -972,9 +972,9 @@ export const BillSettingsGlobal: GlobalConfig = {
                   },
                   admin: {
                     description: {
-                      en: 'Comma-separated list of email addresses. Receives the general registration report (PDF). Does not receive confidential financial figures.',
-                      de: 'Kommagetrennte Liste von E-Mail-Adressen. Erhält den allgemeinen Anmeldestand-Bericht (PDF). Erhält keine vertraulichen Finanz-Zahlen.',
-                      fr: "Liste d'adresses e-mail séparées par des virgules. Reçoit le rapport d'inscriptions (PDF). Ne reçoit pas les données financières confidentielles.",
+                      en: 'Comma-separated list of email addresses. Receives the general registration report and the report by region (PDF). Does not receive confidential financial figures.',
+                      de: 'Kommagetrennte Liste von E-Mail-Adressen. Erhält den allgemeinen Anmeldestand-Bericht und den Bericht nach Regionen (PDF). Erhält keine vertraulichen Finanz-Zahlen.',
+                      fr: "Liste d'adresses e-mail séparées par des virgules. Reçoit le rapport d'inscriptions et le rapport par région (PDF). Ne reçoit pas les données financières confidentielles.",
                     },
                   },
                 },
@@ -1060,6 +1060,16 @@ export const BillSettingsGlobal: GlobalConfig = {
                     components: {
                       Field:
                         '@/features/billing/components/weekly-report-download-button#WeeklyReportDownloadButton',
+                    },
+                  },
+                },
+                {
+                  name: 'regionReportDownload',
+                  type: 'ui',
+                  admin: {
+                    components: {
+                      Field:
+                        '@/features/billing/components/region-report-download-button#RegionReportDownloadButton',
                     },
                   },
                 },

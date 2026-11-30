@@ -8,6 +8,7 @@ import {
   attemptMixedBuildRecovery,
   attemptStaleBundleRecovery,
 } from '@/utils/chunk-error-recovery';
+import { isConnectionLostError } from '@/utils/connection-lost-error';
 import { retryButtonTranslation } from '@/utils/shared-translations';
 import { AlertTriangle, RefreshCw, WifiOff } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
@@ -233,7 +234,10 @@ const ErrorPage: React.FC<{
   };
 
   const isActuallyOffline =
-    isOffline || error.message.includes('offline') || error.message.includes('fetch');
+    isOffline ||
+    error.message.includes('offline') ||
+    error.message.includes('fetch') ||
+    isConnectionLostError(error);
 
   const lang = (locale ?? 'de') as Locale;
 
