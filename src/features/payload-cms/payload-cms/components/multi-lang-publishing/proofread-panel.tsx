@@ -227,7 +227,7 @@ const useScrolledIntoView = (selected: boolean): React.RefObject<HTMLButtonEleme
 
 /**
  * A finding in its sentence: what is there struck out, followed by what would replace it. A
- * handled one shows only the text that is there now, and can still be selected to undo that.
+ * handled one shows the text that is there now, and can still be selected to undo that.
  */
 const Mark: React.FC<{
   finding: ProofreadFinding;
@@ -247,10 +247,16 @@ const Mark: React.FC<{
         { 'outline-2 outline-offset-1 outline-(--theme-success-500)': selected },
       )}
     >
-      {handling === 'applied' && (
+      {handling === 'applied' && finding.suggestion.trim() !== '' && (
         <span className="underline decoration-(--theme-success-500) underline-offset-2">
           {finding.suggestion}
         </span>
+      )}
+      {/* a deletion leaves nothing to click, so what is gone stays, struck out */}
+      {handling === 'applied' && finding.suggestion.trim() === '' && (
+        <del className="text-(--theme-elevation-600) decoration-(--theme-success-500)">
+          {finding.original}
+        </del>
       )}
       {handling === 'dismissed' && (
         <span className="underline decoration-dotted underline-offset-2">{finding.original}</span>

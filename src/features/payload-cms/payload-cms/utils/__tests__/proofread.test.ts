@@ -212,6 +212,27 @@ describe('undoFindings', () => {
     expect(undoFindings({ checked, current: edited }, applied, [term])).toBeUndefined();
   });
 
+  it('keeps formatting added since, and refuses when it split the text to change', () => {
+    const finding: ProofreadFinding = {
+      ...findingIn('text', 'Der Hof ligt hier.', 'ligt'),
+      fieldType: 'richText',
+      suggestion: 'liegt',
+    };
+    const richChecked = editorState(
+      paragraph(text('Der Hof ligt hier.')),
+      paragraph(text('Das Quartier.')),
+    );
+    const undoIn = (value: unknown): unknown =>
+      undoFindings({ checked: richChecked, current: value }, [finding], [finding]);
+    const formatted = paragraph(text('Das '), text('Quartier.', 1));
+
+    expect(undoIn(editorState(paragraph(text('Der Hof liegt hier.', 2)), formatted))).toEqual(
+      editorState(paragraph(text('Der Hof ligt hier.', 2)), formatted),
+    );
+    const split = paragraph(text('Der Hof '), text('liegt', 1), text(' hier.'));
+    expect(undoIn(editorState(split, formatted))).toBeUndefined();
+  });
+
   it('refuses to undo a fix that another one builds on', () => {
     const first = { ...findingIn('text', 'ein Hof', 'ein'), suggestion: 'zwei' };
     const second = { ...findingIn('text', 'zwei Hof', 'zwei Hof'), suggestion: 'zwei Höfe' };

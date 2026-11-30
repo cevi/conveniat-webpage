@@ -153,7 +153,30 @@ const textOf = (value: unknown): string =>
   typeof value === 'string' ? value : lexicalPlainText(value);
 
 /**
- * The value of a field without the fixes in `undone`, or undefined when it cannot tell: the field
+ * Makes in `current` the text changes that lead from `from` to `to`, two states that differ only
+ * in their texts. Everything else of `current` stays, such as formatting added since. Undefined
+ * when a text to change is no longer where it was.
+ */
+const transferTexts = (from: LexicalNode, to: LexicalNode, current: unknown): unknown => {
+  if (JSON.stringify(from) === JSON.stringify(to)) return current;
+  if (!isNode(current)) return undefined;
+  if (from.type === 'text') {
+    return current.type === 'text' && current.text === from.text
+      ? { ...current, text: to.text }
+      : undefined;
+  }
+  const targets = childrenOf(to);
+  const children = Array.isArray(current.children) ? [...(current.children as unknown[])] : [];
+  for (const [index, child] of childrenOf(from).entries()) {
+    const transferred = transferTexts(child, targets[index] ?? child, children[index]);
+    if (transferred === undefined) return undefined;
+    children[index] = transferred;
+  }
+  return { ...current, children };
+};
+
+/**
+ * The value of a field without the fixes in `undone`, or undefined when it cannot tell: the text
  * changed otherwise since the check, or a fix that stays builds on one that goes. It starts over
  * from the checked value, because the suggestion may stand in the text several times, or be empty.
  */
@@ -163,10 +186,17 @@ export const undoFindings = (
   applied: ProofreadFinding[],
   undone: ProofreadFinding[],
 ): unknown => {
-  if (textOf(applyFindings(checked, applied).value) !== textOf(current)) return undefined;
+  const before = applyFindings(checked, applied).value;
+  if (textOf(before) !== textOf(current)) return undefined;
   const staying = applied.filter((finding) => !undone.includes(finding));
-  const result = applyFindings(checked, staying);
-  return result.applied.length === staying.length ? result.value : undefined;
+  const after = applyFindings(checked, staying);
+  if (after.applied.length < staying.length) return undefined;
+
+  const from = rootOf(before);
+  const to = rootOf(after.value);
+  if (from === undefined || to === undefined || !isNode(current)) return after.value;
+  const root = transferTexts(from, to, rootOf(current));
+  return root === undefined ? undefined : { ...current, root };
 };
 
 /** A stretch of a field's text: plain text, or the place of a finding. */
