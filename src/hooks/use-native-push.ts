@@ -383,6 +383,14 @@ export interface NativePushLogEntry {
   data?: unknown;
 }
 
+/**
+ * Events of the app that some instance of the hook handled. Shared by all of them, because the
+ * app keeps an event in `AppWebViewNativePush.events` after it was handled: the settings page
+ * mounts the hook again and must not open a notification the provider already opened. Only
+ * the buffer is checked against it, a live event goes to every instance.
+ */
+const handledEventIds = new Set<string>();
+
 export function useNativePush(): {
   isNativeApp: boolean;
   status: NativePushStatus;
@@ -409,9 +417,6 @@ export function useNativePush(): {
   const [lastError, setLastError] = useState<string | undefined>();
   const rollbackTimeoutReference = useRef<NodeJS.Timeout | undefined>(undefined);
   const hasReceivedBridgeEventReference = useRef(false);
-  // Outlives the effect below: it runs again when its dependencies change and then reads the
-  // app's buffer again, which must not repeat events this hook already handled.
-  const handledEventIdsReference = useRef(new Set<string>());
   /**
    * Token this device has already registered, and the one currently in flight. The
    * bridge re-emits `native-push-token` several times per permission change - three
@@ -568,19 +573,13 @@ export function useNativePush(): {
     // bubbles from `document` to the window therefore arrives twice - same Event
     // object, so it can be recognised and dropped rather than handled again.
     const handledEvents = new WeakSet<Event>();
-    // Protocol 2 apps give each event an id and hand it to the page twice: live, and from
-    // `AppWebViewNativePush.events` for a listener that was not attached yet.
-    const handledEventIds = handledEventIdsReference.current;
 
     const handleNativeEvent = (event: Event): void => {
       if (handledEvents.has(event)) return;
       handledEvents.add(event);
 
       const eventId = (event as CustomEvent<{ id?: unknown } | null | undefined>).detail?.id;
-      if (typeof eventId === 'string') {
-        if (handledEventIds.has(eventId)) return;
-        handledEventIds.add(eventId);
-      }
+      if (typeof eventId === 'string') handledEventIds.add(eventId);
 
       hasReceivedBridgeEventReference.current = true;
       const customEvent = event as CustomEvent<NativePushEventDetail | null | undefined>;
@@ -794,10 +793,12 @@ export function useNativePush(): {
     globalThis.addEventListener('focus', handleAppResume);
     globalThis.addEventListener('pageshow', handleAppResume);
 
-    // Events the app dispatched before the listeners above existed.
+    // Events the app dispatched before any listener existed. The app adds an event to the buffer
+    // and dispatches it in one go, so what is in here cannot arrive live any more.
     const bridge = globalThis.AppWebViewNativePush;
     if (bridge?.protocol !== undefined && bridge.protocol >= 2 && Array.isArray(bridge.events)) {
       for (const { id, type, payload } of bridge.events) {
+        if (id === undefined || handledEventIds.has(id)) continue;
         handleNativeEvent(
           new CustomEvent('app-webview-native-push-event', { detail: { id, type, payload } }),
         );

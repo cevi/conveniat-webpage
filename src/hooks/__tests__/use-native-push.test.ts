@@ -360,13 +360,6 @@ describe('useNativePush', () => {
     expect(result.current.lastError).toBeUndefined();
   });
 
-  /**
-   * The bridge re-emits `native-push-token` several times per permission change - three
-   * times in the same millisecond is normal. Every emission used to fire its own
-   * `registerDevice`; batched into one request they raced over the same row server-side,
-   * most of them lost, and the user was told registration had failed for a subscription
-   * that was in fact stored.
-   */
   describe('events buffered by the app', () => {
     beforeEach(() => {
       server = createServer();
@@ -379,28 +372,75 @@ describe('useNativePush', () => {
       const buffered = statusRequests({
         ...baseBridge(),
         protocol: 2,
-        events: [bufferedReady('e1')],
+        events: [bufferedReady('buffered')],
       });
 
       expect(buffered).toBeGreaterThan(without);
     });
 
-    it('handles an event once when it arrives live and from the buffer', () => {
-      const bridge = { ...baseBridge(), protocol: 2, events: [bufferedReady('e1')] };
-      const afterBuffer = statusRequests(bridge);
+    it('handles a buffered event only once when the page mounts the hook again', () => {
+      const without = statusRequests(baseBridge());
+      cleanup();
 
-      globalThis.dispatchEvent(
-        new CustomEvent('app-webview-native-push-event', { detail: bufferedReady('e1') }),
-      );
+      const bridge = { ...baseBridge(), protocol: 2, events: [bufferedReady('remounted')] };
+      const first = statusRequests(bridge);
+      const both = statusRequests(bridge);
 
-      expect(bridge.getStatus).toHaveBeenCalledTimes(afterBuffer);
+      expect(both - first).toBe(without);
+    });
+
+    it('does not open a notification again when settings mount the hook a second time', async () => {
+      const opened = { id: 'opened', type: 'native-push-open', payload: { url: '/app/schedule' } };
+      const bridge = { ...baseBridge(), protocol: 2, events: [] as unknown[] };
+      globalThis.AppWebViewNativePush = bridge as typeof globalThis.AppWebViewNativePush;
+      renderNativePush();
+      // The app adds an event to its buffer and dispatches it in the same script.
+      bridge.events.push(opened);
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent('app-webview-native-push-event', { detail: opened }),
+        );
+      });
+      await flushCalls();
+      expect(mockPush).toHaveBeenCalledWith('/app/schedule');
+      mockPush.mockClear();
+      jest.mocked(assignLocation).mockClear();
+      // The target was reached long ago, so only the buffer could bring it back.
+      localStorage.clear();
+      sessionStorage.clear();
+
+      renderNativePush();
+      await flushCalls();
+
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(assignLocation).not.toHaveBeenCalled();
+    });
+
+    it('gives a live event with an id to every mounted instance of the hook', () => {
+      const provider = renderNativePush();
+      const settings = renderNativePush();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent('app-webview-native-push-event', {
+            detail: {
+              id: 'live-status',
+              type: 'native-push-status',
+              payload: { authorizationLabel: 'authorized', hasToken: true },
+            },
+          }),
+        );
+      });
+
+      expect(provider.result.current.status).toBe('granted');
+      expect(settings.result.current.status).toBe('granted');
     });
 
     it('ignores the buffer of an app that does not speak protocol 2', () => {
       const without = statusRequests(baseBridge());
       cleanup();
 
-      const buffered = statusRequests({ ...baseBridge(), events: [bufferedReady('e1')] });
+      const buffered = statusRequests({ ...baseBridge(), events: [bufferedReady('no-protocol')] });
 
       expect(buffered).toBe(without);
     });
@@ -421,6 +461,13 @@ describe('useNativePush', () => {
     });
   });
 
+  /**
+   * The bridge re-emits `native-push-token` several times per permission change - three
+   * times in the same millisecond is normal. Every emission used to fire its own
+   * `registerDevice`; batched into one request they raced over the same row server-side,
+   * most of them lost, and the user was told registration had failed for a subscription
+   * that was in fact stored.
+   */
   describe('duplicate registration suppression', () => {
     beforeEach(() => {
       // A leftover pending redirect would navigate on mount and blur the count below.
