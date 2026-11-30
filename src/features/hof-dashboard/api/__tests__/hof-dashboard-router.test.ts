@@ -15,13 +15,14 @@ const HOEFE = [
   { id: 'hof-sued', name: 'Hof Süd', groupId: '990002' },
 ];
 
-/** Hof Nord's address administrator, as the login stored their Cevi.DB roles. */
+/** Hof Nord's address administrators, as the login stored their Cevi.DB roles. */
+const HOF_NORD_ADMINS = new Set(['user-8', 'web-avp']);
 const mockPayload = {
-  findByID: jest.fn(() =>
+  findByID: jest.fn(({ id }: { id: string }) =>
     Promise.resolve({
-      groups: [
-        { id: 990_001, role_class: 'Group::MitgliederorganisationExterne::Adressverwalter' },
-      ],
+      groups: HOF_NORD_ADMINS.has(id)
+        ? [{ id: 990_001, role_class: 'Group::MitgliederorganisationExterne::Adressverwalter' }]
+        : [],
     }),
   ),
   // settings never saved with tabs
@@ -101,6 +102,7 @@ const hofNordAdmin = callerAs({ uuid: 'user-8', group_ids: [990_001] });
 // the session's name already reads "First Last v/o Cevi name"
 const regionManager = callerAs({ uuid: 'region-1', group_ids: [801] });
 const reviewer = callerAs({ uuid: 'web-1', name: 'Sara Keller v/o Biber', group_ids: [542] });
+const reviewingAvp = callerAs({ uuid: 'web-avp', group_ids: [542, 990_001] });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -179,6 +181,25 @@ describe('hofDashboardRouter', () => {
   it('lets a reviewer open any Hof, as a reviewer', async () => {
     await reviewer.getHofDashboard({ hofId: 'hof-sued' });
     expect(mockData).toHaveBeenCalledWith('hof-sued', 'de', true);
+  });
+
+  it('lets a reviewer open a Hof they are AVP of as its AVP, and no other that way', async () => {
+    await reviewingAvp.getHofDashboard({ hofId: 'hof-nord', asAvp: true });
+    expect(mockData).toHaveBeenLastCalledWith('hof-nord', 'de', false);
+    await reviewingAvp.getHofDashboard({ hofId: 'hof-nord' });
+    expect(mockData).toHaveBeenLastCalledWith('hof-nord', 'de', true);
+    await reviewingAvp.deleteSubmission({ hofId: 'hof-nord', submissionId: 'sub-1' });
+    expect(mockWithdraw).toHaveBeenCalledWith({ id: 'hof-nord', name: 'Hof Nord' }, 'sub-1');
+
+    await expect(
+      reviewingAvp.getHofDashboard({ hofId: 'hof-sued', asAvp: true }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(
+      reviewingAvp.deleteSubmission({ hofId: 'hof-sued', submissionId: 'sub-1' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(reviewingAvp.getHofOverview()).resolves.toMatchObject({
+      ownHoefe: [{ id: 'hof-nord', name: 'Hof Nord' }],
+    });
   });
 
   it('leaves the review to the reviewers, and withdrawing to the Hof', async () => {
@@ -273,6 +294,7 @@ describe('hofDashboardRouter', () => {
       isReviewer: true,
       areas: DEFAULT_HOF_DASHBOARD_AREAS,
       hoefe: [],
+      ownHoefe: [],
     });
     expect(mockOverview).toHaveBeenCalledWith(
       [

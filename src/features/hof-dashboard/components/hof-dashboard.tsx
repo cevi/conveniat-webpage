@@ -9,6 +9,8 @@ import {
   DashboardHeader,
   HofSwitch,
   ResponsibleLine,
+  RoleBadge,
+  RoleSwitch,
   type Crumb,
 } from '@/features/hof-dashboard/components/dashboard-header';
 import {
@@ -33,11 +35,19 @@ import {
   type HofDashboardArea,
   type HofDashboardAreaInfo,
 } from '@/features/hof-dashboard/constants';
-import { useRememberedHofId } from '@/features/hof-dashboard/hooks/use-remembered-hof-id';
+import {
+  useRememberedHofId,
+  useRememberedRole,
+} from '@/features/hof-dashboard/hooks/use-remembered';
 import { useScrollToForm } from '@/features/hof-dashboard/hooks/use-scroll-to-form';
 import { useTabInAddress } from '@/features/hof-dashboard/hooks/use-tab-in-address';
 import { hasUnsavedWork } from '@/features/hof-dashboard/hooks/use-warn-before-leaving';
 import { translate } from '@/features/hof-dashboard/texts';
+import {
+  roleIdOf,
+  roleToOpen,
+  type DashboardRole,
+} from '@/features/hof-dashboard/utils/dashboard-roles';
 import {
   getSubmissionProgress,
   isOpen,
@@ -69,9 +79,6 @@ const tabIdsOf = (areas: readonly HofDashboardAreaInfo[]): Tab[] => [
   ...areas.map((area) => area.id),
   'documents',
 ];
-
-/** The view beside the regions, for a region manager who also opens Höfe. */
-const HOF_VIEW = 'hof';
 
 const NO_AREAS: HofDashboardAreaInfo[] = [];
 
@@ -123,11 +130,11 @@ const RetryMessage: React.FC<{ locale: Locale; onRetry: () => void }> = ({ local
 
 /** One Hof's dashboard data, shared by its sections and the line under its name. */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- tRPC's query result
-const useHofDashboard = (hofId: string, locale: Locale) => {
+const useHofDashboard = (hofId: string, asAvp: boolean, locale: Locale) => {
   const trpc = useTRPC();
   return useQuery(
     trpc.hofDashboard.getHofDashboard.queryOptions(
-      { hofId, locale },
+      { hofId, locale, asAvp },
       {
         // a reviewer's answer should reach the Hof within a look away; the app's defaults
         // would keep showing what was loaded until the next full reload
@@ -142,8 +149,12 @@ const useHofDashboard = (hofId: string, locale: Locale) => {
 };
 
 /** The Hof's responsible people under its name, once its dashboard has loaded. */
-const HofResponsible: React.FC<{ hofId: string; locale: Locale }> = ({ hofId, locale }) => {
-  const dashboard = useHofDashboard(hofId, locale);
+const HofResponsible: React.FC<{ hofId: string; asAvp: boolean; locale: Locale }> = ({
+  hofId,
+  asAvp,
+  locale,
+}) => {
+  const dashboard = useHofDashboard(hofId, asAvp, locale);
   if (dashboard.isLoading) return <ResponsibleLineSkeleton />;
   if (dashboard.data === undefined) return <></>;
   return <ResponsibleLine people={dashboard.data.responsible} locale={locale} />;
@@ -152,10 +163,12 @@ const HofResponsible: React.FC<{ hofId: string; locale: Locale }> = ({ hofId, lo
 /** One Hof's dashboard: its sections as a row of tabs, with what is open behind each. */
 const DashboardForHof: React.FC<{
   hofId: string;
+  /** As its AVP, for a reviewer who is both. */
+  asAvp: boolean;
   tab: Tab;
   onTab: (tab: Tab) => void;
   locale: Locale;
-}> = ({ hofId, tab, onTab, locale }) => {
+}> = ({ hofId, asAvp, tab, onTab, locale }) => {
   const [scrollTarget, setScrollTarget] = useState<string>();
   // the form an area shows, by area, so a look at another section keeps the choice
   const [chosenForms, setChosenForms] = useState<Partial<Record<HofDashboardArea, string>>>({});
@@ -163,7 +176,7 @@ const DashboardForHof: React.FC<{
   const root = useRef<HTMLDivElement>(null);
   useScrollToForm(root, scrollTarget, clearScrollTarget);
 
-  const dashboard = useHofDashboard(hofId, locale);
+  const dashboard = useHofDashboard(hofId, asAvp, locale);
   const progress = useProgress(dashboard.data);
 
   if (dashboard.isLoading) return <HofSkeleton locale={locale} />;
@@ -281,10 +294,12 @@ const hofCrumb = (
 /** The dashboard of a Hof's own people: their Hof, or a choice of theirs. */
 const DashboardForAdministrator: React.FC<{
   hoefe: { id: string; name: string }[];
+  /** Asked of the server only for a reviewer: anyone else has no other view of a Hof. */
+  asAvp: boolean;
   areas: HofDashboardAreaInfo[];
   account: React.ReactNode;
   locale: Locale;
-}> = ({ hoefe, areas, account, locale }) => {
+}> = ({ hoefe, asAvp, areas, account, locale }) => {
   const tabIds = useMemo(() => tabIdsOf(areas), [areas]);
   const [tab, setTab] = useTabInAddress(tabIds, 'overview');
   const [selectedHofId, setSelectedHofId] = useRememberedHofId();
@@ -295,11 +310,18 @@ const DashboardForAdministrator: React.FC<{
     <div className="space-y-6">
       <DashboardHeader
         crumbs={[hofCrumb(hof, hoefe, setSelectedHofId, locale)]}
-        subline={<HofResponsible hofId={hof.id} locale={locale} />}
+        subline={<HofResponsible hofId={hof.id} asAvp={asAvp} locale={locale} />}
         account={account}
         locale={locale}
       />
-      <DashboardForHof key={hof.id} hofId={hof.id} tab={tab} onTab={setTab} locale={locale} />
+      <DashboardForHof
+        key={hof.id}
+        hofId={hof.id}
+        asAvp={asAvp}
+        tab={tab}
+        onTab={setTab}
+        locale={locale}
+      />
     </div>
   );
 };
@@ -362,12 +384,7 @@ const DashboardForReviewer: React.FC<{
     const title = translate(list === 'orders' ? 'materialOrders' : 'allHoefe', locale);
     return (
       <div className="space-y-6">
-        <DashboardHeader
-          crumbs={[{ label: title }]}
-          badge={translate('reviewerView', locale)}
-          account={account}
-          locale={locale}
-        />
+        <DashboardHeader crumbs={[{ label: title }]} account={account} locale={locale} />
         <ReviewerTabs screen={list} onScreen={setScreen} locale={locale} />
         {list === 'orders' ? (
           <MaterialOrdersView
@@ -388,17 +405,23 @@ const DashboardForReviewer: React.FC<{
           { label: translate('allHoefe', locale), onClick: toList },
           hofCrumb(hof, hoefe, setSelectedHofId, locale),
         ]}
-        subline={<HofResponsible hofId={hof.id} locale={locale} />}
-        badge={translate('reviewerView', locale)}
+        subline={<HofResponsible hofId={hof.id} asAvp={false} locale={locale} />}
         account={account}
         locale={locale}
       />
-      <DashboardForHof key={hof.id} hofId={hof.id} tab={screen} onTab={setScreen} locale={locale} />
+      <DashboardForHof
+        key={hof.id}
+        hofId={hof.id}
+        asAvp={false}
+        tab={screen}
+        onTab={setScreen}
+        locale={locale}
+      />
     </div>
   );
 };
 
-/** The dashboard of the Höfe a user opens, as their own people or as a reviewer. */
+/** The dashboard in each role a user has: their Höfe, every Hof as a reviewer, or a region. */
 const DashboardForUser: React.FC<{ account: React.ReactNode; locale: Locale }> = ({
   account,
   locale,
@@ -432,7 +455,8 @@ const DashboardForUser: React.FC<{ account: React.ReactNode; locale: Locale }> =
       },
     ),
   );
-  const [view, setView] = useState<string>();
+  const [chosenRole, setChosenRole] = useState<string>();
+  const [rememberedRole, rememberRole] = useRememberedRole();
 
   if (hoefe.isLoading || overview.isLoading || regions.isLoading) {
     return <DashboardSkeleton locale={locale} />;
@@ -455,83 +479,82 @@ const DashboardForUser: React.FC<{ account: React.ReactNode; locale: Locale }> =
 
   // without the overview a tab the address names opens the overview; the tabs still show
   const areas = overview.data?.areas ?? NO_AREAS;
-  // a link to a tab of a Hof opens the Hof, whatever else its reader is
-  const opensHof =
-    view === undefined
-      ? hoefe.data.length > 0 && globalThis.location.hash !== ''
-      : view === HOF_VIEW;
-  const region =
-    opensHof && hoefe.data.length > 0
-      ? undefined
-      : (managed.find((candidate) => candidate.key === view) ?? managed[0]);
-  const views = [
-    ...managed.map(({ key }) => ({
-      id: key,
-      label: translate('regionTitle', locale, { region: REGION_NAMES[key][locale] }),
-    })),
-    ...(hoefe.data.length > 0 ? [{ id: HOF_VIEW, label: translate('hofDashboards', locale) }] : []),
+  const isReviewer = overview.data?.isReviewer === true;
+  // without the overview a reviewer still reaches every Hof, through the choice of Höfe
+  const ownHoefe = isReviewer ? (overview.data?.ownHoefe ?? []) : hoefe.data;
+  const roles: DashboardRole[] = [
+    ...managed.map(({ key }): DashboardRole => ({ kind: 'region', region: key })),
+    ...(isReviewer && hoefe.data.length > 0 ? [{ kind: 'reviewer' } as const] : []),
+    ...(ownHoefe.length > 0 ? [{ kind: 'avp' } as const] : []),
   ];
+  const role = roleToOpen(roles, {
+    chosen: chosenRole,
+    remembered: rememberedRole,
+    linksToHof: globalThis.location.hash !== '',
+  });
+  if (role === undefined) return <></>;
 
+  const roleName = (candidate: DashboardRole): string => {
+    if (candidate.kind === 'reviewer') return translate('reviewerView', locale);
+    if (candidate.kind === 'avp') return translate('avpView', locale);
+    return translate('regionTitle', locale, { region: REGION_NAMES[candidate.region][locale] });
+  };
+  const roleSwitch =
+    roles.length > 1 ? (
+      <RoleSwitch
+        roles={roles.map((candidate) => ({
+          id: roleIdOf(candidate),
+          name: roleName(candidate),
+        }))}
+        value={roleIdOf(role)}
+        onChange={(roleId) => {
+          if (!maySwitch(locale)) return;
+          setChosenRole(roleId);
+          rememberRole(roleId);
+        }}
+        locale={locale}
+      />
+    ) : undefined;
+  const signedIn = (
+    <>
+      {roleSwitch}
+      {roleSwitch === undefined && role.kind !== 'avp' && (
+        <RoleBadge>
+          {translate(role.kind === 'reviewer' ? 'reviewerView' : 'regionView', locale)}
+        </RoleBadge>
+      )}
+      {account}
+    </>
+  );
+
+  if (role.kind === 'reviewer') {
+    return (
+      <DashboardForReviewer
+        hoefe={hoefe.data}
+        rows={overview.data?.hoefe ?? []}
+        areas={areas}
+        account={signedIn}
+        locale={locale}
+      />
+    );
+  }
+  if (role.kind === 'avp') {
+    return (
+      <DashboardForAdministrator
+        hoefe={ownHoefe}
+        asAvp={isReviewer}
+        areas={areas}
+        account={signedIn}
+        locale={locale}
+      />
+    );
+  }
+  const region = managed.find(({ key }) => key === role.region);
+  if (region === undefined) return <></>;
   return (
     <div className="space-y-6">
-      {views.length > 1 && managed.length > 0 && (
-        <nav
-          aria-label={translate('regionViews', locale)}
-          className={cn(segmentedTrackClassName, 'w-fit max-w-full overflow-x-auto')}
-        >
-          {views.map(({ id, label }) => {
-            const current = id === (region?.key ?? HOF_VIEW);
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-current={current ? 'page' : undefined}
-                className={cn(segmentClassName(current), 'shrink-0 px-4 text-sm font-semibold')}
-                onClick={() => {
-                  if (region !== undefined || maySwitch(locale)) setView(id);
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </nav>
-      )}
-      {region !== undefined && (
-        <>
-          <DashboardHeader
-            crumbs={[
-              {
-                label: translate('regionTitle', locale, {
-                  region: REGION_NAMES[region.key][locale],
-                }),
-              },
-            ]}
-            badge={translate('regionView', locale)}
-            account={account}
-            locale={locale}
-          />
-          <RegionView key={region.key} region={region} locale={locale} />
-        </>
-      )}
-      {/* without the overview a reviewer still reaches every Hof, through the choice of Höfe */}
-      {region === undefined &&
-        (overview.data?.isReviewer === true ? (
-          <DashboardForReviewer
-            hoefe={hoefe.data}
-            rows={overview.data.hoefe}
-            areas={areas}
-            account={account}
-            locale={locale}
-          />
-        ) : (
-          <DashboardForAdministrator
-            hoefe={hoefe.data}
-            areas={areas}
-            account={account}
-            locale={locale}
-          />
-        ))}
+      <DashboardHeader crumbs={[{ label: roleName(role) }]} account={signedIn} locale={locale} />
+      <RegionView key={region.key} region={region} locale={locale} />
     </div>
   );
 };

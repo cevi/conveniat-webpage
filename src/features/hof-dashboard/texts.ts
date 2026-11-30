@@ -28,6 +28,8 @@ export const text = {
   tabs: { de: 'Bereiche', en: 'Sections', fr: 'Rubriques' },
   breadcrumbs: { de: 'Pfad', en: 'Breadcrumbs', fr: 'Fil d’Ariane' },
   reviewerView: { de: 'Ressort-Ansicht', en: 'Ressort view', fr: 'Vue du Ressort' },
+  avpView: { de: 'AVP-Ansicht', en: 'AVP view', fr: 'Vue AVP' },
+  role: { de: 'Rolle', en: 'Role', fr: 'Rôle' },
   responsibleShort: { de: 'AVP', en: 'AVP', fr: 'AVP' },
   tabOverview: { de: 'Übersicht', en: 'Overview', fr: 'Aperçu' },
   tabDocuments: { de: 'Dokumente', en: 'Documents', fr: 'Documents' },
@@ -601,8 +603,6 @@ export const text = {
     fr: 'Vue de la région, lecture seule',
   },
   regionTitle: { de: 'Region {region}', en: 'Region {region}', fr: 'Région {region}' },
-  regionViews: { de: 'Ansichten', en: 'Views', fr: 'Vues' },
-  hofDashboards: { de: 'Hof-Dashboard', en: 'Hof dashboard', fr: 'Tableau de bord du Hof' },
   registrationStatus: { de: 'Anmeldestand', en: 'Registrations', fr: 'Inscriptions' },
   regionRegistered: {
     de: '{registered} von {forecast} erwarteten Personen sind angemeldet ({share}).',
