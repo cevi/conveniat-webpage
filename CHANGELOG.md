@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.69.0](https://github.com/cevi/conveniat-webpage/compare/v1.68.0...v1.69.0) (2026-12-01)
+
+
+### Features
+
+* **hof-dashboard:** new views for AVP and Ressort, info cards and a log ([bb950b6](https://github.com/cevi/conveniat-webpage/commit/bb950b69c57925d4400eba91fc979fa6e7ff435b))
+* **hof-dashboard:** new views for AVP and Ressort, info cards and a log ([35bf2ac](https://github.com/cevi/conveniat-webpage/commit/35bf2ac94decf14aff2c8726190f716a897ede63))
+* **website:** a page can go without the Cevi mark, and the Hof dashboard does ([d3231ee](https://github.com/cevi/conveniat-webpage/commit/d3231eefcc5b9abcfeadee9153e2448f6cf24402))
+* **website:** a page can go without the Cevi mark, and the Hof dashboard does ([ea4d726](https://github.com/cevi/conveniat-webpage/commit/ea4d726b90e1baeb6861c10f158facc3179dc025))
+
+
+### Bug Fixes
+
+* **hof-dashboard:** dropdown labels, kept deadlines, and a log that fails no save ([392c8d0](https://github.com/cevi/conveniat-webpage/commit/392c8d0b994dfab2aacba5f826ff731b24e0c3c9))
+
 ## [1.68.0](https://github.com/cevi/conveniat-webpage/compare/v1.67.0...v1.68.0) (2026-11-30)
 
 
