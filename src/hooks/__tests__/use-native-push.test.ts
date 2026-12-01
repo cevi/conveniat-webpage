@@ -20,7 +20,7 @@ import {
 } from '@/utils/foreground-notifications';
 import { reloadPage } from '@/utils/reload-page';
 import type { RenderHookResult } from '@testing-library/react';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 
 jest.mock('@/utils/reload-page', () => ({
   reloadPage: jest.fn(),
@@ -118,6 +118,27 @@ const openEvent = (url: string, bubbles: boolean): CustomEvent =>
     bubbles,
     detail: { type: 'native-push-open', payload: { url } },
   });
+
+const bufferedReady = (id: string): { id: string; type: string; payload: unknown } => ({
+  id,
+  type: 'native-push-ready',
+  payload: {},
+});
+
+const baseBridge = (): NonNullable<typeof globalThis.AppWebViewNativePush> => ({
+  getStatus: jest.fn(),
+  requestPermission: jest.fn(),
+  deleteToken: jest.fn(),
+  openSettings: jest.fn(),
+});
+
+// A `native-push-ready` makes the hook ask for the status again, so the calls of
+// `getStatus` show how often it was handled.
+const statusRequests = (bridge: ReturnType<typeof baseBridge>): number => {
+  globalThis.AppWebViewNativePush = bridge;
+  renderNativePush();
+  return jest.mocked(bridge.getStatus).mock.calls.length;
+};
 
 describe('useNativePush', () => {
   beforeEach(() => {
@@ -337,6 +358,107 @@ describe('useNativePush', () => {
     expect(result.current.isRegisteredOnBackend).toBe(false);
     expect(result.current.isUnauthenticated).toBe(true);
     expect(result.current.lastError).toBeUndefined();
+  });
+
+  describe('events buffered by the app', () => {
+    beforeEach(() => {
+      server = createServer();
+    });
+
+    it('handles events the app dispatched before the listener existed', () => {
+      const without = statusRequests(baseBridge());
+      cleanup();
+
+      const buffered = statusRequests({
+        ...baseBridge(),
+        protocol: 2,
+        events: [bufferedReady('buffered')],
+      });
+
+      expect(buffered).toBeGreaterThan(without);
+    });
+
+    it('handles a buffered event only once when the page mounts the hook again', () => {
+      const without = statusRequests(baseBridge());
+      cleanup();
+
+      const bridge = { ...baseBridge(), protocol: 2, events: [bufferedReady('remounted')] };
+      const first = statusRequests(bridge);
+      const both = statusRequests(bridge);
+
+      expect(both - first).toBe(without);
+    });
+
+    it('does not open a notification again when settings mount the hook a second time', async () => {
+      const opened = { id: 'opened', type: 'native-push-open', payload: { url: '/app/schedule' } };
+      const bridge = { ...baseBridge(), protocol: 2, events: [] as unknown[] };
+      globalThis.AppWebViewNativePush = bridge as typeof globalThis.AppWebViewNativePush;
+      renderNativePush();
+      // The app adds an event to its buffer and dispatches it in the same script.
+      bridge.events.push(opened);
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent('app-webview-native-push-event', { detail: opened }),
+        );
+      });
+      await flushCalls();
+      expect(mockPush).toHaveBeenCalledWith('/app/schedule');
+      mockPush.mockClear();
+      jest.mocked(assignLocation).mockClear();
+      // The target was reached long ago, so only the buffer could bring it back.
+      localStorage.clear();
+      sessionStorage.clear();
+
+      renderNativePush();
+      await flushCalls();
+
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(assignLocation).not.toHaveBeenCalled();
+    });
+
+    it('gives a live event with an id to every mounted instance of the hook', () => {
+      const provider = renderNativePush();
+      const settings = renderNativePush();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent('app-webview-native-push-event', {
+            detail: {
+              id: 'live-status',
+              type: 'native-push-status',
+              payload: { authorizationLabel: 'authorized', hasToken: true },
+            },
+          }),
+        );
+      });
+
+      expect(provider.result.current.status).toBe('granted');
+      expect(settings.result.current.status).toBe('granted');
+    });
+
+    it('ignores the buffer of an app that does not speak protocol 2', () => {
+      const without = statusRequests(baseBridge());
+      cleanup();
+
+      const buffered = statusRequests({ ...baseBridge(), events: [bufferedReady('no-protocol')] });
+
+      expect(buffered).toBe(without);
+    });
+
+    it('still handles every event of an app before protocol 2, which sends no id', () => {
+      const bridge = baseBridge();
+      const before = statusRequests(bridge);
+
+      for (let sent = 0; sent < 2; sent++) {
+        globalThis.dispatchEvent(
+          new CustomEvent('app-webview-native-push-event', {
+            detail: { type: 'native-push-ready', payload: {} },
+          }),
+        );
+      }
+
+      expect(bridge.getStatus).toHaveBeenCalledTimes(before + 2);
+    });
   });
 
   /**

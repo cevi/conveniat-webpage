@@ -400,6 +400,141 @@ describe('a Besuchstag field that asks whom they visit and the persons', () => {
   });
 });
 
+/** One person with a GA and children, the first of them sent with a day pass. */
+const withChildren = (children: string, childPass = 'kein_abo'): Answer[] => [
+  { field: 'hof', value: 'uster' },
+  { field: 'anzahl_personen', value: '1' },
+  { field: 'anzahl_kinder', value: children },
+  { field: 'mittagessen', value: 'ja' },
+  { field: 'oev_abo_1', value: 'ga' },
+  { field: 'oev_abo_2', value: childPass },
+];
+
+describe('children under 6 besides the persons', () => {
+  const settings = { maxPersons: 2, childCountField: 'anzahl_kinder', travelPassField: 'oev_abo' };
+
+  it('take a place each, after the persons, and never an SBB day pass', async () => {
+    visitorRows.count.mockResolvedValue(0);
+    const { request } = fakeRequest(settings);
+
+    const answers = await submit(request, withChildren('2'));
+    await save(request, answers);
+
+    expect(answers).toEqual(
+      expect.arrayContaining([
+        { field: 'oev_abo_1', value: 'ga' },
+        { field: 'oev_abo_2', value: 'unter_6' },
+        { field: 'oev_abo_3', value: 'unter_6' },
+      ]),
+    );
+    expect(registrationRows.create.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        visitors: { create: [{ personNumber: 1 }, { personNumber: 2 }, { personNumber: 3 }] },
+      },
+    });
+    expect(createVisitDayBill).toHaveBeenCalledWith(
+      request.payload,
+      expect.objectContaining({ persons: 3, children: 2 }),
+      expect.anything(),
+      request,
+    );
+  });
+
+  it('count against the free places like the persons', async () => {
+    visitorRows.count.mockResolvedValue(498);
+
+    await expect(submit(fakeRequest(settings).request, withChildren('2'))).rejects.toThrow(
+      'nicht mehr genug Plätze',
+    );
+  });
+
+  it('are refused beyond five', async () => {
+    visitorRows.count.mockResolvedValue(0);
+
+    await expect(submit(fakeRequest(settings).request, withChildren('6'))).rejects.toThrow(
+      'Anzahl Personen ist ungültig',
+    );
+  });
+});
+
+/** The meals of person 1, person 2 and so on. */
+const meals = (...values: string[]): Answer[] =>
+  values.map((value, index) => ({ field: `essen_${String(index + 1)}`, value }));
+
+describe('the answers of each person', () => {
+  const settings = {
+    maxPersons: 2,
+    childCountField: 'anzahl_kinder',
+    travelPassField: 'oev_abo',
+    mealField: 'essen',
+  };
+
+  beforeEach(() => visitorRows.count.mockResolvedValue(0));
+
+  it('are kept for every person and child', async () => {
+    const answers = await submit(fakeRequest(settings).request, [
+      ...withChildren('2'),
+      ...meals('fleisch', 'vegi', 'laktosefrei_vegi'),
+    ]);
+
+    expect(answers).toEqual(expect.arrayContaining(meals('fleisch', 'vegi', 'laktosefrei_vegi')));
+  });
+
+  it('are required of every child, so the kitchen knows each meal', async () => {
+    await expect(
+      submit(fakeRequest(settings).request, [...withChildren('2'), ...meals('fleisch', 'vegi')]),
+    ).rejects.toThrow('lade die Seite neu');
+  });
+
+  it('are required of an old client that asks nobody for a travel pass', async () => {
+    await expect(
+      submit(fakeRequest(settings).request, [
+        { field: 'hof', value: 'uster' },
+        { field: 'anzahl_personen', value: '1' },
+        { field: 'mittagessen', value: 'nein' },
+      ]),
+    ).rejects.toThrow('lade die Seite neu');
+  });
+
+  it('are taken from an old client on the form with its own selects', async () => {
+    const answers = await submit(fakeRequest(settings).request, [
+      { field: 'hof', value: 'uster' },
+      { field: 'anzahl_personen', value: '1' },
+      { field: 'mittagessen', value: 'ja' },
+      { field: 'oev_abo_1', value: 'ga' },
+      ...meals('vegi'),
+    ]);
+
+    expect(answers).toEqual(expect.arrayContaining(meals('vegi')));
+  });
+
+  it('are dropped for a person who does not come, and meals without lunch', async () => {
+    const answers = await submit(fakeRequest(settings).request, [
+      { field: 'hof', value: 'uster' },
+      { field: 'anzahl_personen', value: '1' },
+      { field: 'mittagessen', value: 'nein' },
+      { field: 'oev_abo_1', value: 'ga' },
+      { field: 'oev_abo_2', value: 'kein_abo' },
+      ...meals('vegi', 'fleisch'),
+    ]);
+
+    const names = answers.map((answer) => answer.field);
+    expect(names).toContain('oev_abo_1');
+    expect(names.filter((name) => /^(oev_abo_2|essen_)/.test(name))).toEqual([]);
+  });
+
+  it('refuse "without a day pass" until a reason is given', async () => {
+    await expect(
+      submit(fakeRequest(settings).request, [
+        { field: 'hof', value: 'uster' },
+        { field: 'anzahl_personen', value: '1' },
+        { field: 'mittagessen', value: 'nein' },
+        { field: 'oev_abo_1', value: 'ohne' },
+      ]),
+    ).rejects.toThrow('lade die Seite neu');
+  });
+});
+
 /** The answers of a visitor without a Hof for the day in the settings above. */
 const externalVisit = (persons: string): Answer[] => [
   { field: 'besuch', value: 'extern' },

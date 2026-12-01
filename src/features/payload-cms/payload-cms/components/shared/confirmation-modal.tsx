@@ -14,13 +14,13 @@ export const ConfirmationModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
-  message: string;
+  message?: string;
   isSubmitting: boolean;
   locale: Config['locale'];
   title: string;
   confirmLabel: string;
   submittingText: string;
-  confirmVariant?: 'primary' | 'danger';
+  confirmVariant?: 'primary' | 'secondary' | 'danger';
   hideCancel?: boolean;
   /** Keeps confirm off until the input rendered in `children` is complete. */
   confirmDisabled?: boolean;
@@ -44,14 +44,16 @@ export const ConfirmationModal: React.FC<{
   if (!isOpen) return <></>;
 
   const confirmClasses = cva(
-    'cursor-pointer relative flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 min-w-[100px]',
+    'cursor-pointer relative flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 min-w-[100px]',
     {
       variants: {
         variant: {
           primary:
-            'bg-[var(--theme-success-500)] hover:bg-[var(--theme-success-600)] focus:ring-[var(--theme-success-500)]',
+            'border-0 text-white bg-[var(--theme-success-500)] hover:bg-[var(--theme-success-600)] focus:ring-[var(--theme-success-500)]',
+          secondary:
+            'border border-(--theme-elevation-150) bg-(--theme-elevation-50) text-(--theme-elevation-800) hover:bg-(--theme-elevation-100) focus:ring-(--theme-success-500)',
           danger:
-            'bg-[var(--theme-error-500)] hover:bg-[var(--theme-error-600)] focus:ring-[var(--theme-error-500)]',
+            'border-0 text-white bg-[var(--theme-error-500)] hover:bg-[var(--theme-error-600)] focus:ring-[var(--theme-error-500)]',
         },
       },
       defaultVariants: {
@@ -64,7 +66,9 @@ export const ConfirmationModal: React.FC<{
     <div className="fixed inset-0 z-900 flex items-center justify-center bg-black/40 backdrop-blur-[2px]">
       <div className="w-full max-w-md rounded-lg border border-(--theme-elevation-150) bg-(--theme-elevation-0) p-6 shadow-2xl">
         <h3 className="mb-4 text-xl font-semibold text-(--theme-elevation-900)">{title}</h3>
-        <p className="mb-6 whitespace-pre-line text-(--theme-elevation-600)">{message}</p>
+        {message !== undefined && (
+          <p className="mb-6 whitespace-pre-line text-(--theme-elevation-600)">{message}</p>
+        )}
         {/* a child that renders nothing leaves no gap */}
         {children !== undefined && <div className="mb-6 empty:hidden">{children}</div>}
         <div className="flex justify-end gap-3">
@@ -86,7 +90,7 @@ export const ConfirmationModal: React.FC<{
           >
             {isSubmitting ? (
               <>
-                <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                 <span>{submittingText}</span>
               </>
             ) : (

@@ -21,6 +21,8 @@ const KNOWN_PASSES: { value: string; column: string }[] = [
   { value: 'halbtax', column: 'Halbtax' },
   { value: 'kein_abo', column: 'kein Abo' },
   { value: 'unter_6', column: 'unter 6 Jahre' },
+  { value: 'goms', column: 'Übernachtung im Goms' },
+  { value: 'andere', column: 'anderer Fall' },
 ];
 
 const normalize = (value: string | null | undefined): string =>
