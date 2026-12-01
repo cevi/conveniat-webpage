@@ -171,7 +171,7 @@ export const MaterialList: React.FC<MaterialListBlock & { error?: FieldError }> 
     'flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-green-100 focus-visible:ring-2 focus-visible:ring-green-600 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40';
 
   return (
-    <fieldset className="mb-4">
+    <fieldset className="mb-4 min-w-0">
       <legend className="font-body mb-1 block text-sm font-medium text-gray-500">
         {label}
         {required && <Required />}
@@ -236,7 +236,7 @@ export const MaterialList: React.FC<MaterialListBlock & { error?: FieldError }> 
                           aria-describedby={describedBy === '' ? undefined : describedBy}
                           onChange={(event) => update({ ...typed, [line.id]: event.target.value })}
                           className={cn(
-                            'font-body h-10 w-20 rounded-md border-0 bg-green-100 px-3 text-right text-base text-gray-600 tabular-nums shadow-sm ring-1 ring-inset placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:outline-none focus:ring-inset',
+                            'font-body h-10 w-14 rounded-md border-0 bg-green-100 px-2 text-right text-base text-gray-600 tabular-nums shadow-sm ring-1 ring-inset placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:outline-none focus:ring-inset sm:w-20 sm:px-3',
                             invalid
                               ? 'bg-red-50 ring-red-500'
                               : 'focus:ring-conveniat-green ring-transparent',

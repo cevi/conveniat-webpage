@@ -8,6 +8,7 @@ import type {
 } from '@/features/payload-cms/components/form/types';
 import { getFormStorageKey } from '@/features/payload-cms/components/form/utils/get-form-storage-key';
 import { getJobPeriodFieldName } from '@/features/payload-cms/components/form/utils/job-period';
+import { scrollBelowNavigation } from '@/features/payload-cms/components/form/utils/scroll-in-form';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FieldName, UseFormReturn } from 'react-hook-form';
 import { useWatch } from 'react-hook-form';
@@ -23,9 +24,6 @@ export interface UseFormStepsReturn {
   prev: (event?: React.MouseEvent) => void;
 }
 
-/** Height of the sticky navigation covering the top of the viewport. */
-const STICKY_NAV_OFFSET = 100;
-
 /**
  * Brings the top of the form back into view after a step change, and only then.
  *
@@ -38,11 +36,7 @@ const scrollFormTopIntoView = (formId?: string): void => {
   const element = document.querySelector(`#${CSS.escape(formId)}`);
   if (element === null) return;
 
-  const { top } = element.getBoundingClientRect();
-  const isTopVisible = top >= STICKY_NAV_OFFSET && top < window.innerHeight;
-  if (isTopVisible) return;
-
-  window.scrollTo({ top: top + window.scrollY - STICKY_NAV_OFFSET, behavior: 'smooth' });
+  scrollBelowNavigation(element);
 };
 
 type SectionField =

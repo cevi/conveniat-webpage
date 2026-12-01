@@ -25,11 +25,13 @@ import {
 import { ProgressBar } from '@/features/payload-cms/components/form/components/progress-bar';
 import { SubmissionMessage } from '@/features/payload-cms/components/form/components/submission-message';
 import { useLinkPreset } from '@/features/payload-cms/components/form/hooks/use-answers-from-link';
+import { FieldIdPrefixContext } from '@/features/payload-cms/components/form/hooks/use-field-id';
 import {
   isStepShown,
   useFormSteps,
 } from '@/features/payload-cms/components/form/hooks/use-form-steps';
 import { useFormSubmission } from '@/features/payload-cms/components/form/hooks/use-form-submission';
+import { useReportTouched } from '@/features/payload-cms/components/form/hooks/use-report-touched';
 import { JobSelectionProvider } from '@/features/payload-cms/components/form/job-selection';
 import type {
   ConditionedBlock,
@@ -38,6 +40,7 @@ import type {
 } from '@/features/payload-cms/components/form/types';
 import { getEffectivePlacement } from '@/features/payload-cms/components/form/utils/field-placement';
 import { getFormStorageKey } from '@/features/payload-cms/components/form/utils/get-form-storage-key';
+import { scrollToFirstError } from '@/features/payload-cms/components/form/utils/scroll-in-form';
 import {
   getFormBlockNames,
   getFormBlocks,
@@ -66,7 +69,9 @@ const formatFieldErrors = (errors: FieldErrors): string => {
  *
  * `presetValues` fills answers in and hides their fields, e.g. the Hof on its own dashboard;
  * `initialValues` fills answers in to be changed, e.g. last time's order. `onSubmitted`
- * replaces the confirmation: the embedding feature shows what was sent itself.
+ * replaces the confirmation: the embedding feature shows what was sent itself. `onTouched`
+ * reports the first thing typed, chosen or uploaded. `cancel`
+ * sits beside the first step's button.
  */
 export const FormBlock: React.FC<
   FormBlockType & {
@@ -75,6 +80,8 @@ export const FormBlock: React.FC<
     presetValues?: Record<string, string>;
     initialValues?: Record<string, string>;
     onSubmitted?: () => void;
+    onTouched?: () => void;
+    cancel?: React.ReactNode;
   }
 > = ({
   form: config,
@@ -83,6 +90,8 @@ export const FormBlock: React.FC<
   presetValues,
   initialValues,
   onSubmitted,
+  onTouched,
+  cancel,
 }) => {
   const currentLocale = useCurrentLocale(i18nConfig);
   const locale = (currentLocale ?? 'en') as Locale;
@@ -99,6 +108,7 @@ export const FormBlock: React.FC<
     defaultValues: initialFormState,
   });
   useRevalidateFieldsWithErrors(formMethods);
+  useReportTouched(formMethods, onTouched);
 
   // Restore form state from sessionStorage on mount. An embedded form with preset answers
   // starts from them: what was left in another context is not this one's.
@@ -249,7 +259,12 @@ export const FormBlock: React.FC<
   // Layout-based styles
   const isDualCardLayout = isSplit && shouldRenderMain;
 
+  // asked of the form itself: what was rendered last does not know of the errors yet
+  const isInvalid = (name: string): boolean =>
+    name !== '' && formMethods.getFieldState(name).invalid;
+
   const onInvalid = (errors: FieldErrors): void => {
+    scrollToFirstError(config.id, isInvalid);
     posthog?.capture('form_validation_failed', {
       form_id: config.id,
       error_message: formatFieldErrors(errors),
@@ -260,6 +275,7 @@ export const FormBlock: React.FC<
   const handleNext = async (): Promise<void> => {
     const isValid = await next();
     if (!isValid) {
+      scrollToFirstError(config.id, isInvalid);
       posthog?.capture('form_validation_failed', {
         form_id: config.id,
         error_message: formatFieldErrors(formMethods.formState.errors),
@@ -314,111 +330,118 @@ export const FormBlock: React.FC<
         ) : (
           <JobSelectionProvider initialRessorts={linkPreset.jobArea}>
             <FormProvider {...formMethods}>
-              <HiddenFieldsContext.Provider value={hiddenFields}>
-                <form
-                  id={config.id}
-                  onSubmit={handleSubmit}
-                  noValidate
-                  className={cn(
-                    billedVisitDay !== undefined &&
-                      !isDualCardLayout &&
-                      'grid grid-cols-1 items-start gap-6 @[640px]:grid-cols-[minmax(0,1fr)_14rem] @[1000px]:grid-cols-[minmax(0,42rem)_20rem]',
-                  )}
-                >
-                  <div
+              {/* embedded, a page may hold other forms with fields of the same name */}
+              <FieldIdPrefixContext.Provider
+                value={presetValues === undefined ? '' : `${config.id}-`}
+              >
+                <HiddenFieldsContext.Provider value={hiddenFields}>
+                  <form
+                    id={config.id}
+                    onSubmit={handleSubmit}
+                    noValidate
                     className={cn(
-                      '',
-                      isDualCardLayout
-                        ? 'grid grid-cols-1 items-start gap-8 @[1600px]:grid-cols-[36rem_1fr] @[1600px]:gap-12'
-                        : 'flex flex-col gap-6',
+                      billedVisitDay !== undefined &&
+                        !isDualCardLayout &&
+                        'grid grid-cols-1 items-start gap-6 @[640px]:grid-cols-[minmax(0,1fr)_14rem] @[1000px]:grid-cols-[minmax(0,42rem)_20rem]',
                     )}
                   >
-                    <aside
+                    <div
                       className={cn(
-                        'w-full',
-                        (isDualCardLayout || withBorder) &&
-                          'space-y-4 rounded-xl border border-gray-100 bg-white p-8 shadow-sm',
+                        '',
+                        isDualCardLayout
+                          ? 'grid grid-cols-1 items-start gap-8 @[1600px]:grid-cols-[36rem_1fr] @[1600px]:gap-12'
+                          : 'flex flex-col gap-6',
                       )}
                     >
-                      {offersAllJobs && (
-                        <button
-                          type="button"
-                          onClick={showAllJobs}
-                          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-gray-300 px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
-                        >
-                          <LayoutList className="h-4 w-4" aria-hidden="true" />
-                          {showAllJobsText[locale]}
-                        </button>
-                      )}
-                      {steps.length > 1 && currentActualStep && (
-                        <ProgressBar
-                          locale={locale}
-                          currentStepIndex={currentStepIndex}
-                          definedSteps={steps}
-                          currentActualStep={currentActualStep}
-                        />
-                      )}
-                      {currentActualStep && (
-                        <FormFieldRenderer
-                          section={currentActualStep}
-                          currentStepIndex={currentStepIndex}
-                          formId={config.id}
-                          renderMode={isDualCardLayout ? 'sidebar' : 'all'}
-                        />
-                      )}
-                      <FormControls
-                        locale={locale}
-                        isFirst={isFirstStep}
-                        isLast={isLastStep}
-                        isSubmitting={status === 'loading'}
-                        // eslint-disable-next-line @typescript-eslint/no-misused-promises
-                        onNext={handleNext}
-                        onPrev={prev}
-                        submitLabel={config.submitButtonLabel ?? ''}
-                        formId={config.id}
-                      />
-                    </aside>
-
-                    {isDualCardLayout && (
-                      <div
-                        key="main-column"
-                        className="animate-in fade-in fill-mode-backwards flex flex-col rounded-xl border border-gray-100 bg-white p-8 shadow-sm duration-300"
+                      <aside
+                        className={cn(
+                          'w-full',
+                          (isDualCardLayout || withBorder) &&
+                            'space-y-4 rounded-xl border border-gray-100 bg-white p-8 shadow-sm',
+                        )}
                       >
-                        <div
-                          className={
-                            status === 'loading' ? 'pointer-events-none grow opacity-50' : 'grow'
-                          }
-                        >
+                        {offersAllJobs && (
+                          <button
+                            type="button"
+                            onClick={showAllJobs}
+                            className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-gray-300 px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
+                          >
+                            <LayoutList className="h-4 w-4" aria-hidden="true" />
+                            {showAllJobsText[locale]}
+                          </button>
+                        )}
+                        {steps.length > 1 && currentActualStep && (
+                          <ProgressBar
+                            locale={locale}
+                            currentStepIndex={currentStepIndex}
+                            definedSteps={steps}
+                            currentActualStep={currentActualStep}
+                          />
+                        )}
+                        {currentActualStep && (
                           <FormFieldRenderer
                             section={currentActualStep}
                             currentStepIndex={currentStepIndex}
                             formId={config.id}
-                            renderMode="main"
+                            renderMode={isDualCardLayout ? 'sidebar' : 'all'}
                           />
+                        )}
+                        <FormControls
+                          locale={locale}
+                          isFirst={isFirstStep}
+                          isLast={isLastStep}
+                          isSubmitting={status === 'loading'}
+                          // eslint-disable-next-line @typescript-eslint/no-misused-promises
+                          onNext={handleNext}
+                          onPrev={prev}
+                          submitLabel={config.submitButtonLabel ?? ''}
+                          formId={config.id}
+                          cancel={cancel}
+                        />
+                      </aside>
+
+                      {isDualCardLayout && (
+                        <div
+                          key="main-column"
+                          className="animate-in fade-in fill-mode-backwards flex flex-col rounded-xl border border-gray-100 bg-white p-8 shadow-sm duration-300"
+                        >
+                          <div
+                            className={
+                              status === 'loading' ? 'pointer-events-none grow opacity-50' : 'grow'
+                            }
+                          >
+                            <FormFieldRenderer
+                              section={currentActualStep}
+                              currentStepIndex={currentStepIndex}
+                              formId={config.id}
+                              renderMode="main"
+                            />
+                          </div>
+                          <div className="pt-8 @[1600px]:hidden">
+                            <FormControls
+                              locale={locale}
+                              isFirst={isFirstStep}
+                              isLast={isLastStep}
+                              isSubmitting={status === 'loading'}
+                              // eslint-disable-next-line @typescript-eslint/no-misused-promises
+                              onNext={handleNext}
+                              onPrev={prev}
+                              submitLabel={config.submitButtonLabel ?? ''}
+                              formId={config.id}
+                              cancel={cancel}
+                            />
+                          </div>
                         </div>
-                        <div className="pt-8 @[1600px]:hidden">
-                          <FormControls
-                            locale={locale}
-                            isFirst={isFirstStep}
-                            isLast={isLastStep}
-                            isSubmitting={status === 'loading'}
-                            // eslint-disable-next-line @typescript-eslint/no-misused-promises
-                            onNext={handleNext}
-                            onPrev={prev}
-                            submitLabel={config.submitButtonLabel ?? ''}
-                            formId={config.id}
-                          />
-                        </div>
+                      )}
+                    </div>
+                    {billedVisitDay !== undefined && !isDualCardLayout && (
+                      <div className="@[640px]:sticky @[640px]:top-24">
+                        <VisitDayPriceSummary field={billedVisitDay} />
                       </div>
                     )}
-                  </div>
-                  {billedVisitDay !== undefined && !isDualCardLayout && (
-                    <div className="@[640px]:sticky @[640px]:top-24">
-                      <VisitDayPriceSummary field={billedVisitDay} />
-                    </div>
-                  )}
-                </form>
-              </HiddenFieldsContext.Provider>
+                  </form>
+                </HiddenFieldsContext.Provider>
+              </FieldIdPrefixContext.Provider>
             </FormProvider>
           </JobSelectionProvider>
         )}
