@@ -332,6 +332,54 @@ const mockPayload = {
           area: 'infrastructure',
         },
       ],
+      infos: [
+        {
+          id: 'info-2',
+          title: 'Sanität',
+          area: 'material',
+          // emptied again by an editor
+          body: { root: { type: 'root', children: [{ type: 'paragraph', children: [] }] } },
+          documents: ['doc-gone'],
+        },
+        {
+          id: 'info-1',
+          title: 'J+S-Urlaub',
+          summary: 'Antrag und Infoschreiben',
+          area: 'infrastructure',
+          body: {
+            root: {
+              type: 'root',
+              children: [
+                {
+                  type: 'paragraph',
+                  children: [
+                    {
+                      type: 'link',
+                      fields: {
+                        linkType: 'internal',
+                        doc: {
+                          relationTo: 'generic-page',
+                          value: {
+                            id: 'page-1',
+                            seo: { urlSlug: 'urlaub', metaTitle: 'x' },
+                            content: 'intern',
+                          },
+                        },
+                      },
+                      children: [{ type: 'text', text: 'Mehr dazu' }],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          documents: [
+            { id: 'doc-1', title: 'Merkblatt', url: '/m.pdf' },
+            { id: 'doc-3', title: 'Antrag', url: '/a.pdf' },
+          ],
+        },
+        { id: 'info-3', title: 'Reiter entfernt', area: 'gone' },
+      ],
       documents: [
         {
           document: { id: 'doc-1', title: 'Merkblatt', url: '/m.pdf', filesize: 100 },
@@ -396,6 +444,26 @@ describe('getHofDashboardData', () => {
       ['form-plan', 'Hofbauten', 'infrastructure'],
       ['form-material', 'Material', 'material'],
     ]);
+  });
+
+  it('shows the infos tab by tab, and their documents among all of them', async () => {
+    const { infos = [], documents } = await getHofDashboardData('hof-nord', 'de', false);
+    expect(infos.map(({ id }) => id)).toEqual(['info-1', 'info-2']);
+    expect(infos[0]?.documents.map(({ id }) => id)).toEqual(['doc-1', 'doc-3']);
+    expect(infos[1]).toMatchObject({ body: undefined, summary: undefined, documents: [] });
+    // the one listed already keeps its tab and appears once
+    expect(documents.map(({ id, area }) => [id, area])).toEqual([
+      ['doc-1', 'infrastructure'],
+      ['doc-3', 'infrastructure'],
+    ]);
+  });
+
+  it('sends no content of a page an info links to', async () => {
+    const { infos = [] } = await getHofDashboardData('hof-nord', 'de', false);
+    const body = JSON.stringify(infos[0]?.body);
+    expect(body).toContain('"urlSlug":"urlaub"');
+    expect(body).not.toContain('"content"');
+    expect(body).not.toContain('metaTitle');
   });
 
   it('reads only the submissions of the Hof it shows', async () => {
@@ -744,6 +812,7 @@ describe('getHofDashboardData', () => {
     ]);
     expect(data.documents).toEqual([
       { id: 'doc-1', title: 'Merkblatt', url: '/m.pdf', filesize: 100, area: 'infrastructure' },
+      { id: 'doc-3', title: 'Antrag', url: '/a.pdf', area: 'infrastructure' },
     ]);
   });
 });

@@ -8,8 +8,11 @@ import { useEffect } from 'react';
  */
 let unsavedParts = 0;
 
-/** Whether leaving the current Hof would lose a form that is open, with what was typed. */
-export const hasUnsavedWork = (): boolean => unsavedParts > 0;
+/**
+ * Whether leaving the current Hof would lose a form that is open, with what was typed; `kept`
+ * parts of it outlive the Hof.
+ */
+export const hasUnsavedWork = (kept = 0): boolean => unsavedParts > kept;
 
 /**
  * Asks the browser to confirm before the page is closed or reloaded while something would

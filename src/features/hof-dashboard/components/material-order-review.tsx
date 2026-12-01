@@ -1,6 +1,4 @@
 'use client';
-import { textInputClassName } from '@/components/ui/field';
-import { toast } from '@/components/ui/toast';
 import type {
   MaterialOrderForm,
   MaterialOrderItem,
@@ -8,27 +6,26 @@ import type {
   MaterialOrderVersion,
 } from '@/features/hof-dashboard/api/material-orders';
 import {
+  EntryStanding,
   LABEL_CLASS,
   Panel,
-  PRIMARY_BUTTON_CLASS,
-  QUIET_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
-  SectionHeading,
-  StatusPill,
 } from '@/features/hof-dashboard/components/dashboard-ui';
+import { EntryReview } from '@/features/hof-dashboard/components/entry-review';
 import { Timeline } from '@/features/hof-dashboard/components/review-timeline';
-import { HOF_ENTRY_STATUS_LABELS, type HofReviewChoice } from '@/features/hof-dashboard/constants';
-import { formatDate, formatNumber, translate, type TextKey } from '@/features/hof-dashboard/texts';
+import { MATERIAL_AREA } from '@/features/hof-dashboard/constants';
+import { useReloadReviews } from '@/features/hof-dashboard/hooks/use-reload-reviews';
+import { formatDay, formatNumber, translate } from '@/features/hof-dashboard/texts';
 import { notifyFailure } from '@/features/hof-dashboard/utils/notify-failure';
 import { reviewSteps, type TimelineStep } from '@/features/hof-dashboard/utils/review-steps';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { ChevronLeft, Lock, RotateCcw, Undo2 } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import type React from 'react';
-import { useId, useState } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 
 /** One line of the order: what the Hof ordered now, and before. */
 interface OrderLine {
@@ -71,25 +68,32 @@ const changesOf = (
   return changes;
 };
 
-/** The order's history, newest first: every version handed in, and every answer of the Ressort. */
+/**
+ * The order's history, oldest first: every version handed in, and every answer of the Ressort.
+ * What the newest one changed stands in the list above it.
+ */
 const historyOf = (
   form: MaterialOrderForm,
   versions: readonly MaterialOrderVersion[],
   locale: Locale,
 ): TimelineStep[] => {
   const oldestFirst = versions.toReversed();
-  const steps = oldestFirst.flatMap((version, index): TimelineStep[] => [
-    {
-      at: version.submittedAt,
-      title: translate('versionHandedIn', locale, { n: index + 1 }),
-      by: translate('hof', locale),
-      lines: changesOf(form, version, oldestFirst[index - 1], locale),
-      quote: undefined,
-      tone: 'version',
-    },
-    ...reviewSteps(version.reviewLog, locale),
-  ]);
-  return steps.toSorted((a, b) => b.at.localeCompare(a.at));
+  return oldestFirst
+    .flatMap((version, index): TimelineStep[] => [
+      {
+        at: version.submittedAt,
+        title: translate('versionHandedIn', locale, { n: index + 1 }),
+        by: translate('hof', locale),
+        lines:
+          index === oldestFirst.length - 1
+            ? []
+            : changesOf(form, version, oldestFirst[index - 1], locale),
+        quote: undefined,
+        tone: 'version',
+      },
+      ...reviewSteps(version.reviewLog, locale),
+    ])
+    .toSorted((a, b) => a.at.localeCompare(b.at));
 };
 
 /** The change of a line as a signed number, or that it is new. */
@@ -100,294 +104,290 @@ const changeLabel = (line: OrderLine, locale: Locale): string | undefined => {
   return `${difference > 0 ? '+' : '−'}${formatNumber(Math.abs(difference), locale)}`;
 };
 
-/** What the answer bar says: what the Ressort answered last, or what it can do. */
-const answerHint = (version: MaterialOrderVersion, confirmed: boolean): TextKey => {
-  if (confirmed) return 'orderConfirmed';
-  return version.status === 'revisionRequired' ? 'orderRejected' : 'reviewOrderHint';
-};
-
-/** The Ressort's answer on the newest version: send it back with a reason, or confirm it. */
-const ReviewActions: React.FC<{
-  hofId: string;
-  version: MaterialOrderVersion;
-  locale: Locale;
-}> = ({ hofId, version, locale }) => {
+/** An order confirmed and final, with the way back; the Hof can hand in a new version then. */
+const Confirmed: React.FC<{ hofId: string; version: MaterialOrderVersion; locale: Locale }> = ({
+  hofId,
+  version,
+  locale,
+}) => {
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
+  const reload = useReloadReviews();
   const mutation = useMutation(trpc.hofDashboard.updateSubmissionReview.mutationOptions());
-  const [rejecting, setRejecting] = useState(false);
-  const [reason, setReason] = useState(version.feedback);
-  const reasonId = useId();
-  const confirmed = version.status === 'accepted' && version.final;
-
-  const answer = async (
-    status: HofReviewChoice | undefined,
-    /** Left out, the latest comment stays. */
-    comment: string | undefined,
-    final: boolean,
-  ): Promise<void> => {
+  const reopen = async (): Promise<void> => {
     try {
-      await mutation.mutateAsync({ hofId, submissionId: version.id, status, comment, final });
-      toast.success(translate('saved', locale));
-      setRejecting(false);
+      await mutation.mutateAsync({ hofId, submissionId: version.id, final: false });
     } catch {
       notifyFailure(locale, 'reviewFailed');
     }
-    await Promise.all([
-      queryClient.invalidateQueries(trpc.hofDashboard.getMaterialOrderList.pathFilter()),
-      queryClient.invalidateQueries(trpc.hofDashboard.getHofOverview.pathFilter()),
-      queryClient.invalidateQueries(trpc.hofDashboard.getHofDashboard.queryFilter({ hofId })),
-    ]);
+    await reload(hofId);
   };
-
   return (
-    <Panel className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-xl text-base text-pretty text-green-800">
-          {translate(answerHint(version, confirmed), locale)}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {confirmed ? (
-            // the way back: the order is open again, and the Hof can hand in a new version
-            <button
-              type="button"
-              className={SECONDARY_BUTTON_CLASS}
-              disabled={mutation.isPending}
-              onClick={() => void answer(undefined, undefined, false)}
-            >
-              <RotateCcw aria-hidden />
-              {translate('reopen', locale)}
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                aria-expanded={rejecting}
-                className={cn(
-                  SECONDARY_BUTTON_CLASS,
-                  'border-amber-300 text-amber-800 hover:bg-amber-50',
-                )}
-                disabled={mutation.isPending}
-                onClick={() => setRejecting((open) => !open)}
-              >
-                <Undo2 aria-hidden />
-                {translate('reject', locale)}
-              </button>
-              <button
-                type="button"
-                className={PRIMARY_BUTTON_CLASS}
-                disabled={mutation.isPending}
-                onClick={() => void answer('accepted', undefined, true)}
-              >
-                <Lock aria-hidden />
-                {translate('confirmOrder', locale)}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-      {rejecting && !confirmed && (
-        <form
-          className="space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void answer('revisionRequired', reason.trim(), false);
-          }}
-        >
-          <label htmlFor={reasonId} className="block text-sm font-semibold text-green-900">
-            {translate('rejectReason', locale)}
-          </label>
-          <textarea
-            id={reasonId}
-            rows={3}
-            required
-            maxLength={5000}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            className={textInputClassName}
-          />
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" className={PRIMARY_BUTTON_CLASS} disabled={mutation.isPending}>
-              {translate('reject', locale)}
-            </button>
-            <button
-              type="button"
-              className={SECONDARY_BUTTON_CLASS}
-              onClick={() => setRejecting(false)}
-            >
-              {translate('cancel', locale)}
-            </button>
-          </div>
-        </form>
-      )}
-    </Panel>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-base text-green-800">{translate('orderConfirmed', locale)}</p>
+      <button
+        type="button"
+        className={SECONDARY_BUTTON_CLASS}
+        disabled={mutation.isPending}
+        onClick={() => void reopen()}
+      >
+        {translate('reopen', locale)}
+      </button>
+    </div>
   );
 };
 
-/**
- * One Hof's material order, for the Ressort: what it ordered now and how that changed from the
- * version before, its remarks, the history of versions and answers, and the answer itself.
- * Every other answer, such as feedback alone, is given on the Hof's dashboard.
- */
-export const MaterialOrderReview: React.FC<{
-  form: MaterialOrderForm;
+/** The Ressort's answer on one order, as in the inbox. */
+const Review: React.FC<{
   hof: MaterialOrderOfHof;
-  onBack: () => void;
-  onOpenInDashboard: () => void;
+  version: MaterialOrderVersion;
+  oneOfMany: boolean;
+  draft: string;
+  onDraft: (text: string) => void;
   locale: Locale;
-}> = ({ form, hof, onBack, onOpenInDashboard, locale }) => {
-  const [current, previous] = hof.versions;
-  const lines = orderLines(
-    form,
-    hof.quantities,
-    form.mode === 'versions' ? previous?.quantities : undefined,
+}> = ({ hof, version, oneOfMany, draft, onDraft, locale }) =>
+  version.status === 'accepted' && version.final ? (
+    <Confirmed hofId={hof.hofId} version={version} locale={locale} />
+  ) : (
+    <EntryReview
+      entry={version}
+      name={hof.hofName}
+      hofId={hof.hofId}
+      area={MATERIAL_AREA}
+      // one accepted but open again waits for the word that it is final
+      waits={version.status !== 'revisionRequired'}
+      canFinalize={!oneOfMany}
+      oneOfMany={oneOfMany}
+      draft={draft}
+      onDraft={onDraft}
+      locale={locale}
+    />
   );
+
+/** What was ordered, section by section, with what changed from the version before. */
+const Lines: React.FC<{
+  form: MaterialOrderForm;
+  version: MaterialOrderVersion;
+  previous: MaterialOrderVersion | undefined;
+  locale: Locale;
+}> = ({ form, version, previous, locale }) => {
   const sections: { section: string | undefined; lines: OrderLine[] }[] = [];
-  for (const line of lines) {
+  for (const line of orderLines(form, version.quantities, previous?.quantities)) {
     const last = sections.at(-1);
     if (last !== undefined && last.section === line.item.section) last.lines.push(line);
     else sections.push({ section: line.item.section, lines: [line] });
   }
-  const history = historyOf(form, hof.versions, locale);
+  return (
+    <table className="w-full text-base">
+      <thead className="sr-only">
+        <tr>
+          <th scope="col">{translate('material', locale)}</th>
+          {previous !== undefined && <th scope="col">{translate('change', locale)}</th>}
+          <th scope="col">{translate('hofOrdered', locale)}</th>
+        </tr>
+      </thead>
+      {sections.map(({ section, lines }, index) => (
+        <tbody key={section ?? `section-${index}`} className="divide-line divide-y">
+          {section !== undefined && (
+            <tr>
+              <th
+                scope="colgroup"
+                colSpan={previous === undefined ? 2 : 3}
+                className={cn(LABEL_CLASS, 'pb-1 text-left', index > 0 && 'pt-4')}
+              >
+                {section}
+              </th>
+            </tr>
+          )}
+          {lines.map((line) => {
+            const removed = line.quantity === 0;
+            return (
+              <tr key={line.item.id} className={removed ? 'text-green-500' : 'text-green-900'}>
+                <th
+                  scope="row"
+                  className={cn('py-2 text-left font-normal', removed && 'line-through')}
+                >
+                  {line.item.name}
+                </th>
+                {previous !== undefined && (
+                  <td className="px-3 py-2 text-right text-sm font-semibold text-amber-800 tabular-nums">
+                    {removed ? translate('removedLine', locale) : changeLabel(line, locale)}
+                  </td>
+                )}
+                <td
+                  className={cn(
+                    'py-2 text-right font-semibold tabular-nums',
+                    removed && 'line-through',
+                  )}
+                >
+                  {formatNumber(removed ? (line.previous ?? 0) : line.quantity, locale)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      ))}
+    </table>
+  );
+};
+
+/** One order that counts: where it stands, what it holds, how it came about, and the answer. */
+const Order: React.FC<{
+  form: MaterialOrderForm;
+  hof: MaterialOrderOfHof;
+  version: MaterialOrderVersion;
+  /** The version it replaced. */
+  previous: MaterialOrderVersion | undefined;
+  history: readonly TimelineStep[];
+  /** Set where the Hof's orders count beside each other. */
+  heading: string | undefined;
+  draft: string;
+  onDraft: (text: string) => void;
+  locale: Locale;
+}> = ({ form, hof, version, previous, history, heading, draft, onDraft, locale }) => (
+  <section className="space-y-6" aria-label={heading}>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {heading !== undefined && (
+        <h3 className="text-base font-semibold text-green-900">{heading}</h3>
+      )}
+      <EntryStanding status={version.status} locale={locale} />
+      <span className="text-sm text-green-700">
+        {formatDay(version.submittedAt, locale, 'long')}
+      </span>
+    </div>
+    <Lines form={form} version={version} previous={previous} locale={locale} />
+    {version.remarks.length > 0 && (
+      <dl className="space-y-2">
+        {version.remarks.map((remark) => (
+          <div key={remark.label}>
+            <dt className="text-sm text-green-700">{remark.label}</dt>
+            <dd className="text-base whitespace-pre-line text-green-900">{remark.text}</dd>
+          </div>
+        ))}
+      </dl>
+    )}
+    {history.length > 1 && (
+      <section className="space-y-3">
+        <h4 className="text-base font-semibold text-green-900">{translate('history', locale)}</h4>
+        <Timeline steps={history} locale={locale} />
+      </section>
+    )}
+    <Review
+      hof={hof}
+      version={version}
+      oneOfMany={heading !== undefined}
+      draft={draft}
+      onDraft={onDraft}
+      locale={locale}
+    />
+  </section>
+);
+
+/** Moves the focus to the order's title when it opens. */
+const useFocusTitle = (title: RefObject<HTMLElement | null>): void => {
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+  }, [title]);
+};
+
+/**
+ * One Hof's material order, for the Ressort: of a form of versions the newest with what it
+ * changed, of one of entries each of them.
+ */
+export const MaterialOrderReview: React.FC<{
+  form: MaterialOrderForm;
+  hof: MaterialOrderOfHof;
+  drafts: Readonly<Record<string, string>>;
+  onDraft: (submissionId: string, text: string) => void;
+  onBack: () => void;
+  onOpenInDashboard: () => void;
+  locale: Locale;
+}> = ({ form, hof, drafts, onDraft, onBack, onOpenInDashboard, locale }) => {
+  const [current, previous] = hof.versions;
+  const title = useRef<HTMLHeadingElement>(null);
+  useFocusTitle(title);
+  const shared = (
+    version: MaterialOrderVersion,
+  ): { draft: string; onDraft: (text: string) => void } => ({
+    draft: drafts[version.id] ?? '',
+    onDraft: (text) => onDraft(version.id, text),
+  });
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <button type="button" className={cn(QUIET_BUTTON_CLASS, '-ml-3')} onClick={onBack}>
-          <ChevronLeft aria-hidden />
-          {translate('allMaterialOrders', locale)}
-        </button>
-        <p className={LABEL_CLASS}>{form.title}</p>
-        <h3 className="font-heading text-heading text-2xl font-extrabold text-balance @xl:text-3xl">
-          {hof.hofName}
-        </h3>
-        {current !== undefined && (
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-green-700">
-            <StatusPill tone={current.status === 'revisionRequired' ? 'attention' : 'neutral'}>
-              {HOF_ENTRY_STATUS_LABELS[current.status][locale]}
-            </StatusPill>
-            <span>
-              {translate('versionOn', locale, {
-                n: hof.versions.length,
-                date: formatDate(current.submittedAt, locale),
-              })}
-              {form.deadline !== undefined &&
-                ` · ${translate('dueOn', locale, { date: formatDate(form.deadline, locale) })}`}
-            </span>
-            <button
-              type="button"
-              className="text-conveniat-green min-h-11 cursor-pointer font-semibold underline underline-offset-2"
-              onClick={onOpenInDashboard}
-            >
-              {translate('openInDashboard', locale)}
-            </button>
-          </p>
-        )}
-      </div>
+    <div className="max-w-3xl space-y-3">
+      <button
+        type="button"
+        className="-ml-2 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg px-2 text-base font-semibold text-green-700 hover:text-green-900 focus-visible:outline-2 focus-visible:outline-green-600"
+        onClick={onBack}
+      >
+        <ChevronLeft aria-hidden className="h-5 w-5" />
+        {translate('allMaterialOrders', locale)}
+      </button>
+      <Panel className="@container space-y-6 @xl:p-8">
+        <header>
+          <h2
+            ref={title}
+            tabIndex={-1}
+            className="font-heading text-heading text-2xl font-extrabold text-balance outline-none"
+          >
+            {hof.hofName}
+          </h2>
+          <p className="pt-1 text-base text-green-700">{form.title}</p>
+          <button
+            type="button"
+            className="-mx-2 inline-flex min-h-11 cursor-pointer items-center rounded-lg px-2 text-base font-semibold text-green-900 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-green-600"
+            onClick={onOpenInDashboard}
+          >
+            {translate('openInHof', locale)}
+          </button>
+        </header>
 
-      {current === undefined ? (
-        <Panel>
+        {current === undefined && (
           <p className="text-base text-green-700">
             {translate('noOrderYet', locale, { hof: hof.hofName })}
           </p>
-        </Panel>
-      ) : (
-        <>
-          <ReviewActions key={current.id} hofId={hof.hofId} version={current} locale={locale} />
-          <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
-            <Panel className="overflow-hidden p-0 @xl:p-0">
-              <table className="w-full text-base">
-                <thead className="bg-page">
-                  <tr className={LABEL_CLASS}>
-                    <th scope="col" className="px-5 py-3 text-left font-bold @xl:px-6">
-                      {translate('material', locale)}
-                    </th>
-                    <th scope="col" className="px-3 py-3 text-right font-bold">
-                      {translate('hofOrdered', locale)}
-                    </th>
-                    <th scope="col" className="px-5 py-3 text-left font-bold @xl:px-6">
-                      {translate('change', locale)}
-                    </th>
-                  </tr>
-                </thead>
-                {sections.map(({ section, lines: ofSection }, index) => (
-                  <tbody key={section ?? `section-${index}`} className="divide-line divide-y">
-                    {section !== undefined && (
-                      <tr>
-                        <th
-                          scope="colgroup"
-                          colSpan={3}
-                          className={cn(
-                            LABEL_CLASS,
-                            'border-line border-t px-5 pt-5 pb-2 text-left @xl:px-6',
-                          )}
-                        >
-                          {section}
-                        </th>
-                      </tr>
-                    )}
-                    {ofSection.map((line) => {
-                      const change = changeLabel(line, locale);
-                      return (
-                        <tr key={line.item.id}>
-                          <th
-                            scope="row"
-                            className="px-5 py-3 text-left font-normal text-green-900 @xl:px-6"
-                          >
-                            {line.item.name}
-                          </th>
-                          <td
-                            className={cn(
-                              'px-3 py-3 text-right font-semibold tabular-nums',
-                              line.quantity === 0 ? 'text-gray-400 line-through' : 'text-green-900',
-                            )}
-                          >
-                            {formatNumber(line.quantity, locale)}
-                          </td>
-                          <td className="px-5 py-3 text-sm text-amber-800 tabular-nums @xl:px-6">
-                            {change}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                ))}
-              </table>
-            </Panel>
-
-            <div className="space-y-6">
-              {current.remarks.length > 0 && (
-                <Panel className="space-y-3">
-                  <SectionHeading className="text-xl">
-                    {translate('remarksOfHof', locale)}
-                  </SectionHeading>
-                  <dl className="space-y-3">
-                    {current.remarks.map((remark) => (
-                      <div key={remark.label}>
-                        <dt className="text-sm text-green-700">{remark.label}</dt>
-                        <dd className="text-base whitespace-pre-line text-green-900">
-                          {remark.text}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </Panel>
-              )}
-              <Panel className="space-y-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <SectionHeading className="text-xl">
-                    {translate('history', locale)}
-                  </SectionHeading>
-                  <span className="text-sm text-green-700">
-                    {translate('entriesCount', locale, { n: history.length })}
-                  </span>
-                </div>
-                <Timeline steps={history} locale={locale} />
-              </Panel>
-            </div>
+        )}
+        {current !== undefined && form.mode === 'versions' && (
+          <Order
+            key={current.id}
+            form={form}
+            hof={hof}
+            version={current}
+            previous={previous}
+            history={historyOf(form, hof.versions, locale)}
+            heading={undefined}
+            {...shared(current)}
+            locale={locale}
+          />
+        )}
+        {form.mode === 'entries' && (
+          <div className="divide-line divide-y">
+            {hof.versions.map((version, index) => (
+              <div key={version.id} className="py-6 first:pt-0 last:pb-0">
+                <Order
+                  form={form}
+                  hof={hof}
+                  version={version}
+                  previous={undefined}
+                  history={[
+                    {
+                      at: version.submittedAt,
+                      title: translate('handedIn', locale),
+                      by: translate('hof', locale),
+                      lines: [],
+                      quote: undefined,
+                      tone: 'version',
+                    },
+                    ...reviewSteps(version.reviewLog, locale),
+                  ]}
+                  heading={translate('orderEntry', locale, { n: hof.versions.length - index })}
+                  {...shared(version)}
+                  locale={locale}
+                />
+              </div>
+            ))}
           </div>
-        </>
-      )}
+        )}
+      </Panel>
     </div>
   );
 };

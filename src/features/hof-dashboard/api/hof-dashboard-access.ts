@@ -2,6 +2,7 @@ import { environmentVariables } from '@/config/environment-variables';
 import {
   isHofDashboardReviewer,
   listAccessibleHoefe,
+  listAdministeredHoefe,
 } from '@/features/payload-cms/payload-cms/access-rules/accessible-hoefe';
 import type { HofName } from '@/features/payload-cms/payload-cms/access-rules/can-access-hof-dashboard';
 import { getManagedRegions } from '@/features/payload-cms/payload-cms/access-rules/roles';
@@ -17,25 +18,35 @@ const hofDashboardEnabled = middleware(({ next }) => {
   return next();
 });
 
+const assertOneOf = (hoefe: HofName[], hofId: string): HofName => {
+  const hof = hoefe.find((candidate) => candidate.id === hofId);
+  if (hof === undefined) throw new TRPCError({ code: 'FORBIDDEN' });
+  return hof;
+};
+
 /**
  * Every signed-in user. `ctx.accessibleHoefe()` lists the Höfe they may open;
- * `ctx.assertHofAccess(hofId)` throws unless the Hof is one of them.
+ * `ctx.assertHofAccess(hofId)` throws unless the Hof is one of them. `administeredHoefe` and
+ * `assertHofAdministrator` are the same for the Höfe the user is AVP of, which a reviewer may be
+ * of a Hof as well.
  */
 export const hofDashboardProcedure = trpcBaseProcedure
   .use(hofDashboardEnabled)
   .use(({ ctx, next }) => {
     const accessibleHoefe = async (): Promise<HofName[]> =>
       await listAccessibleHoefe(await getPayload({ config }), ctx.user);
-    const assertHofAccess = async (hofId: string): Promise<HofName> => {
-      const hoefe = await accessibleHoefe();
-      const hof = hoefe.find((candidate) => candidate.id === hofId);
-      if (hof === undefined) throw new TRPCError({ code: 'FORBIDDEN' });
-      return hof;
-    };
+    const administeredHoefe = async (): Promise<HofName[]> =>
+      await listAdministeredHoefe(await getPayload({ config }), ctx.user);
+    const assertHofAccess = async (hofId: string): Promise<HofName> =>
+      assertOneOf(await accessibleHoefe(), hofId);
+    const assertHofAdministrator = async (hofId: string): Promise<HofName> =>
+      assertOneOf(await administeredHoefe(), hofId);
     return next({
       ctx: {
         accessibleHoefe,
+        administeredHoefe,
         assertHofAccess,
+        assertHofAdministrator,
         isReviewer: isHofDashboardReviewer(ctx.user),
         managedRegions: getManagedRegions(ctx.user.group_ids),
       },

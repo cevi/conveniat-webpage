@@ -2,12 +2,24 @@ import { environmentVariables } from '@/config/environment-variables';
 import { resolveHofDashboardAreas } from '@/features/hof-dashboard/api/hof-dashboard-areas';
 import { DEFAULT_HOF_DASHBOARD_AREAS } from '@/features/hof-dashboard/constants';
 import { hofAreaField, unknownAreaMessage } from '@/features/hof-dashboard/payload-cms/area-field';
+import {
+  logSettingsChange,
+  rememberSettingsForLog,
+} from '@/features/hof-dashboard/payload-cms/hooks/hof-log-hooks';
 import { areaIconOptions } from '@/features/hof-dashboard/payload-cms/options';
 import { canReviewHofDashboard } from '@/features/payload-cms/payload-cms/access-rules/can-access-hof-dashboard';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
+import { minimalEditorFeatures } from '@/features/payload-cms/payload-cms/plugins/lexical-editor';
+import { patchRichTextLinkHook } from '@/features/payload-cms/payload-cms/utils/link-field-logic';
 import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import {
+  defaultEditorLexicalConfig,
+  lexicalEditor,
+  OrderedListFeature,
+  UnorderedListFeature,
+} from '@payloadcms/richtext-lexical';
 import type {
   ArrayField,
   ArrayFieldValidation,
@@ -108,7 +120,7 @@ const arrayAdmin = (
 const NAMED_FORMS = 5;
 
 /**
- * A tab can only go once nothing uses it: a form, deadline or document of a removed tab would
+ * A tab can only go once nothing uses it: a form, deadline, info or document of a removed tab would
  * vanish from every dashboard without a word, the Höfe's submissions with it.
  */
 const keepsUsedAreas: ArrayFieldValidation = async (value, { data, previousValue, req }) => {
@@ -120,10 +132,14 @@ const keepsUsedAreas: ArrayFieldValidation = async (value, { data, previousValue
     .filter((area) => !kept.has(area));
   if (removed.length === 0) return true;
 
-  const settings = data as { deadlines?: { area?: unknown }[]; documents?: { area?: unknown }[] };
-  const usedHere = [...(settings.deadlines ?? []), ...(settings.documents ?? [])].some(
-    (entry) => typeof entry.area === 'string' && removed.includes(entry.area),
-  );
+  const settings = data as Partial<
+    Record<'deadlines' | 'infos' | 'documents', { area?: unknown }[] | null>
+  >;
+  const usedHere = [
+    ...(settings.deadlines ?? []),
+    ...(settings.infos ?? []),
+    ...(settings.documents ?? []),
+  ].some((entry) => typeof entry.area === 'string' && removed.includes(entry.area));
   // without req, as above
   const { docs: forms } = await req.payload.find({
     collection: 'forms',
@@ -139,9 +155,9 @@ const keepsUsedAreas: ArrayFieldValidation = async (value, { data, previousValue
   if (usedHere) {
     users.push(
       getValidationMessage(req.i18n.language, {
-        en: 'deadlines or documents here',
-        de: 'Termine oder Dokumente hier',
-        fr: 'des échéances ou documents ici',
+        en: 'deadlines, infos or documents here',
+        de: 'Termine, Infos oder Dokumente hier',
+        fr: 'des échéances, infos ou documents ici',
       }),
     );
   }
@@ -183,7 +199,7 @@ const defaultAreaRows = ({ locale }: { locale?: string }): Record<string, unknow
   }));
 
 /**
- * What every Hof dashboard shows alike: the camp's deadlines and the documents to download.
+ * What every Hof dashboard shows alike: the camp's deadlines, infos and the documents to download.
  * What a Hof hands in are forms linked to the dashboard, set up on each form; what differs per
  * Hof lives on the Hof and on its submissions.
  */
@@ -208,6 +224,10 @@ export const HofDashboardSettingsGlobal: GlobalConfig = {
     read: canReviewHofDashboard,
     update: canReviewHofDashboard,
   },
+  hooks: {
+    beforeChange: [rememberSettingsForLog],
+    afterChange: [logSettingsChange],
+  },
   fields: [
     {
       type: 'tabs',
@@ -226,9 +246,9 @@ export const HofDashboardSettingsGlobal: GlobalConfig = {
                 { de: 'Reiter', en: 'Tab', fr: 'Onglet' },
                 { de: 'Reiter', en: 'Tabs', fr: 'Onglets' },
                 {
-                  en: 'The dashboard’s tabs in their order, between "Overview" and "Documents". A form picks its tab under "Hof dashboard", a deadline or document here. A tab still in use cannot be removed. The forms of "Material" are the material orders the Ressort confirms one by one.',
-                  de: 'Die Reiter des Dashboards in ihrer Reihenfolge, zwischen «Übersicht» und «Dokumente». Ein Formular wählt seinen Reiter unter «Hof-Dashboard», ein Termin oder Dokument hier. Ein Reiter, der noch verwendet wird, lässt sich nicht entfernen. Die Formulare unter «Material» sind die Materialbestellungen, die das Ressort einzeln bestätigt.',
-                  fr: 'Les onglets du tableau de bord dans leur ordre, entre « Aperçu » et « Documents ». Un formulaire choisit son onglet sous « Tableau de bord du Hof », une échéance ou un document ici. Un onglet encore utilisé ne peut pas être supprimé. Les formulaires de « Matériel » sont les commandes de matériel que le Ressort confirme une à une.',
+                  en: 'The dashboard’s tabs in their order, between "Overview" and "Documents". A form picks its tab under "Hof dashboard", a deadline, info or document here. A tab still in use cannot be removed. The forms of "Material" are the material orders the Ressort confirms one by one.',
+                  de: 'Die Reiter des Dashboards in ihrer Reihenfolge, zwischen «Übersicht» und «Dokumente». Ein Formular wählt seinen Reiter unter «Hof-Dashboard», ein Termin, eine Info oder ein Dokument hier. Ein Reiter, der noch verwendet wird, lässt sich nicht entfernen. Die Formulare unter «Material» sind die Materialbestellungen, die das Ressort einzeln bestätigt.',
+                  fr: 'Les onglets du tableau de bord dans leur ordre, entre « Aperçu » et « Documents ». Un formulaire choisit son onglet sous « Tableau de bord du Hof », une échéance, une info ou un document ici. Un onglet encore utilisé ne peut pas être supprimé. Les formulaires de « Matériel » sont les commandes de matériel que le Ressort confirme une à une.',
                 },
               ),
               fields: [
@@ -307,6 +327,91 @@ export const HofDashboardSettingsGlobal: GlobalConfig = {
                       width: '20%',
                     }),
                   ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          label: { de: 'Infos', en: 'Infos', fr: 'Infos' },
+          fields: [
+            {
+              name: 'infos',
+              type: 'array',
+              label: { de: 'Infos', en: 'Infos', fr: 'Infos' },
+              ...arrayAdmin(
+                ['title'],
+                { de: 'Info', en: 'Info', fr: 'Info' },
+                { de: 'Infos', en: 'Infos', fr: 'Infos' },
+                {
+                  en: 'What the Höfe should know but hand nothing in for. Shown in this order below the forms, folded up.',
+                  de: 'Was die Höfe wissen sollen, ohne etwas abzugeben. In dieser Reihenfolge unter den Abgaben, zugeklappt.',
+                  fr: 'Ce que les Hofs doivent savoir sans rien déposer. Affiché dans cet ordre sous les dépôts, replié.',
+                },
+              ),
+              fields: [
+                {
+                  type: 'row',
+                  fields: [
+                    {
+                      name: 'title',
+                      type: 'text',
+                      required: true,
+                      validate: requiredInGerman,
+                      localized: true,
+                      label: { de: 'Titel', en: 'Title', fr: 'Titre' },
+                      admin: { width: '70%' },
+                    },
+                    hofAreaField({
+                      name: 'area',
+                      required: true,
+                      validate: isAreaOfSettings(true),
+                      label: { de: 'Reiter', en: 'Tab', fr: 'Onglet' },
+                      width: '30%',
+                    }),
+                  ],
+                },
+                {
+                  name: 'summary',
+                  type: 'text',
+                  localized: true,
+                  label: { de: 'Kurzbeschreibung', en: 'Summary', fr: 'Résumé' },
+                  admin: {
+                    description: {
+                      en: 'Read without opening the info.',
+                      de: 'Auch zugeklappt zu lesen.',
+                      fr: 'Visible même replié.',
+                    },
+                  },
+                },
+                {
+                  name: 'body',
+                  type: 'richText',
+                  localized: true,
+                  label: { de: 'Text', en: 'Text', fr: 'Texte' },
+                  editor: lexicalEditor({
+                    features: [
+                      ...minimalEditorFeatures,
+                      UnorderedListFeature(),
+                      OrderedListFeature(),
+                    ],
+                    lexical: defaultEditorLexicalConfig,
+                  }),
+                  hooks: patchRichTextLinkHook,
+                },
+                {
+                  name: 'documents',
+                  type: 'upload',
+                  relationTo: 'documents',
+                  hasMany: true,
+                  label: { de: 'Dokumente', en: 'Documents', fr: 'Documents' },
+                  admin: {
+                    description: {
+                      en: 'Shown here and under "Documents", no longer with the forms of the tab.',
+                      de: 'Erscheinen hier und unter «Dokumente», nicht mehr bei den Formularen des Reiters.',
+                      fr: 'Affichés ici et sous « Documents », plus avec les formulaires de l’onglet.',
+                    },
+                  },
                 },
               ],
             },

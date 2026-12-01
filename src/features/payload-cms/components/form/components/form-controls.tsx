@@ -35,6 +35,8 @@ interface FormControlsProperties {
   onPrev: (event: React.MouseEvent<HTMLButtonElement>) => void;
   submitLabel?: string;
   formId?: string;
+  /** The embedding feature's way out, beside the way on. */
+  cancel?: React.ReactNode;
 }
 
 export const FormControls: React.FC<FormControlsProperties> = ({
@@ -46,6 +48,7 @@ export const FormControls: React.FC<FormControlsProperties> = ({
   onPrev,
   submitLabel,
   formId,
+  cancel,
 }) => {
   const { control } = useFormContext();
   const formValues = useWatch({ control }) as Record<string, unknown> | undefined;
@@ -70,7 +73,7 @@ export const FormControls: React.FC<FormControlsProperties> = ({
   return (
     <div className="mt-2 flex flex-col space-y-3 sm:flex-row sm:items-center sm:justify-between sm:space-y-0">
       {isFirst ? (
-        <span className="hidden sm:block sm:w-1/3" />
+        (cancel ?? <span className="hidden sm:block sm:w-1/3" />)
       ) : (
         <button
           type="button"

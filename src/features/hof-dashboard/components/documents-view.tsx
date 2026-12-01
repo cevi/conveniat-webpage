@@ -1,7 +1,7 @@
 import type { HofDashboardData } from '@/features/hof-dashboard/api/hof-dashboard-data';
 import {
-  Panel,
-  ProgressPill,
+  AreaIcon,
+  EntryStanding,
   SectionHeading,
 } from '@/features/hof-dashboard/components/dashboard-ui';
 import { DocumentLinks } from '@/features/hof-dashboard/components/document-links';
@@ -31,39 +31,59 @@ export const DocumentsView: React.FC<{
       : [{ form, files, progress: formProgress }];
   });
 
-  return (
-    <div className="space-y-6">
-      <Panel className="space-y-2">
-        <SectionHeading>{translate('officialDocuments', locale)}</SectionHeading>
-        {data.documents.length === 0 ? (
-          <p className="text-sm text-gray-500">{translate('noOfficialDocuments', locale)}</p>
-        ) : (
-          <DocumentLinks documents={data.documents} locale={locale} />
-        )}
-      </Panel>
+  const groups = [
+    ...data.areas.map((area) => ({
+      id: area.id,
+      icon: area.icon,
+      label: area.label[locale],
+      documents: data.documents.filter((document) => document.area === area.id),
+    })),
+    {
+      id: 'other',
+      icon: undefined,
+      label: translate('otherDocuments', locale),
+      documents: data.documents.filter(
+        (document) => !data.areas.some((area) => area.id === document.area),
+      ),
+    },
+  ].filter(({ documents }) => documents.length > 0);
 
-      <Panel className="space-y-4">
-        <SectionHeading>{translate('submittedDocuments', locale)}</SectionHeading>
-        {handedIn.length === 0 ? (
-          <p className="text-sm text-gray-500">{translate('noSubmittedDocuments', locale)}</p>
-        ) : (
-          <div className="divide-y divide-gray-100">
-            {handedIn.map(({ form, files, progress: formProgress }) => (
-              <div key={form.id} className="space-y-2 py-4 first:pt-0 last:pb-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="text-sm font-bold text-gray-900">{form.title}</h4>
-                  <ProgressPill progress={formProgress} locale={locale} />
-                </div>
-                <ul className="grid gap-2 @2xl:grid-cols-2">
-                  {files.map((file) => (
-                    <FileRow key={file.id} file={file} locale={locale} />
-                  ))}
-                </ul>
-              </div>
-            ))}
+  return (
+    <div className="max-w-3xl space-y-6">
+      <h2 className="sr-only">{translate('tabDocuments', locale)}</h2>
+      {data.documents.length === 0 && (
+        <p className="text-base text-green-700">{translate('noOfficialDocuments', locale)}</p>
+      )}
+      {groups.map(({ id, icon, label, documents }) => (
+        <section key={id} className="space-y-2">
+          <SectionHeading className="flex items-center gap-2">
+            {icon !== undefined && <AreaIcon icon={icon} />}
+            {label}
+          </SectionHeading>
+          <DocumentLinks documents={documents} locale={locale} />
+        </section>
+      ))}
+
+      {handedIn.length > 0 && (
+        <h2 className="font-heading text-heading pt-4 text-2xl font-extrabold">
+          {translate('submittedDocuments', locale)}
+        </h2>
+      )}
+      {handedIn.map(({ form, files, progress: formProgress }) => (
+        <section key={form.id} className="space-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <SectionHeading>{form.title}</SectionHeading>
+            {formProgress.status !== undefined && (
+              <EntryStanding status={formProgress.status} locale={locale} />
+            )}
           </div>
-        )}
-      </Panel>
+          <ul className="grid grid-cols-1 gap-2 @2xl:grid-cols-2">
+            {files.map((file) => (
+              <FileRow key={file.id} file={file} locale={locale} />
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 };

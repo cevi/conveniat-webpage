@@ -1,3 +1,4 @@
+import { useFieldId } from '@/features/payload-cms/components/form/hooks/use-field-id';
 import type { TextField } from '@payloadcms/plugin-form-builder/types';
 import type React from 'react';
 import type {
@@ -35,6 +36,7 @@ export const Number: React.FC<NumberInputProperties> = ({
   error,
   placeholder,
 }) => {
+  const fieldId = useFieldId(name);
   const locale = useCurrentLocale(i18nConfig);
   const hasError = error !== undefined;
 
@@ -53,12 +55,15 @@ export const Number: React.FC<NumberInputProperties> = ({
 
   return (
     <div className="mb-4">
-      <label className="mb-1 block font-['Inter'] text-sm font-medium text-gray-500" htmlFor={name}>
+      <label
+        className="mb-1 block font-['Inter'] text-sm font-medium text-gray-500"
+        htmlFor={fieldId}
+      >
         {label}
         {requiredFromProperties && <Required />}
       </label>
       <input
-        id={name}
+        id={fieldId}
         type="number"
         className={inputClassNames}
         placeholder={placeholder}
