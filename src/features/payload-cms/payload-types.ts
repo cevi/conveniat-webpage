@@ -94,6 +94,7 @@ export interface Config {
     'email-suppressions': EmailSuppression;
     'payload-workers': PayloadWorker;
     'chat-images': ChatImage;
+    'hof-dashboard-log': HofDashboardLogEntry;
     'smtp-bounce-mail-tracking': SmtpBounceMailTracking;
     forms: Form;
     'form-submissions': FormSubmission;
@@ -188,6 +189,7 @@ export interface Config {
     'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'payload-workers': PayloadWorkersSelect<false> | PayloadWorkersSelect<true>;
     'chat-images': ChatImagesSelect<false> | ChatImagesSelect<true>;
+    'hof-dashboard-log': HofDashboardLogSelect<false> | HofDashboardLogSelect<true>;
     'smtp-bounce-mail-tracking': SmtpBounceMailTrackingSelect<false> | SmtpBounceMailTrackingSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
@@ -5519,6 +5521,41 @@ export interface ChatImage {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "hof-dashboard-log".
+ */
+export interface HofDashboardLogEntry {
+  id: string;
+  action: 'withdrawn' | 'answersChanged' | 'formChanged' | 'settingsChanged' | 'exported';
+  actor?: (string | null) | User;
+  actorName?: string | null;
+  hof?: (string | null) | Hof;
+  hofName?: string | null;
+  form?: (string | null) | Form;
+  formTitle?: string | null;
+  submission?: string | null;
+  reviews?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  changes?:
+    | {
+        field: string;
+        label?: string | null;
+        from?: string | null;
+        to?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "smtp-bounce-mail-tracking".
  */
 export interface SmtpBounceMailTracking {
@@ -6093,6 +6130,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'chat-images';
         value: string | ChatImage;
+      } | null)
+    | ({
+        relationTo: 'hof-dashboard-log';
+        value: string | HofDashboardLogEntry;
       } | null)
     | ({
         relationTo: 'smtp-bounce-mail-tracking';
@@ -8398,6 +8439,32 @@ export interface ChatImagesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "hof-dashboard-log_select".
+ */
+export interface HofDashboardLogSelect<T extends boolean = true> {
+  action?: T;
+  actor?: T;
+  actorName?: T;
+  hof?: T;
+  hofName?: T;
+  form?: T;
+  formTitle?: T;
+  submission?: T;
+  reviews?: T;
+  changes?:
+    | T
+    | {
+        field?: T;
+        label?: T;
+        from?: T;
+        to?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "smtp-bounce-mail-tracking_select".
  */
 export interface SmtpBounceMailTrackingSelect<T extends boolean = true> {
@@ -10539,7 +10606,7 @@ export interface VisitDayBillSetting {
 export interface HofDashboardSetting {
   id: string;
   /**
-   * The dashboard’s tabs in their order, between "Overview" and "Documents". A form picks its tab under "Hof dashboard", a deadline or document here. A tab still in use cannot be removed. The forms of "Material" are the material orders the Ressort confirms one by one.
+   * The dashboard’s tabs in their order, between "Overview" and "Documents". A form picks its tab under "Hof dashboard", a deadline, info or document here. A tab still in use cannot be removed. The forms of "Material" are the material orders the Ressort confirms one by one.
    */
   areas?:
     | {
@@ -10556,6 +10623,39 @@ export interface HofDashboardSetting {
         date: string;
         title: string;
         area: string;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * What the Höfe should know but hand nothing in for. Shown in this order below the forms, folded up.
+   */
+  infos?:
+    | {
+        title: string;
+        area: string;
+        /**
+         * Read without opening the info.
+         */
+        summary?: string | null;
+        body?: {
+          root: {
+            type: string;
+            children: {
+              type: any;
+              version: number;
+              [k: string]: unknown;
+            }[];
+            direction: ('ltr' | 'rtl') | null;
+            format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+            indent: number;
+            version: number;
+          };
+          [k: string]: unknown;
+        } | null;
+        /**
+         * Shown here and under "Documents", no longer with the forms of the tab.
+         */
+        documents?: (string | Document)[] | null;
         id?: string | null;
       }[]
     | null;
@@ -11273,6 +11373,16 @@ export interface HofDashboardSettingsSelect<T extends boolean = true> {
         area?: T;
         id?: T;
       };
+  infos?:
+    | T
+    | {
+        title?: T;
+        area?: T;
+        summary?: T;
+        body?: T;
+        documents?: T;
+        id?: T;
+      };
   documents?:
     | T
     | {
@@ -11663,6 +11773,7 @@ export interface TaskCreateCollectionExport {
       | 'email-suppressions'
       | 'payload-workers'
       | 'chat-images'
+      | 'hof-dashboard-log'
       | 'smtp-bounce-mail-tracking'
       | 'forms'
       | 'form-submissions'

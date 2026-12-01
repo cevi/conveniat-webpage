@@ -1,5 +1,6 @@
 'use client';
 
+import { useFieldId } from '@/features/payload-cms/components/form/hooks/use-field-id';
 import { Required } from '@/features/payload-cms/components/form/required';
 import { fieldIsRequiredText } from '@/features/payload-cms/components/form/static-form-texts';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
@@ -49,6 +50,7 @@ export const Select: React.FC<
   optionType,
   allowMultiple,
 }) => {
+  const fieldId = useFieldId(name);
   requiredFromProperties ??= false;
   const hasError = error !== undefined;
 
@@ -70,7 +72,10 @@ export const Select: React.FC<
     return (
       <div className="mb-4">
         <div>
-          <label className="font-body mb-1 block text-sm font-medium text-gray-500" htmlFor={name}>
+          <label
+            className="font-body mb-1 block text-sm font-medium text-gray-500"
+            htmlFor={fieldId}
+          >
             {label}
             {requiredFromProperties && <Required />}
           </label>
@@ -83,8 +88,8 @@ export const Select: React.FC<
             }}
             render={({ field: { onChange, value, ref } }) => (
               <ReactSelect
-                inputId={name}
-                instanceId={name}
+                inputId={fieldId}
+                instanceId={fieldId}
                 isMulti={allowMultiple}
                 onChange={(selectedOptions) => {
                   if (allowMultiple) {
@@ -229,7 +234,7 @@ export const Select: React.FC<
                     )}
                   >
                     <input
-                      id={`${name}-${option.value}`}
+                      id={`${fieldId}-${option.value}`}
                       type={allowMultiple ? 'checkbox' : 'radio'}
                       name={allowMultiple ? undefined : name}
                       value={option.value}
@@ -261,7 +266,7 @@ export const Select: React.FC<
                       )}
                     />
                     <label
-                      htmlFor={`${name}-${option.value}`}
+                      htmlFor={`${fieldId}-${option.value}`}
                       className={cn(
                         'font-body ml-3 block flex-1 cursor-pointer py-2.5 text-sm font-medium transition-colors',
                         {

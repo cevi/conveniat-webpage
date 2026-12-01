@@ -61,6 +61,18 @@ const FILES = [
   { id: 'file-3', formSubmission: 'sued-other' },
 ];
 
+/** The Höfe as the billing sync keeps them: with names, and from before it kept them. */
+const HOF_DOCUMENTS = [
+  {
+    id: 'hof-nord',
+    addressManagers: [
+      { name: 'Anna Beispiel v/o Fuchs', email: 'anna@example.com' },
+      { name: null, email: 'bau@example.com' },
+    ],
+  },
+  { id: 'hof-sued', addressManagerEmails: 'chris@example.com', excludedFromReport: true },
+];
+
 type Clause = Record<string, { equals?: string; in?: string[] }>;
 
 const matches = (document: Record<string, unknown>, clauses: Clause[]): boolean =>
@@ -78,6 +90,7 @@ const mockPayload = {
       if (collection === 'forms') {
         return Promise.resolve({ docs: mockForms });
       }
+      if (collection === 'hoefe') return Promise.resolve({ docs: HOF_DOCUMENTS });
       const clauses = where.and ?? [where];
       const found = (collection === 'form-submissions' ? mockSubmissions : FILES).filter(
         (document) => matches(document as unknown as Record<string, unknown>, clauses),
@@ -124,7 +137,8 @@ beforeEach(() => {
 
 describe('getHofOverview', () => {
   it('counts every area of every Hof as its own dashboard does', async () => {
-    const [nord, sued] = await getHofOverview([HOF_NORD, HOF_SUED], 'de');
+    const { forms, hoefe } = await getHofOverview([HOF_NORD, HOF_SUED], 'de');
+    const [nord, sued] = hoefe;
 
     expect(nord).toEqual({
       ...HOF_NORD,
@@ -156,6 +170,9 @@ describe('getHofOverview', () => {
           formStates: ['missing'],
         },
       },
+      forms: { 'form-plan': 'waiting', 'form-stand': 'waiting', 'form-order': 'missing' },
+      contacts: ['anna@example.com', 'bau@example.com'],
+      excluded: false,
       // two files handed in, and a PDF of each of the four submissions
       files: 6,
     });
@@ -187,9 +204,22 @@ describe('getHofOverview', () => {
           formStates: ['missing'],
         },
       },
+      forms: { 'form-plan': 'missing', 'form-stand': 'missing', 'form-order': 'missing' },
+      contacts: ['chris@example.com'],
+      excluded: true,
       // a file of a form not on the dashboard is not the Hof's to download here
       files: 0,
     });
+    expect(forms).toEqual([
+      expect.objectContaining({
+        id: 'form-plan',
+        title: 'Hofbauten',
+        area: 'infrastructure',
+        deadline: PAST,
+      }),
+      expect.objectContaining({ id: 'form-stand', area: 'program', deadline: undefined }),
+      expect.objectContaining({ id: 'form-order', area: 'material', daysLeft: undefined }),
+    ]);
   });
 });
 
@@ -200,10 +230,14 @@ describe('getHofOverview form states', () => {
       { id: 'stand-b', form: 'form-stand', hof: 'hof-nord', approved: true },
       { id: 'stand-a', form: 'form-stand', hof: 'hof-nord', hofReviewStatus: 'revisionRequired' },
     ];
-    const [nord] = await getHofOverview([HOF_NORD], 'de');
+    const {
+      hoefe: [nord],
+    } = await getHofOverview([HOF_NORD], 'de');
 
-    expect(nord?.areas['infrastructure']?.formStates).toEqual(['accepted']);
-    // an entry sent back for a revision leaves the form missing, the accepted one aside
+    expect(nord?.forms['form-plan']).toBe('accepted');
+    // an entry sent back for a revision leaves the form to revise, the accepted one aside; the
+    // page of before the grid still reads it as missing
+    expect(nord?.forms['form-stand']).toBe('revision');
     expect(nord?.areas['program']?.formStates).toEqual(['missing']);
   });
 });
@@ -219,7 +253,9 @@ describe('getHofOverview with tabs set up by the editors', () => {
     };
     mockSubmissions = [{ id: 'general-1', form: 'form-general', hof: 'hof-nord' }];
 
-    const [nord] = await getHofOverview([HOF_NORD], 'de');
+    const {
+      hoefe: [nord],
+    } = await getHofOverview([HOF_NORD], 'de');
 
     expect(Object.keys(nord?.areas ?? {})).toEqual(['general', 'infrastructure']);
     expect(nord?.areas['general']).toMatchObject({ forms: 1, done: 1, toReview: 1 });

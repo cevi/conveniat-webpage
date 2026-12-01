@@ -26,7 +26,7 @@ export const isHofDashboardReviewer = (user: HitobitoNextAuthUser): boolean =>
  * The session carries only group ids, so the roles are read off the Payload user, where the
  * login copies them from the Cevi.DB profile.
  */
-const findAdministeredHoefe = async (
+export const listAdministeredHoefe = async (
   payload: Pick<Payload, 'find' | 'findByID'>,
   user: HitobitoNextAuthUser,
 ): Promise<HofName[]> => {
@@ -52,7 +52,7 @@ export const listAccessibleHoefe = async (
   user: HitobitoNextAuthUser,
 ): Promise<HofName[]> => {
   const reviewer = isHofDashboardReviewer(user);
-  const hoefe = reviewer ? await findHoefe(payload) : await findAdministeredHoefe(payload, user);
+  const hoefe = reviewer ? await findHoefe(payload) : await listAdministeredHoefe(payload, user);
 
   logger.debug('Resolved the Höfe of a Hof dashboard user', {
     'hof_dashboard.reviewer': reviewer,

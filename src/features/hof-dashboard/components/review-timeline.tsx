@@ -1,5 +1,4 @@
 import type { HofDashboardEntry } from '@/features/hof-dashboard/api/hof-dashboard-data';
-import { LABEL_CLASS } from '@/features/hof-dashboard/components/dashboard-ui';
 import { formatDateTime, translate } from '@/features/hof-dashboard/texts';
 import { entrySteps, type TimelineStep } from '@/features/hof-dashboard/utils/review-steps';
 import type { Locale } from '@/types/types';
@@ -53,12 +52,29 @@ export const Timeline: React.FC<{ steps: readonly TimelineStep[]; locale: Locale
  * The history of one submission, open for the Hof and the Ressort alike: who handed it in, and
  * every status the Ressort set and every comment it wrote, each with the name and the time.
  */
-export const EntryTimeline: React.FC<{ entry: HofDashboardEntry; locale: Locale }> = ({
-  entry,
-  locale,
-}) => (
-  <section className="space-y-3">
-    <h5 className={LABEL_CLASS}>{translate('history', locale)}</h5>
-    <Timeline steps={entrySteps(entry, locale)} locale={locale} />
-  </section>
-);
+export const EntryTimeline: React.FC<{
+  entry: HofDashboardEntry;
+  /** A comment shown elsewhere already, left out here. */
+  quoted?: string | undefined;
+  locale: Locale;
+}> = ({ entry, quoted, locale }) => {
+  const steps = entrySteps(entry, locale);
+  const [only] = steps;
+  // nothing has happened to it yet
+  if (steps.length === 1 && only !== undefined) {
+    return (
+      <p className="text-base text-green-700">
+        {formatDateTime(only.at, locale)} · {only.by}
+      </p>
+    );
+  }
+  return (
+    <section className="space-y-3">
+      <h5 className="text-base font-semibold text-green-900">{translate('history', locale)}</h5>
+      <Timeline
+        steps={steps.map((step) => (step.quote === quoted ? { ...step, quote: undefined } : step))}
+        locale={locale}
+      />
+    </section>
+  );
+};

@@ -14,7 +14,8 @@ import { signOutNeedsConnectionText, useSignOut } from '@/hooks/use-sign-out';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { reloadPage } from '@/utils/reload-page';
-import { ChevronRight, LogOut } from 'lucide-react';
+import { cn } from '@/utils/tailwindcss-override';
+import { ChevronLeft, ChevronRight, LogOut, UserCog } from 'lucide-react';
 import type React from 'react';
 import { Fragment, useId, useState } from 'react';
 
@@ -34,26 +35,28 @@ const CRUMB_LINK_CLASS =
 /** Where the user is in the dashboard, each step before the last one a way back. */
 const Breadcrumbs: React.FC<{ crumbs: Crumb[]; locale: Locale }> = ({ crumbs, locale }) => (
   <nav aria-label={translate('breadcrumbs', locale)} className="min-w-0">
-    <ol className="flex flex-wrap items-center gap-x-1 text-sm">
+    <ol className="flex items-center gap-x-1 text-sm sm:flex-wrap">
       {crumbs.map((crumb, index) => {
         const isLast = index === crumbs.length - 1;
         return (
           <Fragment key={crumb.label}>
             {index > 0 && (
-              <li aria-hidden className="text-green-500">
+              <li aria-hidden className="hidden text-green-500 sm:block">
                 <ChevronRight className="h-4 w-4" />
               </li>
             )}
             <li className="min-w-0">
               {isLast ? (
                 (crumb.control ?? (
-                  <span aria-current="page" className="text-heading px-1 font-semibold">
+                  <span aria-current="page" className="text-heading font-semibold">
                     {crumb.label}
                   </span>
                 ))
               ) : (
                 <button type="button" className={CRUMB_LINK_CLASS} onClick={crumb.onClick}>
-                  {crumb.label}
+                  {/* on a phone the path has no room, the way back does */}
+                  <ChevronLeft aria-hidden className="h-5 w-5 sm:hidden" />
+                  <span className="sr-only sm:not-sr-only">{crumb.label}</span>
                 </button>
               )}
             </li>
@@ -62,6 +65,19 @@ const Breadcrumbs: React.FC<{ crumbs: Crumb[]; locale: Locale }> = ({ crumbs, lo
       })}
     </ol>
   </nav>
+);
+
+const BAR_SELECT_CLASS =
+  'border-line text-heading h-11 w-auto max-w-full min-w-0 gap-2 rounded-lg bg-white font-semibold shadow-none focus-visible:ring-2 focus-visible:ring-green-600';
+
+const BarSelectOptions: React.FC<{ options: { id: string; name: string }[] }> = ({ options }) => (
+  <SelectContent className="max-w-(--radix-select-content-available-width) bg-white">
+    {options.map((option) => (
+      <SelectItem key={option.id} value={option.id} className="min-h-11 whitespace-normal">
+        {option.name}
+      </SelectItem>
+    ))}
+  </SelectContent>
 );
 
 /** The last step of the path as a choice between Höfe, for those who see more than one. */
@@ -81,25 +97,54 @@ export const HofSwitch: React.FC<{
         <SelectTrigger
           id={id}
           aria-current="page"
-          className="border-line text-heading h-11 w-auto max-w-full min-w-0 gap-2 rounded-lg bg-white font-semibold shadow-none focus-visible:ring-2 focus-visible:ring-green-600 sm:max-w-[24rem] [&>span]:block [&>span]:truncate"
+          className={cn(BAR_SELECT_CLASS, 'sm:max-w-[24rem] [&>span]:block [&>span]:truncate')}
         >
           <SelectValue />
         </SelectTrigger>
-        <SelectContent className="max-w-(--radix-select-content-available-width) bg-white">
-          {hoefe.map((candidate) => (
-            <SelectItem
-              key={candidate.id}
-              value={candidate.id}
-              className="min-h-11 whitespace-normal"
-            >
-              {candidate.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
+        <BarSelectOptions options={hoefe} />
       </Select>
     </>
   );
 };
+
+/**
+ * The choice of what the user sees the dashboard as, for those with more than one role. On a
+ * phone, where the path needs the room, it is an icon.
+ */
+export const RoleSwitch: React.FC<{
+  roles: { id: string; name: string }[];
+  value: string;
+  onChange: (roleId: string) => void;
+  locale: Locale;
+}> = ({ roles, value, onChange, locale }) => {
+  const id = useId();
+  const current = roles.find((role) => role.id === value)?.name ?? '';
+  return (
+    <>
+      <label htmlFor={id} className="sr-only">
+        {translate('role', locale)}
+      </label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger
+          id={id}
+          title={`${translate('role', locale)}: ${current}`}
+          className={cn(BAR_SELECT_CLASS, '[&>span]:sr-only lg:[&>span]:not-sr-only')}
+        >
+          <UserCog className="h-4 w-4 shrink-0 lg:hidden" aria-hidden />
+          <SelectValue />
+        </SelectTrigger>
+        <BarSelectOptions options={roles} />
+      </Select>
+    </>
+  );
+};
+
+/** The name of a view that is not a Hof's own, for those with no other: the Ressort's, say. */
+export const RoleBadge: React.FC<{ children: string }> = ({ children }) => (
+  <span className="border-line hidden rounded-full border bg-white px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-green-700 lg:inline">
+    {children}
+  </span>
+);
 
 /**
  * Who is signed in, and the way out: the dashboard shows one person's Höfe, so on a shared
@@ -165,7 +210,7 @@ export const ResponsibleLine: React.FC<{ people: HofContact[]; locale: Locale }>
   people,
   locale,
 }) => (
-  <p className="text-[15px] text-green-700">
+  <p className="text-base text-green-700">
     <span className="font-semibold">{translate('responsibleShort', locale)}: </span>
     {people.length === 0
       ? translate('responsibleMissing', locale)
@@ -191,25 +236,18 @@ export const ResponsibleLine: React.FC<{ people: HofContact[]; locale: Locale }>
  * own; what is left here is a line about it, such as the Hof's AVP.
  */
 export const DashboardHeader: React.FC<{
+  /** None on a screen that names itself below. */
   crumbs: Crumb[];
-  /** Names the view where it is not a Hof's own: the Ressort's or the region's. */
-  badge?: string;
+  /** Who is signed in, and as what. */
   account: React.ReactNode;
   subline?: React.ReactNode;
   locale: Locale;
-}> = ({ crumbs, badge, account, subline, locale }) => (
+}> = ({ crumbs, account, subline, locale }) => (
   <>
     <SetPageBar>
       <div className={PAGE_BAR_ROW_CLASS}>
-        <Breadcrumbs crumbs={crumbs} locale={locale} />
-        <div className="flex shrink-0 items-center gap-2">
-          {badge !== undefined && (
-            <span className="border-line hidden rounded-full border bg-white px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-green-700 lg:inline">
-              {badge}
-            </span>
-          )}
-          {account}
-        </div>
+        {crumbs.length > 0 ? <Breadcrumbs crumbs={crumbs} locale={locale} /> : <span />}
+        <div className="flex shrink-0 items-center gap-2">{account}</div>
       </div>
     </SetPageBar>
     {subline}

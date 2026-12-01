@@ -120,16 +120,18 @@ const SingleField: React.FC<{
   }
 
   return (
-    <Component
-      {...field}
-      registerAction={register}
-      control={control}
-      error={fieldError}
-      required={field.required}
-      currentStepIndex={currentStepIndex}
-      formId={formId}
-      renderMode={renderMode}
-    />
+    <div data-field={fieldName} className="empty:hidden">
+      <Component
+        {...field}
+        registerAction={register}
+        control={control}
+        error={fieldError}
+        required={field.required}
+        currentStepIndex={currentStepIndex}
+        formId={formId}
+        renderMode={renderMode}
+      />
+    </div>
   );
 };
 

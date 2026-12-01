@@ -37,7 +37,7 @@ export const RegistrationChart: React.FC<{
       })}
       className="text-xs text-green-700 tabular-nums"
     >
-      <div className="relative mr-10 ml-8 h-40">
+      <div className="relative mr-10 ml-10 h-40">
         {[0, step, top].map((tick) => (
           <div
             key={tick}
@@ -87,7 +87,7 @@ export const RegistrationChart: React.FC<{
           </div>
         ))}
       </div>
-      <div className="mt-2 mr-10 ml-8 flex justify-between">
+      <div className="mt-2 mr-10 ml-10 flex justify-between">
         <span>{formatDate(first.date, locale)}</span>
         <span>{formatDate(last.date, locale)}</span>
       </div>

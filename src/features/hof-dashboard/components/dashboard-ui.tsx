@@ -1,20 +1,21 @@
-import { HOF_ENTRY_STATUS_LABELS, type HofAreaIcon } from '@/features/hof-dashboard/constants';
-import { formatCountdown, formatDate, translate } from '@/features/hof-dashboard/texts';
+import {
+  HOF_ENTRY_STATUS_LABELS,
+  type HofAreaIcon,
+  type HofEntryStatus,
+} from '@/features/hof-dashboard/constants';
+import { formatCountdown, formatDay, translate } from '@/features/hof-dashboard/texts';
 import {
   isOpen,
   type SubmissionProgress,
-  type SubmissionState,
 } from '@/features/hof-dashboard/utils/submission-progress';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import {
-  AlertCircle,
   CalendarDays,
-  CheckCircle2,
   ClipboardList,
-  Clock,
   Hammer,
   Info,
+  Lock,
   Package,
   Sparkles,
   Tent,
@@ -25,7 +26,7 @@ import type React from 'react';
 
 /** The main action, the submit button of the site's forms. */
 export const PRIMARY_BUTTON_CLASS =
-  'bg-conveniat-green inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-gray-100 transition duration-100 hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-base [&_svg]:h-4 [&_svg]:w-4';
+  'bg-conveniat-green inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-gray-100 transition duration-100 hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-base [&_svg]:h-4 [&_svg]:w-4';
 
 /** A secondary action: outlined, on white. */
 export const SECONDARY_BUTTON_CLASS =
@@ -35,8 +36,8 @@ export const SECONDARY_BUTTON_CLASS =
 export const QUIET_BUTTON_CLASS =
   'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-green-900 transition hover:bg-gray-50 [&_svg]:h-4 [&_svg]:w-4';
 
-/** The small uppercase label over a part of the dashboard, "NOCH OFFEN", "ABGABEN". */
-export const LABEL_CLASS = 'text-xs font-bold tracking-[0.08em] text-green-700 uppercase';
+/** The quiet label over a column or a part of a table. */
+export const LABEL_CLASS = 'text-sm font-semibold text-green-700';
 
 /** The card every part of the dashboard sits in, so their edges and padding match. */
 export const Panel: React.FC<{ children: React.ReactNode; className?: string }> = ({
@@ -63,94 +64,85 @@ export const SectionHeading: React.FC<{
   </h3>
 );
 
-/**
- * How loud a status reads: done, open, due soon, sent back for revision or overdue, as the
- * spec's traffic light.
- */
-type StatusTone = 'done' | 'neutral' | 'warning' | 'attention' | 'alert';
+/** Where something handed in stands, as a mark: accepted, waiting, sent back, or missing. */
+export type MarkState = 'accepted' | 'waiting' | 'revision' | 'missing';
 
-/**
- * Only what needs someone's attention is a coloured pill; done and open are a grey icon and
- * text, so the pills that remain stand out.
- */
-const TONE_STYLE: Record<
-  StatusTone,
-  { icon: React.FC<{ className?: string }>; className: string }
-> = {
-  done: { icon: CheckCircle2, className: 'text-green-700 [&>svg]:text-green-500' },
-  neutral: { icon: Clock, className: 'text-green-700 [&>svg]:text-green-500' },
-  warning: {
-    icon: Clock,
-    className:
-      'rounded-full px-2 py-0.5 ring-1 ring-inset bg-amber-50 text-amber-800 ring-amber-200',
-  },
-  // the Hof has to act: amber like due soon, marked like an alert
-  attention: {
-    icon: AlertCircle,
-    className:
-      'rounded-full px-2 py-0.5 ring-1 ring-inset bg-amber-50 text-amber-800 ring-amber-200',
-  },
-  alert: {
-    icon: AlertCircle,
-    className: 'rounded-full px-2 py-0.5 ring-1 ring-inset bg-red-50 text-red-800 ring-red-200',
-  },
+const MARK_TONE: Record<MarkState, string> = {
+  accepted: 'text-conveniat-green',
+  waiting: 'text-conveniat-green',
+  revision: 'text-amber-700',
+  missing: 'text-green-300',
 };
 
-/** A short status with its icon: a pill tinted by urgency, or quiet when nothing is due. */
-export const StatusPill: React.FC<{ tone: StatusTone; children: React.ReactNode }> = ({
-  tone,
-  children,
-}) => {
-  const { icon: Icon, className } = TONE_STYLE[tone];
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap',
-        className,
-      )}
-    >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      {children}
-    </span>
-  );
+/** What a submission's status looks like as a mark. */
+const MARK_OF_STATUS: Record<HofEntryStatus, MarkState> = {
+  submitted: 'waiting',
+  inReview: 'waiting',
+  revisionRequired: 'revision',
+  accepted: 'accepted',
 };
 
-const STATE_TONE: Record<SubmissionState, StatusTone> = {
-  done: 'done',
-  open: 'neutral',
-  dueSoon: 'warning',
-  overdue: 'alert',
-  closed: 'neutral',
+/** Full once accepted, half while it waits for the Ressort, a dot once sent back, else empty. */
+export const StateMark: React.FC<{ state: MarkState; className?: string }> = ({
+  state,
+  className,
+}) => (
+  <svg
+    viewBox="0 0 16 16"
+    aria-hidden
+    className={cn('h-[16px] w-[16px] shrink-0', MARK_TONE[state], className)}
+  >
+    <circle
+      cx="8"
+      cy="8"
+      r="6.5"
+      fill={state === 'accepted' ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth={state === 'missing' ? 1.25 : 1.75}
+    />
+    {state === 'waiting' && <path d="M8 1.5a6.5 6.5 0 0 0 0 13z" fill="currentColor" />}
+    {state === 'revision' && <circle cx="8" cy="8" r="2.75" fill="currentColor" />}
+  </svg>
+);
+
+/** Where a form stands, as one mark; one that closed or is overdue says so. */
+export const FormMark: React.FC<{ progress: SubmissionProgress }> = ({ progress }) => {
+  if (progress.state === 'closed') {
+    return <Lock aria-hidden className="h-[16px] w-[16px] shrink-0 text-green-500" />;
+  }
+  if (progress.gap === 'revision') return <StateMark state="revision" />;
+  if (progress.state === 'overdue') return <StateMark state="missing" className="text-danger" />;
+  if (progress.gap === 'missing') return <StateMark state="missing" />;
+  return <StateMark state={progress.status === 'accepted' ? 'accepted' : 'waiting'} />;
 };
 
-/** The Ressort's status once handed in, else that it is still missing. */
-const progressLabel = (progress: SubmissionProgress, locale: Locale): string => {
+/** Where a form stands in a word, where that is more than open. */
+export const standingOf = (progress: SubmissionProgress, locale: Locale): string | undefined => {
   if (progress.state === 'closed') return translate('gapClosed', locale);
-  if (progress.gap === 'missing') return translate('gapMissing', locale);
   if (progress.gap === 'revision') return HOF_ENTRY_STATUS_LABELS.revisionRequired[locale];
+  if (progress.gap === 'missing') return undefined;
   return HOF_ENTRY_STATUS_LABELS[progress.status ?? 'submitted'][locale];
 };
 
-/** Where a form stands, as a pill: the same wherever it is shown. */
-export const ProgressPill: React.FC<{ progress: SubmissionProgress; locale: Locale }> = ({
-  progress,
+/** Where one submission stands, with the mark and the word of the lists. */
+export const EntryStanding: React.FC<{ status: HofEntryStatus; locale: Locale }> = ({
+  status,
   locale,
 }) => (
-  // a revision the Ressort asked for is the Hof's to act on, whatever the deadline says
-  <StatusPill
-    tone={
-      progress.gap === 'revision' && progress.state !== 'overdue'
-        ? 'attention'
-        : STATE_TONE[progress.state]
-    }
+  <span
+    className={cn(
+      'inline-flex items-center gap-2 text-sm',
+      status === 'revisionRequired' ? 'font-semibold text-amber-800' : 'text-green-700',
+    )}
   >
-    {progressLabel(progress, locale)}
-  </StatusPill>
+    <StateMark state={MARK_OF_STATUS[status]} />
+    {HOF_ENTRY_STATUS_LABELS[status][locale]}
+  </span>
 );
 
 /**
- * Where a form stands, named as everywhere else, and while something is missing the due date
- * and how far off it is.
+ * Where a form stands, with the same mark and words as in the lists, and while something is
+ * missing the due date and how far off it is.
  */
 export const ProgressLine: React.FC<{ progress: SubmissionProgress; locale: Locale }> = ({
   progress,
@@ -158,16 +150,29 @@ export const ProgressLine: React.FC<{ progress: SubmissionProgress; locale: Loca
 }) => {
   const due: string[] = [];
   if (isOpen(progress) && progress.deadline !== undefined) {
-    due.push(translate('dueOn', locale, { date: formatDate(progress.deadline, locale) }));
+    due.push(translate('dueOn', locale, { date: formatDay(progress.deadline, locale, 'long') }));
   }
   if (isOpen(progress) && progress.daysLeft !== undefined) {
     due.push(formatCountdown(progress.daysLeft, locale));
   }
+  const standing = standingOf(progress, locale);
   return (
     // a span, since it also sits inside the overview's row buttons
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-      <ProgressPill progress={progress} locale={locale} />
-      {due.length > 0 && <span className="text-gray-600">{due.join(' · ')}</span>}
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base">
+      <FormMark progress={progress} />
+      <span
+        className={cn(
+          'font-semibold',
+          progress.gap === 'revision' ? 'text-amber-800' : 'text-green-900',
+        )}
+      >
+        {standing ?? translate('gapMissing', locale)}
+      </span>
+      {due.length > 0 && (
+        <span className={progress.state === 'overdue' ? 'text-danger-text' : 'text-green-700'}>
+          {due.join(' · ')}
+        </span>
+      )}
     </span>
   );
 };
@@ -195,42 +200,3 @@ export const AreaIcon: React.FC<{ icon: HofAreaIcon; className?: string }> = ({
   const Icon = AREA_ICON[icon];
   return <Icon aria-hidden className={cn('h-4 w-4 shrink-0 text-green-700', className)} />;
 };
-
-/**
- * One mark of a segment bar: done, handed in and waiting for the Ressort, or still empty.
- */
-export type SegmentTone = 'filled' | 'waiting' | 'empty';
-
-/**
- * One segment per form of an area, so a Hof sees which of them are done rather than a share.
- * Read out as `label`.
- */
-export const SegmentBar: React.FC<{
-  segments: readonly SegmentTone[];
-  label: string;
-}> = ({ segments, label }) => (
-  <div role="img" aria-label={label} className="flex gap-1">
-    {segments.map((tone, index) => (
-      <span
-        key={index}
-        className={cn(
-          'h-1.5 min-w-2 flex-1 rounded-full',
-          tone === 'filled' && 'bg-conveniat-green',
-          tone === 'waiting' && 'bg-amber-500',
-          tone === 'empty' && 'bg-gray-100',
-        )}
-      />
-    ))}
-  </div>
-);
-
-/** What a colour of the segment bars stands for. */
-export const LegendMark: React.FC<{ className: string; label: string }> = ({
-  className,
-  label,
-}) => (
-  <span className="inline-flex items-center gap-2">
-    <span aria-hidden className={cn('h-1.5 w-5 rounded-full', className)} />
-    {label}
-  </span>
-);
