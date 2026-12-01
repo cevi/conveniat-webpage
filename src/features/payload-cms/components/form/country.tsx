@@ -48,7 +48,7 @@ export const Country: React.FC<
         }}
         render={({ field: { onChange, value, ref } }) => (
           <ReactSelect
-            inputId={name}
+            inputId={fieldId}
             onChange={(value_) => onChange(value_ ? value_.value : '')}
             options={countryOptions}
             value={countryOptions.find((c) => c.value === value)}

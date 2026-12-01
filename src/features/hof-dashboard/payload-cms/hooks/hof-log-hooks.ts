@@ -24,6 +24,24 @@ const idOf = (value: unknown): string | undefined => {
   return typeof id === 'string' ? id : undefined;
 };
 
+/**
+ * A hook of the log, which fails no save: whatever it reads or writes, an error is only logged.
+ * Without a return value Payload goes on with the document as it is.
+ */
+const neverFailing =
+  <T extends { req: PayloadRequest }>(hook: (hookArguments: T) => Promise<unknown>) =>
+  async (hookArguments: T): Promise<unknown> => {
+    try {
+      return await hook(hookArguments);
+    } catch (error) {
+      hookArguments.req.payload.logger.error({
+        err: error,
+        msg: 'Could not write the Hof dashboard log',
+      });
+      return undefined;
+    }
+  };
+
 /** The answers of a submission by the field they answer. */
 const answersOf = (submission: Partial<FormSubmission> | undefined): Map<string, string> =>
   new Map((submission?.submissionData ?? []).map(({ field, value }) => [field, value]));
@@ -32,13 +50,9 @@ const answersOf = (submission: Partial<FormSubmission> | undefined): Map<string,
  * Records what somebody edits in a Hof's submission in the admin panel: its answers, the Hof it
  * belongs to, or whether a report counts it. Its review keeps its own history, recordHofReview.
  */
-export const logSubmissionEdit: CollectionAfterChangeHook<FormSubmission> = async ({
-  doc,
-  previousDoc,
-  req,
-  context,
-  operation,
-}) => {
+export const logSubmissionEdit: CollectionAfterChangeHook<FormSubmission> = neverFailing<
+  Parameters<CollectionAfterChangeHook<FormSubmission>>[0]
+>(async ({ doc, previousDoc, req, context, operation }) => {
   if (operation !== 'update' || !environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD) return doc;
   const previous = previousDoc as Partial<FormSubmission> | undefined;
   const hofId = idOf(doc.hof);
@@ -98,14 +112,12 @@ export const logSubmissionEdit: CollectionAfterChangeHook<FormSubmission> = asyn
     req,
   );
   return doc;
-};
+});
 
 /** Records a submission taken back: who had handed it in and reviewed it goes with it otherwise. */
-export const logSubmissionWithdrawn: CollectionAfterDeleteHook<FormSubmission> = async ({
-  doc,
-  req,
-  context,
-}) => {
+export const logSubmissionWithdrawn: CollectionAfterDeleteHook<FormSubmission> = neverFailing<
+  Parameters<CollectionAfterDeleteHook<FormSubmission>>[0]
+>(async ({ doc, req, context }) => {
   const hofId = idOf(doc.hof);
   if (hofId === undefined || !environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD) return doc;
   const submitterId = idOf(doc.submittedBy);
@@ -144,7 +156,7 @@ export const logSubmissionWithdrawn: CollectionAfterDeleteHook<FormSubmission> =
     req,
   );
   return doc;
-};
+});
 
 /** A document as it is stored, with every language of its texts. */
 type Stored = Record<string, unknown>;
@@ -178,12 +190,9 @@ const FORM_SETTINGS = [
 ] as const;
 
 /** Remembers the published form, before a save that publishes changes it. */
-export const rememberFormForLog: CollectionBeforeChangeHook<Form> = async ({
-  data,
-  originalDoc,
-  operation,
-  req,
-}) => {
+export const rememberFormForLog: CollectionBeforeChangeHook<Form> = neverFailing<
+  Parameters<CollectionBeforeChangeHook<Form>>[0]
+>(async ({ data, originalDoc, operation, req }) => {
   if (
     operation === 'update' &&
     environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD &&
@@ -193,7 +202,7 @@ export const rememberFormForLog: CollectionBeforeChangeHook<Form> = async ({
     req.context[FORM_BEFORE] = await storedForm(req, originalDoc.id);
   }
   return data;
-};
+});
 
 const isPublishedInGerman = (form: Stored): boolean =>
   asStored(asStored(form['_localized_status'])['de'])['published'] === true;
@@ -202,7 +211,9 @@ const isPublishedInGerman = (form: Stored): boolean =>
  * Records what a publish changed in a form on the dashboard: its place there, its deadline, its
  * questions, whether it is published, or that it was deleted. A draft changes nothing for a Hof.
  */
-export const logFormChange: CollectionAfterChangeHook<Form> = async ({ doc, req, context }) => {
+export const logFormChange: CollectionAfterChangeHook<Form> = neverFailing<
+  Parameters<CollectionAfterChangeHook<Form>>[0]
+>(async ({ doc, req, context }) => {
   const before = req.context[FORM_BEFORE] as Stored | undefined;
   delete req.context[FORM_BEFORE];
   if (before === undefined || String(before['id']) !== doc.id) return doc;
@@ -230,7 +241,7 @@ export const logFormChange: CollectionAfterChangeHook<Form> = async ({ doc, req,
     );
   }
   return doc;
-};
+});
 
 /** The lists of the dashboard settings, with the fields that name a row of each. */
 const SETTINGS_LISTS = {
@@ -246,12 +257,14 @@ const storedSettings = async (request: PayloadRequest): Promise<Stored> =>
   asStored(await request.payload.db.findGlobal({ slug: 'hof-dashboard-settings', req: request }));
 
 /** Remembers the dashboard settings before a save changes them. */
-export const rememberSettingsForLog: GlobalBeforeChangeHook = async ({ data, req }) => {
+export const rememberSettingsForLog: GlobalBeforeChangeHook = neverFailing<
+  Parameters<GlobalBeforeChangeHook>[0]
+>(async ({ data, req }) => {
   if (environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD) {
     req.context[SETTINGS_BEFORE] = await storedSettings(req);
   }
   return data as unknown;
-};
+});
 
 const rowsOf = (settings: Stored, list: SettingsList): Stored[] => {
   const rows = settings[list];
@@ -291,7 +304,9 @@ const listChanges = (
 };
 
 /** Records what a save of the dashboard settings changed: tabs, deadlines, infos, documents. */
-export const logSettingsChange: GlobalAfterChangeHook = async ({ doc, req, context }) => {
+export const logSettingsChange: GlobalAfterChangeHook = neverFailing<
+  Parameters<GlobalAfterChangeHook>[0]
+>(async ({ doc, req, context }) => {
   const before = req.context[SETTINGS_BEFORE] as Stored | undefined;
   delete req.context[SETTINGS_BEFORE];
   if (before === undefined) return doc as unknown;
@@ -333,4 +348,4 @@ export const logSettingsChange: GlobalAfterChangeHook = async ({ doc, req, conte
     );
   }
   return doc as unknown;
-};
+});

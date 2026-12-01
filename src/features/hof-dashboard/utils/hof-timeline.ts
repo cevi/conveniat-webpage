@@ -88,8 +88,10 @@ export const timelineOf = (
   for (const { id, date, title, area } of deadlines) {
     const daysLeft = daysUntil(date, now);
     if (daysLeft < 0) continue;
-    const repeats = entries.some(
-      ({ form, progress }) => form.area === area && progress.daysLeft === daysLeft,
+    // a form handed in is shown on that day, not on the day it was due
+    const day = days.get(daysLeft);
+    const repeats = [...(day?.due ?? []), ...(day?.closed ?? [])].some(
+      ({ form }) => form.area === area,
     );
     if (!repeats) dayOf(date).milestones.push({ id, title });
   }

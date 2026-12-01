@@ -108,6 +108,17 @@ describe('timelineOf', () => {
     ]);
   });
 
+  it('keeps a deadline to come whose form is handed in', () => {
+    const days = timelineOf(
+      [form('done', JANUARY, { status: 'submitted' })],
+      [deadline(JANUARY, 'Grobkonzept')],
+      NOW,
+    );
+    expect(days.flatMap(({ milestones }) => milestones.map(({ title }) => title))).toEqual([
+      'Grobkonzept',
+    ]);
+  });
+
   it('counts the days in Zurich', () => {
     // half past midnight there, still the day before in UTC
     const [today] = timelineOf([form('due', '2026-11-30T23:30:00.000Z')], [], NOW).slice(-1);

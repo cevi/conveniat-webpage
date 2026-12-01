@@ -88,8 +88,8 @@ export const Select: React.FC<
             }}
             render={({ field: { onChange, value, ref } }) => (
               <ReactSelect
-                inputId={name}
-                instanceId={name}
+                inputId={fieldId}
+                instanceId={fieldId}
                 isMulti={allowMultiple}
                 onChange={(selectedOptions) => {
                   if (allowMultiple) {

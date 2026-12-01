@@ -208,6 +208,34 @@ describe('logFormChange', () => {
   });
 });
 
+const fails = (): Promise<never> => Promise.reject(new Error('down'));
+
+describe('a log that cannot read', () => {
+  it.each([
+    ['rememberFormForLog', rememberFormForLog, { data: {}, originalDoc: { id: 'form-plan' } }],
+    ['rememberSettingsForLog', rememberSettingsForLog, { data: {} }],
+    ['logSubmissionEdit', logSubmissionEdit, { previousDoc: PLAN, doc: { ...PLAN, hof: 'x' } }],
+    ['logSubmissionWithdrawn', logSubmissionWithdrawn, { doc: PLAN }],
+  ])('%s fails no save', async (_name, hook, arguments_) => {
+    const payload = request['payload'] as Record<string, unknown>;
+    payload['findByID'] = fails;
+    payload['db'] = { findOne: fails, findGlobal: fails };
+    await expect(run(hook as Hook, arguments_)).resolves.toBeUndefined();
+    expect((payload['logger'] as { error: jest.Mock }).error).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['logFormChange', logFormChange, 'hofLogFormBefore'],
+    ['logSettingsChange', logSettingsChange, 'hofLogSettingsBefore'],
+  ])('%s fails no save', async (_name, hook, key) => {
+    const payload = request['payload'] as Record<string, unknown>;
+    payload['db'] = { findOne: fails, findGlobal: fails };
+    request['context'] = { [key]: { id: 'form-plan' } };
+    await expect(run(hook as Hook, { doc: { id: 'form-plan' } })).resolves.toBeUndefined();
+    expect((payload['logger'] as { error: jest.Mock }).error).toHaveBeenCalled();
+  });
+});
+
 describe('logSettingsChange', () => {
   it('keeps what was added, removed, changed and moved, row by row', async () => {
     stored = {
