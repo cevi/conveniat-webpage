@@ -2,6 +2,7 @@ const mockAuth = jest.fn<Promise<unknown>, []>();
 const mockIsReviewer = jest.fn<boolean, [unknown]>();
 const mockGetMaterialOrders = jest.fn<Promise<{ id: string }[]>, [unknown, unknown]>();
 const mockRecordExport = jest.fn<Promise<void>, [string[], Date]>();
+const mockWriteLog = jest.fn<Promise<void>, [unknown, unknown]>();
 const mockBuildWorkbook = jest.fn<Promise<Buffer>, [unknown[], Set<string>, string]>();
 
 jest.mock('@/config/environment-variables', () => ({
@@ -29,6 +30,9 @@ jest.mock('@/features/hof-dashboard/api/material-orders', () => ({
   recordMaterialOrderExport: (formIds: string[], at: Date): Promise<void> =>
     mockRecordExport(formIds, at),
 }));
+jest.mock('@/features/hof-dashboard/payload-cms/hooks/hof-log', () => ({
+  writeHofLog: (payload: unknown, entry: unknown): Promise<void> => mockWriteLog(payload, entry),
+}));
 jest.mock('@/features/hof-dashboard/api/material-orders-export', () => ({
   MATERIAL_EXPORT_SHEETS: ['total', 'perHof', 'remarks', 'versions'],
   buildMaterialOrderWorkbook: (
@@ -45,7 +49,7 @@ const request = (query: string): Request =>
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockAuth.mockResolvedValue({ user: { uuid: 'user-1' } });
+  mockAuth.mockResolvedValue({ user: { uuid: 'user-1', name: 'Sara Keller' } });
   mockIsReviewer.mockReturnValue(true);
   mockGetMaterialOrders.mockResolvedValue([{ id: 'form-infra' }, { id: 'form-stadtleben' }]);
   mockBuildWorkbook.mockResolvedValue(Buffer.from('xlsx'));
@@ -82,6 +86,14 @@ describe('GET /api/hof-dashboard/material-orders', () => {
       'de',
     );
     expect(mockRecordExport.mock.calls[0]?.[0]).toEqual(['form-stadtleben']);
+    // who exported it is in the log
+    expect(mockWriteLog.mock.calls.map(([, entry]) => entry)).toEqual([
+      {
+        action: 'exported',
+        actor: { id: 'user-1', name: 'Sara Keller' },
+        formId: 'form-stadtleben',
+      },
+    ]);
   });
 
   it('exports every material form when none is named', async () => {

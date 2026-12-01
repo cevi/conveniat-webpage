@@ -1,8 +1,5 @@
 import type { MaterialOrderForm } from '@/features/hof-dashboard/api/material-orders';
-import {
-  buildMaterialOrderWorkbook,
-  distinctTitles,
-} from '@/features/hof-dashboard/api/material-orders-export';
+import { buildMaterialOrderWorkbook } from '@/features/hof-dashboard/api/material-orders-export';
 import ExcelJS from 'exceljs';
 
 const version = (
@@ -80,24 +77,6 @@ const rowsOf = (sheet: ExcelJS.Worksheet | undefined): unknown[][] =>
   (sheet?.getSheetValues() ?? []).flatMap((row) =>
     Array.isArray(row) ? [row.slice(1) as unknown[]] : [],
   );
-
-describe('distinctTitles', () => {
-  it('drops the words every title starts with', () => {
-    expect(
-      distinctTitles(['Materialbestellung Hof-Infrastruktur', 'Materialbestellung Stadtleben']),
-    ).toEqual(['Hof-Infrastruktur', 'Stadtleben']);
-  });
-
-  it('keeps a lone title, and the last word of a title that is all shared', () => {
-    expect(distinctTitles(['Materialbestellung Stadtleben'])).toEqual([
-      'Materialbestellung Stadtleben',
-    ]);
-    expect(distinctTitles(['Material', 'Material Stadtleben'])).toEqual([
-      'Material',
-      'Material Stadtleben',
-    ]);
-  });
-});
 
 describe('buildMaterialOrderWorkbook', () => {
   it('adds up the newest version of every Hof per material', async () => {

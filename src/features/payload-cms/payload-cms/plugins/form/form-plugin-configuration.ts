@@ -3,6 +3,12 @@ import { formHofDashboardField } from '@/features/hof-dashboard/payload-cms/form
 import { formSubmissionReviewFields } from '@/features/hof-dashboard/payload-cms/form-submission-review-fields';
 import { acceptOnApproval } from '@/features/hof-dashboard/payload-cms/hooks/accept-on-approval';
 import { checkHofDashboardSubmission } from '@/features/hof-dashboard/payload-cms/hooks/check-hof-dashboard-submission';
+import {
+  logFormChange,
+  logSubmissionEdit,
+  logSubmissionWithdrawn,
+  rememberFormForLog,
+} from '@/features/hof-dashboard/payload-cms/hooks/hof-log-hooks';
 import { recordHofReview } from '@/features/hof-dashboard/payload-cms/hooks/record-hof-review';
 import {
   hasAccessToThisHelper,
@@ -340,7 +346,13 @@ export const formPluginConfiguration = formBuilderPlugin({
         acceptOnApproval,
         recordHofReview,
       ],
-      afterChange: [workflowTriggerOnFormSubmission, markUploadedFilesPermanent, sendApprovalEmail],
+      afterChange: [
+        workflowTriggerOnFormSubmission,
+        markUploadedFilesPermanent,
+        sendApprovalEmail,
+        logSubmissionEdit,
+      ],
+      afterDelete: [logSubmissionWithdrawn],
     },
   },
   formOverrides: {
@@ -442,8 +454,8 @@ export const formPluginConfiguration = formBuilderPlugin({
     ],
     hooks: {
       beforeOperation: [rememberDraftSave],
-      beforeChange: [extractEmailLinksHook],
-      afterChange: [flushPageCacheOnChange],
+      beforeChange: [extractEmailLinksHook, rememberFormForLog],
+      afterChange: [flushPageCacheOnChange, logFormChange],
       afterDelete: [flushPageCacheOnDelete],
     },
   },

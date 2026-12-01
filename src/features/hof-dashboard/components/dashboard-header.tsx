@@ -15,7 +15,7 @@ import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { reloadPage } from '@/utils/reload-page';
 import { cn } from '@/utils/tailwindcss-override';
-import { ChevronRight, LogOut, UserCog } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LogOut, UserCog } from 'lucide-react';
 import type React from 'react';
 import { Fragment, useId, useState } from 'react';
 
@@ -35,26 +35,28 @@ const CRUMB_LINK_CLASS =
 /** Where the user is in the dashboard, each step before the last one a way back. */
 const Breadcrumbs: React.FC<{ crumbs: Crumb[]; locale: Locale }> = ({ crumbs, locale }) => (
   <nav aria-label={translate('breadcrumbs', locale)} className="min-w-0">
-    <ol className="flex flex-wrap items-center gap-x-1 text-sm">
+    <ol className="flex items-center gap-x-1 text-sm sm:flex-wrap">
       {crumbs.map((crumb, index) => {
         const isLast = index === crumbs.length - 1;
         return (
           <Fragment key={crumb.label}>
             {index > 0 && (
-              <li aria-hidden className="text-green-500">
+              <li aria-hidden className="hidden text-green-500 sm:block">
                 <ChevronRight className="h-4 w-4" />
               </li>
             )}
             <li className="min-w-0">
               {isLast ? (
                 (crumb.control ?? (
-                  <span aria-current="page" className="text-heading px-1 font-semibold">
+                  <span aria-current="page" className="text-heading font-semibold">
                     {crumb.label}
                   </span>
                 ))
               ) : (
                 <button type="button" className={CRUMB_LINK_CLASS} onClick={crumb.onClick}>
-                  {crumb.label}
+                  {/* on a phone the path has no room, the way back does */}
+                  <ChevronLeft aria-hidden className="h-5 w-5 sm:hidden" />
+                  <span className="sr-only sm:not-sr-only">{crumb.label}</span>
                 </button>
               )}
             </li>
@@ -208,7 +210,7 @@ export const ResponsibleLine: React.FC<{ people: HofContact[]; locale: Locale }>
   people,
   locale,
 }) => (
-  <p className="text-[15px] text-green-700">
+  <p className="text-base text-green-700">
     <span className="font-semibold">{translate('responsibleShort', locale)}: </span>
     {people.length === 0
       ? translate('responsibleMissing', locale)
@@ -234,6 +236,7 @@ export const ResponsibleLine: React.FC<{ people: HofContact[]; locale: Locale }>
  * own; what is left here is a line about it, such as the Hof's AVP.
  */
 export const DashboardHeader: React.FC<{
+  /** None on a screen that names itself below. */
   crumbs: Crumb[];
   /** Who is signed in, and as what. */
   account: React.ReactNode;
@@ -243,7 +246,7 @@ export const DashboardHeader: React.FC<{
   <>
     <SetPageBar>
       <div className={PAGE_BAR_ROW_CLASS}>
-        <Breadcrumbs crumbs={crumbs} locale={locale} />
+        {crumbs.length > 0 ? <Breadcrumbs crumbs={crumbs} locale={locale} /> : <span />}
         <div className="flex shrink-0 items-center gap-2">{account}</div>
       </div>
     </SetPageBar>

@@ -1,52 +1,38 @@
 'use client';
-import { toast } from '@/components/ui/toast';
 import type {
   HofDashboardDocument,
   HofDashboardEntry,
   HofDashboardForm,
 } from '@/features/hof-dashboard/api/hof-dashboard-data';
 import {
-  AreaIcon,
-  LABEL_CLASS,
+  EntryStanding,
   PRIMARY_BUTTON_CLASS,
   ProgressLine,
   SECONDARY_BUTTON_CLASS,
   SectionHeading,
-  StatusPill,
 } from '@/features/hof-dashboard/components/dashboard-ui';
 import { DocumentLinks } from '@/features/hof-dashboard/components/document-links';
 import { EntryAnswers } from '@/features/hof-dashboard/components/entry-answers';
-import { ReviewPanel } from '@/features/hof-dashboard/components/review-panel';
+import { EntryReview } from '@/features/hof-dashboard/components/entry-review';
 import { EntryTimeline } from '@/features/hof-dashboard/components/review-timeline';
-import {
-  HOF_ENTRY_STATUS_LABELS,
-  MATERIAL_AREA,
-  type HofDashboardAreaInfo,
-  type HofEntryStatus,
-} from '@/features/hof-dashboard/constants';
+import { MATERIAL_AREA, type HofDashboardArea } from '@/features/hof-dashboard/constants';
 import { useWarnBeforeLeaving } from '@/features/hof-dashboard/hooks/use-warn-before-leaving';
 import { useWithdrawSubmission } from '@/features/hof-dashboard/hooks/use-withdraw-submission';
-import { formatDate, translate, type TextKey } from '@/features/hof-dashboard/texts';
+import { formatDate, formatDay, translate, type TextKey } from '@/features/hof-dashboard/texts';
 import { entryHeading } from '@/features/hof-dashboard/utils/entry-heading';
 import type { SubmissionProgress } from '@/features/hof-dashboard/utils/submission-progress';
+import { isWaiting } from '@/features/hof-dashboard/utils/waiting-entries';
 import AccordionItem from '@/features/payload-cms/components/accordion/accordion-item';
 import { FormBlock } from '@/features/payload-cms/components/form';
 import { EarlierAnswersContext } from '@/features/payload-cms/components/form/earlier-answers';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { ShoppingCart, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, ShoppingCart, Trash2, Upload } from 'lucide-react';
 import type React from 'react';
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
-
-const ENTRY_TONE: Record<HofEntryStatus, 'done' | 'neutral' | 'attention'> = {
-  submitted: 'neutral',
-  inReview: 'neutral',
-  revisionRequired: 'attention',
-  accepted: 'done',
-};
 
 /** Takes a submission back after a second, inline question: no dialog over the page. */
 const WithdrawAction: React.FC<{ locale: Locale; onWithdraw: () => Promise<void> }> = ({
@@ -61,7 +47,7 @@ const WithdrawAction: React.FC<{ locale: Locale; onWithdraw: () => Promise<void>
     return (
       <button
         type="button"
-        className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-gray-500 transition hover:bg-gray-100 hover:text-gray-700"
+        className="-mx-2 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-base font-semibold text-green-700 transition hover:bg-gray-50 hover:text-green-900"
         onClick={() => setAsking(true)}
       >
         <Trash2 className="h-4 w-4" aria-hidden />
@@ -70,16 +56,13 @@ const WithdrawAction: React.FC<{ locale: Locale; onWithdraw: () => Promise<void>
     );
   }
   return (
-    <div
-      role="group"
-      className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-3"
-    >
-      <p className="text-sm font-medium text-red-900">{translate('withdrawQuestion', locale)}</p>
+    <div role="group" className="flex flex-wrap items-center gap-3">
+      <p className="text-base text-green-900">{translate('withdrawQuestion', locale)}</p>
       <div className="flex gap-2">
         <button
           type="button"
           aria-disabled={busy}
-          className="bg-cevi-red inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-4 text-sm font-bold text-white transition hover:opacity-90 aria-disabled:opacity-50"
+          className="border-danger-line text-danger-text hover:bg-danger-soft inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border bg-white px-4 text-base font-semibold transition aria-disabled:opacity-50"
           onClick={() => {
             if (busy) return;
             setBusy(true);
@@ -119,6 +102,12 @@ const EntryBlock: React.FC<{
   reviewFor?: string | undefined;
   /** Whether a reviewer can mark it final: the version that counts of a form of versions. */
   canFinalize?: boolean;
+  area: HofDashboardArea;
+  /** Off for the only version there is. */
+  showHeading?: boolean;
+  quoted?: string | undefined;
+  /** Off for an earlier version, which is not answered anymore. */
+  counts?: boolean;
   locale: Locale;
   onWithdraw: (id: string) => Promise<void>;
 }> = ({
@@ -127,29 +116,81 @@ const EntryBlock: React.FC<{
   showStatus = true,
   reviewFor,
   canFinalize = false,
+  area,
+  counts = true,
+  showHeading = true,
+  quoted,
   locale,
   onWithdraw,
-}) => (
-  <div className="space-y-4">
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <h4 className="text-sm font-bold text-gray-900">{heading}</h4>
-      {showStatus && (
-        <StatusPill tone={ENTRY_TONE[entry.status]}>
-          {HOF_ENTRY_STATUS_LABELS[entry.status][locale]}
-        </StatusPill>
+}) => {
+  const [draft, setDraft] = useState('');
+  useWarnBeforeLeaving(draft.trim() !== '');
+  return (
+    <div className="space-y-4">
+      {showHeading && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h4 className="text-base font-semibold text-green-900">{heading}</h4>
+          {showStatus && <EntryStanding status={entry.status} locale={locale} />}
+        </div>
+      )}
+      <EntryTimeline entry={entry} quoted={quoted} locale={locale} />
+      <EntryAnswers answers={entry.answers} locale={locale} />
+      {reviewFor !== undefined && (
+        <EntryReview
+          entry={entry}
+          name={heading}
+          hofId={reviewFor}
+          area={area}
+          waits={counts && isWaiting(entry)}
+          canFinalize={canFinalize}
+          oneOfMany={!canFinalize}
+          draft={draft}
+          onDraft={setDraft}
+          locale={locale}
+        />
+      )}
+      {/* taking it back is the Hof's; a reviewer answers it above instead */}
+      {entry.withdrawable && reviewFor === undefined && (
+        <WithdrawAction locale={locale} onWithdraw={() => onWithdraw(entry.id)} />
       )}
     </div>
-    <EntryTimeline entry={entry} locale={locale} />
-    <EntryAnswers answers={entry.answers} locale={locale} />
-    {reviewFor !== undefined && (
-      <ReviewPanel entry={entry} hofId={reviewFor} canFinalize={canFinalize} locale={locale} />
-    )}
-    {/* taking it back is the Hof's; a reviewer answers it above instead */}
-    {entry.withdrawable && reviewFor === undefined && (
-      <WithdrawAction locale={locale} onWithdraw={() => onWithdraw(entry.id)} />
-    )}
-  </div>
-);
+  );
+};
+
+/** One entry of a form that takes several, folded away until it is the one to look at. */
+const FoldedEntry: React.FC<{
+  entry: HofDashboardEntry;
+  heading: string;
+  startOpen: boolean;
+  children: React.ReactNode;
+  locale: Locale;
+}> = ({ entry, heading, startOpen, children, locale }) => {
+  const [open, setOpen] = useState(startOpen);
+  const id = useId();
+  return (
+    <div>
+      <h4>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          className="flex min-h-12 w-full cursor-pointer items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-green-600"
+          onClick={() => setOpen(!open)}
+        >
+          <span className="min-w-0 flex-1 text-base font-semibold text-green-900">{heading}</span>
+          <EntryStanding status={entry.status} locale={locale} />
+          <ChevronDown
+            aria-hidden
+            className={cn('h-4 w-4 shrink-0 text-green-500 transition', open && 'rotate-180')}
+          />
+        </button>
+      </h4>
+      <div id={id} hidden={!open} className="pb-4">
+        {children}
+      </div>
+    </div>
+  );
+};
 
 /** The label of the button that opens the form, after what there is already. */
 const actionLabel = (form: HofDashboardForm): TextKey => {
@@ -160,9 +201,18 @@ const actionLabel = (form: HofDashboardForm): TextKey => {
 };
 
 /** What the button's neighbour says about handing in again; nothing for a form of entries. */
-const actionHint = (form: HofDashboardForm): TextKey | undefined => {
+const actionHint = (form: HofDashboardForm, locale: Locale): string | undefined => {
   if (form.mode === 'entries') return undefined;
-  return form.area === MATERIAL_AREA ? 'orderHint' : 'versionsHint';
+  if (form.area === MATERIAL_AREA && form.deadline !== undefined) {
+    return translate('orderHint', locale, { date: formatDay(form.deadline, locale, 'long') });
+  }
+  return translate('versionsHint', locale);
+};
+
+/** What heads what was handed in. */
+const submissionsTitle = ({ entries }: HofDashboardForm, isReviewer: boolean): TextKey => {
+  if (isReviewer) return 'hofSubmissions';
+  return entries.length === 1 ? 'yourSubmission' : 'yourSubmissions';
 };
 
 /** What the Hof handed in so far: the newest version with the earlier ones folded away below. */
@@ -170,37 +220,48 @@ const Submissions: React.FC<{
   form: HofDashboardForm;
   hofId: string;
   isReviewer: boolean;
+  onWithdrawn: () => void;
+  /** The comment shown above already. */
+  quoted: string | undefined;
   locale: Locale;
-}> = ({ form, hofId, isReviewer, locale }) => {
+}> = ({ form, hofId, isReviewer, onWithdrawn, quoted, locale }) => {
   const [showEarlier, setShowEarlier] = useState(false);
-  const withdraw = useWithdrawSubmission(hofId, locale);
+  const withdrawSubmission = useWithdrawSubmission(hofId, locale);
+  const withdraw = async (submissionId: string): Promise<void> => {
+    await withdrawSubmission(submissionId);
+    onWithdrawn();
+  };
   const earlierId = useId();
   const [current, ...earlier] = form.entries;
 
   if (current === undefined) {
-    return (
-      <div className="border-line rounded-xl border border-dashed p-5">
-        <p className="text-base font-semibold text-green-900">{translate('nothingYet', locale)}</p>
-        {!isReviewer && (
-          <p className="mt-1 text-sm text-green-700">{translate('nothingYetHint', locale)}</p>
-        )}
-      </div>
-    );
+    return <p className="text-base text-green-700">{translate('nothingYet', locale)}</p>;
   }
 
   if (form.mode === 'entries') {
     return (
       <div className="divide-line border-line divide-y border-y">
         {form.entries.map((entry, index) => (
-          <div key={entry.id} className="py-4">
+          <FoldedEntry
+            key={entry.id}
+            entry={entry}
+            heading={entryHeading(form, index, locale)}
+            startOpen={
+              form.entries.length === 1 ||
+              (isReviewer ? isWaiting(entry) : entry.status === 'revisionRequired')
+            }
+            locale={locale}
+          >
             <EntryBlock
               entry={entry}
               heading={entryHeading(form, index, locale)}
+              showHeading={false}
               locale={locale}
               reviewFor={isReviewer ? hofId : undefined}
+              area={form.area}
               onWithdraw={withdraw}
             />
-          </div>
+          </FoldedEntry>
         ))}
       </div>
     );
@@ -209,10 +270,15 @@ const Submissions: React.FC<{
   return (
     <div className="space-y-4">
       <EntryBlock
+        // a new version is a new answer, with nothing left of the one to the last
+        key={current.id}
         entry={current}
+        showHeading={earlier.length > 0}
+        quoted={quoted}
         heading={entryHeading(form, 0, locale)}
         showStatus={false}
         reviewFor={isReviewer ? hofId : undefined}
+        area={form.area}
         canFinalize
         locale={locale}
         onWithdraw={withdraw}
@@ -239,6 +305,8 @@ const Submissions: React.FC<{
                     heading={entryHeading(form, index + 1, locale)}
                     locale={locale}
                     reviewFor={isReviewer ? hofId : undefined}
+                    area={form.area}
+                    counts={false}
                     onWithdraw={withdraw}
                   />
                 </div>
@@ -252,16 +320,13 @@ const Submissions: React.FC<{
 };
 
 /**
- * One form the Hof hands in, as the detail beside an area's list: where it stands, what to
- * hand in, the button that opens the form in place with the Hof filled in, the area's
- * documents, and what the Hof handed in with the Ressort's feedback. An opened form takes the
- * full width. Kept mounted while another form is shown, so what was typed survives a look at
- * it; `hidden` takes it out of view.
+ * One form the Hof hands in: where it stands, what to hand in, the form itself with the Hof
+ * filled in, its area's documents, and what the Hof handed in with the Ressort's feedback. The
+ * form is open until something is handed in, and behind a button after that. Kept mounted while
+ * another form is shown, so what was typed survives a look at it; `hidden` takes it out of view.
  */
 export const FormDetail: React.FC<{
   form: HofDashboardForm;
-  /** The form's tab. */
-  area: HofDashboardAreaInfo;
   progress: SubmissionProgress;
   hofId: string;
   /** A reviewer answers what the Hof handed in, and hands in nothing for it. */
@@ -269,48 +334,89 @@ export const FormDetail: React.FC<{
   /** The documents of the form's area. */
   documents: HofDashboardDocument[];
   hidden: boolean;
+  /** What else the Hof still has to hand in, offered once this is. */
+  next: { title: string; onOpen: () => void } | undefined;
+  /** Once what was under the reader is gone: handed in, or taken back. */
+  onMoved: () => void;
   locale: Locale;
-}> = ({ form, area, progress, hofId, isReviewer, documents, hidden, locale }) => {
+}> = ({ form, progress, hofId, isReviewer, documents, hidden, next, onMoved, locale }) => {
   const trpc = useTRPC();
-  const [open, setOpen] = useState(false);
+  const first = form.entries.length === 0;
+  // open until something is handed in. Its own state, since a colleague handing the form in
+  // meanwhile must not take it from under whoever fills it in
+  const [open, setOpen] = useState(first);
+  // handed in here, and what was the newest before it: the dashboard that shows it loads after
+  const [sent, setSent] = useState<{ after: string | undefined }>();
+  const loaded = sent !== undefined && form.entries[0]?.id !== sent.after;
+  const article = useRef<HTMLElement>(null);
+  // whatever was typed, chosen or uploaded; the form keeps its values to itself
+  const [touched, setTouched] = useState(false);
+  const onTouched = useCallback(() => setTouched(true), []);
+  const focusOnMount = useCallback(
+    (notice: HTMLElement | null) => notice?.focus({ preventScroll: true }),
+    [],
+  );
+  // said once: not on the next visit, nor once the Ressort has answered
+  if (sent !== undefined && (hidden || (loaded && progress.gap === 'revision'))) {
+    setSent(undefined);
+  }
   const queryClient = useQueryClient();
   const titleId = useId();
-  useWarnBeforeLeaving(open);
+  // a form of one section often repeats its name there, right under the title
+  const block = useMemo((): HofDashboardForm['form'] => {
+    const [section, ...more] = form.form.sections;
+    if (
+      section === undefined ||
+      more.length > 0 ||
+      section.formSection.sectionTitle !== form.title
+    ) {
+      return form.form;
+    }
+    return {
+      ...form.form,
+      sections: [{ ...section, formSection: { ...section.formSection, sectionTitle: '' } }],
+    };
+  }, [form.form, form.title]);
   const presetValues = useMemo(() => ({ [form.hofField]: hofId }), [form.hofField, hofId]);
 
   const revisionAsked = progress.gap === 'revision';
   const mayHandIn = !isReviewer && !form.closed && !form.finalized;
-  const hint = actionHint(form);
+  useWarnBeforeLeaving(mayHandIn && open && touched);
+  const hint = actionHint(form, locale);
+  // what the Ressort wants changed is the thing to read first
+  const feedback = form.entries
+    .find(({ status }) => status === 'revisionRequired')
+    ?.reviewLog.findLast(({ comment }) => comment !== undefined && comment !== '');
 
   return (
     <article
+      ref={article}
       data-form={form.id}
       tabIndex={-1}
       hidden={hidden}
       aria-labelledby={titleId}
-      className="border-line @container scroll-mt-24 space-y-6 rounded-[14px] border bg-white p-5 outline-none focus-visible:ring-2 focus-visible:ring-green-600 @xl:p-8"
+      className="@container space-y-6 p-5 outline-none focus-visible:ring-2 focus-visible:ring-green-600 focus-visible:ring-inset @xl:p-8"
     >
       <header className="space-y-2">
-        <p className={cn(LABEL_CLASS, 'flex items-center gap-2')}>
-          <AreaIcon icon={area.icon} />
-          {area.label[locale]}
-        </p>
-        <h3
-          id={titleId}
-          className="font-heading text-heading text-2xl font-extrabold text-balance @xl:text-3xl"
-        >
+        <h3 id={titleId} className="font-heading text-heading text-2xl font-extrabold text-balance">
           {form.title}
         </h3>
-        <ProgressLine progress={progress} locale={locale} />
+        {/* what was just handed in is said below */}
+        {sent === undefined && <ProgressLine progress={progress} locale={locale} />}
+        {form.description !== undefined && form.description !== '' && (
+          <p className="max-w-prose pt-1 text-base text-pretty whitespace-pre-line text-green-800">
+            {form.description}
+          </p>
+        )}
       </header>
 
-      {form.description !== undefined && form.description !== '' && (
-        <div className="bg-quiet rounded-xl px-5 py-4">
-          <p className="text-base font-semibold text-green-900">
-            {translate(isReviewer ? 'whatTheHofHandsIn' : 'whatYouHandIn', locale)}
-          </p>
-          <p className="mt-1 text-base text-pretty whitespace-pre-line text-green-800">
-            {form.description}
+      {revisionAsked && !isReviewer && sent === undefined && feedback !== undefined && (
+        <div className="bg-quiet max-w-3xl rounded-xl px-5 py-4">
+          <p className="text-base whitespace-pre-line text-green-900">{feedback.comment}</p>
+          <p className="mt-1 text-sm text-green-700">
+            {[feedback.by, formatDay(feedback.at, locale)]
+              .filter((part) => part !== '')
+              .join(' · ')}
           </p>
         </div>
       )}
@@ -327,73 +433,102 @@ export const FormDetail: React.FC<{
         </p>
       )}
 
-      {mayHandIn && !open && (
+      {sent !== undefined && (
+        <div
+          ref={focusOnMount}
+          tabIndex={-1}
+          role="status"
+          className="bg-tint flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl px-5 py-3 outline-none"
+        >
+          <p className="text-base font-semibold text-green-900">{translate('handedIn', locale)}</p>
+          {next !== undefined && (
+            <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={next.onOpen}>
+              {translate('nextOpen', locale, { form: next.title })}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* a further entry is the next thing to do, a further version is not */}
+      {mayHandIn && !open && (sent === undefined || (loaded && form.mode === 'entries')) && (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <button
             type="button"
             // once something is handed in, a new version is no longer the main thing to do,
             // unless the Ressort asked for it
-            className={
-              revisionAsked || form.entries.length === 0
-                ? PRIMARY_BUTTON_CLASS
-                : SECONDARY_BUTTON_CLASS
-            }
+            className={revisionAsked || first ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS}
             onClick={() => setOpen(true)}
           >
             {form.area === MATERIAL_AREA ? <ShoppingCart aria-hidden /> : <Upload aria-hidden />}
-            {translate(actionLabel(form), locale)}
+            {translate(revisionAsked ? 'revise' : actionLabel(form), locale)}
           </button>
-          {hint !== undefined && (
-            <p className="max-w-md text-sm text-pretty text-green-700">{translate(hint, locale)}</p>
+          {hint !== undefined && !revisionAsked && (
+            <p className="max-w-md text-sm text-pretty text-green-700">{hint}</p>
           )}
         </div>
       )}
 
       {mayHandIn && open && (
-        <div className="bg-page border-line space-y-2 rounded-xl border p-4 @xl:p-6">
+        <div className={cn('max-w-3xl space-y-2', !first && 'border-line border-y py-5')}>
           <EarlierAnswersContext.Provider value={form.earlierAnswers}>
             <FormBlock
-              form={form.form}
+              form={block}
               withBorder={false}
               presetValues={presetValues}
               initialValues={form.initialValues}
+              onTouched={onTouched}
+              cancel={
+                first ? undefined : (
+                  <button
+                    type="button"
+                    className={SECONDARY_BUTTON_CLASS}
+                    onClick={() => {
+                      setOpen(false);
+                      setTouched(false);
+                    }}
+                  >
+                    {translate('cancel', locale)}
+                  </button>
+                )
+              }
               onSubmitted={() => {
                 setOpen(false);
-                toast.success(translate('handedIn', locale));
+                setTouched(false);
+                setSent({ after: form.entries[0]?.id });
+                onMoved();
                 void queryClient.invalidateQueries(
                   trpc.hofDashboard.getHofDashboard.queryFilter({ hofId }),
                 );
+                void queryClient.invalidateQueries(trpc.hofDashboard.getAuditLogList.pathFilter());
               }}
             />
           </EarlierAnswersContext.Provider>
-          <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setOpen(false)}>
-            {translate('cancel', locale)}
-          </button>
         </div>
       )}
 
-      {/* a reviewer's answers need the width; for the Hof the documents sit beside its own */}
-      <div
-        className={cn(
-          'grid gap-8',
-          !isReviewer &&
-            documents.length > 0 &&
-            '@min-[600px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]',
-        )}
-      >
-        <section className="min-w-0 space-y-3">
-          <SectionHeading>
-            {translate(isReviewer ? 'hofSubmissions' : 'yourSubmissions', locale)}
-          </SectionHeading>
-          <Submissions form={form} hofId={hofId} isReviewer={isReviewer} locale={locale} />
+      {(isReviewer || !first) && (
+        <section className="space-y-3">
+          <SectionHeading>{translate(submissionsTitle(form, isReviewer), locale)}</SectionHeading>
+          <Submissions
+            form={form}
+            hofId={hofId}
+            isReviewer={isReviewer}
+            onWithdrawn={() => {
+              setSent(undefined);
+              onMoved();
+              article.current?.focus({ preventScroll: true });
+            }}
+            quoted={revisionAsked && !isReviewer ? feedback?.comment : undefined}
+            locale={locale}
+          />
         </section>
-        {documents.length > 0 && (
-          <section className="min-w-0 space-y-1 @min-[600px]:order-first">
-            <SectionHeading>{translate('formDocuments', locale)}</SectionHeading>
-            <DocumentLinks documents={documents} locale={locale} />
-          </section>
-        )}
-      </div>
+      )}
+      {documents.length > 0 && (
+        <section className="space-y-2">
+          <SectionHeading>{translate('formDocuments', locale)}</SectionHeading>
+          <DocumentLinks documents={documents} locale={locale} />
+        </section>
+      )}
     </article>
   );
 };

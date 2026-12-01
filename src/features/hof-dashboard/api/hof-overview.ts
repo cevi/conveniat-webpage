@@ -1,15 +1,18 @@
 import { getHofDashboardAreas } from '@/features/hof-dashboard/api/hof-dashboard-areas';
 import {
   countedSubmissions,
+  dashboardTitleOf,
   findDashboardForms,
   idOf,
   isClosedAtDeadline,
   needsAcceptance,
   sortDashboardForms,
   statusOf,
+  syncedContactsOf,
 } from '@/features/hof-dashboard/api/hof-dashboard-data';
 import type { HofDashboardArea, HofEntryStatus } from '@/features/hof-dashboard/constants';
 import {
+  daysUntil,
   getSubmissionProgress,
   type SubmissionProgress,
 } from '@/features/hof-dashboard/utils/submission-progress';
@@ -31,6 +34,9 @@ const MAX_SUBMISSIONS = 20_000;
  */
 export type HofFormState = 'accepted' | 'waiting' | 'missing';
 
+/** The same for the grid, which tells what was sent back from what was never handed in. */
+export type HofGridState = HofFormState | 'revision';
+
 /** Where one Hof stands in one area, as the reviewers' overview counts it. */
 export interface HofAreaSummary {
   /** Forms of the area on the dashboard. */
@@ -43,8 +49,19 @@ export interface HofAreaSummary {
   toReview: number;
   /** Submissions that count and are not yet accepted, or not yet final for a form of versions. */
   toAccept: number;
-  /** Every form of the area in the dashboard's order, as one mark each. */
+  /** Read by a page of before the grid, which stays open over a release. */
   formStates: HofFormState[];
+}
+
+/** A form of the dashboard, as a column of the reviewers' overview. */
+export interface HofOverviewForm {
+  id: string;
+  title: string;
+  area: HofDashboardArea;
+  deadline: string | undefined;
+  daysLeft: number | undefined;
+  /** Closed at its due date: nobody can hand it in anymore. */
+  closed: boolean;
 }
 
 /** One Hof in the reviewers' overview. */
@@ -53,6 +70,12 @@ export interface HofOverviewRow {
   name: string;
   /** By tab, for every tab of the dashboard. */
   areas: Record<HofDashboardArea, HofAreaSummary>;
+  /** By form, for every form of the dashboard. */
+  forms: Record<string, HofGridState>;
+  /** The addresses of its AVP, to write to those who have not handed something in. */
+  contacts: string[];
+  /** A Hof for tests: listed, but not counted. */
+  excluded: boolean;
   /**
    * What the Hof's ZIP holds: the files it handed in with any submission of a form on the
    * dashboard, and a PDF of each such submission.
@@ -126,19 +149,33 @@ export const findOverviewSubmissions = async (
 
 /**
  * Where every given Hof stands, area by area, for the reviewers: how many forms it has handed
- * in, how many are overdue, and what still waits for the Ressort. Counted as each Hof's own
- * dashboard counts them.
+ * in, how many are overdue, and what still waits for the Ressort, and where it stands with
+ * every form. Counted as each Hof's own dashboard counts them.
  */
 export const getHofOverview = async (
   hoefe: readonly HofName[],
   locale: Locale,
-): Promise<HofOverviewRow[]> => {
+): Promise<{ forms: HofOverviewForm[]; hoefe: HofOverviewRow[] }> => {
   const payload = await getPayload({ config });
-  const [areas, dashboardForms] = await Promise.all([
+  const [areas, dashboardForms, hofDocuments] = await Promise.all([
     getHofDashboardAreas(payload),
     findDashboardForms(payload, locale),
+    payload.find({
+      collection: 'hoefe',
+      where: { id: { in: hoefe.map((hof) => hof.id) } },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+      select: { addressManagerEmails: true, addressManagers: true, excludedFromReport: true },
+    }),
   ]);
-  const forms = sortDashboardForms(dashboardForms, locale);
+  const storedHoefe = new Map(hofDocuments.docs.map((hof) => [hof.id, hof]));
+  // a form whose tab is gone shows nowhere, see the summaries below
+  const areaOrder = areas.map((area) => area.id);
+  const forms = sortDashboardForms(dashboardForms, locale).toSorted(
+    (a, b) =>
+      areaOrder.indexOf(a.hofDashboard?.area ?? '') - areaOrder.indexOf(b.hofDashboard?.area ?? ''),
+  );
 
   const stored = await findOverviewSubmissions(
     payload,
@@ -171,8 +208,9 @@ export const getHofOverview = async (
   }
 
   const now = new Date();
-  return hoefe.map((hof): HofOverviewRow => {
+  const rows = hoefe.map((hof): HofOverviewRow => {
     const ofHof = stored.filter((submission) => idOf(submission.hof) === hof.id);
+    const standings: Record<string, HofGridState> = {};
     const summaries = Object.fromEntries(
       areas.map(({ id: area }): [HofDashboardArea, HofAreaSummary] => {
         const summary: HofAreaSummary = {
@@ -189,6 +227,7 @@ export const getHofOverview = async (
           const { counted, statuses, progress, state } = formStanding(form, ofHof, now);
           summary.forms += 1;
           if (progress.state === 'done') summary.done += 1;
+          standings[form.id] = progress.gap === 'revision' ? 'revision' : state;
           summary.formStates.push(state);
           if (progress.state === 'overdue') summary.overdue += 1;
           summary.toReview += statuses.filter(
@@ -201,6 +240,30 @@ export const getHofOverview = async (
         return [area, summary];
       }),
     );
-    return { id: hof.id, name: hof.name, areas: summaries, files: filesByHof.get(hof.id) ?? 0 };
+    const details = storedHoefe.get(hof.id);
+    return {
+      id: hof.id,
+      name: hof.name,
+      areas: summaries,
+      forms: standings,
+      contacts:
+        details === undefined ? [] : syncedContactsOf(details).map((contact) => contact.email),
+      excluded: details?.excludedFromReport === true,
+      files: filesByHof.get(hof.id) ?? 0,
+    };
   });
+  return {
+    forms: forms.map((form) => {
+      const deadline = form.hofDashboard?.deadline ?? undefined;
+      return {
+        id: form.id,
+        title: dashboardTitleOf(form),
+        area: form.hofDashboard?.area ?? '',
+        deadline,
+        daysLeft: deadline === undefined ? undefined : daysUntil(deadline, now),
+        closed: isClosedAtDeadline(form.hofDashboard, now),
+      };
+    }),
+    hoefe: rows,
+  };
 };

@@ -1,5 +1,11 @@
 import { getHofDashboardAreas } from '@/features/hof-dashboard/api/hof-dashboard-areas';
 import {
+  toDashboardDocument,
+  toDashboardInfos,
+  withInfoDocuments,
+  type HofDashboardInfo,
+} from '@/features/hof-dashboard/api/hof-dashboard-infos';
+import {
   type HofDashboardArea,
   type HofDashboardAreaInfo,
   type HofEntryMode,
@@ -154,6 +160,8 @@ export interface HofDashboardData {
   areas: HofDashboardAreaInfo[];
   deadlines: HofDashboardDeadline[];
   forms: HofDashboardForm[];
+  /** Missing in a dashboard the browser stored before there were any. */
+  infos?: HofDashboardInfo[];
   documents: HofDashboardDocument[];
   /** Whether the reader reviews: answers submissions instead of handing them in. */
   isReviewer: boolean;
@@ -229,7 +237,10 @@ const findResponsible = async (
 };
 
 /** The names of users by their id, as "First Last v/o Cevi name", for who handed something in. */
-const namesOfUsers = async (payload: Payload, ids: string[]): Promise<Map<string, string>> => {
+export const namesOfUsers = async (
+  payload: Payload,
+  ids: string[],
+): Promise<Map<string, string>> => {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
   const users = await payload.find({
@@ -877,24 +888,11 @@ export const getHofDashboardData = async (
       area: deadline.area,
     }));
 
-  const documents: HofDashboardDocument[] = (settings.documents ?? []).flatMap((entry) => {
-    const document = entry.document;
-    // a document without a file behind it has nothing to download
-    if (typeof document !== 'object' || typeof document.url !== 'string') return [];
-    return [
-      {
-        id: document.id,
-        title: document.title ?? document.filename ?? document.id,
-        url: document.url,
-        filesize: document.filesize ?? undefined,
-        area: entry.area ?? undefined,
-        filename: document.filename ?? undefined,
-        mimeType: document.mimeType ?? undefined,
-        updatedAt: document.updatedAt,
-        pdfThumbnailUrl: document.pdfThumbnailUrl ?? undefined,
-      },
-    ];
-  });
+  const infos = toDashboardInfos(settings.infos, areas);
+  const documents = withInfoDocuments(
+    (settings.documents ?? []).flatMap((entry) => toDashboardDocument(entry.document, entry.area)),
+    infos,
+  );
 
   return {
     hof: { id: hof.id, name: hof.name },
@@ -902,6 +900,7 @@ export const getHofDashboardData = async (
     areas,
     deadlines,
     forms: dashboardForms,
+    infos,
     documents,
     isReviewer,
   };

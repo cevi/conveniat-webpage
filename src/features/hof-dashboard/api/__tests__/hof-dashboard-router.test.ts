@@ -9,6 +9,7 @@ const mockOverview = jest.fn();
 const mockAcceptArea = jest.fn();
 const mockMaterialOrders = jest.fn();
 const mockRegions = jest.fn();
+const mockAuditLog = jest.fn();
 
 const HOEFE = [
   { id: 'hof-nord', name: 'Hof Nord', groupId: '990001' },
@@ -68,6 +69,10 @@ jest.mock('@/features/hof-dashboard/api/hof-dashboard-mutations', () => ({
   commentHofSubmission: (...parameters: unknown[]): unknown => mockComment(...parameters),
   acceptHofArea: (...parameters: unknown[]): unknown => mockAcceptArea(...parameters),
 }));
+jest.mock('@/features/hof-dashboard/api/audit-log', () => ({
+  MAX_AUDIT_EVENTS: 2000,
+  getAuditLog: (...parameters: unknown[]): unknown => mockAuditLog(...parameters),
+}));
 jest.mock('@/features/hof-dashboard/api/material-orders', () => ({
   getMaterialOrders: (...parameters: unknown[]): unknown => mockMaterialOrders(...parameters),
 }));
@@ -108,7 +113,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD = true;
   mockData.mockResolvedValue({ hof: { id: 'hof-sued', name: 'Hof Süd' } });
-  mockOverview.mockResolvedValue([]);
+  mockOverview.mockResolvedValue({ forms: [], hoefe: [] });
   mockAcceptArea.mockResolvedValue(2);
 });
 
@@ -135,7 +140,11 @@ describe('hofDashboardRouter', () => {
 
   it('withdraws a submission of the own Hof', async () => {
     await hofNordAdmin.deleteSubmission({ hofId: 'hof-nord', submissionId: 'sub-1' });
-    expect(mockWithdraw).toHaveBeenCalledWith({ id: 'hof-nord', name: 'Hof Nord' }, 'sub-1');
+    expect(mockWithdraw).toHaveBeenCalledWith(
+      { id: 'hof-nord', name: 'Hof Nord' },
+      'sub-1',
+      expect.objectContaining({ id: 'user-8' }),
+    );
   });
 
   it('opens the own Hof in the language asked for, and not as a reviewer', async () => {
@@ -189,7 +198,11 @@ describe('hofDashboardRouter', () => {
     await reviewingAvp.getHofDashboard({ hofId: 'hof-nord' });
     expect(mockData).toHaveBeenLastCalledWith('hof-nord', 'de', true);
     await reviewingAvp.deleteSubmission({ hofId: 'hof-nord', submissionId: 'sub-1' });
-    expect(mockWithdraw).toHaveBeenCalledWith({ id: 'hof-nord', name: 'Hof Nord' }, 'sub-1');
+    expect(mockWithdraw).toHaveBeenCalledWith(
+      { id: 'hof-nord', name: 'Hof Nord' },
+      'sub-1',
+      expect.objectContaining({ id: 'web-avp' }),
+    );
 
     await expect(
       reviewingAvp.getHofDashboard({ hofId: 'hof-sued', asAvp: true }),
@@ -293,6 +306,7 @@ describe('hofDashboardRouter', () => {
     await expect(reviewer.getHofOverview()).resolves.toEqual({
       isReviewer: true,
       areas: DEFAULT_HOF_DASHBOARD_AREAS,
+      forms: [],
       hoefe: [],
       ownHoefe: [],
     });
@@ -303,6 +317,25 @@ describe('hofDashboardRouter', () => {
       ],
       'de',
     );
+  });
+
+  it("gives a Hof's own people the log of their Hof, and of no other", async () => {
+    mockAuditLog.mockResolvedValue({ events: [], total: 0 });
+    const input = { locale: 'de', limit: 100 } as const;
+    await hofNordAdmin.getAuditLogList({ ...input, hofId: 'hof-nord' });
+    expect(mockAuditLog).toHaveBeenCalledTimes(1);
+    expect(mockAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hoefe: [{ id: 'hof-nord', name: 'Hof Nord' }],
+        ofOneHof: true,
+        isReviewer: false,
+      }),
+    );
+    await expect(
+      hofNordAdmin.getAuditLogList({ ...input, hofId: 'hof-sued' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(hofNordAdmin.getAuditLogList(input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(mockAuditLog).toHaveBeenCalledTimes(1);
   });
 
   it("keeps every Hof's material orders from a Hof's own people", async () => {

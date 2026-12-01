@@ -242,6 +242,7 @@ interface Dashboard {
   deadlines: unknown[];
   areas: typeof AREAS;
   forms: Record<string, unknown>[];
+  infos: unknown[];
   documents: unknown[];
   isReviewer: boolean;
 }
@@ -259,6 +260,7 @@ const dashboardOf = (
   deadlines: [],
   areas: AREAS,
   forms,
+  infos: [],
   documents: [],
   isReviewer: false,
 });
@@ -297,6 +299,9 @@ const mockBackend = async (
     onSubmission,
     overview,
     ownHoefe = [],
+    queue = [],
+    orders = [],
+    auditEvents = [],
   }: {
     signedIn?: boolean;
     hoefe?: { id: string; name: string }[];
@@ -309,6 +314,10 @@ const mockBackend = async (
     overview?: Record<string, unknown>[];
     /** The Höfe a reviewer is AVP of. */
     ownHoefe?: { id: string; name: string }[];
+    /** What waits for the Ressort, by form; read on every load. */
+    queue?: Record<string, unknown>[];
+    orders?: Record<string, unknown>[];
+    auditEvents?: Record<string, unknown>[];
   } = {},
 ): Promise<Backend> => {
   const backend: Backend = {
@@ -331,7 +340,12 @@ const mockBackend = async (
       body: JSON.stringify(
         signedIn
           ? {
-              user: { name: 'Hof-Adressverwaltung', email: 'hof@example.com', uuid: 'user-8' },
+              user: {
+                name: 'Hof-Adressverwaltung',
+                email: 'hof@example.com',
+                uuid: 'user-8',
+                group_ids: [],
+              },
               expires: inDays(1),
             }
           : null,
@@ -369,9 +383,20 @@ const mockBackend = async (
           data:
             overview === undefined
               ? { isReviewer: false, areas: AREAS, hoefe: [] }
-              : { isReviewer: true, areas: AREAS, hoefe: overview, ownHoefe },
+              : {
+                  isReviewer: true,
+                  areas: AREAS,
+                  forms: OVERVIEW_FORMS,
+                  hoefe: overview,
+                  ownHoefe,
+                },
         };
       }
+      if (procedure === 'hofDashboard.getReviewQueueList') return { data: queue };
+      if (procedure === 'hofDashboard.getAuditLogList') {
+        return { data: { events: auditEvents, total: auditEvents.length } };
+      }
+      if (procedure === 'hofDashboard.getMaterialOrderList') return { data: orders };
       if (procedure === 'hofDashboard.getHofDashboard') {
         const { hofId = '', asAvp = false } =
           (input as { hofId?: string; asAvp?: boolean } | undefined) ?? {};
@@ -424,17 +449,23 @@ const forReviewer = (form: Record<string, unknown>): Record<string, unknown> => 
 const formCard = (page: Page, formId: string): ReturnType<Page['locator']> =>
   page.locator(`[data-form="${formId}"]`);
 
-const openTab = async (page: Page, name: string): Promise<void> => {
-  await page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
-};
-
-/** Picks a form from the list of the area shown, which opens it beside the list. */
+/** Picks a form beside the one that is open. */
 const chooseForm = async (page: Page, title: string): Promise<void> => {
   await page
-    .getByRole('tabpanel')
+    .getByRole('navigation', { name: 'Abgaben' })
     .getByRole('button', { name: new RegExp(`^${title}`) })
     .click();
 };
+
+/** The list of every Hof, chosen. */
+const allHoefe = (page: Page): ReturnType<Page['locator']> =>
+  page
+    .getByRole('navigation', { name: 'Ansichten' })
+    .locator('[aria-current="page"]', { hasText: 'Alle Höfe' });
+
+/** The row of a form in the list, named by it and by where it stands. */
+const formRow = (page: Page, title: string): ReturnType<Page['locator']> =>
+  page.getByRole('listitem').getByRole('button', { name: new RegExp(`^${title}`) });
 
 /** One area of a Hof in the reviewers' overview, from where each of its forms stands. */
 const areaSummary = (
@@ -446,73 +477,378 @@ const areaSummary = (
   overdue: 0,
   toReview,
   toAccept: toReview,
-  formStates,
 });
+
+/** The columns of the reviewers' grid, the tent due before the plan. */
+const OVERVIEW_FORMS = [
+  { id: 'form-plan', title: 'Hofplan', area: 'infrastructure', deadline: inDays(5), daysLeft: 5 },
+  {
+    id: 'form-tent',
+    title: 'Schlafzelt',
+    area: 'infrastructure',
+    deadline: inDays(3),
+    daysLeft: 3,
+  },
+];
 
 const overviewRow = (
   hof: { id: string; name: string },
-  infrastructure: Record<string, unknown>,
+  states: ['accepted' | 'waiting' | 'missing', 'accepted' | 'waiting' | 'missing'],
   files: number,
 ): Record<string, unknown> => ({
   ...hof,
   areas: {
-    infrastructure,
+    infrastructure: areaSummary(states, states.filter((state) => state === 'waiting').length),
     program: areaSummary(['missing']),
     material: areaSummary(['missing']),
   },
+  forms: { 'form-plan': states[0], 'form-tent': states[1] },
+  contacts: [`avp@${hof.id}.example.com`],
+  excluded: false,
   files,
 });
 
+/** One version of a Hof's material order. */
+const orderVersion = (id: string, rope: number, days: number): Record<string, unknown> => ({
+  id,
+  submittedAt: inDays(days),
+  status: 'submitted',
+  final: false,
+  feedback: '',
+  quantities: rope === 0 ? { axe: 2 } : { rope, axe: 2 },
+  remarks: [],
+  reviewLog: [],
+});
+
+/** A Hof's versions of its order, the newest first. */
+const orderOf = (
+  hof: { id: string; name: string },
+  versions: Record<string, unknown>[],
+): Record<string, unknown> => ({
+  hofId: hof.id,
+  hofName: hof.name,
+  quantities: versions[0]?.['quantities'] ?? {},
+  orderedAt: versions[0]?.['submittedAt'],
+  changedSinceExport: false,
+  versions,
+});
+
+/** A material form with every Hof's order. */
+const orderForm = (
+  id: string,
+  title: string,
+  hoefe: Record<string, unknown>[],
+): Record<string, unknown> => ({
+  id,
+  title,
+  mode: 'versions',
+  deadline: inDays(20),
+  items: MATERIAL_ITEMS,
+  exportedAt: undefined,
+  hoefe,
+});
+
 test.describe('Hof dashboard', () => {
-  test('lets the Ressort find a Hof by what waits, by name and by what it handed in', async ({
-    page,
-  }) => {
+  test('shows the Ressort who still owes a form, and opens a Hof from there', async ({ page }) => {
     const hofWest = { id: 'hof-west', name: 'Züri 11' };
     await mockBackend(page, {
       hoefe: [HOF_NORD, HOF_SUED, hofWest],
       dashboards: { [HOF_NORD.id]: { ...DASHBOARD, isReviewer: true } },
       overview: [
-        overviewRow(HOF_NORD, areaSummary(['waiting', 'missing'], 1), 2),
-        overviewRow(HOF_SUED, areaSummary(['accepted', 'accepted']), 3),
-        overviewRow(hofWest, areaSummary(['missing', 'missing']), 0),
+        overviewRow(HOF_NORD, ['waiting', 'missing'], 2),
+        overviewRow(HOF_SUED, ['accepted', 'accepted'], 3),
+        overviewRow(hofWest, ['missing', 'missing'], 0),
       ],
     });
     await page.goto('/hof-dashboard');
 
-    // the path at the top names where the Ressort is; what waits for it comes first, by Hof
     const here = page.getByRole('navigation', { name: 'Pfad' }).locator('[aria-current="page"]');
-    await expect(here).toHaveText('Alle Höfe');
-    await expect(page.getByText('1 Abgabe aus 1 Hof')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Hof Nord prüfen' })).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Alle Abgaben von Hof Nord freigeben' }),
-    ).toBeVisible();
-
+    await expect(allHoefe(page)).toBeVisible();
     const rows = page.getByRole('button', { name: /^Dashboard von .* öffnen$/ });
-    await expect(rows).toHaveCount(3);
-    await page.getByRole('button', { name: 'Zu prüfen', exact: true }).click();
-    await expect(rows).toHaveText(['Hof Nord']);
-    await page.getByRole('button', { name: 'Noch nichts abgegeben', exact: true }).click();
-    await expect(rows).toHaveText(['Züri 11']);
-    await page.getByRole('button', { name: 'Mit Abgaben', exact: true }).click();
-    await expect(rows).toHaveText(['Hof Nord', 'Hof Süd']);
-    // without the accents a phone keyboard leaves out
-    await page.getByRole('searchbox', { name: 'Hof suchen' }).fill('sud');
-    await expect(rows).toHaveText(['Hof Süd']);
-    await page.getByRole('searchbox', { name: 'Hof suchen' }).fill('zuri');
-    await expect(page.getByText('Kein Hof passt zu Suche und Filter.')).toBeVisible();
+    const write = page.getByRole('link', { name: 'Diese Höfe anschreiben' });
 
-    // a row opens the Hof's dashboard, and the way back returns to every Hof
-    await page.getByRole('button', { name: 'Alle Höfe', exact: true }).first().click();
-    await page.getByRole('searchbox', { name: 'Hof suchen' }).fill('');
-    await page.getByRole('button', { name: 'Dashboard von Hof Nord öffnen' }).click();
-    await expect(here).toContainText('Hof Nord');
-    await expect(page.getByRole('tab', { name: /^Übersicht/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
+    // the form due next, and who owes it first
+    await expect(page.getByText('2 ohne Schlafzelt')).toBeVisible();
+    await expect(rows).toHaveText(['Hof Nord', 'Züri 11', 'Hof Süd']);
+    await expect(write).toHaveAttribute(
+      'href',
+      'mailto:?bcc=avp%40hof-nord.example.com,avp%40hof-west.example.com',
     );
+    await page.getByRole('button', { name: 'Hofplan', exact: true }).click();
+    await expect(page.getByText('1 ohne Hofplan')).toBeVisible();
+    await expect(rows).toHaveText(['Züri 11', 'Hof Nord', 'Hof Süd']);
+    await expect(write).toHaveAttribute('href', 'mailto:?bcc=avp%40hof-west.example.com');
+    await expect(page.getByRole('row', { name: /^3 Höfe/ })).toHaveText(/21$/);
+
+    // without the accents a phone keyboard leaves out
+    const search = page.getByRole('searchbox', { name: 'Hof suchen' });
+    await search.fill('sud');
+    await expect(rows).toHaveText(['Hof Süd']);
+    await search.fill('genf');
+    await expect(page.getByText('Kein Hof passt zur Suche.')).toBeVisible();
+    await search.fill('');
+
+    // what was handed in opens that form, and the way back returns to every Hof
+    await page.getByRole('button', { name: 'Hof Nord, Hofplan: Eingereicht' }).click();
+    await expect(here).toContainText('Hof Nord');
+    await expect(formCard(page, 'form-plan')).toBeVisible();
     await page.goBack();
-    await expect(here).toHaveText('Alle Höfe');
+    await expect(allHoefe(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Dashboard von Hof Nord öffnen' }).click();
+    await expect(formRow(page, 'Hofplan')).toBeVisible();
+    await page.goBack();
+    await expect(allHoefe(page)).toBeVisible();
+  });
+
+  test('goes through what waits for the Ressort, one after the other', async ({ page }) => {
+    const item = (id: string, title?: string): Record<string, unknown> => ({
+      id,
+      hof: HOF_NORD,
+      title,
+      submittedAt: inDays(-12),
+    });
+    const queue = [
+      {
+        id: 'form-shifts',
+        title: 'Schichteinsätze',
+        area: 'program',
+        items: [item('shift-2', 'Bar'), item('shift-1', 'Küche')],
+      },
+      { id: 'form-order', title: 'Materialbestellung', area: 'material', items: [item('order-1')] },
+    ];
+    const backend = await mockBackend(page, {
+      dashboards: {
+        [HOF_NORD.id]: {
+          ...dashboardOf(
+            HOF_NORD,
+            [
+              {
+                ...SHIFTS,
+                entries: [
+                  entry('shift-2', { title: 'Bar' }),
+                  ...(SHIFTS['entries'] as Record<string, unknown>[]),
+                ],
+              },
+              ORDER,
+            ].map((form) => forReviewer(form)),
+          ),
+          isReviewer: true,
+        },
+      },
+      overview: [overviewRow(HOF_NORD, ['waiting', 'missing'], 2)],
+      queue,
+    });
+    const reviews = (): unknown[] =>
+      backend.calls
+        .filter(({ procedure }) => procedure === 'hofDashboard.updateSubmissionReview')
+        .map(({ input }) => input);
+    await page.goto('/hof-dashboard#review');
+
+    // the longest waiting is open beside the list
+    const title = page.getByRole('heading', { level: 2 });
+    await expect(title).toHaveText('Bar');
+    await expect(page.getByText('Hof Nord · seit 12 Tagen')).toBeVisible();
+
+    // sent back without a word, the Hof would not know what to change
+    await page.getByRole('button', { name: 'Überarbeiten lassen' }).click();
+    await expect(page.getByText('Schreib dem Hof, was er ändern soll.')).toBeVisible();
+    expect(reviews()).toEqual([]);
+
+    // a look at another one keeps what was typed
+    const comment = page.getByLabel('Kommentar an den Hof');
+    // key by key: choosing it on the first one must not take the focus away
+    await comment.pressSequentially('Wer steht an der Bar?');
+    await expect(comment).toHaveValue('Wer steht an der Bar?');
+    await page.getByRole('button', { name: /^Küche/ }).click();
+    await expect(title).toHaveText('Küche');
+    await expect(title).toBeFocused();
+    await expect(comment).toHaveValue('');
+    await page.getByRole('button', { name: /^Bar/ }).click();
+    await expect(comment).toHaveValue('Wer steht an der Bar?');
+    await expect(page).toHaveURL(/#review\/shift-2$/);
+
+    queue[0] = { ...queue[0], items: [item('shift-1', 'Küche')] } as (typeof queue)[number];
+    await page.getByRole('button', { name: 'Überarbeiten lassen' }).click();
+    await expect.poll(reviews).toEqual([
+      {
+        hofId: 'hof-nord',
+        submissionId: 'shift-2',
+        status: 'revisionRequired',
+        final: false,
+        comment: 'Wer steht an der Bar?',
+      },
+    ]);
+    await expect(title).toHaveText('Küche');
+    await expect(page.getByRole('button', { name: /^Bar/ })).toHaveCount(0);
+
+    // an order is confirmed with its acceptance
+    await page
+      .getByRole('region', { name: 'Materialbestellung' })
+      .getByRole('button', { name: /^Hof Nord/ })
+      .click();
+    await expect(title).toHaveText('Hof Nord');
+    await page.getByRole('button', { name: 'Definitiv bestätigen' }).click();
+    await expect.poll(reviews).toHaveLength(2);
+    expect(reviews()[1]).toEqual({
+      hofId: 'hof-nord',
+      submissionId: 'order-1',
+      status: 'accepted',
+      final: true,
+    });
+  });
+
+  test('sums up the material orders, and answers one of them', async ({ page }) => {
+    const backend = await mockBackend(page, {
+      hoefe: [HOF_NORD, HOF_SUED],
+      dashboards: { [HOF_NORD.id]: { ...DASHBOARD, isReviewer: true } },
+      overview: [
+        overviewRow(HOF_NORD, ['waiting', 'missing'], 0),
+        overviewRow(HOF_SUED, ['missing', 'missing'], 0),
+      ],
+      orders: [
+        orderForm('form-none', 'Materialbestellung Stadtleben', [
+          orderOf(HOF_NORD, []),
+          orderOf(HOF_SUED, []),
+        ]),
+        orderForm('form-order', 'Materialbestellung Hof', [
+          orderOf(HOF_NORD, [orderVersion('order-2', 0, -1), orderVersion('order-1', 4, -5)]),
+          orderOf(HOF_SUED, [orderVersion('order-3', 6, -2)]),
+        ]),
+      ],
+    });
+    await page.goto('/hof-dashboard#orders');
+    await expect(page.getByText('0 von 2 Höfen haben bestellt')).toBeVisible();
+    await page.getByRole('button', { name: 'Hof', exact: true }).click();
+    await expect(page.getByText('2 von 2 Höfen haben bestellt')).toBeVisible();
+    await expect(page.getByRole('row', { name: /Bindestrick/ })).toContainText('6');
+    await page.getByRole('button', { name: 'Pro Hof', exact: true }).click();
+    const opens = page.getByRole('button', { name: 'Bestellung von Hof Nord öffnen' });
+    await opens.click();
+
+    // what the newest version changed, and what it took out
+    const title = page.getByRole('heading', { name: 'Hof Nord', level: 2 });
+    await expect(title).toBeFocused();
+    await expect(page.getByRole('row', { name: /Bindestrick/ })).toContainText('gestrichen');
+
+    // a comment half written outlives a look at the list, which is as it was left
+    const comment = page.getByLabel('Kommentar an den Hof');
+    await comment.fill('Seile');
+    await page.getByRole('button', { name: 'Alle Materialbestellungen' }).click();
+    await expect(opens).toBeFocused();
+    await opens.click();
+    await expect(comment).toHaveValue('Seile');
+    await page.getByRole('button', { name: 'Definitiv bestätigen' }).click();
+    await expect
+      .poll(() =>
+        backend.calls
+          .filter(({ procedure }) => procedure === 'hofDashboard.updateSubmissionReview')
+          .map(({ input }) => input),
+      )
+      .toEqual([
+        {
+          hofId: HOF_NORD.id,
+          submissionId: 'order-2',
+          status: 'accepted',
+          final: true,
+          comment: 'Seile',
+        },
+      ]);
+
+    // the order's own form in the Hof
+    await page.getByRole('button', { name: /^Im Hof/ }).click();
+    await expect(formCard(page, 'form-order')).toBeVisible();
+
+    // an address no order stands for
+    await page.goto('/hof-dashboard#order/form-gone/hof-nord');
+    await page.reload();
+    await expect(page).toHaveURL(/#orders$/);
+    await expect(page.getByText('0 von 2 Höfen haben bestellt')).toBeVisible();
+  });
+
+  test('shows the Ressort who did what when', async ({ page }) => {
+    const event = (id: string, overrides: Record<string, unknown>): Record<string, unknown> => ({
+      id,
+      at: inDays(-1),
+      by: 'Sara Keller v/o Biber',
+      hof: HOF_NORD,
+      form: { id: 'form-plan', title: 'Hofplan' },
+      changes: [],
+      ...overrides,
+    });
+    const backend = await mockBackend(page, {
+      hoefe: [HOF_NORD, HOF_SUED],
+      dashboards: { [HOF_NORD.id]: { ...DASHBOARD, isReviewer: true } },
+      overview: [
+        overviewRow(HOF_NORD, ['waiting', 'missing'], 0),
+        overviewRow(HOF_SUED, ['missing', 'missing'], 0),
+      ],
+      auditEvents: [
+        event('e1', { action: 'reviewed', status: 'accepted', final: true, comment: 'Passt so.' }),
+        event('e2', { action: 'withdrawn', by: '' }),
+        event('e3', {
+          action: 'answersChanged',
+          changes: [{ field: 'answer', label: 'Fläche', from: '40 m2', to: '60 m2' }],
+        }),
+        event('e4', {
+          action: 'settingsChanged',
+          hof: undefined,
+          form: undefined,
+          changes: [{ field: 'deadlines.date', label: 'Grobkonzept', from: 'x', to: 'y' }],
+        }),
+      ],
+    });
+    await page.goto('/hof-dashboard');
+    await page
+      .getByRole('navigation', { name: 'Ansichten' })
+      .getByRole('button', { name: 'Protokoll' })
+      .click();
+    const rows = page.getByRole('main').locator('li:has(time)');
+    await expect(rows).toHaveText([
+      /Freigegeben · definitiv.*Sara Keller v\/o Biber.*Hofplan · Hof Nord.*«Passt so\.»/,
+      /Zurückgezogen.*System/,
+      /Abgabe bearbeitet.*Fläche: 40 m2 → 60 m2/,
+      /Einstellungen geändert.*Termine · Grobkonzept · Frist: x → y/,
+    ]);
+    await page.getByRole('searchbox').fill('uster');
+    await expect
+      .poll(() => backend.calls.findLast(({ procedure }) => procedure.endsWith('AuditLogList')))
+      .toMatchObject({ input: { search: 'uster' } });
+    await page.getByRole('button', { name: 'Hofplan · Hof Nord' }).first().click();
+    await expect(formCard(page, 'form-plan')).toBeVisible();
+
+    // of one Hof only
+    await page.getByRole('button', { name: 'Alle Abgaben' }).click();
+    await page.getByRole('button', { name: 'Protokoll' }).click();
+    await expect
+      .poll(() => backend.calls.findLast(({ procedure }) => procedure.endsWith('AuditLogList')))
+      .toMatchObject({ input: { hofId: HOF_NORD.id } });
+  });
+
+  test('shows a Hof who did what when in it', async ({ page }) => {
+    const backend = await mockBackend(page, {
+      auditEvents: [
+        {
+          id: 'e1',
+          at: inDays(-1),
+          by: 'Sara Keller v/o Biber',
+          hof: HOF_NORD,
+          form: { id: 'form-plan', title: 'Hofplan' },
+          action: 'reviewed',
+          status: 'revisionRequired',
+          changes: [],
+        },
+      ],
+    });
+    await page.goto('/hof-dashboard');
+    await page.getByRole('button', { name: 'Protokoll' }).click();
+    await expect(page.getByRole('main').locator('li:has(time)')).toHaveText([
+      /Zu überarbeiten.*Sara Keller v\/o Biber.*Hofplan/,
+    ]);
+    expect(
+      backend.calls.find(({ procedure }) => procedure.endsWith('AuditLogList'))?.input,
+    ).toMatchObject({ hofId: HOF_NORD.id });
+    await page.getByRole('button', { name: 'Hofplan' }).click();
+    await expect(formCard(page, 'form-plan')).toBeVisible();
   });
 
   test('lets a reviewer who is AVP of a Hof choose to see it as its AVP', async ({ page }) => {
@@ -520,8 +856,8 @@ test.describe('Hof dashboard', () => {
       hoefe: [HOF_NORD, HOF_SUED],
       dashboards: { [HOF_NORD.id]: { ...DASHBOARD, isReviewer: true } },
       overview: [
-        overviewRow(HOF_NORD, areaSummary(['waiting', 'missing'], 1), 2),
-        overviewRow(HOF_SUED, areaSummary(['missing', 'missing']), 0),
+        overviewRow(HOF_NORD, ['waiting', 'missing'], 2),
+        overviewRow(HOF_SUED, ['missing', 'missing'], 0),
       ],
       ownHoefe: [HOF_NORD],
     });
@@ -530,38 +866,38 @@ test.describe('Hof dashboard', () => {
     const role = page.getByRole('combobox', { name: 'Rolle' });
     const here = page.getByRole('navigation', { name: 'Pfad' }).locator('[aria-current="page"]');
     await expect(role).toHaveText('Ressort-Ansicht');
-    await expect(here).toHaveText('Alle Höfe');
+    await expect(allHoefe(page)).toBeVisible();
 
     await role.click();
     await page.getByRole('option', { name: 'AVP-Ansicht' }).click();
     // the only Hof of theirs, so there is none to choose
     await expect(here).toHaveText('Hof Nord');
-    await openTab(page, 'Infrastruktur');
-    const infrastructure = page.getByRole('tabpanel', { name: 'Infrastruktur' });
-    const handIn = infrastructure.getByRole('button', { name: /abgeben$/i });
+    await formRow(page, 'Hofplan').click();
+    const card = formCard(page, 'form-plan');
+    const handIn = card.getByRole('button', { name: 'Überarbeiten', exact: true });
     await expect(handIn).toBeVisible();
     expect(
       backend.calls.find(({ procedure }) => procedure === 'hofDashboard.getHofDashboard')?.input,
     ).toMatchObject({ hofId: HOF_NORD.id, asAvp: true });
 
-    // a reload to check an upload finds the same role and tab
+    // a reload to check an upload finds the same role and form
     await page.reload();
     await expect(role).toHaveText('AVP-Ansicht');
     await expect(handIn).toBeVisible();
 
     await role.click();
     await page.getByRole('option', { name: 'Ressort-Ansicht' }).click();
-    await expect(here).toContainText('Hof Nord');
-    await expect(
-      infrastructure.getByRole('heading', { name: 'Abgaben des Hofs' }).first(),
-    ).toBeVisible();
+    // what was open belongs to the Hof of the other role
+    await expect(allHoefe(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Hof Nord, Hofplan: Eingereicht' }).click();
+    await expect(card.getByRole('heading', { name: 'Abgaben des Hofs' })).toBeVisible();
     await expect(handIn).toHaveCount(0);
   });
 
   test('offers no role to choose to those with one', async ({ page }) => {
     await mockBackend(page);
     await page.goto('/hof-dashboard');
-    await expect(page.getByRole('tab', { name: /^Übersicht/ })).toBeVisible();
+    await expect(formRow(page, 'Hofplan')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Rolle' })).toHaveCount(0);
   });
 
@@ -578,50 +914,249 @@ test.describe('Hof dashboard', () => {
     ).toEqual([]);
   });
 
-  test('leads with what is still open and opens it on its tab', async ({ page }) => {
+  test('leads with what is still open, and opens it beside the others', async ({ page }) => {
     await mockBackend(page);
     await page.goto('/hof-dashboard');
 
-    const overview = page.getByRole('tabpanel', { name: 'Übersicht' });
-    const rows = overview.getByRole('list').first().getByRole('listitem');
-    // grouped by deadline: the revision due in five days first, then what is missing, and
-    // what is done only under "Erledigt" after them
-    await expect(rows.nth(0)).toHaveText(`Frist ${swissDate(inDays(5))}in 5 Tagen · 1 Abgabe`);
-    await expect(rows.nth(1)).toContainText('Hofplan');
-    await expect(rows.nth(1)).toContainText('Überarbeitung erforderlich');
-    await expect(rows.nth(1).getByRole('button', { name: 'Hofplan öffnen' })).toHaveText(
-      'Überarbeiten',
-    );
-    await expect(rows.nth(2)).toContainText(`Frist ${swissDate(inDays(40))}in 40 Tagen`);
-    await expect(rows.nth(3)).toContainText('Schlafzelt');
-    await expect(rows.nth(3)).toContainText('Noch nicht abgegeben');
-    await expect(rows.nth(4)).toContainText('Erledigt');
-    await expect(rows.filter({ hasText: 'Hofprogramm' })).toContainText('Ansehen');
+    await expect(page.getByRole('heading', { name: '2 Abgaben offen' })).toBeVisible();
+    // by deadline: the revision due in five days, then what is missing; done comes last
+    await expect(page.getByRole('main').getByRole('region')).toHaveText([
+      /in 5 Tagen.*Hofplan.*Zu überarbeiten/,
+      /in 40 Tagen.*Schlafzelt/,
+      /Erledigt.*Hofprogramm.*Eingereicht.*Materialbestellung/,
+    ]);
 
-    // two open behind Infrastruktur, none behind Programm and Material
-    // the count is read out as words, the badge itself is only for the eye
-    await expect(page.getByRole('tab', { name: /^Infrastruktur/ })).toHaveAccessibleName(
-      /^Infrastruktur\s*2 offen$/,
-    );
-    await expect(page.getByRole('tab', { name: /^Programm/ })).toHaveText('Programm');
-    await expect(page.getByRole('tab', { name: /^Material/ })).toHaveText('Material');
-
-    await overview.getByRole('button', { name: /Hofplan/ }).click();
-    await expect(page.getByRole('tab', { name: /^Infrastruktur/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    const row = formRow(page, 'Hofplan');
+    await row.click();
     const card = formCard(page, 'form-plan');
     await expect(card).toBeFocused();
     await expect(card).toBeInViewport();
-    await expect(page).toHaveURL(/#infrastructure$/);
+    await expect(page).toHaveURL(/#form\/form-plan$/);
+    // what the Ressort wants changed comes before the form
+    await expect(card.getByText('Die Statik fehlt noch.', { exact: true })).toBeVisible();
 
+    // beside it every other form, without a step back of its own
+    await chooseForm(page, 'Schlafzelt');
+    await expect(formCard(page, 'form-tent')).toBeFocused();
+    await expect(card).toBeHidden();
+    await page.goBack();
+    await expect(row).toBeVisible();
+    await expect(page).toHaveURL(/\/hof-dashboard$/);
+
+    await row.click();
     await page.reload();
-    await expect(page.getByRole('tab', { name: /^Infrastruktur/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(card).toBeVisible();
+    await page.getByRole('button', { name: 'Alle Abgaben' }).click();
+    await expect(row).toBeFocused();
+  });
+
+  test('shows what there is to know below the forms, folded up', async ({ page }) => {
+    const document = {
+      id: 'doc-1',
+      title: 'Antrag J+S-Urlaub',
+      url: '/api/documents/file/antrag.pdf',
+      filename: 'antrag.pdf',
+      mimeType: 'application/pdf',
+      updatedAt: inDays(-1),
+      area: 'infrastructure',
+    };
+    const text = { type: 'text', text: 'Du unterschreibst als AVP.', version: 1 };
+    await mockBackend(page, {
+      dashboards: {
+        [HOF_NORD.id]: {
+          ...DASHBOARD,
+          documents: [document],
+          infos: [
+            {
+              id: 'info-1',
+              area: 'infrastructure',
+              title: 'J+S-Urlaub',
+              summary: 'Antrag für Arbeitgebende',
+              body: {
+                root: { type: 'root', children: [{ type: 'paragraph', children: [text] }] },
+              },
+              documents: [document],
+            },
+          ],
+        },
+      },
+    });
+    await page.goto('/hof-dashboard');
+    // nothing to hand in, so it counts as nothing open
+    await expect(page.getByRole('heading', { name: '2 Abgaben offen' })).toBeVisible();
+    const info = page.getByRole('button', { name: /^J\+S-Urlaub/ });
+    const file = page.getByRole('link', { name: /Antrag J\+S-Urlaub/ });
+    await expect(info).toContainText('Antrag für Arbeitgebende');
+    await expect(file).toBeHidden();
+    await info.click();
+    await expect(page.getByText(text.text)).toBeVisible();
+    await expect(file).toBeVisible();
+
+    // not with the forms of its tab, and still among all documents
+    await formRow(page, 'Hofplan').click();
     await expect(formCard(page, 'form-plan')).toBeVisible();
+    await expect(file).toHaveCount(0);
+    await page.goBack();
+    await page.getByRole('button', { name: 'Dokumente', exact: true }).click();
+    await expect(file).toBeVisible();
+  });
+
+  test('keeps what was typed over a look at the list', async ({ page }) => {
+    await mockBackend(page);
+    await page.goto('/hof-dashboard#form/form-tent');
+    const name = formCard(page, 'form-tent').getByLabel('Zeltname');
+    // nothing typed, nothing to lose
+    await name.fill('Jurte');
+    await page.getByRole('button', { name: 'Alle Abgaben' }).click();
+    await expect(name).toBeHidden();
+    await formRow(page, 'Schlafzelt').click();
+    await expect(name).toHaveValue('Jurte');
+  });
+
+  test('tells two open forms with a field of the same name apart', async ({ page }) => {
+    const options = [
+      { label: 'Ja', value: 'ja' },
+      { label: 'Nein', value: 'nein' },
+    ];
+    const fields = [
+      { blockType: 'select', name: 'wahl', label: 'Wahl', optionType: 'cards', options },
+    ];
+    await mockBackend(page, {
+      dashboards: {
+        [HOF_NORD.id]: dashboardOf(HOF_NORD, [
+          dashboardForm('form-a', { title: 'Formular A', fields }),
+          dashboardForm('form-b', { title: 'Formular B', fields }),
+        ]),
+      },
+    });
+    await page.goto('/hof-dashboard#form/form-a');
+    await formCard(page, 'form-a').getByText('Ja', { exact: true }).click();
+    await chooseForm(page, 'Formular B');
+    await formCard(page, 'form-b').getByText('Nein', { exact: true }).click();
+    const ids = await page
+      .locator('[data-form] [id]')
+      .evaluateAll((elements) => elements.map(({ id }) => id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test('offers the form again once what was handed in is taken back', async ({ page }) => {
+    const dashboards = { [HOF_NORD.id]: DASHBOARD };
+    const withTent = (entries: Record<string, unknown>[]): Dashboard =>
+      dashboardOf(HOF_NORD, [PLAN, { ...TENT, entries }, PROGRAM, ORDER]);
+    await mockBackend(page, {
+      dashboards,
+      onSubmission: () => {
+        dashboards[HOF_NORD.id] = withTent([entry('tent-1', { withdrawable: true })]);
+      },
+    });
+    await page.goto('/hof-dashboard#form/form-tent');
+    const card = formCard(page, 'form-tent');
+    await card.getByLabel('Zeltname').fill('Jurte');
+    await card.getByRole('button', { name: 'Einreichen' }).click();
+    await expect(card.getByRole('status')).toBeFocused();
+    await card.getByRole('button', { name: 'Zurückziehen' }).click();
+    dashboards[HOF_NORD.id] = withTent([]);
+    await card.getByRole('button', { name: 'Löschen' }).click();
+    await expect(card.getByRole('button', { name: 'Abgeben', exact: true })).toBeVisible();
+    await expect(card.getByRole('status')).toHaveCount(0);
+  });
+
+  test('confirms a revision at once, and leaves the next step to choose', async ({ page }) => {
+    const dashboards = { [HOF_NORD.id]: DASHBOARD };
+    await mockBackend(page, {
+      dashboards,
+      onSubmission: () => {
+        dashboards[HOF_NORD.id] = dashboardOf(HOF_NORD, [
+          {
+            ...PLAN,
+            entries: [entry('plan-3'), ...(PLAN['entries'] as Record<string, unknown>[])],
+          },
+          TENT,
+          PROGRAM,
+          ORDER,
+        ]);
+      },
+    });
+    await page.goto('/hof-dashboard#form/form-plan');
+    const card = formCard(page, 'form-plan');
+    await card.getByRole('button', { name: 'Überarbeiten', exact: true }).click();
+    await card.getByLabel('Beschreibung').fill('Dritter Entwurf');
+    await card.getByRole('button', { name: 'Einreichen' }).click();
+    await expect(card.getByRole('status')).toContainText('Eingereicht');
+    await expect(card.getByRole('button', { name: 'Überarbeiten', exact: true })).toHaveCount(0);
+    await card.getByRole('button', { name: 'Weiter mit Schlafzelt' }).click();
+    await expect(formCard(page, 'form-tent')).toBeVisible();
+    // said once, not on the next visit
+    await chooseForm(page, 'Hofplan');
+    await expect(card.getByRole('status')).toHaveCount(0);
+  });
+
+  test('takes one entry after the other', async ({ page }) => {
+    const shiftEntries = SHIFTS['entries'] as Record<string, unknown>[];
+    const dashboards = { [HOF_NORD.id]: dashboardOf(HOF_NORD, [SHIFTS]) };
+    await mockBackend(page, {
+      dashboards,
+      onSubmission: () => {
+        dashboards[HOF_NORD.id] = dashboardOf(HOF_NORD, [
+          { ...SHIFTS, entries: [entry('shift-2', { title: 'Bar' }), ...shiftEntries] },
+        ]);
+      },
+    });
+    await page.goto('/hof-dashboard#form/form-shifts');
+    const card = formCard(page, 'form-shifts');
+    const another = card.getByRole('button', { name: 'Weiteren Eintrag abgeben' });
+    await another.click();
+    await card.getByLabel('Einsatz').fill('Bar');
+    await card.getByRole('button', { name: 'Einreichen' }).click();
+    await expect(card.getByRole('heading', { name: 'Bar' })).toBeVisible();
+    await expect(another).toBeVisible();
+  });
+
+  test('keeps a form open for who fills it in while a colleague hands it in', async ({ page }) => {
+    const dashboards = { [HOF_NORD.id]: DASHBOARD };
+    const backend = await mockBackend(page, { dashboards });
+    await page.goto('/hof-dashboard#form/form-tent');
+    const name = formCard(page, 'form-tent').getByLabel('Zeltname');
+    await name.fill('Jurte');
+
+    dashboards[HOF_NORD.id] = dashboardOf(HOF_NORD, [
+      PLAN,
+      { ...TENT, entries: [entry('tent-1')] },
+      PROGRAM,
+      ORDER,
+    ]);
+    const loadsBefore = backend.loads(HOF_NORD.id);
+    await page.clock.install();
+    await page.clock.fastForward('01:00');
+    await page.evaluate(() => globalThis.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => backend.loads(HOF_NORD.id)).toBeGreaterThan(loadsBefore);
+    await expect(name).toHaveValue('Jurte');
+  });
+
+  test('shows the way to the camp with what was handed in and what is due', async ({ page }) => {
+    await mockBackend(page, {
+      dashboards: {
+        [HOF_NORD.id]: {
+          ...DASHBOARD,
+          deadlines: [
+            { id: 'a', date: inDays(40), title: 'Nur die Frist nochmals', area: 'infrastructure' },
+            { id: 'b', date: inDays(200), title: 'Aufbaulager Höfe', area: 'infrastructure' },
+          ],
+        },
+      },
+    });
+    await page.goto('/hof-dashboard#timeline');
+    await expect(page.getByRole('listitem').filter({ hasText: 'Heute' })).toHaveAttribute(
+      'aria-current',
+      'date',
+    );
+    await expect(page.getByText('Aufbaulager Höfe')).toBeVisible();
+    await expect(page.getByText('Nur die Frist nochmals')).toHaveCount(0);
+    // the next thing to do is the one action of the view
+    await page.getByRole('button', { name: 'Überarbeiten', exact: true }).click();
+    await expect(formCard(page, 'form-plan')).toBeVisible();
+    await page.getByRole('button', { name: 'Alle Abgaben' }).click();
+    await expect(page.getByText('Aufbaulager Höfe')).toBeVisible();
   });
 
   test('shows the newest version and folds the earlier ones away', async ({ page }) => {
@@ -631,19 +1166,20 @@ test.describe('Hof dashboard', () => {
     const card = formCard(page, 'form-plan');
     await expect(card.getByRole('heading', { name: 'Version 2' })).toBeVisible();
     // the Hof reads the same history as the Ressort: who handed in, who answered what, and when
-    const history = card.getByRole('listitem').filter({ hasText: 'Überarbeitung erforderlich' });
+    const history = card.getByRole('listitem').filter({ hasText: 'Zu überarbeiten' });
     await expect(card.getByText('Verlauf', { exact: true }).first()).toBeVisible();
     await expect(card.getByText(/· Anna Beispiel v\/o Fuchs$/)).toBeVisible();
     await expect(
       history.getByText(/20\.09\.2026, \d\d:\d\d · Sara Keller v\/o Biber/),
     ).toBeVisible();
-    await expect(history.getByText('«Die Statik fehlt noch.»')).toBeVisible();
+    // what is to be changed is said once, above the form
+    await expect(card.getByText('Die Statik fehlt noch.')).toHaveCount(1);
     await expect(card.getByText('Zweiter Entwurf')).toBeVisible();
     const file = card.getByRole('link', { name: /Hofplan\.pdf/ });
     await expect(file).toHaveAttribute('href', '/api/form-file/file-1');
     await expect(file).toContainText('PDF · 240 kB');
     // a revision asked for makes handing in the new version the card's main action
-    await expect(card.getByRole('button', { name: 'Neue Version abgeben' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Überarbeiten', exact: true })).toBeVisible();
 
     const earlier = card.getByRole('button', { name: 'Frühere Versionen (1)' });
     await expect(earlier).toHaveAttribute('aria-expanded', 'false');
@@ -654,7 +1190,7 @@ test.describe('Hof dashboard', () => {
     await expect(card.getByText('Erste Skizze')).toBeVisible();
     await expect(card.getByText('In Prüfung')).toBeVisible();
 
-    await openTab(page, 'Material');
+    await chooseForm(page, 'Materialbestellung');
     const order = formCard(page, 'form-order');
     await expect(order.getByText('Seile', { exact: true })).toBeVisible();
     await expect(order.getByRole('listitem').filter({ hasText: 'Bindestrick' })).toHaveText(
@@ -694,8 +1230,6 @@ test.describe('Hof dashboard', () => {
     await expect(formCard(page, 'form-tent')).toBeHidden();
     await chooseForm(page, 'Schlafzelt');
     const card = formCard(page, 'form-tent');
-    await expect(card.getByText('Noch nichts abgegeben', { exact: true })).toBeVisible();
-    await card.getByRole('button', { name: 'Abgeben', exact: true }).click();
     await expect(card.getByLabel('Zeltname')).toBeVisible();
     // the dashboard answers which Hof it is
     await expect(card.getByText('Dein Hof')).toHaveCount(0);
@@ -713,12 +1247,11 @@ test.describe('Hof dashboard', () => {
       ]),
     );
     await expect(card.getByLabel('Zeltname')).toHaveCount(0);
-    // the toast says so; the history of the new version says it too, once it has loaded
-    await expect(
-      page.locator('[data-sonner-toast]').getByText('Abgegeben', { exact: true }),
-    ).toBeVisible();
+    // it says so and offers what is open next
+    await expect(card.getByRole('status')).toContainText('Eingereicht');
+    await expect(card.getByRole('button', { name: 'Weiter mit Hofplan' })).toBeVisible();
     await expect.poll(() => backend.loads(HOF_NORD.id)).toBeGreaterThan(loadsBefore);
-    await expect(card.getByRole('heading', { name: 'Version 1' })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Deine Abgabe' })).toBeVisible();
     await expect(card.getByText('Jurte')).toBeVisible();
   });
 
@@ -814,27 +1347,28 @@ test.describe('Hof dashboard', () => {
     });
     await page.goto('/hof-dashboard');
 
-    const overview = page.getByRole('tabpanel', { name: 'Übersicht' });
-    await expect(overview.getByText('Hofplan')).toBeVisible();
+    await expect(formRow(page, 'Hofplan')).toBeVisible();
     const selector = page.getByRole('combobox', { name: 'Hof' });
     await selector.click();
     await page.getByRole('option', { name: 'Hof Süd' }).click();
 
     await expect(selector).toHaveText('Hof Süd');
-    await expect(overview.getByText('Hofspiel Süd')).toBeVisible();
-    await expect(overview.getByText('Hofplan')).toHaveCount(0);
+    await expect(formRow(page, 'Hofspiel Süd')).toBeVisible();
+    await expect(formRow(page, 'Hofplan')).toHaveCount(0);
     expect(backend.loads(HOF_SUED.id)).toBeGreaterThan(0);
 
     await selector.click();
     await page.getByRole('option', { name: 'Hof Nord' }).click();
-    await expect(overview.getByText('Hofplan')).toBeVisible();
-    await expect(overview.getByText('Hofspiel Süd')).toHaveCount(0);
+    await expect(formRow(page, 'Hofplan')).toBeVisible();
+    await expect(formRow(page, 'Hofspiel Süd')).toHaveCount(0);
   });
 
   test('explains why a user without a Hof sees no dashboard', async ({ page }) => {
     const backend = await mockBackend(page, { hoefe: [] });
     await page.goto('/hof-dashboard');
     await expect(page.getByText('Du hast keinen Zugriff auf ein Hof-Dashboard.')).toBeVisible();
+    // whoever has several accounts signs out right here
+    await expect(page.getByRole('button', { name: /Abmelden$/ })).toBeVisible();
     expect(backend.loads(HOF_NORD.id)).toBe(0);
   });
 
@@ -881,8 +1415,9 @@ test.describe('Hof dashboard', () => {
     // the Ressort's answer so far, and the way back to plain handed in
     await chooseForm(page, 'Hofplan');
     const plan = formCard(page, 'form-plan');
+    await plan.getByRole('button', { name: 'Antwort ändern' }).first().click();
     await expect(plan.getByRole('button', { name: 'Neue Version abgeben' })).toHaveCount(0);
-    await expect(plan.getByRole('radio', { name: 'Überarbeitung erforderlich' })).toHaveAttribute(
+    await expect(plan.getByRole('radio', { name: 'Zu überarbeiten' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
@@ -909,10 +1444,12 @@ test.describe('Hof dashboard', () => {
     await expect(plan.getByRole('heading', { name: 'Version 1' })).toBeVisible();
     await expect(plan.getByRole('checkbox')).toHaveCount(1);
 
-    await openTab(page, 'Programm');
     // each entry stands on its own: none is the last one
     await chooseForm(page, 'Schichteinsätze');
     const shifts = formCard(page, 'form-shifts');
+    // what waits is answered as in the inbox, the rest is a step further
+    await expect(shifts.getByRole('button', { name: 'Freigeben', exact: true })).toBeVisible();
+    await shifts.getByRole('button', { name: 'Weitere Optionen' }).click();
     await expect(shifts.getByRole('radio', { name: 'Eingereicht' }).first()).toBeVisible();
     await expect(shifts.getByRole('checkbox')).toHaveCount(0);
     await chooseForm(page, 'Hofprogramm');
@@ -920,6 +1457,7 @@ test.describe('Hof dashboard', () => {
     await expect(program.getByRole('button', { name: /abgeben/ })).toHaveCount(0);
     await expect(program.getByRole('button', { name: 'Zurückziehen' })).toHaveCount(0);
     const loadsBefore = backend.loads(HOF_NORD.id);
+    await program.getByRole('button', { name: 'Weitere Optionen' }).click();
     // accepting is the approval the form builder knows
     await program.getByRole('radio', { name: 'Freigegeben' }).click();
     await expect.poll(reviews).toHaveLength(3);
@@ -953,8 +1491,9 @@ test.describe('Hof dashboard', () => {
     expect(reviews()).toHaveLength(3);
 
     // an order accepted and marked final reads so, in the answer and in the history
-    await openTab(page, 'Material');
+    await chooseForm(page, 'Materialbestellung');
     const order = formCard(page, 'form-order');
+    await order.getByRole('button', { name: 'Antwort ändern' }).click();
     await expect(order.getByRole('radio', { name: 'Freigegeben' })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -979,7 +1518,7 @@ test.describe('Hof dashboard', () => {
     );
 
     // under the Hof's name, so whom to ask stays the same in every section
-    await openTab(page, 'Infrastruktur');
+    await formRow(page, 'Hofplan').click();
     await expect(anna).toBeVisible();
   });
 
@@ -1009,7 +1548,11 @@ test.describe('Hof dashboard', () => {
     ).toBeVisible();
     await expect(order.getByText('Bestellung übernommen.')).toBeVisible();
     await expect(order.getByRole('button')).toHaveCount(0);
-    // nothing left open behind Material
-    await expect(page.getByRole('tab', { name: /^Material/ })).toHaveText('Material');
+    // nothing left open of it
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Abgaben' })
+        .getByRole('button', { name: /^Materialbestellung/ }),
+    ).toContainText('Freigegeben');
   });
 });

@@ -2,8 +2,8 @@
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
 import { REGION_NAMES } from '@/config/regions';
 import type { HofDashboardData } from '@/features/hof-dashboard/api/hof-dashboard-data';
-import type { HofOverviewRow } from '@/features/hof-dashboard/api/hof-overview';
-import { AreaView } from '@/features/hof-dashboard/components/area-view';
+import type { HofOverviewForm, HofOverviewRow } from '@/features/hof-dashboard/api/hof-overview';
+import { AuditLogView } from '@/features/hof-dashboard/components/audit-log-view';
 import {
   AccountButton,
   DashboardHeader,
@@ -18,41 +18,59 @@ import {
   HofSkeleton,
   ResponsibleLineSkeleton,
 } from '@/features/hof-dashboard/components/dashboard-skeleton';
-import { DashboardTabList } from '@/features/hof-dashboard/components/dashboard-tabs';
 import {
-  AreaIcon,
   Panel,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
 } from '@/features/hof-dashboard/components/dashboard-ui';
 import { DocumentsView } from '@/features/hof-dashboard/components/documents-view';
-import { HofOverviewTable } from '@/features/hof-dashboard/components/hof-overview-table';
-import { MaterialOrdersView } from '@/features/hof-dashboard/components/material-orders-view';
-import { OverviewView } from '@/features/hof-dashboard/components/overview-view';
-import { RegionView } from '@/features/hof-dashboard/components/region-view';
+import { FormListView, ReviewListView } from '@/features/hof-dashboard/components/form-list-view';
+import { FormView } from '@/features/hof-dashboard/components/form-view';
+import { HofGrid, NEW_GRID } from '@/features/hof-dashboard/components/hof-grid';
+import { InfoList } from '@/features/hof-dashboard/components/info-list';
 import {
-  MATERIAL_AREA,
-  type HofDashboardArea,
-  type HofDashboardAreaInfo,
-} from '@/features/hof-dashboard/constants';
+  MaterialOrdersView,
+  NEW_MATERIAL,
+} from '@/features/hof-dashboard/components/material-orders-view';
+import { RegionView } from '@/features/hof-dashboard/components/region-view';
+import { RetryMessage } from '@/features/hof-dashboard/components/retry-message';
+import { ReviewQueue, type ReviewDrafts } from '@/features/hof-dashboard/components/review-queue';
+import { TimelineView } from '@/features/hof-dashboard/components/timeline-view';
+import { MATERIAL_AREA, type HofDashboardAreaInfo } from '@/features/hof-dashboard/constants';
+import { useAcceptHofArea } from '@/features/hof-dashboard/hooks/use-accept-hof-area';
+import { useHofDashboard } from '@/features/hof-dashboard/hooks/use-hof-dashboard';
 import {
   useRememberedHofId,
   useRememberedRole,
 } from '@/features/hof-dashboard/hooks/use-remembered';
 import { useScrollToForm } from '@/features/hof-dashboard/hooks/use-scroll-to-form';
-import { useTabInAddress } from '@/features/hof-dashboard/hooks/use-tab-in-address';
-import { hasUnsavedWork } from '@/features/hof-dashboard/hooks/use-warn-before-leaving';
-import { translate } from '@/features/hof-dashboard/texts';
+import {
+  formOfTab,
+  formTab,
+  orderOfTab,
+  orderTab,
+  reviewOfTab,
+  reviewTab,
+  useTabInAddress,
+  type TabInAddress,
+} from '@/features/hof-dashboard/hooks/use-tab-in-address';
+import {
+  hasUnsavedWork,
+  useWarnBeforeLeaving,
+} from '@/features/hof-dashboard/hooks/use-warn-before-leaving';
+import { translate, type TextKey } from '@/features/hof-dashboard/texts';
 import {
   roleIdOf,
   roleToOpen,
   type DashboardRole,
 } from '@/features/hof-dashboard/utils/dashboard-roles';
+import type { FormWithProgress } from '@/features/hof-dashboard/utils/hof-timeline';
 import {
   getSubmissionProgress,
   isOpen,
   type SubmissionProgress,
 } from '@/features/hof-dashboard/utils/submission-progress';
+import { waitingEntries } from '@/features/hof-dashboard/utils/waiting-entries';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
@@ -60,30 +78,59 @@ import { HitobitoNextAuthUserSchema } from '@/types/hitobito-next-auth-user';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { TabGroup, TabPanel, TabPanels } from '@headlessui/react';
-import { FileText, LayoutGrid } from 'lucide-react';
+import { CheckCheck } from 'lucide-react';
 import { signIn, useSession } from 'next-auth/react';
 import type React from 'react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
 /**
- * A section of one Hof's dashboard: `overview`, `documents`, or the id of a tab of the
- * settings in between.
+ * What of one Hof is shown: one of its views, a form, or an area of the settings, which opens the
+ * form to look at first there.
  */
 type Tab = string;
 
+/** The views of one Hof beside its forms. */
+const HOF_VIEWS = ['overview', 'timeline', 'documents', 'hof-log'] as const;
+
+type HofView = (typeof HOF_VIEWS)[number];
+
+const HOF_VIEW_LABELS = {
+  overview: 'viewList',
+  timeline: 'viewTimeline',
+  documents: 'tabDocuments',
+  'hof-log': 'auditLog',
+} as const satisfies Record<HofView, TextKey>;
+
 const tabIdsOf = (areas: readonly HofDashboardAreaInfo[]): Tab[] => [
-  'overview',
+  ...HOF_VIEWS,
   ...areas.map((area) => area.id),
-  'documents',
 ];
 
 const NO_AREAS: HofDashboardAreaInfo[] = [];
 
-/** What a reviewer can look at: every Hof (`hoefe`), the material `orders`, or one Hof's tabs. */
+/** What a reviewer looks at over every Hof: the Höfe, what waits for them, or the orders. */
+const REVIEWER_LISTS = ['hoefe', 'review', 'orders', 'log'] as const;
+
+type ReviewerList = (typeof REVIEWER_LISTS)[number];
+
+const REVIEWER_LIST_LABELS = {
+  hoefe: 'allHoefe',
+  review: 'filterToReview',
+  orders: 'material',
+  log: 'auditLog',
+} as const satisfies Record<ReviewerList, TextKey>;
+
+/** A list over every Hof, a submission in the inbox, or one Hof's tabs. */
 type ReviewerScreen = string;
+
+/** The lists, then a submission of the inbox, then a Hof, then one of its forms. */
+const reviewerDepth = (screen: ReviewerScreen): number => {
+  if (formOfTab(screen) !== undefined) return 3;
+  if (reviewOfTab(screen) !== undefined || orderOfTab(screen) !== undefined) return 1;
+  return (REVIEWER_LISTS as readonly string[]).includes(screen) ? 0 : 2;
+};
 
 const Message: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <Panel className="space-y-4 text-base text-green-800">{children}</Panel>
@@ -119,35 +166,6 @@ const useProgress = (
     );
   }, [data]);
 
-const RetryMessage: React.FC<{ locale: Locale; onRetry: () => void }> = ({ locale, onRetry }) => (
-  <Message>
-    <p>{translate(globalThis.navigator.onLine ? 'loadError' : 'offline', locale)}</p>
-    <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={onRetry}>
-      {translate('retry', locale)}
-    </button>
-  </Message>
-);
-
-/** One Hof's dashboard data, shared by its sections and the line under its name. */
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- tRPC's query result
-const useHofDashboard = (hofId: string, asAvp: boolean, locale: Locale) => {
-  const trpc = useTRPC();
-  return useQuery(
-    trpc.hofDashboard.getHofDashboard.queryOptions(
-      { hofId, locale, asAvp },
-      {
-        // a reviewer's answer should reach the Hof within a look away; the app's defaults
-        // would keep showing what was loaded until the next full reload
-        staleTime: 30_000,
-        refetchOnMount: true,
-        refetchOnWindowFocus: true,
-        // nothing here works offline, and yesterday's shape of it must not render after a deploy
-        meta: { persist: false },
-      },
-    ),
-  );
-};
-
 /** The Hof's responsible people under its name, once its dashboard has loaded. */
 const HofResponsible: React.FC<{ hofId: string; asAvp: boolean; locale: Locale }> = ({
   hofId,
@@ -160,115 +178,248 @@ const HofResponsible: React.FC<{ hofId: string; asAvp: boolean; locale: Locale }
   return <ResponsibleLine people={dashboard.data.responsible} locale={locale} />;
 };
 
-/** One Hof's dashboard: its sections as a row of tabs, with what is open behind each. */
+/** Keeps the chosen view in sight where the choice is wider than the screen. */
+const useShowCurrentView = (nav: RefObject<HTMLElement | null>, current: string): void => {
+  useEffect(() => {
+    const chosen = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (chosen === null || chosen === undefined) return;
+    nav.current?.scrollTo({ left: chosen.offsetLeft - 16 });
+  }, [nav, current]);
+};
+
+/** A choice between views, as a segmented control under the header. */
+const ViewSwitch = <T extends string>({
+  views,
+  current,
+  label,
+  onChange,
+}: {
+  views: { id: T; name: string; count?: number }[];
+  current: T;
+  label: string;
+  onChange: (view: T) => void;
+}): React.ReactNode => {
+  const nav = useRef<HTMLElement>(null);
+  useShowCurrentView(nav, current);
+  return (
+    <nav
+      ref={nav}
+      aria-label={label}
+      className={cn(segmentedTrackClassName, 'w-fit max-w-full overflow-x-auto')}
+    >
+      {views.map(({ id, name, count = 0 }) => (
+        <button
+          key={id}
+          type="button"
+          aria-current={id === current ? 'page' : undefined}
+          className={cn(
+            segmentClassName(id === current),
+            'shrink-0 px-2.5 text-sm font-semibold sm:px-4',
+          )}
+          onClick={() => onChange(id)}
+        >
+          {name}
+          {count > 0 && <span className="ml-1 font-normal tabular-nums sm:ml-1.5">{count}</span>}
+        </button>
+      ))}
+    </nav>
+  );
+};
+
+/** Every form with where it stands, area by area, as every view lists them. */
+const entriesOf = (
+  data: HofDashboardData | undefined,
+  progress: Record<string, SubmissionProgress> | undefined,
+): FormWithProgress[] =>
+  (data?.areas ?? []).flatMap((area) =>
+    (data?.forms ?? []).flatMap((form): FormWithProgress[] => {
+      const formProgress = progress?.[form.id];
+      return form.area !== area.id || formProgress === undefined
+        ? []
+        : [{ form, progress: formProgress }];
+    }),
+  );
+
+/**
+ * Names the form an area's link opened: which one it is to look at first changes with every
+ * answer, and the one on screen must not.
+ */
+const usePinnedForm = (tab: Tab, formId: string | undefined, replace: (tab: Tab) => void): void => {
+  useEffect(() => {
+    if (formId !== undefined && formOfTab(tab) === undefined) replace(formTab(formId));
+  }, [tab, formId, replace]);
+};
+
+/** Back on a list, by whichever way, moves the focus to the row of the form that was open. */
+const useFocusRow = (root: RefObject<HTMLElement | null>, formId: string | undefined): void => {
+  const left = useRef<string>(undefined);
+  useEffect(() => {
+    if (formId === undefined && left.current !== undefined) {
+      root.current
+        ?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(left.current)}"]`)
+        ?.focus();
+    }
+    left.current = formId;
+  }, [root, formId]);
+};
+
+/**
+ * The form a tab opens: the one it names, or the one to look at first of the area it names, for
+ * a reviewer the first one that waits, for the Hof the first one still open.
+ */
+const formIdOf = (
+  tab: Tab,
+  entries: readonly FormWithProgress[],
+  isReviewer: boolean,
+): string | undefined => {
+  const named = formOfTab(tab);
+  if (named !== undefined) return entries.find(({ form }) => form.id === named)?.form.id;
+  const ofArea = entries.filter(({ form }) => form.area === tab);
+  const first = isReviewer ? ofArea.find(({ form }) => waitingEntries(form).length > 0) : undefined;
+  return (first ?? ofArea.find(({ progress }) => isOpen(progress)) ?? ofArea[0])?.form.id;
+};
+
+/** Accepts all of a Hof at once but its material orders, confirmed one by one. Asks in place. */
+const AcceptHof: React.FC<{ data: HofDashboardData; locale: Locale }> = ({ data, locale }) => {
+  const { accept, pendingHofId } = useAcceptHofArea(locale);
+  const [asking, setAsking] = useState(false);
+  const pending = pendingHofId !== undefined;
+  const focusOnMount = useCallback((button: HTMLButtonElement | null) => button?.focus(), []);
+  const areas = data.forms.flatMap((form) =>
+    form.area === MATERIAL_AREA ? [] : waitingEntries(form).map(() => form.area),
+  );
+  if (areas.length === 0) return <></>;
+  if (!asking) {
+    return (
+      <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setAsking(true)}>
+        <CheckCheck aria-hidden />
+        {translate('acceptArea', locale)}
+      </button>
+    );
+  }
+  return (
+    <div role="group" className="bg-quiet basis-full space-y-3 rounded-xl px-5 py-4">
+      <p className="text-base text-pretty text-green-900">
+        {translate('acceptHofQuestion', locale, { n: areas.length, hof: data.hof.name })}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={SECONDARY_BUTTON_CLASS}
+          disabled={pending}
+          onClick={() =>
+            void accept(data.hof.id, [...new Set(areas)]).finally(() => setAsking(false))
+          }
+        >
+          {translate('acceptArea', locale)}
+        </button>
+        <button
+          type="button"
+          // the button that asked is gone, so the focus lands on the safe answer
+          ref={focusOnMount}
+          className={SECONDARY_BUTTON_CLASS}
+          disabled={pending}
+          onClick={() => setAsking(false)}
+        >
+          {translate('cancel', locale)}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * One Hof's dashboard: its forms as a list or on the way to the camp, and its documents; a form
+ * opens beside the list of all of them.
+ */
 const DashboardForHof: React.FC<{
   hofId: string;
   /** As its AVP, for a reviewer who is both. */
   asAvp: boolean;
-  tab: Tab;
-  onTab: (tab: Tab) => void;
+  address: TabInAddress;
   locale: Locale;
-}> = ({ hofId, asAvp, tab, onTab, locale }) => {
+}> = ({ hofId, asAvp, address: { tab, select, replace, back }, locale }) => {
   const [scrollTarget, setScrollTarget] = useState<string>();
-  // the form an area shows, by area, so a look at another section keeps the choice
-  const [chosenForms, setChosenForms] = useState<Partial<Record<HofDashboardArea, string>>>({});
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  // the view a form was opened from here, for the way back
+  const [cameFrom, setCameFrom] = useState<HofView>();
   const clearScrollTarget = useCallback(() => setScrollTarget(undefined), []);
   const root = useRef<HTMLDivElement>(null);
   useScrollToForm(root, scrollTarget, clearScrollTarget);
 
   const dashboard = useHofDashboard(hofId, asAvp, locale);
   const progress = useProgress(dashboard.data);
+  const entries = useMemo(() => entriesOf(dashboard.data, progress), [dashboard.data, progress]);
+  const formId = formIdOf(tab, entries, dashboard.data?.isReviewer === true);
+  useFocusRow(root, formId);
+  usePinnedForm(tab, formId, replace);
 
   if (dashboard.isLoading) return <HofSkeleton locale={locale} />;
   if (dashboard.data === undefined || progress === undefined) {
     return <RetryMessage locale={locale} onRetry={() => void dashboard.refetch()} />;
   }
   const data = dashboard.data;
+  // a form or area removed since the address named it opens the list
+  const view = HOF_VIEWS.find((candidate) => candidate === tab) ?? 'overview';
+  // also the one the address named, which nobody opened from here
+  if (formId !== undefined && !opened.has(formId)) setOpened(new Set([...opened, formId]));
 
-  const openForm = (area: HofDashboardArea, formId: string): void => {
-    setChosenForms((chosen) => ({ ...chosen, [area]: formId }));
-    onTab(area);
-    setScrollTarget(formId);
+  const openForm = (id: string): void => {
+    if (formId === undefined) setCameFrom(view);
+    select(formTab(id));
+    setScrollTarget(id);
   };
-  const areaView = (area: HofDashboardAreaInfo): React.ReactNode => (
-    <AreaView
-      area={area}
-      data={data}
-      progress={progress}
-      selectedFormId={chosenForms[area.id]}
-      onSelect={(formId) => openForm(area.id, formId)}
-      locale={locale}
-    />
-  );
-  const tabIds = tabIdsOf(data.areas);
-  const panels: Record<Tab, React.ReactNode> = {
-    overview: (
-      <OverviewView
-        data={data}
-        progress={progress}
-        locale={locale}
-        onOpen={openForm}
-        onOpenArea={onTab}
-        onOpenDocuments={() => onTab('documents')}
-      />
-    ),
-    ...Object.fromEntries(data.areas.map((area) => [area.id, areaView(area)])),
-    documents: <DocumentsView data={data} progress={progress} locale={locale} />,
+  const backToList = (): void => {
+    if (cameFrom === undefined) replace('overview');
+    else back(cameFrom);
+    setCameFrom(undefined);
   };
-  const areaOf = (id: Tab): HofDashboardAreaInfo | undefined =>
-    data.areas.find((area) => area.id === id);
-  const tabLabel = (id: Tab): string => {
-    if (id === 'overview') return translate('tabOverview', locale);
-    if (id === 'documents') return translate('tabDocuments', locale);
-    return areaOf(id)?.label[locale] ?? id;
-  };
-  const marker = (id: Tab): React.ReactNode => {
-    const area = areaOf(id);
-    if (area !== undefined) return <AreaIcon icon={area.icon} />;
-    if (id === 'documents') return <FileText className="h-4 w-4" aria-hidden />;
-    return <LayoutGrid className="h-4 w-4" aria-hidden />;
-  };
+  const shared = { entries, onOpen: openForm, locale };
 
   return (
-    <div ref={root}>
-      <TabGroup
-        // a tab removed since the address named it opens the overview
-        selectedIndex={Math.max(0, tabIds.indexOf(tab))}
-        onChange={(index) => onTab(tabIds[index] ?? 'overview')}
-        className="space-y-6"
-      >
-        <DashboardTabList
-          tabs={tabIds.map((id) => {
-            // what the Hof still has to hand in or revise behind an area's tab
-            const open = data.forms.filter((form) => {
-              const formProgress = progress[form.id];
-              return form.area === id && formProgress !== undefined && isOpen(formProgress);
-            }).length;
-            return {
-              label: tabLabel(id),
-              marker: marker(id),
-              open,
-              openLabel: translate('openCount', locale, { n: open }),
-            };
-          })}
-          label={translate('tabs', locale)}
-        />
-        {/* kept mounted, so what was typed into an open form survives a look at another tab */}
-        <TabPanels className="@container min-w-0">
-          {tabIds.map((id) => (
-            <TabPanel key={id} unmount={false}>
-              {panels[id]}
-            </TabPanel>
-          ))}
-        </TabPanels>
-      </TabGroup>
+    <div ref={root} className="@container min-w-0">
+      {formId === undefined && (
+        <div className="space-y-6">
+          <ViewSwitch
+            views={HOF_VIEWS.map((id) => ({ id, name: translate(HOF_VIEW_LABELS[id], locale) }))}
+            current={view}
+            label={translate('reviewerViews', locale)}
+            onChange={select}
+          />
+          {view === 'overview' && !data.isReviewer && (
+            <FormListView areas={data.areas} {...shared} />
+          )}
+          {view === 'overview' && data.isReviewer && (
+            <ReviewListView
+              areas={data.areas}
+              acceptAll={<AcceptHof data={data} locale={locale} />}
+              {...shared}
+            />
+          )}
+          {view === 'overview' && <InfoList data={data} locale={locale} />}
+          {view === 'hof-log' && (
+            <AuditLogView
+              hofId={data.hof.id}
+              onOpen={({ form }) => form !== undefined && openForm(form.id)}
+              locale={locale}
+            />
+          )}
+          {view === 'timeline' && (
+            <TimelineView deadlines={data.deadlines} isReviewer={data.isReviewer} {...shared} />
+          )}
+          {view === 'documents' && (
+            <DocumentsView data={data} progress={progress} locale={locale} />
+          )}
+        </div>
+      )}
+      <FormView data={data} currentId={formId} openedIds={opened} onBack={backToList} {...shared} />
     </div>
   );
 };
 
 /** Whether the other Hof may replace this one's dashboard, and with it what was not saved. */
-const maySwitch = (locale: Locale): boolean =>
-  !hasUnsavedWork() || globalThis.confirm(translate('discardUnsaved', locale));
+const maySwitch = (locale: Locale, kept = 0): boolean =>
+  !hasUnsavedWork(kept) || globalThis.confirm(translate('discardUnsaved', locale));
 
 /** The last step of the path to a Hof: its name, or the switch where there is more than one. */
 const hofCrumb = (
@@ -276,6 +427,7 @@ const hofCrumb = (
   hoefe: { id: string; name: string }[],
   onSwitch: (hofId: string) => void,
   locale: Locale,
+  kept = 0,
 ): Crumb => ({
   label: hof.name,
   control:
@@ -284,7 +436,7 @@ const hofCrumb = (
         hoefe={hoefe}
         value={hof.id}
         onChange={(hofId) => {
-          if (maySwitch(locale)) onSwitch(hofId);
+          if (maySwitch(locale, kept)) onSwitch(hofId);
         }}
         locale={locale}
       />
@@ -301,7 +453,7 @@ const DashboardForAdministrator: React.FC<{
   locale: Locale;
 }> = ({ hoefe, asAvp, areas, account, locale }) => {
   const tabIds = useMemo(() => tabIdsOf(areas), [areas]);
-  const [tab, setTab] = useTabInAddress(tabIds, 'overview');
+  const address = useTabInAddress(tabIds, 'overview');
   const [selectedHofId, setSelectedHofId] = useRememberedHofId();
   const hof = hoefe.find((candidate) => candidate.id === selectedHofId) ?? hoefe[0];
   if (hof === undefined) return <></>;
@@ -318,81 +470,133 @@ const DashboardForAdministrator: React.FC<{
         key={hof.id}
         hofId={hof.id}
         asAvp={asAvp}
-        tab={tab}
-        onTab={setTab}
+        address={address}
         locale={locale}
       />
     </div>
   );
 };
 
-/** The two views of the Ressort over every Hof, as a segmented control under its header. */
-const ReviewerTabs: React.FC<{
-  screen: 'hoefe' | 'orders';
-  onScreen: (screen: 'hoefe' | 'orders') => void;
-  locale: Locale;
-}> = ({ screen, onScreen, locale }) => (
-  <nav
-    aria-label={translate('reviewerViews', locale)}
-    className={cn(segmentedTrackClassName, 'w-fit max-w-full overflow-x-auto')}
-  >
-    {(['hoefe', 'orders'] as const).map((candidate) => (
-      <button
-        key={candidate}
-        type="button"
-        aria-current={candidate === screen ? 'page' : undefined}
-        className={cn(
-          segmentClassName(candidate === screen),
-          'shrink-0 px-4 text-sm font-semibold',
-        )}
-        onClick={() => onScreen(candidate)}
-      >
-        {translate(candidate === 'hoefe' ? 'allHoefe' : 'materialOrders', locale)}
-      </button>
-    ))}
-  </nav>
-);
-
 /**
- * The dashboard of the Ressorts: every Hof and the material orders, and from there one Hof's
- * dashboard, where they answer what it handed in. The address names the screen, so the back
- * button returns from a Hof to the list.
+ * The dashboard of the Ressorts: every Hof, what waits for them and the material orders, and
+ * from there one Hof's dashboard, where they answer what it handed in. The address names the
+ * screen, so the back button returns from a Hof to the list.
  */
 const DashboardForReviewer: React.FC<{
   hoefe: { id: string; name: string }[];
   rows: HofOverviewRow[];
+  forms: HofOverviewForm[];
   areas: HofDashboardAreaInfo[];
   account: React.ReactNode;
   locale: Locale;
-}> = ({ hoefe, rows, areas, account, locale }) => {
-  const screens = useMemo((): ReviewerScreen[] => ['hoefe', 'orders', ...tabIdsOf(areas)], [areas]);
-  const [screen, setScreen] = useTabInAddress(screens, 'hoefe');
+}> = ({ hoefe, rows, forms, areas, account, locale }) => {
+  const screens = useMemo((): ReviewerScreen[] => [...REVIEWER_LISTS, ...tabIdsOf(areas)], [areas]);
+  const address = useTabInAddress(screens, 'hoefe', reviewerDepth);
+  const { tab: screen, select } = address;
   const [selectedHofId, setSelectedHofId] = useRememberedHofId();
   const hof = hoefe.find((candidate) => candidate.id === selectedHofId) ?? hoefe[0];
 
-  const openHof = (hofId: string, area?: HofDashboardArea): void => {
+  const openHof = (hofId: string, tab = 'overview'): void => {
     setSelectedHofId(hofId);
-    setScreen(area ?? 'overview');
+    select(tab);
     globalThis.scrollTo({ top: 0 });
   };
+  // comments half written in the inbox, kept over a look at a Hof or the grid
+  const [drafts, setDrafts] = useState<ReviewDrafts>({});
+  const drafted = Object.values(drafts).some((draft) => draft.trim() !== '');
+  useWarnBeforeLeaving(drafted);
+  const keptParts = drafted ? 1 : 0;
   const toList = (): void => {
-    if (maySwitch(locale)) setScreen('hoefe');
+    if (maySwitch(locale, keptParts)) select('hoefe');
   };
+  const [grid, setGrid] = useState(NEW_GRID);
+  const [material, setMaterial] = useState(NEW_MATERIAL);
+  const keepDraft = (id: string, text: string): void =>
+    setDrafts((texts) => ({ ...texts, [id]: text }));
+  const { replace } = address;
+  const dropOrder = useCallback(() => replace('orders'), [replace]);
 
-  if (screen === 'hoefe' || screen === 'orders' || hof === undefined) {
-    const list = screen === 'orders' ? 'orders' : 'hoefe';
-    const title = translate(list === 'orders' ? 'materialOrders' : 'allHoefe', locale);
+  const submissionId = reviewOfTab(screen);
+  const order = orderOfTab(screen);
+  // the list it goes back to shows the form of the order
+  if (order !== undefined && order.formId !== material.formId) {
+    setMaterial({ ...material, formId: order.formId });
+  }
+  const namedList = ((): ReviewerList | undefined => {
+    if (submissionId !== undefined) return 'review';
+    if (order !== undefined) return 'orders';
+    return REVIEWER_LISTS.find((candidate) => candidate === screen);
+  })();
+  if (namedList !== undefined || hof === undefined) {
+    const list = namedList ?? 'hoefe';
+    const toReview = rows.reduce(
+      (sum, row) => sum + Object.values(row.areas).reduce((ofRow, { toReview: n }) => ofRow + n, 0),
+      0,
+    );
     return (
       <div className="space-y-6">
-        <DashboardHeader crumbs={[{ label: title }]} account={account} locale={locale} />
-        <ReviewerTabs screen={list} onScreen={setScreen} locale={locale} />
-        {list === 'orders' ? (
-          <MaterialOrdersView
-            onOpenHof={(hofId) => openHof(hofId, MATERIAL_AREA)}
+        <DashboardHeader crumbs={[]} account={account} locale={locale} />
+        <ViewSwitch
+          views={REVIEWER_LISTS.map((id) => ({
+            id,
+            name: translate(REVIEWER_LIST_LABELS[id], locale),
+            count: id === 'review' ? toReview : 0,
+          }))}
+          current={list}
+          label={translate('reviewerViews', locale)}
+          onChange={(next) => {
+            // only a Hof that was opened is come back from
+            setGrid({ ...grid, openedId: undefined, scrollTop: 0 });
+            select(next);
+          }}
+        />
+        {list === 'log' && (
+          <AuditLogView
+            onOpen={({ hof: of, form }) =>
+              of !== undefined && openHof(of.id, form && formTab(form.id))
+            }
             locale={locale}
           />
-        ) : (
-          <HofOverviewTable hoefe={rows} areas={areas} onOpen={openHof} locale={locale} />
+        )}
+        {list === 'orders' && (
+          <MaterialOrdersView
+            order={order}
+            onOrder={(next) => {
+              if (next === undefined) address.back('orders');
+              else select(orderTab(next.formId, next.hofId));
+              globalThis.scrollTo({ top: 0 });
+            }}
+            onUnknownOrder={dropOrder}
+            onOpenHof={(hofId, formId) => openHof(hofId, formTab(formId))}
+            memory={material}
+            onRemember={setMaterial}
+            drafts={drafts}
+            onDraft={keepDraft}
+            locale={locale}
+          />
+        )}
+        {list === 'review' && (
+          <ReviewQueue
+            chosenId={submissionId}
+            onChoose={(id) => {
+              if (id !== undefined) select(reviewTab(id));
+              else if (submissionId !== undefined) address.back('review');
+            }}
+            onOpenHof={(hofId, form) => openHof(hofId, formTab(form.id))}
+            drafts={drafts}
+            onDraft={keepDraft}
+            locale={locale}
+          />
+        )}
+        {list === 'hoefe' && (
+          <HofGrid
+            hoefe={rows}
+            forms={forms}
+            onOpen={(hofId, form) => openHof(hofId, form && formTab(form.id))}
+            memory={grid}
+            onRemember={setGrid}
+            locale={locale}
+          />
         )}
       </div>
     );
@@ -403,7 +607,7 @@ const DashboardForReviewer: React.FC<{
       <DashboardHeader
         crumbs={[
           { label: translate('allHoefe', locale), onClick: toList },
-          hofCrumb(hof, hoefe, setSelectedHofId, locale),
+          hofCrumb(hof, hoefe, setSelectedHofId, locale, keptParts),
         ]}
         subline={<HofResponsible hofId={hof.id} asAvp={false} locale={locale} />}
         account={account}
@@ -413,8 +617,7 @@ const DashboardForReviewer: React.FC<{
         key={hof.id}
         hofId={hof.id}
         asAvp={false}
-        tab={screen}
-        onTab={setScreen}
+        address={address}
         locale={locale}
       />
     </div>
@@ -471,9 +674,12 @@ const DashboardForUser: React.FC<{ account: React.ReactNode; locale: Locale }> =
   const managed = regions.data ?? [];
   if (hoefe.data.length === 0 && managed.length === 0) {
     return (
-      <Message>
-        <p>{translate('noAccess', locale)}</p>
-      </Message>
+      <div className="space-y-6">
+        <DashboardHeader crumbs={[]} account={account} locale={locale} />
+        <Message>
+          <p>{translate('noAccess', locale)}</p>
+        </Message>
+      </div>
     );
   }
 
@@ -509,6 +715,9 @@ const DashboardForUser: React.FC<{ account: React.ReactNode; locale: Locale }> =
         value={roleIdOf(role)}
         onChange={(roleId) => {
           if (!maySwitch(locale)) return;
+          // what the address names belongs to the Hof of the other role
+          const { pathname, search } = globalThis.location;
+          globalThis.history.replaceState(undefined, '', `${pathname}${search}`);
           setChosenRole(roleId);
           rememberRole(roleId);
         }}
@@ -532,6 +741,8 @@ const DashboardForUser: React.FC<{ account: React.ReactNode; locale: Locale }> =
       <DashboardForReviewer
         hoefe={hoefe.data}
         rows={overview.data?.hoefe ?? []}
+        // missing from a server of before the grid, which answers while a release rolls out
+        forms={overview.data?.forms ?? []}
         areas={areas}
         account={signedIn}
         locale={locale}
@@ -553,7 +764,22 @@ const DashboardForUser: React.FC<{ account: React.ReactNode; locale: Locale }> =
   if (region === undefined) return <></>;
   return (
     <div className="space-y-6">
-      <DashboardHeader crumbs={[{ label: roleName(role) }]} account={signedIn} locale={locale} />
+      <DashboardHeader
+        crumbs={[
+          {
+            label: roleName(role),
+            // the choice of roles says it too, where it is wide enough to
+            control:
+              roleSwitch === undefined ? undefined : (
+                <span aria-current="page" className="text-heading font-semibold lg:hidden">
+                  {roleName(role)}
+                </span>
+              ),
+          },
+        ]}
+        account={signedIn}
+        locale={locale}
+      />
       <RegionView key={region.key} region={region} locale={locale} />
     </div>
   );

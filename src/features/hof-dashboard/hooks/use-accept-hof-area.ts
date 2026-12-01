@@ -1,17 +1,18 @@
 'use client';
 import { toast } from '@/components/ui/toast';
 import type { HofDashboardArea } from '@/features/hof-dashboard/constants';
+import { useReloadReviews } from '@/features/hof-dashboard/hooks/use-reload-reviews';
 import { translate } from '@/features/hof-dashboard/texts';
 import { notifyFailure } from '@/features/hof-dashboard/utils/notify-failure';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { useState } from 'react';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 
 /**
  * Accepts everything that counts of one Hof in the given areas, one area after the other, then
- * reloads the overview and the Hof's dashboard, which both show it.
+ * reloads the overview, the inbox and the Hof's dashboard, which all show it.
  */
 export const useAcceptHofArea = (
   locale: Locale,
@@ -21,7 +22,7 @@ export const useAcceptHofArea = (
   pendingHofId: string | undefined;
 } => {
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
+  const reload = useReloadReviews();
   const mutation = useMutation(trpc.hofDashboard.acceptHofArea.mutationOptions());
   const [pendingHofId, setPendingHofId] = useState<string>();
 
@@ -36,10 +37,7 @@ export const useAcceptHofArea = (
     } finally {
       setPendingHofId(undefined);
     }
-    await Promise.all([
-      queryClient.invalidateQueries(trpc.hofDashboard.getHofOverview.pathFilter()),
-      queryClient.invalidateQueries(trpc.hofDashboard.getHofDashboard.queryFilter({ hofId })),
-    ]);
+    await reload(hofId);
   };
   return { accept, pendingHofId };
 };

@@ -3,6 +3,7 @@ import { createBillPaymentsCollection } from '@/features/billing-core/bill-payme
 import { campBillKind } from '@/features/billing/camp-bill-kind';
 import { BillParticipantsCollection } from '@/features/billing/collections/bill-participants';
 import { BillPdfsCollection } from '@/features/billing/collections/bill-pdfs-collection';
+import { HofDashboardLogCollection } from '@/features/hof-dashboard/payload-cms/hof-dashboard-log-collection';
 import { AnnouncementChannelsCollection } from '@/features/payload-cms/payload-cms/collections/announcement-channels';
 import { AnnouncementsCollection } from '@/features/payload-cms/payload-cms/collections/announcements';
 import { CampCategoryCollection } from '@/features/payload-cms/payload-cms/collections/camp-category';
@@ -107,6 +108,7 @@ const rawCollectionsConfig: CollectionConfig[] = [
 
   // internal, never shown in the admin panel
   ChatImagesCollection,
+  HofDashboardLogCollection,
   SmtpBounceMailTracking,
 ];
 

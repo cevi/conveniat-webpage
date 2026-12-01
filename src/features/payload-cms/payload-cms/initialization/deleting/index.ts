@@ -18,6 +18,7 @@ export const deleteDatabase = async (payload: Payload): Promise<void> => {
     'go',
     'hof-regions',
     'hoefe',
+    'hof-dashboard-log',
   ];
 
   for (const slug of slugs_to_delete) {
