@@ -3,8 +3,8 @@
 import { SetHideHeader } from '@/components/header/hide-header-context';
 import { Button } from '@/components/ui/buttons/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { SetHideBackgroundLogo } from '@/components/ui/hide-background-logo-context';
 import { LinkComponent } from '@/components/ui/link-component';
+import { PlainBackground } from '@/components/ui/plain-background';
 import { CenteredConveniatLogo } from '@/features/onboarding/components/centered-conveniat-logo';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -49,7 +49,7 @@ export const UnauthorizedPage = (): React.JSX.Element => {
     return (
       <article className="flex min-h-[calc(100dvh-200px)] items-center justify-center px-4">
         <SetHideHeader value />
-        <SetHideBackgroundLogo value />
+        <PlainBackground />
         <EmptyState
           icon={LogIn}
           title={loginTitle[locale]}
@@ -76,7 +76,7 @@ export const UnauthorizedPage = (): React.JSX.Element => {
   return (
     <article className="mx-4 flex min-h-[calc(100dvh-300px)] items-center justify-center py-16">
       <SetHideHeader value />
-      <SetHideBackgroundLogo value />
+      <PlainBackground />
 
       <div className="flex w-full max-w-md flex-col items-center text-center">
         <CenteredConveniatLogo />
