@@ -10,7 +10,6 @@ import { HideHeaderProvider } from '@/components/header/hide-header-context';
 import { PageBar, PageBarProvider } from '@/components/header/page-bar';
 import { NativePushProvider } from '@/components/native-push-provider';
 import { OfflineBanner } from '@/components/offline-banner';
-import { useHideBackgroundLogo } from '@/components/ui/hide-background-logo-context';
 import { Toaster } from '@/components/ui/toast';
 import { ClientProviders } from '@/context/client-providers';
 import { ForumStatusOutboxSync } from '@/features/chat/components/forum/use-forum-status-outbox';
@@ -46,7 +45,6 @@ export const AppShell: React.FC<AppShellProperties> = ({
   locale,
   navigationMode = 'side-nav',
 }) => {
-  const { hideBackgroundLogo } = useHideBackgroundLogo();
   const isTopNavMode = navigationMode === 'top-nav';
 
   return (
@@ -63,11 +61,12 @@ export const AppShell: React.FC<AppShellProperties> = ({
                   <GetTheAppProvider>
                     <HeaderClientWrapper>{header}</HeaderClientWrapper>
 
-                    {/* Background Logo, on the website only: in the app it shows through the content */}
-                    {!hideBackgroundLogo && !inAppDesign && (
+                    {/* Background Logo, on the website only: in the app it shows through the content.
+                    A page goes without it with <PlainBackground />. */}
+                    {!inAppDesign && (
                       <div
                         className={cn(
-                          'absolute top-0 z-[-999] h-screen w-full p-[56px]',
+                          'plain-background:hidden absolute top-0 z-[-999] h-screen w-full p-[56px]',
                           isTopNavMode ? 'lg:hidden' : 'xl:pl-[480px]',
                         )}
                       >

@@ -1,3 +1,4 @@
+import { PlainBackground } from '@/components/ui/plain-background';
 import type { ContentBlockTypeNames } from '@/features/payload-cms/converters/page-sections/content-blocks';
 import { SectionErrorBoundary } from '@/features/payload-cms/converters/page-sections/section-error-boundary';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -62,6 +63,12 @@ const TEXT_MEASURE_BLOCKS: ReadonlySet<string> = new Set([
   'factList',
   'visitDayFinder',
 ]);
+
+/**
+ * Blocks to work in rather than to read: laid out in columns of their own over the whole width
+ * on a wide screen, and on a page without the Cevi mark in its background.
+ */
+const WORKING_SURFACE_BLOCKS: ReadonlySet<string> = new Set(['hofDashboardBlock']);
 
 const SectionWrapper = async ({
   block,
@@ -143,6 +150,7 @@ const SectionWrapper = async ({
         blockTypeOverrideClassName,
       )}
     >
+      {WORKING_SURFACE_BLOCKS.has(block.blockType) && <PlainBackground />}
       <SectionErrorBoundary
         locale={locale}
         errorFallbackMessage={errorFallbackMessage}
@@ -156,8 +164,7 @@ const SectionWrapper = async ({
               !TEXT_MEASURE_BLOCKS.has(block.blockType) &&
               block.blockType !== 'twoColumnBlock' &&
               block.blockType !== 'formBlock' &&
-              // a working surface, laid out in columns of its own on a wide screen
-              block.blockType !== 'hofDashboardBlock',
+              !WORKING_SURFACE_BLOCKS.has(block.blockType),
           })}
         >
           {children}

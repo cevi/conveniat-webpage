@@ -51,6 +51,9 @@
    is really open, see `useKeyboardShrinksPage`. */
 @custom-variant typing (&:where(:root:has(:read-write:focus) *));
 
+/* A page with <PlainBackground />. React keeps the pages left behind in the DOM, hidden by style. */
+@custom-variant plain-background (&:where(body:has([data-plain-background]:not([style*='display: none'], [style*='display: none'] *)) *));
+
 /* The free area of an app page: under the header, above the tab bar, which is none on a desktop.
    A split view gives its pane this height, so a screen with `absolute inset-0` in it fills the
    pane, not the viewport. The variables are read where the class is used, so a page that moves
