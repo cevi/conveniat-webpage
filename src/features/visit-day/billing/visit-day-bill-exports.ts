@@ -17,11 +17,13 @@ export type AddressBill = Pick<
 
 /** The travel passes the form offers, in the order the export lists them. */
 const KNOWN_PASSES: { value: string; column: string }[] = [
-  { value: 'ga', column: 'GA' },
+  { value: 'ga', column: 'GA / Junior-Karte' },
   { value: 'halbtax', column: 'Halbtax' },
   { value: 'kein_abo', column: 'kein Abo' },
   { value: 'unter_6', column: 'unter 6 Jahre' },
-  { value: 'goms', column: 'Übernachtung im Goms' },
+  { value: 'goms_ohne_zug', column: 'Goms, ohne Zug' },
+  { value: 'goms_mit_zug', column: 'Goms, Zug mit eigenem Billett' },
+  { value: 'goms', column: 'Goms, Zug nicht gefragt' },
   { value: 'andere', column: 'anderer Fall' },
 ];
 

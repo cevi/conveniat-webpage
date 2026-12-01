@@ -143,8 +143,8 @@ describe('children under 6 in the Besuchstag field', () => {
     expect(valid).toBe(false);
     expect(screen.getByText('Bitte wähle einen Grund.')).toBeTruthy();
 
-    press('Übernachtung in der Region Goms');
-    expect(answers()['oev_abo_1']).toBe('goms');
+    press('Übernachtung in der Region Goms (nehme den Zug mit eigenem Billett)');
+    expect(answers()['oev_abo_1']).toBe('goms_mit_zug');
   });
 });
 

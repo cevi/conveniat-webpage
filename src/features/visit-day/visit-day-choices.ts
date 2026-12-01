@@ -39,11 +39,25 @@ export const UNDER_SIX = 'unter_6';
 
 /**
  * The travel pass answers of persons who travel without the SBB day pass the Besuchstag ticket
- * otherwise includes, in the order the form offers them: who sleeps in the Goms needs no
- * journey, a GA already covers it, children under 6 travel for free, and other cases are agreed
- * beforehand. Whether someone holds a Halbtax does not change the price.
+ * otherwise includes, in the order the form offers them: who sleeps in the Goms needs no day
+ * pass, and says whether they still take the train, which the camp fills from Brig to Ulrichen
+ * and on to Andermatt; a GA or a Junior-Karte already covers the journey, children under 6
+ * travel for free, and other cases are agreed beforehand. Whether someone holds a Halbtax does
+ * not change the price.
  */
-export const TRAVEL_PASSES_WITHOUT_RAIL_TICKET = ['goms', 'ga', UNDER_SIX, 'andere'] as const;
+export const TRAVEL_PASSES_WITHOUT_RAIL_TICKET = [
+  'goms_ohne_zug',
+  'goms_mit_zug',
+  'ga',
+  UNDER_SIX,
+  'andere',
+] as const;
+
+/**
+ * Sleeping in the Goms, from before the form asked whether they take the train. Registrations
+ * hold it, but a new one no longer may: a tab still open on that form is asked to reload.
+ */
+const GOMS_WITHOUT_TRAIN_ANSWER = 'goms';
 
 /** Every travel pass answer a registration may hold; `halbtax` is from the form's first weeks. */
 export const TRAVEL_PASSES: readonly string[] = [
@@ -55,7 +69,8 @@ export const TRAVEL_PASSES: readonly string[] = [
 /** Whether a person with this travel pass answer is billed the SBB day pass. */
 export const needsRailTicket = (travelPass: string | undefined): boolean =>
   travelPass === undefined ||
-  !(TRAVEL_PASSES_WITHOUT_RAIL_TICKET as readonly string[]).includes(travelPass);
+  (travelPass !== GOMS_WITHOUT_TRAIN_ANSWER &&
+    !(TRAVEL_PASSES_WITHOUT_RAIL_TICKET as readonly string[]).includes(travelPass));
 
 /**
  * The persons and children a registration brings, by number: the persons come first as person
