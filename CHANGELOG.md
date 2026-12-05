@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.70.0](https://github.com/cevi/conveniat-webpage/compare/v1.69.0...v1.70.0) (2026-12-05)
+
+
+### Features
+
+* **visit-day:** who stays in the Goms says whether they take the train ([2171866](https://github.com/cevi/conveniat-webpage/commit/2171866c427aeacd3bde81c3af83cc3dd0663ccc))
+* **visit-day:** who stays in the Goms says whether they take the train ([5621d4f](https://github.com/cevi/conveniat-webpage/commit/5621d4fa009ffa220052c76fb5cd87d2177177f7))
+
 ## [1.69.0](https://github.com/cevi/conveniat-webpage/compare/v1.68.0...v1.69.0) (2026-12-01)
 
 
