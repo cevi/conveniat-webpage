@@ -1200,9 +1200,9 @@ const formVisitDaySelectionBlock: Block = {
           defaultValue: 'oev_abo',
           admin: {
             description: {
-              en: 'The field asks each person whether they get the SBB day pass or why not: Goms, GA, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.',
-              de: 'Das Feld fragt jede Person, ob sie die SBB-Tageskarte erhält oder weshalb nicht: Goms, GA, unter 6 oder ein abgesprochener Fall; bei einem Kind ist es unter 6. Gespeichert als oev_abo_1, oev_abo_2 usw. und im Export der SBB-Billette pro Adresse gezählt. Leer: wird nicht gefragt, alle mit Tageskarte.',
-              fr: 'Le champ demande à chaque personne si elle reçoit la carte journalière CFF ou pourquoi pas : Goms, AG, moins de 6 ans ou un autre cas convenu ; pour un enfant, c’est moins de 6 ans. Enregistré comme oev_abo_1, oev_abo_2, etc. et compté par adresse dans l’export des billets CFF. Vide : pas demandé, tout le monde avec la carte.',
+              en: 'The field asks each person whether they get the SBB day pass or why not: staying in the Goms with or without the train, GA or Junior travelcard, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.',
+              de: 'Das Feld fragt jede Person, ob sie die SBB-Tageskarte erhält oder weshalb nicht: Übernachtung im Goms mit oder ohne Zug, GA oder Junior-Karte, unter 6 oder ein abgesprochener Fall; bei einem Kind ist es unter 6. Gespeichert als oev_abo_1, oev_abo_2 usw. und im Export der SBB-Billette pro Adresse gezählt. Leer: wird nicht gefragt, alle mit Tageskarte.',
+              fr: 'Le champ demande à chaque personne si elle reçoit la carte journalière CFF ou pourquoi pas : nuit dans la vallée de Conches avec ou sans train, AG ou carte Junior, moins de 6 ans ou un autre cas convenu ; pour un enfant, c’est moins de 6 ans. Enregistré comme oev_abo_1, oev_abo_2, etc. et compté par adresse dans l’export des billets CFF. Vide : pas demandé, tout le monde avec la carte.',
             },
           },
         },

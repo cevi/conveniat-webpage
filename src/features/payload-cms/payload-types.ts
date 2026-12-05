@@ -1745,7 +1745,7 @@ export interface Form {
                 billPostalCodeField?: string | null;
                 billCityField?: string | null;
                 /**
-                 * The field asks each person whether they get the SBB day pass or why not: Goms, GA, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.
+                 * The field asks each person whether they get the SBB day pass or why not: staying in the Goms with or without the train, GA or Junior travelcard, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.
                  */
                 travelPassField?: string | null;
                 required?: boolean | null;
@@ -2163,7 +2163,7 @@ export interface Form {
                           billPostalCodeField?: string | null;
                           billCityField?: string | null;
                           /**
-                           * The field asks each person whether they get the SBB day pass or why not: Goms, GA, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.
+                           * The field asks each person whether they get the SBB day pass or why not: staying in the Goms with or without the train, GA or Junior travelcard, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.
                            */
                           travelPassField?: string | null;
                           required?: boolean | null;

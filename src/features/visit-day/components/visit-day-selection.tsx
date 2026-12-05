@@ -175,15 +175,20 @@ const travelPassReasonText: Record<
   (typeof TRAVEL_PASSES_WITHOUT_RAIL_TICKET)[number],
   StaticTranslationString
 > = {
-  goms: {
-    de: 'Übernachtung in der Region Goms',
-    en: 'Staying overnight in the Goms region',
-    fr: 'Nuit dans la région de Conches (Goms)',
+  goms_ohne_zug: {
+    de: 'Übernachtung in der Region Goms (komme zu Fuss, mit dem Velo oder dem Postauto)',
+    en: 'Staying overnight in the Goms region (coming on foot, by bike or by PostBus)',
+    fr: 'Nuit dans la vallée de Conches (je viens à pied, à vélo ou en car postal)',
+  },
+  goms_mit_zug: {
+    de: 'Übernachtung in der Region Goms (nehme den Zug mit eigenem Billett)',
+    en: 'Staying overnight in the Goms region (taking the train with my own ticket)',
+    fr: 'Nuit dans la vallée de Conches (je prends le train avec mon propre billet)',
   },
   ga: {
-    de: 'GA (Generalabonnement)',
-    en: 'GA travelcard',
-    fr: 'AG (abonnement général)',
+    de: 'GA (Generalabonnement) oder Junior-Karte',
+    en: 'GA travelcard or Junior travelcard',
+    fr: 'AG (abonnement général) ou carte Junior',
   },
   unter_6: {
     de: 'Unter 6 Jahre alt',
