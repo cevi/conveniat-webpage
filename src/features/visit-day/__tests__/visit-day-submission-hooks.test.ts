@@ -508,6 +508,17 @@ describe('the answers of each person', () => {
     expect(answers).toEqual(expect.arrayContaining(meals('vegi')));
   });
 
+  it('are refused from a tab that does not ask who stays in the Goms about the train', async () => {
+    await expect(
+      submit(fakeRequest(settings).request, [
+        { field: 'hof', value: 'uster' },
+        { field: 'anzahl_personen', value: '1' },
+        { field: 'mittagessen', value: 'nein' },
+        { field: 'oev_abo_1', value: 'goms' },
+      ]),
+    ).rejects.toThrow('lade die Seite neu');
+  });
+
   it('are dropped for a person who does not come, and meals without lunch', async () => {
     const answers = await submit(fakeRequest(settings).request, [
       { field: 'hof', value: 'uster' },

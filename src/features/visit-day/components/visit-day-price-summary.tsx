@@ -40,9 +40,9 @@ const choosePersonsText: StaticTranslationString = {
 };
 
 const withoutRailTicketText: StaticTranslationString = {
-  de: 'SBB-Tageskarte entfällt (Goms, GA, unter 6, Spezialfall)',
-  en: 'No SBB day pass needed (Goms, GA, under 6, special case)',
-  fr: 'Pas de carte journalière CFF (Conches, AG, moins de 6 ans, cas spécial)',
+  de: 'SBB-Tageskarte entfällt (Goms, GA, Junior-Karte, unter 6, Spezialfall)',
+  en: 'No SBB day pass needed (Goms, GA, Junior travelcard, under 6, special case)',
+  fr: 'Pas de carte journalière CFF (Conches, AG, carte Junior, moins de 6 ans, cas spécial)',
 };
 
 /** Who the tickets are for, e.g. "2 Personen, 1 Kind unter 6". */

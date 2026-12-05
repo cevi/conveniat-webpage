@@ -19,6 +19,9 @@ describe('calculateVisitDayBill', () => {
     expect(totalFor('ga', false)).toBe(16.22); // 15 + 8.1 %
     expect(totalFor('unter_6', true)).toBe(21.62);
     expect(totalFor('unter_6', false)).toBe(16.22);
+    expect(totalFor('goms_ohne_zug', true)).toBe(21.62);
+    expect(totalFor('goms_mit_zug', true)).toBe(21.62);
+    // answered before the form asked whether they take the train
     expect(totalFor('goms', true)).toBe(21.62);
     expect(totalFor('andere', true)).toBe(21.62);
   });
