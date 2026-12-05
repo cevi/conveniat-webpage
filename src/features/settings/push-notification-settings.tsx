@@ -1,9 +1,9 @@
 'use client';
 
+import { useNativePushState } from '@/components/native-push-provider';
 import { Switch } from '@/components/ui/switch';
 import { SettingsRow } from '@/features/settings/components/settings-row';
 import { useAuthStatus } from '@/hooks/use-auth-status';
-import { useNativePush } from '@/hooks/use-native-push';
 import { usePushNotificationState } from '@/hooks/use-push-notification-state';
 import { Cookie, type Locale, type StaticTranslationString } from '@/types/types';
 import Cookies from 'js-cookie';
@@ -68,7 +68,7 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
     openSettings,
     logs: nativeLogs,
     lastError: nativeLastError,
-  } = useNativePush();
+  } = useNativePushState();
 
   const isUnauthenticated =
     authStatus === 'unauthenticated' || nativeIsUnauthenticated || !isAuthenticated;
