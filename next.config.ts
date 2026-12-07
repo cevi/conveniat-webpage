@@ -87,6 +87,10 @@ const nextConfig: NextConfig = {
   ...(process.env['NODE_ENV'] !== 'development' && {
     cacheHandlers: {
       default: require.resolve('./src/cache-handlers/default.cjs'),
+      // Next.js replaces only the kinds named here. Without this entry, `'use cache: remote'` would
+      // be stored in Next's in-process memory instead of Redis, and the other replica would never
+      // see its tag flushes.
+      remote: require.resolve('./src/cache-handlers/default.cjs'),
     },
     // Next.js's file system cache for the page shells, which also takes in the tag flushes of the
     // other replica. See `src/cache-handlers/incremental.ts`.
