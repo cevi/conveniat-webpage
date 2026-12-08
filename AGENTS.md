@@ -201,9 +201,10 @@ CMS would have rejected. Handle missing and malformed input.
 **Caching.** Page data flows through `'use cache'` helpers and the custom cache handler, with
 `cacheComponents: true` in `next.config.ts`. Adding a request-bound read inside a cached path
 changes what can be cached. Say so when you do it.
-`'use cache: remote'` gains nothing here: it uses the same Redis handler as `'use cache'`. Since
-Next.js 16.5, entries can be reused across deployments, but not by a function that imports
-`payload` or `@/config/environment-variables`, and that is every CMS helper.
+`'use cache: remote'` gains nothing here: it uses the same Redis handler as `'use cache'`. On
+Next.js 16.5 we measured entries being reused across deployments, although its docs say they are
+not, but never by a function that imports `payload` or `@/config/environment-variables`, and that
+is every CMS helper.
 
 **The client cache.** Browsers restore yesterday's persisted TanStack query blob from IndexedDB
 after your deploy. Read new fields defensively or you crash returning users.
