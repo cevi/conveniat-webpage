@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.70.1](https://github.com/cevi/conveniat-webpage/compare/v1.70.0...v1.70.1) (2026-12-11)
+
+
+### Dependencies
+
+* **deps:** bump the npm_and_yarn group across 1 directory with 2 updates ([1613e17](https://github.com/cevi/conveniat-webpage/commit/1613e17f38efbfe987565a54e77a26e51b63c6c0))
+* **deps:** bump the npm_and_yarn group across 1 directory with 2 updates ([0333143](https://github.com/cevi/conveniat-webpage/commit/03331431bb91b47834c71019e8d6bfaa715edc96))
+
 ## [1.70.0](https://github.com/cevi/conveniat-webpage/compare/v1.69.0...v1.70.0) (2026-12-05)
 
 
