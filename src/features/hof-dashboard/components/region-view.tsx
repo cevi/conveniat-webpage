@@ -27,6 +27,7 @@ import {
   type TextKey,
 } from '@/features/hof-dashboard/texts';
 import { isOpen } from '@/features/hof-dashboard/utils/submission-progress';
+import { hofTarget } from '@/features/payload-cms/payload-cms/region-report/region-report';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { ChevronDown, Mail } from 'lucide-react';
@@ -237,10 +238,12 @@ const ColumnLabel: React.FC<{ text: TextKey; locale: Locale }> = ({ text, locale
   <span className={cn(LABEL_CLASS, 'mb-1 block @3xl:sr-only')}>{translate(text, locale)}</span>
 );
 
+/** The Hof's registrations against what it expects, see `hofTarget`. */
 const RegistrationCell: React.FC<{ hof: RegionHof; locale: Locale }> = ({ hof, locale }) => {
   const { registration } = hof;
   if (registration === undefined) return <span className="text-green-500">–</span>;
-  const { registered, forecast, growth, blocked } = registration;
+  const { registered, growth, blocked } = registration;
+  const target = hofTarget(registration);
   const details = [
     ...(growth > 0
       ? [translate('growthInWeeks', locale, { n: formatNumber(growth, locale) })]
@@ -252,18 +255,18 @@ const RegistrationCell: React.FC<{ hof: RegionHof; locale: Locale }> = ({ hof, l
   return (
     <span className="block space-y-1.5 tabular-nums">
       <span className="block text-base leading-snug font-semibold text-green-900">
-        {forecast === 0
+        {target === 0
           ? `${formatNumber(registered, locale)}, ${translate('noForecast', locale)}`
           : translate('registeredOf', locale, {
               registered: formatNumber(registered, locale),
-              forecast: formatNumber(forecast, locale),
+              forecast: formatNumber(target, locale),
             })}
       </span>
       <span aria-hidden className="block h-1.5 overflow-hidden rounded-full bg-gray-100">
         <span
           className="bg-conveniat-green block h-full rounded-full"
           style={{
-            width: `${forecast === 0 ? 0 : Math.min(100, (registered / forecast) * 100)}%`,
+            width: `${target === 0 ? 0 : Math.min(100, (registered / target) * 100)}%`,
           }}
         />
       </span>
@@ -277,17 +280,10 @@ const RegistrationCell: React.FC<{ hof: RegionHof; locale: Locale }> = ({ hof, l
 const SurveyCell: React.FC<{ hof: RegionHof; locale: Locale }> = ({ hof, locale }) => {
   const { registration } = hof;
   if (registration === undefined) return <span className="text-green-500">–</span>;
-  let label = translate('surveyOpen', locale);
-  if (registration.surveyed) {
-    label =
-      registration.expected === undefined
-        ? translate('surveyDone', locale)
-        : translate('hofExpects', locale, { n: formatNumber(registration.expected, locale) });
-  }
   return (
     <span className="inline-flex items-center gap-2 text-sm text-green-800">
       <StateMark state={registration.surveyed ? 'accepted' : 'missing'} />
-      {label}
+      {translate(registration.surveyed ? 'surveyDone' : 'surveyOpen', locale)}
     </span>
   );
 };

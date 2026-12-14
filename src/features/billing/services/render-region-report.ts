@@ -5,6 +5,7 @@ import type {
 import {
   HOLIDAYS,
   REGISTRATION_DEADLINE,
+  hofTarget,
   openTimeBetween,
 } from '@/features/payload-cms/payload-cms/region-report/region-report';
 import { WITHOUT_REGION } from '@/features/payload-cms/payload-cms/region-report/region-report-forecast';
@@ -896,7 +897,7 @@ export async function renderRegionReportPdf(report: RegionReport): Promise<Buffe
           [
             { label: 'Hof', width: mm(66) },
             numeric('Abt.', 14),
-            numeric('Prognose März', 22),
+            numeric('Erwartet', 22),
             numeric('Anmel- dungen', 20),
             numeric('Zuwachs 4 Wo.', 20),
             { label: 'Standort- bestimmung', width: mm(28) },
@@ -904,7 +905,9 @@ export async function renderRegionReportPdf(report: RegionReport): Promise<Buffe
           hoefe.map((hof) => [
             hof.name,
             hof.abteilungen === 0 ? '–' : formatNumber(hof.abteilungen),
-            hof.abteilungen === 0 ? '–' : formatNumber(hof.forecast),
+            hof.expected === undefined && hof.abteilungen === 0
+              ? '–'
+              : formatNumber(hofTarget(hof)),
             formatNumber(hof.registered),
             hof.growth === 0 ? '–' : formatGrowth(hof.growth),
             hof.surveyed ? 'ausgefüllt' : 'offen',
@@ -935,6 +938,10 @@ export async function renderRegionReportPdf(report: RegionReport): Promise<Buffe
       'Antworten auf die Teilnahmeprognose bis Mitte März 2026, Teilnehmende und Leitende. Von einer Abteilung zählt die neueste Antwort.',
     );
     bullet('Standortbestimmung:', 'Umfrage im Hof-Dashboard, die neueste Antwort jedes Hofs.');
+    bullet(
+      'Erwartet:',
+      'Pro Hof die Schätzung aus seiner Standortbestimmung, ohne sie die Prognose vom März seiner Abteilungen.',
+    );
     bullet(
       'Zuordnung:',
       'Die Höfe sind den Regionen im CMS unter «Regionen der Höfe» zugeordnet, die Abteilungen aus der Prognose den Höfen über ihre Namen. Ein Hof aus mehreren Regionen zählt in jeder davon ganz und im Total einmal, darum können die Regionen zusammen mehr ergeben als das Total. Einzelne Zuordnungen können abweichen.',
