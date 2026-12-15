@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.70.2](https://github.com/cevi/conveniat-webpage/compare/v1.70.1...v1.70.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **hof-dashboard:** measure a Hof against its Standortbestimmung ([f972ddc](https://github.com/cevi/conveniat-webpage/commit/f972ddcd49f3ddd40e099aa1bbb81f195772e9f4))
+* **hof-dashboard:** measure a Hof against its Standortbestimmung ([c6584ee](https://github.com/cevi/conveniat-webpage/commit/c6584ee8439c7e827e08ed1a3f526b524f2efea8))
+* **i18n:** a prefetched link no longer switches the language ([300b0c3](https://github.com/cevi/conveniat-webpage/commit/300b0c3016aa5a2cc9648e706a94dc68a806407c))
+* **i18n:** a prefetched link no longer switches the language ([48b449d](https://github.com/cevi/conveniat-webpage/commit/48b449dc068f1963a6b9e09b9801465a106ea3b9))
+* **i18n:** close the remaining ways a prefetch switches the language ([d5b6dac](https://github.com/cevi/conveniat-webpage/commit/d5b6dac64b880c2aa27220fedf045c5d73517b43))
+
 ## [1.70.1](https://github.com/cevi/conveniat-webpage/compare/v1.70.0...v1.70.1) (2026-12-11)
 
 
