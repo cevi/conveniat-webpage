@@ -40,10 +40,10 @@ const asEnabledLanguage = (language: string): Locale | undefined =>
 /**
  * The locale to answer a page request in when the worker has to write the page itself.
  *
- * The same order the app uses, as far as a worker can see it: a locale prefix in the address,
- * then the locale cookie, then the device language. App pages have no prefix, and a worker
- * cannot read the `Cookie` header, so the cookie comes from the Cookie Store API where the
- * browser has one.
+ * The reader's language, as far as a worker can see it: a locale prefix in the address, then the
+ * locale cookie, then the device language. A German page without a prefix still gets its message
+ * in the language the reader chose. A worker cannot read the `Cookie` header, so the cookie comes
+ * from the Cookie Store API where the browser has one.
  */
 export const offlinePageLocale = async (url: URL): Promise<Locale> => {
   const fromPath = asEnabledLocale(url.pathname.split('/')[1]);

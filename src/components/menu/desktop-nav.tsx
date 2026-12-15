@@ -14,6 +14,7 @@ import { localizedPagePath } from '@/features/payload-cms/utils/metadata-helper'
 import { useIsApplePlatform } from '@/hooks/use-is-apple-platform';
 import { usePreviewMode } from '@/hooks/use-preview-mode';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { switchLanguage } from '@/utils/switch-language';
 import { cn } from '@/utils/tailwindcss-override';
 import { ChevronDown, Languages, Menu as MenuIcon, Search, X } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -273,30 +274,6 @@ export const DesktopNav: React.FC<{
   const closeOnLinkClick = (event: React.MouseEvent): void => {
     if (event.target instanceof Element && event.target.closest('a') !== null) closeMenu();
   };
-  const handleLanguageChange = (lang: Locale): void => {
-    const langRegex = /^\/(de|en|fr)\//;
-    let newPath: string;
-
-    const searchParametersString = searchParameters.toString();
-    const searchParameterPrefixed =
-      searchParametersString === '' ? '' : `?${searchParametersString}`;
-
-    if (langRegex.test(pathname)) {
-      newPath = pathname.replace(langRegex, `/${lang}/`) + searchParameterPrefixed;
-    } else {
-      const path = pathname.replace(/\/(de|en|fr)\/?$/, '');
-      const cleanPath = path.startsWith('//') ? path.slice(1) : path;
-      const pathWithoutLeadingSlash = cleanPath.replace(/^\//, '');
-      newPath = `/${lang}/${pathWithoutLeadingSlash}${searchParameterPrefixed}`;
-    }
-
-    if (newPath.endsWith('/') && newPath.length > 1) {
-      newPath = newPath.slice(0, -1);
-    }
-
-    globalThis.location.assign(newPath);
-  };
-
   return (
     <div ref={barReference} className="hidden min-w-0 flex-1 items-center gap-4 xl:flex">
       {/* The pinned entries that fit, measured by useFittingItemCount */}
@@ -363,7 +340,7 @@ export const DesktopNav: React.FC<{
                   <button
                     key={value}
                     type="button"
-                    onClick={() => handleLanguageChange(value)}
+                    onClick={() => switchLanguage(value)}
                     className={cn(
                       'block w-full rounded-lg px-3 py-1.5 text-left text-xs font-semibold transition-colors',
                       locale === value

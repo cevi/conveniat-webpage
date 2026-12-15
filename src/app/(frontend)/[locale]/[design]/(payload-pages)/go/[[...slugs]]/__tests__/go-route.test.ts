@@ -83,17 +83,7 @@ describe('/go/[[...slugs]] route', () => {
 
     expect(response.status).toBe(307);
     expect(response.headers.get('Location')).toBe('https://conveniat27.ch/fr/infos/conditions');
-    expect(response.headers.get('Set-Cookie')).toContain('next-locale=fr');
-  });
-
-  it('leaves the locale cookie alone when the router prefetches the link', async () => {
-    mockPayload.find.mockResolvedValue(reference('fr', 'conditions'));
-
-    const response = await callGet(['agbs'], 'https://conveniat27.ch', {
-      'x-deployment-id': 'build-1',
-    });
-
-    expect(response.headers.get('Location')).toBe('https://conveniat27.ch/fr/infos/conditions');
+    // following a short link is no choice of a language
     expect(response.headers.get('Set-Cookie')).toBeNull();
   });
 
@@ -106,7 +96,6 @@ describe('/go/[[...slugs]] route', () => {
     // Not `/de//impressum`: the collection has no prefix, and `/de/…` would only be
     // redirected to the same path without it, which is the hop this avoids.
     expect(response.headers.get('Location')).toBe('https://conveniat27.ch/impressum');
-    expect(response.headers.get('Set-Cookie')).toContain('next-locale=de');
   });
 
   it('sends a slug that names nothing to the start page', async () => {

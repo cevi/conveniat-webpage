@@ -4,6 +4,7 @@ import { OnboardingStep } from '@/features/onboarding/types';
 import { enabledLocales, LOCALE } from '@/features/payload-cms/payload-cms/locales';
 import type { Locale } from '@/types/types';
 import { Cookie, i18nConfig } from '@/types/types';
+import { rememberLanguageChoice } from '@/utils/switch-language';
 import Cookies from 'js-cookie';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -63,7 +64,7 @@ export const useOnboardingLocale = (onboardingStep: OnboardingStep): UseOnboardi
   // Set the locale cookie
   useEffect(() => {
     if (hasManuallyChangedLanguage && onboardingStep >= OnboardingStep.Login) {
-      Cookies.set(Cookie.LOCALE_COOKIE, locale, { expires: 730 });
+      rememberLanguageChoice(locale);
     }
   }, [hasManuallyChangedLanguage, locale, onboardingStep]);
 

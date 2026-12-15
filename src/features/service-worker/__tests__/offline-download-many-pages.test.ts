@@ -49,7 +49,7 @@ describe('offline download with many pages', () => {
       configurable: true,
     });
     Object.defineProperty(globalThis, 'navigator', {
-      value: { onLine: true },
+      value: { onLine: true, languages: ['de-CH'] },
       configurable: true,
     });
     globalThis.fetch = jest.fn((input: string) => {
@@ -91,5 +91,28 @@ describe('offline download with many pages', () => {
       expect(cached).toContain(chunkOf(`/app/page-${index}`));
     }
     expect(cached).toContain(OFFLINE_ENABLED_FLAG);
+  });
+
+  it('also keeps the homepage in the language of the reader, as `/` is the German one', async () => {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: true, languages: ['fr-CH'] },
+      configurable: true,
+    });
+
+    await prefetchOfflinePages('client');
+
+    expect(cached).toContain('/fr');
+  });
+
+  it('marks what it downloads, so the server does not take it for the reader', async () => {
+    await prefetchOfflinePages('client');
+
+    const pageRequests = (globalThis.fetch as jest.Mock).mock.calls.filter(([url]) =>
+      String(url).startsWith('/app/page-'),
+    );
+    expect(pageRequests.length).toBeGreaterThan(0);
+    for (const [, init] of pageRequests) {
+      expect((init as RequestInit).headers).toMatchObject({ 'x-offline-download': '1' });
+    }
   });
 });

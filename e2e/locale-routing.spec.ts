@@ -8,7 +8,8 @@ import { signIn } from './fixtures/sign-in';
  * `/fr/...` and `/en/...` are French and English, an address without a prefix is German, and
  * `/de/...` redirects to the address without it. The locale cookie keeps the language the reader
  * chose for the app's screens, whose addresses name none, and for the homepage a returning reader
- * types. See `src/proxy/i18n-proxy.ts`.
+ * types. Only a language switcher or the onboarding changes it; a browser without one takes the
+ * language of its first page. See `src/proxy/i18n-proxy.ts`.
  *
  * The seeded stack has three pages in all three languages: `kontakt`/`contact`/`contact`,
  * `ueber-uns`/`about-us`/`a-propos-de-nous` and `faq`, which has the same slug in every language.
@@ -69,6 +70,12 @@ const prefetchLikeTheRouter = async (page: Page, path: string): Promise<void> =>
 const visibleHeading = async (page: Page): Promise<string> =>
   ((await page.locator('h1:visible').first().textContent()) ?? '').trim();
 
+/** Chooses a language with the switcher on the app's settings screen, and waits for it. */
+const chooseInSettings = async (page: Page, language: string): Promise<void> => {
+  await page.locator(`button[lang="${language}"]`).click();
+  await expect.poll(() => pageLanguage(page)).toBe(language);
+};
+
 /** Opens a page and waits until the service worker controls it. */
 const loadControlled = async (page: Page, path: string): Promise<void> => {
   await load(page, path);
@@ -117,16 +124,14 @@ test.describe('the address decides the language', () => {
     await expect.poll(() => pageLanguage(page)).toBe('de');
   });
 
-  test('opening an address with the German prefix drops it and remembers German', async ({
-    page,
-    context,
-  }) => {
+  test('opening an address with the German prefix drops it', async ({ page, context }) => {
     await load(page, '/en/about-us');
     await load(page, '/de/ueber-uns');
 
     await expect(page).toHaveURL('/ueber-uns');
     expect(await pageLanguage(page)).toBe('de');
-    expect(await cookieLanguage(context)).toBe('de');
+    // following a link is no choice of a language
+    expect(await cookieLanguage(context)).toBe('en');
   });
 
   test('the homepage brings a returning reader to their language', async ({ page }) => {
@@ -156,7 +161,7 @@ test.describe('the address decides the language', () => {
 });
 
 test.describe('the app follows the language the reader chose', () => {
-  test('an app screen opened by a French reader is French', async ({ page, context }) => {
+  test('the first page a reader opens sets the language of the app', async ({ page, context }) => {
     await signIn(context);
     await load(page, '/fr/a-propos-de-nous');
     await load(page, '/app/dashboard');
@@ -172,6 +177,33 @@ test.describe('the app follows the language the reader chose', () => {
 
     await expect(page).toHaveURL('/app/dashboard');
     await expect.poll(() => pageLanguage(page)).toBe('fr');
+  });
+
+  test('opening a page in another language leaves the app in the language it had', async ({
+    page,
+    context,
+  }) => {
+    await signIn(context);
+    await load(page, '/ueber-uns');
+    await load(page, '/en/about-us');
+    await load(page, '/app/dashboard');
+
+    expect(await pageLanguage(page)).toBe('de');
+    expect(await cookieLanguage(context)).toBe('de');
+  });
+
+  test('choosing a language switches the app and the homepage', async ({ page, context }) => {
+    await signIn(context);
+    await load(page, '/ueber-uns');
+    await load(page, '/app/settings');
+    await chooseInSettings(page, 'fr');
+
+    await expect(page).toHaveURL('/fr/app/settings');
+    expect(await cookieLanguage(context)).toBe('fr');
+    await load(page, '/app/dashboard');
+    expect(await pageLanguage(page)).toBe('fr');
+    await load(page, '/');
+    await expect(page).toHaveURL(/\/fr(\/[a-z-]+)?$/);
   });
 
   test('an English page only scrolled past does not turn the app English', async ({
@@ -218,16 +250,28 @@ test.describe('with the service worker', () => {
     await expect.poll(() => pageLanguage(page)).toBe('de');
   });
 
-  test('pages fetched for offline use leave the language alone', async ({ page, context }) => {
+  test('in app mode, choosing German brings the app back to German', async ({ page, context }) => {
+    // the worker forwards an app's page loads as fetches, which the server cannot tell apart
+    await signIn(context);
     await loadControlled(page, '/fr/a-propos-de-nous');
+    await load(page, '/app/settings?app-mode=true');
+    expect(await pageLanguage(page)).toBe('fr');
 
-    // what the offline download fetches: the homepage, the offline page and the app's screens
-    await page.evaluate(async () => {
-      for (const path of ['/', '/~offline', '/~offline?app-mode=true', '/faq']) {
-        await fetch(path, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
-      }
-    });
+    await chooseInSettings(page, 'de');
 
-    expect(await cookieLanguage(context)).toBe('fr');
+    expect(new URL(page.url()).pathname).toBe('/app/settings');
+    expect(await cookieLanguage(context)).toBe('de');
+  });
+
+  test('in app mode, opening the homepage brings the reader to their language', async ({
+    page,
+    context,
+  }) => {
+    await signIn(context);
+    await loadControlled(page, '/fr/a-propos-de-nous');
+    await load(page, '/app/dashboard?app-mode=true');
+    await load(page, '/');
+
+    await expect(page).toHaveURL(/\/fr(\/[a-z-]+)?$/);
   });
 });

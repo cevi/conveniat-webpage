@@ -1,7 +1,9 @@
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
+import { offlinePageLocale } from '@/features/service-worker/offline-support/offline-fallback-page';
 import { offlinePages } from '@/features/service-worker/offline-support/offline-pages';
 import { offlineRegistry } from '@/features/service-worker/offline-support/offline-registry';
 import { getCleanAppPath } from '@/features/service-worker/offline-support/rsc-utils';
+import { Header, i18nConfig } from '@/types/types';
 import { DesignModeTriggers } from '@/utils/design-codes';
 
 export const OFFLINE_STATUS_CACHE = CACHE_NAMES.OFFLINE_STATUS;
@@ -298,6 +300,7 @@ async function cacheSinglePageAndScrape(pageUrl: string): Promise<void> {
         headers: {
           Accept: 'text/html',
           [DesignModeTriggers.HEADER_IMPLICIT]: 'true',
+          [Header.OFFLINE_DOWNLOAD]: '1',
         },
       },
       TIMEOUTS.ASSET_FETCH,
@@ -333,6 +336,7 @@ async function cacheSinglePageAndScrape(pageUrl: string): Promise<void> {
     const rscHeaders = {
       RSC: '1',
       [DesignModeTriggers.HEADER_IMPLICIT]: 'true',
+      [Header.OFFLINE_DOWNLOAD]: '1',
     };
 
     try {
@@ -444,6 +448,9 @@ export async function prefetchOfflinePages(
   const manifestUrls = swManifest.map((entry) => (typeof entry === 'string' ? entry : entry.url));
 
   const pagesToPrefetch = new Set<string>(offlinePages);
+  // `/` is the German homepage, whatever the reader's language: add theirs.
+  const homeLocale = await offlinePageLocale(new URL('/', location.origin));
+  if (homeLocale !== i18nConfig.defaultLocale) pagesToPrefetch.add(`/${homeLocale}`);
 
   const registryPages = offlineRegistry.getPrefetchUrls();
   for (const url of registryPages) pagesToPrefetch.add(url);

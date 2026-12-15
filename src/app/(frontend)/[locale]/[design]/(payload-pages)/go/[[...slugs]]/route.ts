@@ -1,8 +1,7 @@
 import { environmentVariables } from '@/config/environment-variables';
 import type { Go } from '@/features/payload-cms/payload-types';
 import { findPrefixByCollectionSlugAndLocale } from '@/features/payload-cms/route-resolution-table';
-import { Cookie, i18nConfig, type Locale } from '@/types/types';
-import { isRouterRequest } from '@/utils/is-router-request';
+import { i18nConfig, type Locale } from '@/types/types';
 import config from '@payload-config';
 import type { CollectionSlug } from 'payload';
 import { getPayload } from 'payload';
@@ -10,8 +9,6 @@ import { getPayload } from 'payload';
 interface RedirectTarget {
   /** Where the reader goes. A path is resolved against this deployment's own address. */
   path: string;
-  /** The locale the `go` entry was written in, when the target is a page of this site. */
-  locale?: Locale;
 }
 
 /**
@@ -31,30 +28,15 @@ interface RedirectTarget {
  * address comes from the environment rather than the request, because the whole point is
  * to leave the host the reader came in on.
  *
- * The locale travels with the redirect instead of costing a second hop.
- *
- * The site serves the default locale without a prefix, so `/de/impressum` exists only to
- * be redirected to `/impressum`, and that redirect is also where the reader's locale
- * cookie is set. A short link is read once, from paper, so it names the canonical path
- * directly and sets the cookie itself.
- *
- * That cookie only reaches a reader who is already on the site's own host: one set while
- * answering con27.ch belongs to con27.ch and is never sent to conveniat27.ch. The document
- * does not depend on it, because every target names its locale by its address, a German one
- * by having no prefix; the cookie only carries the choice on to the app's screens.
- *
- * A request of the router leaves the cookie alone: it may be a prefetch of a link the
- * reader only scrolled past, see `@/proxy/i18n-proxy`.
+ * The target names its locale by its address, a German one by having no prefix, so the
+ * redirect needs no cookie. Following a short link is no choice of a language either, see
+ * `@/proxy/i18n-proxy`.
  */
-const redirectTo = ({ path, locale }: RedirectTarget, request: Request): Response => {
-  const headers = new Headers({
-    Location: new URL(path, environmentVariables.APP_HOST_URL).toString(),
+const redirectTo = ({ path }: RedirectTarget): Response =>
+  new Response(undefined, {
+    status: 307,
+    headers: { Location: new URL(path, environmentVariables.APP_HOST_URL).toString() },
   });
-  if (locale !== undefined && !isRouterRequest(request)) {
-    headers.append('Set-Cookie', `${Cookie.LOCALE_COOKIE}=${locale}; Path=/; SameSite=Lax`);
-  }
-  return new Response(undefined, { status: 307, headers });
-};
 
 /**
  * Builds the address a localized page is actually served at.
@@ -110,7 +92,7 @@ const resolveTarget = (redirectPage: Go): RedirectTarget => {
   const { relationTo, value } = redirectPageTo.reference;
   const locale = value._locale as Locale;
   const prefix = findPrefixByCollectionSlugAndLocale(relationTo as CollectionSlug, locale);
-  return { path: localizedPath(locale, prefix, value.seo.urlSlug), locale };
+  return { path: localizedPath(locale, prefix, value.seo.urlSlug) };
 };
 
 /**
@@ -118,7 +100,7 @@ const resolveTarget = (redirectPage: Go): RedirectTarget => {
  * names nothing.
  */
 export const GET = async (
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ slugs: string[] | undefined }> },
 ): Promise<Response> => {
   const { slugs } = await params;
@@ -126,15 +108,15 @@ export const GET = async (
 
   // Handle app redirects specially, since this is no collection
   if (slugs !== undefined && slugs.length > 0 && slugs[0] === 'app') {
-    return redirectTo({ path: `/${slug}` }, request);
+    return redirectTo({ path: `/${slug}` });
   }
 
   const redirectPages = await fetchRedirectPages(slug);
   const redirectPage = redirectPages[0];
 
   if (redirectPage === undefined) {
-    return redirectTo({ path: '/' }, request);
+    return redirectTo({ path: '/' });
   }
 
-  return redirectTo(resolveTarget(redirectPage), request);
+  return redirectTo(resolveTarget(redirectPage));
 };
