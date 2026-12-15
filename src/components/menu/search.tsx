@@ -1,5 +1,6 @@
 'use client';
 
+import { localizePath } from '@/features/payload-cms/utils/get-language-prefix';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { useClose } from '@headlessui/react';
 import { Search } from 'lucide-react';
@@ -24,7 +25,7 @@ export const SearchComponent: React.FC<{ locale: Locale; actionURL: string }> = 
     const searchData = new FormData(event.currentTarget);
     const searchInput = searchData.get('searchInput') as string;
     if (searchInput !== '') {
-      router.push(`/${locale}${actionURL}?q=${searchInput}`);
+      router.push(`${localizePath(locale, actionURL)}?q=${searchInput}`);
       router.refresh();
       close(); // close nav
     }

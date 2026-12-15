@@ -1,5 +1,6 @@
 import { GenericPageConverter } from '@/features/payload-cms/converters/generic-page';
 import type { Permission } from '@/features/payload-cms/payload-types';
+import { localizePath } from '@/features/payload-cms/utils/get-language-prefix';
 import { buildMetadata } from '@/features/payload-cms/utils/metadata-helper';
 import type { Locale, LocalizedCollectionComponent } from '@/types/types';
 import { i18nConfig } from '@/types/types';
@@ -172,7 +173,7 @@ const GenericPage: LocalizedCollectionComponent = async ({
         historicArticle.seo.urlSlug !== slug
       ) {
         const historicSlug = historicArticle.seo.urlSlug;
-        const redirectPath = historicSlug === '' ? `/${locale}` : `/${locale}/${historicSlug}`;
+        const redirectPath = localizePath(locale, historicSlug === '' ? '' : `/${historicSlug}`);
 
         let queryString = '';
         if (searchParams) {
@@ -189,7 +190,7 @@ const GenericPage: LocalizedCollectionComponent = async ({
           if (string_) queryString = `?${string_}`;
         }
 
-        const currentPath = slug === '' ? `/${locale}` : `/${locale}/${slug}`;
+        const currentPath = localizePath(locale, slug === '' ? '' : `/${slug}`);
         logger.debug('Redirecting from a historic slug', {
           locale,
           'page.path': currentPath,
@@ -234,7 +235,7 @@ const GenericPage: LocalizedCollectionComponent = async ({
     locale,
     'page.slug': article.seo.urlSlug,
   });
-  redirect(`/${locale}/${article.seo.urlSlug}`);
+  redirect(localizePath(locale, `/${article.seo.urlSlug}`));
 };
 
 const generateMetadataInternal = async (

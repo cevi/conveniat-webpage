@@ -180,28 +180,16 @@ describe('i18n-proxy', () => {
   });
 
   /**
-   * Test Case: Path Without Locale Uses Cookie Locale for Rewrite
-   *
-   * This test verifies that when the URL does not contain a locale prefix,
-   * the proxy correctly uses the locale stored in the cookie to rewrite
-   * the internal path.
-   *
-   * Example: If the URL is '/products/123' and the cookie locale is 'de',
-   * the proxy should rewrite the internal path to '/de/products/123'.
-   * Even if the default locale is not 'de'.
-   *
-   * The cookie should not be changed in this case (it remains as 'de').
-   *
+   * The app's screens name no language in their address, so they follow the locale the reader
+   * chose, kept in the cookie.
    */
-  it('Path Without Locale Uses Cookie Locale for Rewrite', async () => {
-    // Setup
-    const request = mockRequest('https://example.com/products/123', 'de');
+  it('An app screen uses the cookie locale for the rewrite', async () => {
+    const request = mockRequest('https://example.com/app/schedule', 'de');
 
-    // Execute
     await handler(request, {} as NextFetchEvent, mockResponse);
 
     expect(mockRewrite).toHaveBeenCalledTimes(1);
-    expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/de/products/123'));
+    expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/de/app/schedule'));
 
     // assert cookie is set to 'de'
     expect(mockCookieSet).toHaveBeenCalledWith(i18nConfig.localeCookie, 'de', {});
@@ -209,6 +197,43 @@ describe('i18n-proxy', () => {
     // Should NOT redirect, SHOULD call next
     expect(mockRedirect).not.toHaveBeenCalled();
     expect(mockNext).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * A page without a prefix is in the default locale, whatever the cookie says: the address
+   * decides the language, so every cache keyed by the address holds one language.
+   */
+  it('A page without a prefix is in the default locale whatever the cookie', async () => {
+    const request = mockRequest('https://example.com/products/123', 'de');
+
+    await handler(request, {} as NextFetchEvent, mockResponse);
+
+    expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/en/products/123'));
+    expect(mockCookieSet).toHaveBeenCalledWith(i18nConfig.localeCookie, 'en', {});
+    expect(mockRedirect).not.toHaveBeenCalled();
+  });
+
+  /**
+   * The homepage is where a returning reader types the domain, so a page load takes them to
+   * the homepage of the locale they chose.
+   */
+  it('The homepage redirects a page load to the locale of the cookie', async () => {
+    const request = mockRequest('https://example.com/?utm=poster', 'fr');
+
+    await handler(request, {} as NextFetchEvent, mockResponse);
+
+    expect(mockRedirect).toHaveBeenCalledWith(new URL('https://example.com/fr?utm=poster'));
+    expect(mockRewrite).not.toHaveBeenCalled();
+    expect(mockNext).not.toHaveBeenCalled();
+  });
+
+  it('The homepage needs no redirect for the default locale', async () => {
+    const request = mockRequest('https://example.com/', 'en');
+
+    await handler(request, {} as NextFetchEvent, mockResponse);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/en'));
   });
 
   /**
@@ -362,12 +387,12 @@ describe('i18n-proxy', () => {
     // Execute
     await handler(request, {} as NextFetchEvent, mockResponse);
 
-    // assert rewrite is called with the cookie locale ('fr') and original path prefixed
+    // assert rewrite is called with the default locale and original path prefixed
     expect(mockRewrite).toHaveBeenCalledTimes(1);
-    expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/fr/es/products/123'));
+    expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/en/es/products/123'));
 
-    // assert cookie is set to 'fr'
-    expect(mockCookieSet).toHaveBeenCalledWith(i18nConfig.localeCookie, 'fr', {});
+    // assert cookie is set to the default locale
+    expect(mockCookieSet).toHaveBeenCalledWith(i18nConfig.localeCookie, 'en', {});
 
     // Should NOT redirect, SHOULD call next
     expect(mockRedirect).not.toHaveBeenCalled();
@@ -423,12 +448,12 @@ describe('i18n-proxy', () => {
       expect(mockNext).toHaveBeenCalledTimes(1);
     });
 
-    it('do not write the cookie for a prefix-less page', async () => {
-      const request = mockRequest('https://example.com/products/123', 'de', routerHeaders);
+    it('do not write the cookie for an app screen', async () => {
+      const request = mockRequest('https://example.com/app/schedule', 'de', routerHeaders);
 
       await handler(request, {} as NextFetchEvent, mockResponse);
 
-      expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/de/products/123'));
+      expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/de/app/schedule'));
       expect(mockCookieSet).not.toHaveBeenCalled();
     });
 
@@ -443,17 +468,26 @@ describe('i18n-proxy', () => {
       expect(mockCookieSet).not.toHaveBeenCalled();
     });
 
-    it('get the default locale at its prefixed path instead of a redirect', async () => {
-      // without the cookie, the redirect target would render in the cookie's locale, `fr`
+    it('are redirected away from the default locale prefix without writing the cookie', async () => {
+      // the address without the prefix is in the default locale whatever the cookie says
       mockedGetLocaleFromUrl.mockReturnValue('en');
       const request = mockRequest('https://example.com/en/products/123', 'fr', routerHeaders);
 
       await handler(request, {} as NextFetchEvent, mockResponse);
 
-      expect(mockRedirect).not.toHaveBeenCalled();
-      expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/en/products/123'));
+      expect(mockRedirect).toHaveBeenCalledWith(new URL('https://example.com/products/123'));
       expect(mockCookieSet).not.toHaveBeenCalled();
-      expect(mockNext).toHaveBeenCalledTimes(1);
+      expect(mockNext).not.toHaveBeenCalled();
+    });
+
+    it('are not sent from the homepage to the locale of the cookie', async () => {
+      // a link to `/` on a page names the default locale's homepage
+      const request = mockRequest('https://example.com/', 'fr', routerHeaders);
+
+      await handler(request, {} as NextFetchEvent, mockResponse);
+
+      expect(mockRedirect).not.toHaveBeenCalled();
+      expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/en'));
     });
   });
 });
