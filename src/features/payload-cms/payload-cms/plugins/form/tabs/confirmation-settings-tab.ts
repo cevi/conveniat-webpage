@@ -38,6 +38,15 @@ const formRedirectField: Field = {
       type: 'text',
       label: 'URL to redirect to',
       required: true,
+      // the address decides the language, so each language links its own page
+      localized: true,
+      admin: {
+        description: {
+          en: 'The page in the language you are editing, e.g. /fr/merci for French. An address without a language prefix is German.',
+          de: 'Die Seite in der Sprache, die Sie gerade bearbeiten, z. B. /fr/merci für Französisch. Eine Adresse ohne Sprachpräfix ist deutsch.',
+          fr: 'La page dans la langue que vous modifiez, p. ex. /fr/merci pour le français. Une adresse sans préfixe de langue est en allemand.',
+        },
+      },
     },
   ],
 };
