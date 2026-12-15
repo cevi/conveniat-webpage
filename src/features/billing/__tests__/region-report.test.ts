@@ -11,6 +11,7 @@ import type {
 } from '@/features/payload-cms/payload-cms/region-report/region-report';
 import {
   buildRegionReport,
+  hofTarget,
   openTimeBetween,
 } from '@/features/payload-cms/payload-cms/region-report/region-report';
 import { findHofByName } from '@/features/payload-cms/payload-cms/region-report/region-report-forecast';
@@ -124,6 +125,21 @@ describe('buildRegionReport', () => {
       idle: 1,
       idleAbteilungen: [{ name: 'Cevi Wil', persons: 18, hofId: 'wil' }],
     });
+  });
+
+  it('measures a Hof against its Standortbestimmung, and against the forecast without one', () => {
+    const report = build({
+      forecast: [
+        forecast('Cevi Uster', 'region_zuerich', 30),
+        forecast('Cevi Züri 11', 'region_zuerich', 25),
+      ],
+      survey: [survey('uster', { expected: 67 })],
+    });
+    const targets = Object.fromEntries(
+      region(report, 'region_zuerich').hoefe.map((row) => [row.id, hofTarget(row)]),
+    );
+
+    expect(targets).toMatchObject({ uster: 67, zueri11: 25 });
   });
 
   it('counts a Hof with a survey answer as active, and a forecast of nobody as declined', () => {
