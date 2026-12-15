@@ -2,6 +2,7 @@ import { environmentVariables } from '@/config/environment-variables';
 import type { Go } from '@/features/payload-cms/payload-types';
 import { findPrefixByCollectionSlugAndLocale } from '@/features/payload-cms/route-resolution-table';
 import { Cookie, i18nConfig, type Locale } from '@/types/types';
+import { isRouterRequest } from '@/utils/is-router-request';
 import config from '@payload-config';
 import type { CollectionSlug } from 'payload';
 import { getPayload } from 'payload';
@@ -42,12 +43,15 @@ interface RedirectTarget {
  * a prefixed locale carries its locale in the path regardless, so only the prefix-less
  * default locale defers to whatever session the reader brings — the same document either
  * way, and the price of arriving in a single redirect.
+ *
+ * A request of the router leaves the cookie alone: it may be a prefetch of a link the
+ * reader only scrolled past, see `@/proxy/i18n-proxy`.
  */
-const redirectTo = ({ path, locale }: RedirectTarget): Response => {
+const redirectTo = ({ path, locale }: RedirectTarget, request: Request): Response => {
   const headers = new Headers({
     Location: new URL(path, environmentVariables.APP_HOST_URL).toString(),
   });
-  if (locale !== undefined) {
+  if (locale !== undefined && !isRouterRequest(request)) {
     headers.append('Set-Cookie', `${Cookie.LOCALE_COOKIE}=${locale}; Path=/; SameSite=Lax`);
   }
   return new Response(undefined, { status: 307, headers });
@@ -115,7 +119,7 @@ const resolveTarget = (redirectPage: Go): RedirectTarget => {
  * names nothing.
  */
 export const GET = async (
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ slugs: string[] | undefined }> },
 ): Promise<Response> => {
   const { slugs } = await params;
@@ -123,15 +127,15 @@ export const GET = async (
 
   // Handle app redirects specially, since this is no collection
   if (slugs !== undefined && slugs.length > 0 && slugs[0] === 'app') {
-    return redirectTo({ path: `/${slug}` });
+    return redirectTo({ path: `/${slug}` }, request);
   }
 
   const redirectPages = await fetchRedirectPages(slug);
   const redirectPage = redirectPages[0];
 
   if (redirectPage === undefined) {
-    return redirectTo({ path: '/' });
+    return redirectTo({ path: '/' }, request);
   }
 
-  return redirectTo(resolveTarget(redirectPage));
+  return redirectTo(resolveTarget(redirectPage), request);
 };

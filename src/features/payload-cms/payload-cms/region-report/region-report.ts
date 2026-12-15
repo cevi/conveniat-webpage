@@ -90,6 +90,13 @@ export interface HofRow {
   expected: number | undefined;
 }
 
+/**
+ * What a Hof's registrations are measured against: its own answer to the Standortbestimmung,
+ * which is newer and counts the Hof as it is now, else the Teilnahmeprognose of its Abteilungen.
+ */
+export const hofTarget = (hof: Pick<HofRow, 'expected' | 'forecast'>): number =>
+  hof.expected ?? hof.forecast;
+
 /** An Abteilung of the forecast nobody has registered for. */
 export interface IdleAbteilung {
   name: string;

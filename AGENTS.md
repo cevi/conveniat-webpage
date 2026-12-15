@@ -201,6 +201,10 @@ CMS would have rejected. Handle missing and malformed input.
 **Caching.** Page data flows through `'use cache'` helpers and the custom cache handler, with
 `cacheComponents: true` in `next.config.ts`. Adding a request-bound read inside a cached path
 changes what can be cached. Say so when you do it.
+`'use cache: remote'` gains nothing here: it uses the same Redis handler as `'use cache'`. On
+Next.js 16.5 we measured entries being reused across deployments, although its docs say they are
+not, but never by a function that imports `payload` or `@/config/environment-variables`, and that
+is every CMS helper.
 
 **The client cache.** Browsers restore yesterday's persisted TanStack query blob from IndexedDB
 after your deploy. Read new fields defensively or you crash returning users.
@@ -642,3 +646,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

@@ -6,6 +6,7 @@ import { GlobalAppFooterClientWrapper } from '@/components/footer/global-app-foo
 import { HideFooterProvider } from '@/components/footer/hide-footer-context';
 import { AppStatusBarMeta } from '@/components/header/app-status-bar-meta';
 import { HeaderComponent } from '@/components/header/header-component';
+import { LocaleCookieSync } from '@/components/locale-cookie-sync';
 import { ServiceWorkerManager } from '@/components/service-worker/service-worker-manager';
 import { StylesheetRecovery } from '@/components/stylesheet-recovery';
 import { CookieBanner } from '@/components/utils/cookie-banner';
@@ -96,6 +97,7 @@ const RootLayout: React.FC<LayoutProperties> = async ({ children, params }) => {
         <SessionProvider>
           <HideFooterProvider>
             <ChunkErrorHandler />
+            <LocaleCookieSync locale={locale} />
             <ServiceWorkerManager>
               <AppShell
                 header={

@@ -5,7 +5,7 @@ import { languageNames, languageOptions } from '@/config/language-options';
 import { SettingsRow } from '@/features/settings/components/settings-row';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import React from 'react';
 
 const languageLabel: StaticTranslationString = {
@@ -16,7 +16,6 @@ const languageLabel: StaticTranslationString = {
 
 export const LanguageSettings: React.FC<{ locale: Locale }> = ({ locale }) => {
   const pathname = usePathname();
-  const router = useRouter();
 
   const handleLanguageChange = (lang: Locale): void => {
     const langRegex = /^\/(de|en|fr)\//;
@@ -38,7 +37,9 @@ export const LanguageSettings: React.FC<{ locale: Locale }> = ({ locale }) => {
       newPath = newPath.slice(0, -1);
     }
 
-    router.push(newPath);
+    // A full page load, like the other language switchers: the router keeps pages it already
+    // has in the old language, and rendering one would switch the locale cookie back to it.
+    globalThis.location.assign(newPath);
   };
 
   return (

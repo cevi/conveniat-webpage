@@ -289,11 +289,6 @@ export const text = {
     en: 'forecast {n}',
     fr: 'prévision {n}',
   },
-  hofExpects: {
-    de: 'Hof rechnet mit {n}',
-    en: 'Hof expects {n}',
-    fr: 'le Hof prévoit {n}',
-  },
   orderEntry: {
     de: 'Bestellung {n}',
     en: 'Order {n}',

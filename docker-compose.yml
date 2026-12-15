@@ -169,7 +169,7 @@ services:
     build: dev-oauth
     ports:
       - '3001:5000'
-    restart: always
+    restart: 'no'
 
   postgres:
     image: postgres:17
