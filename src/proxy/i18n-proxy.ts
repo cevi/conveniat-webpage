@@ -49,11 +49,23 @@ export const localeReplacingRewrite = (config: {
 };
 
 /**
- * Sections whose addresses name no language. They are the app's screens, linked as `/app/...`
- * from every locale, so they follow the language the reader chose, kept in the locale cookie.
- * `go` resolves a short link and `tag` a wristband, both before any page in a language exists.
+ * Sections whose addresses name no language: every route below `[locale]/[design]` other than
+ * the CMS pages. The app's screens are linked as `/app/...` from every locale, so they follow the
+ * language the reader chose, kept in the locale cookie. `go` resolves a short link and `tag` a
+ * wristband before any page in a language exists, and the service worker stores `~offline` for
+ * whichever language the reader uses. A test keeps this list in step with the route folders.
  */
-const LOCALE_LESS_SECTIONS = new Set(['app', 'tag', 'go', 'offline']);
+export const LOCALE_LESS_SECTIONS = new Set([
+  'app',
+  'go',
+  'offline',
+  'preview-fallback',
+  'tag',
+  '~forbidden',
+  '~not-found',
+  '~offline',
+  '~unauthorized',
+]);
 
 const isLocaleLessAddress = (request: NextRequest): boolean => {
   const firstSegment = request.nextUrl.pathname.split('/').find((segment) => segment.length > 0);
@@ -64,13 +76,36 @@ const isLocaleLessAddress = (request: NextRequest): boolean => {
  * Redirects to the same address without the default locale's prefix, which only exists to be
  * dropped: `/de/kontakt` is `/kontakt`.
  */
-const dropDefaultLocalePrefix = (request: NextRequest): NextResponse => {
+const dropDefaultLocalePrefix = (request: NextRequest, response: NextResponse): NextResponse => {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(`/${i18nConfig.defaultLocale}`, '');
   url.pathname = pathname === '' ? '/' : pathname;
   url.search = request.nextUrl.search;
   url.hash = request.nextUrl.hash;
-  return NextResponse.redirect(url);
+  return redirectKeepingCookies(url, response);
+};
+
+/**
+ * A redirect that keeps the cookies the modules before this one set, among them a rotated session
+ * token: without it the browser follows the redirect with a refresh token Cevi.DB already
+ * replaced.
+ */
+const redirectKeepingCookies = (url: URL, response: NextResponse): NextResponse => {
+  const redirect = NextResponse.redirect(url);
+  for (const cookie of response.headers.getSetCookie())
+    redirect.headers.append('set-cookie', cookie);
+  return redirect;
+};
+
+/**
+ * Whether the reader opened this address themselves: typed it, followed a link with a page load,
+ * or reloaded. Neither the router nor a script is, not even the service worker downloading pages
+ * for offline use. Browsers say so with `Sec-Fetch-Mode`; one too old to send it is judged by the
+ * headers the router adds.
+ */
+const isReaderNavigation = (request: NextRequest): boolean => {
+  const mode = request.headers.get('sec-fetch-mode');
+  return mode === null ? !isRouterRequest(request) : mode === 'navigate';
 };
 
 /**
@@ -102,10 +137,11 @@ const dropDefaultLocalePrefix = (request: NextRequest): NextResponse => {
  * address agrees with what it holds: the router's, the browser's HTTP cache and the service
  * worker's.
  *
- * Only a page load writes the cookie. A request of the router may be a prefetch of a link the
- * reader only scrolled past: a German page linking to an English one would otherwise switch the
- * app to English. Soft navigations record their locale in the browser instead, see
- * `useLocaleCookieSync`.
+ * Only the reader's own navigation writes the cookie. A request of the router may be a prefetch
+ * of a link the reader only scrolled past: a German page linking to an English one would
+ * otherwise switch the app to English. The service worker fetches German pages such as `/` for
+ * offline use in the background. Pages the router or the service worker brings record their
+ * locale in the browser instead, see `useLocaleCookieSync`.
  *
  * @param next
  */
@@ -116,24 +152,24 @@ export const i18nProxy: ProxyModule = (next) => async (request, event, response)
   const rawCookieLocale = request.cookies.get(i18nConfig.localeCookie)?.value;
   const cookieLocale = isSupportedLocale(rawCookieLocale) ? rawCookieLocale : undefined;
   const urlLocale = getLocaleFromUrl(request, response);
-  const isPageLoad = !isRouterRequest(request);
+  const isNavigation = isReaderNavigation(request);
 
   if (urlLocale === i18nConfig.defaultLocale) {
-    const redirectResponse = dropDefaultLocalePrefix(request);
-    if (isPageLoad) redirectResponse.cookies.set(Cookie.LOCALE_COOKIE, urlLocale, {});
+    const redirectResponse = dropDefaultLocalePrefix(request, response);
+    if (isNavigation) redirectResponse.cookies.set(Cookie.LOCALE_COOKIE, urlLocale, {});
     return redirectResponse;
   }
 
   const chosenLocale = cookieLocale ?? i18nConfig.defaultLocale;
   if (
-    isPageLoad &&
+    isNavigation &&
     urlLocale === undefined &&
     request.nextUrl.pathname === '/' &&
     chosenLocale !== i18nConfig.defaultLocale
   ) {
     const homeInChosenLocale = new URL(`/${chosenLocale}`, request.url);
     homeInChosenLocale.search = request.nextUrl.search;
-    return NextResponse.redirect(homeInChosenLocale);
+    return redirectKeepingCookies(homeInChosenLocale, response);
   }
 
   const locale =
@@ -143,6 +179,6 @@ export const i18nProxy: ProxyModule = (next) => async (request, event, response)
     request,
     response,
   });
-  if (isPageLoad) nextResponse.cookies.set(Cookie.LOCALE_COOKIE, locale, {});
+  if (isNavigation) nextResponse.cookies.set(Cookie.LOCALE_COOKIE, locale, {});
   return next(request, event, nextResponse);
 };

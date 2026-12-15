@@ -39,10 +39,9 @@ interface RedirectTarget {
  * directly and sets the cookie itself.
  *
  * That cookie only reaches a reader who is already on the site's own host: one set while
- * answering con27.ch belongs to con27.ch and is never sent to conveniat27.ch. A target in
- * a prefixed locale carries its locale in the path regardless, so only the prefix-less
- * default locale defers to whatever session the reader brings — the same document either
- * way, and the price of arriving in a single redirect.
+ * answering con27.ch belongs to con27.ch and is never sent to conveniat27.ch. The document
+ * does not depend on it, because every target names its locale by its address, a German one
+ * by having no prefix; the cookie only carries the choice on to the app's screens.
  *
  * A request of the router leaves the cookie alone: it may be a prefetch of a link the
  * reader only scrolled past, see `@/proxy/i18n-proxy`.

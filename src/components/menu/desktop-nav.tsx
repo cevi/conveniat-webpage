@@ -10,7 +10,7 @@ import { useFittingItemCount } from '@/components/menu/use-fitting-item-count';
 import { languageOptions } from '@/config/language-options';
 import { InstantSearchDialog } from '@/features/payload-cms/components/search/instant-search-dialog';
 import { useSearchShortcut } from '@/features/payload-cms/components/search/use-search-shortcut';
-import { localizePath } from '@/features/payload-cms/utils/get-language-prefix';
+import { localizedPagePath } from '@/features/payload-cms/utils/metadata-helper';
 import { useIsApplePlatform } from '@/hooks/use-is-apple-platform';
 import { usePreviewMode } from '@/hooks/use-preview-mode';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -395,7 +395,7 @@ export const DesktopNav: React.FC<{
         open={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         locale={locale}
-        searchPath={localizePath(locale, actionURL)}
+        searchPath={localizedPagePath(locale, actionURL.replace(/^\//, ''))}
       />
 
       {hasMenu && (

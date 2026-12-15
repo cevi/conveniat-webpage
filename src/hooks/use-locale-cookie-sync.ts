@@ -7,11 +7,13 @@ import { useEffect } from 'react';
 
 /**
  * Records the locale of the page the reader is on in the locale cookie, which decides the
- * locale of every prefix-less path and of the server code that cannot see the page.
+ * locale of the app's screens, of the homepage a returning reader types, and of the server code
+ * that cannot see the page.
  *
- * A page load has its cookie written by the proxy. A soft navigation into another locale does
- * not, because the proxy cannot tell it from a prefetch of a link the reader only scrolled past,
- * see `@/proxy/i18n-proxy`. A rendered page is what the reader actually opened.
+ * The reader's own navigation has its cookie written by the proxy. A soft navigation into another
+ * locale does not, because the proxy cannot tell it from a prefetch of a link the reader only
+ * scrolled past, and neither does a navigation the service worker forwards, see
+ * `@/proxy/i18n-proxy`. A rendered page is what the reader actually opened.
  *
  * @param locale the locale the current page is rendered in
  */

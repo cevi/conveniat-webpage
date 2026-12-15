@@ -46,17 +46,33 @@ const softNavigate = async (page: Page, path: string): Promise<void> => {
 };
 
 /**
- * What the router sends for a link that scrolls into view. Its headers are the ones the proxy
- * can see: Next.js removes `Next-Router-Prefetch` and `RSC` before the proxy runs, and the
- * deployment id of the build is what is left.
+ * What a `<Link>` that scrolls into view runs: a prefetch of the router. It must reach the
+ * server and be answered, or the test proves nothing: a request the proxy chain turns away
+ * early, such as one with a wrong deployment id, never reaches the i18n proxy.
  */
 const prefetchLikeTheRouter = async (page: Page, path: string): Promise<void> => {
-  await page.evaluate(async (href) => {
-    const deploymentId = document.documentElement.dataset['dplId'] ?? '';
-    await fetch(`${href}?_rsc=prefetch`, {
-      headers: { RSC: '1', 'Next-Router-Prefetch': '1', 'x-deployment-id': deploymentId },
-    });
+  const answered = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === path &&
+      response.request().headers()['next-router-prefetch'] !== undefined,
+  );
+  await page.evaluate((href) => {
+    (
+      globalThis as unknown as { next: { router: { prefetch: (href: string) => void } } }
+    ).next.router.prefetch(href);
   }, path);
+  const response = await answered;
+  expect(response.status()).toBe(200);
+};
+
+/** The heading the reader sees; pages the router keeps mounted for back navigation are hidden. */
+const visibleHeading = async (page: Page): Promise<string> =>
+  ((await page.locator('h1:visible').first().textContent()) ?? '').trim();
+
+/** Opens a page and waits until the service worker controls it. */
+const loadControlled = async (page: Page, path: string): Promise<void> => {
+  await load(page, path);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 };
 
 test.describe('the address decides the language', () => {
@@ -171,21 +187,47 @@ test.describe('the app follows the language the reader chose', () => {
   });
 });
 
-test.describe('offline', () => {
+test.describe('with the service worker', () => {
   test.use({ serviceWorkers: 'allow' });
 
-  test('a page the service worker kept shows the language of its address', async ({
+  test('a page kept for offline use shows the language of its address', async ({
     page,
     context,
   }) => {
-    await load(page, '/fr/a-propos-de-nous');
-    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await loadControlled(page, '/faq');
+    const germanHeading = await visibleHeading(page);
+    await load(page, '/fr/faq');
+    const frenchHeading = await visibleHeading(page);
+    expect(frenchHeading).not.toBe(germanHeading);
+
+    // a French reader opens the German address, then comes back to German
     await load(page, '/faq');
     await load(page, '/de/kontakt');
 
     await context.setOffline(true);
     await page.goto('/faq');
-    expect(await pageLanguage(page)).toBe('de');
+    await expect.poll(() => visibleHeading(page)).toBe(germanHeading);
     await context.setOffline(false);
+  });
+
+  test('a link with the German prefix leads to the address without it', async ({ page }) => {
+    await loadControlled(page, '/en/about-us');
+    await softNavigate(page, '/de/kontakt');
+
+    await expect(page).toHaveURL('/kontakt');
+    await expect.poll(() => pageLanguage(page)).toBe('de');
+  });
+
+  test('pages fetched for offline use leave the language alone', async ({ page, context }) => {
+    await loadControlled(page, '/fr/a-propos-de-nous');
+
+    // what the offline download fetches: the homepage, the offline page and the app's screens
+    await page.evaluate(async () => {
+      for (const path of ['/', '/~offline', '/~offline?app-mode=true', '/faq']) {
+        await fetch(path, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+      }
+    });
+
+    expect(await cookieLanguage(context)).toBe('fr');
   });
 });

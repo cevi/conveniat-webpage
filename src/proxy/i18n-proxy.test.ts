@@ -1,8 +1,10 @@
-import { i18nProxy } from '@/proxy/i18n-proxy';
+import { i18nProxy, LOCALE_LESS_SECTIONS } from '@/proxy/i18n-proxy';
 import type { Cookie as CookieType } from '@/types/types';
 import { Cookie, i18nConfig } from '@/types/types';
 import type { NextFetchEvent, NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
 
 import { getLocaleFromUrl } from '@/proxy/utils/get-locale-from-url';
 
@@ -81,6 +83,7 @@ jest.spyOn(NextResponse, 'redirect').mockImplementation((destination: string | U
   // Return a mock response that has the cookie-setting function
   return {
     cookies: { set: mockCookieSet },
+    headers: new Headers(),
   } as unknown as NextResponse;
 });
 
@@ -489,5 +492,83 @@ describe('i18n-proxy', () => {
       expect(mockRedirect).not.toHaveBeenCalled();
       expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/en'));
     });
+  });
+
+  it('Keeps the cookies set before it on a redirect, such as a rotated session token', async () => {
+    mockedGetLocaleFromUrl.mockReturnValue('en');
+    const request = mockRequest('https://example.com/en/products/123', 'fr');
+    const response = { headers: new Headers() } as unknown as NextResponse;
+    response.headers.append('set-cookie', 'session-token=rotated; Path=/; HttpOnly');
+
+    const redirect = (await handler(request, {} as NextFetchEvent, response)) as NextResponse;
+
+    expect(redirect.headers.getSetCookie()).toEqual(['session-token=rotated; Path=/; HttpOnly']);
+  });
+
+  /**
+   * The service worker downloads pages for offline use in the background, among them `/` and
+   * `/~offline`. That is no choice of the reader's and must not change their language.
+   */
+  describe('fetches the browser does not navigate', () => {
+    const fetchHeaders = { 'sec-fetch-mode': 'same-origin' };
+
+    it('do not write the cookie', async () => {
+      const request = mockRequest('https://example.com/products/123', 'fr', fetchHeaders);
+
+      await handler(request, {} as NextFetchEvent, mockResponse);
+
+      expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/en/products/123'));
+      expect(mockCookieSet).not.toHaveBeenCalled();
+    });
+
+    it('get the homepage itself instead of a redirect', async () => {
+      const request = mockRequest('https://example.com/', 'fr', fetchHeaders);
+
+      await handler(request, {} as NextFetchEvent, mockResponse);
+
+      expect(mockRedirect).not.toHaveBeenCalled();
+      expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/en'));
+    });
+
+    it('get the offline page in the locale of the cookie', async () => {
+      const request = mockRequest('https://example.com/~offline', 'fr', fetchHeaders);
+
+      await handler(request, {} as NextFetchEvent, mockResponse);
+
+      expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/fr/~offline'));
+      expect(mockCookieSet).not.toHaveBeenCalled();
+    });
+  });
+
+  it('A navigation of the reader writes the cookie', async () => {
+    mockedGetLocaleFromUrl.mockReturnValue('fr');
+    const request = mockRequest('https://example.com/fr/products/123', 'de', {
+      'sec-fetch-mode': 'navigate',
+    });
+
+    await handler(request, {} as NextFetchEvent, mockResponse);
+
+    expect(mockCookieSet).toHaveBeenCalledWith(i18nConfig.localeCookie, 'fr', {});
+  });
+});
+
+describe('LOCALE_LESS_SECTIONS', () => {
+  /** The first path segments the folders below `[locale]/[design]` serve, route groups opened. */
+  const routeSegments = (directory: string): string[] =>
+    readdirSync(directory, { withFileTypes: true })
+      // a slot like `@modal` mirrors routes that exist anyway; `[[...slugs]]` holds the CMS pages
+      .filter(
+        (entry) =>
+          entry.isDirectory() && !entry.name.startsWith('[') && !entry.name.startsWith('@'),
+      )
+      .flatMap((entry) =>
+        entry.name.startsWith('(') ? routeSegments(path.join(directory, entry.name)) : [entry.name],
+      );
+
+  it('names every route below the locale and the design other than the CMS pages', () => {
+    const routes = routeSegments(path.join(process.cwd(), 'src/app/(frontend)/[locale]/[design]'));
+
+    expect(routes.length).toBeGreaterThan(0);
+    expect([...LOCALE_LESS_SECTIONS].sort()).toEqual([...new Set(routes)].sort());
   });
 });
