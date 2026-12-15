@@ -1,6 +1,7 @@
 import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
 import type { ProxyModule } from '@/proxy/types';
 import { getLocaleFromUrl } from '@/proxy/utils/get-locale-from-url';
+import { isRouterRequest } from '@/proxy/utils/is-router-request';
 import type { Locale } from '@/types/types';
 import { Cookie, Header, i18nConfig } from '@/types/types';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -72,6 +73,15 @@ export const localeReplacingRewrite = (config: {
  *  - Request URL: `/de/contact` -> Internal Path Rewrite: `/de/contact`
  *  - Request URL: `/en/home` -> Redirect to `/home` (default locale dropped)
  *
+ * The cookie records the locale of the last page the reader opened, so only a page load writes
+ * it. A request of the router may be a prefetch of a link the reader only scrolled past: a German
+ * page linking to an English one would otherwise switch every later prefix-less page to English.
+ * Soft navigations record their locale in the browser instead, see `useLocaleCookieSync`.
+ *
+ * For the same reason the router is not redirected away from the default locale's prefix: without
+ * the cookie the redirect would land on a prefix-less path that the old cookie renders in another
+ * locale. It gets the page at the prefixed path, and the next page load drops the prefix.
+ *
  * @param next
  */
 export const i18nProxy: ProxyModule = (next) => async (request, event, response) => {
@@ -82,8 +92,9 @@ export const i18nProxy: ProxyModule = (next) => async (request, event, response)
   const cookieLocale = isSupportedLocale(rawCookieLocale) ? rawCookieLocale : undefined;
   const urlLocale = getLocaleFromUrl(request, response);
   const locale = urlLocale ?? cookieLocale ?? i18nConfig.defaultLocale;
+  const isPageLoad = !isRouterRequest(request);
 
-  if (urlLocale === i18nConfig.defaultLocale) {
+  if (isPageLoad && urlLocale === i18nConfig.defaultLocale) {
     // drop the locale prefix for default locale and redirect
     const urlWithoutDefaultLocale = new URL(request.url);
     urlWithoutDefaultLocale.pathname = urlWithoutDefaultLocale.pathname.replace(
@@ -103,6 +114,6 @@ export const i18nProxy: ProxyModule = (next) => async (request, event, response)
     request,
     response,
   });
-  nextResponse.cookies.set(Cookie.LOCALE_COOKIE, locale, {});
+  if (isPageLoad) nextResponse.cookies.set(Cookie.LOCALE_COOKIE, locale, {});
   return next(request, event, nextResponse);
 };

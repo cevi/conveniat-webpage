@@ -55,11 +55,16 @@ const mockResponse = {
 
 const mockedGetLocaleFromUrl = getLocaleFromUrl as jest.Mock;
 
-function mockRequest(url: string, cookieLocale?: string): NextRequest & { cookies: never } {
+function mockRequest(
+  url: string,
+  cookieLocale?: string,
+  headers: Record<string, string> = {},
+): NextRequest & { cookies: never } {
   const requestUrl = new URL(url);
   return {
     url: requestUrl.toString(),
     nextUrl: requestUrl,
+    headers: new Headers(headers),
     cookies: {
       get: jest.fn((name: string) => {
         if (name === i18nConfig.localeCookie && cookieLocale != undefined) {
@@ -398,5 +403,46 @@ describe('i18n-proxy', () => {
     // Should NOT redirect, SHOULD call next
     expect(mockRedirect).not.toHaveBeenCalled();
     expect(mockNext).toHaveBeenCalledTimes(1);
+  });
+  /**
+   * The router sends a prefetch the same way as a soft navigation, so none of its requests may
+   * write the cookie: a German page that merely shows a link to an English one would otherwise
+   * switch every later prefix-less page to English.
+   */
+  describe('requests of the router', () => {
+    const routerHeaders = { 'x-deployment-id': 'build-1' };
+
+    it('do not write the cookie for a page in another locale', async () => {
+      mockedGetLocaleFromUrl.mockReturnValue('fr');
+      const request = mockRequest('https://example.com/fr/products/123', 'de', routerHeaders);
+
+      await handler(request, {} as NextFetchEvent, mockResponse);
+
+      expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/fr/products/123'));
+      expect(mockCookieSet).not.toHaveBeenCalled();
+      expect(mockNext).toHaveBeenCalledTimes(1);
+    });
+
+    it('do not write the cookie for a prefix-less page', async () => {
+      const request = mockRequest('https://example.com/products/123', 'de', routerHeaders);
+
+      await handler(request, {} as NextFetchEvent, mockResponse);
+
+      expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/de/products/123'));
+      expect(mockCookieSet).not.toHaveBeenCalled();
+    });
+
+    it('get the default locale at its prefixed path instead of a redirect', async () => {
+      // without the cookie, the redirect target would render in the cookie's locale, `fr`
+      mockedGetLocaleFromUrl.mockReturnValue('en');
+      const request = mockRequest('https://example.com/en/products/123', 'fr', routerHeaders);
+
+      await handler(request, {} as NextFetchEvent, mockResponse);
+
+      expect(mockRedirect).not.toHaveBeenCalled();
+      expect(mockRewrite).toHaveBeenCalledWith(new URL('https://example.com/en/products/123'));
+      expect(mockCookieSet).not.toHaveBeenCalled();
+      expect(mockNext).toHaveBeenCalledTimes(1);
+    });
   });
 });
