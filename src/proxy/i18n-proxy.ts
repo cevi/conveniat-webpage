@@ -1,9 +1,9 @@
 import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
 import type { ProxyModule } from '@/proxy/types';
 import { getLocaleFromUrl } from '@/proxy/utils/get-locale-from-url';
-import { isRouterRequest } from '@/proxy/utils/is-router-request';
 import type { Locale } from '@/types/types';
 import { Cookie, Header, i18nConfig } from '@/types/types';
+import { isRouterRequest } from '@/utils/is-router-request';
 import { type NextRequest, NextResponse } from 'next/server';
 
 /**

@@ -432,6 +432,17 @@ describe('i18n-proxy', () => {
       expect(mockCookieSet).not.toHaveBeenCalled();
     });
 
+    it('are recognised in next dev too, which sends no deployment id', async () => {
+      mockedGetLocaleFromUrl.mockReturnValue('fr');
+      const request = mockRequest('https://example.com/fr/products/123', 'de', {
+        'x-nextjs-request-id': '1a2b3c',
+      });
+
+      await handler(request, {} as NextFetchEvent, mockResponse);
+
+      expect(mockCookieSet).not.toHaveBeenCalled();
+    });
+
     it('get the default locale at its prefixed path instead of a redirect', async () => {
       // without the cookie, the redirect target would render in the cookie's locale, `fr`
       mockedGetLocaleFromUrl.mockReturnValue('en');

@@ -22,6 +22,18 @@ describe('the locale cookie follows the rendered page', () => {
     expect(localeCookie()).toBe('en');
   });
 
+  it('keeps a cookie that already names the page locale, with its expiry', () => {
+    // the onboarding stores the chosen locale for two years; rewriting it would end it with the session
+    const set = jest.spyOn(Cookies, 'set');
+    Cookies.set('next-locale', 'fr', { path: '/', expires: 730 });
+    set.mockClear();
+
+    renderHook(() => useLocaleCookieSync('fr'));
+
+    expect(set).not.toHaveBeenCalled();
+    set.mockRestore();
+  });
+
   it('is written when the reader has none yet', () => {
     renderHook(() => useLocaleCookieSync('fr'));
 
