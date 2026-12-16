@@ -16,6 +16,7 @@ import {
 import { hasPermissionsForLinkField } from '@/features/payload-cms/payload-cms/utils/link-field-permissions';
 import type { Header } from '@/features/payload-cms/payload-types';
 import { specialPagesTable } from '@/features/payload-cms/special-pages-table';
+import { localizedPagePath } from '@/features/payload-cms/utils/metadata-helper';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { isBuildPhase } from '@/utils/build-phase';
 import { getBuildInfo } from '@/utils/get-build-info';
@@ -419,7 +420,7 @@ export const MainMenu: React.FC<{
     >
       <div>
         <span className="text-conveniat-green hidden w-full font-['Montserrat'] text-[24px] leading-normal font-extrabold xl:block">
-          <LinkComponent key="home" href="/">
+          <LinkComponent key="home" href={localizedPagePath(locale, '')}>
             conveniat27
           </LinkComponent>
         </span>

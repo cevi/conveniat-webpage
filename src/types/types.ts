@@ -21,6 +21,8 @@ export enum Cookie {
 export enum Header {
   DESIGN_MODE = 'x-design-mode',
   MIDDLEWARE_REWRITES = 'x-middleware-rewrite',
+  /** Marks the pages the service worker downloads for offline use, which nobody opened. */
+  OFFLINE_DOWNLOAD = 'x-offline-download',
 }
 
 interface I18nConfig extends Config {

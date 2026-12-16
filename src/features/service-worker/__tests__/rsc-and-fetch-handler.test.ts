@@ -3,6 +3,7 @@ import {
   findReplayableSiblingKey,
   getCleanAppPath,
   OFFLINE_CHAT_SHELL_ID,
+  sanitizeRscResponse,
 } from '@/features/service-worker/offline-support/rsc-utils';
 
 const CHAT_A = '26701af7-d70b-416e-8679-0e74dae93a53';
@@ -73,5 +74,24 @@ describe('Service Worker Clean Path & RSC Utilities', () => {
       const keys = cacheKeys('/app/chat', '/app/dashboard');
       expect(findReplayableSiblingKey(keys, `/app/chat/${CHAT_A}/details`)).toBeUndefined();
     });
+  });
+});
+
+describe('sanitizeRscResponse', () => {
+  it('drops Vary from a Flight answer', () => {
+    const response = new Response('flight', { headers: { Vary: 'RSC', 'X-Kept': '1' } });
+
+    const clean = sanitizeRscResponse(response);
+
+    expect(clean.headers.has('Vary')).toBe(false);
+    expect(clean.headers.get('X-Kept')).toBe('1');
+  });
+
+  it('passes a redirected answer on as it is, so the router moves to its address', () => {
+    // `/de/kontakt` answered from `/kontakt`: a copy would forget that it was redirected
+    const response = new Response('flight', { headers: { Vary: 'RSC' } });
+    Object.defineProperty(response, 'redirected', { value: true });
+
+    expect(sanitizeRscResponse(response)).toBe(response);
   });
 });

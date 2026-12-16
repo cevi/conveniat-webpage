@@ -139,17 +139,23 @@ self.addEventListener('message', (event) => {
     event.source instanceof Client
   ) {
     const clientId = event.source.id;
+    const { locale } = data as { locale?: unknown };
     event.waitUntil(
       (async (): Promise<void> => {
         const client = await self.clients.get(clientId);
         if (!client) return;
 
-        await prefetchOfflinePages(clientId, (total, current) => {
+        const onProgress = (total: number, current: number): void => {
           client.postMessage({
             type: ServiceWorkerMessages.OFFLINE_DOWNLOAD_PROGRESS,
             payload: { total, current },
           });
-        });
+        };
+        await prefetchOfflinePages(
+          clientId,
+          onProgress,
+          typeof locale === 'string' ? locale : undefined,
+        );
 
         client.postMessage({ type: ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE });
       })(),

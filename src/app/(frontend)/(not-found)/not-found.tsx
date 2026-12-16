@@ -20,7 +20,7 @@ const error404Description: Record<Locale, React.JSX.Element> = {
   en: (
     <>
       The page you are looking for does not exist. Please check the URL or go back to the{' '}
-      <LinkComponent href="/" className="font-bold text-red-600">
+      <LinkComponent href="/en" className="font-bold text-red-600">
         home page
       </LinkComponent>
       .
@@ -39,7 +39,7 @@ const error404Description: Record<Locale, React.JSX.Element> = {
   fr: (
     <>
       La page que vous recherchez n&#39;existe pas. Veuillez vérifier l&#39;URL ou revenir à la{' '}
-      <LinkComponent href="/" className="font-bold text-red-600">
+      <LinkComponent href="/fr" className="font-bold text-red-600">
         page d&#39;accueil
       </LinkComponent>
       .

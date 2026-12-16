@@ -2,9 +2,9 @@
 
 import { languageOptions } from '@/config/language-options';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { switchLanguage } from '@/utils/switch-language';
 import { Disclosure, DisclosureButton, DisclosurePanel, useClose } from '@headlessui/react';
 import { ChevronDown, Languages } from 'lucide-react';
-import { usePathname, useSearchParams } from 'next/navigation';
 import React from 'react';
 
 const language: StaticTranslationString = {
@@ -20,35 +20,10 @@ const language: StaticTranslationString = {
  *
  */
 export const MainMenuLanguageSwitcher: React.FC<{ locale: Locale }> = ({ locale }) => {
-  const pathname = usePathname();
-  const searchParameters = useSearchParams();
-
   const close = useClose();
 
   const handleLanguageChange = (lang: Locale): void => {
-    const langRegex = /^\/(de|en|fr)\//;
-    let newPath;
-
-    const searchParametersString = searchParameters.toString();
-    const searchParameterPrefixed =
-      searchParametersString === '' ? '' : `?${searchParametersString}`;
-
-    if (langRegex.test(pathname)) {
-      newPath = pathname.replace(langRegex, `/${lang}/`) + searchParameterPrefixed;
-    } else {
-      const path = pathname.replace(/\/(de|en|fr)\/?$/, '');
-      const cleanPath = path.startsWith('//') ? path.slice(1) : path;
-      const pathWithoutLeadingSlash = cleanPath.replace(/^\//, '');
-      newPath = `/${lang}/${pathWithoutLeadingSlash}${searchParameterPrefixed}`;
-    }
-
-    // drop tailing slash if exists
-    if (newPath.endsWith('/') && newPath.length > 1) {
-      newPath = newPath.slice(0, -1);
-    }
-
-    // Use window.location.href for a hard refresh
-    globalThis.location.assign(newPath);
+    switchLanguage(lang);
     close(); // close nav
   };
 
