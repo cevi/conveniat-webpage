@@ -73,9 +73,19 @@ const isLocaleLessAddress = (request: NextRequest): boolean => {
 };
 
 /**
- * Redirects to the same address without the default locale's prefix, which only exists to be
- * dropped: `/de/kontakt` is `/kontakt`.
+ * Whether the address means the same without the default locale's prefix: `/de/kontakt` is
+ * `/kontakt`. Not so for the homepage and the app's screens, whose addresses without a prefix
+ * follow the language the reader chose, so `/de` and `/de/app/...` are served in German as they
+ * are, like `/fr/app/...` in French. The CMS preview of a German app screen opens one of them.
  */
+const defaultLocalePrefixIsRedundant = (request: NextRequest): boolean => {
+  // by segment, like the locale was found: `/de//app` and `//de/kontakt` name the locale too
+  const segments = request.nextUrl.pathname.split('/').filter((segment) => segment.length > 0);
+  const section = segments[1];
+  return section !== undefined && !LOCALE_LESS_SECTIONS.has(section);
+};
+
+/** Redirects to the same address without the default locale's prefix. */
 const dropDefaultLocalePrefix = (request: NextRequest, response: NextResponse): NextResponse => {
   const url = new URL(request.url);
   // by segment, like the locale was found: `/de//app` and `//de/kontakt` name the locale too
@@ -113,7 +123,8 @@ const mayBeTheReader = (request: NextRequest): boolean =>
  *
  * The address decides the language. `/fr/...` and `/en/...` are French and English, and an
  * address without a prefix is German, the default locale. `/de/...` redirects to the address
- * without the prefix. Request rewrites have no effect on the visible URL in the browser; they
+ * without the prefix, except for the homepage and the app's screens, see
+ * `defaultLocalePrefixIsRedundant`. Request rewrites have no effect on the visible URL in the browser; they
  * only change the internal path used to serve the request (`x-middleware-rewrite`), which is
  * always `/{locale}/{original-path}`.
  *
@@ -137,6 +148,7 @@ const mayBeTheReader = (request: NextRequest): boolean =>
  *  - `/app/schedule` with cookie `fr` -> rewrite `/fr/app/schedule`
  *  - `/` with cookie `en`, a page load -> redirect `/en`
  *  - `/de/kontakt` -> redirect `/kontakt`
+ *  - `/de/app/schedule` with cookie `fr` -> rewrite `/de/app/schedule`
  *  - `/fr/a-propos-de-nous` without a cookie, a page load -> rewrite, and cookie `fr`
  *
  * Because a content address shows one language whatever the reader's cookie, every cache keyed
@@ -153,7 +165,9 @@ export const i18nProxy: ProxyModule = (next) => async (request, event, response)
   const cookieLocale = isSupportedLocale(rawCookieLocale) ? rawCookieLocale : undefined;
   const urlLocale = getLocaleFromUrl(request, response);
 
-  if (urlLocale === i18nConfig.defaultLocale) return dropDefaultLocalePrefix(request, response);
+  if (urlLocale === i18nConfig.defaultLocale && defaultLocalePrefixIsRedundant(request)) {
+    return dropDefaultLocalePrefix(request, response);
+  }
 
   const chosenLocale = cookieLocale ?? i18nConfig.defaultLocale;
   if (

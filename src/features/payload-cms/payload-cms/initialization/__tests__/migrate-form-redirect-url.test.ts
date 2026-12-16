@@ -67,4 +67,25 @@ describe('migrateFormRedirectUrls', () => {
       },
     );
   });
+
+  it('migrates the other documents and then fails, so the next start retries the failed one', async () => {
+    const forms = collectionOf([
+      { _id: 'a', redirect: { url: '/danke' } },
+      { _id: 'b', redirect: { url: '/merci' } },
+    ]);
+    forms.updateOne.mockRejectedValueOnce(new Error('write conflict'));
+    const versions = collectionOf([{ _id: 'v', version: { redirect: { url: '/danke' } } }]);
+    const payload = {
+      db: {
+        collections: { forms: { collection: forms } },
+        versions: { forms: { collection: versions } },
+      },
+      logger: { info: jest.fn(), error: jest.fn() },
+    } as unknown as BasePayload;
+
+    await expect(migrateFormRedirectUrls(payload)).rejects.toThrow('1 form documents');
+
+    expect(forms.updateOne).toHaveBeenCalledTimes(2);
+    expect(versions.updateOne).toHaveBeenCalledTimes(1);
+  });
 });

@@ -6,7 +6,8 @@ import { signIn } from './fixtures/sign-in';
  * The address decides the language a page is shown in.
  *
  * `/fr/...` and `/en/...` are French and English, an address without a prefix is German, and
- * `/de/...` redirects to the address without it. The locale cookie keeps the language the reader
+ * `/de/...` redirects to the address without it, except for the homepage and the app's screens,
+ * which it shows in German. The locale cookie keeps the language the reader
  * chose for the app's screens, whose addresses name none, and for the homepage a returning reader
  * types. Only a language switcher or the onboarding changes it; a browser without one takes the
  * language of its first page. See `src/proxy/i18n-proxy.ts`.
@@ -72,7 +73,8 @@ const visibleHeading = async (page: Page): Promise<string> =>
 
 /** Chooses a language with the switcher on the app's settings screen, and waits for it. */
 const chooseInSettings = async (page: Page, language: string): Promise<void> => {
-  await page.locator(`button[lang="${language}"]`).click();
+  // `:visible`: while the screen streams in, a hidden copy of it can sit in the page
+  await page.locator(`button[lang="${language}"]:visible`).click();
   await expect.poll(() => pageLanguage(page)).toBe(language);
 };
 
@@ -146,10 +148,13 @@ test.describe('the address decides the language', () => {
   test('a German page in a second tab stays German after the first tab switched to French', async ({
     context,
   }) => {
+    await signIn(context);
     const german = await context.newPage();
     await load(german, '/ueber-uns');
     const french = await context.newPage();
-    await load(french, '/fr/a-propos-de-nous');
+    await load(french, '/app/settings');
+    await chooseInSettings(french, 'fr');
+    expect(await cookieLanguage(context)).toBe('fr');
 
     await softNavigate(german, '/faq');
     await expect(german).toHaveURL('/faq');
@@ -259,8 +264,22 @@ test.describe('with the service worker', () => {
 
     await chooseInSettings(page, 'de');
 
-    expect(new URL(page.url()).pathname).toBe('/app/settings');
+    expect(new URL(page.url()).pathname).toBe('/de/app/settings');
     expect(await cookieLanguage(context)).toBe('de');
+  });
+
+  test('an app screen with the German prefix is German, whatever language the reader chose', async ({
+    page,
+    context,
+  }) => {
+    // the CMS previews the German app landing page at such an address
+    await signIn(context);
+    await load(page, '/fr/a-propos-de-nous');
+    await load(page, '/de/app/dashboard');
+
+    await expect(page).toHaveURL('/de/app/dashboard');
+    expect(await pageLanguage(page)).toBe('de');
+    expect(await cookieLanguage(context)).toBe('fr');
   });
 
   test('in app mode, opening the homepage brings the reader to their language', async ({

@@ -13,8 +13,8 @@ export const rememberLanguageChoice = (locale: Locale): void => {
 
 /**
  * The address of the current page in another language: its locale prefix replaced, the query
- * kept. `/de/...` is redirected to the address without the prefix, and a CMS page whose slug
- * differs in that language is redirected to it.
+ * kept. A content page's `/de/...` is redirected to the address without the prefix, and a CMS page
+ * whose slug differs in that language is redirected to it.
  */
 export const languageSwitchPath = (locale: Locale, pathname: string, search: string): string => {
   const withoutLocale = pathname.replace(/^\/(de|en|fr)(?=\/|$)/, '').replace(/\/$/, '');

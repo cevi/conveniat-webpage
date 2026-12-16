@@ -433,9 +433,7 @@ describe('i18n-proxy', () => {
   });
 
   it.each([
-    ['https://example.com/en', 'https://example.com/'],
-    ['https://example.com/en/', 'https://example.com/'],
-    ['https://example.com/en//app/settings', 'https://example.com/app/settings'],
+    ['https://example.com/en/products/', 'https://example.com/products'],
     ['https://example.com//en/products', 'https://example.com/products'],
   ])('The default locale prefix of %s is dropped to %s', async (from, to) => {
     mockedGetLocaleFromUrl.mockReturnValue('en');
@@ -443,6 +441,29 @@ describe('i18n-proxy', () => {
     await handler(mockRequest(from), {} as NextFetchEvent, mockResponse);
 
     expect(mockRedirect).toHaveBeenCalledWith(new URL(to));
+  });
+
+  /**
+   * Without the prefix, the homepage and the app's screens follow the cookie, so dropping it
+   * would lose the language the address asks for, such as the CMS preview of a German screen
+   * for an editor who reads French.
+   */
+  it.each([
+    ['https://example.com/en', 'https://example.com/en'],
+    ['https://example.com/en/', 'https://example.com/en'],
+    [
+      'https://example.com/en/app/dashboard-preview?preview=true',
+      'https://example.com/en/app/dashboard-preview?preview=true',
+    ],
+    ['https://example.com/en//app/settings', 'https://example.com/en/app/settings'],
+  ])('%s is served in the default locale whatever the cookie', async (from, to) => {
+    mockedGetLocaleFromUrl.mockReturnValue('en');
+
+    await handler(mockRequest(from, 'fr'), {} as NextFetchEvent, mockResponse);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(mockRewrite).toHaveBeenCalledWith(new URL(to));
+    expect(mockCookieSet).not.toHaveBeenCalled();
   });
 
   it('Keeps the cookies set before it on a redirect, such as a rotated session token', async () => {

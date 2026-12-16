@@ -1,5 +1,8 @@
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
-import { offlinePageLocale } from '@/features/service-worker/offline-support/offline-fallback-page';
+import {
+  asEnabledLocale,
+  offlinePageLocale,
+} from '@/features/service-worker/offline-support/offline-fallback-page';
 import { offlinePages } from '@/features/service-worker/offline-support/offline-pages';
 import { offlineRegistry } from '@/features/service-worker/offline-support/offline-registry';
 import { getCleanAppPath } from '@/features/service-worker/offline-support/rsc-utils';
@@ -437,9 +440,18 @@ export async function cachePageAndScrape(pageUrl: string): Promise<void> {
   await cacheSinglePageAndScrape(pageUrl);
 }
 
+/**
+ * Downloads every page and asset kept for offline use.
+ *
+ * @param clientId the page that asked, to report progress to
+ * @param onProgress called after each page or asset
+ * @param savedLocale the language the reader chose, as the page read it from the locale cookie:
+ *   a worker sees that cookie only where the browser has the Cookie Store API
+ */
 export async function prefetchOfflinePages(
   clientId?: string,
   onProgress?: (total: number, current: number) => void,
+  savedLocale?: string,
 ): Promise<void> {
   const generation = downloadGeneration;
   // Use Type assertion for global Serwist config (injected by Webpack)
@@ -449,7 +461,8 @@ export async function prefetchOfflinePages(
 
   const pagesToPrefetch = new Set<string>(offlinePages);
   // `/` is the German homepage, whatever the reader's language: add theirs.
-  const homeLocale = await offlinePageLocale(new URL('/', location.origin));
+  const homeLocale =
+    asEnabledLocale(savedLocale) ?? (await offlinePageLocale(new URL('/', location.origin)));
   if (homeLocale !== i18nConfig.defaultLocale) pagesToPrefetch.add(`/${homeLocale}`);
 
   const registryPages = offlineRegistry.getPrefetchUrls();

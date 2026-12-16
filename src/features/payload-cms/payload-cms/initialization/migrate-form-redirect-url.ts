@@ -31,17 +31,18 @@ export const redirectUrlForLocale = (url: string, locale: Locale): string => {
 
 type MongoCollection = BasePayload['db']['collections'][string]['collection'];
 
-/** Localizes the redirect address of one Mongo collection and returns how many documents it changed. */
+/** Localizes the redirect address of one Mongo collection and counts the documents it changed and the ones that failed. */
 const migrateCollection = async (
   payload: BasePayload,
   name: string,
   collection: MongoCollection,
   prefix: '' | 'version.',
-): Promise<number> => {
+): Promise<{ migrated: number; failed: number }> => {
   const path = `${prefix}redirect.url`;
   // a plain string is an address stored before the field was localized
   const cursor = collection.find({ [path]: { $type: 'string' } }, { projection: { [path]: 1 } });
   let migrated = 0;
+  let failed = 0;
 
   for await (const document of cursor) {
     const stored: unknown = prefix === '' ? document : document['version'];
@@ -56,13 +57,14 @@ const migrateCollection = async (
       await collection.updateOne({ _id: document._id }, { $set: { [path]: localized } });
       migrated += 1;
     } catch (error: unknown) {
+      failed += 1;
       payload.logger.error(
         { err: error, source: name, id: String(document._id) },
         'Failed to localize the redirect address of a form document',
       );
     }
   }
-  return migrated;
+  return { migrated, failed };
 };
 
 /**
@@ -70,8 +72,9 @@ const migrateCollection = async (
  *
  * Without it, a localized field reads the plain string as no value in any language, so a form that
  * redirects would lose its target, and the field is required. Idempotent: an address that is
- * already localized is not a string and is left alone. A document that fails is logged and keeps
- * its plain address, since nothing retries it.
+ * already localized is not a string and is left alone. A document that fails is logged, the others
+ * are still migrated, and then the migration fails, so Payload does not record it as done and the
+ * next start retries the documents that still hold a plain address.
  *
  * @param payload The Payload instance.
  */
@@ -79,15 +82,23 @@ export const migrateFormRedirectUrls = async (payload: BasePayload): Promise<voi
   const forms = payload.db.collections['forms'];
   const versions = payload.db.versions['forms'];
 
-  const migratedForms =
-    forms === undefined ? 0 : await migrateCollection(payload, 'forms', forms.collection, '');
-  const migratedVersions =
+  const none = { migrated: 0, failed: 0 };
+  const formResult =
+    forms === undefined ? none : await migrateCollection(payload, 'forms', forms.collection, '');
+  const versionResult =
     versions === undefined
-      ? 0
+      ? none
       : await migrateCollection(payload, 'forms (versions)', versions.collection, 'version.');
 
   payload.logger.info(
-    { forms: migratedForms, versions: migratedVersions },
-    `Localized the redirect address of ${String(migratedForms)} forms and ${String(migratedVersions)} versions`,
+    { forms: formResult.migrated, versions: versionResult.migrated },
+    `Localized the redirect address of ${String(formResult.migrated)} forms and ${String(versionResult.migrated)} versions`,
   );
+
+  const failed = formResult.failed + versionResult.failed;
+  if (failed > 0) {
+    throw new Error(
+      `Failed to localize the redirect address of ${String(failed)} form documents; the next start retries them.`,
+    );
+  }
 };

@@ -104,6 +104,14 @@ describe('offline download with many pages', () => {
     expect(cached).toContain('/fr');
   });
 
+  it('keeps the homepage in the language the reader chose, on a device in another', async () => {
+    // a device in German, and a browser whose worker cannot read the cookie
+    await prefetchOfflinePages('client', undefined, 'en');
+
+    expect(cached).toContain('/en');
+    expect(cached).not.toContain('/fr');
+  });
+
   it('marks what it downloads, so the server does not take it for the reader', async () => {
     await prefetchOfflinePages('client');
 

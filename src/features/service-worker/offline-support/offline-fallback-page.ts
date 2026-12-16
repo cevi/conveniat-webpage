@@ -30,7 +30,8 @@ const reconnecting: StaticTranslationString = {
   fr: 'Reconnexion en cours',
 };
 
-const asEnabledLocale = (code: string | undefined): Locale | undefined =>
+/** The locale named by `code`, if it is one this deployment serves. */
+export const asEnabledLocale = (code: string | undefined): Locale | undefined =>
   enabledLocales.find((locale) => locale === code?.toLowerCase());
 
 /** `fr-CH` → `fr`: device languages carry a region the app's locales do not. */

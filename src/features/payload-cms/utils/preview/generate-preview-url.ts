@@ -36,9 +36,9 @@ export const generatePreviewUrl = ({
 
   if (data === undefined || data === null) return '';
 
-  // Always with the prefix, even for the default locale ('de'): opening `/de/...` also records
-  // German in the locale cookie, which the app's screens and the server's own texts follow, so
-  // toggling the preview between languages leaves none of them behind in the previous one.
+  // Always with the prefix, even for the default locale ('de'): the start page and the app's
+  // screens follow the reader's language without one, and the editor's may be another. A content
+  // page with the German prefix redirects to its address without it, still in German.
   const prefix = `/${lang}`;
 
   // the main menu shows on every page: preview it on the start page, with the menu open
