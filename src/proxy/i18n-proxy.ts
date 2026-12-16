@@ -49,71 +49,143 @@ export const localeReplacingRewrite = (config: {
 };
 
 /**
+ * Sections whose addresses name no language: every route below `[locale]/[design]` other than
+ * the CMS pages. The app's screens are linked as `/app/...` from every locale, so they follow the
+ * language the reader chose, kept in the locale cookie. `go` resolves a short link and `tag` a
+ * wristband before any page in a language exists, and the service worker stores `~offline` for
+ * whichever language the reader uses. A test keeps this list in step with the route folders.
+ */
+export const LOCALE_LESS_SECTIONS = new Set([
+  'app',
+  'go',
+  'offline',
+  'preview-fallback',
+  'tag',
+  '~forbidden',
+  '~not-found',
+  '~offline',
+  '~unauthorized',
+]);
+
+const isLocaleLessAddress = (request: NextRequest): boolean => {
+  const firstSegment = request.nextUrl.pathname.split('/').find((segment) => segment.length > 0);
+  return firstSegment !== undefined && LOCALE_LESS_SECTIONS.has(firstSegment);
+};
+
+/**
+ * Whether the address means the same without the default locale's prefix: `/de/kontakt` is
+ * `/kontakt`. Not so for the homepage and the app's screens, whose addresses without a prefix
+ * follow the language the reader chose, so `/de` and `/de/app/...` are served in German as they
+ * are, like `/fr/app/...` in French. The CMS preview of a German app screen opens one of them.
+ */
+const defaultLocalePrefixIsRedundant = (request: NextRequest): boolean => {
+  // by segment, like the locale was found: `/de//app` and `//de/kontakt` name the locale too
+  const segments = request.nextUrl.pathname.split('/').filter((segment) => segment.length > 0);
+  const section = segments[1];
+  return section !== undefined && !LOCALE_LESS_SECTIONS.has(section);
+};
+
+/** Redirects to the same address without the default locale's prefix. */
+const dropDefaultLocalePrefix = (request: NextRequest, response: NextResponse): NextResponse => {
+  const url = new URL(request.url);
+  // by segment, like the locale was found: `/de//app` and `//de/kontakt` name the locale too
+  const segments = url.pathname.split('/').filter((segment) => segment.length > 0);
+  url.pathname = `/${segments.slice(1).join('/')}`;
+  url.search = request.nextUrl.search;
+  url.hash = request.nextUrl.hash;
+  return redirectKeepingCookies(url, response);
+};
+
+/**
+ * A redirect that keeps the cookies the modules before this one set, among them a rotated session
+ * token: without it the browser follows the redirect with a refresh token Cevi.DB already
+ * replaced.
+ */
+const redirectKeepingCookies = (url: URL, response: NextResponse): NextResponse => {
+  const redirect = NextResponse.redirect(url);
+  for (const cookie of response.headers.getSetCookie())
+    redirect.headers.append('set-cookie', cookie);
+  return redirect;
+};
+
+/**
+ * Whether the reader may be the one asking for this address, so the homepage may send them on to
+ * their language and their first page may give them one. Neither the router is, whose `/` names the default locale's homepage, nor the
+ * service worker downloading pages for offline use. `Sec-Fetch-Mode` cannot tell: a page load the
+ * worker forwards, in app mode and in Firefox always, arrives as `same-origin` like a fetch.
+ */
+const mayBeTheReader = (request: NextRequest): boolean =>
+  !isRouterRequest(request) && !request.headers.has(Header.OFFLINE_DOWNLOAD);
+
+/**
  *
  * i18n Proxy Module
  *
- * This proxy module handles internationalization (i18n) routing by determining the appropriate
- * internal target using request rewrites based on the locale specified in the URL or cookies.
+ * The address decides the language. `/fr/...` and `/en/...` are French and English, and an
+ * address without a prefix is German, the default locale. `/de/...` redirects to the address
+ * without the prefix, except for the homepage and the app's screens, see
+ * `defaultLocalePrefixIsRedundant`. Request rewrites have no effect on the visible URL in the browser; they
+ * only change the internal path used to serve the request (`x-middleware-rewrite`), which is
+ * always `/{locale}/{original-path}`.
  *
- * Request rewrites have no effect on the visible URL in the browser; they only change the
- * internal path used to serve the request (`x-middleware-rewrite`).
+ * The locale cookie keeps the language the reader chose, for the two places whose address
+ * cannot name one:
+ *  - the app's screens (`/app/...` and the other `LOCALE_LESS_SECTIONS`), rendered in the
+ *    cookie's locale;
+ *  - the homepage `/`, which a page load redirects to `/en` or `/fr` for a reader who chose
+ *    English or French, so that typing the domain brings them home in their language.
  *
- * The resulting internal paths follow the structure: /{locale}/{original-path},
- * where {locale} is derived from either the URL prefix or a cookie, defaulting to the configured
- * default locale. If the URL contains a valid locale prefix, that locale is used. If not, the
- * locale from the cookie is used. If neither is present, the default locale is applied.
+ * Only a choice of the reader's changes the cookie, in a language switcher or the onboarding, see
+ * `rememberLanguageChoice`. Opening a page is none: a German link on a poster would switch a
+ * French participant's app to German, an English page linked from a German one the other way
+ * round. A browser without the cookie gets the language of the first page it opens, in that
+ * page's own response, so the app screens the page prefetches are already in it.
  *
- * Examples:
+ * Examples, with the default locale `de`:
  *
- * We assume the default locale is `en` and supported locales are `en`, `fr`, and `de`.
+ *  - `/fr/a-propos-de-nous` -> rewrite `/fr/a-propos-de-nous`
+ *  - `/ueber-uns` with cookie `fr` -> rewrite `/de/ueber-uns`
+ *  - `/app/schedule` with cookie `fr` -> rewrite `/fr/app/schedule`
+ *  - `/` with cookie `en`, a page load -> redirect `/en`
+ *  - `/de/kontakt` -> redirect `/kontakt`
+ *  - `/de/app/schedule` with cookie `fr` -> rewrite `/de/app/schedule`
+ *  - `/fr/a-propos-de-nous` without a cookie, a page load -> rewrite, and cookie `fr`
  *
- *  - Request URL: `/fr/about` -> Internal Path Rewrite: `/fr/about`
- *  - Request URL: `/about` with cookie `NEXT_LOCALE=de` -> Internal Path Rewrite: `/de/about`
- *  - Request URL: `/about` with no locale cookie -> Internal Path Rewrite: `/en/about`
- *  - Request URL: `/de/contact` -> Internal Path Rewrite: `/de/contact`
- *  - Request URL: `/en/home` -> Redirect to `/home` (default locale dropped)
- *
- * The cookie records the locale of the last page the reader opened, so only a page load writes
- * it. A request of the router may be a prefetch of a link the reader only scrolled past: a German
- * page linking to an English one would otherwise switch every later prefix-less page to English.
- * Soft navigations record their locale in the browser instead, see `useLocaleCookieSync`.
- *
- * For the same reason the router is not redirected away from the default locale's prefix: without
- * the cookie the redirect would land on a prefix-less path that the old cookie renders in another
- * locale. It gets the page at the prefixed path, and the next page load drops the prefix.
+ * Because a content address shows one language whatever the reader's cookie, every cache keyed
+ * by it agrees with what it holds: the router's, the browser's HTTP cache and the service worker's.
+ * The app's screens are the exception and follow the cookie.
  *
  * @param next
  */
 export const i18nProxy: ProxyModule = (next) => async (request, event, response) => {
   // The cookie is attacker- and history-controlled, so it cannot be trusted to
   // hold a supported locale. An unsupported value would otherwise be rewritten
-  // into the path and written straight back to the cookie, making it stick.
+  // into the path.
   const rawCookieLocale = request.cookies.get(i18nConfig.localeCookie)?.value;
   const cookieLocale = isSupportedLocale(rawCookieLocale) ? rawCookieLocale : undefined;
   const urlLocale = getLocaleFromUrl(request, response);
-  const locale = urlLocale ?? cookieLocale ?? i18nConfig.defaultLocale;
-  const isPageLoad = !isRouterRequest(request);
 
-  if (isPageLoad && urlLocale === i18nConfig.defaultLocale) {
-    // drop the locale prefix for default locale and redirect
-    const urlWithoutDefaultLocale = new URL(request.url);
-    urlWithoutDefaultLocale.pathname = urlWithoutDefaultLocale.pathname.replace(
-      `/${i18nConfig.defaultLocale}`,
-      '',
-    );
-    urlWithoutDefaultLocale.search = request.nextUrl.search;
-    urlWithoutDefaultLocale.hash = request.nextUrl.hash;
-
-    const redirectResponse = NextResponse.redirect(urlWithoutDefaultLocale);
-    redirectResponse.cookies.set(Cookie.LOCALE_COOKIE, locale, {});
-    return redirectResponse;
+  if (urlLocale === i18nConfig.defaultLocale && defaultLocalePrefixIsRedundant(request)) {
+    return dropDefaultLocalePrefix(request, response);
   }
 
-  const nextResponse = localeReplacingRewrite({
-    locale,
-    request,
-    response,
-  });
-  if (isPageLoad) nextResponse.cookies.set(Cookie.LOCALE_COOKIE, locale, {});
-  return next(request, event, nextResponse);
+  const chosenLocale = cookieLocale ?? i18nConfig.defaultLocale;
+  if (
+    mayBeTheReader(request) &&
+    urlLocale === undefined &&
+    request.nextUrl.pathname === '/' &&
+    chosenLocale !== i18nConfig.defaultLocale
+  ) {
+    const homeInChosenLocale = new URL(`/${chosenLocale}`, request.url);
+    homeInChosenLocale.search = request.nextUrl.search;
+    return redirectKeepingCookies(homeInChosenLocale, response);
+  }
+
+  const locale =
+    urlLocale ?? (isLocaleLessAddress(request) ? chosenLocale : i18nConfig.defaultLocale);
+  const rewrite = localeReplacingRewrite({ locale, request, response });
+  if (cookieLocale === undefined && mayBeTheReader(request)) {
+    rewrite.cookies.set(Cookie.LOCALE_COOKIE, locale, {});
+  }
+  return next(request, event, rewrite);
 };

@@ -2320,6 +2320,9 @@ export interface Form {
     [k: string]: unknown;
   } | null;
   redirect?: {
+    /**
+     * The page in the language you are editing, e.g. /fr/merci for French. An address without a language prefix is German.
+     */
     url: string;
   };
   /**
