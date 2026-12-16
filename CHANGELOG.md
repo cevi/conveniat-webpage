@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.71.0](https://github.com/cevi/conveniat-webpage/compare/v1.70.2...v1.71.0) (2026-12-16)
+
+
+### Features
+
+* **forms:** a redirect address per language ([2918376](https://github.com/cevi/conveniat-webpage/commit/291837674c325c4350a871c024f6f088443f122c))
+* **i18n:** the address decides the language ([fa92d22](https://github.com/cevi/conveniat-webpage/commit/fa92d22283597fa61fd3551d3625dbb6bd0c73b7))
+* **i18n:** the address decides the language ([4ad1ab7](https://github.com/cevi/conveniat-webpage/commit/4ad1ab75ccec0cb42b5cca6dc84f7da1963a6712))
+
+
+### Bug Fixes
+
+* **i18n:** address the Greptile review of the address-decides model ([bbcf0f5](https://github.com/cevi/conveniat-webpage/commit/bbcf0f5ce55ef0e72423853cd6feb92df64c0cf1))
+* **i18n:** address the review of the address-decides model ([6224003](https://github.com/cevi/conveniat-webpage/commit/6224003e0ea3afdaab86709b69551035dbdced02))
+* **i18n:** only a language choice writes the locale cookie ([cdfc52c](https://github.com/cevi/conveniat-webpage/commit/cdfc52cfeac749e6a2af10a93459ca6587b92dc2))
+
+
+### Dependencies
+
+* **deps:** update next.js to 16.5.2 for the december security release ([a690eed](https://github.com/cevi/conveniat-webpage/commit/a690eed960cfb163e5412a44f37eaaab4c5ac819))
+* **deps:** update next.js to 16.5.2 for the december security release ([5bc7a20](https://github.com/cevi/conveniat-webpage/commit/5bc7a20c25b6210955c86df402149113ed2191ae))
+
 ## [1.70.2](https://github.com/cevi/conveniat-webpage/compare/v1.70.1...v1.70.2) (2026-12-15)
 
 
