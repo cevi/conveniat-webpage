@@ -17,7 +17,6 @@ import {
   Settings,
   Siren,
   Trophy,
-  Truck,
 } from 'lucide-react';
 import { io } from 'next/cache';
 import type React from 'react';
@@ -68,12 +67,6 @@ const uploadPicturesFeatureTranslation: StaticTranslationString = {
   en: 'Upload Pictures',
   de: 'Bilder hochladen',
   fr: 'Télécharger des photos',
-};
-
-const reservationsFeatureTranslation: StaticTranslationString = {
-  en: 'Reservations',
-  de: 'Reservationen',
-  fr: 'Réservations',
 };
 
 const materialFeatureTranslation: StaticTranslationString = {
@@ -159,14 +152,6 @@ export const AppFeatures: React.FC<{
           href="/app/photo-contest"
           Icon={Trophy}
           text={photoContestFeatureTranslation[locale]}
-        />
-      )}
-      {featureFlags.reservationsEnabled !== false && (
-        <AppFeatureMenuItem
-          variant={variant}
-          href="/app/reservations"
-          Icon={Truck}
-          text={reservationsFeatureTranslation[locale]}
         />
       )}
       <StoryMenuItems
