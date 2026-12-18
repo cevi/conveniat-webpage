@@ -5,10 +5,13 @@ services:
     build:
       context: .
       dockerfile: dev.Dockerfile
+    # Only 3000 here and the fake login on 3001 listen on every interface: the Android emulator
+    # container reaches them through host.docker.internal, which arrives on the docker0 bridge,
+    # not on loopback. Every other port is bound to 127.0.0.1 and stays off the LAN.
     ports:
       - '3000:3000'
-      - '51212:51212'
-      - '9464:9464' # Prometheus metrics
+      - '127.0.0.1:51212:51212'
+      - '127.0.0.1:9464:9464' # Prometheus metrics
     volumes:
       - .:/home/node/app
       - next-cache:/home/node/app/.next
@@ -47,8 +50,8 @@ services:
       dockerfile: service-worker.Dockerfile
     ports:
       - '3000:3000'
-      - '51212:51212'
-      - '9464:9464' # Prometheus metrics
+      - '127.0.0.1:51212:51212'
+      - '127.0.0.1:9464:9464' # Prometheus metrics
     volumes:
       - next-cache:/home/node/app/.next
       - node-cache:/nodecache
@@ -101,7 +104,7 @@ services:
   mongo:
     image: mongo:latest
     ports:
-      - '27017:27017'
+      - '127.0.0.1:27017:27017'
     command: mongod --quiet --logpath /dev/null  --storageEngine=wiredTiger
     volumes:
       - data:/data/db
@@ -117,14 +120,14 @@ services:
       - '--compatible-mode'
       - '--collect-all'
     ports:
-      - '9216:9216'
+      - '127.0.0.1:9216:9216'
     depends_on:
       - mongo
 
   mongo-express:
     image: mongo-express
     ports:
-      - '8081:8081'
+      - '127.0.0.1:8081:8081'
     depends_on:
       - mongo
     environment:
@@ -135,7 +138,7 @@ services:
       driver: none
 
   seaweedfs:
-    image: chrislusf/seaweedfs:4.46
+    image: chrislusf/seaweedfs:4.58
 
     entrypoint: ['/docker-entrypoint.sh']
 
@@ -147,8 +150,8 @@ services:
       SEAWEEDFS_BUCKETS: ${S3_BUCKET_NAME:-conveniat-files} ${S3_FORM_FILE_BUCKET_NAME:-} ${S3_MAIL_ATTACHMENT_BUCKET_NAME:-}
 
     ports:
-      - '9000:9000' # S3 API, also the S3_PUBLIC_HOST the browser uploads to
-      - '9333:9333' # master UI, handy to inspect volumes
+      - '127.0.0.1:9000:9000' # S3 API, also the S3_PUBLIC_HOST the browser uploads to
+      - '127.0.0.1:9333:9333' # master UI, handy to inspect volumes
 
     volumes:
       - seaweedfs-data:/data
@@ -168,7 +171,7 @@ services:
   fake-oauth:
     build: dev-oauth
     ports:
-      - '3001:5000'
+      - '3001:5000' # every interface, see payload
     restart: 'no'
 
   postgres:
@@ -196,7 +199,7 @@ services:
       -c max_parallel_maintenance_workers=2
 
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
 
     env_file:
       - .env
@@ -216,7 +219,7 @@ services:
       - observability
     image: prometheuscommunity/postgres-exporter
     ports:
-      - '9187:9187'
+      - '127.0.0.1:9187:9187'
     environment:
       DATA_SOURCE_URI: 'postgres:5432/${POSTGRES_DB}?sslmode=disable'
       DATA_SOURCE_USER: '${POSTGRES_USER}'
@@ -232,7 +235,7 @@ services:
       - observability
     image: oliver006/redis_exporter
     ports:
-      - '9121:9121'
+      - '127.0.0.1:9121:9121'
     environment:
       - REDIS_ADDR=redis:6379
     depends_on:
@@ -255,7 +258,7 @@ services:
       - '--enable-feature=native-histograms'
       - '--log.level=error'
     ports:
-      - '9090:9090'
+      - '127.0.0.1:9090:9090'
 
   tempo:
     profiles:
@@ -267,16 +270,16 @@ services:
       - ./observability/tempo/tempo.yml:/etc/tempo/tempo.yml
       - logging-tempo-data:/tmp/tempo
     ports:
-      - '3200' # tempo
-      - '4317' # otlp grpc
-      - '4318' # otlp http
+      - '127.0.0.1::3200' # tempo
+      - '127.0.0.1::4317' # otlp grpc
+      - '127.0.0.1::4318' # otlp http
 
   loki:
     profiles:
       - observability
     image: grafana/loki
     ports:
-      - '3100:3100'
+      - '127.0.0.1:3100:3100'
     command:
       - --config.file=/mnt/config/loki-config.yml
     volumes:
@@ -306,12 +309,12 @@ services:
     environment:
       - GF_LOG_LEVEL=error
     ports:
-      - '9050:3000' # localhost:9050 for accessing grafana
+      - '127.0.0.1:9050:3000' # localhost:9050 for accessing grafana
 
   redis:
     image: redis:alpine
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     logging:
       driver: none
 
