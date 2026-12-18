@@ -145,7 +145,7 @@ services:
   # builds the S3 identities from the S3_* variables, so the app configuration is the same as
   # it was with MinIO.
   seaweedfs:
-    image: chrislusf/seaweedfs:4.46
+    image: chrislusf/seaweedfs:4.58
 
     entrypoint: ['/docker-entrypoint.sh']
 
