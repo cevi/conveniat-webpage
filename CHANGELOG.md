@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.71.1](https://github.com/cevi/conveniat-webpage/compare/v1.71.0...v1.71.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **docker:** bump Node to 24.24 for the December 2026 security release ([bc28405](https://github.com/cevi/conveniat-webpage/commit/bc28405eea0bd2a5d8591fa98e370f7d52162eb4))
+* **docker:** bump Node to 24.24 for the December 2026 security release ([fbbf0a6](https://github.com/cevi/conveniat-webpage/commit/fbbf0a6d3a6926af70479ef34c733d0aca2cc52e))
+* **docker:** bump SeaweedFS to 4.58 for its security fixes ([3a4112f](https://github.com/cevi/conveniat-webpage/commit/3a4112f5489b7acc8c7a2432deaf8f241bd40837))
+* **docker:** bump SeaweedFS to 4.58 for its security fixes ([e955160](https://github.com/cevi/conveniat-webpage/commit/e955160a7e705ab8b3e40b9e3d08d8f94df49015))
+* **menu:** no Reservationen entry, there is no page behind it ([edcead5](https://github.com/cevi/conveniat-webpage/commit/edcead598577e8d200644ecc5c20799da6830954))
+* **menu:** no Reservationen entry, there is no page behind it ([f7073d3](https://github.com/cevi/conveniat-webpage/commit/f7073d3e2a1c6724ad63941bc084ee9c10c3dbd7))
+
 ## [1.71.0](https://github.com/cevi/conveniat-webpage/compare/v1.70.2...v1.71.0) (2026-12-16)
 
 
