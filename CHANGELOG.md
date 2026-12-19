@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.72.0](https://github.com/cevi/conveniat-webpage/compare/v1.71.2...v1.72.0) (2026-12-19)
+
+
+### Features
+
+* **hof-dashboard:** Familienlager gets a Hof dashboard ([0718e50](https://github.com/cevi/conveniat-webpage/commit/0718e50674411947fea9127de3fac4fc8d55dde7))
+* **hof-dashboard:** Familienlager gets a Hof dashboard ([b6e9f11](https://github.com/cevi/conveniat-webpage/commit/b6e9f11d49e32931c9f829ee82b634ec39ba8392))
+
 ## [1.71.2](https://github.com/cevi/conveniat-webpage/compare/v1.71.1...v1.71.2) (2026-12-19)
 
 
