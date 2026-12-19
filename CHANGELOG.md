@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.71.2](https://github.com/cevi/conveniat-webpage/compare/v1.71.1...v1.71.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **docker:** mongo 9.0.9 and redis 8.10.5 in every stack ([52cb3e6](https://github.com/cevi/conveniat-webpage/commit/52cb3e64d1f1174b3b6d44584b070ce550760fa1))
+* **docker:** mongo 9.0.9 and redis 8.10.5 in every stack ([7be9e4f](https://github.com/cevi/conveniat-webpage/commit/7be9e4f50b4190d82b209ac157c11e61f05b9af4))
+
+
+### Dependencies
+
+* **deps:** bump Payload CMS to 3.97.0 for the december security release ([ac62b75](https://github.com/cevi/conveniat-webpage/commit/ac62b754f3fed381854db941ec269d38e8291d63))
+* **deps:** bump Payload CMS to 3.97.0 for the december security release ([ec6bb87](https://github.com/cevi/conveniat-webpage/commit/ec6bb872cb9df1e2d80bdabf3e34a2770b5a1334))
+* **deps:** minor and patch updates ([cb039de](https://github.com/cevi/conveniat-webpage/commit/cb039de721488d4db85bb39c3b84376869ac5fb6))
+* **deps:** minor and patch updates ([01405e1](https://github.com/cevi/conveniat-webpage/commit/01405e19150e2fcdd713e164e12fdd75f5a454ae))
+
 ## [1.71.1](https://github.com/cevi/conveniat-webpage/compare/v1.71.0...v1.71.1) (2026-12-18)
 
 
