@@ -209,7 +209,7 @@
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "5.7.2",
-    "typescript-eslint": "^8.72.1",
+    "typescript-eslint": "^8.76.0",
     "undici": "^8.14.1",
     "unrs-resolver": "^1.13.0"
   },

@@ -6,7 +6,8 @@ import { cn } from '@/utils/tailwindcss-override';
 import { Button, useLocale } from '@payloadcms/ui';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Loader2, Mail, RotateCcw, X } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 interface ResendableEmailOption {
   id: string;

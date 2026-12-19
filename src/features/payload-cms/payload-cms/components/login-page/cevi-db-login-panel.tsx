@@ -7,7 +7,7 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { LogIn } from 'lucide-react';
 import { signIn } from 'next-auth/react';
-import React from 'react';
+import type React from 'react';
 
 const loginButtonText: StaticTranslationString = {
   en: 'Login with Cevi.DB',

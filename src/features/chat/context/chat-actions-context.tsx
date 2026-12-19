@@ -2,7 +2,8 @@
 
 import type { ChatMessage } from '@/features/chat/api/types';
 import type { LucideIcon } from 'lucide-react';
-import React, { createContext, useContext, useState } from 'react';
+import type React from 'react';
+import { createContext, useContext, useState } from 'react';
 
 /**
  * A row a screen adds to the actions sheet of a message, after the built-in ones, like the

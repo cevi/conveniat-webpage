@@ -7,7 +7,7 @@ import type { SmtpResult } from '@/features/payload-cms/payload-cms/components/s
 import { useSmtpTranslation } from '@/features/payload-cms/payload-cms/components/smtp-results/use-smtp-translation';
 import { extractEmailAddress } from '@/features/payload-cms/payload-cms/components/smtp-results/utils';
 import { useField, useFormFields } from '@payloadcms/ui';
-import React from 'react';
+import type React from 'react';
 
 export const SmtpResultsField: React.FC<{
   path: string;

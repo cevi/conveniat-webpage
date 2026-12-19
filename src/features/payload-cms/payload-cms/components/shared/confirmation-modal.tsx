@@ -1,7 +1,7 @@
 import type { Config } from '@/features/payload-cms/payload-types';
 import type { StaticTranslationString } from '@/types/types';
 import { cva } from 'class-variance-authority';
-import React from 'react';
+import type React from 'react';
 import { createPortal } from 'react-dom';
 
 const cancelButtonString: StaticTranslationString = {

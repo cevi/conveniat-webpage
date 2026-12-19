@@ -3,7 +3,7 @@ import { CampMapComponent } from '@/features/map/components/camp-map-component';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { ForceDynamicOnBuild } from '@/utils/is-pre-rendering';
 import type { Metadata } from 'next';
-import React from 'react';
+import type React from 'react';
 
 const tabTitle: StaticTranslationString = {
   en: 'Camp Map',

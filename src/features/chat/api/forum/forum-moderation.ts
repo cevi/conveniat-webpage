@@ -364,7 +364,7 @@ export const createForumFlag = trpcBaseProcedure
     });
     // one open flag per person; a lost answer retried says it is there already. A flag after
     // a moderator decided is a new one
-    if (existing !== null && existing.resolvedAt === null) {
+    if (existing?.resolvedAt === null) {
       throw forumError('CONFLICT', 'alreadyFlagged');
     }
     await prisma.forumFlag.upsert({

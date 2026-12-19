@@ -1,5 +1,6 @@
 import { useTRPC } from '@/trpc/client';
-import React, { useEffect, useState, useTransition } from 'react';
+import type React from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

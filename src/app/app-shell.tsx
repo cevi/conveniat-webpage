@@ -19,8 +19,8 @@ import { PostHogProvider } from '@/providers/post-hog-provider';
 import { TRPCProvider } from '@/trpc/client';
 import type { Locale, NavigationMode } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 
 interface AppShellProperties {

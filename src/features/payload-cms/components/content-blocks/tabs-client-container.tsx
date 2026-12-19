@@ -1,6 +1,7 @@
 'use client';
 import { cn } from '@/utils/tailwindcss-override';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 export const TabsClientContainer: React.FC<{
   tabs: { title: string; contentNode: React.ReactNode }[];

@@ -1,5 +1,6 @@
 import { type Locale, type StaticTranslationString } from '@/types/types';
-import React, { useMemo } from 'react';
+import type React from 'react';
+import { useMemo } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 const nextStepText: StaticTranslationString = {

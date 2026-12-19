@@ -3,7 +3,7 @@
 import { ShowGetTheAppButton } from '@/components/get-the-app';
 import { i18nConfig } from '@/types/types';
 import { usePathname } from 'next/navigation';
-import React from 'react';
+import type React from 'react';
 
 interface Properties {
   appNavBar: React.ReactNode;

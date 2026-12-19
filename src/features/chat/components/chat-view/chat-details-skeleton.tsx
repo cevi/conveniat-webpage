@@ -3,7 +3,7 @@
 import { AppFooterController } from '@/components/footer/hide-footer-context';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowLeft } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 const Bar: React.FC<{ className: string }> = ({ className }) => (
   <div className={cn('bg-quiet animate-pulse rounded', className)} />

@@ -5,7 +5,7 @@
 import { FormBlock } from '@/features/payload-cms/components/form';
 import type { ExtendedFormType } from '@/features/payload-cms/components/form/types';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import React from 'react';
+import type React from 'react';
 
 const submitSpy = jest.fn();
 

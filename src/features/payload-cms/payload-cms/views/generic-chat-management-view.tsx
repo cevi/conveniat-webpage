@@ -17,7 +17,8 @@ import { ChatStatus, ChatType } from '@/lib/prisma/enums';
 import { TRPCProvider } from '@/trpc/client';
 import type { StaticTranslationString } from '@/types/types';
 import { useLocale } from '@payloadcms/ui';
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 
 const emptyStateText: StaticTranslationString = {
   de: 'Wähle einen Chat aus, um Details anzuzeigen',
