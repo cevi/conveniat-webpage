@@ -58,7 +58,7 @@ if [ -z "$MONGO_ID" ]; then
   exit 1
 fi
 docker exec -i $MONGO_ID mongodump --archive | \
-docker run -i --rm --network host mongo:latest \
+docker run -i --rm --network host mongo:9.0.9 \
   mongorestore --host localhost --port 27018 --archive --drop
 
 echo "SUCCESS: Local state pushed to remote DEV."
