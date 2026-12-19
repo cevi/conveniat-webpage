@@ -584,4 +584,81 @@ describe('populateSubeventsUseCase', () => {
       },
     ]);
   });
+
+  describe('a dashboard-only Hof', () => {
+    const familienlager = [{ groupId: '9', name: 'Familienlager' }];
+
+    it('creates it with its Adressverwalter and without its events', async () => {
+      mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1'));
+      mockHitobitoService.fetchEventsForGroup.mockResolvedValue([]);
+      mockHitobitoService.fetchAddressManagers.mockResolvedValue([manager('fl@example.com')]);
+
+      const result = await populateSubeventsUseCase(
+        mockHitobitoService,
+        mockSettingsRepo,
+        mockLogger,
+        undefined,
+        familienlager,
+      );
+
+      expect(mockSettingsRepo.upsertHoefe).toHaveBeenCalledWith([
+        {
+          groupId: '9',
+          name: 'Familienlager',
+          events: [],
+          addressManagerEmails: 'fl@example.com',
+          addressManagers: [manager('fl@example.com')],
+        },
+      ]);
+      // its events are never walked, so the billing never sees its participants
+      expect(mockHitobitoService.fetchEventsForGroup).not.toHaveBeenCalledWith('9');
+      expect(result.allEvents).toEqual([]);
+    });
+
+    it('keeps it although it is no subgroup, and drops events found for its group', async () => {
+      mockSettingsRepo.getHoefe.mockResolvedValue([
+        storedHof({
+          groupId: '9',
+          name: 'Familienlager',
+          events: [{ eventId: 'e-9', eventName: 'Familienlager conveniat27' }],
+          addressManagerEmails: 'fl@example.com',
+          addressManagers: [manager('fl@example.com')],
+        }),
+      ]);
+      // moved under "Höfe" in Cevi.DB, the group's events still stay off the Hof
+      mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('9'));
+      mockHitobitoService.fetchEventsForGroup.mockResolvedValue([
+        { id: 'e-9', name: 'Familienlager conveniat27' },
+      ]);
+      mockHitobitoService.fetchAddressManagers.mockRejectedValue(new Error('status 500'));
+
+      const result = await populateSubeventsUseCase(
+        mockHitobitoService,
+        mockSettingsRepo,
+        mockLogger,
+        undefined,
+        familienlager,
+      );
+
+      expect(mockSettingsRepo.deleteUnreferencedHoefe).toHaveBeenCalledWith([]);
+      // a failed lookup keeps the stored Adressverwalter, who open the dashboard
+      expect(mockSettingsRepo.upsertHoefe).toHaveBeenCalledWith([
+        { groupId: '9', name: 'Familienlager', events: [] },
+      ]);
+      expect(result.allEvents).toEqual([]);
+    });
+
+    it('is removed like any other Hof once it is no longer listed', async () => {
+      mockSettingsRepo.getHoefe.mockResolvedValue([
+        storedHof({ groupId: '1', name: 'Wil' }),
+        storedHof({ groupId: '9', name: 'Familienlager' }),
+      ]);
+      mockHitobitoService.fetchSubgroups.mockResolvedValue(groups('1'));
+      mockHitobitoService.fetchEventsForGroup.mockResolvedValue([]);
+
+      await populateSubeventsUseCase(mockHitobitoService, mockSettingsRepo, mockLogger);
+
+      expect(mockSettingsRepo.deleteUnreferencedHoefe).toHaveBeenCalledWith(['9']);
+    });
+  });
 });
