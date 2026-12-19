@@ -33,6 +33,23 @@ const PARENT_GROUP_ID = '4337';
 const CONCURRENCY_LIMIT = 3;
 const MAX_ATTEMPTS = 3;
 
+/** A Cevi.DB group outside the parent group that gets a Hof for the Hof dashboard only. */
+export interface DashboardOnlyHof {
+  groupId: string;
+  name: string;
+  /** Left undefined when the lookup failed, which keeps the stored list. */
+  addressManagers?: HofAddressManager[] | undefined;
+}
+
+/**
+ * Groups beside "Höfe" that the Hof dashboard serves like a Hof: their Adressverwalter are its
+ * AVPs. Their events stay off the Hof, so their participants are not synced into the billing,
+ * the Pflichtangaben reminders, the Höfe of a user or the wristbands.
+ */
+export const DASHBOARD_ONLY_HOEFE: readonly Omit<DashboardOnlyHof, 'addressManagers'>[] = [
+  { groupId: '4412', name: 'Familienlager' },
+];
+
 type StoredHof = Pick<Hof, 'name' | 'groupId' | 'events'> &
   Partial<Pick<Hof, 'addressManagerEmails' | 'addressManagers' | 'reminderRecipientsOverride'>>;
 
@@ -92,12 +109,16 @@ const syncedState = (
  * Aufbau- and Abbaulager events are dropped from the stored Höfe as well, the same rule the
  * walk applies to what it finds.
  *
+ * A dashboard-only Hof is named by the sync and keeps no events, even one the walk found for
+ * its group.
+ *
  * @returns the Höfe to write — only those the walk changed —, the events no Hof held before,
  *   and every event of every Hof after the merge
  */
 export function mergeWalkIntoHoefe(
   stored: readonly StoredHof[],
   walked: readonly WalkedEventRow[],
+  dashboardOnly: readonly DashboardOnlyHof[] = [],
 ): { writes: HofSyncWrite[]; newEvents: HofEventRow[]; allEvents: HofEventRow[] } {
   const hoefe = new Map<string, WorkingHof>();
   const storedState = new Map<string, string>();
@@ -120,7 +141,9 @@ export function mergeWalkIntoHoefe(
   const newEvents: HofEventRow[] = [];
   const refreshedAddresses = new Map<string, HofAddressManager[]>();
 
+  const dashboardOnlyGroupIds = new Set(dashboardOnly.map(({ groupId }) => groupId));
   for (const row of walked) {
+    if (dashboardOnlyGroupIds.has(row.groupId)) continue;
     // Cevi.DB now lists the event under another group, so it moves to that group's Hof. The
     // Hof it leaves stays, even when empty: other areas may point at it.
     for (const hof of hoefe.values()) {
@@ -159,6 +182,22 @@ export function mergeWalkIntoHoefe(
     }
   }
 
+  for (const group of dashboardOnly) {
+    const hof = hoefe.get(group.groupId) ?? {
+      name: group.name,
+      groupId: group.groupId,
+      events: [],
+    };
+    hof.name = group.name;
+    hof.events = [];
+    if (group.addressManagers !== undefined) {
+      hof.addressManagerEmails = joinEmails(group.addressManagers);
+      hof.addressManagers = group.addressManagers;
+      refreshedAddresses.set(group.groupId, group.addressManagers);
+    }
+    hoefe.set(group.groupId, hof);
+  }
+
   const writes: HofSyncWrite[] = [];
   for (const hof of hoefe.values()) {
     hof.events.sort((a, b) => a.eventName.localeCompare(b.eventName));
@@ -191,12 +230,16 @@ export function mergeWalkIntoHoefe(
  *
  * @param onProgress optional callback invoked after every finished batch of subgroups.
  *   The walk is the slow part (~45s), so this is what a caller streams to the admin UI.
+ * @param dashboardOnlyGroups the groups to keep as dashboard-only Höfe, see
+ *   `DASHBOARD_ONLY_HOEFE`. The sync removes a stored one that is missing here, like a Hof
+ *   whose group left the parent group.
  */
 export async function populateSubeventsUseCase(
   hitobitoService: HitobitoServicePort,
   settingsRepo: SettingsPort,
   logger: BillingLogger,
   onProgress?: PopulateSubeventsProgressHandler,
+  dashboardOnlyGroups: readonly Omit<DashboardOnlyHof, 'addressManagers'>[] = [],
 ): Promise<{
   success: boolean;
   count: number;
@@ -350,8 +393,21 @@ export async function populateSubeventsUseCase(
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
 
+  const dashboardOnlyHoefe: DashboardOnlyHof[] = await Promise.all(
+    dashboardOnlyGroups.map(async (group) => ({
+      ...group,
+      addressManagers: await withRetry('address managers', group.groupId, () =>
+        hitobitoService.fetchAddressManagers(group.groupId),
+      ),
+    })),
+  );
+
   const storedHoefe = await settingsRepo.getHoefe();
-  const { writes, newEvents, allEvents } = mergeWalkIntoHoefe(storedHoefe, results);
+  const { writes, newEvents, allEvents } = mergeWalkIntoHoefe(
+    storedHoefe,
+    results,
+    dashboardOnlyHoefe,
+  );
 
   logger.info('Writing the walked events to the Höfe', {
     'billing.total_groups': subgroupLinks.length,
@@ -364,12 +420,16 @@ export async function populateSubeventsUseCase(
   await settingsRepo.upsertHoefe(writes);
 
   // A group that left the parent group was deleted or merged into another Hof in Cevi.DB. A
-  // walk that listed no subgroup at all says nothing about the Höfe, so it removes none.
-  const subgroupIds = new Set(subgroupLinks);
+  // walk that listed no subgroup at all says nothing about the Höfe, so it removes none. A
+  // dashboard-only Hof is not a subgroup and stays.
+  const keptGroupIds = new Set([
+    ...subgroupLinks,
+    ...dashboardOnlyGroups.map(({ groupId }) => groupId),
+  ]);
   const goneGroupIds =
-    subgroupIds.size === 0
+    subgroupLinks.length === 0
       ? []
-      : storedHoefe.map(({ groupId }) => groupId).filter((groupId) => !subgroupIds.has(groupId));
+      : storedHoefe.map(({ groupId }) => groupId).filter((groupId) => !keptGroupIds.has(groupId));
   const removedHoefe = await settingsRepo.deleteUnreferencedHoefe(goneGroupIds);
   for (const removal of removedHoefe) {
     if (removal.deleted) continue;

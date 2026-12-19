@@ -13,7 +13,10 @@ import {
   getJobDerivedStatus,
   selectTaskLogOutput,
 } from '@/features/billing/services/job-log';
-import { populateSubeventsUseCase } from '@/features/billing/services/populate-subevents';
+import {
+  DASHBOARD_ONLY_HOEFE,
+  populateSubeventsUseCase,
+} from '@/features/billing/services/populate-subevents';
 import { previewPdfUseCase } from '@/features/billing/services/preview-pdf';
 import type { PopulateSubeventsStreamMessage } from '@/features/billing/types';
 import { BillingJobStatus, BillingTaskSlug } from '@/features/billing/types';
@@ -771,6 +774,7 @@ export const billingPopulateSubeventsHandler: PayloadHandler = async (request) =
             totalGroups = progress.totalGroups;
             send({ type: 'progress', ...progress });
           },
+          DASHBOARD_ONLY_HOEFE,
         );
 
         // the sync adds and removes Höfe, and with them who counts as an AVP
