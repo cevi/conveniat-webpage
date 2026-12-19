@@ -25,13 +25,18 @@ datasources:
       serviceMap:
         datasourceUid: prometheus
 
-      tracesToLogs:
+      tracesToLogsV2:
         datasourceUid: 'loki'
-        spanEndTimeShift: '30m'
-        spanStartTimeShift: '-30m'
+        spanStartTimeShift: '-5m'
+        spanEndTimeShift: '5m'
         filterByTraceID: true
-        filterBySpanID: true
-        tags: ['job']
+        tags:
+          - key: service.name
+            value: service_name
+        # Log lines carry the trace id as structured metadata, so the query matches it there
+        # instead of searching the text of every line.
+        customQuery: true
+        query: '{$${__tags}} | trace_id="$${__trace.traceId}"'
 
   - name: 'Loki'
     type: loki
@@ -41,10 +46,9 @@ datasources:
     jsonData:
       maxLines: 1000
       derivedFields:
-        # Field with internal link pointing to data source in Grafana.
-        # Right now, Grafana supports only Jaeger and Zipkin data sources as link targets.
+        # The app's OTLP log records carry the trace id as the structured metadata `trace_id`.
         - datasourceUid: 'tempo'
-          matcherRegex: 'trace_id":\s*"(\w+)"'
-          name: traceId
-          # url will be interpreted as query for the datasource
+          matcherType: label
+          matcherRegex: trace_id
+          name: TraceID
           url: '$${__value.raw}'

@@ -286,18 +286,6 @@ services:
       - ./observability/loki/loki-config.yml:/mnt/config/loki-config.yml:ro
       - logging-loki-data:/loki
 
-  promtail:
-    profiles:
-      - observability
-    image: grafana/promtail:latest
-    volumes:
-      - ./observability/promtail/promtail-config.yml:/etc/promtail/promtail-config.yml
-      - /var/run/docker.sock:/var/run/docker.sock
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-    command: -config.file=/etc/promtail/promtail-config.yml
-    depends_on:
-      - loki
-
   grafana:
     profiles:
       - observability
