@@ -4,7 +4,7 @@
 
 import { FileUpload } from '@/features/payload-cms/components/form/file-upload';
 import { fireEvent, render, screen } from '@testing-library/react';
-import React from 'react';
+import type React from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 
 jest.mock('@/hooks/use-current-locale', () => ({

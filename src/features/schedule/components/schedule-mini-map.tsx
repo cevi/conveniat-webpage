@@ -8,7 +8,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import React from 'react';
+import type React from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 

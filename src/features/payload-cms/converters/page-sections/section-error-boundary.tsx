@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import React, { useCallback } from 'react';
+import type React from 'react';
+import { useCallback } from 'react';
 import type { FallbackProps } from 'react-error-boundary';
 
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';

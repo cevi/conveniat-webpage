@@ -13,7 +13,8 @@ import {
 } from '@radix-ui/react-dialog';
 import { Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 const LOCALES = [
   { code: 'en', label: 'English' },

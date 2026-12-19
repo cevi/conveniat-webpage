@@ -3,7 +3,8 @@
 import { resolveAdminLocale } from '@/features/payload-cms/payload-cms/components/shared/resolve-admin-locale';
 import type { StaticTranslationString } from '@/types/types';
 import { useDocumentInfo, useTranslation } from '@payloadcms/ui';
-import React, { useCallback, useEffect, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Select from 'react-select';
 
 const texts = {

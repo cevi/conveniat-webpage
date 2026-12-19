@@ -8,7 +8,7 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { RefreshCw, WifiOff } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 const notLiveText: StaticTranslationString = {
   de: 'Keine Live-Verbindung – neue Nachrichten erscheinen nicht automatisch.',

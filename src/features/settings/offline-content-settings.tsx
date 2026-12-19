@@ -7,7 +7,7 @@ import { syncAllOfflineData } from '@/lib/chat-sync';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { motion } from 'framer-motion';
 import { RefreshCw } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 import { useTRPC } from '@/trpc/client';
 import { useQueryClient } from '@tanstack/react-query';

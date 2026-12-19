@@ -4,8 +4,9 @@ import { GetTheAppButton, useIsGetTheAppShown } from '@/components/get-the-app';
 import { useHideHeader } from '@/components/header/hide-header-context';
 import { useIsMobileMenuOpen } from '@/hooks/use-mobile-menu-navigation';
 import { cn } from '@/utils/tailwindcss-override';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
 const HeaderActionsContext = createContext<ReactNode>(undefined);
 const SetHeaderActionsContext = createContext<(actions: ReactNode) => void>(() => {});

@@ -9,7 +9,8 @@ import { Cookie, type Locale, type StaticTranslationString } from '@/types/types
 import Cookies from 'js-cookie';
 import { Bug, Check, Share2, X } from 'lucide-react';
 import { signIn } from 'next-auth/react';
-import React, { useCallback, useState } from 'react';
+import type React from 'react';
+import { useCallback, useState } from 'react';
 
 const pushNotificationSettingsTitle: StaticTranslationString = {
   de: 'Push-Benachrichtigungen',

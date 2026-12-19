@@ -3,7 +3,7 @@ import { PageSectionsConverter } from '@/features/payload-cms/converters/page-se
 import type { ContentBlock } from '@/features/payload-cms/converters/page-sections/section-wrapper';
 import type { Timeline } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
-import React from 'react';
+import type React from 'react';
 
 export const TimelineEntry: React.FC<{
   timeline: Timeline;

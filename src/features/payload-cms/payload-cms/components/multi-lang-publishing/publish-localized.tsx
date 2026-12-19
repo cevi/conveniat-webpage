@@ -1,5 +1,5 @@
 import PublishingButtonClientWrapper from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/publish-localized-client';
-import React from 'react';
+import type React from 'react';
 
 /**
  * A server wrapper for the PublishButtonClient component.

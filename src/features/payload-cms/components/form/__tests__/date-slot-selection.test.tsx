@@ -4,7 +4,7 @@
 
 import { DateSlotSelection } from '@/features/payload-cms/components/form/date-slot-selection';
 import { fireEvent, render, screen } from '@testing-library/react';
-import React from 'react';
+import type React from 'react';
 import type { FieldValues } from 'react-hook-form';
 import { useForm, useWatch } from 'react-hook-form';
 

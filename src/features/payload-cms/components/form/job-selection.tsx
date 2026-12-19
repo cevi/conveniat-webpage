@@ -20,7 +20,8 @@ import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { useQuery } from '@tanstack/react-query';
 import { BadgeCheck, Loader2, Search, X } from 'lucide-react';
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import type React from 'react';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { Control, FieldValues } from 'react-hook-form';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
 

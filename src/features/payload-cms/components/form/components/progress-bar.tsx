@@ -1,6 +1,6 @@
 import type { FormSection } from '@/features/payload-cms/components/form/types';
 import { type Locale, type StaticTranslationString } from '@/types/types';
-import React from 'react';
+import type React from 'react';
 
 const stepText: StaticTranslationString = {
   en: 'Step',

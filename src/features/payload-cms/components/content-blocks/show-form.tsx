@@ -3,7 +3,7 @@ import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-bounda
 import { FormLoadError } from '@/features/payload-cms/components/content-blocks/form-load-error';
 import { FormBlock } from '@/features/payload-cms/components/form';
 import type { ExtendedFormType } from '@/features/payload-cms/components/form/types';
-import React from 'react';
+import type React from 'react';
 
 // This component is only a wrapper to show the form block
 // It is used in the frontend to render the form block

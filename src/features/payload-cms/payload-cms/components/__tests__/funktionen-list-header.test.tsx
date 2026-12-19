@@ -3,7 +3,7 @@
  */
 import { FunktionenListHeader } from '@/features/payload-cms/payload-cms/components/funktionen-list-header';
 import { render, screen } from '@testing-library/react';
-import React from 'react';
+import type React from 'react';
 
 let mockPermissions: { update?: boolean } = {};
 

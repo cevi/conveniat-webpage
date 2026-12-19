@@ -6,7 +6,7 @@ import { SettingsRow } from '@/features/settings/components/settings-row';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { switchLanguage } from '@/utils/switch-language';
 import { cn } from '@/utils/tailwindcss-override';
-import React from 'react';
+import type React from 'react';
 
 const languageLabel: StaticTranslationString = {
   de: 'Sprache',
