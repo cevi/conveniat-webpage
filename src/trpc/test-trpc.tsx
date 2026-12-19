@@ -4,7 +4,7 @@ import { makeQueryClient } from '@/trpc/query-client';
 import type { AppRouter } from '@/trpc/routers/_app';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { OperationLink, TRPCClient, TRPCLink } from '@trpc/client';
-import { createTRPCClient, TRPCClientError } from '@trpc/client';
+import { createTRPCClient, routerType, TRPCClientError } from '@trpc/client';
 import type { TRPC_ERROR_CODE_KEY } from '@trpc/server';
 import { TRPCError } from '@trpc/server';
 import { getHTTPStatusCodeFromError } from '@trpc/server/http';
@@ -80,7 +80,7 @@ export const createTestTrpc = (handlers: Record<string, ProcedureHandler> = {}):
   const unhandledPaths: TestTrpc['unhandledPaths'] = [];
   const link = answerFrom(handlers, { calls, unhandledPaths });
 
-  const trpcClient = createTRPCClient<AppRouter>({ links: [link] });
+  const trpcClient = createTRPCClient({ router: routerType<AppRouter>(), links: [link] });
   const queryClient = makeQueryClient();
   // a failing call in a test should fail at once, not after three retries
   queryClient.setDefaultOptions({

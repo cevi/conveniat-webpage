@@ -51,7 +51,7 @@ if [ -z "$MONGO_ID" ]; then
   echo "ERROR: Local MongoDB container is not running. Start it first with 'docker compose up -d mongo'."
   exit 1
 fi
-docker run -i --rm --network host mongo:latest \
+docker run -i --rm --network host mongo:9.0.9 \
   mongodump --host localhost --port 27018 --archive | \
 docker exec -i $MONGO_ID mongorestore --archive --drop
 
