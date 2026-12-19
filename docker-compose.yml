@@ -102,7 +102,7 @@ services:
           target: /home/node/app/tsconfig.json
 
   mongo:
-    image: mongo:latest
+    image: mongo:9.0.9
     ports:
       - '127.0.0.1:27017:27017'
     command: mongod --quiet --logpath /dev/null  --storageEngine=wiredTiger
@@ -312,7 +312,7 @@ services:
       - '127.0.0.1:9050:3000' # localhost:9050 for accessing grafana
 
   redis:
-    image: redis:alpine
+    image: redis:8.10.5-alpine
     ports:
       - '127.0.0.1:6379:6379'
     logging:
