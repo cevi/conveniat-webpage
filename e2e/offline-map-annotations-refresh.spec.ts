@@ -33,8 +33,8 @@ const IDB_STORE = 'keyval';
 const QUERY_CACHE_KEY = 'conveniat-query-cache-idb';
 
 /**
- * What the app error boundary shows. "Du bist offline" is matched exactly: the offline banner
- * ("Du bist offline. Du siehst den zuletzt geladenen Stand.") is expected and fine.
+ * What the app error boundary shows. The offline banner reads "Du bist offline" too, and is
+ * expected and fine, so `expectNoErrorScreen` skips text inside it.
  */
 const ERROR_TEXTS = [
   'Es ist ein Fehler aufgetreten',
@@ -268,9 +268,14 @@ const openMapShowing = async (page: Page, version: string, timeout = 20_000): Pr
   await expect(annotationHeading(page, version)).toBeVisible({ timeout });
 };
 
+/** Narrows a locator to the elements that are not part of the offline banner. */
+const OUTSIDE_OFFLINE_BANNER = 'xpath=self::*[not(ancestor-or-self::*[@role="status"])]';
+
 const expectNoErrorScreen = async (page: Page): Promise<void> => {
   for (const text of ERROR_TEXTS) {
-    await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(text, { exact: true }).locator(OUTSIDE_OFFLINE_BANNER)).toHaveCount(
+      0,
+    );
   }
 };
 
