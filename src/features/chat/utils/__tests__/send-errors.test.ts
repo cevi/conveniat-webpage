@@ -1,6 +1,6 @@
 import { isRateLimitError, isRetryableSendError } from '@/features/chat/utils/send-errors';
 import { isTransportError } from '@/utils/user-error-message';
-import { createTRPCClient, httpBatchLink } from '@trpc/client';
+import { createTRPCClient, httpBatchLink, routerType } from '@trpc/client';
 import { initTRPC, TRPCError } from '@trpc/server';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { z } from 'zod';
@@ -43,7 +43,8 @@ const serveFromRouter: FetchEsque = async (input, init) =>
 
 /** The error the real client raises for one send over the given fetch. */
 const failSend = async (fetchImpl: FetchEsque, content = 'hello'): Promise<unknown> => {
-  const client = createTRPCClient<typeof router>({
+  const client = createTRPCClient({
+    router: routerType<typeof router>(),
     links: [httpBatchLink({ url: 'http://localhost/api/trpc', fetch: fetchImpl })],
   });
   try {
