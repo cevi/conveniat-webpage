@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.72.1](https://github.com/cevi/conveniat-webpage/compare/v1.72.0...v1.72.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **ui:** dropdowns no longer shake when the list almost fits ([bf6e159](https://github.com/cevi/conveniat-webpage/commit/bf6e159c49d0a0e0ab9c52e5c4baa58938f3863e))
+* **ui:** dropdowns no longer shake when the list almost fits ([8a58722](https://github.com/cevi/conveniat-webpage/commit/8a58722d4d59595c926bbdbce08a0c218472b8aa))
+
 ## [1.72.0](https://github.com/cevi/conveniat-webpage/compare/v1.71.2...v1.72.0) (2026-12-19)
 
 
