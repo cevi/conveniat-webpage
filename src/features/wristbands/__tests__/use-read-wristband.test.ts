@@ -51,7 +51,9 @@ const startRead = async (
   onPhone: RosterOnPhone,
 ): Promise<{ current: ReturnType<typeof useReadWristband> }> => {
   testTrpc = createTestTrpc({ 'wristband.identifyWristband': mockIdentify });
-  const { result } = renderHook(() => useReadWristband(onPhone), { wrapper: testTrpc.wrapper });
+  const { result } = renderHook(() => useReadWristband(onPhone, 'de'), {
+    wrapper: testTrpc.wrapper,
+  });
   await act(async () => {
     result.current.start();
     await Promise.resolve();

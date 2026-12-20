@@ -72,6 +72,28 @@ describe('the native NFC bridge', () => {
     await expect(result).resolves.toMatchObject({ uid: UID, alreadyProvisioned: false });
   });
 
+  it('hands the texts of the scan sheet to the app', async () => {
+    const messages = {
+      hold: 'Halte das Band ans Handy.',
+      keep: 'Lass das Band am Handy …',
+      done: 'Band gelesen.',
+      cancelled: 'Abgebrochen.',
+      failed: 'Das hat nicht geklappt.',
+    };
+    const written = provisionBand({ messages });
+    expect(bridge.provision).toHaveBeenCalledWith({
+      urlTemplate: WRISTBAND_URL_TEMPLATE,
+      messages,
+    });
+    emit('provisioned', { requestId: 'request-1', uid: UID, url: 'x', alreadyProvisioned: false });
+    await written;
+
+    const read = identifyBand({ messages });
+    expect(bridge.identify).toHaveBeenCalledWith({ messages });
+    emit('identified', { requestId: 'request-2', uid: UID, signature: SIGNATURE });
+    await read;
+  });
+
   it('rejects with the code of the error', async () => {
     const result = provisionBand({});
     emit('error', { requestId: 'request-1', code: 'tag-lost', message: 'transceive fail' });

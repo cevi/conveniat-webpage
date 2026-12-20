@@ -8,6 +8,7 @@ import {
 } from '@/features/wristbands/native-nfc';
 import type { ScanFailureKind } from '@/features/wristbands/scan-failure';
 import { scanFailureKind } from '@/features/wristbands/scan-failure';
+import { nfcSheetMessages } from '@/features/wristbands/sheet-texts';
 import { failureNotice, nfcFailureText } from '@/features/wristbands/texts';
 import type { Locale } from '@/types/types';
 import { isTransportError } from '@/utils/user-error-message';
@@ -175,6 +176,7 @@ export const useBandScanner = ({
     };
 
     provisionBand({
+      messages: nfcSheetMessages('write', localeReference.current),
       signal: session.signal,
       timeoutMs: NFC_SESSION_TIMEOUT_MS,
       onCredentialsNeeded: askForCredentials,
