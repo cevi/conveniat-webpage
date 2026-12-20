@@ -277,7 +277,7 @@ services:
   loki:
     profiles:
       - observability
-    image: grafana/loki
+    image: grafana/loki:3.5.8
     ports:
       - '127.0.0.1:3100:3100'
     command:
