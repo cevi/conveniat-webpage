@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import type React from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 type SafeErrorBoundaryProperties = Omit<React.ComponentProps<typeof ErrorBoundary>, 'onError'>;
 

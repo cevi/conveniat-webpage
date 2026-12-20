@@ -3,7 +3,8 @@
 import { generatePreviewUrl } from '@/features/payload-cms/utils/preview/generate-preview-url';
 import { useDocumentInfo, useFormFields, useLivePreviewContext, useLocale } from '@payloadcms/ui';
 import type { Locale } from 'payload';
-import React, { useEffect, useRef } from 'react';
+import type React from 'react';
+import { useEffect, useRef } from 'react';
 
 /**
  * Payload always opens the live preview at its "Responsive" size and has no setting for another

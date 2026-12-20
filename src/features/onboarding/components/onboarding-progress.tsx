@@ -3,7 +3,7 @@
 import { OnboardingStep } from '@/features/onboarding/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { motion } from 'framer-motion';
-import React from 'react';
+import type React from 'react';
 
 const steps = [
   OnboardingStep.Initial,

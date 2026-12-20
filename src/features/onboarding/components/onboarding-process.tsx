@@ -20,7 +20,7 @@ import { writePreference } from '@/lib/preferences';
 import { Cookie } from '@/types/types';
 import { motion } from 'framer-motion';
 import Cookies from 'js-cookie';
-import React from 'react';
+import type React from 'react';
 
 export const OnboardingProcessContent: React.FC = () => {
   const {

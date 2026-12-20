@@ -9,7 +9,8 @@ import { isNativeAppWebView } from '@/utils/standalone-check';
 
 import { writePreference } from '@/lib/preferences';
 import Cookies from 'js-cookie';
-import React, { useSyncExternalStore } from 'react';
+import type React from 'react';
+import { useSyncExternalStore } from 'react';
 
 const noopUnsubscribe = (): undefined => undefined;
 const subscribeToNothing = (): (() => void) => noopUnsubscribe;

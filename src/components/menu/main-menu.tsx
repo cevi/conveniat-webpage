@@ -26,7 +26,7 @@ import { cn } from '@/utils/tailwindcss-override';
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react';
 import { ChevronDown } from 'lucide-react';
 import { cacheLife, cacheTag } from 'next/cache';
-import React from 'react';
+import type React from 'react';
 
 import { AppFeatures } from '@/components/menu/app-features';
 

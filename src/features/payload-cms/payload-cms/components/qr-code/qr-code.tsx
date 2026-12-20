@@ -19,7 +19,8 @@ import { documentControlButtonClasses } from '@/features/payload-cms/payload-cms
 import type { Locale } from '@/types/types';
 import { Button as PayloadButton, useDocumentInfo, useLocale, useTheme } from '@payloadcms/ui';
 import { Share2 } from 'lucide-react';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 /**
  * Properties for the QRCode component.

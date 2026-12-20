@@ -4,7 +4,7 @@ import { SectionErrorBoundary } from '@/features/payload-cms/converters/page-sec
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { isAdminSession } from '@/utils/is-admin-session';
 import { cn } from '@/utils/tailwindcss-override';
-import React from 'react';
+import type React from 'react';
 
 export type ContentBlock<T = object> = { blockType: ContentBlockTypeNames; id: string } & T;
 

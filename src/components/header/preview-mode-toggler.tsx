@@ -10,7 +10,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { usePreviewMode } from '@/hooks/use-preview-mode';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import React from 'react';
+import type React from 'react';
 
 const enableString: StaticTranslationString = {
   de: 'Aktiviert',
