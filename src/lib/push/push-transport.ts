@@ -10,7 +10,7 @@ import {
   PUSH_TITLE_MAX_BYTES,
 } from '@/utils/push-notifications/fit-push-text';
 import { stripMarkdownFormatting } from '@/utils/strip-markdown-formatting';
-import type webpush from 'web-push';
+import type * as webpush from 'web-push';
 
 // Lazy-init web-push to avoid top-level side effects that break
 // client-side module evaluation (web-push is Node.js-only). The environment is read here too,
@@ -18,8 +18,8 @@ import type webpush from 'web-push';
 let webpushInstance: typeof webpush | undefined;
 async function getWebPush(): Promise<typeof webpush> {
   if (!webpushInstance) {
-    const module_ = await import('web-push');
-    webpushInstance = module_.default;
+    // An ES module with named exports and no default export.
+    webpushInstance = await import('web-push');
     const appHostUrl = environmentVariables.NEXT_PUBLIC_APP_HOST_URL;
     // vapid subject must be mailto or https, thus we fall back to https://conveniat27.ch
     // if the NEXT_PUBLIC_APP_HOST_URL is not set or localhost
