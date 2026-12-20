@@ -1,8 +1,8 @@
 import { BackgroundPollSampler } from '@/lib/background-poll-sampler';
 import type { Context } from '@opentelemetry/api';
 import { ROOT_CONTEXT, SpanKind, trace, TraceFlags } from '@opentelemetry/api';
-import type { Sampler, SamplingResult } from '@opentelemetry/sdk-trace-base';
-import { AlwaysOnSampler, SamplingDecision } from '@opentelemetry/sdk-trace-base';
+import type { Sampler, SamplingResult } from '@opentelemetry/sdk-trace';
+import { AlwaysOnSampler, SamplingDecision } from '@opentelemetry/sdk-trace';
 
 /** Inside a request or a job: a context carrying a sampled parent span. */
 const insideRequest: Context = trace.setSpanContext(ROOT_CONTEXT, {

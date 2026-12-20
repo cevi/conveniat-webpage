@@ -2,8 +2,8 @@ import {
   installConsoleOtelBridge,
   resetConsoleOtelBridgeForTesting,
 } from '@/utils/otel-console-bridge';
-import type { Logger, LogRecord } from '@opentelemetry/api-logs';
-import { logs, SeverityNumber } from '@opentelemetry/api-logs';
+import type { Logger, LogRecord } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
 
 describe('otel console bridge', () => {
   let emitted: LogRecord[] = [];
@@ -11,6 +11,7 @@ describe('otel console bridge', () => {
   let onEmit: ((record: LogRecord) => void) | undefined;
 
   const testLogger: Logger = {
+    enabled: (): boolean => true,
     emit: (record: LogRecord): void => {
       emitted.push(record);
       onEmit?.(record);

@@ -1,6 +1,6 @@
 import { createOtelLogDestination } from '@/features/payload-cms/payload-cms/utils/otel-log-destination';
-import type { LogAttributes, Logger, LogRecord } from '@opentelemetry/api-logs';
-import { logs, SeverityNumber } from '@opentelemetry/api-logs';
+import type { Attributes, Logger, LogRecord } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
 
 describe('otelLogDestination', () => {
   let emitted: LogRecord[] = [];
@@ -11,6 +11,7 @@ describe('otelLogDestination', () => {
   });
 
   const testLogger: Logger = {
+    enabled: (): boolean => true,
     emit: (record: LogRecord): void => {
       if (emitThrows) throw new Error('exporter down');
       emitted.push(record);
@@ -81,7 +82,7 @@ describe('otelLogDestination', () => {
       }),
     );
 
-    const attributes: LogAttributes = firstRecord().attributes ?? {};
+    const attributes: Attributes = firstRecord().attributes ?? {};
     expect(attributes['count']).toBe(3);
     expect(attributes['nested']).toBe('{"a":1}');
     expect(attributes['logger.name']).toBe('payload');

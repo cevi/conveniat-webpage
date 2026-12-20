@@ -1,7 +1,7 @@
 import { HealthCheckSampler } from '@/lib/health-check-sampler';
 import { ROOT_CONTEXT, SpanKind } from '@opentelemetry/api';
-import type { Sampler, SamplingResult } from '@opentelemetry/sdk-trace-base';
-import { AlwaysOnSampler, SamplingDecision } from '@opentelemetry/sdk-trace-base';
+import type { Sampler, SamplingResult } from '@opentelemetry/sdk-trace';
+import { AlwaysOnSampler, SamplingDecision } from '@opentelemetry/sdk-trace';
 
 const sample = (sampler: Sampler, attributes: Record<string, string>): SamplingResult =>
   sampler.shouldSample(ROOT_CONTEXT, 'trace-id', 'GET', SpanKind.SERVER, attributes, []);

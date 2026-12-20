@@ -11,11 +11,15 @@ jest.mock('node:fs', () => ({
 
 const mockSend = jest.fn().mockResolvedValue('projects/test/messages/1');
 
-jest.mock('firebase-admin', () => ({
-  apps: [{}],
-  credential: { cert: jest.fn() },
+jest.mock('firebase-admin/app', () => ({
+  ...jest.requireActual<object>('firebase-admin/app'),
+  getApps: (): unknown[] => [{}],
   initializeApp: jest.fn(),
-  messaging: (): { send: jest.Mock } => ({ send: mockSend }),
+  cert: jest.fn(),
+}));
+
+jest.mock('firebase-admin/messaging', () => ({
+  getMessaging: (): { send: jest.Mock } => ({ send: mockSend }),
 }));
 
 import { sendFcmNotification } from '@/lib/firebase-admin';
@@ -24,6 +28,7 @@ import {
   PUSH_BODY_MAX_BYTES,
   PUSH_TITLE_MAX_BYTES,
 } from '@/utils/push-notifications/fit-push-text';
+import { FirebaseError } from 'firebase-admin/app';
 
 interface SentMessage {
   notification?: { title?: string; body?: string };
@@ -153,6 +158,28 @@ describe('sendFcmNotification', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  // The caller drops the device on this code, so a dead token has to arrive with it.
+  it('hands back the FCM error code of a rejected send', async () => {
+    mockSend.mockRejectedValueOnce(
+      new FirebaseError({
+        code: 'messaging/registration-token-not-registered',
+        message: 'Requested entity was not found.',
+      }),
+    );
+
+    const result = await sendFcmNotification('token-1', {
+      title: 'Alarm',
+      body: 'Einsatz',
+      data: {},
+    });
+
+    expect(result).toEqual({
+      success: false,
+      error: 'Requested entity was not found.',
+      errorCode: 'messaging/registration-token-not-registered',
+    });
   });
 
   /**

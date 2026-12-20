@@ -1,10 +1,6 @@
 import { exportOutsideRender } from '@/lib/export-outside-render';
 import { context, type Context, createContextKey, ROOT_CONTEXT } from '@opentelemetry/api';
-import {
-  BasicTracerProvider,
-  BatchSpanProcessor,
-  type SpanExporter,
-} from '@opentelemetry/sdk-trace-base';
+import { BatchSpanProcessor, type SpanExporter, TracerProvider } from '@opentelemetry/sdk-trace';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 /** Stands in for the store Next.js reads to tell whether code runs in a prerender. */
@@ -23,8 +19,8 @@ const recordingExporter = (): SpanExporter => ({
 
 /** Ends enough spans inside a render to fill the batch, so the processor exports right there. */
 const fillBatchInRender = (exporter: SpanExporter): void => {
-  const tracer = new BasicTracerProvider({
-    spanProcessors: [new BatchSpanProcessor(exporter, { maxExportBatchSize: 2 })],
+  const tracer = new TracerProvider({
+    spanProcessors: [new BatchSpanProcessor({ exporter, maxExportBatchSize: 2 })],
   }).getTracer('test');
   render.run('prerender', () => {
     tracer.startSpan('one').end();
