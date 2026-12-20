@@ -1,5 +1,7 @@
 'use client';
 
+import { dayKeyOf } from '@/features/schedule/utils/time-utils';
+import { campClockOf } from '@/utils/camp-clock';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 
@@ -34,32 +36,17 @@ export const useSchedule = <T extends { timeslot: { date: string } }>(
     return [...uniqueDates.values()].sort((a, b) => a.getTime() - b.getTime());
   }, [scheduleEntries]);
 
+  // The day in the address, else today on the camp's clock, the one the line of "now" runs on:
+  // the day of the phone or of UTC would open yesterday's programme after midnight.
   const validatedInitialDate = useMemo(() => {
-    const dateParameter = searchParameters.get('date');
-    let dateToValidate: Date = new Date(); // Default to today
-
-    if (dateParameter != undefined) {
-      const parsedDate = new Date(dateParameter);
-      if (!Number.isNaN(parsedDate.getTime())) {
-        dateToValidate = parsedDate;
-      }
-    }
-
-    if (allDates.length > 0) {
-      const formattedDateToValidate = formatDate(dateToValidate);
-      const isDateValid = allDates.some((d) => formatDate(d) === formattedDateToValidate);
-
-      if (isDateValid) {
-        return dateToValidate;
-      }
-
-      const todayString = new Date().toDateString();
-      const todayMatch = allDates.find((d) => d.toDateString() === todayString);
-
-      return todayMatch ?? allDates[0] ?? dateToValidate;
-    }
-
-    return dateToValidate;
+    const dayOf = (key: string | null): Date | undefined =>
+      allDates.find((date) => dayKeyOf(date) === key);
+    return (
+      dayOf(searchParameters.get('date')) ??
+      dayOf(campClockOf(new Date()).dayKey) ??
+      allDates[0] ??
+      new Date()
+    );
   }, [allDates, searchParameters]);
 
   const [selectedDate, setSelectedDate] = useState<Date | undefined>();
