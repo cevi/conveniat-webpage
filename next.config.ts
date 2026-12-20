@@ -53,7 +53,7 @@ const postHogRewrites = (): Rewrite[] => {
 const nextConfig: NextConfig = {
   output: 'standalone',
   skipTrailingSlashRedirect: true,
-  serverExternalPackages: ['esbuild-wasm', 'pdfkit', 'pdfkit-table'],
+  serverExternalPackages: ['pdfkit', 'pdfkit-table'],
   productionBrowserSourceMaps: true,
   transpilePackages: ['@t3-oss/env-nextjs', '@t3-oss/env-core'],
   poweredByHeader: false,
