@@ -3,7 +3,10 @@ import 'server-only';
 import { environmentVariables } from '@/config/environment-variables';
 import type { NotificationType } from '@/lib/notification-type';
 import { createLogger } from '@/utils/server-logger';
-import * as admin from 'firebase-admin';
+import type { ServiceAccount } from 'firebase-admin/app';
+import { cert, FirebaseError, getApps, initializeApp } from 'firebase-admin/app';
+import type { Messaging } from 'firebase-admin/messaging';
+import { getMessaging } from 'firebase-admin/messaging';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 
@@ -60,11 +63,15 @@ const ANDROID_EMERGENCY_NOTIFICATION_CHANNEL_ID = 'conveniat27-emergency';
 const ANDROID_EMERGENCY_SOUND = 'emergency_siren';
 const IOS_EMERGENCY_SOUND = 'emergency_siren.caf';
 
-let firebaseAdminInitialized = false;
+let messaging: Messaging | undefined;
 
-export function getFirebaseAdmin(): typeof admin | undefined {
-  if (firebaseAdminInitialized) {
-    return admin;
+/**
+ * The FCM client of the default Firebase app, initialised from the service account on first use.
+ * Undefined when no service account is configured or it cannot be read.
+ */
+export function getFirebaseMessaging(): Messaging | undefined {
+  if (messaging !== undefined) {
+    return messaging;
   }
 
   const keyPath = environmentVariables.FIREBASE_SERVICE_ACCOUNT_KEY_PATH;
@@ -74,17 +81,13 @@ export function getFirebaseAdmin(): typeof admin | undefined {
   }
 
   try {
-    const serviceAccount = JSON.parse(fs.readFileSync(keyPath, 'utf8')) as admin.ServiceAccount;
+    const serviceAccount = JSON.parse(fs.readFileSync(keyPath, 'utf8')) as ServiceAccount;
 
-    // Check if there's an already initialized app to prevent multiple initializations in dev
-    if (admin.apps.length === 0) {
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
-      });
-    }
+    // Hot reloads in development re-evaluate this module while the app stays initialised.
+    const app = getApps()[0] ?? initializeApp({ credential: cert(serviceAccount) });
 
-    firebaseAdminInitialized = true;
-    return admin;
+    messaging = getMessaging(app);
+    return messaging;
   } catch (error) {
     logger.warn('Failed to initialize the Firebase Admin SDK', { error });
     return undefined;
@@ -140,9 +143,9 @@ export async function sendFcmNotification(
     };
   },
 ): Promise<{ success: boolean; error?: string; errorCode?: string }> {
-  const adminInstance = getFirebaseAdmin();
+  const fcm = getFirebaseMessaging();
 
-  if (!adminInstance) {
+  if (fcm === undefined) {
     logger.debug('Firebase Admin is not initialized, skipping the FCM send');
     return { success: false, error: 'Firebase Admin not configured' };
   }
@@ -192,7 +195,7 @@ export async function sendFcmNotification(
     if (payload.conversation !== undefined) {
       // High priority, as for every chat message: FCM keeps it only for data that ends in a
       // notification the person sees, and the app draws one for every message.
-      await adminInstance.messaging().send({
+      await fcm.send({
         token,
         android: {
           priority: 'high',
@@ -210,7 +213,7 @@ export async function sendFcmNotification(
       return { success: true };
     }
 
-    await adminInstance.messaging().send({
+    await fcm.send({
       token,
       notification: {
         title: payload.title,
@@ -291,11 +294,10 @@ export async function sendFcmNotification(
     return { success: true };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    // The Admin SDK reports the machine-readable reason on `errorInfo.code`
-    // (e.g. `messaging/registration-token-not-registered`). Only the human-readable message used
-    // to be returned, which left the caller string-matching on text like `NotRegistered` and
-    // unable to tell a permanently dead token from a transient failure.
-    const errorCode = (error as { errorInfo?: { code?: unknown } } | undefined)?.errorInfo?.code;
+    // The Admin SDK reports the machine-readable reason on `code`
+    // (e.g. `messaging/registration-token-not-registered`), which tells a permanently dead token
+    // from a transient failure.
+    const errorCode = error instanceof FirebaseError ? error.code : undefined;
     // Not an error line: the caller decides whether this is a dead token, a retry or a fault,
     // and logs it at that level. Logging every dead token as an error here drowned the real ones.
     logger.debug('The FCM send was rejected', { error, 'error.code': errorCode });
