@@ -25,6 +25,7 @@ const flush = async (): Promise<void> => {
 describe('useQrScanner', () => {
   const stopTrack = jest.fn();
   let rejectPlay: (reason: unknown) => void = jest.fn();
+  let resolvePlay: () => void = jest.fn();
   const onResult = jest.fn(() => true);
 
   beforeEach(() => {
@@ -42,7 +43,8 @@ describe('useQrScanner', () => {
     });
     jest.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(
       () =>
-        new Promise<void>((_resolve, reject) => {
+        new Promise<void>((resolve, reject) => {
+          resolvePlay = resolve;
           rejectPlay = reject;
         }),
     );
@@ -66,6 +68,18 @@ describe('useQrScanner', () => {
 
     expect(stopTrack).toHaveBeenCalled();
     expect(onResult).not.toHaveBeenCalled();
+  });
+
+  it('starts no scan interval when the video plays after the scanner closed', async () => {
+    const setIntervalSpy = jest.spyOn(globalThis, 'setInterval');
+    const { unmount } = render(<Scanner onResult={onResult} />);
+    await flush();
+
+    unmount();
+    resolvePlay();
+    await flush();
+
+    expect(setIntervalSpy).not.toHaveBeenCalled();
   });
 
   it('reports a video that cannot play as unsupported and releases the camera', async () => {
