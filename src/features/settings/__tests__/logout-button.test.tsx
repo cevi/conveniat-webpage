@@ -4,7 +4,7 @@
 
 import { LogoutButton } from '@/features/settings/logout-button';
 import { flushPersonalData } from '@/lib/flush-personal-data';
-import { assignLocation } from '@/utils/assign-location';
+import { replaceLocation } from '@/utils/assign-location';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { signOut } from 'next-auth/react';
@@ -23,7 +23,7 @@ jest.mock('@/lib/flush-personal-data', () => ({
   flushPersonalData: jest.fn(),
 }));
 jest.mock('@/utils/assign-location', () => ({
-  assignLocation: jest.fn(),
+  replaceLocation: jest.fn(),
 }));
 
 const setNavigatorOnline = (onLine: boolean): void => {
@@ -60,7 +60,7 @@ describe('LogoutButton', () => {
 
     await waitFor(
       () => {
-        expect(assignLocation).toHaveBeenCalledWith('/');
+        expect(replaceLocation).toHaveBeenCalledWith('/');
       },
       { timeout: 3000 },
     );
@@ -81,7 +81,7 @@ describe('LogoutButton', () => {
     expect(signOut).not.toHaveBeenCalled();
     expect(flushPersonalData).not.toHaveBeenCalled();
     expect(queryClient.getQueryData(['chat', 'chats'])).toEqual(['a chat of the signed-in user']);
-    expect(assignLocation).not.toHaveBeenCalled();
+    expect(replaceLocation).not.toHaveBeenCalled();
   });
 
   it('says so too when the sign out does not reach the server', async () => {
@@ -92,6 +92,6 @@ describe('LogoutButton', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Abmelden geht nur mit Verbindung');
     expect(flushPersonalData).not.toHaveBeenCalled();
-    expect(assignLocation).not.toHaveBeenCalled();
+    expect(replaceLocation).not.toHaveBeenCalled();
   });
 });

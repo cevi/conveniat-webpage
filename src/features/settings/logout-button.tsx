@@ -4,7 +4,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { signOutNeedsConnectionText, useSignOut } from '@/hooks/use-sign-out';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { assignLocation } from '@/utils/assign-location';
+import { replaceLocation } from '@/utils/assign-location';
 import { Loader2 } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
@@ -37,7 +37,8 @@ export const LogoutButton: React.FC = () => {
           setIsLoading(true);
           setFailed(false);
           void signOut()
-            .then(() => assignLocation('/'))
+            // replaced, so going back does not return to the settings of the signed-out user
+            .then(() => replaceLocation('/'))
             .catch((error: unknown) => {
               console.warn('Logging out failed', error);
               setFailed(true);

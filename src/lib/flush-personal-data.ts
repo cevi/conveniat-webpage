@@ -22,6 +22,22 @@ const PERSISTED_QUERY_CACHE_IDB_KEY = 'conveniat-query-cache-idb';
 const LEGACY_STARS_KEY = 'starredItems';
 
 /**
+ * `localStorage` key holding when personal data was last flushed. A page the browser keeps in
+ * its back/forward cache still shows what it showed before the flush, see
+ * `useReloadAfterPersonalDataFlush`.
+ */
+const PERSONAL_DATA_FLUSHED_AT_KEY = 'personal-data-flushed-at';
+
+/** When personal data was last flushed on this device, or `undefined` if it never was. */
+export const readPersonalDataFlushedAt = (): string | undefined => {
+  try {
+    return localStorage.getItem(PERSONAL_DATA_FLUSHED_AT_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
  * Flush all client-side personal data.
  *
  * Should be called **before** `signOut()` so that storage writes
@@ -37,6 +53,8 @@ const LEGACY_STARS_KEY = 'starredItems';
  * - The record that the onboarding is done, so the next start runs it again
  * - Legacy `starredItems` localStorage key
  * - Unsent chat messages and drafts, unless `keepUnsentChatMessages` is set
+ *
+ * It also records when it ran, so pages restored from the back/forward cache reload.
  * - With `clearCachedPages`, every notification shown, in the browser and in the native app
  *
  * What is preserved:
@@ -136,4 +154,10 @@ export function flushPersonalData({
 
   // 4. Unsent chat messages and drafts.
   if (!keepUnsentChatMessages) clearUnsentChatData();
+
+  try {
+    localStorage.setItem(PERSONAL_DATA_FLUSHED_AT_KEY, String(Date.now()));
+  } catch {
+    // without storage a restored page cannot tell, and keeps what it showed
+  }
 }
