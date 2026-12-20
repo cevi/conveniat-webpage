@@ -9,7 +9,8 @@ import {
 } from '@/components/ui/select';
 import { extractFields } from '@/utils/get-form-fields';
 import { useField, useLocale, useWatchForm } from '@payloadcms/ui';
-import React, { useMemo } from 'react';
+import type React from 'react';
+import { useMemo } from 'react';
 
 interface WorkflowInput {
   key: string;

@@ -220,11 +220,7 @@ const findResponsible = async (
   );
   const signedIn = users
     // the role in this very group, not one role here and another elsewhere
-    .filter((user) =>
-      getAdministeredGroupIds(
-        user.groups as Parameters<typeof getAdministeredGroupIds>[0],
-      ).includes(hof.groupId),
-    )
+    .filter((user) => getAdministeredGroupIds(user.groups).includes(hof.groupId))
     .map((user) => ({
       // named as Cevi.DB names them, so a person reads the same before and after signing in
       name:
@@ -321,9 +317,7 @@ export const fieldsOf = (form: Pick<Form, 'sections'>): FormField[] => {
         },
       ];
     });
-  return form.sections.flatMap((section) =>
-    collect(section.formSection.fields as unknown[] | null | undefined),
-  );
+  return form.sections.flatMap((section) => collect(section.formSection.fields));
 };
 
 const YES: StaticTranslationString = { de: 'Ja', en: 'Yes', fr: 'Oui' };

@@ -1,5 +1,5 @@
 import { BackgroundLogo } from '@/components/background-logo';
-import React from 'react';
+import type React from 'react';
 
 /**
  * This component is used to fake the background of the admin panel to match the frontend.

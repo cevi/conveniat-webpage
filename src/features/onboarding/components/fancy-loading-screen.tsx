@@ -8,7 +8,7 @@ import {
 } from '@/components/utils/cookie-consent-texts';
 import { isPostHogConfigured } from '@/lib/posthog-client';
 import { cn } from '@/utils/tailwindcss-override';
-import React from 'react';
+import type React from 'react';
 
 export const FancyLoadingScreen: React.FC<{ locale?: 'de' | 'fr' | 'en' }> = ({
   locale = 'en',

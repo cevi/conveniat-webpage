@@ -2,8 +2,9 @@
 
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/utils/tailwindcss-override';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 const PageBarContext = createContext<ReactNode>(undefined);
 const SetPageBarContext = createContext<(bar: ReactNode) => void>(() => {});

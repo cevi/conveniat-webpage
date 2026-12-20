@@ -14,10 +14,7 @@ import {
 } from '@/features/hof-dashboard/api/hof-overview';
 import type { SubmissionProgress } from '@/features/hof-dashboard/utils/submission-progress';
 import { findRegionReport } from '@/features/payload-cms/payload-cms/region-report/find-region-report';
-import {
-  REGISTRATION_DEADLINE,
-  type ReportParticipant,
-} from '@/features/payload-cms/payload-cms/region-report/region-report';
+import { REGISTRATION_DEADLINE } from '@/features/payload-cms/payload-cms/region-report/region-report';
 import { findHofRegions } from '@/features/payload-cms/payload-cms/utils/find-hof-regions';
 import type { Form } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
@@ -142,7 +139,7 @@ export const getRegionOverviews = async (
       forms,
       hoefe.docs.map((hof) => hof.id),
     ),
-    findRegionReport(payload, participants.docs as ReportParticipant[], now),
+    findRegionReport(payload, participants.docs, now),
   ]);
 
   return regions.map((key): RegionOverview => {

@@ -14,7 +14,8 @@ import { isConnectionLostError } from '@/utils/connection-lost-error';
 import { isDraftOrPreviewMode } from '@/utils/draft-mode';
 import { errorMessageTranslation, retryButtonTranslation } from '@/utils/shared-translations';
 import { Loader2 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 
 const previewErrorMessage: StaticTranslationString = {
   de: 'Vorschau-Fehler',

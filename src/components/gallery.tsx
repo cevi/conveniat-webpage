@@ -6,7 +6,6 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from '@/components/carousel';
-import type { SimplifiedImageType } from '@/features/payload-cms/payload-cms/utils/images-meta-fields';
 import {
   getImageAltInLocale,
   getImageCaptionInLocale,
@@ -15,7 +14,7 @@ import {
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import Image from 'next/image';
-import React from 'react';
+import type React from 'react';
 
 /**
  * The aspect ratios a photo carousel can be rendered in.
@@ -116,7 +115,7 @@ export const PhotoCarousel: React.FC<PhotoCarouselBlock> = ({ images, aspectRati
                   <Image
                     className={cn('w-full rounded-md bg-white object-cover', imageClassName)}
                     src={getRelativeImageUrl(image.sizes?.large?.url)}
-                    alt={getImageAltInLocale(locale, image as SimplifiedImageType)}
+                    alt={getImageAltInLocale(locale, image)}
                     placeholder="blur"
                     blurDataURL={blurDataURL}
                     width={dimensions.width}

@@ -5,14 +5,8 @@ import { useStoredRows } from '@/hooks/use-stored-rows';
 import { isStarredRow } from '@/lib/star-sync';
 import { setLocalStar, starsCollection } from '@/lib/tanstack-db';
 import type { StarContextType } from '@/types/types';
-import React, {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-} from 'react';
+import type React from 'react';
+import { createContext, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 
 const STORAGE_KEY = 'starredItems';
 

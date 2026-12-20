@@ -236,12 +236,7 @@ export const resolveVisitDay: CollectionBeforeChangeHook<FormSubmission> = async
   const formId = typeof data.form === 'object' ? data.form.id : data.form;
   const form = await req.payload.findByID({ collection: 'forms', id: formId, depth: 0, req });
   const block = form.sections
-    .flatMap((section) =>
-      getFormBlocks(
-        section.formSection.fields as unknown[] | null | undefined,
-        'visitDaySelection',
-      ),
-    )
+    .flatMap((section) => getFormBlocks(section.formSection.fields, 'visitDaySelection'))
     .at(0) as VisitDayBlock | undefined;
   if (block === undefined) return data;
 

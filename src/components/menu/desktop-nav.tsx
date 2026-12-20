@@ -18,8 +18,9 @@ import { switchLanguage } from '@/utils/switch-language';
 import { cn } from '@/utils/tailwindcss-override';
 import { ChevronDown, Languages, Menu as MenuIcon, Search, X } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 const menuButtonLabel: StaticTranslationString = {
   de: 'Menü',

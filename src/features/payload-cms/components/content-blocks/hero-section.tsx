@@ -10,7 +10,7 @@ import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowRight, Clock } from 'lucide-react';
 import Image from 'next/image';
-import React from 'react';
+import type React from 'react';
 
 export interface HeroSectionType {
   badge?: string | null;

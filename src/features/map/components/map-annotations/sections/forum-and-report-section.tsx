@@ -15,7 +15,7 @@ import { handleLogin } from '@/utils/login-handler';
 import { cn } from '@/utils/tailwindcss-override';
 import { ChevronRight, Lock, LogIn, Plus, ThumbsUp, WifiOff } from 'lucide-react';
 import Link from 'next/link';
-import React from 'react';
+import type React from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 

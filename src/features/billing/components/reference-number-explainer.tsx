@@ -2,7 +2,7 @@
 
 import type { QrReferenceSegment } from '@/features/billing/utils';
 import { describeQrReference, formatQrReference } from '@/features/billing/utils';
-import React from 'react';
+import type React from 'react';
 
 /** The same fictional participant the PDF preview below is generated for. */
 const SAMPLE = {

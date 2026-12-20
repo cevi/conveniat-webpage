@@ -5,7 +5,7 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { useClose } from '@headlessui/react';
 import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import React from 'react';
+import type React from 'react';
 
 const searchButtonText: StaticTranslationString = {
   de: 'Suchen',

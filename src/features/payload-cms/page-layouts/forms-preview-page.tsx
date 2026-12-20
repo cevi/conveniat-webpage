@@ -6,7 +6,7 @@ import config from '@payload-config';
 import type { Form } from '@payloadcms/plugin-form-builder/types';
 import { notFound } from 'next/navigation';
 import { getPayload } from 'payload';
-import React from 'react';
+import type React from 'react';
 import type { FormBlockType } from 'src/features/payload-cms/components/form';
 
 const pageTitle: StaticTranslationString = {
