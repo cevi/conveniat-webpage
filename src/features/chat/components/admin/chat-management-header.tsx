@@ -1,7 +1,7 @@
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
 
 import { ChatStatus, ChatType } from '@/lib/prisma/enums';
-import React from 'react';
+import type React from 'react';
 
 interface ChatManagementHeaderProperties {
   selectedChat: ChatWithMessagePreview;

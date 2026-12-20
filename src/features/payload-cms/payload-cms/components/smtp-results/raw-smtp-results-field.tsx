@@ -3,7 +3,7 @@
 import { LOCALIZED_SMTP_LABELS } from '@/features/payload-cms/payload-cms/components/smtp-results/constants';
 import { useSmtpTranslation } from '@/features/payload-cms/payload-cms/components/smtp-results/use-smtp-translation';
 import { useField } from '@payloadcms/ui';
-import React from 'react';
+import type React from 'react';
 
 export const RawSmtpResultsField: React.FC<{
   path: string;

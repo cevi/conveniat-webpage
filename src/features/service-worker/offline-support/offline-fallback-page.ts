@@ -51,7 +51,8 @@ export const offlinePageLocale = async (url: URL): Promise<Locale> => {
   if (fromPath !== undefined) return fromPath;
 
   try {
-    const cookie = await self.cookieStore?.get(Cookie.LOCALE_COOKIE);
+    // Typed as always present, but missing in older Safari and Firefox: the call then throws.
+    const cookie = await self.cookieStore.get(Cookie.LOCALE_COOKIE);
     const fromCookie = asEnabledLocale(cookie?.value);
     if (fromCookie !== undefined) return fromCookie;
   } catch {

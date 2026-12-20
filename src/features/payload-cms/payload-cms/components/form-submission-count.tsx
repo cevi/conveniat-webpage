@@ -3,7 +3,8 @@
 import type { Config } from '@/features/payload-cms/payload-types';
 import type { StaticTranslationString } from '@/types/types';
 import { useDocumentInfo, useLocale } from '@payloadcms/ui';
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 
 const totalSubmissionsLabel: StaticTranslationString = {
   en: 'Total Submissions',

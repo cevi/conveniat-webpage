@@ -6,7 +6,8 @@ import {
 import type { Config } from '@/features/payload-cms/payload-types';
 import type { StaticTranslationString } from '@/types/types';
 import { useDocumentInfo, useLocale } from '@payloadcms/ui';
-import React, { useCallback } from 'react';
+import type React from 'react';
+import { useCallback } from 'react';
 
 const downloadButtonName: StaticTranslationString = {
   en: 'Export Form Submissions as CSV',

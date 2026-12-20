@@ -123,7 +123,7 @@ describe('attemptStaleBundleRecovery', () => {
   // it back: the phone would stop receiving pushes after a deploy.
   it('keeps the service worker registered, and with it the push subscription', async () => {
     const unregister = jest.fn().mockResolvedValue(true);
-    const update = jest.fn(() => Promise.resolve());
+    const update = jest.fn(() => Promise.resolve({} as ServiceWorkerRegistration));
     registerServiceWorker({ unregister, update });
 
     expect(attemptStaleBundleRecovery(missingModuleFactory)).toBe(true);

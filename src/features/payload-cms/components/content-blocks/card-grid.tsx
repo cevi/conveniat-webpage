@@ -35,7 +35,7 @@ import {
   Users,
 } from 'lucide-react';
 import ImageNode from 'next/image';
-import React from 'react';
+import type React from 'react';
 
 export interface CardGridCard {
   id?: string | null;

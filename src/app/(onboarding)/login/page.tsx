@@ -5,7 +5,8 @@ import type { StaticTranslationString } from '@/types/types';
 import { i18nConfig, type Locale } from '@/types/types';
 import { handleLogin } from '@/utils/login-handler';
 import { useSearchParams } from 'next/navigation';
-import React, { Suspense } from 'react';
+import type React from 'react';
+import { Suspense } from 'react';
 
 const loginText: StaticTranslationString = {
   en: 'Some app functionality require authentication, please log in.',

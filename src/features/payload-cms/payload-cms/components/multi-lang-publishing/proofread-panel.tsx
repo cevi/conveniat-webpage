@@ -23,7 +23,8 @@ import {
   TriangleAlert,
   Undo2,
 } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const checkingString: StaticTranslationString = {
   de: 'KI prüft den Text …',

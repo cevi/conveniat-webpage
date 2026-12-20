@@ -4,7 +4,7 @@
 
 import { DateSlotSelection } from '@/features/payload-cms/components/form/date-slot-selection';
 import { fireEvent, render, screen } from '@testing-library/react';
-import React from 'react';
+import type React from 'react';
 import type { FieldValues } from 'react-hook-form';
 import { useForm, useWatch } from 'react-hook-form';
 
@@ -46,7 +46,7 @@ const tap = (...daysOfJuly: number[]): void => {
   for (const dayOfJuly of daysOfJuly) fireEvent.click(day(dayOfJuly));
 };
 
-const value = (): string => screen.getByTestId('value').textContent ?? '';
+const value = (): string => screen.getByTestId('value').textContent;
 
 describe('DateSlotSelection', () => {
   it('replaces the only slot when a single one is allowed', () => {
@@ -111,7 +111,7 @@ describe('DateSlotSelection', () => {
   it('names areas of work instead of Ressorts and offers to help wherever needed', () => {
     render(<Harness asksForRessort />);
 
-    const labels = screen.getAllByRole('option').map((option) => option.textContent ?? '');
+    const labels = screen.getAllByRole('option').map((option) => option.textContent);
 
     expect(labels).toContain('Aufbau & Infrastruktur');
     expect(labels).toContain('Allgemein helfende Person');

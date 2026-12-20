@@ -9,7 +9,8 @@ import type { AccordionBlocks, Image } from '@/features/payload-cms/payload-type
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { replaceUmlautsAndAccents } from '@/utils/node-to-anchor-reference';
 import { cn } from '@/utils/tailwindcss-override';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const searchPlaceholder: StaticTranslationString = {
   de: 'Suche…',

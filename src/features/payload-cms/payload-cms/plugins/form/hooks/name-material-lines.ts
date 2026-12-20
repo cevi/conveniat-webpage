@@ -47,9 +47,7 @@ export const nameMaterialLines: CollectionBeforeChangeHook<FormSubmission> = asy
     // without req: the local API would switch the request, and every hook after this one and
     // the confirmation emails, to German
   });
-  const lists = form.sections.flatMap((section) =>
-    materialLists(section.formSection.fields as unknown[] | null | undefined),
-  );
+  const lists = form.sections.flatMap((section) => materialLists(section.formSection.fields));
   if (lists.length === 0) return data;
 
   for (const answer of data.submissionData) {

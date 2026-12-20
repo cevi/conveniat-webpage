@@ -3,7 +3,7 @@ import { ApprovedFormSubmissionsClient } from '@/features/payload-cms/components
 import type { ApprovedFormSubmissionsBlock } from '@/features/payload-cms/payload-types';
 import { toPublicApprovedSubmissions } from '@/features/payload-cms/utils/public-approved-submissions';
 import type { Locale } from '@/types/types';
-import React from 'react';
+import type React from 'react';
 
 export interface ApprovedFormSubmissionsBlockProperties extends ApprovedFormSubmissionsBlock {
   locale: Locale;

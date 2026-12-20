@@ -3,7 +3,7 @@ import { offlineContentNotNowButton } from '@/features/onboarding/onboarding-con
 import type { StaticTranslationString } from '@/types/types';
 import { isPWAStandalone } from '@/utils/standalone-check';
 import { BellOff } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 const notSupportedBrowserText: StaticTranslationString = {
   en: 'Push notifications are not supported in this browser.',

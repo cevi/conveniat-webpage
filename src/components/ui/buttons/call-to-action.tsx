@@ -1,6 +1,6 @@
 import { LinkComponent } from '@/components/ui/link-component';
 import { cn } from '@/utils/tailwindcss-override';
-import React from 'react';
+import type React from 'react';
 
 export const CallToAction: React.FC<{
   children?: React.ReactNode;

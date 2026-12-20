@@ -5,7 +5,7 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { switchLanguage } from '@/utils/switch-language';
 import { Disclosure, DisclosureButton, DisclosurePanel, useClose } from '@headlessui/react';
 import { ChevronDown, Languages } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 const language: StaticTranslationString = {
   de: 'Sprache',

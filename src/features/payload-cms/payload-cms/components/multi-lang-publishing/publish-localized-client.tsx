@@ -17,7 +17,8 @@ import {
   useLocale,
   useOperation,
 } from '@payloadcms/ui';
-import React, { useCallback, useState } from 'react';
+import type React from 'react';
+import { useCallback, useState } from 'react';
 
 const unpublishingActionString: StaticTranslationString = {
   en: 'Unpublish in',

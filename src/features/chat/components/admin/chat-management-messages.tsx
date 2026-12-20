@@ -3,7 +3,8 @@ import { MessageComponent } from '@/features/chat/components/chat-view/message';
 import type { ChatType } from '@/lib/prisma/enums';
 import type { Locale } from '@/types/types';
 import { Loader2 } from 'lucide-react';
-import React, { useEffect, useRef } from 'react';
+import type React from 'react';
+import { useEffect, useRef } from 'react';
 
 interface ChatManagementMessagesProperties {
   messages: ChatMessage[];

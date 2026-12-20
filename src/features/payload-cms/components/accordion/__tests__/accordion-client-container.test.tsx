@@ -53,10 +53,10 @@ const renderAccordion = (names: Record<string, string> = categoryNames): void =>
 };
 
 const titles = (): string[] =>
-  screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent ?? '');
+  screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
 
 const sections = (): string[] =>
-  screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent ?? '');
+  screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
 
 describe('AccordionClientContainer with categories', () => {
   it('groups the entries in the order of their first entry, the uncategorized ones last', () => {

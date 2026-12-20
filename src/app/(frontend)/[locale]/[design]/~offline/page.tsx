@@ -4,7 +4,7 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { DesignCodes } from '@/utils/design-codes';
 import { WifiOff } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 const offlineTitle: StaticTranslationString = {
   de: 'Du bist offline',

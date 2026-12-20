@@ -6,7 +6,8 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { assignLocation } from '@/utils/assign-location';
 import { Loader2 } from 'lucide-react';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 const logoutText: StaticTranslationString = {
   de: 'Abmelden',

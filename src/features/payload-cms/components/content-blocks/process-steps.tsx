@@ -1,7 +1,7 @@
 import { SubheadingH2 } from '@/components/ui/typography/subheading-h2';
 import type { ProcessStepsBlock } from '@/features/payload-cms/payload-types';
 import { cn } from '@/utils/tailwindcss-override';
-import React from 'react';
+import type React from 'react';
 
 const StepNumber: React.FC<{ index: number }> = ({ index }) => (
   // Not aria-hidden: `list-none` makes Safari/VoiceOver drop list semantics, so
