@@ -7,7 +7,9 @@ import {
 } from '@/features/wristbands/native-nfc';
 import { identifyFromRoster } from '@/features/wristbands/offline-lookup';
 import type { ReadFailureCode } from '@/features/wristbands/reader-texts';
+import { nfcSheetMessages } from '@/features/wristbands/sheet-texts';
 import type { WristbandIdentity } from '@/features/wristbands/types';
+import type { Locale } from '@/types/types';
 import { isTransportError } from '@/utils/user-error-message';
 import { onlineManager } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -53,6 +55,7 @@ export type ReadState =
  */
 export const useReadWristband = (
   roster: RosterOnPhone,
+  locale: Locale,
 ): { state: ReadState; start: () => void; cancel: () => void } => {
   const trpcClient = useTRPCClient();
   const [state, setState] = useState<ReadState>({ step: 'idle' });
@@ -86,6 +89,7 @@ export const useReadWristband = (
 
     const identify = async (): Promise<ReadState> => {
       const { uid, signature } = await identifyBand({
+        messages: nfcSheetMessages('read', locale),
         signal: session.signal,
         timeoutMs: NFC_SESSION_TIMEOUT_MS,
       });
@@ -135,7 +139,7 @@ export const useReadWristband = (
         // a cancel is the reader's own choice and needs no screen
         setState(code === 'cancelled' ? { step: 'idle' } : { step: 'failed', code });
       });
-  }, [roster.data, roster.updatedAt, trpcClient]);
+  }, [roster.data, roster.updatedAt, trpcClient, locale]);
 
   const cancel = useCallback((): void => {
     sessionReference.current?.abort();

@@ -68,7 +68,7 @@ const RosterStatus: React.FC<{ roster: RosterOnPhone; locale: Locale }> = ({ ros
 /** Reading bands: the main action, the answer, and the list that answers offline. */
 const Reader: React.FC<{ roster: RosterOnPhone; locale: Locale }> = ({ roster, locale }) => {
   const nfcAvailable = useNativeNfcAvailable();
-  const read = useReadWristband(roster);
+  const read = useReadWristband(roster, locale);
 
   return (
     <div className="space-y-6">

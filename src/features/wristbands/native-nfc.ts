@@ -82,12 +82,28 @@ export interface NfcIdentified {
 /** The page's answer to `credentials-needed`: the band's password, or why it is refused. */
 export type NfcCredentialsAnswer = { password: string; pack: string } | { abort: NfcAbortReason };
 
+/**
+ * The texts of iOS's scan sheet during one session, in the page's language. An app that predates
+ * them ignores them and shows its own English ones.
+ */
+export interface NfcSheetMessages {
+  /** when the sheet opens */
+  hold: string;
+  /** while the app works on the band */
+  keep: string;
+  /** when the session succeeded */
+  done: string;
+  cancelled: string;
+  /** when the session failed; the page says why once the sheet is gone */
+  failed: string;
+}
+
 /** The global the native app injects. Each method returns the id of the request it starts. */
 export interface NativeNfcBridge {
   getStatus: () => string;
-  identify: () => string;
-  provision: (options: { urlTemplate: string }) => string;
-  unprovision: () => string;
+  identify: (options?: { messages?: NfcSheetMessages }) => string;
+  provision: (options: { urlTemplate: string; messages?: NfcSheetMessages }) => string;
+  unprovision: (options?: { messages?: NfcSheetMessages }) => string;
   submitCredentials: (requestId: string, credentials: { password: string; pack: string }) => string;
   abort: (requestId: string, reason: NfcAbortReason) => string;
   cancel: () => string;
@@ -163,6 +179,8 @@ interface SessionOptions {
   onCredentialsNeeded?: (detail: NfcCredentialsNeeded) => Promise<NfcCredentialsAnswer>;
   onCredentialsSent?: () => void;
   onProgress?: (step: NfcProgressStep) => void;
+  /** the texts of iOS's scan sheet */
+  messages?: NfcSheetMessages;
   /** aborting it cancels the session */
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -371,9 +389,10 @@ export const provisionBand = async (
   const bridge = globalThis.AppWebViewNativeNfc;
   if (bridge === undefined) throw new NativeNfcError('unsupported');
   const { urlTemplate = WRISTBAND_URL_TEMPLATE, ...sessionOptions } = options;
+  const { messages } = sessionOptions;
   return await runSession<NfcProvisioned>(
     bridge,
-    (nfc) => nfc.provision({ urlTemplate }),
+    (nfc) => nfc.provision(messages === undefined ? { urlTemplate } : { urlTemplate, messages }),
     'provisioned',
     sessionOptions,
   );
@@ -384,13 +403,14 @@ export const provisionBand = async (
  * server or the list on the phone checks. The app's own `signatureValid` is not passed on.
  */
 export const identifyBand = async (
-  options: Pick<SessionOptions, 'signal' | 'timeoutMs'> = {},
+  options: Pick<SessionOptions, 'messages' | 'signal' | 'timeoutMs'> = {},
 ): Promise<NfcIdentified> => {
   const bridge = globalThis.AppWebViewNativeNfc;
   if (bridge === undefined) throw new NativeNfcError('unsupported');
+  const { messages } = options;
   const detail = await runSession<Record<string, unknown>>(
     bridge,
-    (nfc) => nfc.identify(),
+    (nfc) => (messages === undefined ? nfc.identify() : nfc.identify({ messages })),
     'identified',
     options,
   );
