@@ -1,9 +1,9 @@
 import { trace } from '@opentelemetry/api';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 
 // `withSpan` short-circuits to a no-op span during the build phase, and `isBuildPhase()` is
 // true whenever `DATABASE_URI` is unset, which it is under Jest.
@@ -24,7 +24,7 @@ const originalFetch = globalThis.fetch;
 
 beforeAll(() => {
   trace.setGlobalTracerProvider(
-    new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+    new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter: exporter })] }),
   );
 });
 

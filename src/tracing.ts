@@ -25,7 +25,7 @@ import {
   type IdGenerator,
   ParentBasedSampler,
   TraceIdRatioBasedSampler,
-} from '@opentelemetry/sdk-trace-base';
+} from '@opentelemetry/sdk-trace';
 
 /**
  * Custom ID generator that uses `crypto.getRandomValues()` instead of `Math.random()`.
@@ -273,7 +273,8 @@ export const sdk = new NodeSDK({
     new FetchSpanNameProcessor(),
     // remembers each request's server spans, so code further down can annotate them
     new RequestSpanProcessor(),
-    new BatchSpanProcessor(traceExporter, {
+    new BatchSpanProcessor({
+      exporter: traceExporter,
       exportTimeoutMillis: 5000,
       maxQueueSize: 2048,
       scheduledDelayMillis: 5000,
@@ -281,7 +282,8 @@ export const sdk = new NodeSDK({
     }),
   ],
   logRecordProcessors: [
-    new BatchLogRecordProcessor(logExporter, {
+    new BatchLogRecordProcessor({
+      exporter: logExporter,
       exportTimeoutMillis: 5000,
       maxQueueSize: 2048,
       scheduledDelayMillis: 5000,
@@ -290,7 +292,8 @@ export const sdk = new NodeSDK({
     ...(postHogLogExporter === undefined
       ? []
       : [
-          new BatchLogRecordProcessor(postHogLogExporter, {
+          new BatchLogRecordProcessor({
+            exporter: postHogLogExporter,
             exportTimeoutMillis: 5000,
             maxQueueSize: 2048,
             scheduledDelayMillis: 5000,

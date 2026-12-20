@@ -1,4 +1,4 @@
-import type { Span, SpanProcessor } from '@opentelemetry/sdk-trace-base';
+import type { Span, SpanProcessor } from '@opentelemetry/sdk-trace';
 
 /** The `next.span_type` Next.js 16 gives the span around a `fetch` it patched. */
 const NEXT_FETCH_SPAN_TYPE = 'AppRender.fetch';

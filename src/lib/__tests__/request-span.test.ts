@@ -1,17 +1,17 @@
 import type { Span } from '@opentelemetry/api';
 import { ROOT_CONTEXT, SpanKind, trace } from '@opentelemetry/api';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 
 import { recordMcpEvent } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-telemetry';
 import { annotateRequest, appendToRequest, RequestSpanProcessor } from '@/lib/request-span';
 
 const exporter = new InMemorySpanExporter();
-const tracer = new BasicTracerProvider({
-  spanProcessors: [new RequestSpanProcessor(), new SimpleSpanProcessor(exporter)],
+const tracer = new TracerProvider({
+  spanProcessors: [new RequestSpanProcessor(), new SimpleSpanProcessor({ exporter: exporter })],
 }).getTracer('test');
 
 /** A request as Next.js opens it: a server span, and the code running in a span below it. */

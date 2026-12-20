@@ -1,6 +1,6 @@
 import type { TracerProvider } from '@opentelemetry/api';
 import { NodeSDK } from '@opentelemetry/sdk-node';
-import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 
 import { bindInstrumentationsToProvider } from '@/lib/bind-instrumentations';
 
@@ -36,7 +36,7 @@ describe('bindInstrumentationsToProvider', () => {
 
     const exporter = new InMemorySpanExporter();
     const sdk = new NodeSDK({
-      spanProcessors: [new SimpleSpanProcessor(exporter)],
+      spanProcessors: [new SimpleSpanProcessor({ exporter: exporter })],
       autoDetectResources: false,
     });
     sdk.start();
