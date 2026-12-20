@@ -7,7 +7,7 @@ type SafeErrorBoundaryProperties = Omit<React.ComponentProps<typeof ErrorBoundar
 const SafeErrorBoundary: React.FC<
   SafeErrorBoundaryProperties & { children: React.ReactNode; suppressPostHog?: boolean }
 > = ({ suppressPostHog, ...props }) => {
-  const handleError = (error: Error, info: React.ErrorInfo): void => {
+  const handleError = (error: unknown, info: React.ErrorInfo): void => {
     if (suppressPostHog) {
       console.warn('Suppressing error in SafeErrorBoundary due to draft mode:', error);
       return;
