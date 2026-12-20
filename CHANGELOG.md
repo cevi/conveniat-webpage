@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.72.2](https://github.com/cevi/conveniat-webpage/compare/v1.72.1...v1.72.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **app:** offline banner says "Du bist offline" ([7e6212b](https://github.com/cevi/conveniat-webpage/commit/7e6212b3d857b929638065f7e9bd258fda7f5103))
+* **chat:** offline screen says "Vous êtes hors ligne" ([1f71ecc](https://github.com/cevi/conveniat-webpage/commit/1f71ecc1573774510e35a9e86614bbbc1cdcb6c2))
+* **chat:** offline screen says "Vous êtes hors ligne" ([f5dfc29](https://github.com/cevi/conveniat-webpage/commit/f5dfc29b88348808b8f1d7ce7291520fbd669e0e))
+* **deps:** node-pop3 0.15 ([d500dc5](https://github.com/cevi/conveniat-webpage/commit/d500dc5b1a2a877d7b3d997294bd05d184dd687a))
+
+
+### Dependencies
+
+* **deps:** @t3-oss/env-nextjs 0.13 ([6a5cbf3](https://github.com/cevi/conveniat-webpage/commit/6a5cbf3b6958f79a91a8c17ad4158142be8c8318))
+* **deps:** dev tooling majors ([84dfa63](https://github.com/cevi/conveniat-webpage/commit/84dfa63e37c330cbeb03aadd03be3acbed317efc))
+* **deps:** firebase-admin 14 ([56d22f9](https://github.com/cevi/conveniat-webpage/commit/56d22f96bb7fb575519f183db6d56a91a0181daa))
+* **deps:** framer-motion 15 ([d6b38bb](https://github.com/cevi/conveniat-webpage/commit/d6b38bb3c2ab574b636c076543b103508bc62915))
+* **deps:** ioredis 6 ([847c547](https://github.com/cevi/conveniat-webpage/commit/847c54739baaa3e913ddefb17745f8d237099727))
+* **deps:** lucide-react 1 and react-simple-icons 13 ([648b52c](https://github.com/cevi/conveniat-webpage/commit/648b52c037e3512f127704c9cc4922215101c12a))
+* **deps:** major updates checked at runtime ([9b21fb1](https://github.com/cevi/conveniat-webpage/commit/9b21fb1c60e7483dea73f916110995efc2e52847))
+* **deps:** major updates that need no runtime check ([9b96fa5](https://github.com/cevi/conveniat-webpage/commit/9b96fa526ade4eae2a372a95e1bce6dc57546eb8))
+* **deps:** OpenTelemetry 3 ([271124a](https://github.com/cevi/conveniat-webpage/commit/271124a7b10b361dec3fc037302458e079567846))
+* **deps:** posthog-node 6 and @posthog/nextjs-config 2 ([a196db1](https://github.com/cevi/conveniat-webpage/commit/a196db1e62ef4dfa4044f492579355163b9988d3))
+* **deps:** qs-esm and require-in-the-middle match their consumers ([126e94e](https://github.com/cevi/conveniat-webpage/commit/126e94e331d17f70d7cb626fda149ae13cd326d9))
+* **deps:** react-error-boundary 6 ([eddfa80](https://github.com/cevi/conveniat-webpage/commit/eddfa80c8341bf23c3fb7f9027c10a1c0a2798c8))
+* **deps:** remove dependencies nothing uses ([c2b06d9](https://github.com/cevi/conveniat-webpage/commit/c2b06d9e7fbfcb7d2c46ff24af91ab7f078b0ed9))
+* **deps:** TypeScript 5.9 ([69f67cd](https://github.com/cevi/conveniat-webpage/commit/69f67cd64cc62dece1d95fb18e29cd5205dd2b2a))
+* **deps:** typescript-eslint 8.76 ([69cc77b](https://github.com/cevi/conveniat-webpage/commit/69cc77b93c1a6c09ee12fe7a3efc706076dfdb82))
+* **deps:** web-push 4 ([f81e188](https://github.com/cevi/conveniat-webpage/commit/f81e1886d7f81d21da9d5f93a6049cccf196fb96))
+
 ## [1.72.1](https://github.com/cevi/conveniat-webpage/compare/v1.72.0...v1.72.1) (2026-12-19)
 
 
