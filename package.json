@@ -203,7 +203,7 @@
     "sort-package-json": "^4.2.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
-    "typescript": "5.7.2",
+    "typescript": "5.9.3",
     "typescript-eslint": "^8.72.1",
     "undici": "^8.14.1",
     "unrs-resolver": "^1.13.0"
