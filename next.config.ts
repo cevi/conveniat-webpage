@@ -1,7 +1,6 @@
 import { cachingHeaders, optimizedImageMinimumCacheTTL } from '@/cache-control';
 import { deploymentId } from '@/config/deployment-id';
 import { logStartupBanner } from '@/utils/startup-banner';
-import bundleAnalyzer from '@next/bundle-analyzer';
 import { withPayload } from '@payloadcms/next/withPayload';
 import { withPostHogConfig } from '@posthog/nextjs-config';
 import type { NextConfig } from 'next';
@@ -14,11 +13,6 @@ const require = createRequire(import.meta.url);
 if (!process.env['NEXT_PRIVATE_LOCAL_WEBPACK']) {
   logStartupBanner();
 }
-
-const withBundleAnalyzer = bundleAnalyzer({
-  enabled: process.env['ANALYZE'] === 'true',
-  openAnalyzer: true,
-});
 
 /**
  * PostHog rewrites are required for the PostHog integration to work.
@@ -191,7 +185,7 @@ const nextConfig: NextConfig = {
   headers: cachingHeaders,
 };
 
-const config = withBundleAnalyzer(withPayload(nextConfig, { devBundleServerPackages: false }));
+const config = withPayload(nextConfig, { devBundleServerPackages: false });
 
 export default process.env['POSTHOG_API_KEY']
   ? withPostHogConfig(config, {
