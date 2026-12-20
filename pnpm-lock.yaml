@@ -250,8 +250,8 @@ importers:
         specifier: ^5.5.8
         version: 5.5.8(next@16.5.3(@babel/core@7.29.13)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@24.19.2)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@19.1.0-rc.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))
       node-pop3:
-        specifier: ^0.11.0
-        version: 0.11.0
+        specifier: ^0.15.5
+        version: 0.15.5
       payload:
         specifier: ^3.97.0
         version: 3.97.0(graphql@16.14.0)(typescript@5.7.2)
@@ -7766,8 +7766,8 @@ packages:
   node-int64@0.4.0:
     resolution: {integrity: sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==}
 
-  node-pop3@0.11.0:
-    resolution: {integrity: sha512-M5qRCamSTxu5lIVBW9q6XyC6nH30fZxTdTQDzfHRSaLl8CCiZMSh80rDnIysB6ECvh9j8sf8+KveEQpLDRmMYg==}
+  node-pop3@0.15.5:
+    resolution: {integrity: sha512-+P5TavnEii/IX/rFg0emPoUH3xnLP7bPwgW6KA+NfM21wc1qIraeT1fCq8y/ifKVym/+Hp6NjGuGbTbobMckVg==}
     engines: {node: ^20.11.0 || >= 22.0.0}
     hasBin: true
 
@@ -18227,7 +18227,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-pop3@0.11.0: {}
+  node-pop3@0.15.5: {}
 
   node-releases@2.0.70: {}
 

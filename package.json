@@ -126,7 +126,7 @@
     "next": "16.5.3",
     "next-auth": "5.0.0-beta.32",
     "next-i18n-router": "^5.5.8",
-    "node-pop3": "^0.11.0",
+    "node-pop3": "^0.15.5",
     "payload": "^3.97.0",
     "pdfkit": "^0.18.0",
     "pdfkit-table": "^0.1.99",
