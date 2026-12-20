@@ -1,7 +1,8 @@
 'use client';
 
 import { useHideFooter } from '@/components/footer/hide-footer-context';
-import React, { type ReactNode } from 'react';
+import type React from 'react';
+import { type ReactNode } from 'react';
 
 /**
  * Client wrapper for the footer that conditionally hides it based on context.

@@ -6,7 +6,8 @@ import { usePostHog } from '@/providers/posthog-context';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import React, { useEffect, useMemo } from 'react';
+import type React from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   FormProvider,
   useForm,

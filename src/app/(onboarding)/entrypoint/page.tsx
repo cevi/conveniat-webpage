@@ -3,7 +3,8 @@
 import { OnboardingProcess } from '@/features/onboarding/components/onboarding-process';
 import { registerServiceWorker } from '@/utils/service-worker-utils';
 
-import React, { useEffect } from 'react';
+import type React from 'react';
+import { useEffect } from 'react';
 
 const OnboardingPage: React.FC = () => {
   useEffect(() => {

@@ -39,12 +39,11 @@ jest.mock('@/lib/db/prisma', () => ({
 }));
 
 const mockSendWebPush = jest.fn().mockResolvedValue({});
+// web-push 4 is an ES module with named exports only.
 jest.mock('web-push', () => ({
   __esModule: true,
-  default: {
-    setVapidDetails: jest.fn(),
-    sendNotification: (...args: unknown[]): unknown => mockSendWebPush(...args),
-  },
+  setVapidDetails: jest.fn(),
+  sendNotification: (...args: unknown[]): unknown => mockSendWebPush(...args),
 }));
 
 const mockSendFcmNotification = jest.fn().mockResolvedValue({ success: true });

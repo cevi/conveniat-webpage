@@ -10,7 +10,8 @@ import { FORUM_NOTE_MAX_LENGTH } from '@/lib/forum-shared';
 import type { Locale } from '@/types/types';
 import { userErrorMessage } from '@/utils/user-error-message';
 import { CheckCircle2, Loader2 } from 'lucide-react';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 /**
  * A helper reports their post as done, with what they did. Works without signal: the change

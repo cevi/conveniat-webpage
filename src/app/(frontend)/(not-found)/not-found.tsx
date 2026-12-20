@@ -8,7 +8,8 @@ import { getLocaleFromCookies } from '@/utils/get-locale-from-cookies';
 import { renderInAppDesign } from '@/utils/render-in-app-design';
 import { SearchX } from 'lucide-react';
 import Link from 'next/link';
-import React, { Suspense } from 'react';
+import type React from 'react';
+import { Suspense } from 'react';
 
 const error404: StaticTranslationString = {
   de: '404 - Seite nicht gefunden',

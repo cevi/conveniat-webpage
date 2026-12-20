@@ -2,12 +2,12 @@ import { Orchestrator } from '@/cache-handlers/orchestrator';
 import type { CacheEntry } from '@/cache-handlers/types';
 import { metrics, trace } from '@opentelemetry/api';
 import { PrometheusExporter, PrometheusSerializer } from '@opentelemetry/exporter-prometheus';
-import { metrics as sdkMetrics } from '@opentelemetry/sdk-node';
+import * as sdkMetrics from '@opentelemetry/sdk-metrics';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 
 /** A key whose read fails as if Redis had stopped answering. Hoisted into the mock below. */
 const UNREACHABLE_KEY = 'unreachable';
@@ -159,8 +159,8 @@ describe('Orchestrator', () => {
 describe('Orchestrator telemetry', () => {
   const exporter = new PrometheusExporter({ preventServerStart: true });
   const spans = new InMemorySpanExporter();
-  const tracer = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(spans)],
+  const tracer = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter: spans })],
   }).getTracer('test');
 
   beforeAll(() => {

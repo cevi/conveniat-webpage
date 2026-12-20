@@ -1,5 +1,6 @@
 import type * as maplibregl from 'maplibre-gl';
-import React, { createContext, useContext } from 'react';
+import type React from 'react';
+import { createContext, useContext } from 'react';
 
 export const MapContext = createContext<maplibregl.Map | undefined>(undefined);
 

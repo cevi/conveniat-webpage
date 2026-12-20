@@ -26,7 +26,8 @@ import type { Locale } from '@/types/types';
 import { useTranslation } from '@payloadcms/ui';
 import { format } from 'date-fns';
 import { RefreshCw, Search, Users } from 'lucide-react';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 

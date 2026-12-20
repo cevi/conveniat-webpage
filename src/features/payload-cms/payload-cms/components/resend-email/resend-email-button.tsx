@@ -5,7 +5,8 @@ import { useSmtpTranslation } from '@/features/payload-cms/payload-cms/component
 import type { StaticTranslationString } from '@/types/types';
 import { toast, useAuth, useDocumentInfo, useFormFields, useTranslation } from '@payloadcms/ui';
 import { RefreshCw } from 'lucide-react';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 const resendLabel: StaticTranslationString = {
   en: 'Send again',

@@ -1,14 +1,14 @@
 import { FetchSpanNameProcessor } from '@/lib/fetch-span-name-processor';
 import { SpanKind } from '@opentelemetry/api';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 
 const exporter = new InMemorySpanExporter();
-const tracer = new BasicTracerProvider({
-  spanProcessors: [new FetchSpanNameProcessor(), new SimpleSpanProcessor(exporter)],
+const tracer = new TracerProvider({
+  spanProcessors: [new FetchSpanNameProcessor(), new SimpleSpanProcessor({ exporter: exporter })],
 }).getTracer('test');
 
 /** Ends a span opened the way Next.js 16 opens one, and returns the name it was exported as. */

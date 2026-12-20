@@ -2,7 +2,8 @@
 
 import { useField } from '@payloadcms/ui';
 import { Download, ExternalLink, FileText } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 
 interface DocumentInfo {
   id: string;

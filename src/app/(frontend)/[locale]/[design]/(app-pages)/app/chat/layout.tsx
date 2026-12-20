@@ -9,8 +9,9 @@ import { ContinueOnPhoneCard } from '@/features/chat/components/continue-on-phon
 import { SetOnlineStatus } from '@/features/chat/components/set-online-status';
 import type { Locale } from '@/types/types';
 import { DesignCodes } from '@/utils/design-codes';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React, { Suspense } from 'react';
+import { Suspense } from 'react';
 
 interface LayoutProperties {
   children: ReactNode;

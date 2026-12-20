@@ -2,7 +2,7 @@
 
 import type { ChatMessage } from '@/features/chat/api/types';
 import { ChatImage } from '@/features/chat/components/chat-view/message/chat-image';
-import React from 'react';
+import type React from 'react';
 
 interface MessagePayload {
   url: string;

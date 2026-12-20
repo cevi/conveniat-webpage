@@ -1,5 +1,5 @@
 import { NodeSDK } from '@opentelemetry/sdk-node';
-import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 
 /** The hook the Prisma client calls for every span it opens; its shape is Prisma's own. */
 interface PrismaTracingHelper {
@@ -25,7 +25,7 @@ describe('createPrismaInstrumentation', () => {
 
     const exporter = new InMemorySpanExporter();
     const sdk = new NodeSDK({
-      spanProcessors: [new SimpleSpanProcessor(exporter)],
+      spanProcessors: [new SimpleSpanProcessor({ exporter: exporter })],
       instrumentations: [instrumentation as never],
       autoDetectResources: false,
     });

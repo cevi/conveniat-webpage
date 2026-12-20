@@ -15,7 +15,8 @@ import { useShiftFilters } from '@/features/schedule/hooks/use-shift-filter';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { CalendarX, FilterX } from 'lucide-react';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 

@@ -1,5 +1,5 @@
 import { CenteredConveniatLogo } from '@/features/onboarding/components/centered-conveniat-logo';
-import React from 'react';
+import type React from 'react';
 
 interface OnboardingLayoutProperties {
   children: React.ReactNode;
