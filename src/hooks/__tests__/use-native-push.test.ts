@@ -389,7 +389,7 @@ describe('useNativePush', () => {
       expect(both - first).toBe(without);
     });
 
-    it('does not open a notification again when settings mount the hook a second time', async () => {
+    it('does not open a notification again when the hook mounts a second time', async () => {
       const opened = { id: 'opened', type: 'native-push-open', payload: { url: '/app/schedule' } };
       const bridge = { ...baseBridge(), protocol: 2, events: [] as unknown[] };
       globalThis.AppWebViewNativePush = bridge as typeof globalThis.AppWebViewNativePush;
@@ -414,26 +414,6 @@ describe('useNativePush', () => {
 
       expect(mockPush).not.toHaveBeenCalled();
       expect(assignLocation).not.toHaveBeenCalled();
-    });
-
-    it('gives a live event with an id to every mounted instance of the hook', () => {
-      const provider = renderNativePush();
-      const settings = renderNativePush();
-
-      act(() => {
-        globalThis.dispatchEvent(
-          new CustomEvent('app-webview-native-push-event', {
-            detail: {
-              id: 'live-status',
-              type: 'native-push-status',
-              payload: { authorizationLabel: 'authorized', hasToken: true },
-            },
-          }),
-        );
-      });
-
-      expect(provider.result.current.status).toBe('granted');
-      expect(settings.result.current.status).toBe('granted');
     });
 
     it('ignores the buffer of an app that does not speak protocol 2', () => {

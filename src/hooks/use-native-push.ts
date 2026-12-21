@@ -384,10 +384,10 @@ export interface NativePushLogEntry {
 }
 
 /**
- * Events of the app that some instance of the hook handled. Shared by all of them, because the
- * app keeps an event in `AppWebViewNativePush.events` after it was handled: the settings page
- * mounts the hook again and must not open a notification the provider already opened. Only
- * the buffer is checked against it, a live event goes to every instance.
+ * Events of the app that were handled. Kept outside the hook, because the app keeps an event in
+ * `AppWebViewNativePush.events` after it was handled: the hook reads that buffer again when it
+ * mounts or its effect runs again, and must not open a notification a second time. Only the
+ * buffer is checked against it.
  */
 const handledEventIds = new Set<string>();
 
