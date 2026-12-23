@@ -86,16 +86,6 @@ export const MessageList: React.FC<{
       ),
     [contacts],
   );
-  const pictureBySender = React.useMemo(
-    () =>
-      new Map(
-        (chatDetails?.participants ?? []).map((participant) => [
-          participant.id,
-          participant.pictureUrl,
-        ]),
-      ),
-    [chatDetails?.participants],
-  );
 
   const {
     sortedMessages,
@@ -154,6 +144,18 @@ export const MessageList: React.FC<{
     [sortedMessages],
   );
 
+  // A typist's picture comes from the messages they have already sent into the loaded pages;
+  // someone without one shows their initials, like everyone without a picture does.
+  const pictureByTypist = React.useMemo(() => {
+    const bySender = new Map<string, string>();
+    for (const message of sortedMessages) {
+      if (message.senderId !== undefined && message.senderPictureUrl !== undefined) {
+        bySender.set(message.senderId, message.senderPictureUrl);
+      }
+    }
+    return bySender;
+  }, [sortedMessages]);
+
   const typists = useTypists(chatId, parentId);
 
   const {
@@ -209,7 +211,7 @@ export const MessageList: React.FC<{
           typist={typist}
           showName={isGroupChat && !continuesBlock(typist)}
           showAvatar={isGroupChat}
-          pictureUrl={pictureBySender.get(typist.userId)}
+          pictureUrl={pictureByTypist.get(typist.userId)}
           locale={locale}
         />
       </div>
@@ -287,7 +289,7 @@ export const MessageList: React.FC<{
                       message={message}
                       isCurrentUser={message.senderId === currentUser}
                       senderFunktionen={funktionenBySender.get(message.senderId ?? '') ?? ''}
-                      senderPictureUrl={pictureBySender.get(message.senderId ?? '')}
+                      senderPictureUrl={message.senderPictureUrl}
                       chatType={chatDetails.type}
                       hideReplyCount={hideReplyCount}
                       quotedMessage={
