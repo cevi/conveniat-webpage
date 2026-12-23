@@ -23,6 +23,7 @@ import { toggleReaction } from '@/features/chat/api/mutations/toggle-reaction';
 import { updateMessageContent } from '@/features/chat/api/mutations/update-message-content';
 import { getCallIceServers } from '@/features/chat/api/queries/get-call-ice-servers';
 import { getChat } from '@/features/chat/api/queries/get-chat';
+import { getChatMemberList } from '@/features/chat/api/queries/get-chat-member-list';
 import { getChatMessages } from '@/features/chat/api/queries/get-chat-messages';
 import { getDownloadUrl } from '@/features/chat/api/queries/get-download-url';
 import { getFeatureFlags } from '@/features/chat/api/queries/get-feature-flags';
@@ -57,6 +58,7 @@ export const chatRouter = createTRPCRouter({
   renameChat,
   chats: getChatList,
   chatDetails: getChat,
+  getChatMemberList,
   sendMessage: createMessage,
   toggleReaction,
   infiniteMessages: getChatMessages,

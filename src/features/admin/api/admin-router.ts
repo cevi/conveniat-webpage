@@ -1138,7 +1138,8 @@ export const adminRouter = createTRPCRouter({
       });
 
       // Publish the 'new_message' real-time event so frontend streams display the system message
-      // and automatically trigger invalidate('chatDetails') to reload the participants list.
+      // and automatically trigger invalidate('chatDetails'), which also reloads the details
+      // screen's paged member list.
       chatPubSub
         .publish({
           type: 'new_message',

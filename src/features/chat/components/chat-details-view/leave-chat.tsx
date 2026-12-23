@@ -13,6 +13,11 @@ import { ListRow } from '@/components/ui/list-row';
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useLeaveChatMutation } from '@/features/chat/hooks/use-leave-chat-mutation';
+import {
+  callerPermissionOf,
+  memberCountOf,
+  otherOwnersOf,
+} from '@/features/chat/utils/chat-summary';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { ChatMembershipPermission } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
@@ -95,16 +100,11 @@ export const LeaveChatDialog: React.FC<{
 
   const { data: currentUser } = useQuery(trpc.chat.user.queryOptions({}));
   const { data: chatDetails } = useChatDetail(chatId);
-  const participants = chatDetails?.participants ?? [];
-  const isOwner = participants.some(
-    (p) => p.id === currentUser && p.chatPermission === ChatMembershipPermission.OWNER,
-  );
+  const isOwner = callerPermissionOf(chatDetails, currentUser) === ChatMembershipPermission.OWNER;
   const isLastOwner =
     isOwner &&
-    participants.length > 1 &&
-    !participants.some(
-      (p) => p.id !== currentUser && p.chatPermission === ChatMembershipPermission.OWNER,
-    );
+    memberCountOf(chatDetails) > 1 &&
+    otherOwnersOf(chatDetails, currentUser).length === 0;
 
   // a chat whose details have not arrived yet is asked about without its name
   const chatName = chatDetails?.name ?? '';

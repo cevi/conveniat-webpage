@@ -20,7 +20,13 @@ export const useRemoveParticipants = (): UseMutationResult<
   return useMutation(
     trpc.chat.removeParticipant.mutationOptions({
       onSuccess: async (_, { chatId }) => {
-        await queryClient.invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId }));
+        await Promise.all([
+          queryClient.invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId })),
+          // the details screen's member list pages through its own query
+          queryClient.invalidateQueries(
+            trpc.chat.getChatMemberList.infiniteQueryFilter({ chatId }),
+          ),
+        ]);
       },
     }),
   );

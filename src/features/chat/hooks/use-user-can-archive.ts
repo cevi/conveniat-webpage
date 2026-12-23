@@ -1,3 +1,4 @@
+import { callerPermissionOf } from '@/features/chat/utils/chat-summary';
 import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 
@@ -23,21 +24,20 @@ export const useUserCanArchiveChat = (chatId: string): boolean => {
   // check permission of user
   // TODO: unify with can-user-archive-chat.ts in src/features/chat/api/checks
 
-  const memberships = chatData.participants;
   const currentUser = queryClient.getQueryData(trpc.chat.user.queryKey({}));
 
   if (!currentUser) return false;
-
-  const currentUserMembership = memberships.find((m) => m.id === currentUser);
 
   const permissionsWhichAllowArchiving: ChatMembershipPermission[] = [
     ChatMembershipPermission.OWNER,
     ChatMembershipPermission.ADMIN,
   ];
 
-  if (!currentUserMembership) return false;
+  const currentUserPermission = callerPermissionOf(chatData, currentUser);
 
-  if (permissionsWhichAllowArchiving.includes(currentUserMembership.chatPermission)) {
+  if (!currentUserPermission) return false;
+
+  if (permissionsWhichAllowArchiving.includes(currentUserPermission)) {
     return true;
   }
 

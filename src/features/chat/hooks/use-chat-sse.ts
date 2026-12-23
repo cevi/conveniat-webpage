@@ -469,6 +469,13 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
           queryClient
             .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: data.chatId }))
             .catch(console.error);
+          // members joining and leaving arrive as system messages, and the details screen's
+          // member list pages through its own query, see #2796
+          queryClient
+            .invalidateQueries(
+              trpc.chat.getChatMemberList.infiniteQueryFilter({ chatId: data.chatId }),
+            )
+            .catch(console.error);
         }
 
         // Direct TanStack cache injection for chatDetails instead of hard invalidation

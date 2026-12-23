@@ -18,6 +18,13 @@ export interface ChatMessage {
   messagePayload: string | number | boolean | JsonObject | JsonArray;
   senderId: string | undefined;
   senderName?: string | undefined;
+  /**
+   * The sender's profile picture from Cevi.DB, so a bubble, a thread or a thread summary shows
+   * it without looking the sender up among the chat's members. Missing without one, on a
+   * message of the realtime stream from before it carried one, and in caches persisted before
+   * it was sent.
+   */
+  senderPictureUrl?: string | undefined;
   status: MessageEventType;
   type: string;
   replyCount?: number | undefined;
@@ -75,6 +82,19 @@ interface ChatParticipant {
   pictureUrl?: string | undefined;
 }
 
+/**
+ * One member of a chat as the details screen's list shows them, a page at a time through
+ * `getChatMemberList`.
+ */
+export interface ChatMember {
+  id: string;
+  name: string;
+  chatPermission: ChatMembershipPermission;
+  description?: string | null;
+  /** The profile picture from Cevi.DB; missing without one. */
+  pictureUrl?: string | undefined;
+}
+
 export interface ChatDetails {
   name: string;
   id: string;
@@ -88,7 +108,39 @@ export interface ChatDetails {
   /** When the chat was created; missing in caches persisted before it was sent. */
   createdAt?: Date | undefined;
   messages: ChatMessage[];
-  participants: ChatParticipant[];
+  /**
+   * The caller's own membership. An announcement or a forum topic, which shows its members
+   * only themselves, sends nothing else of the chat's people; missing in caches persisted
+   * before the summary replaced the member list, which hold `participants` instead.
+   */
+  self?: { chatPermission: ChatMembershipPermission } | undefined;
+  /**
+   * How many members the chat has, the caller included. Missing as `self` is, and in caches
+   * persisted before the summary.
+   */
+  memberCount?: number | undefined;
+  /**
+   * The owners of the chat, whom its first system message names and leaving asks about.
+   * Missing as `memberCount` is.
+   */
+  owners?: { id: string; name: string }[] | undefined;
+  /**
+   * Up to five members beside the caller, whom the header's member line names before it counts
+   * the rest off `memberCount`. Missing as `memberCount` is.
+   */
+  heroes?: { id: string; name: string }[] | undefined;
+  /**
+   * The other member of a one-to-one chat, with their online state as the details were built.
+   * Missing elsewhere, and in caches persisted before the summary.
+   */
+  partner?:
+    { id: string; name: string; isOnline: boolean; pictureUrl?: string | undefined } | undefined;
+  /**
+   * Every member of the chat with their row, as older releases sent it for every chat but an
+   * announcement or a forum topic. Superseded by the summary above and `getChatMemberList`;
+   * only caches persisted before that release hold it, see #2796.
+   */
+  participants?: ChatParticipant[] | undefined;
   capabilities: string[];
   description?: string | null;
 }

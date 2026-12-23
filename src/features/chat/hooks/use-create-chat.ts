@@ -201,6 +201,9 @@ export const useCreateChat = (): {
       // Seeded so that opening `/app/chat/<chatId>` right away renders the chat instead of
       // the "you need to be online" placeholder - the query for a chat the server does not
       // know yet either fails or is paused, and either way keeps this cached data.
+      // the summary the server sends, seeded the way a chat the caller created looks: they own
+      // it, and the members they picked are the heroes the header names
+      const isCreator = typeof currentUserId === 'string' && currentUserId !== '';
       const optimisticDetails: ChatDetails = {
         id: chatId,
         name: displayName,
@@ -208,25 +211,14 @@ export const useCreateChat = (): {
         status: ChatStatus.OPEN,
         archivedAt: null,
         messages: [systemMessage],
-        participants: [
-          ...(typeof currentUserId === 'string' && currentUserId !== ''
-            ? [
-                {
-                  id: currentUserId,
-                  name: '',
-                  isOnline: true,
-                  chatPermission: ChatMembershipPermission.OWNER,
-                },
-              ]
-            : []),
-          ...members.map((member) => ({
-            id: member.userId,
-            name: member.name,
-            isOnline: false,
-            chatPermission: ChatMembershipPermission.MEMBER,
-            ...(member.description === undefined ? {} : { description: member.description }),
-          })),
-        ],
+        ...(isCreator
+          ? {
+              self: { chatPermission: ChatMembershipPermission.OWNER },
+              owners: [{ id: currentUserId, name: '' }],
+            }
+          : {}),
+        memberCount: (isCreator ? 1 : 0) + members.length,
+        heroes: members.slice(0, 5).map((member) => ({ id: member.userId, name: member.name })),
         capabilities: [
           ChatCapability.CAN_SEND_MESSAGES,
           ChatCapability.THREADS,
