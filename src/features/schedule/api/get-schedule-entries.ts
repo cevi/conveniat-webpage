@@ -24,8 +24,8 @@ const getScheduleEntriesCached = async (
     fallbackLocale: 'de',
     depth: 1,
     where: where,
-    // TODO: can we do that better?
-    limit: 99_999, // Set a high limit to fetch all entries
+    // nothing reads `totalDocs`; with pagination on, Payload runs a count query for it
+    pagination: false,
   });
 
   // first sort by timeslot.date, then by timeslot.time (format "HH:mm - HH:mm")
