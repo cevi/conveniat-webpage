@@ -31,6 +31,7 @@ import { useChatActions } from '@/features/chat/context/chat-actions-context';
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { formatMessageTimeOnlyRaw } from '@/features/chat/hooks/use-format-date';
 import { useLongPress } from '@/features/chat/hooks/use-long-press';
+import { callerPermissionOf, ownersOf } from '@/features/chat/utils/chat-summary';
 import { isMessageDeleted } from '@/features/chat/utils/message-deletion';
 import { describeQuotedMessage } from '@/features/chat/utils/quoted-snippet';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
@@ -172,8 +173,8 @@ export const MessageComponent: React.FC<MessageProperties> = ({
   const { data: chatDetails } = useQuery(trpc.chat.chatDetails.queryOptions({ chatId }));
   const { data: currentUserId } = useQuery(trpc.chat.user.queryOptions({}));
 
-  const currentUserParticipant = chatDetails?.participants.find((p) => p.id === currentUserId);
-  const isGuest = currentUserParticipant?.chatPermission === 'GUEST';
+  const currentUserPermission = callerPermissionOf(chatDetails, currentUserId);
+  const isGuest = currentUserPermission === 'GUEST';
   const hasEmojiReactionCapability =
     chatDetails?.capabilities.includes(ChatCapability.EMOJI_REACTIONS) ?? false;
   const canReact = hasEmojiReactionCapability;
@@ -347,9 +348,7 @@ export const MessageComponent: React.FC<MessageProperties> = ({
   };
 
   if (message.type === MessageType.SYSTEM_MSG) {
-    const owner = chatDetails?.participants.find(
-      (participant) => participant.chatPermission === 'OWNER',
-    );
+    const owner = ownersOf(chatDetails)[0];
     return (
       <SystemMessage
         message={message}
@@ -682,13 +681,13 @@ export const MessageComponent: React.FC<MessageProperties> = ({
           canDelete={
             isCurrentUser &&
             isSent &&
-            currentUserParticipant !== undefined &&
+            currentUserPermission !== undefined &&
             DELETABLE_TYPES.has(message.type)
           }
           // a forum post changes with its title, in the post's own form
           canEdit={
             canSendMessages &&
-            currentUserParticipant !== undefined &&
+            currentUserPermission !== undefined &&
             !(chatDetails?.type === 'FORUM' && message.parentId === undefined)
           }
         />

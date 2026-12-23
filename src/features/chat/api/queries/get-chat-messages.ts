@@ -87,7 +87,7 @@ export const getChatMessages = trpcBaseProcedure
             take: 1,
             orderBy: { revision: 'desc' },
           },
-          sender: { select: { name: true } },
+          sender: { select: { name: true, profilePictureVersion: true } },
           reactions: {
             include: {
               user: {

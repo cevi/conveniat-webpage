@@ -35,6 +35,7 @@ jest.mock('superjson', () => ({
 }));
 
 import { getChat } from '@/features/chat/api/queries/get-chat';
+import { getChatMemberList } from '@/features/chat/api/queries/get-chat-member-list';
 import { getMessage } from '@/features/chat/api/queries/get-message';
 
 const CHAT_ID = '0190a5b2-0000-7000-8000-000000000001';
@@ -86,12 +87,39 @@ const chat = {
 
 /**
  * Answers the lookups the way Postgres would for a single chat with one message: the chat by id
- * with the memberships its query narrows to, all members of the chat, and the message by id,
- * narrowed to chats the caller is a member of when the query asks so.
+ * with the membership its query narrows to the caller, the count and the narrowed member reads
+ * of the summary, the pages of the member list, and the message by id, narrowed to chats the
+ * caller is a member of when the query asks so.
  */
 const prisma = {
   chatMembership: {
-    findMany: jest.fn().mockResolvedValue(chatMemberships),
+    count: jest.fn().mockResolvedValue(chatMemberships.length),
+    findMany: jest.fn(
+      (args: {
+        where: { chatPermission?: string; userId?: { not?: string; gt?: string } };
+        select?: { chatPermission?: boolean };
+        take?: number;
+      }): Promise<unknown[]> => {
+        if (args.where.chatPermission === 'OWNER') return Promise.resolve([]);
+        // the member list pages walk the members by their user id
+        if (args.select?.chatPermission === true) {
+          const after = args.where.userId?.gt;
+          const walkable =
+            after === undefined ? chatMemberships : chatMemberships.filter((m) => m.userId > after);
+          return Promise.resolve(walkable.slice(0, args.take));
+        }
+        // the summary's heroes: the members beside the caller, at most `take` of them
+        const others = chatMemberships.filter((m) => m.userId !== args.where.userId?.not);
+        return Promise.resolve(args.take === undefined ? others : others.slice(0, args.take));
+      },
+    ),
+    findFirst: jest.fn(({ where }: { where: { userId?: string } }): Promise<unknown> =>
+      Promise.resolve(
+        where.userId === undefined
+          ? null
+          : (chatMemberships.find((m) => m.userId === where.userId) ?? null),
+      ),
+    ),
   },
   chat: {
     findUnique: jest.fn(
@@ -129,20 +157,42 @@ const prisma = {
   },
 };
 
-const createCaller = createCallerFactory(createTRPCRouter({ getChat, getMessage }));
+const createCaller = createCallerFactory(
+  createTRPCRouter({ getChat, getChatMemberList, getMessage }),
+);
 
 const callerAs = (user: unknown): ReturnType<typeof createCaller> =>
   createCaller({ user, prisma, locale: 'de' } as unknown as Context);
 
 describe('chat reads are limited to members', () => {
-  it('shows the chat details to a member', async () => {
+  it('shows the chat summary to a member', async () => {
     const details = await callerAs(member).getChat({ chatId: CHAT_ID });
 
-    expect(details.participants.map((p) => p.id)).toEqual([member.uuid, 'someone-else']);
+    expect(details.self).toEqual({ chatPermission: 'MEMBER' });
+    expect(details.memberCount).toBe(2);
+    expect(details.owners).toEqual([]);
+    // the members beside the caller, whom the header's member line names
+    expect(details.heroes).toEqual([{ id: 'someone-else', name: 'Name of someone-else' }]);
+    expect(details.partner).toBeUndefined();
+    // the member list itself comes from its own paged query, see below
+    expect(details.participants).toBeUndefined();
   });
 
   it('answers not found to someone who only knows the chat id', async () => {
     await expect(callerAs(outsider).getChat({ chatId: CHAT_ID })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  it('pages the member list for a member', async () => {
+    const first = await callerAs(member).getChatMemberList({ chatId: CHAT_ID });
+
+    expect(first.items.map((item) => item.id)).toEqual([member.uuid, 'someone-else']);
+    expect(first.nextCursor).toBeUndefined();
+  });
+
+  it('answers not found to someone who only knows the chat id when paging its members', async () => {
+    await expect(callerAs(outsider).getChatMemberList({ chatId: CHAT_ID })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
   });

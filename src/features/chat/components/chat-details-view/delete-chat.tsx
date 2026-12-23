@@ -5,6 +5,7 @@ import { usePendingChatDeletionContext } from '@/features/chat/context/pending-c
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useUpdateChatMutation } from '@/features/chat/hooks/use-update-chat-mutation';
 import { useUserCanArchiveChat } from '@/features/chat/hooks/use-user-can-archive';
+import { callerPermissionOf, memberCountOf } from '@/features/chat/utils/chat-summary';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { isChatArchived } from '@/lib/chat-shared';
 import { ChatMembershipPermission } from '@/lib/prisma/enums';
@@ -69,11 +70,10 @@ export const DeleteChat: React.FC = () => {
   // Get user's current role in this chat
   const { data: currentUser } = useQuery(trpc.chat.user.queryOptions({}));
   const { data: chatDetails } = useChatDetail(chatId);
-  const currentUserMembership = chatDetails?.participants.find((p) => p.id === currentUser);
-  const userRole = currentUserMembership?.chatPermission ?? ChatMembershipPermission.GUEST;
+  const userRole = callerPermissionOf(chatDetails, currentUser) ?? ChatMembershipPermission.GUEST;
 
   const isForEveryone = chatDetails === undefined || !isChatArchived(chatDetails);
-  const participantCount = chatDetails?.participants.length ?? 0;
+  const participantCount = memberCountOf(chatDetails);
   let subtitle = getCannotDeleteExplanation(userRole, locale);
   if (canUserArchiveChat) {
     subtitle = isForEveryone

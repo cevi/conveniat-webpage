@@ -7,15 +7,22 @@ import {
   visiblePayloadOf,
   withoutDeletedQuote,
 } from '@/features/chat/api/utils/deleted-messages';
-import { findCmsUserNames } from '@/features/chat/api/utils/find-cms-user-names';
+import { type CmsUserName, findCmsUserNames } from '@/features/chat/api/utils/find-cms-user-names';
 import { getStatusFromMessageEvents } from '@/features/chat/api/utils/get-status-from-message-events';
 import { resolveChatName } from '@/features/chat/api/utils/resolve-chat-name';
+import { senderFieldsOf } from '@/features/chat/api/utils/sender-fields';
 import { ONLINE_WINDOW_MS } from '@/features/chat/constants';
-import { ChatType, MessageEventType } from '@/lib/prisma/enums';
+import { ChatMembershipPermission, ChatType, MessageEventType } from '@/lib/prisma/enums';
 import { trpcBaseProcedure } from '@/trpc/init';
 import { profilePictureUrlOrUndefined } from '@/utils/profile-picture-url';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
+
+/**
+ * How many members beside the caller the header's member line may name before it counts the
+ * rest off `memberCount`, the way a room summary names its heroes, see #2796.
+ */
+const HEROES = 5;
 
 export const getChat = trpcBaseProcedure
   .input(z.object({ chatId: z.uuid() }))
@@ -40,11 +47,14 @@ export const getChat = trpcBaseProcedure
               take: 1, // include only the latest content version
               orderBy: { revision: 'desc' },
             },
-            sender: { select: { name: true } },
+            sender: { select: { name: true, profilePictureVersion: true } },
           },
         },
         // only the caller's own membership: an announcement channel has thousands
-        chatMemberships: { where: { userId: user.uuid }, include: { user: true } },
+        chatMemberships: {
+          where: { userId: user.uuid },
+          select: { userId: true, chatPermission: true },
+        },
       },
     });
 
@@ -69,39 +79,91 @@ export const getChat = trpcBaseProcedure
       });
     }
 
-    // An announcement or a forum topic shows its members only themselves, every other chat all
-    // of its members: both have the whole camp in them.
-    const chatMemberships =
-      chat.type === ChatType.ANNOUNCEMENT || chat.type === ChatType.FORUM
-        ? chat.chatMemberships
-        : await prisma.chatMembership.findMany({
-            where: { chatId },
-            include: { user: true },
-          });
+    // An announcement or a forum topic shows its members only themselves; both have the whole
+    // camp in them. Every other chat sends a summary of them instead of the list: the details
+    // screen pages the list itself, see `getChatMemberList`, and the header needs a few names
+    // and a count, not everyone with their whole row.
+    const showsMembers = chat.type !== ChatType.ANNOUNCEMENT && chat.type !== ChatType.FORUM;
+    const isOneToOne = chat.type === ChatType.ONE_TO_ONE;
+
+    let memberCount: number | undefined;
+    let owners: ChatDetails['owners'];
+    let heroes: ChatDetails['heroes'];
+    let partner: ChatDetails['partner'];
+
+    if (showsMembers) {
+      const [count, ownerRows, heroRows, partnerRow] = await Promise.all([
+        prisma.chatMembership.count({ where: { chatId } }),
+        prisma.chatMembership.findMany({
+          where: { chatId, chatPermission: ChatMembershipPermission.OWNER },
+          orderBy: { userId: 'asc' },
+          select: { user: { select: { uuid: true, name: true } } },
+        }),
+        // a one-to-one chat names its partner in the header, there is no member line to fill
+        isOneToOne
+          ? []
+          : prisma.chatMembership.findMany({
+              where: { chatId, userId: { not: user.uuid } },
+              orderBy: { userId: 'asc' },
+              take: HEROES,
+              select: { user: { select: { uuid: true, name: true } } },
+            }),
+        isOneToOne
+          ? prisma.chatMembership.findFirst({
+              where: { chatId, userId: { not: user.uuid } },
+              select: {
+                user: {
+                  select: {
+                    uuid: true,
+                    name: true,
+                    lastSeen: true,
+                    profilePictureVersion: true,
+                  },
+                },
+              },
+            })
+          : undefined,
+      ]);
+      memberCount = count;
+      owners = ownerRows.map(({ user: owner }) => ({ id: owner.uuid, name: owner.name }));
+      heroes = heroRows.map(({ user: hero }) => ({ id: hero.uuid, name: hero.name }));
+      if (partnerRow !== null && partnerRow !== undefined) {
+        partner = {
+          id: partnerRow.user.uuid,
+          name: partnerRow.user.name,
+          isOnline: partnerRow.user.lastSeen > new Date(Date.now() - ONLINE_WINDOW_MS),
+          pictureUrl: profilePictureUrlOrUndefined(
+            partnerRow.user.uuid,
+            partnerRow.user.profilePictureVersion,
+          ),
+        };
+      }
+    }
 
     const deletedQuotedIds = await findDeletedQuotedMessageIds(
       prisma,
       messages.map((message) => message.contentVersions[0]?.payload),
     );
 
-    // Only a one-to-one chat is named after a person.
-    const cmsUsersMap = await findCmsUserNames(
-      chat.type === ChatType.ONE_TO_ONE ? chatMemberships.map((m) => m.userId) : [],
-      { 'chat.id': chatId },
-    );
+    // Only a one-to-one chat is named after a person, after its partner.
+    const cmsUsersMap =
+      partner === undefined
+        ? new Map<string, CmsUserName>()
+        : await findCmsUserNames([partner.id], { 'chat.id': chatId });
 
     return {
       name: resolveChatName(
         chat.name,
-        chatMemberships.map((membership) => {
-          const cmsUser = cmsUsersMap.get(membership.user.uuid);
-          return {
-            name: membership.user.name,
-            uuid: membership.user.uuid,
-            fullName: cmsUser?.fullName,
-            nickname: cmsUser?.nickname,
-          };
-        }),
+        partner === undefined
+          ? []
+          : [
+              {
+                name: partner.name,
+                uuid: partner.id,
+                fullName: cmsUsersMap.get(partner.id)?.fullName,
+                nickname: cmsUsersMap.get(partner.id)?.nickname,
+              },
+            ],
         user,
         chat.type,
       ),
@@ -127,24 +189,22 @@ export const getChat = trpcBaseProcedure
           ...(message.deletedAt instanceof Date ? { deletedAt: message.deletedAt } : {}),
           ...(quotedMessageDeleted ? { quotedMessageDeleted } : {}),
           senderId: message.senderId ?? undefined,
-          ...(message.sender?.name ? { senderName: message.sender.name } : {}),
+          ...senderFieldsOf(message.senderId, message.sender),
           status: isReadByAdmin
             ? MessageEventType.READ
             : getStatusFromMessageEvents(message.messageEvents),
           type: message.type,
         };
       }),
-      participants: chatMemberships.map((membership) => ({
-        id: membership.user.uuid,
-        name: membership.user.name,
-        isOnline: membership.user.lastSeen > new Date(Date.now() - ONLINE_WINDOW_MS),
-        chatPermission: membership.chatPermission,
-        description: membership.user.description,
-        pictureUrl: profilePictureUrlOrUndefined(
-          membership.user.uuid,
-          membership.user.profilePictureVersion,
-        ),
-      })),
+      self: {
+        chatPermission:
+          chat.chatMemberships.find((membership) => membership.userId === user.uuid)
+            ?.chatPermission ?? ChatMembershipPermission.MEMBER,
+      },
+      ...(memberCount === undefined ? {} : { memberCount }),
+      ...(owners === undefined ? {} : { owners }),
+      ...(heroes === undefined ? {} : { heroes }),
+      ...(partner === undefined ? {} : { partner }),
       capabilities: chat.capabilities,
       description: chat.description,
     };

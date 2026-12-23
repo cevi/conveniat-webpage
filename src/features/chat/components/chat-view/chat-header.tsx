@@ -9,6 +9,7 @@ import { LinkPendingSpinner } from '@/features/chat/components/ui/link-pending-s
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useListIsPrevious } from '@/features/chat/context/list-is-previous-context';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
+import { heroMembersOf, otherMemberCountOf, partnerOf } from '@/features/chat/utils/chat-summary';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useOnlineStatus } from '@/hooks/use-online-status';
@@ -46,11 +47,13 @@ const NAMED_MEMBERS = 2;
 
 /**
  * "John, Samantha und du", or "John, Samantha und 5 weitere" in a bigger group: the people of
- * the chat by their Ceviname, as they know each other at camp.
+ * the chat by their Ceviname, as they know each other at camp. `names` are the heroes the
+ * details send, at most five of them; `otherCount` is how many members there are beside the
+ * caller, which the count runs past when the chat is bigger than the heroes.
  */
-export const describeMembers = (names: string[], locale: Locale): string => {
+export const describeMembers = (names: string[], otherCount: number, locale: Locale): string => {
   const named = names.slice(0, NAMED_MEMBERS).join(', ');
-  const rest = names.length - NAMED_MEMBERS;
+  const rest = otherCount - NAMED_MEMBERS;
   if (rest > 0) {
     if (locale === 'de') return `${named} und ${rest} ${rest === 1 ? 'weitere Person' : 'weitere'}`;
     if (locale === 'fr') return `${named} et ${rest} ${rest === 1 ? 'autre' : 'autres'}`;
@@ -138,9 +141,7 @@ const useHeaderChat = (
 
   const chatType = chatDetails.type as ChatType;
   const partner =
-    chatType === ChatType.ONE_TO_ONE
-      ? chatDetails.participants.find((participant) => participant.id !== currentUser)
-      : undefined;
+    chatType === ChatType.ONE_TO_ONE ? partnerOf(chatDetails, currentUser) : undefined;
   return {
     id: chatId,
     name: chatDetails.name,
@@ -253,8 +254,7 @@ export const ChatHeader: React.FC = () => {
   if (chatDetails !== undefined && isOneToOne) {
     // Only a partner who is online is shown, as a label saying "Offline" read as if it were
     // about the user, and while the user is offline the presence it would show is stale.
-    const isPartnerOnline =
-      isOnline && chatDetails.participants.some((p) => p.id !== user && p.isOnline);
+    const isPartnerOnline = isOnline && partnerOf(chatDetails, user)?.isOnline === true;
     subtitle = isPartnerOnline && (
       <span className="text-conveniat-green flex items-center gap-1.5 font-semibold">
         <span className="bg-conveniat-green h-1.5 w-1.5 rounded-full" aria-hidden="true" />
@@ -262,10 +262,10 @@ export const ChatHeader: React.FC = () => {
       </span>
     );
   } else if (chatDetails !== undefined && hasMemberLine) {
+    const others = heroMembersOf(chatDetails, user);
     subtitle = describeMembers(
-      chatDetails.participants
-        .filter((participant) => participant.id !== user)
-        .map((participant) => splitDisplayName(participant.name).primary),
+      others.map((participant) => splitDisplayName(participant.name).primary),
+      otherMemberCountOf(chatDetails) ?? others.length,
       locale,
     );
   }
