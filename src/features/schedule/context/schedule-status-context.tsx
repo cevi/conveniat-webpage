@@ -1,20 +1,20 @@
 'use client';
 
+import type { CourseStatusShared } from '@/features/schedule/api/get-course-statuses';
 import { useTRPC } from '@/trpc/client';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import React, { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 
 /**
- * Status for a single course, matching the output of getCourseStatuses.
+ * Status for a single course: the shared answer of getCourseStatuses, plus the one field
+ * that belongs to the viewer.
  */
-export interface CourseStatus {
-  enrolledCount: number;
-  maxParticipants: number | undefined;
+export interface CourseStatus extends CourseStatusShared {
+  /**
+   * Whether the logged-in user is enrolled. The server answer no longer carries it (#2545):
+   * the provider computes it from `getMyEnrollments`.
+   */
   isEnrolled: boolean;
-  isAdmin: boolean;
-  enableEnrolment: boolean | null | undefined;
-  hideList: boolean | null | undefined;
-  chatId: string | undefined;
 }
 
 interface ScheduleStatusState {
@@ -110,6 +110,15 @@ export const ScheduleStatusProvider: React.FC<ScheduleStatusProviderProperties> 
     ),
   });
 
+  // The bulk answer is the same for every user now (#2545), so `isEnrolled` comes from the
+  // own enrolments instead. The rows read the same query for their enrolled badge, so the
+  // two share the one request.
+  const { data: myEnrollments } = useQuery(
+    trpc.schedule.getMyEnrollments.queryOptions(undefined, {
+      staleTime: 1000 * 60 * 5,
+    }),
+  );
+
   const isLoading = queryResults.some((q) => q.isLoading);
   const data = React.useMemo(() => {
     const combined: Record<string, CourseStatus> = {};
@@ -118,8 +127,15 @@ export const ScheduleStatusProvider: React.FC<ScheduleStatusProviderProperties> 
         Object.assign(combined, q.data);
       }
     }
+    // A blob restored from IndexedDB may still carry the `isEnrolled` the server used to
+    // send; the computed value overwrites it, and the fresh answer simply gains the field.
+    const raw = myEnrollments as unknown;
+    const enrolledIds = new Set(Array.isArray(raw) ? (raw as string[]) : []);
+    for (const [courseId, status] of Object.entries(combined)) {
+      combined[courseId] = { ...status, isEnrolled: enrolledIds.has(courseId) };
+    }
     return combined;
-  }, [queryResults]);
+  }, [queryResults, myEnrollments]);
 
   // Initialize the store once. We use useState with a factory function to ensure
   // it's created only once and is stable across re-renders.

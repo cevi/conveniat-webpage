@@ -26,6 +26,7 @@ import { rateLimit } from '@/trpc/middleware/rate-limit';
 import { convertLexicalToMarkdown, convertMarkdownToLexical } from '@/utils/markdown-to-lexical';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
+import { revalidateTag } from 'next/cache';
 import { getPayload } from 'payload';
 import { z } from 'zod';
 
@@ -204,101 +205,24 @@ export const scheduleRouter = createTRPCRouter({
 
   /**
    * Bulk fetch course statuses for multiple course IDs.
+   *
+   * The answer is the same for every user, so it lives behind the short server cache of
+   * `get-course-statuses.ts`, which the enrolment mutations flush after they commit.
+   * `isEnrolled` is not part of it anymore: the client computes it from `getMyEnrollments`.
    */
   getCourseStatuses: publicProcedure
     // The client asks in chunks of 40 (`schedule-status-context.tsx`); the bound keeps an
     // anonymous caller from sending the whole collection in one request.
     .input(z.object({ courseIds: z.array(z.string()).max(MAX_COURSE_IDS_PER_STATUS_REQUEST) }))
-    .query(async ({ input, ctx }) => {
-      const { prisma, user } = ctx;
+    .query(async ({ input }) => {
       const { courseIds } = input;
 
       if (courseIds.length === 0) {
         return {};
       }
 
-      const payload = await getPayload({ config });
-
-      // Batch fetch all courses
-      const coursesResult = await payload.find({
-        collection: 'camp-schedule-entry',
-        where: { id: { in: courseIds } },
-        depth: 0,
-        limit: courseIds.length,
-        // nothing reads `totalDocs`; with pagination on, Payload runs a count query for it
-        pagination: false,
-        select: {
-          organiser: true,
-          participants_max: true,
-          enable_enrolment: true,
-          hide_participant_list: true,
-        },
-      });
-
-      const coursesMap = new Map(coursesResult.docs.map((c) => [c.id, c]));
-
-      // Counted in Postgres rather than by loading every enrolment: both queries are answered
-      // from the unique index on (courseId, courseType, userId).
-      const enrollmentWhere = { courseId: { in: courseIds }, courseType: CourseType.PROGRAM };
-      const [enrollmentCounts, ownEnrollments] = await Promise.all([
-        prisma.enrollment.groupBy({
-          by: ['courseId'],
-          where: enrollmentWhere,
-          _count: { _all: true },
-        }),
-        user
-          ? prisma.enrollment.findMany({
-              where: { ...enrollmentWhere, userId: user.uuid },
-              select: { courseId: true },
-            })
-          : [],
-      ]);
-      const countByCourse = new Map(
-        enrollmentCounts.map((group) => [group.courseId, group._count._all]),
-      );
-      const ownCourseIds = new Set(ownEnrollments.map((enrollment_) => enrollment_.courseId));
-
-      // Batch fetch all course chats
-      const courseChats = await prisma.chat.findMany({
-        where: { courseId: { in: courseIds }, courseType: CourseType.PROGRAM },
-        select: { uuid: true, courseId: true },
-      });
-      const chatsByCourse = new Map(courseChats.map((c) => [c.courseId, c.uuid]));
-
-      // Build the result map
-      const result: Record<
-        string,
-        {
-          enrolledCount: number;
-          maxParticipants: number | undefined;
-          isEnrolled: boolean;
-          isAdmin: boolean;
-          isOrganiser: boolean;
-          enableEnrolment: boolean | null | undefined;
-          hideList: boolean | null | undefined;
-          chatId: string | undefined;
-        }
-      > = {};
-
-      for (const courseId of courseIds) {
-        const course = coursesMap.get(courseId);
-        if (!course) continue;
-
-        const isOrganiser = isOrganiserOf(course.organiser, user?.uuid);
-
-        result[courseId] = {
-          enrolledCount: countByCourse.get(courseId) ?? 0,
-          maxParticipants: course.participants_max ?? undefined,
-          isEnrolled: ownCourseIds.has(courseId),
-          isAdmin: isOrganiser,
-          isOrganiser,
-          enableEnrolment: course.enable_enrolment,
-          hideList: course.hide_participant_list,
-          chatId: chatsByCourse.get(courseId),
-        };
-      }
-
-      return result;
+      const { getCourseStatuses } = await import('./get-course-statuses');
+      return getCourseStatuses(courseIds);
     }),
 
   getMyEnrollments: publicProcedure.query(async ({ ctx }) => {
@@ -473,6 +397,12 @@ export const scheduleRouter = createTRPCRouter({
           });
         }
       }
+
+      // The cached bulk statuses carry this enrolment's count; flush the tag now that the
+      // enrolment is committed, see `get-course-statuses.ts`.
+      ctx.afterTransactionCommit(() => {
+        revalidateTag('course-statuses', 'max');
+      });
 
       return { success: true };
     }),
@@ -757,6 +687,12 @@ export const scheduleRouter = createTRPCRouter({
         }
       }
 
+      // The switch moved an enrolment between two blocks whose counts the cached bulk statuses
+      // carry; flush the tag now that it is committed, see `get-course-statuses.ts`.
+      ctx.afterTransactionCommit(() => {
+        revalidateTag('course-statuses', 'max');
+      });
+
       return {
         success: true,
         switchedFrom: fromCourse.title,
@@ -839,6 +775,12 @@ export const scheduleRouter = createTRPCRouter({
           });
         }
       }
+
+      // The cached bulk statuses carry this enrolment's count; flush the tag now that the
+      // withdrawal is committed, see `get-course-statuses.ts`.
+      ctx.afterTransactionCommit(() => {
+        revalidateTag('course-statuses', 'max');
+      });
 
       return { success: true };
     }),

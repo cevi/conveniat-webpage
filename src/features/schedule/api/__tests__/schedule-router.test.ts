@@ -9,6 +9,10 @@ jest.mock('payload', () => ({
   NotFound: class NotFound extends Error {},
 }));
 
+jest.mock('next/cache', () => ({
+  revalidateTag: jest.fn(),
+}));
+
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {},
@@ -62,7 +66,15 @@ jest.mock('@/utils/server-logger', () => ({
   createLogger: (): unknown => ({ debug: jest.fn(), info: jest.fn(), error: jest.fn() }),
 }));
 
+// The shape of the bulk answer is tested in `get-course-statuses.test.ts`; here the router is
+// only checked for what it owns: the request bound and the hand-off to the cached helper.
+jest.mock('@/features/schedule/api/get-course-statuses', () => ({
+  getCourseStatuses: jest.fn(),
+}));
+
+import { getCourseStatuses } from '@/features/schedule/api/get-course-statuses';
 import { scheduleRouter } from '@/features/schedule/api/schedule-router';
+import { revalidateTag } from 'next/cache';
 import { getPayload } from 'payload';
 
 const createCaller = createCallerFactory(scheduleRouter);
@@ -207,22 +219,94 @@ describe('scheduleRouter and the shift withdrawal deadline', () => {
 });
 
 /**
- * The programme asks for these after every enrolment, for every block at once. They count in
- * the database instead of loading each enrolment with its user, and that must not change what
- * a participant, an organiser or a guest sees.
+ * Every mutation that moves an enrolment flushes the cached bulk statuses once its transaction
+ * has committed (#2545), and a refusal that commits nothing leaves the cache alone.
+ */
+describe('enrolment mutations and the cached course statuses', () => {
+  const findByID = jest.fn();
+  const enrollment = {
+    create: jest.fn(),
+    delete: jest.fn(),
+    deleteMany: jest.fn(),
+    findFirst: jest.fn(),
+    findMany: jest.fn(),
+    count: jest.fn(),
+  };
+
+  const prisma: Record<string, unknown> = {
+    user: { upsert: jest.fn().mockResolvedValue({}) },
+    enrollment,
+    chat: { findFirst: jest.fn() },
+    $executeRaw: jest.fn(),
+    $transaction: async (run: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
+      await run(prisma),
+  };
+
+  const caller = (): ReturnType<typeof createCaller> =>
+    createCaller({
+      user: { uuid: 'helper-1', name: 'Anna Muster' },
+      locale: 'de',
+      prisma,
+    } as unknown as Context);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getPayload as unknown as jest.Mock).mockResolvedValue({ findByID });
+    findByID.mockResolvedValue(morningWorkshop);
+    enrollment.findFirst.mockResolvedValue({ id: 'enrolment-1' });
+    enrollment.findMany.mockResolvedValue([]);
+    enrollment.count.mockResolvedValue(0);
+  });
+
+  it('flushes the tag once an enrolment is committed', async () => {
+    await caller().enrollInCourse({ courseId: 'workshop-1' });
+
+    expect(enrollment.create).toHaveBeenCalledWith({
+      data: { userId: 'helper-1', courseId: 'workshop-1', courseType: CourseType.PROGRAM },
+    });
+    expect(revalidateTag).toHaveBeenCalledWith('course-statuses', 'max');
+  });
+
+  it('flushes the tag once a switch is committed', async () => {
+    await caller().switchEnrollment({ fromCourseId: 'workshop-1', toCourseId: 'workshop-2' });
+
+    expect(enrollment.delete).toHaveBeenCalledTimes(1);
+    expect(revalidateTag).toHaveBeenCalledWith('course-statuses', 'max');
+  });
+
+  it('flushes the tag once a withdrawal is committed', async () => {
+    await caller().unenrollFromCourse({ courseId: 'workshop-1' });
+
+    expect(enrollment.deleteMany).toHaveBeenCalledTimes(1);
+    expect(revalidateTag).toHaveBeenCalledWith('course-statuses', 'max');
+  });
+
+  it('flushes nothing when a refusal commits no enrolment', async () => {
+    enrollment.findFirst.mockResolvedValue(null);
+
+    await expect(
+      caller().switchEnrollment({ fromCourseId: 'workshop-1', toCourseId: 'workshop-2' }),
+    ).rejects.toThrow();
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The programme asks for the bulk statuses after every enrolment, for every block at once. The
+ * answer is the same for every user and cached server-side, see `get-course-statuses.ts`; the
+ * detail page's singular status keeps the per-user fields (roster, markdown for organisers).
  */
 describe('scheduleRouter course statuses', () => {
   const findByID = jest.fn();
   const find = jest.fn();
   const enrollment = {
-    groupBy: jest.fn(),
     findMany: jest.fn(),
     findFirst: jest.fn(),
     count: jest.fn(),
   };
   const prisma = {
     enrollment,
-    chat: { findFirst: jest.fn(), findMany: jest.fn() },
+    chat: { findFirst: jest.fn() },
   };
 
   const callerAs = (user?: { uuid: string; name: string }): ReturnType<typeof createCaller> =>
@@ -233,81 +317,48 @@ describe('scheduleRouter course statuses', () => {
     (getPayload as unknown as jest.Mock).mockResolvedValue({ findByID, find });
     // Prisma answers a miss with null
     prisma.chat.findFirst.mockResolvedValue(null);
-    prisma.chat.findMany.mockResolvedValue([]);
   });
 
   describe('getCourseStatuses', () => {
     beforeEach(() => {
-      find.mockResolvedValue({
-        docs: [
-          { id: 'seilbruecke', participants_max: 12, enable_enrolment: true, organiser: [] },
-          {
-            id: 'theater',
-            // Payload stores an emptied number field as null: no limit
-            participants_max: null,
-            enable_enrolment: true,
-            organiser: ['leiter-1'],
-          },
-        ],
-      });
-      enrollment.groupBy.mockResolvedValue([{ courseId: 'seilbruecke', _count: { _all: 7 } }]);
-      enrollment.findMany.mockResolvedValue([{ courseId: 'seilbruecke' }]);
-    });
-
-    it('reports the count, the own enrolment and the organiser per block', async () => {
-      const result = await callerAs({ uuid: 'leiter-1', name: 'Lea' }).getCourseStatuses({
-        courseIds: ['seilbruecke', 'theater', 'deleted-block'],
-      });
-
-      // a block deleted in the CMS since the client cached its id is left out
-      expect(Object.keys(result)).toEqual(['seilbruecke', 'theater']);
-      expect(result['seilbruecke']).toEqual(
-        expect.objectContaining({
+      jest.mocked(getCourseStatuses).mockResolvedValue({
+        seilbruecke: {
           enrolledCount: 7,
           maxParticipants: 12,
-          isEnrolled: true,
-          isOrganiser: false,
-        }),
-      );
-      expect(result['theater']).toEqual(
-        expect.objectContaining({
-          enrolledCount: 0,
-          maxParticipants: undefined,
-          isEnrolled: false,
-          isOrganiser: true,
-        }),
-      );
+          enableEnrolment: true,
+          hideList: false,
+          chatId: undefined,
+        },
+      });
     });
 
-    it('keeps the counts off the User table and away from shift enrolments', async () => {
-      await callerAs({ uuid: 'leiter-1', name: 'Lea' }).getCourseStatuses({
+    it('hands the ids to the cached helper and passes its answer on', async () => {
+      const result = await callerAs({ uuid: 'leiter-1', name: 'Lea' }).getCourseStatuses({
         courseIds: ['seilbruecke'],
       });
 
-      expect(enrollment.groupBy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { courseId: { in: ['seilbruecke'] }, courseType: CourseType.PROGRAM },
-        }),
-      );
-      for (const [query] of enrollment.findMany.mock.calls as [Record<string, unknown>][]) {
-        expect(query).not.toHaveProperty('include');
-      }
+      expect(getCourseStatuses).toHaveBeenCalledWith(['seilbruecke']);
+      expect(result).toEqual({
+        seilbruecke: {
+          enrolledCount: 7,
+          maxParticipants: 12,
+          enableEnrolment: true,
+          hideList: false,
+          chatId: undefined,
+        },
+      });
     });
 
-    it('tells a guest they are enrolled nowhere without asking for their enrolments', async () => {
-      const result = await callerAs().getCourseStatuses({ courseIds: ['seilbruecke'] });
-
-      expect(result['seilbruecke']).toEqual(
-        expect.objectContaining({ enrolledCount: 7, isEnrolled: false }),
-      );
-      expect(enrollment.findMany).not.toHaveBeenCalled();
+    it('answers an empty request without asking the helper', async () => {
+      expect(await callerAs().getCourseStatuses({ courseIds: [] })).toEqual({});
+      expect(getCourseStatuses).not.toHaveBeenCalled();
     });
 
     it('refuses more ids than one request may carry', async () => {
       const courseIds = Array.from({ length: 101 }, (_, index) => `block-${index}`);
 
       await expect(callerAs().getCourseStatuses({ courseIds })).rejects.toThrow();
-      expect(find).not.toHaveBeenCalled();
+      expect(getCourseStatuses).not.toHaveBeenCalled();
     });
   });
 
