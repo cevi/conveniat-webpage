@@ -1,8 +1,4 @@
 import type { PublishingStatusType } from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/type';
-import {
-  FactRow,
-  FactsPanel,
-} from '@/features/payload-cms/payload-cms/components/shared/facts-panel';
 import { SelectVersionButton } from '@/features/payload-cms/payload-cms/components/version-history/select-version-button';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import type {
@@ -29,6 +25,8 @@ const languagesTitle: StaticTranslationString = {
   en: 'Status by language',
   fr: 'État par langue',
 };
+
+const dateLabel: StaticTranslationString = { de: 'Datum', en: 'Date', fr: 'Date' };
 
 const languagesLabel: StaticTranslationString = { de: 'Sprachen', en: 'Languages', fr: 'Langues' };
 
@@ -243,14 +241,17 @@ const renderVersionRow = ({
   </li>
 );
 
-/** The versions in one state: the bar names it, and the state is the heading of their dates. */
+const PANEL =
+  'overflow-hidden rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) shadow-sm';
+
+/** The versions in one state, which the bar names. */
 const renderHistorySection = ({
   title,
   description,
   action,
   pillStyle,
   pillLabel,
-  showsLanguages,
+  hasColumnHeadings = false,
   rows,
   locale,
 }: {
@@ -259,34 +260,38 @@ const renderHistorySection = ({
   action?: React.ReactNode;
   pillStyle: 'warning' | 'success' | 'light-gray';
   pillLabel: string;
-  showsLanguages: boolean;
+  /** For a list. A single version explains itself. */
+  hasColumnHeadings?: boolean;
   rows: React.ReactNode;
   locale: Locale;
 }): React.ReactNode => (
-  <section className="mt-6 overflow-hidden rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) shadow-sm">
+  <section className={cn(PANEL, 'mt-6 bg-(--theme-elevation-0)')}>
     <div className="flex flex-wrap items-center justify-between gap-3 border-0 border-b border-solid border-(--theme-elevation-150) bg-(--theme-elevation-50) px-5 py-3">
       <div>
-        <h2 className="m-0 text-lg font-semibold">{title}</h2>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="m-0 text-lg font-semibold">{title}</h2>
+          <Pill pillStyle={pillStyle} size="small">
+            {pillLabel}
+          </Pill>
+        </div>
         {description !== undefined && (
           <p className="m-0 text-(--theme-elevation-600)">{description}</p>
         )}
       </div>
       {action}
     </div>
-    <div
-      className={cn(
-        COLUMNS,
-        'items-center border-0 border-b border-solid border-(--theme-elevation-150) py-2 text-(--theme-elevation-600)',
-      )}
-    >
-      <span>
-        <Pill pillStyle={pillStyle} size="small">
-          {pillLabel}
-        </Pill>
-      </span>
-      <span className="max-md:hidden">{savedByLabel[locale]}</span>
-      {showsLanguages && <span className="max-md:hidden">{languagesLabel[locale]}</span>}
-    </div>
+    {hasColumnHeadings && (
+      <div
+        className={cn(
+          COLUMNS,
+          'border-0 border-b border-solid border-(--theme-elevation-150) py-2 text-(--theme-elevation-600) max-md:hidden',
+        )}
+      >
+        <span>{dateLabel[locale]}</span>
+        <span>{savedByLabel[locale]}</span>
+        <span>{languagesLabel[locale]}</span>
+      </div>
+    )}
     <ul className="m-0 list-none p-0">{rows}</ul>
   </section>
 );
@@ -297,31 +302,36 @@ const renderLanguageStatus = (
   status: PublishingStatusType,
   locale: Locale,
 ): React.ReactNode => (
-  <FactsPanel header={<h2 className="m-0 text-lg font-semibold">{languagesTitle[locale]}</h2>}>
+  <section
+    className={cn(
+      PANEL,
+      'flex flex-wrap items-center gap-x-8 gap-y-2 bg-(--theme-elevation-50) px-5 py-3',
+    )}
+  >
+    <h2 className="m-0 text-lg font-semibold max-md:w-full">{languagesTitle[locale]}</h2>
     {locales.map(({ code, label }) => {
       const state = status[code];
       return (
-        <FactRow key={code} label={label}>
-          <span className="flex flex-wrap gap-1.5">
-            {state?.published === true ? (
-              <Pill pillStyle="success" size="small">
-                {liveTitle[locale]}
-              </Pill>
-            ) : (
-              <Pill pillStyle="light-gray" size="small">
-                {notPublishedLabel[locale]}
-              </Pill>
-            )}
-            {state?.published === true && state.pendingChanges && (
-              <Pill pillStyle="warning" size="small">
-                {pendingChangesLabel[locale]}
-              </Pill>
-            )}
-          </span>
-        </FactRow>
+        <span key={code} className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-0.5 text-(--theme-elevation-600)">{label}</span>
+          {state?.published === true ? (
+            <Pill pillStyle="success" size="small">
+              {liveTitle[locale]}
+            </Pill>
+          ) : (
+            <Pill pillStyle="light-gray" size="small">
+              {notPublishedLabel[locale]}
+            </Pill>
+          )}
+          {state?.published === true && state.pendingChanges && (
+            <Pill pillStyle="warning" size="small">
+              {pendingChangesLabel[locale]}
+            </Pill>
+          )}
+        </span>
       );
     })}
-  </FactsPanel>
+  </section>
 );
 
 /**
@@ -450,7 +460,6 @@ const VersionHistoryView: React.FC<DocumentViewServerProps> = async ({
           ),
           pillStyle: 'warning',
           pillLabel: draftLabel[locale],
-          showsLanguages: false,
           rows: renderVersionRow({ row: pendingRow, locale, picksVersion }),
           locale,
         })}
@@ -461,7 +470,6 @@ const VersionHistoryView: React.FC<DocumentViewServerProps> = async ({
           description: liveDescription[locale],
           pillStyle: 'success',
           pillLabel: publishedLabel[locale],
-          showsLanguages: true,
           rows: liveRows.map((row) =>
             renderVersionRow({ row, actionLabel: showChangesLabel[locale], locale, picksVersion }),
           ),
@@ -473,7 +481,7 @@ const VersionHistoryView: React.FC<DocumentViewServerProps> = async ({
           title: earlierTitle[locale],
           pillStyle: 'light-gray',
           pillLabel: publishedLabel[locale],
-          showsLanguages: true,
+          hasColumnHeadings: true,
           rows: earlierRows.map((row) =>
             renderVersionRow({ row, actionLabel: showChangesLabel[locale], locale, picksVersion }),
           ),

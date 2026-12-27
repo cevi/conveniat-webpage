@@ -58,7 +58,7 @@ export interface VersionComparePane {
 const paneHeaderClassName =
   'flex h-22 flex-col justify-center gap-x-3 gap-y-1 border-0 border-b border-solid border-(--theme-elevation-150) px-3 md:h-16 md:flex-row md:items-center md:justify-start md:px-5';
 
-const frameClassName = 'block h-[calc(100vh-300px)] min-h-[420px] w-full border-0 bg-white';
+const frameClassName = 'block h-[calc(100vh-270px)] min-h-[420px] w-full border-0 bg-white';
 
 const LegendEntry: React.FC<{ swatchClassName: string; count: number; label: string }> = ({
   swatchClassName,
@@ -110,8 +110,9 @@ export const VersionCompareFrames: React.FC<{
     summary !== undefined && summary.removed + summary.added + summary.changed > 0;
 
   return (
-    <section className="overflow-hidden rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) shadow-sm">
-      <div className="flex min-h-12 flex-wrap items-center gap-x-8 gap-y-2 border-0 border-b border-solid border-(--theme-elevation-150) bg-(--theme-elevation-50) px-5 py-3">
+    // From edge to edge, without a panel around it: the pages need every pixel of width.
+    <section className="border-0 border-b border-solid border-(--theme-elevation-150)">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-8 gap-y-2 border-0 border-b border-solid border-(--theme-elevation-150) bg-(--theme-elevation-50) px-(--gutter-h) py-2">
         <CheckboxInput
           id="version-compare-highlight"
           checked={highlight}
