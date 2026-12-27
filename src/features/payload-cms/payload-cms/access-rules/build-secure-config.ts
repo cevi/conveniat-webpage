@@ -1,3 +1,4 @@
+import { applyAccessGrants } from '@/features/payload-cms/payload-cms/access-rules/apply-access-grants';
 import {
   canOpenAdminPanel,
   hasAdminOrWebAccess,
@@ -157,6 +158,8 @@ export const requireCollectionFileMatch = (config: {
  */
 const defaultAccessPlugin: Plugin = (config) => {
   applyDefaultAccess(config);
+  // before the file match, which narrows whatever `read` answers
+  applyAccessGrants(config);
   keepDraftsToEditors(config);
   requireCollectionFileMatch(config);
   return config;

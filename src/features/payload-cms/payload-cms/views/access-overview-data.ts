@@ -6,6 +6,7 @@ import {
 import type { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import {
   ADMIN_PANEL_ROLES,
+  canOpenAdminPanel,
   EDITOR_ROLES,
   FORUM_ZENTRALE_ROLES,
   getUserGroups,
@@ -17,6 +18,7 @@ import {
   WRISTBAND_ADMIN_ROLES,
   WRISTBAND_READER_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import type { AccessLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type {
   AdminEntity,
   EntityAccess,
@@ -25,7 +27,7 @@ import {
   evaluateEntityAccess,
   isHiddenInAdmin,
 } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
-import { Hitobito, HITOBITO_CONFIG } from '@/lib/hitobito';
+import { fetchCeviDatabaseGroupName } from '@/features/payload-cms/payload-cms/utils/cevidb-group';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type { PayloadRequest, TypedUser } from 'payload';
 import { createLocalReq } from 'payload';
@@ -87,12 +89,16 @@ const evaluateSubject = async (
     request.payload,
   );
   return {
-    capabilities: Object.fromEntries(
-      Object.entries(CAPABILITIES).map(([capability, requiredRoles]) => [
-        capability,
-        hasAccessToThisUser({ user: { groups: getUserGroups(user) }, requiredRoles }),
-      ]),
-    ) as Record<Capability, boolean>,
+    capabilities: {
+      ...(Object.fromEntries(
+        Object.entries(CAPABILITIES).map(([capability, requiredRoles]) => [
+          capability,
+          hasAccessToThisUser({ user: { groups: getUserGroups(user) }, requiredRoles }),
+        ]),
+      ) as Record<Capability, boolean>),
+      // a right on a single entry opens the panel without a role
+      adminPanel: canOpenAdminPanel({ req: subjectRequest }),
+    },
     entities: await Promise.all(
       entities.map(async (entity) => ({
         operations: await evaluateEntityAccess(entity, subjectRequest),
@@ -121,12 +127,50 @@ const personName = (user: {
   return name === '' ? user.id : name;
 };
 
-/** A Cevi.DB group that holds a role, as a column of the overview. */
+/** A right a full admin gave a group in the admin panel. */
+export interface StoredGrant {
+  id: string;
+  target: string;
+  level: AccessLevel | undefined;
+  /** Empty for somebody who is gone. */
+  givenBy: string;
+  givenAt: string;
+}
+
+type GrantsByGroup = Map<number, { groupName: string; grants: StoredGrant[] }>;
+
+const loadGrants = async (request: PayloadRequest): Promise<GrantsByGroup> => {
+  const { docs } = await request.payload.find({
+    collection: 'access-grants',
+    depth: 1,
+    pagination: false,
+    sort: 'createdAt',
+  });
+  const byGroup: GrantsByGroup = new Map();
+  for (const stored of docs) {
+    const group = byGroup.get(stored.groupId) ?? { groupName: stored.groupName, grants: [] };
+    const giver = stored.grantedBy;
+    group.grants.push({
+      id: stored.id,
+      target: stored.target,
+      level: stored.level ?? undefined,
+      givenBy: typeof giver === 'object' && giver !== null ? personName(giver) : '',
+      // a changed level is a new decision
+      givenAt: stored.updatedAt,
+    });
+    byGroup.set(stored.groupId, group);
+  }
+  return byGroup;
+};
+
+/** A Cevi.DB group with rights, as a column of the overview. */
 export interface GroupColumn {
   groupId: number;
   /** The name of the group in Cevi.DB; undefined when Cevi.DB does not answer. */
   name: string | undefined;
   roles: Roles[];
+  /** What a full admin gave the group in the admin panel. */
+  grants: StoredGrant[];
   /** How many people who have logged in are in the group. */
   memberCount: number;
   /** The first members by name, each a person the overview can explain. */
@@ -134,44 +178,17 @@ export interface GroupColumn {
   access: SubjectAccess;
 }
 
-/** How long the page waits for Cevi.DB before it shows a group by its number. */
-const GROUP_NAME_TIMEOUT_MS = 3000;
-
 /**
- * Asks Cevi.DB for the name of a group. A login stores the names of the person's own groups, so
- * this is for a group nobody has logged in from yet. The page works without the name.
- */
-const fetchGroupName = async (
-  groupId: number,
-  request: PayloadRequest,
-): Promise<string | undefined> => {
-  try {
-    // the JSON:API needs the token only, not the browser session
-    const hitobito = Hitobito.create({ ...HITOBITO_CONFIG, browserCookie: '' });
-    const name = await hitobito.groups.getGroupName(
-      String(groupId),
-      AbortSignal.timeout(GROUP_NAME_TIMEOUT_MS),
-    );
-    return name === '' ? undefined : name;
-  } catch (error: unknown) {
-    request.payload.logger.warn(
-      { err: error, 'cevidb.group_id': groupId },
-      'Could not read the name of a Cevi.DB group for the access overview',
-    );
-    return undefined;
-  }
-};
-
-/**
- * One column per Cevi.DB group that holds a role. The column is the group, not the role, because
+ * One column per Cevi.DB group with rights. The column is the group, not the role, because
  * the group is what a person is in: a group holding three roles has the rights of all three, and
  * three columns for it would be three times the same.
  */
 export const loadGroupColumns = async (
   entities: AdminEntity[],
   request: PayloadRequest,
-): Promise<GroupColumn[]> =>
-  Promise.all(
+): Promise<GroupColumn[]> => {
+  const grants = await loadGrants(request);
+  return Promise.all(
     listRoleGroups().map(async ({ groupId, roles }) => {
       const [members, access] = await Promise.all([
         request.payload.find({
@@ -189,14 +206,17 @@ export const loadGroupColumns = async (
         groupId,
         name:
           memberGroups.find((group) => group.id === groupId)?.name ??
-          (await fetchGroupName(groupId, request)),
+          grants.get(groupId)?.groupName ??
+          (await fetchCeviDatabaseGroupName(groupId, request.payload)),
         roles,
+        grants: grants.get(groupId)?.grants ?? [],
         memberCount: members.totalDocs,
         members: members.docs.map((member) => ({ id: member.id, name: personName(member) })),
         access,
       };
     }),
   );
+};
 
 /** What every logged-in person may do, role or not: the stand-in user is in no group at all. */
 export const loadEveryoneAccess = (

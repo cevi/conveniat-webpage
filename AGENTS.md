@@ -314,7 +314,15 @@ the pages it was named on.
 
 Every right comes from a role, and a role is held through a Cevi.DB group. `roles.ts` is the only
 place that reads the group settings, so a new right is a role or a named set of roles there, never
-a group id in a rule and never a second list of groups to keep in sync. Roles add up: a rule must
+a group id in a rule and never a second list of groups to keep in sync. On top of the settings,
+the full admins give a Cevi.DB group a role, or a level (Ansehen, Bearbeiten, Verwalten) on a
+single collection or global, in `/admin/access-overview`. Those rights are documents in
+`access-grants`, only ever add to what the rules allow, and never open what no role opens.
+`applyAccessGrants` puts them in front of every rule, so a collection needs nothing for it. What
+holds a credential, like the MCP keys and the Cevi.DB session, goes on `NEVER_GRANTED` there, and
+the role of the full admins stays in the environment. A hook or a component that checks a role to
+decide what an editor gets has to ask `getGrantedLevel` as well: `hideLeaderNotes` shows why, a
+field that a hook takes away is emptied by the next save. Roles add up: a rule must
 not require two roles at once, because nobody can then tell from a person's groups what they may
 do. `canOpenAdminPanel` decides who gets into `/admin` and grants nothing else.
 `/admin/access-overview` renders every Cevi.DB group and any person against the real rules, so

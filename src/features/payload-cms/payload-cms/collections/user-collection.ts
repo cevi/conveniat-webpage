@@ -1,8 +1,7 @@
 import {
-  ADMIN_PANEL_ROLES,
   canOpenAdminPanel,
   canReadUser,
-  hasAccessToThisUser,
+  getAdminPanelGroupIds,
   hasAdminOrWebAccess,
   isFullAdminUser,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
@@ -374,7 +373,7 @@ export const UserCollection: CollectionConfig = {
                 /**
                  * Stored rather than virtual, so the list view can sort and filter by it. Every write
                  * works it out again from the groups, which a Cevi.DB login rewrites when they changed,
-                 * and `refreshAdminPanelAccess` catches up on startup with a change to the role groups.
+                 * and `refreshAdminPanelAccess` catches up with a change to the groups that open it.
                  */
                 beforeChange: [
                   ({ siblingData, originalDoc }): boolean => {
@@ -383,10 +382,8 @@ export const UserCollection: CollectionConfig = {
                         ? (siblingData as Partial<User>).groups
                         : (originalDoc as Partial<User> | undefined)?.groups;
                     if (!Array.isArray(groups)) return false;
-                    return hasAccessToThisUser({
-                      user: { groups },
-                      requiredRoles: ADMIN_PANEL_ROLES,
-                    });
+                    const adminPanelGroupIds = getAdminPanelGroupIds();
+                    return groups.some((group) => adminPanelGroupIds.includes(Number(group.id)));
                   },
                 ],
               },
