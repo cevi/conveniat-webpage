@@ -102,12 +102,23 @@ export const HOF_ENTRY_STATUS_LABELS: Record<HofEntryStatus, StaticTranslationSt
   submitted: { de: 'Eingereicht', en: 'Submitted', fr: 'Déposé' },
   inReview: { de: 'In Prüfung', en: 'In review', fr: 'En cours de vérification' },
   revisionRequired: {
-    de: 'Überarbeitung erforderlich',
-    en: 'Revision required',
-    fr: 'Révision nécessaire',
+    de: 'Zu überarbeiten',
+    en: 'To revise',
+    fr: 'À réviser',
   },
   accepted: { de: 'Freigegeben', en: 'Accepted', fr: 'Validé' },
 };
+
+/** What the log of the dashboard keeps beside the submissions' own history. */
+export const HOF_LOG_ACTIONS = [
+  'withdrawn',
+  'answersChanged',
+  'formChanged',
+  'settingsChanged',
+  'exported',
+] as const;
+
+export type HofLogAction = (typeof HOF_LOG_ACTIONS)[number];
 
 /** Days before a deadline from which an open form counts as due soon. */
 export const DUE_SOON_DAYS = 14;

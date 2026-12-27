@@ -27,7 +27,7 @@ export const linkHofSubmission: CollectionBeforeChangeHook<FormSubmission> = asy
   const formId = typeof data.form === 'object' ? data.form.id : data.form;
   const form = await req.payload.findByID({ collection: 'forms', id: formId, depth: 0, req });
   const names = form.sections.flatMap((section) =>
-    getFormBlockNames(section.formSection.fields as unknown[] | null | undefined, 'hofSelection'),
+    getFormBlockNames(section.formSection.fields, 'hofSelection'),
   );
   if (names.length === 0) return data;
 

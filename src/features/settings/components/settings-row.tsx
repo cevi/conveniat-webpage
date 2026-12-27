@@ -3,7 +3,7 @@ import { IconTile } from '@/components/ui/icon-tile';
 import { cn } from '@/utils/tailwindcss-override';
 import type { LucideIcon } from 'lucide-react';
 import { AlertCircle } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 interface SettingsRowProperties {
   /** an icon tile before the title, for a row that stands for a place to go */

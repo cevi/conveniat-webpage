@@ -20,6 +20,7 @@ import {
   RenderHeroSection,
   RenderHofDashboardBlock,
   RenderInstagramEmbed,
+  RenderLokalheldenWidget,
   RenderMediaText,
   RenderNewsCard,
   RenderPhotoCarousel,
@@ -41,7 +42,7 @@ import {
 import type { ContentBlock } from '@/features/payload-cms/converters/page-sections/section-wrapper';
 import { RenderTwoColumnBlock } from '@/features/payload-cms/converters/page-sections/two-column-block';
 import type { LocalizedPageType } from '@/types/types';
-import React from 'react';
+import type React from 'react';
 
 /**
  * A React component responsible for rendering the page sections of type blocks: ContentBlock.
@@ -82,6 +83,7 @@ export const PageSectionsConverter: React.FC<
     callToAction: RenderCallToAction,
     donationCta: RenderDonationCta,
     donationBarometer: RenderDonationBarometer,
+    lokalheldenWidget: RenderLokalheldenWidget,
     newsCard: RenderNewsCard,
     campScheduleEntryBlock: RenderCampScheduleEntry,
     twoColumnBlock: RenderTwoColumnBlock,

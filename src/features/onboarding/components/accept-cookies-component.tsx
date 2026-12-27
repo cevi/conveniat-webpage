@@ -13,7 +13,7 @@ import type { AnalyticsConsent } from '@/utils/analytics-consent';
 import { setAnalyticsConsent } from '@/utils/analytics-consent';
 import { cn } from '@/utils/tailwindcss-override';
 import Link from 'next/link';
-import React from 'react';
+import type React from 'react';
 
 export const AcceptCookieEntrypointComponent: React.FC<{
   locale: 'de' | 'fr' | 'en';

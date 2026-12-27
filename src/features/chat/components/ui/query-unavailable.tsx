@@ -10,7 +10,7 @@ import type React from 'react';
 const youAreOfflineText: StaticTranslationString = {
   en: 'You are offline',
   de: 'Du bist offline',
-  fr: 'Tu es hors ligne',
+  fr: 'Vous êtes hors ligne',
 };
 
 const tryAgainText: StaticTranslationString = {
@@ -29,7 +29,7 @@ const noLongerMemberText: StaticTranslationString = {
 export const chatOfflineDescriptionText: StaticTranslationString = {
   en: 'You need to be online to see this chat.',
   de: 'Du musst online sein, um diesen Chat zu sehen.',
-  fr: 'Tu dois être en ligne pour voir ce chat.',
+  fr: 'Vous devez être en ligne pour voir ce chat.',
 };
 
 /** When a chat or its details could not be loaded. */

@@ -2,6 +2,7 @@ import build from '@/build';
 import { BackgroundPollSampler } from '@/lib/background-poll-sampler';
 import { bindInstrumentationsToProvider } from '@/lib/bind-instrumentations';
 import { registerEventLoopDelayMetrics } from '@/lib/event-loop-metrics';
+import { exportOutsideRender } from '@/lib/export-outside-render';
 import { FetchSpanNameProcessor } from '@/lib/fetch-span-name-processor';
 import { HealthCheckSampler } from '@/lib/health-check-sampler';
 import { createPrismaInstrumentation } from '@/lib/prisma-instrumentation';
@@ -24,7 +25,7 @@ import {
   type IdGenerator,
   ParentBasedSampler,
   TraceIdRatioBasedSampler,
-} from '@opentelemetry/sdk-trace-base';
+} from '@opentelemetry/sdk-trace';
 
 /**
  * Custom ID generator that uses `crypto.getRandomValues()` instead of `Math.random()`.
@@ -74,19 +75,23 @@ const TENANT_ID = process.env['OTEL_TENANT_ID'] ?? 'default';
 
 const tenantHeaders = { 'X-Scope-OrgID': TENANT_ID };
 
-const traceExporter = new OTLPTraceExporter({
-  url: TRACE_URL,
-  headers: tenantHeaders,
-  concurrencyLimit: 10,
-  timeoutMillis: 5000,
-});
+const traceExporter = exportOutsideRender(
+  new OTLPTraceExporter({
+    url: TRACE_URL,
+    headers: tenantHeaders,
+    concurrencyLimit: 10,
+    timeoutMillis: 5000,
+  }),
+);
 
-const logExporter = new OTLPLogExporter({
-  url: LOG_URL,
-  headers: tenantHeaders,
-  concurrencyLimit: 10,
-  timeoutMillis: 5000,
-});
+const logExporter = exportOutsideRender(
+  new OTLPLogExporter({
+    url: LOG_URL,
+    headers: tenantHeaders,
+    concurrencyLimit: 10,
+    timeoutMillis: 5000,
+  }),
+);
 
 // Initialize Prometheus Exporter for Pull-based metrics
 const metricsReader = new PrometheusExporter(
@@ -190,12 +195,14 @@ const POSTHOG_KEY = process.env['NEXT_PUBLIC_POSTHOG_KEY'];
 const postHogLogExporter =
   POSTHOG_KEY === undefined || POSTHOG_KEY === ''
     ? undefined
-    : new OTLPLogExporter({
-        url: `${POSTHOG_HOST}/i/v1/logs`,
-        headers: {
-          Authorization: `Bearer ${POSTHOG_KEY}`,
-        },
-      });
+    : exportOutsideRender(
+        new OTLPLogExporter({
+          url: `${POSTHOG_HOST}/i/v1/logs`,
+          headers: {
+            Authorization: `Bearer ${POSTHOG_KEY}`,
+          },
+        }),
+      );
 
 if (postHogLogExporter === undefined) {
   console.info('NEXT_PUBLIC_POSTHOG_KEY is not set — PostHog log forwarding is disabled.');
@@ -266,7 +273,8 @@ export const sdk = new NodeSDK({
     new FetchSpanNameProcessor(),
     // remembers each request's server spans, so code further down can annotate them
     new RequestSpanProcessor(),
-    new BatchSpanProcessor(traceExporter, {
+    new BatchSpanProcessor({
+      exporter: traceExporter,
       exportTimeoutMillis: 5000,
       maxQueueSize: 2048,
       scheduledDelayMillis: 5000,
@@ -274,7 +282,8 @@ export const sdk = new NodeSDK({
     }),
   ],
   logRecordProcessors: [
-    new BatchLogRecordProcessor(logExporter, {
+    new BatchLogRecordProcessor({
+      exporter: logExporter,
       exportTimeoutMillis: 5000,
       maxQueueSize: 2048,
       scheduledDelayMillis: 5000,
@@ -283,7 +292,8 @@ export const sdk = new NodeSDK({
     ...(postHogLogExporter === undefined
       ? []
       : [
-          new BatchLogRecordProcessor(postHogLogExporter, {
+          new BatchLogRecordProcessor({
+            exporter: postHogLogExporter,
             exportTimeoutMillis: 5000,
             maxQueueSize: 2048,
             scheduledDelayMillis: 5000,

@@ -5,7 +5,8 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { unstable_rethrow } from 'next/navigation';
-import React, { useEffect } from 'react';
+import type React from 'react';
+import { useEffect } from 'react';
 import type { FallbackProps } from 'react-error-boundary';
 
 const title: StaticTranslationString = {

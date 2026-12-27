@@ -1,7 +1,7 @@
 import { LexicalRichTextSection } from '@/features/payload-cms/components/content-blocks/lexical-rich-text-section';
 import { type Locale, type StaticTranslationString } from '@/types/types';
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical';
-import React from 'react';
+import type React from 'react';
 
 const resetFormText: StaticTranslationString = {
   en: 'Reset Form',

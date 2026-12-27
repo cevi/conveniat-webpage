@@ -4,7 +4,7 @@
 import { FunktionenSyncButton } from '@/features/payload-cms/payload-cms/components/funktionen-sync-button';
 import type { FunktionenSyncState } from '@/features/payload-cms/payload-cms/components/funktionen-sync/use-funktionen-sync';
 import { render, screen } from '@testing-library/react';
-import React from 'react';
+import type React from 'react';
 
 let mockState: FunktionenSyncState;
 

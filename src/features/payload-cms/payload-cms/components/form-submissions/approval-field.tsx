@@ -5,7 +5,8 @@ import type { Config } from '@/features/payload-cms/payload-types';
 import type { StaticTranslationString } from '@/types/types';
 import { useField, useLocale } from '@payloadcms/ui';
 import type { CheckboxFieldClientProps } from 'payload';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 const modalTitleString: StaticTranslationString = {
   en: 'Confirm Approval',

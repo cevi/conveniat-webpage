@@ -134,7 +134,7 @@ const dismissText: StaticTranslationString = {
 const chatsOfflineDescriptionText: StaticTranslationString = {
   de: 'Deine Chats laden, sobald du wieder Empfang hast.',
   en: 'Your chats load as soon as you have signal again.',
-  fr: 'Tes chats se chargent dès que tu as de nouveau du réseau.',
+  fr: 'Vos chats se chargent dès que vous avez de nouveau du réseau.',
 };
 
 const chatsErrorTitleText: StaticTranslationString = {

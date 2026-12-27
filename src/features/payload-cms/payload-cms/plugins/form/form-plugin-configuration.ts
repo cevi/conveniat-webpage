@@ -3,6 +3,12 @@ import { formHofDashboardField } from '@/features/hof-dashboard/payload-cms/form
 import { formSubmissionReviewFields } from '@/features/hof-dashboard/payload-cms/form-submission-review-fields';
 import { acceptOnApproval } from '@/features/hof-dashboard/payload-cms/hooks/accept-on-approval';
 import { checkHofDashboardSubmission } from '@/features/hof-dashboard/payload-cms/hooks/check-hof-dashboard-submission';
+import {
+  logFormChange,
+  logSubmissionEdit,
+  logSubmissionWithdrawn,
+  rememberFormForLog,
+} from '@/features/hof-dashboard/payload-cms/hooks/hof-log-hooks';
 import { recordHofReview } from '@/features/hof-dashboard/payload-cms/hooks/record-hof-review';
 import {
   hasAccessToThisHelper,
@@ -17,6 +23,7 @@ import {
 import { getFormSubmissionResendOptionsHandler } from '@/features/payload-cms/payload-cms/plugins/form/endpoints/get-form-submission-resend-options';
 import { resendFormSubmissionEmailsHandler } from '@/features/payload-cms/payload-cms/plugins/form/endpoints/resend-form-submission-emails';
 import { triggerPastWorkflowsHandler } from '@/features/payload-cms/payload-cms/plugins/form/endpoints/trigger-past-workflows';
+import { excludedFromReportField } from '@/features/payload-cms/payload-cms/plugins/form/excluded-from-report-field';
 import { beforeEmailChangeHook } from '@/features/payload-cms/payload-cms/plugins/form/fix-links-in-mails';
 import {
   helperJobsField,
@@ -323,6 +330,7 @@ export const formPluginConfiguration = formBuilderPlugin({
             },
           },
         },
+        excludedFromReportField,
         ...formSubmissionReviewFields,
       ] as Field[];
     },
@@ -338,7 +346,13 @@ export const formPluginConfiguration = formBuilderPlugin({
         acceptOnApproval,
         recordHofReview,
       ],
-      afterChange: [workflowTriggerOnFormSubmission, markUploadedFilesPermanent, sendApprovalEmail],
+      afterChange: [
+        workflowTriggerOnFormSubmission,
+        markUploadedFilesPermanent,
+        sendApprovalEmail,
+        logSubmissionEdit,
+      ],
+      afterDelete: [logSubmissionWithdrawn],
     },
   },
   formOverrides: {
@@ -440,8 +454,8 @@ export const formPluginConfiguration = formBuilderPlugin({
     ],
     hooks: {
       beforeOperation: [rememberDraftSave],
-      beforeChange: [extractEmailLinksHook],
-      afterChange: [flushPageCacheOnChange],
+      beforeChange: [extractEmailLinksHook, rememberFormForLog],
+      afterChange: [flushPageCacheOnChange, logFormChange],
       afterDelete: [flushPageCacheOnDelete],
     },
   },

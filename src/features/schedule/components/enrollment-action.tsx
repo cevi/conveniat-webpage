@@ -25,7 +25,8 @@ import { cn } from '@/utils/tailwindcss-override';
 import { errorReasonOf } from '@/utils/user-error-message';
 import { CheckCircle, Loader2, LogIn, MessageSquare, Users, WifiOff } from 'lucide-react';
 import Link from 'next/link';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 

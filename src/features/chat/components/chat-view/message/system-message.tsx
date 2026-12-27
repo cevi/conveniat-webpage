@@ -5,7 +5,7 @@ import { splitDisplayName } from '@/features/chat/utils/split-display-name';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { i18nConfig, type Locale, type StaticTranslationString } from '@/types/types';
 import { AlertCircle, Clock } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 /** What `createNewChat` stores as the first message, in the creator's language. */
 const NEW_CHAT_TEXTS = new Set(['Neuer Chat erstellt', 'New Chat created', 'Nouveau chat créé']);

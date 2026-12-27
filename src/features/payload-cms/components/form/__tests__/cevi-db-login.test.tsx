@@ -7,7 +7,7 @@ import { flushPersonalData } from '@/lib/flush-personal-data';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { signIn, signOut } from 'next-auth/react';
-import React from 'react';
+import type React from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));

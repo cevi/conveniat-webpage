@@ -4,7 +4,7 @@
 
 import { Select } from '@/features/payload-cms/components/form/select';
 import { render, screen } from '@testing-library/react';
-import React from 'react';
+import type React from 'react';
 import type { FieldValues, UseFormRegister } from 'react-hook-form';
 import { useForm } from 'react-hook-form';
 

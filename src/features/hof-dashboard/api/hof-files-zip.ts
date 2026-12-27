@@ -150,7 +150,7 @@ const renderPdf = async (
   entry: Extract<HofZipEntry, { render: unknown }>,
 ): Promise<ReadableStream<Uint8Array> | undefined> => {
   try {
-    return new Blob([await entry.render()]).stream();
+    return new Blob([new Uint8Array(await entry.render())]).stream();
   } catch (error) {
     // one submission that does not render should not cost the Hof the rest of its ZIP
     logger.error('Left a submission PDF that failed to render out of a Hof ZIP', {

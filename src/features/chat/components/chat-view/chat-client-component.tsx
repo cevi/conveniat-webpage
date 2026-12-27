@@ -22,7 +22,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { fitToVisualViewport } from '@/utils/fit-to-visual-viewport';
-import React from 'react';
+import type React from 'react';
 
 /** The chat screen where it does not follow the keyboard: over the app shell on a phone. */
 export const chatScreenClassName =

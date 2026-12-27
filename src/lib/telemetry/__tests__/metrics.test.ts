@@ -6,7 +6,7 @@ import {
 } from '@/lib/telemetry/metrics';
 import { metrics } from '@opentelemetry/api';
 import { PrometheusExporter, PrometheusSerializer } from '@opentelemetry/exporter-prometheus';
-import { metrics as sdkMetrics } from '@opentelemetry/sdk-node';
+import * as sdkMetrics from '@opentelemetry/sdk-metrics';
 
 /** Registers a real MeterProvider and returns what Prometheus would scrape from it. */
 const startSdk = (): (() => Promise<string>) => {

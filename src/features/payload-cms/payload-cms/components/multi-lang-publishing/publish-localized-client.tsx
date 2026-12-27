@@ -1,5 +1,6 @@
 'use client';
 
+import { ProofreadPanel } from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/proofread-panel';
 import { ConfirmationModal } from '@/features/payload-cms/payload-cms/components/shared/confirmation-modal';
 import { documentControlButtonClasses } from '@/features/payload-cms/payload-cms/components/shared/document-control-button-styles';
 import { usePublishingStatus } from '@/features/payload-cms/payload-cms/hooks/use-publishing-status';
@@ -16,7 +17,8 @@ import {
   useLocale,
   useOperation,
 } from '@payloadcms/ui';
-import React, { useCallback, useState } from 'react';
+import type React from 'react';
+import { useCallback, useState } from 'react';
 
 const unpublishingActionString: StaticTranslationString = {
   en: 'Unpublish in',
@@ -36,10 +38,16 @@ const languageNames: Record<string, string> = {
   fr: 'Français',
 };
 
-const minimalPublishingConfirmationString: StaticTranslationString = {
-  en: 'Are you sure you want to publish this document?',
-  de: 'Sind Sie sicher, dass Sie dieses Dokument veröffentlichen möchten?',
-  fr: 'Êtes-vous sûr de vouloir publier ce document?',
+const confirmPublishString: StaticTranslationString = {
+  en: 'Publish',
+  de: 'Veröffentlichen',
+  fr: 'Publier',
+};
+
+const publishUncheckedString: StaticTranslationString = {
+  en: 'Publish without check',
+  de: 'Ohne Prüfung veröffentlichen',
+  fr: 'Publier sans vérification',
 };
 
 const confirmButtonString: StaticTranslationString = {
@@ -111,6 +119,7 @@ export const PublishingButton: React.FC<{ label?: string }> = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalType, setModalType] = useState<'publish' | 'unpublish'>('publish');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isProofreading, setIsProofreading] = useState(false);
 
   const forceDisable = operation === 'update' && !modified;
 
@@ -257,6 +266,14 @@ export const PublishingButton: React.FC<{ label?: string }> = () => {
     fr: 'Cette page ne peut pas être dépubliée. Apportez des modifications pour la republier.',
   };
 
+  let confirmLabel = confirmButtonString[code];
+  let confirmVariant: 'primary' | 'secondary' | 'danger' = 'danger';
+  if (modalType === 'publish') {
+    // publishing is possible right away, but while the check runs it is not the obvious thing to do
+    confirmLabel = isProofreading ? publishUncheckedString[code] : confirmPublishString[code];
+    confirmVariant = isProofreading ? 'secondary' : 'primary';
+  }
+
   const creatingTooltip: StaticTranslationString = {
     en: 'Saving draft... please wait.',
     de: 'Entwurf wird gespeichert... bitte warten.',
@@ -271,11 +288,7 @@ export const PublishingButton: React.FC<{ label?: string }> = () => {
         onConfirm={() =>
           void (modalType === 'publish' ? handleConfirmPublish() : handleConfirmUnpublish())
         }
-        message={
-          modalType === 'publish'
-            ? minimalPublishingConfirmationString[code]
-            : unpublishingConfirmationString[code]
-        }
+        {...(modalType === 'unpublish' && { message: unpublishingConfirmationString[code] })}
         isSubmitting={isSubmitting}
         locale={code}
         title={
@@ -283,12 +296,21 @@ export const PublishingButton: React.FC<{ label?: string }> = () => {
             ? `${publishActionString[code]} ${languageNames[code]}`
             : `${unpublishingActionString[code]} ${languageNames[code]}`
         }
-        confirmLabel={confirmButtonString[code]}
+        confirmLabel={confirmLabel}
         submittingText={
           modalType === 'publish' ? publishingTextString[code] : unpublishingTextString[code]
         }
-        confirmVariant={modalType === 'publish' ? 'primary' : 'danger'}
-      />
+        confirmVariant={confirmVariant}
+      >
+        {modalType === 'publish' ? (
+          // mounted only while the dialog is open, so each opening checks the current text
+          <ProofreadPanel
+            locale={code}
+            onClose={() => setIsModalOpen(false)}
+            onCheckingChange={setIsProofreading}
+          />
+        ) : undefined}
+      </ConfirmationModal>
       {showUnpublish ? (
         <FormSubmit
           className={unpublishClasses}

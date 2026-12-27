@@ -8,6 +8,7 @@ import {
   MATERIAL_EXPORT_SHEETS,
   type MaterialExportSheet,
 } from '@/features/hof-dashboard/api/material-orders-export';
+import { writeHofLog } from '@/features/hof-dashboard/payload-cms/hooks/hof-log';
 import { translate } from '@/features/hof-dashboard/texts';
 import {
   isHofDashboardReviewer,
@@ -65,6 +66,14 @@ export async function GET(request: Request): Promise<Response> {
     forms.map((form) => form.id),
     now,
   );
+  const payload = await getPayload({ config });
+  for (const form of forms) {
+    await writeHofLog(payload, {
+      action: 'exported',
+      actor: { id: user.uuid, name: user.name },
+      formId: form.id,
+    });
+  }
   logger.info('Exported the material orders', {
     'hof_dashboard.forms': forms.length,
     'hof_dashboard.hoefe': hoefe.length,

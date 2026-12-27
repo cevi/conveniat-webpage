@@ -10,7 +10,7 @@ import {
 import { languageOptions } from '@/config/language-options';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { Globe } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 interface LanguageSwitcherProperties {
   onLanguageChange: (lang: string) => void;

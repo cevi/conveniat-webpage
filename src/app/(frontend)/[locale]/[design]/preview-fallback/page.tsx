@@ -2,7 +2,7 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { DesignCodes } from '@/utils/design-codes';
 import { Loader2 } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 const loadingText: StaticTranslationString = {
   de: 'Generiere Vorschau...',

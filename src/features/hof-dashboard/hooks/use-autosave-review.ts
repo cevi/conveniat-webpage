@@ -1,10 +1,11 @@
 'use client';
 import type { HofReviewChoice } from '@/features/hof-dashboard/constants';
+import { useReloadReviews } from '@/features/hof-dashboard/hooks/use-reload-reviews';
 import { useWarnBeforeLeaving } from '@/features/hof-dashboard/hooks/use-warn-before-leaving';
 import { useTRPC } from '@/trpc/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 
 /**
  * What a reviewer set: the Ressort's answer, none for "handed in", and whether the version is
@@ -41,7 +42,7 @@ export const useAutosaveReview = (
   retry: () => void;
 } => {
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
+  const reload = useReloadReviews();
   const mutation = useMutation(trpc.hofDashboard.updateSubmissionReview.mutationOptions());
   const [values, setValues] = useState(stored);
   const [state, setState] = useState<AutosaveState>('idle');
@@ -76,9 +77,8 @@ export const useAutosaveReview = (
     // Reloading the dashboard is not part of the write. A change made while it reloaded used to
     // find the write still under way and leave itself to it, after that write had stopped
     // looking: it was never sent, and the pill said saved.
-    if (wrote)
-      await queryClient.invalidateQueries(trpc.hofDashboard.getHofDashboard.queryFilter({ hofId }));
-  }, [hofId, submissionId, mutation, queryClient, trpc]);
+    if (wrote) await reload(hofId);
+  }, [hofId, submissionId, mutation, reload]);
 
   const change = (next: ReviewValues): void => {
     latest.current = next;
@@ -87,6 +87,13 @@ export const useAutosaveReview = (
   };
 
   useAutosaveOnReconnect(state, flush);
+  useFollowStored(stored, (next) => {
+    // what is still on its way wins over what was read before it arrived
+    if (inFlight.current || !same(latest.current, lastSaved.current)) return;
+    lastSaved.current = next;
+    latest.current = next;
+    setValues(next);
+  });
   useWarnBeforeLeaving(state === 'saving' || state === 'offline' || state === 'error');
 
   return {
@@ -96,6 +103,23 @@ export const useAutosaveReview = (
     state,
     retry: () => void flush(),
   };
+};
+
+/**
+ * Hands on what the server has once it changes: a colleague answered meanwhile, and the next
+ * change here must not write over that with what the panel was opened with.
+ */
+const useFollowStored = (
+  { status, final }: ReviewValues,
+  follow: (stored: ReviewValues) => void,
+): void => {
+  const latestFollow = useRef(follow);
+  useEffect(() => {
+    latestFollow.current = follow;
+  });
+  useEffect(() => {
+    latestFollow.current({ status, final });
+  }, [status, final]);
 };
 
 /** Sends what waited for signal as soon as the device is back online. */

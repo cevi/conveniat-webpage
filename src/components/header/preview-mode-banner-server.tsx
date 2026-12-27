@@ -4,7 +4,7 @@ import { isValidNextAuthUser } from '@/utils/auth-helpers';
 import { getAdminSession } from '@/utils/is-admin-session';
 import { PREVIEW_SESSION_COOKIE } from '@/utils/preview-session-cookie';
 import { cookies } from 'next/headers';
-import React from 'react';
+import type React from 'react';
 
 /**
  * The preview mode banner is a small gray banner at the top of the screen.

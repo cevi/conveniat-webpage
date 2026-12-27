@@ -5,7 +5,8 @@ import type { StaticTranslationString } from '@/types/types';
 import { Cookie } from '@/types/types';
 import Cookies from 'js-cookie';
 import { BellOff } from 'lucide-react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const descriptionText: StaticTranslationString = {
   en: 'You are not subscribed to push notifications.',

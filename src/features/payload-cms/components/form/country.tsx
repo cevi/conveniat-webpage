@@ -1,6 +1,7 @@
 'use client';
 
 import { countryOptions } from '@/features/payload-cms/components/form/country-options';
+import { useFieldId } from '@/features/payload-cms/components/form/hooks/use-field-id';
 import { Required } from '@/features/payload-cms/components/form/required';
 import { fieldIsRequiredText } from '@/features/payload-cms/components/form/static-form-texts';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
@@ -27,13 +28,14 @@ export const Country: React.FC<
     registerAction: UseFormRegister<string & FieldValues>;
   } & CountryField
 > = ({ name, control, label, required: requiredFromProperties, error }) => {
+  const fieldId = useFieldId(name);
   requiredFromProperties ??= false;
   const hasError = error !== undefined;
   const locale = useCurrentLocale(i18nConfig);
 
   return (
     <div className="mb-4">
-      <label className="font-body mb-1 block text-sm font-medium text-gray-500" htmlFor={name}>
+      <label className="font-body mb-1 block text-sm font-medium text-gray-500" htmlFor={fieldId}>
         {label}
         {requiredFromProperties && <Required />}
       </label>
@@ -46,7 +48,7 @@ export const Country: React.FC<
         }}
         render={({ field: { onChange, value, ref } }) => (
           <ReactSelect
-            inputId={name}
+            inputId={fieldId}
             onChange={(value_) => onChange(value_ ? value_.value : '')}
             options={countryOptions}
             value={countryOptions.find((c) => c.value === value)}

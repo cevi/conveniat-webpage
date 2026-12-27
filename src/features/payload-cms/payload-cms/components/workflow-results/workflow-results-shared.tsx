@@ -1,5 +1,5 @@
 import { cn } from '@/utils/tailwindcss-override';
-import React from 'react';
+import type React from 'react';
 
 export type WorkflowStatusType = 'empty' | 'pending' | 'success' | 'error';
 

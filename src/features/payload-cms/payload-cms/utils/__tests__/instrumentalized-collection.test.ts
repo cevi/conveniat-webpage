@@ -1,16 +1,16 @@
 import { ROOT_CONTEXT, SpanKind, trace } from '@opentelemetry/api';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 
 import { asInstrumentalCollection } from '@/features/payload-cms/payload-cms/utils/instrumentalized-collection';
 import { RequestSpanProcessor } from '@/lib/request-span';
 
 const exporter = new InMemorySpanExporter();
-const provider = new BasicTracerProvider({
-  spanProcessors: [new RequestSpanProcessor(), new SimpleSpanProcessor(exporter)],
+const provider = new TracerProvider({
+  spanProcessors: [new RequestSpanProcessor(), new SimpleSpanProcessor({ exporter: exporter })],
 });
 trace.setGlobalTracerProvider(provider);
 

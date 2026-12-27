@@ -429,7 +429,7 @@
       },
       "targets": [
         {
-          "expr": "{container=~\".*payload.*\"} |= \"CACHE_INVALIDATION\"",
+          "expr": "{service_name=\"conveniat27-app\"} | logger_name=\"cache:redis\"",
           "refId": "A"
         }
       ],
@@ -980,7 +980,7 @@
       },
       "targets": [
         {
-          "expr": "{container=~\".*payload.*\"} |~ \"Push (queued|completed|reached no device|deliveries failed|deliveries given up)\"",
+          "expr": "{service_name=\"conveniat27-app\"} | logger_name=\"push:queue\"",
           "refId": "A"
         }
       ],
@@ -1286,7 +1286,7 @@
       },
       "targets": [
         {
-          "expr": "{container=~\".*payload.*\"}",
+          "expr": "{service_name=\"conveniat27-app\"}",
           "refId": "A"
         }
       ],

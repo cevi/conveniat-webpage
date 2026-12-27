@@ -4,7 +4,8 @@ import { ConfirmationModal } from '@/features/payload-cms/payload-cms/components
 import type { Config } from '@/features/payload-cms/payload-types';
 import { Button, FieldLabel, toast, useAuth, useDocumentInfo, useLocale } from '@payloadcms/ui';
 import { CheckCircle, XCircle } from 'lucide-react';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 type LocaleCode = Config['locale'];
 

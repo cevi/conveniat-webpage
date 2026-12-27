@@ -332,6 +332,54 @@ const mockPayload = {
           area: 'infrastructure',
         },
       ],
+      infos: [
+        {
+          id: 'info-2',
+          title: 'Sanität',
+          area: 'material',
+          // emptied again by an editor
+          body: { root: { type: 'root', children: [{ type: 'paragraph', children: [] }] } },
+          documents: ['doc-gone'],
+        },
+        {
+          id: 'info-1',
+          title: 'J+S-Urlaub',
+          summary: 'Antrag und Infoschreiben',
+          area: 'infrastructure',
+          body: {
+            root: {
+              type: 'root',
+              children: [
+                {
+                  type: 'paragraph',
+                  children: [
+                    {
+                      type: 'link',
+                      fields: {
+                        linkType: 'internal',
+                        doc: {
+                          relationTo: 'generic-page',
+                          value: {
+                            id: 'page-1',
+                            seo: { urlSlug: 'urlaub', metaTitle: 'x' },
+                            content: 'intern',
+                          },
+                        },
+                      },
+                      children: [{ type: 'text', text: 'Mehr dazu' }],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          documents: [
+            { id: 'doc-1', title: 'Merkblatt', url: '/m.pdf' },
+            { id: 'doc-3', title: 'Antrag', url: '/a.pdf' },
+          ],
+        },
+        { id: 'info-3', title: 'Reiter entfernt', area: 'gone' },
+      ],
       documents: [
         {
           document: { id: 'doc-1', title: 'Merkblatt', url: '/m.pdf', filesize: 100 },
@@ -396,6 +444,26 @@ describe('getHofDashboardData', () => {
       ['form-plan', 'Hofbauten', 'infrastructure'],
       ['form-material', 'Material', 'material'],
     ]);
+  });
+
+  it('shows the infos tab by tab, and their documents among all of them', async () => {
+    const { infos = [], documents } = await getHofDashboardData('hof-nord', 'de', false);
+    expect(infos.map(({ id }) => id)).toEqual(['info-1', 'info-2']);
+    expect(infos[0]?.documents.map(({ id }) => id)).toEqual(['doc-1', 'doc-3']);
+    expect(infos[1]).toMatchObject({ body: undefined, summary: undefined, documents: [] });
+    // the one listed already keeps its tab and appears once
+    expect(documents.map(({ id, area }) => [id, area])).toEqual([
+      ['doc-1', 'infrastructure'],
+      ['doc-3', 'infrastructure'],
+    ]);
+  });
+
+  it('sends no content of a page an info links to', async () => {
+    const { infos = [] } = await getHofDashboardData('hof-nord', 'de', false);
+    const body = JSON.stringify(infos[0]?.body);
+    expect(body).toContain('"urlSlug":"urlaub"');
+    expect(body).not.toContain('"content"');
+    expect(body).not.toContain('metaTitle');
   });
 
   it('reads only the submissions of the Hof it shows', async () => {
@@ -744,7 +812,144 @@ describe('getHofDashboardData', () => {
     ]);
     expect(data.documents).toEqual([
       { id: 'doc-1', title: 'Merkblatt', url: '/m.pdf', filesize: 100, area: 'infrastructure' },
+      { id: 'doc-3', title: 'Antrag', url: '/a.pdf', area: 'infrastructure' },
     ]);
+  });
+});
+
+/** A questionnaire that shows what the Hof answered before. */
+const guestsForm = (earlier: Record<string, unknown>): Record<string, unknown> => ({
+  id: 'form-guests',
+  title: 'Internationale Gäste',
+  _localized_status: published,
+  hofDashboard: { area: 'program', entries: 'versions' },
+  sections: [
+    {
+      formSection: {
+        fields: [
+          { blockType: 'hofSelection', name: 'hof', label: 'Hof' },
+          { blockType: 'conditionedBlock', fields: [earlier] },
+        ],
+      },
+    },
+  ],
+});
+
+describe('earlier answers', () => {
+  const forecastForm = {
+    id: 'form-forecast',
+    title: 'Teilnahmeprognose',
+    sections: [
+      {
+        formSection: {
+          fields: [
+            { blockType: 'text', name: 'abteilung', label: 'Abteilung' },
+            { blockType: 'text', name: 'ahv', label: 'AHV-Nummer' },
+            { blockType: 'number', name: 'tn', label: 'geschätzte Anzahl Teilnehmende' },
+            {
+              blockType: 'select',
+              name: 'gaeste',
+              label: 'Ist eure Abteilung bereit, internationale Gäste zu integrieren?',
+              options: [{ value: 'yes', label: 'Ja' }],
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const block = {
+    id: 'block-forecast',
+    blockType: 'earlierAnswers',
+    label: 'Eure Angaben in der Teilnahmeprognose',
+    sourceForm: 'form-forecast',
+    titleField: 'abteilung',
+    answers: [
+      { field: 'gaeste', label: 'Internationale Gäste' },
+      { field: 'tn', label: '' },
+      { field: 'gibt_es_nicht' },
+    ],
+  };
+  beforeEach(() => {
+    // the mock answers every query for forms with the same list, as a source it is found by id
+    mockForms = [guestsForm(block), forecastForm];
+    mockSubmissions = [
+      {
+        id: 'forecast-uster',
+        form: 'form-forecast',
+        submissionData: [
+          { field: 'abteilung', value: 'Cevi Uster' },
+          { field: 'ahv', value: '756.0000.0000.00' },
+          { field: 'tn', value: '25' },
+          { field: 'gaeste', value: 'yes' },
+        ],
+      },
+      {
+        id: 'forecast-greifensee',
+        form: 'form-forecast',
+        submissionData: [
+          { field: 'abteilung', value: 'Cevi Greifensee' },
+          { field: 'tn', value: '30' },
+        ],
+      },
+    ];
+  });
+
+  it('shows every submission of the Hof with the answers the block names, and no others', async () => {
+    const form = await formOf('form-guests');
+    expect(form.earlierAnswers).toEqual({
+      'block-forecast': [
+        {
+          id: 'forecast-uster',
+          title: 'Cevi Uster',
+          answers: [
+            { field: 'gaeste', label: 'Internationale Gäste', text: 'Ja' },
+            { field: 'tn', label: 'geschätzte Anzahl Teilnehmende', text: '25' },
+          ],
+        },
+        {
+          id: 'forecast-greifensee',
+          title: 'Cevi Greifensee',
+          answers: [{ field: 'tn', label: 'geschätzte Anzahl Teilnehmende', text: '30' }],
+        },
+      ],
+    });
+    expect(JSON.stringify(form)).not.toContain('756.');
+  });
+
+  it('reads only the submissions linked to the Hof', async () => {
+    await formOf('form-guests');
+    expect(mockPayload.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'form-submissions',
+        where: {
+          and: [{ hof: { equals: 'hof-nord' } }, { form: { in: ['form-forecast'] } }],
+        },
+      }),
+    );
+  });
+
+  it('tells a Hof without an earlier submission apart from a block not set up', async () => {
+    mockSubmissions = [];
+    const found = await formOf('form-guests');
+    expect(found.earlierAnswers).toEqual({ 'block-forecast': [] });
+
+    for (const [draftBlock, expected] of [
+      [{ id: 'block-draft', blockType: 'earlierAnswers' }, {}],
+      [
+        { id: 'block-draft', blockType: 'earlierAnswers', sourceForm: 'form-forecast' },
+        { 'block-draft': [] },
+      ],
+    ] as const) {
+      mockForms = [guestsForm(draftBlock)];
+      const draft = await formOf('form-guests');
+      expect(draft.earlierAnswers).toEqual(expected);
+    }
+  });
+
+  it('hands a reviewer none of it', async () => {
+    const form = await formOf('form-guests', true);
+    expect(form.earlierAnswers).toEqual({ 'block-forecast': [] });
+    expect(JSON.stringify(form)).not.toContain('Cevi Uster');
   });
 });
 

@@ -108,10 +108,14 @@ function getNormalizedRscUrl(url: string): string {
 
 /**
  * Ensures the response is clean for the client (removes Vary header).
+ *
+ * A redirected response is passed on as it is: a copy is a new response that has not been
+ * redirected, and the router learns of a redirect only from `redirected` and `url`. Without them
+ * a link to `/de/kontakt` shows the page at `/de/kontakt` instead of moving to `/kontakt`.
  */
 export function sanitizeRscResponse(response: Response): Response {
   // Optimization: If headers are already clean, don't clone
-  if (!response.headers.has('Vary')) return response;
+  if (!response.headers.has('Vary') || response.redirected) return response;
 
   const newHeaders = new Headers(response.headers);
   newHeaders.delete('Vary');

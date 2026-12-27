@@ -1,8 +1,9 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React, { createContext, startTransition, useContext, useOptimistic } from 'react';
+import { createContext, startTransition, useContext, useOptimistic } from 'react';
 
 /** Captures the chat id from `/[locale]/[design]/app/chat/<chatId>[/...]`. */
 const CHAT_ID_FROM_PATHNAME = /\/app\/chat\/([^/]+)/;

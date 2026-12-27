@@ -3,7 +3,7 @@ import { TRPCProvider, useTRPC } from '@/trpc/client';
 import { useLocale } from '@payloadcms/ui';
 import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
-import React from 'react';
+import type React from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 

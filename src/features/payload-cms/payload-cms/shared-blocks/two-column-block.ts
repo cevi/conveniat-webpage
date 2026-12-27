@@ -9,6 +9,7 @@ import { detailsTable } from '@/features/payload-cms/payload-cms/shared-blocks/d
 import { fileDownloadBlock } from '@/features/payload-cms/payload-cms/shared-blocks/file-download-block';
 import { formBlock } from '@/features/payload-cms/payload-cms/shared-blocks/form-block';
 import { instagramEmbedBlock } from '@/features/payload-cms/payload-cms/shared-blocks/instagram-embed-block';
+import { lokalheldenWidgetBlock } from '@/features/payload-cms/payload-cms/shared-blocks/lokalhelden-widget-block';
 import { newsCardBlock } from '@/features/payload-cms/payload-cms/shared-blocks/news-card-block';
 import { photoCarouselBlock } from '@/features/payload-cms/payload-cms/shared-blocks/photo-carousel-block';
 import { processStepsBlock } from '@/features/payload-cms/payload-cms/shared-blocks/process-steps-block';
@@ -45,6 +46,7 @@ export const genericBlocks = [
   cardGridBlock,
   contactPersonBlock,
   processStepsBlock,
+  lokalheldenWidgetBlock,
 ];
 
 export const twoColumnBlock: Block = {

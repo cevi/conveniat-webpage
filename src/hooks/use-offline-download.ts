@@ -5,7 +5,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG } from '@/features/service-worker/constants';
 import { useServiceWorkerMessage } from '@/hooks/use-service-worker-message';
 import { useServiceWorkerStatus } from '@/hooks/use-service-worker-status';
+import { Cookie } from '@/types/types';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
+import Cookies from 'js-cookie';
 
 export type OfflineDownloadStatus =
   'idle' | 'checking' | 'downloading' | 'success' | 'error' | 'sw-error' | 'has-content';
@@ -163,6 +165,8 @@ export const useOfflineDownload = (
       setStatus('downloading');
       navigator.serviceWorker.controller.postMessage({
         type: ServiceWorkerMessages.START_OFFLINE_DOWNLOAD,
+        // the language the reader chose, for the homepage to keep: not every worker can read cookies
+        locale: Cookies.get(Cookie.LOCALE_COOKIE),
       });
 
       // Run the data sync function concurrently with the SW prefetch

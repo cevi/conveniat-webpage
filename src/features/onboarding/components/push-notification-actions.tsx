@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/buttons/button';
 import type { StaticTranslationString } from '@/types/types';
 import { CircleAlert } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 const notYetSubscribed: StaticTranslationString = {
   en: 'You are not subscribed to push notifications.',

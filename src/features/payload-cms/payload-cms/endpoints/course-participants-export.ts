@@ -181,7 +181,7 @@ export const courseParticipantsExportHandler: PayloadHandler = async (request) =
         }
       });
 
-      return new Response(pdfBuffer, {
+      return new Response(new Uint8Array(pdfBuffer), {
         headers: {
           'Content-Type': 'application/pdf',
           'Content-Disposition': `attachment; filename="Teilnehmer_${courseId}.pdf"`,

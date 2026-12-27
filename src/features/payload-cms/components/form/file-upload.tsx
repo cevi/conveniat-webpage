@@ -1,3 +1,4 @@
+import { useFieldId } from '@/features/payload-cms/components/form/hooks/use-field-id';
 import { Required } from '@/features/payload-cms/components/form/required';
 import { fieldIsRequiredText } from '@/features/payload-cms/components/form/static-form-texts';
 import type { FileUploadBlock } from '@/features/payload-cms/components/form/types';
@@ -6,7 +7,8 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { AlertCircle, Check, FileText, Upload, X } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   useController,
   useFormContext,
@@ -176,6 +178,7 @@ export const FileUpload: React.FC<
   allowMultiple = false,
   formId,
 }) => {
+  const fieldId = useFieldId(name);
   const isRequiredField = requiredFromProperties === true;
   const hasError = error !== undefined;
   const locale = (useCurrentLocale(i18nConfig) ?? 'de') as Locale;
@@ -464,7 +467,10 @@ export const FileUpload: React.FC<
 
   return (
     <div className="mb-4">
-      <label className="mb-1 block font-['Inter'] text-sm font-medium text-gray-500" htmlFor={name}>
+      <label
+        className="mb-1 block font-['Inter'] text-sm font-medium text-gray-500"
+        htmlFor={fieldId}
+      >
         {label}
         {isRequiredField && <Required />}
       </label>
@@ -480,7 +486,7 @@ export const FileUpload: React.FC<
         )}
       >
         <input
-          id={name}
+          id={fieldId}
           type="file"
           accept={acceptAttribute}
           multiple={allowMultiple}

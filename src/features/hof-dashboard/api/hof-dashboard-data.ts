@@ -1,5 +1,11 @@
 import { getHofDashboardAreas } from '@/features/hof-dashboard/api/hof-dashboard-areas';
 import {
+  toDashboardDocument,
+  toDashboardInfos,
+  withInfoDocuments,
+  type HofDashboardInfo,
+} from '@/features/hof-dashboard/api/hof-dashboard-infos';
+import {
   type HofDashboardArea,
   type HofDashboardAreaInfo,
   type HofEntryMode,
@@ -8,7 +14,10 @@ import {
   type HofReviewStatus,
 } from '@/features/hof-dashboard/constants';
 import { daysUntil } from '@/features/hof-dashboard/utils/submission-progress';
-import type { ExtendedFormType } from '@/features/payload-cms/components/form/types';
+import type {
+  EarlierSubmission,
+  ExtendedFormType,
+} from '@/features/payload-cms/components/form/types';
 import {
   parseMaterialAnswer,
   serializeMaterialAnswer,
@@ -117,6 +126,11 @@ export interface HofDashboardForm {
   hofField: string;
   /** Answers a new submission starts from: the material lists of the newest one. */
   initialValues: Record<string, string>;
+  /**
+   * What the Hof answered in other forms, by the block of this form that shows it. Missing in a
+   * dashboard the browser stored before there were any.
+   */
+  earlierAnswers?: Record<string, EarlierSubmission[]>;
   /** The form as its block renders it. */
   form: ExtendedFormType;
   entries: HofDashboardEntry[];
@@ -146,6 +160,8 @@ export interface HofDashboardData {
   areas: HofDashboardAreaInfo[];
   deadlines: HofDashboardDeadline[];
   forms: HofDashboardForm[];
+  /** Missing in a dashboard the browser stored before there were any. */
+  infos?: HofDashboardInfo[];
   documents: HofDashboardDocument[];
   /** Whether the reader reviews: answers submissions instead of handing them in. */
   isReviewer: boolean;
@@ -157,6 +173,21 @@ export interface HofDashboardData {
  * far more than a group ever has.
  */
 const MAX_RESPONSIBLE = 200;
+
+/** The Hof's address managers as the billing sync copies them from Cevi.DB. */
+export const syncedContactsOf = (
+  hof: Pick<Hof, 'addressManagerEmails' | 'addressManagers'>,
+): HofContact[] =>
+  // a Hof not synced since the names were kept has only the addresses
+  hof.addressManagers === undefined || hof.addressManagers === null
+    ? (hof.addressManagerEmails ?? '')
+        .split(',')
+        .map((email) => ({ name: undefined, email: email.trim() }))
+        .filter(({ email }) => email !== '')
+    : hof.addressManagers.map(({ name, email }) => ({
+        name: name === undefined || name === null || name === '' ? undefined : name,
+        email,
+      }));
 
 /**
  * The Hof's responsible people, from what Cevi.DB already told us: the group's address
@@ -181,17 +212,7 @@ const findResponsible = async (
     overrideAccess: true,
     select: { fullName: true, nickname: true, email: true, groups: true },
   });
-  // a Hof not synced since the names were kept has only the addresses
-  const synced: HofContact[] =
-    hof.addressManagers === undefined || hof.addressManagers === null
-      ? (hof.addressManagerEmails ?? '')
-          .split(',')
-          .map((email) => ({ name: undefined, email: email.trim() }))
-          .filter(({ email }) => email !== '')
-      : hof.addressManagers.map(({ name, email }) => ({
-          name: name === undefined || name === null || name === '' ? undefined : name,
-          email,
-        }));
+  const synced = syncedContactsOf(hof);
   const syncedNames = new Map(
     synced.flatMap(({ name, email }) =>
       name === undefined ? [] : [[email.toLowerCase(), name] as const],
@@ -199,11 +220,7 @@ const findResponsible = async (
   );
   const signedIn = users
     // the role in this very group, not one role here and another elsewhere
-    .filter((user) =>
-      getAdministeredGroupIds(
-        user.groups as Parameters<typeof getAdministeredGroupIds>[0],
-      ).includes(hof.groupId),
-    )
+    .filter((user) => getAdministeredGroupIds(user.groups).includes(hof.groupId))
     .map((user) => ({
       // named as Cevi.DB names them, so a person reads the same before and after signing in
       name:
@@ -216,7 +233,10 @@ const findResponsible = async (
 };
 
 /** The names of users by their id, as "First Last v/o Cevi name", for who handed something in. */
-const namesOfUsers = async (payload: Payload, ids: string[]): Promise<Map<string, string>> => {
+export const namesOfUsers = async (
+  payload: Payload,
+  ids: string[],
+): Promise<Map<string, string>> => {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
   const users = await payload.find({
@@ -297,9 +317,7 @@ export const fieldsOf = (form: Pick<Form, 'sections'>): FormField[] => {
         },
       ];
     });
-  return form.sections.flatMap((section) =>
-    collect(section.formSection.fields as unknown[] | null | undefined),
-  );
+  return form.sections.flatMap((section) => collect(section.formSection.fields));
 };
 
 const YES: StaticTranslationString = { de: 'Ja', en: 'Yes', fr: 'Oui' };
@@ -518,6 +536,109 @@ export const needsAcceptance = (
   versions: boolean,
 ): boolean => submission.approved !== true || (versions && submission.hofFinal !== true);
 
+/** A block showing the Hof's answers of another form, as stored; a draft may miss anything. */
+interface EarlierAnswersBlock {
+  id: string;
+  sourceFormId: string;
+  titleField: string | undefined;
+  answers: { field: string; label: string | undefined }[];
+}
+
+/** Every block of a form that shows the Hof's answers of another one. */
+const earlierAnswersBlocksOf = (form: Pick<Form, 'sections'>): EarlierAnswersBlock[] => {
+  type Block = NonNullable<Form['sections'][number]['formSection']['fields']>[number];
+  const collect = (fields: Block[] | null | undefined): EarlierAnswersBlock[] =>
+    (fields ?? []).flatMap((block): EarlierAnswersBlock[] => {
+      if (block.blockType === 'conditionedBlock') return collect(block.fields);
+      if (block.blockType !== 'earlierAnswers') return [];
+      const sourceFormId = idOf(block.sourceForm);
+      if (typeof block.id !== 'string' || sourceFormId === undefined) return [];
+      return [
+        {
+          id: block.id,
+          sourceFormId,
+          titleField: block.titleField ?? undefined,
+          answers: ((block.answers as typeof block.answers | undefined) ?? []).map(
+            ({ field, label }) => ({
+              field,
+              label: label === null || label === '' ? undefined : label,
+            }),
+          ),
+        },
+      ];
+    });
+  return form.sections.flatMap((section) => collect(section.formSection.fields));
+};
+
+/**
+ * What the Hof answered in other forms, by the id of the block showing it. A submission leaves
+ * here with the answers the block names and no others: the rest may be personal data.
+ */
+const findEarlierAnswers = async (
+  payload: Payload,
+  hofId: string,
+  forms: readonly Form[],
+  locale: Locale,
+): Promise<Map<string, EarlierSubmission[]>> => {
+  const blocks = forms.flatMap((form) => earlierAnswersBlocksOf(form));
+  if (blocks.length === 0) return new Map();
+  const sourceIds = [...new Set(blocks.map((block) => block.sourceFormId))];
+  const [sourceForms, submissions] = await Promise.all([
+    payload.find({
+      collection: 'forms',
+      where: { id: { in: sourceIds } },
+      locale,
+      fallbackLocale: LOCALE.DE,
+      depth: 0,
+      limit: sourceIds.length,
+      pagination: false,
+      overrideAccess: true,
+      select: { sections: true },
+    }),
+    payload.find({
+      collection: 'form-submissions',
+      where: { and: [{ hof: { equals: hofId } }, { form: { in: sourceIds } }] },
+      depth: 0,
+      sort: '-createdAt',
+      limit: MAX_SUBMISSIONS,
+      pagination: false,
+      overrideAccess: true,
+      select: { form: true, submissionData: true },
+    }),
+  ]);
+  const fieldsBySource = new Map(sourceForms.docs.map((form) => [form.id, fieldsOf(form)]));
+
+  return new Map(
+    blocks.map((block): [string, EarlierSubmission[]] => {
+      const sourceFields = fieldsBySource.get(block.sourceFormId) ?? [];
+      const shownFields = block.answers.flatMap(({ field, label }) => {
+        const source = sourceFields.find(({ name }) => name === field);
+        return source === undefined ? [] : [{ ...source, label: label ?? source.label }];
+      });
+      return [
+        block.id,
+        submissions.docs
+          .filter((submission) => idOf(submission.form) === block.sourceFormId)
+          .map((submission) => {
+            const values = new Map(
+              (submission.submissionData ?? []).map(({ field, value }) => [field, value]),
+            );
+            const title = block.titleField === undefined ? '' : values.get(block.titleField);
+            return {
+              id: submission.id,
+              title: title === '' ? undefined : title,
+              answers: toAnswers(shownFields, values, new Map(), locale).flatMap((answer) =>
+                answer.kind === 'text'
+                  ? [{ field: answer.field, label: answer.label, text: answer.text }]
+                  : [],
+              ),
+            };
+          }),
+      ];
+    }),
+  );
+};
+
 /** The form, trimmed to what its block renders, as the page would hand it over. */
 const toRenderedForm = (form: Form): ExtendedFormType =>
   ({
@@ -602,6 +723,10 @@ export const getHofDashboardData = async (
           },
         })
   ) as { docs: StoredSubmission[]; totalDocs: number };
+  // a reviewer hands nothing in, so there is nothing to confirm
+  const earlierAnswers = isReviewer
+    ? new Map<string, EarlierSubmission[]>()
+    : await findEarlierAnswers(payload, hofId, forms, locale);
   const submitterNames = await namesOfUsers(
     payload,
     submissions.docs.flatMap((submission) => idOf(submission.submittedBy) ?? []),
@@ -738,6 +863,9 @@ export const getHofDashboardData = async (
           mode,
           hofField,
           initialValues,
+          earlierAnswers: Object.fromEntries(
+            earlierAnswersBlocksOf(form).map(({ id }) => [id, earlierAnswers.get(id) ?? []]),
+          ),
           form: toRenderedForm(form),
           entries,
         },
@@ -754,24 +882,11 @@ export const getHofDashboardData = async (
       area: deadline.area,
     }));
 
-  const documents: HofDashboardDocument[] = (settings.documents ?? []).flatMap((entry) => {
-    const document = entry.document;
-    // a document without a file behind it has nothing to download
-    if (typeof document !== 'object' || typeof document.url !== 'string') return [];
-    return [
-      {
-        id: document.id,
-        title: document.title ?? document.filename ?? document.id,
-        url: document.url,
-        filesize: document.filesize ?? undefined,
-        area: entry.area ?? undefined,
-        filename: document.filename ?? undefined,
-        mimeType: document.mimeType ?? undefined,
-        updatedAt: document.updatedAt,
-        pdfThumbnailUrl: document.pdfThumbnailUrl ?? undefined,
-      },
-    ];
-  });
+  const infos = toDashboardInfos(settings.infos, areas);
+  const documents = withInfoDocuments(
+    (settings.documents ?? []).flatMap((entry) => toDashboardDocument(entry.document, entry.area)),
+    infos,
+  );
 
   return {
     hof: { id: hof.id, name: hof.name },
@@ -779,6 +894,7 @@ export const getHofDashboardData = async (
     areas,
     deadlines,
     forms: dashboardForms,
+    infos,
     documents,
     isReviewer,
   };

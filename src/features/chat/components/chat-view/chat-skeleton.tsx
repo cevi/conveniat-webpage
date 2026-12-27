@@ -5,7 +5,7 @@ import { formFieldClassName } from '@/components/ui/field';
 import { ChatHeaderSkeleton } from '@/features/chat/components/chat-view/chat-header';
 import { cn } from '@/utils/tailwindcss-override';
 import { Send } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 const Pulse: React.FC<{ className: string }> = ({ className }) => (
   <div className={cn('bg-quiet animate-pulse', className)} />

@@ -9,6 +9,7 @@ import {
   visitDayBillReference,
   visitDayInvoiceNumber,
 } from '@/features/visit-day/billing/visit-day-bill-reference';
+import { personAnswerName, UNDER_SIX } from '@/features/visit-day/visit-day-choices';
 import { toDatabaseDate } from '@/features/visit-day/visit-day-settings';
 import type { Locale } from '@/types/types';
 import type { Payload, PayloadRequest } from 'payload';
@@ -35,7 +36,10 @@ export interface NewVisitDayBill {
   /** `YYYY-MM-DD` */
   date: string;
   hofId: string | undefined;
+  /** everybody who comes, the children included */
   persons: number;
+  /** the children under 6 among them, who come after the others by number */
+  children: number;
   withLunch: boolean;
   locale: Locale;
   answers: { field: string; value: unknown }[];
@@ -76,12 +80,17 @@ export async function createVisitDayBill(
     overrideAccess: true,
     req: request,
   });
+  const adults = registration.persons - registration.children;
+  const travelPassOf = (personNumber: number): string => {
+    // a child never gets the SBB day pass, also where the form asks nobody about it
+    if (personNumber > adults) return UNDER_SIX;
+    const { travelPassField } = fields;
+    if (typeof travelPassField !== 'string' || travelPassField === '') return '';
+    return answerOf(registration.answers, personAnswerName(travelPassField, personNumber)) ?? '';
+  };
   const travelPasses = Array.from({ length: registration.persons }, (_, index) => ({
     personNumber: index + 1,
-    pass:
-      typeof fields.travelPassField === 'string' && fields.travelPassField !== ''
-        ? (answerOf(registration.answers, `${fields.travelPassField}_${String(index + 1)}`) ?? '')
-        : '',
+    pass: travelPassOf(index + 1),
   }));
   const amount = calculateVisitDayBill(
     {

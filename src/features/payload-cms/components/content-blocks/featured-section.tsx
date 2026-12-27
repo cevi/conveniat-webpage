@@ -10,7 +10,7 @@ import {
 import type { FeaturedSectionBlock } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
 import ImageNode from 'next/image';
-import React from 'react';
+import type React from 'react';
 
 export const FeaturedSection: React.FC<FeaturedSectionBlock & { locale: Locale }> = ({
   mainFeature,

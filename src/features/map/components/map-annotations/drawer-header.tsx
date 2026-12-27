@@ -6,7 +6,7 @@ import { useStar } from '@/hooks/use-star';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { Star, X } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 const labels = {
   close: { de: 'Schliessen', en: 'Close', fr: 'Fermer' },

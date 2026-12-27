@@ -16,8 +16,12 @@ jest.mock('@/features/payload-cms/route-resolution-table', () => ({
   findPrefixByCollectionSlugAndLocale: jest.fn(() => 'infos'),
 }));
 
-const callGet = async (slugs?: string[], from = 'https://conveniat27.ch'): Promise<Response> =>
-  GET(new Request(`${from}/go`), { params: Promise.resolve({ slugs }) });
+const callGet = async (
+  slugs?: string[],
+  from = 'https://conveniat27.ch',
+  headers: Record<string, string> = {},
+): Promise<Response> =>
+  GET(new Request(`${from}/go`, { headers }), { params: Promise.resolve({ slugs }) });
 
 /** A `go` entry pointing at a page of this site, written in `locale`. */
 const reference = (locale: string, urlSlug: string): unknown => ({
@@ -79,7 +83,8 @@ describe('/go/[[...slugs]] route', () => {
 
     expect(response.status).toBe(307);
     expect(response.headers.get('Location')).toBe('https://conveniat27.ch/fr/infos/conditions');
-    expect(response.headers.get('Set-Cookie')).toContain('next-locale=fr');
+    // following a short link is no choice of a language
+    expect(response.headers.get('Set-Cookie')).toBeNull();
   });
 
   it('names the page the site actually serves for the prefix-less default locale', async () => {
@@ -91,7 +96,6 @@ describe('/go/[[...slugs]] route', () => {
     // Not `/de//impressum`: the collection has no prefix, and `/de/…` would only be
     // redirected to the same path without it, which is the hop this avoids.
     expect(response.headers.get('Location')).toBe('https://conveniat27.ch/impressum');
-    expect(response.headers.get('Set-Cookie')).toContain('next-locale=de');
   });
 
   it('sends a slug that names nothing to the start page', async () => {

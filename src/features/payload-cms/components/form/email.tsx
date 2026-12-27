@@ -1,5 +1,6 @@
 'use client';
 
+import { useFieldId } from '@/features/payload-cms/components/form/hooks/use-field-id';
 import type { EmailField } from '@payloadcms/plugin-form-builder/types';
 import type {
   FieldError,
@@ -29,6 +30,7 @@ export const Email: React.FC<
     placeholder?: string;
   } & EmailField
 > = ({ name, label, registerAction, required: requiredFromProperties, error, placeholder }) => {
+  const fieldId = useFieldId(name);
   // set default values
   requiredFromProperties ??= false;
   const hasError = error !== undefined;
@@ -37,13 +39,16 @@ export const Email: React.FC<
 
   return (
     <div className="mb-4">
-      <label className="mb-1 block font-['Inter'] text-sm font-medium text-gray-500" htmlFor={name}>
+      <label
+        className="mb-1 block font-['Inter'] text-sm font-medium text-gray-500"
+        htmlFor={fieldId}
+      >
         {label}
         {requiredFromProperties && <Required />}
       </label>
       <input
         className={`h-10 w-full rounded-md border-0 bg-green-100 px-4 py-2 font-['Inter'] text-base text-gray-600 shadow-sm ring-1 ring-inset ${hasError ? 'bg-red-50 ring-red-500' : 'ring-transparent'} focus:ring-conveniat-green transition-all duration-200 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:outline-none focus:ring-inset`}
-        id={name}
+        id={fieldId}
         type="email"
         placeholder={placeholder}
         {...registerAction(name, {

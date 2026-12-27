@@ -12,10 +12,16 @@ export const offlineTitleTranslation: StaticTranslationString = {
   fr: 'Vous êtes hors ligne',
 };
 
-export const offlineDescriptionTranslation: StaticTranslationString = {
-  de: 'Diese Inhalte können ohne Internetverbindung nicht geladen werden. Bitte überprüfen Sie Ihre Verbindung.',
-  en: 'This content cannot be loaded without an internet connection. Please check your connection.',
-  fr: 'Ce contenu ne peut pas être chargé sans connexion Internet. Veuillez vérifier votre connexion.',
+export const connectionLostTitleTranslation: StaticTranslationString = {
+  de: 'Verbindung unterbrochen',
+  en: 'Connection lost',
+  fr: 'Connexion interrompue',
+};
+
+export const connectionLostDescriptionTranslation: StaticTranslationString = {
+  de: 'Die Seite konnte nicht vollständig geladen werden. Prüfe deine Internetverbindung und versuche es erneut.',
+  en: 'The page could not be loaded completely. Check your internet connection and try again.',
+  fr: "La page n'a pas pu être chargée entièrement. Vérifie ta connexion Internet et réessaie.",
 };
 
 export const retryButtonTranslation: StaticTranslationString = {

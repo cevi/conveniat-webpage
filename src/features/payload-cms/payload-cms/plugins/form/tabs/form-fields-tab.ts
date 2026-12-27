@@ -1042,6 +1042,49 @@ const formVisitDaySelectionBlock: Block = {
       },
     },
     {
+      type: 'row',
+      fields: [
+        {
+          name: 'childCountField',
+          type: 'text',
+          label: {
+            en: 'Answer with the number of children under 6',
+            de: 'Antwort mit der Anzahl Kinder unter 6',
+            fr: 'Réponse avec le nombre d’enfants de moins de 6 ans',
+          },
+          validate: optionalFormNameValidation,
+          defaultValue: 'anzahl_kinder',
+          admin: {
+            width: '50%',
+            description: {
+              en: 'Besides the persons, the field offers to add children under 6, up to five. Each takes a place and pays the entry and lunch, but no SBB day pass. Stored under this name, e.g. {{anzahl_kinder}}; they follow the persons as person 2, 3 and so on. Empty: not offered.',
+              de: 'Neben den Personen bietet das Feld an, Kinder unter 6 hinzuzufügen, bis zu fünf. Jedes belegt einen Platz und zahlt Eintritt und Mittagessen, aber keine SBB-Tageskarte. Unter diesem Namen gespeichert, z.B. {{anzahl_kinder}}; sie folgen den Personen als Person 2, 3 usw. Leer: wird nicht angeboten.',
+              fr: 'En plus des personnes, le champ propose d’ajouter des enfants de moins de 6 ans, jusqu’à cinq. Chacun occupe une place et paie l’entrée et le repas, mais pas de carte journalière CFF. Enregistré sous ce nom, p. ex. {{anzahl_kinder}} ; ils suivent les personnes comme personne 2, 3, etc. Vide : pas proposé.',
+            },
+          },
+        },
+        {
+          name: 'mealField',
+          type: 'text',
+          label: {
+            en: 'Answer with the eating habits, per person',
+            de: 'Antwort mit den Essgewohnheiten, pro Person',
+            fr: 'Réponse avec les habitudes alimentaires, par personne',
+          },
+          validate: optionalFormNameValidation,
+          defaultValue: 'essen',
+          admin: {
+            width: '50%',
+            description: {
+              en: 'With lunch, the field asks each person and each child what they eat: meat, vegetarian or lactose-free (vegetarian). Stored as essen_1, essen_2 and so on. Empty: not asked.',
+              de: 'Mit Mittagessen fragt das Feld jede Person und jedes Kind nach den Essgewohnheiten: Fleisch, Vegi oder Laktosefrei (Vegi). Gespeichert als essen_1, essen_2 usw. Leer: wird nicht gefragt.',
+              fr: 'Avec repas, le champ demande à chaque personne et à chaque enfant ce qu’ils mangent : viande, végétarien ou sans lactose (végétarien). Enregistré comme essen_1, essen_2, etc. Vide : pas demandé.',
+            },
+          },
+        },
+      ],
+    },
+    {
       type: 'collapsible',
       label: { en: 'Bill', de: 'Rechnung', fr: 'Facture' },
       admin: {
@@ -1157,9 +1200,9 @@ const formVisitDaySelectionBlock: Block = {
           defaultValue: 'oev_abo',
           admin: {
             description: {
-              en: 'Read as oev_abo_1, oev_abo_2 for each person, and counted per address in the export of the rail tickets.',
-              de: 'Wird pro Person als oev_abo_1, oev_abo_2 gelesen und im Export der SBB-Billette pro Adresse gezählt.',
-              fr: 'Lu par personne comme oev_abo_1, oev_abo_2 et compté par adresse dans l’export des billets CFF.',
+              en: 'The field asks each person whether they get the SBB day pass or why not: staying in the Goms with or without the train, GA or Junior travelcard, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.',
+              de: 'Das Feld fragt jede Person, ob sie die SBB-Tageskarte erhält oder weshalb nicht: Übernachtung im Goms mit oder ohne Zug, GA oder Junior-Karte, unter 6 oder ein abgesprochener Fall; bei einem Kind ist es unter 6. Gespeichert als oev_abo_1, oev_abo_2 usw. und im Export der SBB-Billette pro Adresse gezählt. Leer: wird nicht gefragt, alle mit Tageskarte.',
+              fr: 'Le champ demande à chaque personne si elle reçoit la carte journalière CFF ou pourquoi pas : nuit dans la vallée de Conches avec ou sans train, AG ou carte Junior, moins de 6 ans ou un autre cas convenu ; pour un enfant, c’est moins de 6 ans. Enregistré comme oev_abo_1, oev_abo_2, etc. et compté par adresse dans l’export des billets CFF. Vide : pas demandé, tout le monde avec la carte.',
             },
           },
         },
@@ -1559,6 +1602,136 @@ const formMaterialListBlock: Block = {
   labels: { plural: 'Material Lists', singular: 'Material List' },
 };
 
+/**
+ * What the Hof answered in another form, read-only, so it can confirm or change it. Filled in by
+ * the Hof dashboard, which knows the Hof; a form on a page shows nothing in its place.
+ */
+const formEarlierAnswersBlock: Block = {
+  slug: 'earlierAnswers',
+  admin: {
+    components: {
+      Label: {
+        path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
+        clientProps: {
+          label: {
+            en: 'Show earlier answer',
+            de: 'Frühere Antwort anzeigen',
+            fr: 'Afficher une réponse précédente',
+          },
+        },
+      },
+    },
+  },
+  fields: [
+    {
+      name: 'label',
+      type: 'text',
+      required: true,
+      localized: true,
+      label: { en: 'Heading', de: 'Titel', fr: 'Titre' },
+      admin: {
+        description: {
+          en: 'E.g. "Your answers in the participation forecast".',
+          de: 'Z.B. "Eure Angaben in der Teilnahmeprognose".',
+          fr: 'P. ex. « Vos réponses dans les prévisions de participation ».',
+        },
+      },
+    },
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'sourceForm',
+          type: 'relationship',
+          relationTo: 'forms',
+          required: true,
+          // only its id is needed; populated, the other form would travel along with this one
+          maxDepth: 0,
+          label: { en: 'Form', de: 'Formular', fr: 'Formulaire' },
+          admin: {
+            width: '50%',
+            description: {
+              en: 'Shows every submission of it that is linked to the Hof, only on the Hof dashboard.',
+              de: 'Zeigt alle seine Antworten, die mit dem Hof verknüpft sind, nur im Hof-Dashboard.',
+              fr: 'Affiche toutes ses réponses liées au Hof, uniquement sur le tableau de bord du Hof.',
+            },
+          },
+        },
+        {
+          name: 'titleField',
+          type: 'text',
+          validate: optionalFormNameValidation,
+          label: {
+            en: 'Field naming a submission',
+            de: 'Feld als Name',
+            fr: 'Champ servant de nom',
+          },
+          admin: {
+            width: '50%',
+            description: {
+              en: 'Optional field name of that form, e.g. the one asking for the Abteilung, when a Hof has several submissions.',
+              de: 'Optionaler Feldname jenes Formulars, z.B. der nach der Abteilung fragt, wenn ein Hof mehrere Antworten hat.',
+              fr: 'Nom de champ facultatif de ce formulaire, p. ex. celui qui demande l’Abteilung, si un Hof a plusieurs réponses.',
+            },
+          },
+        },
+      ],
+    },
+    {
+      name: 'answers',
+      type: 'array',
+      required: true,
+      label: { en: 'Answers shown', de: 'Angezeigte Antworten', fr: 'Réponses affichées' },
+      labels: {
+        singular: { en: 'Answer', de: 'Antwort', fr: 'Réponse' },
+        plural: { en: 'Answers', de: 'Antworten', fr: 'Réponses' },
+      },
+      admin: {
+        description: {
+          en: 'Only these answers are shown. Everyone in charge of the Hof (AVP) can read them, whoever handed them in.',
+          de: 'Nur diese Antworten werden angezeigt. Jede AVP des Hofs kann sie lesen, egal wer sie abgegeben hat.',
+          fr: 'Seules ces réponses sont affichées. Chaque responsable du Hof (AVP) peut les lire, peu importe qui les a données.',
+        },
+      },
+      fields: [
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'field',
+              type: 'text',
+              required: true,
+              validate: formNameValidation,
+              label: {
+                en: 'Field name in that form',
+                de: 'Feldname in jenem Formular',
+                fr: 'Nom du champ dans ce formulaire',
+              },
+              admin: { width: '50%' },
+            },
+            {
+              name: 'label',
+              type: 'text',
+              localized: true,
+              label: { en: 'Short label', de: 'Kurze Bezeichnung', fr: 'Libellé court' },
+              admin: {
+                width: '50%',
+                description: {
+                  en: 'Optional; otherwise the question as that form asks it.',
+                  de: 'Optional; sonst die Frage, wie jenes Formular sie stellt.',
+                  fr: 'Facultatif ; sinon la question telle que ce formulaire la pose.',
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    placementField(),
+  ],
+  labels: { plural: 'Earlier Answers', singular: 'Earlier Answers' },
+};
+
 const formBlocks: Block[] = [
   formCheckboxBlock,
   formCountryBlock,
@@ -1576,10 +1749,15 @@ const formBlocks: Block[] = [
   formDateSlotSelectionBlock,
   formFileUploadBlock,
   formMaterialListBlock,
+  formEarlierAnswersBlock,
 ];
 
 /** Fields that only mean something on the Hof dashboard. */
-const HOF_DASHBOARD_BLOCK_SLUGS = new Set([formHofSelectionBlock.slug, formMaterialListBlock.slug]);
+const HOF_DASHBOARD_BLOCK_SLUGS = new Set([
+  formHofSelectionBlock.slug,
+  formMaterialListBlock.slug,
+  formEarlierAnswersBlock.slug,
+]);
 
 /**
  * The form fields an editor is offered: the Hof dashboard's own and the Besuchstag's only where

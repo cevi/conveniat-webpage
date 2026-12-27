@@ -6,7 +6,10 @@ import {
   isSpecialPage,
   specialPagePathsByLocale,
 } from '@/features/payload-cms/special-pages-table';
-import { buildLanguageAlternates } from '@/features/payload-cms/utils/metadata-helper';
+import {
+  buildLanguageAlternates,
+  localizedPagePath,
+} from '@/features/payload-cms/utils/metadata-helper';
 import type { PreviewAccess } from '@/features/payload-cms/utils/preview/preview-utils';
 import { PreviewWarning } from '@/features/payload-cms/utils/preview/preview-utils';
 import type { Locale, SearchParameters } from '@/types/types';
@@ -298,7 +301,7 @@ const CMSPage: React.FC<{
       const normalizedAlternativePath = normalizeAlternativePath(
         specialPage.alternatives[validatedLocale],
       );
-      redirect(`/${validatedLocale}/${normalizedAlternativePath}`);
+      redirect(localizedPagePath(validatedLocale, normalizedAlternativePath));
     }
   }
 
@@ -340,7 +343,7 @@ const CMSPage: React.FC<{
       logger.debug('Redirecting a collection page to the alternative locale', {
         locale: validatedLocale,
       });
-      redirect(`/${validatedLocale}/${normalizedAlternativePath}`);
+      redirect(localizedPagePath(validatedLocale, normalizedAlternativePath));
     }
   }
 

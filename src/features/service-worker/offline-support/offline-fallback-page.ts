@@ -30,7 +30,8 @@ const reconnecting: StaticTranslationString = {
   fr: 'Reconnexion en cours',
 };
 
-const asEnabledLocale = (code: string | undefined): Locale | undefined =>
+/** The locale named by `code`, if it is one this deployment serves. */
+export const asEnabledLocale = (code: string | undefined): Locale | undefined =>
   enabledLocales.find((locale) => locale === code?.toLowerCase());
 
 /** `fr-CH` → `fr`: device languages carry a region the app's locales do not. */
@@ -40,17 +41,18 @@ const asEnabledLanguage = (language: string): Locale | undefined =>
 /**
  * The locale to answer a page request in when the worker has to write the page itself.
  *
- * The same order the app uses, as far as a worker can see it: a locale prefix in the address,
- * then the locale cookie, then the device language. App pages have no prefix, and a worker
- * cannot read the `Cookie` header, so the cookie comes from the Cookie Store API where the
- * browser has one.
+ * The reader's language, as far as a worker can see it: a locale prefix in the address, then the
+ * locale cookie, then the device language. A German page without a prefix still gets its message
+ * in the language the reader chose. A worker cannot read the `Cookie` header, so the cookie comes
+ * from the Cookie Store API where the browser has one.
  */
 export const offlinePageLocale = async (url: URL): Promise<Locale> => {
   const fromPath = asEnabledLocale(url.pathname.split('/')[1]);
   if (fromPath !== undefined) return fromPath;
 
   try {
-    const cookie = await self.cookieStore?.get(Cookie.LOCALE_COOKIE);
+    // Typed as always present, but missing in older Safari and Firefox: the call then throws.
+    const cookie = await self.cookieStore.get(Cookie.LOCALE_COOKIE);
     const fromCookie = asEnabledLocale(cookie?.value);
     if (fromCookie !== undefined) return fromCookie;
   } catch {

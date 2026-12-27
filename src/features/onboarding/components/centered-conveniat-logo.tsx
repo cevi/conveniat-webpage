@@ -1,5 +1,5 @@
 import { ConveniatLogo } from '@/components/svg-logos/conveniat-logo';
-import React from 'react';
+import type React from 'react';
 
 export const CenteredConveniatLogo: React.FC = () => {
   return (

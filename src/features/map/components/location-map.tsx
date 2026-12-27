@@ -1,6 +1,6 @@
 import { MapLibreRenderer } from '@/features/map/components/map-renderer-wrapper';
 import { Maximize2, Minimize2 } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 interface LocationMapProperties {
   latitude: number;

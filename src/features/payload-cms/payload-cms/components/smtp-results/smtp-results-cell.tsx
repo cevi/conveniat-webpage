@@ -6,7 +6,7 @@ import { StateSummary } from '@/features/payload-cms/payload-cms/components/smtp
 import type { SmtpResult } from '@/features/payload-cms/payload-cms/components/smtp-results/types';
 import { useSmtpTranslation } from '@/features/payload-cms/payload-cms/components/smtp-results/use-smtp-translation';
 import { Clock } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 /**
  * The list cell of `deliveryStatus`: where a mail stands on its way out.

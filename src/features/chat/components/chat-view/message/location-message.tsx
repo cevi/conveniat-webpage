@@ -7,7 +7,7 @@ import { MapUnavailableFallback } from '@/features/map/components/map-unavailabl
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { StaticTranslationString } from '@/types/types';
 import { i18nConfig, type Locale } from '@/types/types';
-import React from 'react';
+import type React from 'react';
 
 const locationText: StaticTranslationString = {
   de: 'Standort',

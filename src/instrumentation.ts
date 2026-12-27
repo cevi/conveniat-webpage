@@ -185,12 +185,12 @@ export const onRequestError = async (
     if (digest !== undefined) properties['digest'] = digest;
     if (errorMessage !== '' && typeof error !== 'string') properties['errorMessage'] = errorMessage;
 
-    posthog.captureException(toReportableError(error), distinctId, properties);
+    posthog.captureException(toReportableError(error), {
+      ...(distinctId === undefined ? {} : { distinctId }),
+      properties,
+    });
 
-    try {
-      await posthog.flush();
-    } catch (flushError) {
-      logger.error('Failed to flush the PostHog events', { error: flushError });
-    }
+    // Resolves even when delivery fails; `getPostHogServer` logs those failures.
+    await posthog.flush();
   }
 };

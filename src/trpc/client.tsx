@@ -20,7 +20,7 @@ import { QueryClientContext } from '@tanstack/react-query';
 import type { Persister } from '@tanstack/react-query-persist-client';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import type { TRPCClientErrorLike } from '@trpc/client';
-import { createTRPCClient, httpBatchLink } from '@trpc/client';
+import { createTRPCClient, httpBatchLink, routerType } from '@trpc/client';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import type { TRPCOptionsProxy } from '@trpc/tanstack-react-query';
 import { createTRPCContext } from '@trpc/tanstack-react-query';
@@ -186,7 +186,8 @@ export const TRPCProvider: React.FC<{
   const [queryClient] = useState(() => makeQueryClient());
   // eslint-disable-next-line react-naming-convention/use-state
   const [trpcClient] = useState(() =>
-    createTRPCClient<AppRouter>({
+    createTRPCClient({
+      router: routerType<AppRouter>(),
       links: [createHttpBatchLink()],
     }),
   );

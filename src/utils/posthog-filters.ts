@@ -129,6 +129,13 @@ export const noiseMessages = [
   // or a `try`/`catch`. Chrome ('Failed to fetch') and Safari ('Load failed') report the same
   // condition, and both of those wordings are already dropped.
   'NetworkError when attempting to fetch resource.',
+
+  // see: https://github.com/cevi/conveniat-webpage/issues/2946
+  // An Android in-app browser calls `onSystemThemeChanged(...)` through `evaluateJavascript`
+  // when the system theme changes, expecting a function its own pages define. On our page it is
+  // undefined. The frame is `<anonymous>:1:1`, the script the host app evaluated, and nothing in
+  // this repository defines or calls a function of that name.
+  'onSystemThemeChanged is not defined',
 ];
 
 /**

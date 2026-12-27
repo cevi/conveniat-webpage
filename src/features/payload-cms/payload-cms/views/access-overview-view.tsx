@@ -239,6 +239,11 @@ const capabilityLabels: Record<Capability, StaticTranslationString> = {
     en: 'Review the Hof dashboard',
     fr: 'Vérifier le tableau de bord des Hofs',
   },
+  regionOverview: {
+    de: 'Stand der Höfe der eigenen Region sehen',
+    en: 'See where the Höfe of the own region stand',
+    fr: 'Voir où en sont les Hofs de sa région',
+  },
   wristbandReader: {
     de: 'NFC-Armbänder lesen',
     en: 'Read the NFC wristbands',

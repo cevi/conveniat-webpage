@@ -1,6 +1,6 @@
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
-import React from 'react';
+import type React from 'react';
 
 // Define the shape of the row data
 interface RowData {

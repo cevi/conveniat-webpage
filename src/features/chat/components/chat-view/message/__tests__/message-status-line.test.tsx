@@ -27,7 +27,7 @@ const message = (status: string, extra: Partial<ChatMessage> = {}): ChatMessage 
     ...extra,
   }) as unknown as ChatMessage;
 
-const lineOf = (element: React.ReactElement): string => render(element).container.textContent ?? '';
+const lineOf = (element: React.ReactElement): string => render(element).container.textContent;
 
 describe('MessageStatusLine', () => {
   it.each([

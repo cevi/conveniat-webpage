@@ -1,7 +1,7 @@
 'use client';
 
 import { useNativeAppInfo } from '@/hooks/use-native-app-info';
-import React from 'react';
+import type React from 'react';
 
 /**
  * Renders the native app version if available, formatted for append display

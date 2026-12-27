@@ -1,8 +1,8 @@
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { DesignCodes } from '@/utils/design-codes';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React from 'react';
 
 interface LayoutProperties {
   children: ReactNode;

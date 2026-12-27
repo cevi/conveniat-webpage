@@ -8,7 +8,7 @@ import {
 import type { Image as ImageType } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
 import { ArrowRight } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 export interface ContactPersonType {
   label: string;

@@ -20,7 +20,12 @@ const logger = createLogger('hof-dashboard:mutations');
  * Only while the Ressort has not taken it up, and for a form of versions only the newest one:
  * an earlier version is what the Ressort answered on, and stays part of the record.
  */
-export const withdrawHofSubmission = async (hof: HofName, submissionId: string): Promise<void> => {
+export const withdrawHofSubmission = async (
+  hof: HofName,
+  submissionId: string,
+  /** Who takes it back, for the log. */
+  actor: HofReviewer,
+): Promise<void> => {
   const payload = await getPayload({ config });
   const submission = await payload.findByID({
     collection: 'form-submissions',
@@ -74,7 +79,12 @@ export const withdrawHofSubmission = async (hof: HofName, submissionId: string):
     where: { formSubmission: { equals: submissionId } },
     overrideAccess: true,
   });
-  await payload.delete({ collection: 'form-submissions', id: submissionId, overrideAccess: true });
+  await payload.delete({
+    collection: 'form-submissions',
+    id: submissionId,
+    overrideAccess: true,
+    context: { hofReviewer: actor },
+  });
 
   logger.info('A Hof took back a submission', {
     'hof_dashboard.hof_id': hof.id,

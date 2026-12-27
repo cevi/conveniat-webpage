@@ -45,7 +45,8 @@ const messagelessError = (extras: Record<string, string> = {}): Error =>
 const capturedError = (): Error => capturedCalls[0]?.[0] as Error;
 
 const capturedProperties = (): Record<string, unknown> =>
-  capturedCalls[0]?.[2] as Record<string, unknown>;
+  (capturedCalls[0]?.[1] as { properties: Record<string, unknown> } | undefined)
+    ?.properties as Record<string, unknown>;
 
 /**
  * Stands in for the span Next.js has entered by the time it calls `onRequestError`. There is no

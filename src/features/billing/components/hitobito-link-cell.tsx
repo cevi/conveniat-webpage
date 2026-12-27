@@ -1,7 +1,7 @@
 'use client';
 
 import { ExternalLink } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 interface RowData {
   id: string;

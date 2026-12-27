@@ -2,7 +2,7 @@ import { CallToAction } from '@/components/ui/buttons/call-to-action';
 import type { LinkFieldDataType } from '@/features/payload-cms/payload-cms/shared-fields/link-field';
 import { getURLForLinkField } from '@/features/payload-cms/payload-cms/utils/link-field-logic';
 import type { Locale } from '@/types/types';
-import React from 'react';
+import type React from 'react';
 
 export interface CallToActionType {
   label: string;

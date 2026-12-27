@@ -3,7 +3,7 @@
 import type { Locale } from '@/types/types';
 import { useField, useLocale } from '@payloadcms/ui';
 import type { CheckboxFieldClientProps } from 'payload';
-import React from 'react';
+import type React from 'react';
 
 // Extend the props to include label which might not be strictly typed in client props for all versions but is passed
 type ExtendedCheckboxProperties = CheckboxFieldClientProps & {

@@ -7,7 +7,8 @@ import type {
 import { summarizeSyncHistory } from '@/features/billing/services/sync-history-summary';
 import { useField } from '@payloadcms/ui';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import type React from 'react';
+import { useMemo, useState } from 'react';
 
 /**
  * German labels for the actions the billing services write. An action without an entry —

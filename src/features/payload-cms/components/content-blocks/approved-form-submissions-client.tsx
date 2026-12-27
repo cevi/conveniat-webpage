@@ -4,7 +4,8 @@ import type { PublicApprovedSubmission } from '@/features/payload-cms/utils/publ
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { ChevronDown, ChevronUp, Download, FileText, Filter, Search, X } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import type React from 'react';
+import { useMemo, useState } from 'react';
 
 export interface ApprovedFormSubmissionsClientProperties {
   submissions: PublicApprovedSubmission[];

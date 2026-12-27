@@ -1,4 +1,5 @@
 import { LexicalRichTextSection } from '@/features/payload-cms/components/content-blocks/lexical-rich-text-section';
+import { useFieldId } from '@/features/payload-cms/components/form/hooks/use-field-id';
 import { Required } from '@/features/payload-cms/components/form/required';
 import { fieldIsRequiredText } from '@/features/payload-cms/components/form/static-form-texts';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
@@ -24,6 +25,7 @@ export const Checkbox: React.FC<
     highlighted?: boolean;
   } & Omit<CheckboxField, 'label'>
 > = ({ name, label, registerAction, required: requiredFromProperties, error, highlighted }) => {
+  const fieldId = useFieldId(name);
   // set default values
   requiredFromProperties ??= false;
   const hasError = error !== undefined;
@@ -42,7 +44,7 @@ export const Checkbox: React.FC<
       >
         <div className="flex items-start">
           <input
-            id={name}
+            id={fieldId}
             className={cn(
               'mt-0.5 size-5 shrink-0 cursor-pointer focus-visible:outline-none',
               hasError ? 'accent-danger' : 'accent-conveniat-green',
@@ -55,7 +57,7 @@ export const Checkbox: React.FC<
 
           <label
             className="ml-3 min-w-0 flex-1 font-['Inter'] text-sm leading-relaxed font-medium break-words hyphens-auto text-amber-950 [&_div]:inline [&_p]:inline"
-            htmlFor={name}
+            htmlFor={fieldId}
             lang={locale}
           >
             <LexicalRichTextSection richTextSection={label} locale={locale as Locale} />
@@ -82,7 +84,7 @@ export const Checkbox: React.FC<
         )}
       >
         <input
-          id={name}
+          id={fieldId}
           className={cn(
             'mt-0.5 size-5 shrink-0 cursor-pointer focus-visible:outline-none',
             hasError ? 'accent-danger' : 'accent-conveniat-green',
@@ -95,7 +97,7 @@ export const Checkbox: React.FC<
 
         <label
           className="ml-3 min-w-0 flex-1 cursor-pointer font-['Inter'] text-sm font-medium break-words hyphens-auto text-gray-500 hover:text-gray-900 [&_div]:inline [&_p]:inline"
-          htmlFor={name}
+          htmlFor={fieldId}
           lang={locale}
         >
           <LexicalRichTextSection richTextSection={label} locale={locale as Locale} />

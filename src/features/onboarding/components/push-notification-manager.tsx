@@ -1,6 +1,6 @@
 import { PushNotificationSubscriptionManager } from '@/features/onboarding/components/push-notification-subscription-manager';
 import { type StaticTranslationString } from '@/types/types';
-import React from 'react';
+import type React from 'react';
 
 export const skipPushNotificationText: StaticTranslationString = {
   en: 'Skip for now',

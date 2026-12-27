@@ -18,7 +18,8 @@ import {
   Server,
   Smartphone,
 } from 'lucide-react';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 /** The version of the web app, from the build file. */
 export interface WebBuild {

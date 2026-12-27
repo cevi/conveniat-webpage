@@ -10,7 +10,7 @@ import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowRight } from 'lucide-react';
 import Image from 'next/image';
-import React from 'react';
+import type React from 'react';
 
 export interface PosterHeroType {
   badge?: string | null;

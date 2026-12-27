@@ -1,0 +1,86 @@
+@reference 'tailwindcss';
+@config '../../../../app/tailwind.config.ts';
+
+/* The lokalhelden widget brings its own look, the Raiffeisen font and a black button, and injects
+   its stylesheet at the end of the body, unlayered. These rules dress it like the cards on our
+   pages. They are scoped to the block so they win over the widget's own rules of one class
+   whichever stylesheet loads last, and they stay outside a layer, which would lose to them. */
+
+.lokalhelden-widget .cf-project-widget {
+  --t-Standard: 400 15px/1.6 var(--font-inter), Inter, Helvetica, Arial, sans-serif;
+  --t-Standard-Bold: 700 18px/1.3 var(--font-montserrat), Montserrat, Helvetica, Arial, sans-serif;
+  --t-Small: 400 14px/1.6 var(--font-inter), Inter, Helvetica, Arial, sans-serif;
+  --t-Small-Bold: 700 16px/1.4 var(--font-montserrat), Montserrat, Helvetica, Arial, sans-serif;
+  --widget-width: 100%;
+  --widget-width-xl: 100%;
+  --widget-border: 2px solid theme('colors.gray.200');
+  --widget-color: theme('colors.gray.500');
+  /* fills its column, or the page on a phone, and stops at a card's width on a wide page */
+  width: 100%;
+  max-width: 34rem;
+}
+
+.lokalhelden-widget .widget-article-card {
+  overflow: hidden;
+  border-radius: theme('borderRadius.lg');
+  background-color: white;
+  box-shadow: theme('boxShadow.xs');
+}
+
+.lokalhelden-widget .widget-article-card__header {
+  padding: 16px 24px;
+}
+
+.lokalhelden-widget .widget-article-card__headline,
+.lokalhelden-widget .widget-article-card__headline a,
+.lokalhelden-widget .widget-progress__amount {
+  color: theme('colors.conveniat-green');
+}
+
+.lokalhelden-widget .widget-article-card__headline {
+  padding: 20px 0 8px;
+  hyphens: auto;
+}
+
+.lokalhelden-widget .widget-article-card__content,
+.lokalhelden-widget .widget-article-card__progress {
+  padding-right: 24px;
+  padding-left: 24px;
+}
+
+.lokalhelden-widget .widget-progress-bar {
+  --widget-progress-bar-height: 8px;
+  --widget-progress-bar-border-radius: 9999px;
+  --widget-progress-bar-bg: theme('colors.gray.100');
+  --widget-progress-bar-value-bg: theme('colors.conveniat-green');
+  margin: 8px 0;
+}
+
+.lokalhelden-widget .widget-progress-bar__bg {
+  overflow: hidden;
+}
+
+/* the one primary action of the card, shaped like our call-to-action button */
+.lokalhelden-widget .widget-article-card__button {
+  padding: 0 24px 24px;
+}
+
+.lokalhelden-widget .widget-btn {
+  --widget-btn-bg: theme('colors.conveniat-green');
+  --widget-btn-border-color: theme('colors.conveniat-green');
+  padding: 12px 16px;
+  border-radius: 8px;
+  font:
+    700 18px/1.5 var(--font-montserrat),
+    Montserrat,
+    Helvetica,
+    Arial,
+    sans-serif;
+  color: white;
+}
+
+.lokalhelden-widget .widget-btn:hover,
+.lokalhelden-widget .widget-btn:focus-visible {
+  --widget-btn-bg: theme('colors.green.700');
+  color: white;
+}

@@ -3,6 +3,7 @@ import { Checkbox } from '@/features/payload-cms/components/form/checkbox';
 import { Country } from '@/features/payload-cms/components/form/country';
 import { Date } from '@/features/payload-cms/components/form/date';
 import { DateSlotSelection } from '@/features/payload-cms/components/form/date-slot-selection';
+import { EarlierAnswers } from '@/features/payload-cms/components/form/earlier-answers';
 import { Email } from '@/features/payload-cms/components/form/email';
 import { FileUpload } from '@/features/payload-cms/components/form/file-upload';
 import { HofSelection } from '@/features/payload-cms/components/form/hof-selection';
@@ -33,5 +34,6 @@ export const fields: Record<string, React.FC<any>> = {
   dateSlotSelection: DateSlotSelection,
   fileUpload: FileUpload,
   materialList: MaterialList,
+  earlierAnswers: EarlierAnswers,
   visitDaySelection: VisitDaySelection,
 };

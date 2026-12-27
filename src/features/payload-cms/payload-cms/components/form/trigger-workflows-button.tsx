@@ -4,7 +4,8 @@ import { ConfirmationModal } from '@/features/payload-cms/payload-cms/components
 import type { Config } from '@/features/payload-cms/payload-types';
 import { Button, useDocumentInfo, useForm, useLocale } from '@payloadcms/ui';
 import { Play } from 'lucide-react';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 const triggerWorkflowsLabel: Record<string, string> = {
   en: 'Trigger Workflows Manually',

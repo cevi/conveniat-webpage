@@ -2,7 +2,8 @@ import { ConfirmationModal } from '@/features/payload-cms/payload-cms/components
 import type { StaticTranslationString } from '@/types/types';
 import { Button, useForm, useLocale } from '@payloadcms/ui';
 import { useRouter } from 'next/navigation';
-import React, { useCallback, useState } from 'react';
+import type React from 'react';
+import { useCallback, useState } from 'react';
 
 const confirmationMessage: StaticTranslationString = {
   en: 'Are you sure you want to apply these feature flag settings?',

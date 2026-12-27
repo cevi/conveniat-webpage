@@ -7,7 +7,7 @@ import type React from 'react';
 
 /**
  * A column head that sorts its table: the whole label is the button, the arrow shows the
- * direction, and a column that could sort shows a faint double arrow. `aria-sort` tells a
+ * direction, and a column that could sort shows a faint double arrow under a mouse. `aria-sort` tells a
  * screen reader which column the table is sorted by.
  */
 export const SortableHeader = <Key extends string>({
@@ -16,6 +16,7 @@ export const SortableHeader = <Key extends string>({
   onSort,
   align = 'left',
   className,
+  rowSpan,
   children,
 }: {
   sortKey: Key;
@@ -23,6 +24,7 @@ export const SortableHeader = <Key extends string>({
   onSort: (key: Key) => void;
   align?: 'left' | 'right';
   className?: string | undefined;
+  rowSpan?: number | undefined;
   children: React.ReactNode;
 }): React.ReactNode => {
   const active = sort?.key === sortKey;
@@ -31,6 +33,7 @@ export const SortableHeader = <Key extends string>({
   return (
     <th
       scope="col"
+      rowSpan={rowSpan}
       aria-sort={active ? sort.direction : undefined}
       className={cn('px-0 py-0 align-bottom', className)}
     >
@@ -49,7 +52,9 @@ export const SortableHeader = <Key extends string>({
           aria-hidden
           className={cn(
             'mb-px h-3.5 w-3.5 shrink-0',
-            active ? 'text-green-900' : 'text-gray-300 group-hover:text-green-600',
+            active
+              ? 'text-green-900'
+              : 'text-green-500 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-fine:opacity-0',
           )}
         />
       </button>

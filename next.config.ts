@@ -1,7 +1,6 @@
 import { cachingHeaders, optimizedImageMinimumCacheTTL } from '@/cache-control';
 import { deploymentId } from '@/config/deployment-id';
 import { logStartupBanner } from '@/utils/startup-banner';
-import bundleAnalyzer from '@next/bundle-analyzer';
 import { withPayload } from '@payloadcms/next/withPayload';
 import { withPostHogConfig } from '@posthog/nextjs-config';
 import type { NextConfig } from 'next';
@@ -14,11 +13,6 @@ const require = createRequire(import.meta.url);
 if (!process.env['NEXT_PRIVATE_LOCAL_WEBPACK']) {
   logStartupBanner();
 }
-
-const withBundleAnalyzer = bundleAnalyzer({
-  enabled: process.env['ANALYZE'] === 'true',
-  openAnalyzer: true,
-});
 
 /**
  * PostHog rewrites are required for the PostHog integration to work.
@@ -53,7 +47,7 @@ const postHogRewrites = (): Rewrite[] => {
 const nextConfig: NextConfig = {
   output: 'standalone',
   skipTrailingSlashRedirect: true,
-  serverExternalPackages: ['esbuild-wasm', 'pdfkit', 'pdfkit-table'],
+  serverExternalPackages: ['pdfkit', 'pdfkit-table'],
   productionBrowserSourceMaps: true,
   transpilePackages: ['@t3-oss/env-nextjs', '@t3-oss/env-core'],
   poweredByHeader: false,
@@ -87,6 +81,10 @@ const nextConfig: NextConfig = {
   ...(process.env['NODE_ENV'] !== 'development' && {
     cacheHandlers: {
       default: require.resolve('./src/cache-handlers/default.cjs'),
+      // Next.js replaces only the kinds named here. Without this entry, `'use cache: remote'` would
+      // be stored in Next's in-process memory instead of Redis, and the other replica would never
+      // see its tag flushes.
+      remote: require.resolve('./src/cache-handlers/default.cjs'),
     },
     // Next.js's file system cache for the page shells, which also takes in the tag flushes of the
     // other replica. See `src/cache-handlers/incremental.ts`.
@@ -187,7 +185,7 @@ const nextConfig: NextConfig = {
   headers: cachingHeaders,
 };
 
-const config = withBundleAnalyzer(withPayload(nextConfig, { devBundleServerPackages: false }));
+const config = withPayload(nextConfig, { devBundleServerPackages: false });
 
 export default process.env['POSTHOG_API_KEY']
   ? withPostHogConfig(config, {

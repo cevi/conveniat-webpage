@@ -84,13 +84,16 @@ export const EntryAnswers: React.FC<{ answers: HofDashboardAnswer[]; locale: Loc
   answers,
   locale,
 }) => (
-  <dl className="space-y-4">
+  <dl className="divide-line divide-y">
     {answers.map((answer) => (
-      <div key={answer.field}>
-        <dt className="font-body mb-1 text-sm font-medium text-gray-500">{answer.label}</dt>
-        <dd>
+      <div
+        key={answer.field}
+        className="space-y-1 gap-x-6 py-3 first:pt-0 last:pb-0 @min-[560px]:grid @min-[560px]:grid-cols-[11rem_minmax(0,1fr)] @min-[560px]:space-y-0"
+      >
+        <dt className="text-sm leading-6 text-green-700">{answer.label}</dt>
+        <dd className="min-w-0">
           {answer.kind === 'text' && (
-            <p className="text-sm whitespace-pre-line text-gray-900">{answer.text}</p>
+            <p className="text-base leading-6 whitespace-pre-line text-green-900">{answer.text}</p>
           )}
           {answer.kind === 'files' && (
             <ul className="space-y-2">

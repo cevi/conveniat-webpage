@@ -18,7 +18,8 @@ import { cn } from '@/utils/tailwindcss-override';
 import { ArrowLeft, CheckCircle2, Crosshair, Loader2, LocateFixed, MapPin } from 'lucide-react';
 import type { MapMouseEvent, Map as MaplibreMap } from 'maplibre-gl';
 import { useRouter, useSearchParams } from 'next/navigation';
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 
 /** The map's centre, followed as the map moves under the pin. */
 const useMapCentre = (map: MaplibreMap | undefined): [number, number] | undefined => {

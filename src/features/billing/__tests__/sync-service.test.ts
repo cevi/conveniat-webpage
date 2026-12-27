@@ -166,7 +166,7 @@ describe('Sync Service', () => {
     mockHitobitoService = {
       fetchParticipations: jest.fn(),
       fetchParticipationAnswers: jest.fn(),
-      fetchSubgroupLinks: jest.fn(),
+      fetchSubgroups: jest.fn(),
       fetchEventsForGroup: jest.fn(),
       fetchAddressManagers: jest.fn(),
       updateParticipationAnswer: jest
@@ -196,6 +196,7 @@ describe('Sync Service', () => {
       getHofEvents: jest.fn().mockResolvedValue([mockEvent]),
       upsertHoefe: jest.fn(),
       deleteUnreferencedHoefe: jest.fn(),
+      addMissingHofRegions: jest.fn(),
       updateNextReferenceNumber: jest.fn(),
     };
 

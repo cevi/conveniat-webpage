@@ -10,3 +10,8 @@ export const assignLocation = (url: string): void => {
 export const replaceLocation = (url: string): void => {
   globalThis.location.replace(url);
 };
+
+/** Wrapper around location.reload(), for the same reason. */
+export const reloadLocation = (): void => {
+  globalThis.location.reload();
+};

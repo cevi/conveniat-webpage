@@ -3,6 +3,7 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_FULL_ADMIN: [541],
     CEVIDB_GROUP_WEB_CORE_TEAM: [105],
     CEVIDB_GROUP_HELPER_POOL: [],
+    CEVIDB_GROUP_REGION_MANAGERS: [],
     CEVIDB_GROUP_TRANSLATION_TEAM: [106],
     BILLING_ADMIN_GROUP_ID: [900],
   },
@@ -81,6 +82,10 @@ describe('HoefeCollection', () => {
     await expect(mayWrite('reminderRecipientsOverride', 'update', WEB_TEAM)).resolves.toBe(false);
   });
 
+  it('lets the web team leave a test Hof out of the report by region', async () => {
+    await expect(mayWrite('excludedFromReport', 'update', WEB_TEAM)).resolves.toBe(true);
+  });
+
   it('keeps a Hof closed to editors outside admin, web and billing', async () => {
     const translationTeam = { id: 'translation', groups: [{ id: 106 }] };
     await expect(mayUpdateHof(translationTeam)).resolves.toBe(false);
@@ -95,9 +100,11 @@ describe('HoefeCollection', () => {
 
 describe('deleting a Hof', () => {
   const deleteHooks = HoefeCollection.hooks?.afterDelete ?? [];
+  const deleteDocuments = jest.fn();
   const runDeleteHooks = async (context: Record<string, unknown>): Promise<void> => {
     const payload = {
       find: jest.fn().mockResolvedValue({ docs: [] }),
+      delete: deleteDocuments,
       logger: { error: jest.fn() },
     };
     for (const hook of deleteHooks) {
@@ -113,6 +120,16 @@ describe('deleting a Hof', () => {
   it('brings the AVP channels up to date when an admin deletes a Hof by hand', async () => {
     await runDeleteHooks({});
     expect(resyncAvpChannels).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes its row out of the table of regions', async () => {
+    await runDeleteHooks({ internal: true });
+    expect(deleteDocuments).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'hof-regions',
+        where: { hof: { equals: 'hof-uster' } },
+      }),
+    );
   });
 
   it('leaves that to the end of the sync when the sync deletes a Hof', async () => {

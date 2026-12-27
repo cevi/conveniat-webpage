@@ -3,7 +3,8 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { PREVIEW_SESSION_COOKIE } from '@/utils/preview-session-cookie';
 import Cookies from 'js-cookie';
-import React, { useEffect } from 'react';
+import type React from 'react';
+import { useEffect } from 'react';
 
 /**
  * Invisible client component rendered inside the Payload admin layout.

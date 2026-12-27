@@ -54,6 +54,7 @@ export interface Config {
     'generic-page': GenericPage;
     timeline: Timeline;
     timelineCategory: TimelineCategory;
+    'faq-categories': FaqCategory;
     images: Image;
     userSubmittedImages: UserSubmittedImage;
     documents: Document;
@@ -86,12 +87,14 @@ export interface Config {
     'bank-imports': BankImport;
     'bill-pdfs': BillPdf;
     hoefe: Hof;
+    'hof-regions': HofRegion;
     wristbands: Wristband;
     'wristband-helpers': WristbandHelper;
     'outgoing-emails': OutgoingEmail;
     'email-suppressions': EmailSuppression;
     'payload-workers': PayloadWorker;
     'chat-images': ChatImage;
+    'hof-dashboard-log': HofDashboardLogEntry;
     'smtp-bounce-mail-tracking': SmtpBounceMailTracking;
     forms: Form;
     'form-submissions': FormSubmission;
@@ -146,6 +149,7 @@ export interface Config {
     'generic-page': GenericPageSelect<false> | GenericPageSelect<true>;
     timeline: TimelineSelect<false> | TimelineSelect<true>;
     timelineCategory: TimelineCategorySelect<false> | TimelineCategorySelect<true>;
+    'faq-categories': FaqCategoriesSelect<false> | FaqCategoriesSelect<true>;
     images: ImagesSelect<false> | ImagesSelect<true>;
     userSubmittedImages: UserSubmittedImagesSelect<false> | UserSubmittedImagesSelect<true>;
     documents: DocumentsSelect<false> | DocumentsSelect<true>;
@@ -178,12 +182,14 @@ export interface Config {
     'bank-imports': BankImportsSelect<false> | BankImportsSelect<true>;
     'bill-pdfs': BillPdfsSelect<false> | BillPdfsSelect<true>;
     hoefe: HoefeSelect<false> | HoefeSelect<true>;
+    'hof-regions': HofRegionsSelect<false> | HofRegionsSelect<true>;
     wristbands: WristbandsSelect<false> | WristbandsSelect<true>;
     'wristband-helpers': WristbandHelpersSelect<false> | WristbandHelpersSelect<true>;
     'outgoing-emails': OutgoingEmailsSelect<false> | OutgoingEmailsSelect<true>;
     'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'payload-workers': PayloadWorkersSelect<false> | PayloadWorkersSelect<true>;
     'chat-images': ChatImagesSelect<false> | ChatImagesSelect<true>;
+    'hof-dashboard-log': HofDashboardLogSelect<false> | HofDashboardLogSelect<true>;
     'smtp-bounce-mail-tracking': SmtpBounceMailTrackingSelect<false> | SmtpBounceMailTrackingSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
@@ -490,6 +496,7 @@ export interface GenericPage {
         }
       | DonationCtaBlock
       | DonationBarometerBlock
+      | LokalheldenWidgetBlock
       | {
           linkField?: {
             type?: ('reference' | 'custom' | 'email') | null;
@@ -686,6 +693,10 @@ export interface Hof {
    * The Quartier of the campsite this Hof lies in.
    */
   quartier?: (string | null) | Quartier;
+  /**
+   * For a test Hof: the weekly report by region counts neither the Hof nor its registrations, and region managers do not see it.
+   */
+  excludedFromReport?: boolean | null;
   /**
    * Cevi.DB group ID of this Hof (up to 6 digits)
    */
@@ -1718,6 +1729,14 @@ export interface Form {
                  * The field asks for the number of persons, from 1 up to this. Empty: the form asks in a field of its own.
                  */
                 maxPersons?: number | null;
+                /**
+                 * Besides the persons, the field offers to add children under 6, up to five. Each takes a place and pays the entry and lunch, but no SBB day pass. Stored under this name, e.g. {{anzahl_kinder}}; they follow the persons as person 2, 3 and so on. Empty: not offered.
+                 */
+                childCountField?: string | null;
+                /**
+                 * With lunch, the field asks each person and each child what they eat: meat, vegetarian or lactose-free (vegetarian). Stored as essen_1, essen_2 and so on. Empty: not asked.
+                 */
+                mealField?: string | null;
                 issuesBill?: boolean | null;
                 billFirstNameField?: string | null;
                 billLastNameField?: string | null;
@@ -1726,7 +1745,7 @@ export interface Form {
                 billPostalCodeField?: string | null;
                 billCityField?: string | null;
                 /**
-                 * Read as oev_abo_1, oev_abo_2 for each person, and counted per address in the export of the rail tickets.
+                 * The field asks each person whether they get the SBB day pass or why not: staying in the Goms with or without the train, GA or Junior travelcard, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.
                  */
                 travelPassField?: string | null;
                 required?: boolean | null;
@@ -1814,6 +1833,38 @@ export interface Form {
                 id?: string | null;
                 blockName?: string | null;
                 blockType: 'materialList';
+              }
+            | {
+                /**
+                 * E.g. "Your answers in the participation forecast".
+                 */
+                label: string;
+                /**
+                 * Shows every submission of it that is linked to the Hof, only on the Hof dashboard.
+                 */
+                sourceForm: string | Form;
+                /**
+                 * Optional field name of that form, e.g. the one asking for the Abteilung, when a Hof has several submissions.
+                 */
+                titleField?: string | null;
+                /**
+                 * Only these answers are shown. Everyone in charge of the Hof (AVP) can read them, whoever handed them in.
+                 */
+                answers: {
+                  field: string;
+                  /**
+                   * Optional; otherwise the question as that form asks it.
+                   */
+                  label?: string | null;
+                  id?: string | null;
+                }[];
+                /**
+                 * Where this field is rendered when "Split" layout is selected for the section.
+                 */
+                placement?: ('sidebar' | 'main') | null;
+                id?: string | null;
+                blockName?: string | null;
+                blockType: 'earlierAnswers';
               }
             | {
                 displayCondition?: {
@@ -2096,6 +2147,14 @@ export interface Form {
                            * The field asks for the number of persons, from 1 up to this. Empty: the form asks in a field of its own.
                            */
                           maxPersons?: number | null;
+                          /**
+                           * Besides the persons, the field offers to add children under 6, up to five. Each takes a place and pays the entry and lunch, but no SBB day pass. Stored under this name, e.g. {{anzahl_kinder}}; they follow the persons as person 2, 3 and so on. Empty: not offered.
+                           */
+                          childCountField?: string | null;
+                          /**
+                           * With lunch, the field asks each person and each child what they eat: meat, vegetarian or lactose-free (vegetarian). Stored as essen_1, essen_2 and so on. Empty: not asked.
+                           */
+                          mealField?: string | null;
                           issuesBill?: boolean | null;
                           billFirstNameField?: string | null;
                           billLastNameField?: string | null;
@@ -2104,7 +2163,7 @@ export interface Form {
                           billPostalCodeField?: string | null;
                           billCityField?: string | null;
                           /**
-                           * Read as oev_abo_1, oev_abo_2 for each person, and counted per address in the export of the rail tickets.
+                           * The field asks each person whether they get the SBB day pass or why not: staying in the Goms with or without the train, GA or Junior travelcard, under 6 or another agreed case; for a child it is under 6. Stored as oev_abo_1, oev_abo_2 and so on, and counted per address in the export of the rail tickets. Empty: not asked, everybody with the day pass.
                            */
                           travelPassField?: string | null;
                           required?: boolean | null;
@@ -2193,6 +2252,38 @@ export interface Form {
                           blockName?: string | null;
                           blockType: 'materialList';
                         }
+                      | {
+                          /**
+                           * E.g. "Your answers in the participation forecast".
+                           */
+                          label: string;
+                          /**
+                           * Shows every submission of it that is linked to the Hof, only on the Hof dashboard.
+                           */
+                          sourceForm: string | Form;
+                          /**
+                           * Optional field name of that form, e.g. the one asking for the Abteilung, when a Hof has several submissions.
+                           */
+                          titleField?: string | null;
+                          /**
+                           * Only these answers are shown. Everyone in charge of the Hof (AVP) can read them, whoever handed them in.
+                           */
+                          answers: {
+                            field: string;
+                            /**
+                             * Optional; otherwise the question as that form asks it.
+                             */
+                            label?: string | null;
+                            id?: string | null;
+                          }[];
+                          /**
+                           * Where this field is rendered when "Split" layout is selected for the section.
+                           */
+                          placement?: ('sidebar' | 'main') | null;
+                          id?: string | null;
+                          blockName?: string | null;
+                          blockType: 'earlierAnswers';
+                        }
                     )[]
                   | null;
                 /**
@@ -2229,6 +2320,9 @@ export interface Form {
     [k: string]: unknown;
   } | null;
   redirect?: {
+    /**
+     * The page in the language you are editing, e.g. /fr/merci for French. An address without a language prefix is German.
+     */
     url: string;
   };
   /**
@@ -2454,6 +2548,10 @@ export interface FormSubmission {
    * Set by a "Hof Selection" field. Set it by hand for an older submission, and the Hof finds it on its dashboard.
    */
   hof?: (string | null) | Hof;
+  /**
+   * For test answers: the answer is kept, but the weekly report by region does not count it.
+   */
+  excludedFromReport?: boolean | null;
   /**
    * Empty means handed in and not yet looked at. Only "Revision required" asks the Hof for a new version, together with the feedback. To accept a submission, tick "Approved".
    */
@@ -2796,6 +2894,10 @@ export interface AccordionBlocks {
           portrait?: (string | null) | Image;
         };
         /**
+         * Once entries have a category, the accordion groups them by it and shows a filter per category above them. Entries without one are listed last, under "More".
+         */
+        category?: (string | null) | FaqCategory;
+        /**
          * Optional keywords to improve the discoverability of this entry in the search bar. Only used when the search bar is enabled for this accordion block.
          */
         searchKeywords?: string | null;
@@ -2817,6 +2919,21 @@ export interface AccordionBlocks {
   id?: string | null;
   blockName?: string | null;
   blockType: 'accordion';
+}
+/**
+ * Categories for the entries of an accordion, e.g. "Finances" or "Helpers" in the FAQ. The accordion groups its entries by them and shows a filter per category.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "faq-categories".
+ */
+export interface FaqCategory {
+  id: string;
+  /**
+   * Short, it is shown as a filter above the FAQ, e.g. "Finances".
+   */
+  name: string;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -3275,6 +3392,23 @@ export interface DonationBarometerBlock {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LokalheldenWidgetBlock".
+ */
+export interface LokalheldenWidgetBlock {
+  /**
+   * Found in the project’s widget code under data-id, e.g. 27125 in data-id="27125".
+   */
+  projectId: number;
+  /**
+   * e.g. https://www.lokalhelden.ch/conveniat27-mir-sind-cevi. Shown when the widget cannot load.
+   */
+  projectUrl: string;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'lokalheldenWidget';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "CardGridBlock".
  */
 export interface CardGridBlock {
@@ -3588,6 +3722,7 @@ export interface TwoColumnBlock {
     | CardGridBlock
     | ContactPersonBlock
     | ProcessStepsBlock
+    | LokalheldenWidgetBlock
   )[];
   /**
    * Content for the right column.
@@ -3758,6 +3893,7 @@ export interface TwoColumnBlock {
     | CardGridBlock
     | ContactPersonBlock
     | ProcessStepsBlock
+    | LokalheldenWidgetBlock
   )[];
   id?: string | null;
   blockName?: string | null;
@@ -4075,6 +4211,7 @@ export interface TabsBlock {
       | CardGridBlock
       | ContactPersonBlock
       | ProcessStepsBlock
+      | LokalheldenWidgetBlock
     )[];
     id?: string | null;
   }[];
@@ -4198,6 +4335,7 @@ export interface AnnouncementChannel {
         | 'billing-team'
         | 'material-team'
         | 'hof-dashboard-reviewer'
+        | 'region-manager'
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
@@ -4267,6 +4405,7 @@ export interface ForumTopic {
         | 'billing-team'
         | 'material-team'
         | 'hof-dashboard-reviewer'
+        | 'region-manager'
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
@@ -5243,6 +5382,25 @@ export interface BankImport {
   createdAt: string;
 }
 /**
+ * Which regions each Hof is in. Region managers see the Hofs of their region on the Hof dashboard, and the report by region counts a Hof in each of its regions. "Load events from Cevi.DB" adds new Hofs with the region of their Cevi.DB group and leaves existing rows alone.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "hof-regions".
+ */
+export interface HofRegion {
+  id: string;
+  hof: string | Hof;
+  /**
+   * One or several. A Hof without a region is in no region view, and the report counts it in the region of its largest Abteilung.
+   */
+  regions?:
+    | ('region_basel' | 'region_zuerich' | 'region_ws' | 'ag_so_lu_zg' | 'region_bern' | 'region_ostschweiz' | 'uc')[]
+    | null;
+  hofName?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * The NFC wristbands, one entry per band. The AVP programs a band in the app and links it to a person of their Hof; here a band is reassigned or blocked without touching the chip. Deleting a band, which only full admins may, resets it: it is unknown again and any Hof programs it anew.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -5364,6 +5522,41 @@ export interface ChatImage {
       filename?: string | null;
     };
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "hof-dashboard-log".
+ */
+export interface HofDashboardLogEntry {
+  id: string;
+  action: 'withdrawn' | 'answersChanged' | 'formChanged' | 'settingsChanged' | 'exported';
+  actor?: (string | null) | User;
+  actorName?: string | null;
+  hof?: (string | null) | Hof;
+  hofName?: string | null;
+  form?: (string | null) | Form;
+  formTitle?: string | null;
+  submission?: string | null;
+  reviews?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  changes?:
+    | {
+        field: string;
+        label?: string | null;
+        from?: string | null;
+        to?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -5516,7 +5709,7 @@ export interface Import {
   focalY?: number | null;
 }
 /**
- * Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. Point the client at /api/mcp on this site and send the key as the header "Authorization: Bearer <key>". Every capability below is off until you tick it, and the key can never do more than the user it belongs to. Copy the key right after saving — it is only readable while the document is open.
+ * Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. Every capability below is off until you tick it, and the key can never do more than the user it belongs to. Copy the key before saving — it is shown only once.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-mcp-api-keys".
@@ -5783,6 +5976,10 @@ export interface PayloadLockedDocument {
         value: string | TimelineCategory;
       } | null)
     | ({
+        relationTo: 'faq-categories';
+        value: string | FaqCategory;
+      } | null)
+    | ({
         relationTo: 'images';
         value: string | Image;
       } | null)
@@ -5911,6 +6108,10 @@ export interface PayloadLockedDocument {
         value: string | Hof;
       } | null)
     | ({
+        relationTo: 'hof-regions';
+        value: string | HofRegion;
+      } | null)
+    | ({
         relationTo: 'wristbands';
         value: string | Wristband;
       } | null)
@@ -5933,6 +6134,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'chat-images';
         value: string | ChatImage;
+      } | null)
+    | ({
+        relationTo: 'hof-dashboard-log';
+        value: string | HofDashboardLogEntry;
       } | null)
     | ({
         relationTo: 'smtp-bounce-mail-tracking';
@@ -6105,6 +6310,7 @@ export interface GenericPageSelect<T extends boolean = true> {
                   };
               donationCta?: T | DonationCtaBlockSelect<T>;
               donationBarometer?: T | DonationBarometerBlockSelect<T>;
+              lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
               newsCard?:
                 | T
                 | {
@@ -6421,6 +6627,7 @@ export interface AccordionBlocksSelect<T extends boolean = true> {
               ceviname?: T;
               portrait?: T;
             };
+        category?: T;
         searchKeywords?: T;
         valueBlocks?:
           | T
@@ -6616,6 +6823,16 @@ export interface DonationBarometerBlockSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LokalheldenWidgetBlock_select".
+ */
+export interface LokalheldenWidgetBlockSelect<T extends boolean = true> {
+  projectId?: T;
+  projectUrl?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "CardGridBlock_select".
  */
 export interface CardGridBlockSelect<T extends boolean = true> {
@@ -6767,6 +6984,7 @@ export interface TwoColumnBlockSelect<T extends boolean = true> {
         cardGrid?: T | CardGridBlockSelect<T>;
         contactPerson?: T | ContactPersonBlockSelect<T>;
         processSteps?: T | ProcessStepsBlockSelect<T>;
+        lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
       };
   rightColumn?:
     | T
@@ -6861,6 +7079,7 @@ export interface TwoColumnBlockSelect<T extends boolean = true> {
         cardGrid?: T | CardGridBlockSelect<T>;
         contactPerson?: T | ContactPersonBlockSelect<T>;
         processSteps?: T | ProcessStepsBlockSelect<T>;
+        lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
       };
   id?: T;
   blockName?: T;
@@ -7044,6 +7263,7 @@ export interface TabsBlockSelect<T extends boolean = true> {
               cardGrid?: T | CardGridBlockSelect<T>;
               contactPerson?: T | ContactPersonBlockSelect<T>;
               processSteps?: T | ProcessStepsBlockSelect<T>;
+              lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
             };
         id?: T;
       };
@@ -7121,6 +7341,15 @@ export interface TimelineCategorySelect<T extends boolean = true> {
   name?: T;
   description?: T;
   relatedTimelineEntries?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "faq-categories_select".
+ */
+export interface FaqCategoriesSelect<T extends boolean = true> {
+  name?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -8058,6 +8287,7 @@ export interface BillPdfsSelect<T extends boolean = true> {
 export interface HoefeSelect<T extends boolean = true> {
   name?: T;
   quartier?: T;
+  excludedFromReport?: T;
   groupId?: T;
   events?:
     | T
@@ -8075,6 +8305,17 @@ export interface HoefeSelect<T extends boolean = true> {
         id?: T;
       };
   reminderRecipientsOverride?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "hof-regions_select".
+ */
+export interface HofRegionsSelect<T extends boolean = true> {
+  hof?: T;
+  regions?: T;
+  hofName?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -8200,6 +8441,32 @@ export interface ChatImagesSelect<T extends boolean = true> {
               filename?: T;
             };
       };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "hof-dashboard-log_select".
+ */
+export interface HofDashboardLogSelect<T extends boolean = true> {
+  action?: T;
+  actor?: T;
+  actorName?: T;
+  hof?: T;
+  hofName?: T;
+  form?: T;
+  formTitle?: T;
+  submission?: T;
+  reviews?: T;
+  changes?:
+    | T
+    | {
+        field?: T;
+        label?: T;
+        from?: T;
+        to?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -8400,6 +8667,8 @@ export interface FormsSelect<T extends boolean = true> {
                           visitorTypeField?: T;
                           childNameField?: T;
                           maxPersons?: T;
+                          childCountField?: T;
+                          mealField?: T;
                           issuesBill?: T;
                           billFirstNameField?: T;
                           billLastNameField?: T;
@@ -8458,6 +8727,23 @@ export interface FormsSelect<T extends boolean = true> {
                                 id?: T;
                               };
                           required?: T;
+                          placement?: T;
+                          id?: T;
+                          blockName?: T;
+                        };
+                    earlierAnswers?:
+                      | T
+                      | {
+                          label?: T;
+                          sourceForm?: T;
+                          titleField?: T;
+                          answers?:
+                            | T
+                            | {
+                                field?: T;
+                                label?: T;
+                                id?: T;
+                              };
                           placement?: T;
                           id?: T;
                           blockName?: T;
@@ -8636,6 +8922,8 @@ export interface FormsSelect<T extends boolean = true> {
                                       visitorTypeField?: T;
                                       childNameField?: T;
                                       maxPersons?: T;
+                                      childCountField?: T;
+                                      mealField?: T;
                                       issuesBill?: T;
                                       billFirstNameField?: T;
                                       billLastNameField?: T;
@@ -8694,6 +8982,23 @@ export interface FormsSelect<T extends boolean = true> {
                                             id?: T;
                                           };
                                       required?: T;
+                                      placement?: T;
+                                      id?: T;
+                                      blockName?: T;
+                                    };
+                                earlierAnswers?:
+                                  | T
+                                  | {
+                                      label?: T;
+                                      sourceForm?: T;
+                                      titleField?: T;
+                                      answers?:
+                                        | T
+                                        | {
+                                            field?: T;
+                                            label?: T;
+                                            id?: T;
+                                          };
                                       placement?: T;
                                       id?: T;
                                       blockName?: T;
@@ -8806,6 +9111,7 @@ export interface FormSubmissionsSelect<T extends boolean = true> {
   workflowResults?: T;
   'helper-jobs'?: T;
   hof?: T;
+  excludedFromReport?: T;
   hofReviewStatus?: T;
   hofFeedback?: T;
   hofFinal?: T;
@@ -9070,6 +9376,10 @@ export interface Header {
          * Shown next to "Menu" on large screens. An entry with sub entries opens the menu at its column. Entries that do not fit are left out of the bar, never out of the menu.
          */
         pinnedToHeader?: boolean | null;
+        /**
+         * Shown in red on a light red background in the header bar and in red in the menu on phones. Best used for a single entry.
+         */
+        highlightInRed?: boolean | null;
         linkField?: {
           type?: ('reference' | 'custom' | 'email') | null;
           reference?:
@@ -9576,6 +9886,7 @@ export interface AppLandingPage {
           }
         | DonationCtaBlock
         | DonationBarometerBlock
+        | LokalheldenWidgetBlock
         | {
             linkField?: {
               type?: ('reference' | 'custom' | 'email') | null;
@@ -10171,7 +10482,7 @@ export interface BillSetting {
      */
     attachExcel?: boolean | null;
     /**
-     * Comma-separated list of email addresses. Receives the general registration report (PDF). Does not receive confidential financial figures.
+     * Comma-separated list of email addresses. Receives the general registration report and the report by region (PDF). Does not receive confidential financial figures.
      */
     recipients?: string | null;
     /**
@@ -10300,7 +10611,7 @@ export interface VisitDayBillSetting {
 export interface HofDashboardSetting {
   id: string;
   /**
-   * The dashboard’s tabs in their order, between "Overview" and "Documents". A form picks its tab under "Hof dashboard", a deadline or document here. A tab still in use cannot be removed. The forms of "Material" are the material orders the Ressort confirms one by one.
+   * The dashboard’s tabs in their order, between "Overview" and "Documents". A form picks its tab under "Hof dashboard", a deadline, info or document here. A tab still in use cannot be removed. The forms of "Material" are the material orders the Ressort confirms one by one.
    */
   areas?:
     | {
@@ -10317,6 +10628,39 @@ export interface HofDashboardSetting {
         date: string;
         title: string;
         area: string;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * What the Höfe should know but hand nothing in for. Shown in this order below the forms, folded up.
+   */
+  infos?:
+    | {
+        title: string;
+        area: string;
+        /**
+         * Read without opening the info.
+         */
+        summary?: string | null;
+        body?: {
+          root: {
+            type: string;
+            children: {
+              type: any;
+              version: number;
+              [k: string]: unknown;
+            }[];
+            direction: ('ltr' | 'rtl') | null;
+            format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+            indent: number;
+            version: number;
+          };
+          [k: string]: unknown;
+        } | null;
+        /**
+         * Shown here and under "Documents", no longer with the forms of the tab.
+         */
+        documents?: (string | Document)[] | null;
         id?: string | null;
       }[]
     | null;
@@ -10440,6 +10784,7 @@ export interface HeaderSelect<T extends boolean = true> {
     | {
         label?: T;
         pinnedToHeader?: T;
+        highlightInRed?: T;
         linkField?:
           | T
           | {
@@ -10687,6 +11032,7 @@ export interface AppLandingPageSelect<T extends boolean = true> {
             };
         donationCta?: T | DonationCtaBlockSelect<T>;
         donationBarometer?: T | DonationBarometerBlockSelect<T>;
+        lokalheldenWidget?: T | LokalheldenWidgetBlockSelect<T>;
         newsCard?:
           | T
           | {
@@ -11030,6 +11376,16 @@ export interface HofDashboardSettingsSelect<T extends boolean = true> {
         date?: T;
         title?: T;
         area?: T;
+        id?: T;
+      };
+  infos?:
+    | T
+    | {
+        title?: T;
+        area?: T;
+        summary?: T;
+        body?: T;
+        documents?: T;
         id?: T;
       };
   documents?:
@@ -11382,6 +11738,7 @@ export interface TaskCreateCollectionExport {
       | 'generic-page'
       | 'timeline'
       | 'timelineCategory'
+      | 'faq-categories'
       | 'images'
       | 'userSubmittedImages'
       | 'documents'
@@ -11414,12 +11771,14 @@ export interface TaskCreateCollectionExport {
       | 'bank-imports'
       | 'bill-pdfs'
       | 'hoefe'
+      | 'hof-regions'
       | 'wristbands'
       | 'wristband-helpers'
       | 'outgoing-emails'
       | 'email-suppressions'
       | 'payload-workers'
       | 'chat-images'
+      | 'hof-dashboard-log'
       | 'smtp-bounce-mail-tracking'
       | 'forms'
       | 'form-submissions'

@@ -16,7 +16,7 @@ const errorForbiddenDescription: Record<Locale, React.JSX.Element> = {
     <>
       You do not have permission to view this page. If you believe this is an error, please contact
       the administrator or go back to the{' '}
-      <LinkComponent href="/" className="font-bold text-red-600">
+      <LinkComponent href="/en" className="font-bold text-red-600">
         home page
       </LinkComponent>
       .
@@ -36,7 +36,7 @@ const errorForbiddenDescription: Record<Locale, React.JSX.Element> = {
     <>
       Vous n&#39;avez pas l&#39;autorisation de voir cette page. Si vous pensez qu&#39;il s&#39;agit
       d&#39;une erreur, veuillez contacter l&#39;administrateur ou revenir à la{' '}
-      <LinkComponent href="/" className="font-bold text-red-600">
+      <LinkComponent href="/fr" className="font-bold text-red-600">
         page d&#39;accueil
       </LinkComponent>
       .

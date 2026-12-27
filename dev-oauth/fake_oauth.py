@@ -82,6 +82,27 @@ SELECTABLE_GROUPS = [
         "role_class": "editor",
         "description": "Plans the Schichteinsätze, their Schichtleitung and the quota of each Hof.",
     },
+    {
+        "id": 120,
+        "group_name": "Regionsverantwortliche Zürich",
+        "role_name": "Mitglied",
+        "role_class": "Group::DachverbandGremium::Mitglied",
+        "description": "Sees where the Höfe of the region Zürich stand.",
+    },
+    {
+        "id": 121,
+        "group_name": "Regionsverantwortliche Ostschweiz",
+        "role_name": "Mitglied",
+        "role_class": "Group::DachverbandGremium::Mitglied",
+        "description": "Sees where the Höfe of the region Ostschweiz stand.",
+    },
+    {
+        "id": 122,
+        "group_name": "Regionsverantwortliche AG-SO-LU-ZG",
+        "role_name": "Mitglied",
+        "role_class": "Group::DachverbandGremium::Mitglied",
+        "description": "Sees where the Höfe of the region AG-SO-LU-ZG stand.",
+    },
 ]
 
 
@@ -262,6 +283,18 @@ FAKE_USERS = [
             {"group_id": 112, "group_name": "Helferpool", "role_name": "Helferpool", "role_class": "editor"}
         ],
         "comment": "Dieser Benutzer gehört zum Helferpool: plant die Schichteinsätze und die Kontingente der Höfe, ohne die übrigen Rechte des Web-Teams."
+    },
+    {
+        "id": "12",
+        "email": "benutzer12@conveniat27.ch",
+        "first_name": "Regionsverantwortliche Person",
+        "last_name": "Zürich und Ostschweiz",
+        "nickname": "Region",
+        "roles": [
+            {"group_id": 120, "group_name": "Regionsverantwortliche Zürich", "role_name": "Mitglied", "role_class": "Group::DachverbandGremium::Mitglied"},
+            {"group_id": 121, "group_name": "Regionsverantwortliche Ostschweiz", "role_name": "Mitglied", "role_class": "Group::DachverbandGremium::Mitglied"}
+        ],
+        "comment": "Verantwortliche Person der Regionen Zürich und Ostschweiz: sieht auf dem Hof-Dashboard den Stand ihrer Höfe, ohne etwas zu ändern."
     }
 ]
 

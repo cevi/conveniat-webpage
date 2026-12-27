@@ -1,7 +1,7 @@
 import { createOtelLogDestination } from '@/features/payload-cms/payload-cms/utils/otel-log-destination';
 import { createLogger } from '@/utils/server-logger';
-import type { Logger, LogRecord } from '@opentelemetry/api-logs';
-import { logs, SeverityNumber } from '@opentelemetry/api-logs';
+import type { Logger, LogRecord } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
 
 const collector = (): { lines: string[]; write: (line: string) => void } => {
   const lines: string[] = [];
@@ -126,6 +126,7 @@ describe('createLogger', () => {
     const emitted: LogRecord[] = [];
     const stdout: string[] = [];
     jest.spyOn(logs, 'getLogger').mockReturnValue({
+      enabled: (): boolean => true,
       emit: (record: LogRecord): void => void emitted.push(record),
     } satisfies Logger);
 

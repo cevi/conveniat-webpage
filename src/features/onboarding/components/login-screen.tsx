@@ -5,7 +5,8 @@ import { useNativeAppLoginEvents } from '@/features/onboarding/hooks/use-native-
 import type { StaticTranslationString } from '@/types/types';
 import { handleLogin } from '@/utils/login-handler';
 import { Loader2 } from 'lucide-react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const loginText: StaticTranslationString = {
   en: 'Some app functionality require authentication, please log in.',

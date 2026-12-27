@@ -37,6 +37,16 @@ jest.mock('@/features/billing/services/render-double-payment-report', () => ({
   renderDoublePaymentReportPdf: jest.fn().mockResolvedValue(Buffer.from('pdf')),
 }));
 
+const mockFindRegionReport = jest.fn();
+jest.mock('@/features/payload-cms/payload-cms/region-report/find-region-report', () => ({
+  findRegionReport: (...args: unknown[]): unknown => mockFindRegionReport(...args),
+}));
+jest.mock('@/features/billing/services/region-report-document', () => ({
+  buildRegionReportAttachment: jest
+    .fn()
+    .mockResolvedValue({ filename: 'anmeldestand-regionen.pdf', content: Buffer.from('pdf') }),
+}));
+
 const NOW = new Date('2026-08-31T09:00:00');
 
 const participant = (overrides: Partial<BillParticipant>): BillParticipant =>
@@ -281,6 +291,11 @@ describe('buildWeeklyReportAttachment', () => {
   });
 });
 
+const attachmentsOf = (mockPayload: ReturnType<typeof createMockPayload>): string[][] =>
+  (mockPayload.sendEmail.mock.calls as unknown as [{ attachments: { filename: string }[] }][]).map(
+    ([mail]) => mail.attachments.map((attachment) => attachment.filename),
+  );
+
 describe('sendWeeklyReport', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -400,6 +415,30 @@ describe('sendWeeklyReport', () => {
     expect(updateCalls[0]?.[0].slug).toBe('bill-settings');
     expect(updateCalls[0]?.[0].data.scheduledReport.lastSentAt).toBe(NOW.toISOString());
     expect(mockRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it('attaches the report by region to the general mail, and not to the finance mail', async () => {
+    mockAcquire.mockResolvedValue({ acquired: true, lock: { release: jest.fn() } });
+    mockFindRegionReport.mockResolvedValueOnce({});
+    const mockPayload = createMockPayload();
+
+    await sendWeeklyReport(mockPayload as unknown as Payload, { now: NOW });
+
+    const [general, finance] = attachmentsOf(mockPayload);
+    expect(general).toEqual(['anmeldestand-2026-08-31.pdf', 'anmeldestand-regionen.pdf']);
+    expect(finance).not.toContain('anmeldestand-regionen.pdf');
+  });
+
+  it('sends the weekly mail without the report by region when that one fails', async () => {
+    mockAcquire.mockResolvedValue({ acquired: true, lock: { release: jest.fn() } });
+    mockFindRegionReport.mockRejectedValueOnce(new Error('broken form'));
+    const mockPayload = createMockPayload();
+
+    const result = await sendWeeklyReport(mockPayload as unknown as Payload, { now: NOW });
+
+    expect(result.sent).toBe(true);
+    expect(attachmentsOf(mockPayload)[0]).toEqual(['anmeldestand-2026-08-31.pdf']);
+    expect(mockPayload.logger.error).toHaveBeenCalled();
   });
 
   it('sends only general email without Excel when finance recipients are not configured', async () => {

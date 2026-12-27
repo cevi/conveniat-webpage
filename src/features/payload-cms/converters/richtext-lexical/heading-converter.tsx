@@ -5,8 +5,8 @@ import { nodeToAnchorReference } from '@/utils/node-to-anchor-reference';
 import { cn } from '@/utils/tailwindcss-override';
 import type { SerializedHeadingNode } from '@payloadcms/richtext-lexical';
 import type { JSXConverters } from '@payloadcms/richtext-lexical/react';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React from 'react';
 
 /**
  * Converts a heading node to JSX.

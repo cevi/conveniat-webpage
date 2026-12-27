@@ -118,6 +118,8 @@ export const useQrScanner = (
     let timer: ReturnType<typeof setInterval> | undefined;
     let stopped = false;
     let rejected: string | undefined;
+    // the cleanup sets `stopped` while `start` awaits, which narrowing cannot see
+    const isStopped = (): boolean => stopped;
 
     const start = async (): Promise<void> => {
       let detect: DetectQrCode;
@@ -138,12 +140,21 @@ export const useQrScanner = (
         setCameraState('unsupported');
         return;
       }
-      if (stopped) {
+      if (isStopped()) {
         for (const track of stream.getTracks()) track.stop();
         return;
       }
       video.srcObject = stream;
-      await video.play();
+      try {
+        await video.play();
+      } catch {
+        // closing the scanner while the video starts aborts `play()`
+        if (isStopped()) return;
+        for (const track of stream.getTracks()) track.stop();
+        setCameraState('unsupported');
+        return;
+      }
+      if (isStopped()) return;
       setCameraState('scanning');
       timer = setInterval(() => {
         // starting from a promise turns a throwing synchronous decoder into a rejection

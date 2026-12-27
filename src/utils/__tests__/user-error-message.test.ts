@@ -1,6 +1,6 @@
 import { createErrorThrower, formatTRPCError, invariantError } from '@/trpc/error-formatter';
 import { userErrorMessage } from '@/utils/user-error-message';
-import { createTRPCClient, httpBatchLink } from '@trpc/client';
+import { createTRPCClient, httpBatchLink, routerType } from '@trpc/client';
 import { initTRPC, TRPCError } from '@trpc/server';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { z } from 'zod';
@@ -56,7 +56,8 @@ const offline: FetchEsque = (): Promise<Response> =>
 
 /** The error the real client raises for one enrolment over the given fetch. */
 const failEnrol = async (fetchImpl: FetchEsque, courseId: string): Promise<unknown> => {
-  const client = createTRPCClient<typeof router>({
+  const client = createTRPCClient({
+    router: routerType<typeof router>(),
     links: [httpBatchLink({ url: 'http://localhost/api/trpc', fetch: fetchImpl })],
   });
   try {

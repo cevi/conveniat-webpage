@@ -1,12 +1,13 @@
 'use client';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { Card } from '@/components/ui/card';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
-import { Skeleton } from '@/components/ui/skeleton';
 import type {
   MaterialOrderForm,
   MaterialOrderItem,
 } from '@/features/hof-dashboard/api/material-orders';
 import type { MaterialExportSheet } from '@/features/hof-dashboard/api/material-orders-export';
+import { ListSkeleton } from '@/features/hof-dashboard/components/dashboard-skeleton';
 import {
   LABEL_CLASS,
   Panel,
@@ -15,22 +16,26 @@ import {
   SectionHeading,
 } from '@/features/hof-dashboard/components/dashboard-ui';
 import { MaterialOrderReview } from '@/features/hof-dashboard/components/material-order-review';
+import { RetryMessage } from '@/features/hof-dashboard/components/retry-message';
 import { SortableHeader } from '@/features/hof-dashboard/components/sortable-header';
 import { useMaterialExport } from '@/features/hof-dashboard/hooks/use-material-export';
 import { sortRows, useTableSort } from '@/features/hof-dashboard/hooks/use-table-sort';
 import {
-  formatDate,
+  formatCountdown,
   formatDateTime,
+  formatDay,
   formatNumber,
   translate,
   type TextKey,
 } from '@/features/hof-dashboard/texts';
+import { shortTitles } from '@/features/hof-dashboard/utils/short-titles';
+import { daysUntil } from '@/features/hof-dashboard/utils/submission-progress';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { ChevronDown, Download, FileSpreadsheet } from 'lucide-react';
 import type React from 'react';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
@@ -61,7 +66,10 @@ const Segmented = <T extends string>({
         key={option.value}
         type="button"
         aria-pressed={option.value === value}
-        className={cn(segmentClassName(option.value === value), 'px-4 text-sm font-semibold')}
+        className={cn(
+          segmentClassName(option.value === value),
+          'px-3 text-sm font-semibold whitespace-nowrap @min-[640px]/dashboard:px-4',
+        )}
         onClick={() => onChange(option.value)}
       >
         {option.label}
@@ -109,17 +117,21 @@ const HofBars: React.FC<{
       {orders.map((order) => (
         <li
           key={order.hofId}
-          className="grid grid-cols-[minmax(8rem,16rem)_minmax(0,1fr)_4rem] items-center gap-3"
+          className="grid grid-cols-[minmax(0,1fr)_4rem] items-center gap-3 @min-[640px]/dashboard:grid-cols-[minmax(8rem,16rem)_minmax(0,1fr)_4rem]"
         >
           <button
             type="button"
-            className="min-h-9 cursor-pointer truncate text-left text-sm text-green-900 hover:underline @min-[900px]/dashboard:pointer-fine:min-h-[28px] @min-[900px]/dashboard:pointer-fine:text-[14px]"
+            data-order={order.hofId}
+            className="min-h-11 cursor-pointer truncate text-left text-sm text-green-900 hover:underline @min-[900px]/dashboard:pointer-fine:min-h-[28px] @min-[900px]/dashboard:pointer-fine:text-[14px]"
             aria-label={translate('openOrder', locale, { hof: order.hofName })}
             onClick={() => onOpen(order.hofId)}
           >
             {order.hofName}
           </button>
-          <span aria-hidden className="bg-quiet h-2.5 overflow-hidden rounded-full">
+          <span
+            aria-hidden
+            className="bg-quiet hidden h-2.5 overflow-hidden rounded-full @min-[640px]/dashboard:block"
+          >
             <span
               className="bg-conveniat-green block h-full rounded-full"
               style={{ width: `${(order.quantity / largest) * 100}%` }}
@@ -142,6 +154,9 @@ const STICKY_HEAD = 'sticky z-20 bg-page shadow-[0_1px_0] shadow-line';
 
 /** The line beside a sticky first column, for rows scrolled sideways under it. */
 const STICKY_COLUMN = 'sticky left-0 z-10 shadow-[1px_0_0] shadow-line';
+
+/** A column a phone has no room for; what it says is in the row's details too. */
+const WIDE_COLUMN = 'hidden @min-[640px]/dashboard:table-cell';
 
 type TotalColumn = 'material' | 'total' | 'hoefe' | 'largest';
 
@@ -204,10 +219,10 @@ const TotalTable: React.FC<{
         )}
       >
         <tr className={LABEL_CLASS}>
-          {head('material', 'material', 'rounded-tl-[14px] pl-2 @xl:pl-3')}
-          {head('total', 'xlsxTotal')}
-          {head('hoefe', 'xlsxHoefe')}
-          {head('largest', 'largestOrder', 'rounded-tr-[14px] pr-2 @xl:pr-3')}
+          {head('material', 'material', 'pl-2 @xl:pl-3')}
+          {head('total', 'xlsxTotal', 'pr-2 @min-[640px]/dashboard:pr-0')}
+          {head('hoefe', 'xlsxHoefe', WIDE_COLUMN)}
+          {head('largest', 'largestOrder', cn(WIDE_COLUMN, 'pr-2 @xl:pr-3'))}
         </tr>
       </thead>
       {groups.map(({ section, rows }, index) => (
@@ -235,7 +250,9 @@ const TotalTable: React.FC<{
                   className="px-5 py-1 text-left font-normal @xl:px-6 @min-[900px]/dashboard:pointer-fine:py-0"
                 >
                   {orders.length === 0 ? (
-                    <span className={cn('flex min-h-11 items-center text-green-700', DESKTOP_ROW)}>
+                    <span
+                      className={cn('flex min-h-11 items-center pl-6 text-green-700', DESKTOP_ROW)}
+                    >
                       {item.name}
                     </span>
                   ) : (
@@ -262,14 +279,21 @@ const TotalTable: React.FC<{
                 </th>
                 <td
                   className={cn(
-                    'px-3 text-right font-semibold tabular-nums',
+                    'px-5 text-right font-semibold tabular-nums @min-[640px]/dashboard:px-3',
                     total === 0 ? 'text-gray-400' : 'text-green-900',
                   )}
                 >
                   {formatNumber(total, locale)}
                 </td>
-                <td className="px-3 text-right text-green-800 tabular-nums">{orders.length}</td>
-                <td className="px-5 text-right text-green-800 tabular-nums @xl:px-6">
+                <td className={cn(WIDE_COLUMN, 'px-3 text-right text-green-800 tabular-nums')}>
+                  {orders.length}
+                </td>
+                <td
+                  className={cn(
+                    WIDE_COLUMN,
+                    'px-5 text-right text-green-800 tabular-nums @xl:px-6',
+                  )}
+                >
                   {orders[0] === undefined ? '–' : formatNumber(orders[0].quantity, locale)}
                 </td>
               </tr>,
@@ -292,7 +316,7 @@ const TotalTable: React.FC<{
 type PerHofColumn = 'hof' | `item:${string}`;
 
 /**
- * What each Hof gets at the handout: one row per Hof, one column per material, sortable by the
+ * What each Hof that ordered gets at the handout: one row per Hof, one column per material, sortable by the
  * Hof or by any material. Scrolls in a box of its own, both ways, with the materials on top and
  * the Höfe on the left staying in place.
  */
@@ -303,27 +327,39 @@ const PerHofTable: React.FC<{
 }> = ({ form, onOpen, locale }) => {
   const { sort, toggle } = useTableSort<PerHofColumn>();
   const sections = bySection(form.items);
-  const hasSections = sections.some(({ section }) => section !== undefined);
+  // the first materials often have none, and a row for one heading is a row of nothing
+  const hasSections = sections.length > 1 || sections[0]?.section !== undefined;
   const hoefe = sortRows(
-    form.hoefe,
+    form.hoefe.filter((hof) => hof.orderedAt !== undefined),
     sort,
     (hof, column) => (column === 'hof' ? hof.hofName : (hof.quantities[column.slice(5)] ?? 0)),
     locale,
   );
+  const hofHead = (
+    <SortableHeader
+      sortKey="hof"
+      sort={sort}
+      onSort={toggle}
+      rowSpan={hasSections ? 2 : 1}
+      className={cn(STICKY_COLUMN, 'bg-page @xl:pl-2', LABEL_CLASS)}
+    >
+      {translate('hof', locale)}
+    </SortableHeader>
+  );
   return (
     // as tall as the window under the site's header, so its own header can stay in place
-    <div className="max-h-[calc(100dvh-var(--app-header-height)-2rem)] overflow-auto overscroll-x-contain">
+    <div className="isolate max-h-[calc(100dvh-var(--app-header-height)-var(--page-bar-height,0px)-2rem)] overflow-auto overscroll-x-contain">
       <table className="w-max min-w-full text-sm @min-[900px]/dashboard:pointer-fine:text-[14px]">
         <thead className={cn(STICKY_HEAD, 'top-0')}>
           {hasSections && (
             <tr className={LABEL_CLASS}>
-              <th scope="col" className={cn(STICKY_COLUMN, 'bg-page')} />
+              {hofHead}
               {sections.map(({ section, items }, index) => (
                 <th
                   key={section ?? `section-${index}`}
                   scope="colgroup"
                   colSpan={items.length}
-                  className="border-line border-l px-3 pt-3 text-left font-bold"
+                  className="border-line border-l px-3 pt-3 text-left"
                 >
                   {section}
                 </th>
@@ -331,14 +367,7 @@ const PerHofTable: React.FC<{
             </tr>
           )}
           <tr>
-            <SortableHeader
-              sortKey="hof"
-              sort={sort}
-              onSort={toggle}
-              className={cn(STICKY_COLUMN, 'bg-page pl-2', LABEL_CLASS)}
-            >
-              {translate('hof', locale)}
-            </SortableHeader>
+            {!hasSections && hofHead}
             {form.items.map((item) => (
               <SortableHeader
                 key={item.id}
@@ -360,24 +389,20 @@ const PerHofTable: React.FC<{
                 scope="row"
                 className={cn(
                   STICKY_COLUMN,
-                  'bg-white px-5 py-1 text-left font-normal group-hover:bg-gray-50 @min-[900px]/dashboard:pointer-fine:py-0',
+                  'bg-white px-3 py-1 text-left font-normal group-hover:bg-gray-50 @xl:px-5 @min-[900px]/dashboard:pointer-fine:py-0',
                 )}
               >
                 <button
                   type="button"
+                  data-order={hof.hofId}
                   className={cn(
-                    'flex min-h-11 max-w-60 cursor-pointer items-center gap-2 text-left text-green-900 hover:underline',
+                    'flex min-h-11 max-w-[9.5rem] cursor-pointer items-center gap-2 text-left text-green-900 hover:underline @3xl:max-w-60',
                     DESKTOP_ROW,
                   )}
                   aria-label={translate('openOrder', locale, { hof: hof.hofName })}
                   onClick={() => onOpen(hof.hofId)}
                 >
                   {hof.hofName}
-                  {hof.orderedAt === undefined && (
-                    <span className="text-xs text-green-600">
-                      ({translate('legendMissing', locale)})
-                    </span>
-                  )}
                 </button>
               </th>
               {form.items.map((item) => {
@@ -404,7 +429,7 @@ const PerHofTable: React.FC<{
               scope="row"
               className={cn(
                 STICKY_COLUMN,
-                'bg-white px-5 py-3 text-left text-green-900 @min-[900px]/dashboard:pointer-fine:py-[8px]',
+                'bg-white px-3 py-3 text-left text-green-900 @xl:px-5 @min-[900px]/dashboard:pointer-fine:py-[8px]',
               )}
             >
               {translate('xlsxTotal', locale)}
@@ -527,14 +552,15 @@ const ExportSheet: React.FC<{
 };
 
 /** A Hof's name that opens its order. */
-const HofLink: React.FC<{ name: string; onOpen: () => void; locale: Locale }> = ({
-  name,
-  onOpen,
-  locale,
-}) => (
+const HofLink: React.FC<{
+  hof: { hofId: string; hofName: string };
+  onOpen: () => void;
+  locale: Locale;
+}> = ({ hof: { hofId, hofName: name }, onOpen, locale }) => (
   <button
     type="button"
-    className="cursor-pointer text-left font-semibold text-green-900 underline-offset-2 hover:underline"
+    data-order={hofId}
+    className="min-h-11 cursor-pointer text-left font-semibold text-green-900 underline-offset-2 hover:underline @min-[900px]/dashboard:pointer-fine:min-h-0"
     aria-label={translate('openOrder', locale, { hof: name })}
     onClick={onOpen}
   >
@@ -542,18 +568,36 @@ const HofLink: React.FC<{ name: string; onOpen: () => void; locale: Locale }> = 
   </button>
 );
 
-/** Who ordered and who did not, what changed since the export, and the Höfe's remarks. */
-const SidePanels: React.FC<{
+/** A part under the table, its heading over its card. */
+const Section: React.FC<{ title: string; detail?: string; children: React.ReactNode }> = ({
+  title,
+  detail,
+  children,
+}) => (
+  <section className="space-y-2">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+      <SectionHeading>{title}</SectionHeading>
+      {detail !== undefined && <span className="text-sm text-green-700">{detail}</span>}
+    </div>
+    <Card as="ul" divided>
+      {children}
+    </Card>
+  </section>
+);
+
+/** What changed since the export, what the Höfe remarked, and who has not ordered. */
+const Below: React.FC<{
   form: MaterialOrderForm;
   onOpen: (hofId: string) => void;
-  className?: string;
   locale: Locale;
-}> = ({ form, onOpen, className, locale }) => {
-  const ordered = form.hoefe.filter((hof) => hof.orderedAt !== undefined);
+}> = ({ form, onOpen, locale }) => {
   const missing = form.hoefe.filter((hof) => hof.orderedAt === undefined);
-  const changed = ordered
-    .filter((hof) => hof.changedSinceExport)
-    .toSorted((a, b) => (b.orderedAt ?? '').localeCompare(a.orderedAt ?? ''));
+  const changed =
+    form.exportedAt === undefined
+      ? []
+      : form.hoefe
+          .filter((hof) => hof.changedSinceExport)
+          .toSorted((a, b) => (b.orderedAt ?? '').localeCompare(a.orderedAt ?? ''));
   const remarks = form.hoefe.flatMap((hof) => {
     const counted = form.mode === 'entries' ? hof.versions : hof.versions.slice(0, 1);
     const all = counted.flatMap((version) => version.remarks);
@@ -561,92 +605,140 @@ const SidePanels: React.FC<{
   });
 
   return (
-    <div className={cn('space-y-6', className)}>
-      <Panel className="space-y-3">
-        <SectionHeading className="text-xl">{translate('orderedState', locale)}</SectionHeading>
-        <p className="text-base text-green-800">
-          {translate('orderedCount', locale, { n: ordered.length, total: form.hoefe.length })}
-        </p>
-        {missing.length === 0 ? (
-          <p className="text-sm text-green-700">{translate('allOrdered', locale)}</p>
-        ) : (
-          <details className="group text-sm">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold text-green-900">
-              <ChevronDown aria-hidden className="h-4 w-4 transition group-open:rotate-180" />
-              {translate('notOrderedCount', locale, { n: missing.length })}
-            </summary>
-            <ul className="space-y-1 pl-6 text-green-800">
-              {missing.map((hof) => (
-                <li key={hof.hofId}>{hof.hofName}</li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </Panel>
-
-      <Panel className="space-y-3">
-        <SectionHeading className="text-xl">
-          {translate('changedSinceExport', locale)}
-        </SectionHeading>
-        <p className="text-sm text-green-700">
-          {form.exportedAt === undefined
-            ? translate('neverExported', locale)
-            : translate('lastExportOn', locale, {
-                date: formatDateTime(form.exportedAt, locale),
-              })}
-        </p>
-        {form.exportedAt !== undefined &&
-          (changed.length === 0 ? (
-            <p className="text-base text-green-800">{translate('nothingChanged', locale)}</p>
-          ) : (
-            <ul className="divide-line divide-y text-base">
-              {changed.map((hof) => (
-                <li key={hof.hofId} className="flex items-baseline justify-between gap-3 py-2">
-                  <HofLink name={hof.hofName} onOpen={() => onOpen(hof.hofId)} locale={locale} />
-                  <span className="shrink-0 text-sm text-green-700 tabular-nums">
-                    {formatDate(hof.orderedAt ?? '', locale)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+    <div className="max-w-3xl space-y-6">
+      {form.exportedAt !== undefined && (
+        <Section
+          title={translate('changedSinceExport', locale)}
+          detail={formatDateTime(form.exportedAt, locale)}
+        >
+          {changed.length === 0 && (
+            <li className="px-5 py-3 text-base text-green-700">
+              {translate('nothingChanged', locale)}
+            </li>
+          )}
+          {changed.map((hof) => (
+            <li key={hof.hofId} className="flex items-baseline justify-between gap-3 px-5 py-3">
+              <HofLink hof={hof} onOpen={() => onOpen(hof.hofId)} locale={locale} />
+              <span className="shrink-0 text-sm text-green-700 tabular-nums">
+                {formatDay(hof.orderedAt ?? '', locale, 'long')}
+              </span>
+            </li>
           ))}
-      </Panel>
-
-      <Panel className="space-y-3">
-        <SectionHeading className="text-xl">{translate('remarks', locale)}</SectionHeading>
-        {remarks.length === 0 ? (
-          <p className="text-sm text-green-700">{translate('noRemarks', locale)}</p>
-        ) : (
-          <ul className="divide-line divide-y">
-            {remarks.map(({ hof, remarks: ofHof }) => (
-              <li key={hof.hofId} className="space-y-1 py-3 first:pt-0 last:pb-0">
-                <HofLink name={hof.hofName} onOpen={() => onOpen(hof.hofId)} locale={locale} />
-                {ofHof.map((remark, index) => (
-                  <p key={index} className="text-sm whitespace-pre-line text-green-800">
-                    <span className="text-green-600">{remark.label}: </span>
-                    {remark.text}
-                  </p>
-                ))}
+        </Section>
+      )}
+      {remarks.length > 0 && (
+        <Section title={translate('remarks', locale)}>
+          {remarks.map(({ hof, remarks: ofHof }) => (
+            <li key={hof.hofId} className="space-y-1 px-5 py-3">
+              <HofLink hof={hof} onOpen={() => onOpen(hof.hofId)} locale={locale} />
+              {ofHof.map((remark, index) => (
+                <p key={index} className="text-base whitespace-pre-line text-green-800">
+                  <span className="text-green-700">{remark.label}: </span>
+                  {remark.text}
+                </p>
+              ))}
+            </li>
+          ))}
+        </Section>
+      )}
+      {missing.length > 0 && (
+        <details className="group">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-base font-semibold text-green-900 focus-visible:outline-2 focus-visible:outline-green-600">
+            <ChevronDown aria-hidden className="h-4 w-4 transition group-open:rotate-180" />
+            {translate('notOrderedCount', locale, { n: missing.length })}
+          </summary>
+          <ul className="gap-x-6 pt-1 text-base text-green-800 @3xl:columns-2">
+            {missing.map((hof) => (
+              <li key={hof.hofId} className="break-inside-avoid py-1">
+                {hof.hofName}
               </li>
             ))}
           </ul>
-        )}
-      </Panel>
+        </details>
+      )}
     </div>
   );
 };
 
+/** How many ordered, and until when the others can. */
+const OrderedLine: React.FC<{ form: MaterialOrderForm; locale: Locale }> = ({ form, locale }) => {
+  const ordered = form.hoefe.filter((hof) => hof.orderedAt !== undefined).length;
+  const daysLeft = form.deadline === undefined ? undefined : daysUntil(form.deadline, new Date());
+  return (
+    <p className="text-base text-green-900">
+      {translate('orderedCount', locale, { n: ordered, total: form.hoefe.length })}
+      {form.deadline !== undefined && daysLeft !== undefined && (
+        <span className="text-green-700">
+          {' · '}
+          {translate('dueOn', locale, { date: formatDay(form.deadline, locale, 'long') })}
+          {daysLeft >= 0 && ` · ${formatCountdown(daysLeft, locale)}`}
+        </span>
+      )}
+    </p>
+  );
+};
+
+/** The form and view the Ressort looked at, for the way back from a Hof. */
+export interface MaterialMemory {
+  formId: string | undefined;
+  view: View;
+}
+
+export const NEW_MATERIAL: MaterialMemory = { formId: undefined, view: 'total' };
+
+/** Takes an order out of the address that no form or Hof stands for. */
+const useDropUnknown = (unknown: boolean, onUnknown: () => void): void => {
+  useEffect(() => {
+    if (unknown) onUnknown();
+  }, [unknown, onUnknown]);
+};
+
+/** Back on the list moves the focus to the Hof whose order was open. */
+const useFocusOrdered = (
+  list: RefObject<HTMLElement | null>,
+  openHofId: string | undefined,
+): void => {
+  const left = useRef<string>(undefined);
+  useEffect(() => {
+    if (openHofId === undefined && left.current !== undefined) {
+      list.current
+        ?.querySelector<HTMLElement>(`[data-order="${CSS.escape(left.current)}"]`)
+        ?.focus();
+    }
+    left.current = openHofId;
+  }, [list, openHofId]);
+};
+
 /**
  * The material orders of every Hof, for the Ressort: per form either how much of each material
- * is needed, with every Hof's share behind a row, or what each Hof gets, with who has not
- * ordered, what changed since the last export and the Höfe's remarks beside it, and the Excel
- * export. Only what counts is added up: the newest version of each Hof's order. A Hof opens its
+ * is needed, with every Hof's share behind a row, or what each Hof gets, with the Excel export
+ * above it and what changed since the last one, the Höfe's remarks and who has not ordered
+ * below. Only what counts is added up: the newest version of each Hof's order. A Hof opens its
  * order for review.
  */
 export const MaterialOrdersView: React.FC<{
-  onOpenHof: (hofId: string) => void;
+  /** The order the address names. */
+  order: { formId: string; hofId: string } | undefined;
+  onOrder: (order?: { formId: string; hofId: string }) => void;
+  /** The order the address names is none. */
+  onUnknownOrder: () => void;
+  onOpenHof: (hofId: string, formId: string) => void;
+  memory: MaterialMemory;
+  onRemember: (memory: MaterialMemory) => void;
+  drafts: Readonly<Record<string, string>>;
+  onDraft: (submissionId: string, text: string) => void;
   locale: Locale;
-}> = ({ onOpenHof, locale }) => {
+}> = ({
+  order,
+  onOrder,
+  onUnknownOrder,
+  onOpenHof,
+  memory,
+  onRemember,
+  drafts,
+  onDraft,
+  locale,
+}) => {
   const trpc = useTRPC();
   const orders = useQuery(
     trpc.hofDashboard.getMaterialOrderList.queryOptions(undefined, {
@@ -656,37 +748,23 @@ export const MaterialOrdersView: React.FC<{
       meta: { persist: false },
     }),
   );
-  const [formId, setFormId] = useState<string>();
-  const [view, setView] = useState<View>('total');
   const [exportOpen, setExportOpen] = useState(false);
   const exportButton = useRef<HTMLButtonElement>(null);
-  const [reviewing, setReviewing] = useState<string>();
+  const list = useRef<HTMLDivElement>(null);
+  const forms = orders.data ?? [];
+  const orderForm = order && forms.find(({ id }) => id === order.formId);
+  const reviewed = orderForm?.hoefe.find(({ hofId }) => hofId === order?.hofId);
+  useDropUnknown(
+    order !== undefined && orders.data !== undefined && reviewed === undefined,
+    onUnknownOrder,
+  );
+  useFocusOrdered(list, reviewed?.hofId);
 
-  if (orders.isLoading) {
-    return (
-      <div className="space-y-4" role="status">
-        <span className="sr-only">{translate('loading', locale)}</span>
-        <Skeleton className="h-11 w-80 bg-gray-200" />
-        <Skeleton className="h-96 w-full rounded-xl bg-gray-200" />
-      </div>
-    );
-  }
+  if (orders.isLoading) return <ListSkeleton locale={locale} />;
   if (orders.data === undefined) {
-    return (
-      <Panel className="space-y-4 text-base text-green-800">
-        <p>{translate(globalThis.navigator.onLine ? 'loadError' : 'offline', locale)}</p>
-        <button
-          type="button"
-          className={SECONDARY_BUTTON_CLASS}
-          onClick={() => void orders.refetch()}
-        >
-          {translate('retry', locale)}
-        </button>
-      </Panel>
-    );
+    return <RetryMessage locale={locale} onRetry={() => void orders.refetch()} />;
   }
-  const forms = orders.data;
-  const form = forms.find((candidate) => candidate.id === formId) ?? forms[0];
+  const form = forms.find(({ id }) => id === memory.formId) ?? forms[0];
   if (form === undefined) {
     return (
       <Panel>
@@ -695,83 +773,98 @@ export const MaterialOrdersView: React.FC<{
     );
   }
 
-  const reviewed = form.hoefe.find((hof) => hof.hofId === reviewing);
-  if (reviewed !== undefined) {
-    return (
-      <MaterialOrderReview
-        form={form}
-        hof={reviewed}
-        onBack={() => setReviewing(undefined)}
-        onOpenInDashboard={() => onOpenHof(reviewed.hofId)}
-        locale={locale}
-      />
-    );
-  }
+  const { view } = memory;
+  const titles = shortTitles(forms.map((candidate) => candidate.title));
+  const open = (hofId: string): void => onOrder({ formId: form.id, hofId });
+  const ordered = form.hoefe.some((hof) => hof.orderedAt !== undefined);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        {forms.length > 1 && (
-          <Segmented
-            label={translate('orderForm', locale)}
-            value={form.id}
-            onChange={setFormId}
-            options={forms.map((candidate) => ({ value: candidate.id, label: candidate.title }))}
-          />
-        )}
-        <Segmented<View>
-          label={translate('viewLabel', locale)}
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'total', label: translate('viewTotal', locale) },
-            { value: 'perHof', label: translate('viewPerHof', locale) },
-          ]}
+    <>
+      {orderForm !== undefined && reviewed !== undefined && (
+        <MaterialOrderReview
+          key={`${orderForm.id}-${reviewed.hofId}`}
+          form={orderForm}
+          hof={reviewed}
+          drafts={drafts}
+          onDraft={onDraft}
+          onBack={() => onOrder()}
+          onOpenInDashboard={() => onOpenHof(reviewed.hofId, orderForm.id)}
+          locale={locale}
         />
-        <button
-          type="button"
-          ref={exportButton}
-          aria-haspopup="dialog"
-          aria-expanded={exportOpen}
-          className={cn(SECONDARY_BUTTON_CLASS, '@3xl:ml-auto')}
-          onClick={() => setExportOpen(true)}
-        >
-          <FileSpreadsheet aria-hidden />
-          {translate('excelExport', locale)}
-          <ChevronDown aria-hidden />
-        </button>
-      </div>
-
-      <ExportSheet
-        open={exportOpen}
-        onOpenChange={setExportOpen}
-        anchor={exportButton}
-        forms={forms}
-        current={form}
-        locale={locale}
-      />
-
-      {/* what each Hof gets needs every column it can have, so the panels go under it */}
-      <div
-        className={cn(
-          'grid items-start gap-6',
-          view === 'total' && '@4xl:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]',
-        )}
-      >
-        <Panel className="min-w-0 overflow-clip p-0 @xl:p-0">
-          {view === 'total' ? (
-            <TotalTable form={form} onOpen={setReviewing} locale={locale} />
-          ) : (
-            <PerHofTable form={form} onOpen={setReviewing} locale={locale} />
+      )}
+      {/* stays as it was left while an order is open */}
+      <div ref={list} hidden={reviewed !== undefined} className="space-y-6">
+        <Panel className="max-w-[1280px] min-w-0 overflow-clip p-0 @xl:p-0">
+          <div className="space-y-3 px-5 py-4 @xl:px-6">
+            <div className="flex items-center justify-between gap-3 @min-[640px]/dashboard:flex-wrap">
+              {forms.length > 1 ? (
+                <Segmented
+                  label={translate('orderForm', locale)}
+                  value={form.id}
+                  onChange={(formId) => onRemember({ ...memory, formId })}
+                  options={forms.map((candidate, index) => ({
+                    value: candidate.id,
+                    label: titles[index] ?? candidate.title,
+                  }))}
+                />
+              ) : (
+                <SectionHeading>{form.title}</SectionHeading>
+              )}
+              <button
+                type="button"
+                ref={exportButton}
+                aria-haspopup="dialog"
+                aria-expanded={exportOpen}
+                title={translate('excelExport', locale)}
+                className={cn(
+                  SECONDARY_BUTTON_CLASS,
+                  'px-3 text-sm sm:text-sm @min-[640px]/dashboard:px-4',
+                )}
+                onClick={() => setExportOpen(true)}
+              >
+                <FileSpreadsheet aria-hidden />
+                {/* an icon where the choice of the form needs the room */}
+                <span className="sr-only @min-[640px]/dashboard:not-sr-only">
+                  {translate('excelExport', locale)}
+                </span>
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <OrderedLine form={form} locale={locale} />
+              {ordered && (
+                <Segmented
+                  label={translate('viewLabel', locale)}
+                  value={view}
+                  onChange={(next) => onRemember({ ...memory, view: next })}
+                  options={(['total', 'perHof'] as const).map((candidate) => ({
+                    value: candidate,
+                    label: translate(SHEET_LABELS[candidate], locale),
+                  }))}
+                />
+              )}
+            </div>
+          </div>
+          {ordered && (
+            <div className="border-line border-t">
+              {view === 'total' ? (
+                <TotalTable key={form.id} form={form} onOpen={open} locale={locale} />
+              ) : (
+                <PerHofTable key={form.id} form={form} onOpen={open} locale={locale} />
+              )}
+            </div>
           )}
         </Panel>
-        <SidePanels
-          form={form}
-          onOpen={setReviewing}
+        {ordered && <Below form={form} onOpen={open} locale={locale} />}
+
+        <ExportSheet
+          open={exportOpen}
+          onOpenChange={setExportOpen}
+          anchor={exportButton}
+          forms={forms}
+          current={form}
           locale={locale}
-          className={cn(view === 'perHof' && 'grid items-start gap-6 space-y-0 @3xl:grid-cols-3')}
         />
       </div>
-    </div>
+    </>
   );
 };

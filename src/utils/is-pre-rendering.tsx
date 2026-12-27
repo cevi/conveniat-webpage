@@ -1,6 +1,7 @@
 import { isBuildPhase } from '@/utils/build-phase';
 import { connection } from 'next/server';
-import React, { Suspense } from 'react';
+import type React from 'react';
+import { Suspense } from 'react';
 import 'server-only';
 
 /**

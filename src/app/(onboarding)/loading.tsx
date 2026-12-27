@@ -1,6 +1,6 @@
 import { FancyLoadingScreen } from '@/features/onboarding/components/fancy-loading-screen';
 import { OnboardingLayout } from '@/features/onboarding/components/onboarding-layout';
-import React from 'react';
+import type React from 'react';
 
 const Loading: React.FC = () => {
   // Matches the footer used in OnboardingProcess for consisteny

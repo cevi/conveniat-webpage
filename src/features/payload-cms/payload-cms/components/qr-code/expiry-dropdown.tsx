@@ -1,6 +1,6 @@
 import type { Locale, StaticTranslationString } from '@/types/types';
+import type React from 'react';
 import type { ChangeEvent } from 'react';
-import React from 'react';
 
 const previewExpiryText: StaticTranslationString = {
   de: 'Gültigkeit',

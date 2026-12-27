@@ -7,7 +7,12 @@ import '@/app/globals.scss';
 import { OnboardingLayout } from '@/features/onboarding/components/onboarding-layout';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isConnectionLostError } from '@/utils/connection-lost-error';
 import { isDraftOrPreviewMode } from '@/utils/draft-mode';
+import {
+  connectionLostDescriptionTranslation,
+  connectionLostTitleTranslation,
+} from '@/utils/shared-translations';
 
 const DRAFT_MODE_RELOAD_DELAY_MS = 2000;
 
@@ -86,13 +91,13 @@ const GlobalError: React.FC<{
     getServerLocale,
   );
 
+  // The browser still has a connection, so loading the same page again is the way out. `/~offline`
+  // would only leave it once the browser reports that it is back online.
+  const isConnectionLost = isConnectionLostError(error);
+
   useEffect(() => {
     // Check if the error is likely due to being offline (e.g., failed to load a JS chunk)
-    const isOfflineError =
-      !navigator.onLine ||
-      error.name === 'ChunkLoadError' ||
-      error.message.toLowerCase().includes('failed to fetch') ||
-      error.message.toLowerCase().includes('network error');
+    const isOfflineError = !navigator.onLine || error.name === 'ChunkLoadError';
 
     // Completely disable global offline redirection for the Payload CMS admin panel.
     // Payload has its own offline handling and error boundaries.
@@ -103,7 +108,7 @@ const GlobalError: React.FC<{
     // This prevents the Payload CMS Live Preview iframe from getting stuck.
     // We also do this for transient network errors in the admin panel to prevent the
     // root error boundary from permanently replacing the admin UI with a red error screen.
-    const isTransientAdminError = isAdminPanel && isOfflineError;
+    const isTransientAdminError = isAdminPanel && (isOfflineError || isConnectionLost);
 
     if (isDraftOrPreviewMode() || isTransientAdminError) {
       console.warn(
@@ -145,7 +150,7 @@ const GlobalError: React.FC<{
         .catch((error_: unknown) => console.error('Failed to capture error with PostHog', error_));
     }
     return;
-  }, [error]);
+  }, [error, isConnectionLost]);
 
   const handleTitleClick = (): void => {
     const now = Date.now();
@@ -203,9 +208,11 @@ const GlobalError: React.FC<{
               className="text-conveniat-green mb-4 cursor-pointer text-xl font-bold select-none"
               onClick={handleTitleClick}
             >
-              {errorTitle[locale]}
+              {(isConnectionLost ? connectionLostTitleTranslation : errorTitle)[locale]}
             </h1>
-            <p className="mb-8 text-balance text-gray-700">{errorDescription[locale]}</p>
+            <p className="mb-8 text-balance text-gray-700">
+              {(isConnectionLost ? connectionLostDescriptionTranslation : errorDescription)[locale]}
+            </p>
             {copiedDebug && (
               <div className="bg-conveniat-green/10 text-conveniat-green mb-4 rounded-md px-4 py-2 text-sm font-medium">
                 {debugLogCopiedText[locale]}

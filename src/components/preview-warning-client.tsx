@@ -2,7 +2,8 @@
 
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 interface Properties {
   locale: Locale;

@@ -8,6 +8,7 @@ import {
   billingPreviewPdfHandler,
   billingRegenerateAllHandler,
   billingRegenerateSingleHandler,
+  billingRegionReportPdfHandler,
   billingRemoveParticipantHandler,
   billingResolveReviewHandler,
   billingSendHandler,
@@ -90,6 +91,11 @@ export const billingEndpoints: Endpoint[] = [
     path: '/confidential/billing/weekly-report-pdf',
     method: 'get',
     handler: billingWeeklyReportPdfHandler,
+  },
+  {
+    path: '/confidential/billing/region-report-pdf',
+    method: 'get',
+    handler: billingRegionReportPdfHandler,
   },
   {
     path: '/confidential/billing/double-payments-pdf',

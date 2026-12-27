@@ -2,7 +2,7 @@ import { TabsClientContainer } from '@/features/payload-cms/components/content-b
 import { PageSectionsConverter } from '@/features/payload-cms/converters/page-sections';
 import type { ContentBlock } from '@/features/payload-cms/converters/page-sections/section-wrapper';
 import type { LocalizedPageType } from '@/types/types';
-import React from 'react';
+import type React from 'react';
 
 export interface TabsBlockPayloadType {
   tabs?: {

@@ -31,6 +31,9 @@ export const useWithdrawSubmission = (
         notifyFailure(locale, 'withdrawFailed');
       }
     }
-    await queryClient.invalidateQueries(trpc.hofDashboard.getHofDashboard.queryFilter({ hofId }));
+    await Promise.all([
+      queryClient.invalidateQueries(trpc.hofDashboard.getHofDashboard.queryFilter({ hofId })),
+      queryClient.invalidateQueries(trpc.hofDashboard.getAuditLogList.pathFilter()),
+    ]);
   };
 };

@@ -6,21 +6,23 @@ import { forwardRequestHeaders, proxyChain } from '@/proxy/proxy-chain';
 
 import type { ProxyModule } from '@/proxy/types';
 import { isExcludedFromPathRewrites } from '@/proxy/utils/is-excluded-from-path-rewrites';
+import { isMalformedServerActionPost } from '@/proxy/utils/is-malformed-server-action-post';
 import { isUnhandledMultipartPost } from '@/proxy/utils/is-unhandled-multipart-post';
 import { rememberRequestSession } from '@/proxy/utils/request-session';
 import { rotateSessionToken } from '@/proxy/utils/rotate-session-token';
 import { NextResponse } from 'next/server';
 
 /**
- * Answers multipart form posts to page routes that cannot be Server Function calls.
+ * Answers posts to page routes that cannot be Server Function calls: multipart bodies without a
+ * `next-action` header, and any post whose `next-action` is not a Server Function id.
  *
- * Next.js parses such a body itself, so a malformed one thrown at a page URL by a scanner
- * crashes inside the parser before any route code runs. Runs first so nothing else in the
+ * Next.js handles both itself and fails inside its own code before any route code runs, so a
+ * scanner probing a page URL shows up as a server error. Runs first so nothing else in the
  * chain, in particular the session token rotation, does work for such a request.
  */
 const rejectUnhandledFormPosts: ProxyModule = (next) => {
   return async (request, event, response) => {
-    if (isUnhandledMultipartPost(request)) {
+    if (isUnhandledMultipartPost(request) || isMalformedServerActionPost(request)) {
       return new NextResponse('Bad Request', { status: 400 });
     }
     return next(request, event, response);

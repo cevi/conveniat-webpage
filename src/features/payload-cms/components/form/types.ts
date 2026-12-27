@@ -26,6 +26,22 @@ export interface MaterialListBlock {
   placement?: 'sidebar' | 'main';
 }
 
+/** What the Hof answered in another form; the Hof dashboard provides the answers. */
+export interface EarlierAnswersBlock {
+  blockType: 'earlierAnswers';
+  id?: string | null;
+  label?: string | null;
+  placement?: 'sidebar' | 'main';
+}
+
+/** One submission of another form, as far as an earlier answers block shows it. */
+export interface EarlierSubmission {
+  id: string;
+  /** What names it among several, e.g. the Abteilung. */
+  title: string | undefined;
+  answers: { field: string; label: string; text: string }[];
+}
+
 /**
  * The Hof relatives register for on the Besuchstag; the day follows from its Quartier, or is
  * picked by a visitor without a Hof.
@@ -49,15 +65,23 @@ export interface VisitDaySelectionBlock {
   childNameField?: string | null;
   /** the most persons per registration; without it the form asks for them in its own field */
   maxPersons?: number | null;
+  /** the answer with the children under 6 besides the persons; without it none are offered */
+  childCountField?: string | null;
+  /** asked as `<name>_1`, `<name>_2` of each person and child with lunch: what they eat */
+  mealField?: string | null;
   /** whether the registration is billed, which shows the price next to the form */
   issuesBill?: boolean | null;
-  /** read as `<name>_1`, `<name>_2` for each person; a GA or a child under 6 needs no day pass */
+  /** asked as `<name>_1`, `<name>_2` of each person; a GA or a child under 6 needs no day pass */
   travelPassField?: string | null;
   placement?: 'sidebar' | 'main';
 }
 
 export type FormFieldBlock = (
-  PayloadFormFieldBlock | FileUploadBlock | MaterialListBlock | VisitDaySelectionBlock
+  | PayloadFormFieldBlock
+  | FileUploadBlock
+  | MaterialListBlock
+  | EarlierAnswersBlock
+  | VisitDaySelectionBlock
 ) & {
   placement?: 'sidebar' | 'main';
 };

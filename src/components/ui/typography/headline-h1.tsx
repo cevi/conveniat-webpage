@@ -1,6 +1,6 @@
 import { nodeToAnchorReference } from '@/utils/node-to-anchor-reference';
 import { cn } from '@/utils/tailwindcss-override';
-import React from 'react';
+import type React from 'react';
 
 export const HeadlineH1: React.FC<{
   children?: React.ReactNode;

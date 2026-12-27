@@ -8,7 +8,6 @@ import { AppStatusBarMeta } from '@/components/header/app-status-bar-meta';
 import { HeaderComponent } from '@/components/header/header-component';
 import { ServiceWorkerManager } from '@/components/service-worker/service-worker-manager';
 import { StylesheetRecovery } from '@/components/stylesheet-recovery';
-import { HideBackgroundLogoProvider } from '@/components/ui/hide-background-logo-context';
 import { CookieBanner } from '@/components/utils/cookie-banner';
 import { environmentVariables } from '@/config/environment-variables';
 import type { Locale, NavigationMode } from '@/types/types';
@@ -96,38 +95,36 @@ const RootLayout: React.FC<LayoutProperties> = async ({ children, params }) => {
       >
         <SessionProvider>
           <HideFooterProvider>
-            <HideBackgroundLogoProvider>
-              <ChunkErrorHandler />
-              <ServiceWorkerManager>
-                <AppShell
-                  header={
-                    <Suspense fallback={undefined}>
-                      <HeaderComponent
-                        locale={locale}
-                        inAppDesign={isInAppDesign}
-                        navigationMode={navigationMode}
-                      />
-                    </Suspense>
-                  }
-                  footer={
-                    <Suspense fallback={undefined}>
-                      <GlobalAppFooterWrapper
-                        locale={locale}
-                        design={design}
-                        navigationMode={navigationMode}
-                      />
-                    </Suspense>
-                  }
-                  inAppDesign={isInAppDesign}
-                  locale={locale}
-                  navigationMode={navigationMode}
-                >
-                  {children}
-                </AppShell>
-                {/* The app asks during onboarding and offers the answer in its settings. */}
-                {!isInAppDesign && <CookieBanner locale={locale} />}
-              </ServiceWorkerManager>
-            </HideBackgroundLogoProvider>
+            <ChunkErrorHandler />
+            <ServiceWorkerManager>
+              <AppShell
+                header={
+                  <Suspense fallback={undefined}>
+                    <HeaderComponent
+                      locale={locale}
+                      inAppDesign={isInAppDesign}
+                      navigationMode={navigationMode}
+                    />
+                  </Suspense>
+                }
+                footer={
+                  <Suspense fallback={undefined}>
+                    <GlobalAppFooterWrapper
+                      locale={locale}
+                      design={design}
+                      navigationMode={navigationMode}
+                    />
+                  </Suspense>
+                }
+                inAppDesign={isInAppDesign}
+                locale={locale}
+                navigationMode={navigationMode}
+              >
+                {children}
+              </AppShell>
+              {/* The app asks during onboarding and offers the answer in its settings. */}
+              {!isInAppDesign && <CookieBanner locale={locale} />}
+            </ServiceWorkerManager>
           </HideFooterProvider>
         </SessionProvider>
       </body>

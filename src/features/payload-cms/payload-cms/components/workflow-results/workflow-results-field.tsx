@@ -7,7 +7,8 @@ import {
 } from '@/features/payload-cms/payload-cms/components/workflow-results/workflow-results-shared';
 import { WORKFLOW_DEFINITIONS } from '@/features/payload-cms/payload-cms/plugins/form/tabs/workflow-tab';
 import { useField, useLocale } from '@payloadcms/ui';
-import React, { useMemo } from 'react';
+import type React from 'react';
+import { useMemo } from 'react';
 
 export const WorkflowResultsField: React.FC<{ path: string }> = ({ path }) => {
   const { value: resultsRaw } = useField<unknown[]>({ path });

@@ -5,7 +5,8 @@ import { CHAT_MESSAGE_MAX_LENGTH } from '@/features/chat/limits';
 import type { MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import { Paperclip, Send } from 'lucide-react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useMutation } from '@tanstack/react-query';
 

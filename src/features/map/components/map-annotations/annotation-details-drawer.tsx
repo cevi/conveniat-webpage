@@ -10,7 +10,8 @@ import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/feature
 import { ANNOTATION_DRAWER_ATTRIBUTE } from '@/features/map/utils/annotation-focus';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const snapPoints = [20, 50, 80]; // Snap points in vh
 const CLOSE_THRESHOLD = 15; // If height is less than 15vh on release, close the drawer

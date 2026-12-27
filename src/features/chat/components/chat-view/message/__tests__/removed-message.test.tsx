@@ -45,7 +45,7 @@ const comment = (overrides: Partial<ChatMessage>): ChatMessage =>
 
 const bubbleText = (message: ChatMessage): string =>
   render(<RemovedMessageBubble message={message} isCurrentUser={false} locale="de" showMeta />)
-    .container.textContent ?? '';
+    .container.textContent;
 
 describe('a message without its content', () => {
   it('says the sender deleted it when nobody else did', () => {

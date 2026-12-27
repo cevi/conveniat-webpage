@@ -1,5 +1,5 @@
-import type { LogAttributes } from '@opentelemetry/api-logs';
-import { logs, SeverityNumber } from '@opentelemetry/api-logs';
+import type { Attributes } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import * as fs from 'node:fs';
 
 /**
@@ -39,8 +39,8 @@ const severityFor = (level: unknown): { number: SeverityNumber; text: string } =
 /** Fields that become dedicated OTel concepts rather than free-form attributes. */
 const RESERVED_FIELDS = new Set(['level', 'time', 'msg', 'pid', 'hostname', 'name']);
 
-const toAttributes = (record: Record<string, unknown>): LogAttributes => {
-  const attributes: LogAttributes = {};
+const toAttributes = (record: Record<string, unknown>): Attributes => {
+  const attributes: Attributes = {};
 
   for (const [key, value] of Object.entries(record)) {
     if (RESERVED_FIELDS.has(key) || value === undefined) continue;
@@ -51,7 +51,7 @@ const toAttributes = (record: Record<string, unknown>): LogAttributes => {
       typeof value === 'boolean' ||
       value === null
     ) {
-      attributes[key] = value satisfies LogAttributes[string];
+      attributes[key] = value satisfies Attributes[string];
     } else {
       // Objects and arrays are not valid attribute values; keep them queryable
       // as JSON rather than dropping the information.

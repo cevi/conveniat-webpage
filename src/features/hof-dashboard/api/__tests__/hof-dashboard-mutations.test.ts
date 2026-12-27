@@ -67,10 +67,12 @@ import {
   withdrawHofSubmission,
 } from '@/features/hof-dashboard/api/hof-dashboard-mutations';
 
+const AVP = { id: 'avp-1', name: 'Anna Beispiel v/o Fuchs' };
+
 const HOF_NORD = { id: 'hof-nord', name: 'Hof Nord' };
 
 const withdraw = (submissionId: string): Promise<void> =>
-  withdrawHofSubmission(HOF_NORD, submissionId);
+  withdrawHofSubmission(HOF_NORD, submissionId, AVP);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -90,7 +92,13 @@ describe('withdrawHofSubmission', () => {
         where: { formSubmission: { equals: 'plan-2' } },
         overrideAccess: true,
       },
-      { collection: 'form-submissions', id: 'plan-2', overrideAccess: true },
+      {
+        collection: 'form-submissions',
+        id: 'plan-2',
+        overrideAccess: true,
+        // the log names who took it back
+        context: { hofReviewer: AVP },
+      },
     ]);
   });
 

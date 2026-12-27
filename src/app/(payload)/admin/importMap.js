@@ -122,6 +122,7 @@ import { ExportPreview as ExportPreview_cdf7e044479f899a31f804427d568b36 } from 
 import { ExportSaveButton as ExportSaveButton_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { ImportPreview as ImportPreview_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { ImportSaveButton as ImportSaveButton_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
+import { default as default_81825f6bb9b5694ec3ddbac3cb64060b } from '@/features/payload-cms/payload-cms/components/mcp-connector/mcp-connector-instructions'
 import { default as default_d37e91e5b9afb343d4dc268d1c9ab212 } from '@/features/payload-cms/payload-cms/components/simple-json-field'
 import { default as default_b88029698d058420c6ac4a1d03de1941 } from '@/features/payload-cms/payload-cms/components/jobs-summary-banner'
 import { FolderTypeField as FolderTypeField_2b8867833a34864a02ddf429b0728a40 } from '@payloadcms/next/client'
@@ -134,6 +135,7 @@ import { default as default_cd35b3d8d72e9d0e9e863a18826ee991 } from '@/features/
 import { default as default_95aac01a1d24126400a908467acf9d8a } from '@/features/presence/payload-cms/components/open-people-list-field'
 import { FeatureFlagToggle as FeatureFlagToggle_970a7ebdf4155aada53759bd86956a49 } from '@/features/payload-cms/payload-cms/components/fields/feature-flag-toggle'
 import { WeeklyReportDownloadButton as WeeklyReportDownloadButton_4feb29f94908f9b1a61df99625cd4f11 } from '@/features/billing/components/weekly-report-download-button'
+import { RegionReportDownloadButton as RegionReportDownloadButton_4dafea25a812fa7304335e3f509900f5 } from '@/features/billing/components/region-report-download-button'
 import { FinanceOverviewDownloadButton as FinanceOverviewDownloadButton_ff022ac0ed53841b3398e8154467b8f0 } from '@/features/billing/components/finance-overview-download-button'
 import { DoublePaymentsDownloadButton as DoublePaymentsDownloadButton_41d9ab87954b036d3722d2b9a61e8a94 } from '@/features/billing/components/double-payments-download-button'
 import { ReferenceNumberExplainer as ReferenceNumberExplainer_3438cefe1bd20b8f7d90da4caac51a64 } from '@/features/billing/components/reference-number-explainer'
@@ -286,6 +288,7 @@ export const importMap = {
   "@payloadcms/plugin-import-export/rsc#ExportSaveButton": ExportSaveButton_cdf7e044479f899a31f804427d568b36,
   "@payloadcms/plugin-import-export/rsc#ImportPreview": ImportPreview_cdf7e044479f899a31f804427d568b36,
   "@payloadcms/plugin-import-export/rsc#ImportSaveButton": ImportSaveButton_cdf7e044479f899a31f804427d568b36,
+  "@/features/payload-cms/payload-cms/components/mcp-connector/mcp-connector-instructions#default": default_81825f6bb9b5694ec3ddbac3cb64060b,
   "@/features/payload-cms/payload-cms/components/simple-json-field#default": default_d37e91e5b9afb343d4dc268d1c9ab212,
   "@/features/payload-cms/payload-cms/components/jobs-summary-banner#default": default_b88029698d058420c6ac4a1d03de1941,
   "@payloadcms/next/client#FolderTypeField": FolderTypeField_2b8867833a34864a02ddf429b0728a40,
@@ -298,6 +301,7 @@ export const importMap = {
   "@/features/presence/payload-cms/components/open-people-list-field#default": default_95aac01a1d24126400a908467acf9d8a,
   "@/features/payload-cms/payload-cms/components/fields/feature-flag-toggle#FeatureFlagToggle": FeatureFlagToggle_970a7ebdf4155aada53759bd86956a49,
   "@/features/billing/components/weekly-report-download-button#WeeklyReportDownloadButton": WeeklyReportDownloadButton_4feb29f94908f9b1a61df99625cd4f11,
+  "@/features/billing/components/region-report-download-button#RegionReportDownloadButton": RegionReportDownloadButton_4dafea25a812fa7304335e3f509900f5,
   "@/features/billing/components/finance-overview-download-button#FinanceOverviewDownloadButton": FinanceOverviewDownloadButton_ff022ac0ed53841b3398e8154467b8f0,
   "@/features/billing/components/double-payments-download-button#DoublePaymentsDownloadButton": DoublePaymentsDownloadButton_41d9ab87954b036d3722d2b9a61e8a94,
   "@/features/billing/components/reference-number-explainer#ReferenceNumberExplainer": ReferenceNumberExplainer_3438cefe1bd20b8f7d90da4caac51a64,

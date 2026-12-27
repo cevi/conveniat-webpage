@@ -10,7 +10,8 @@ import type {
 } from '@/features/payload-cms/components/form/types';
 import { getEffectivePlacement } from '@/features/payload-cms/components/form/utils/field-placement';
 import { getJobPeriodFieldName } from '@/features/payload-cms/components/form/utils/job-period';
-import React, { createContext, useContext, useEffect } from 'react';
+import type React from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { useFormContext, useFormState, useWatch } from 'react-hook-form';
 
 /** Fields whose answer the embedding feature presets, so the form does not ask for them. */
@@ -120,16 +121,18 @@ const SingleField: React.FC<{
   }
 
   return (
-    <Component
-      {...field}
-      registerAction={register}
-      control={control}
-      error={fieldError}
-      required={field.required}
-      currentStepIndex={currentStepIndex}
-      formId={formId}
-      renderMode={renderMode}
-    />
+    <div data-field={fieldName} className="empty:hidden">
+      <Component
+        {...field}
+        registerAction={register}
+        control={control}
+        error={fieldError}
+        required={field.required}
+        currentStepIndex={currentStepIndex}
+        formId={formId}
+        renderMode={renderMode}
+      />
+    </div>
   );
 };
 

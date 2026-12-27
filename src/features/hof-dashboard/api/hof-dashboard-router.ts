@@ -1,3 +1,4 @@
+import { getAuditLog, MAX_AUDIT_EVENTS } from '@/features/hof-dashboard/api/audit-log';
 import { hofDashboardProcedure } from '@/features/hof-dashboard/api/hof-dashboard-access';
 import { getHofDashboardAreas } from '@/features/hof-dashboard/api/hof-dashboard-areas';
 import { getHofDashboardData } from '@/features/hof-dashboard/api/hof-dashboard-data';
@@ -9,6 +10,8 @@ import {
 } from '@/features/hof-dashboard/api/hof-dashboard-mutations';
 import { getHofOverview } from '@/features/hof-dashboard/api/hof-overview';
 import { getMaterialOrders } from '@/features/hof-dashboard/api/material-orders';
+import { getRegionOverviews } from '@/features/hof-dashboard/api/region-overview';
+import { getReviewQueue } from '@/features/hof-dashboard/api/review-queue';
 import { HOF_REVIEW_CHOICES } from '@/features/hof-dashboard/constants';
 import { findHoefe } from '@/features/payload-cms/payload-cms/access-rules/can-access-hof-dashboard';
 import { enabledLocales, LOCALE } from '@/features/payload-cms/payload-cms/locales';
@@ -39,17 +42,39 @@ export const hofDashboardRouter = createTRPCRouter({
    * The dashboard's tabs, and where every Hof stands, for the reviewers. Asked by everyone who
    * opens the dashboard, before a Hof's dashboard, so the tab the address names is known; a
    * Hof's own people get an empty list of Höfe rather than an error, and nothing of them is read.
+   * `ownHoefe` are those a reviewer is AVP of, whose dashboard they also open as its own people.
    */
   getHofOverview: hofDashboardProcedure.query(async ({ ctx }) => {
     const areas = await getHofDashboardAreas(await getPayload({ config }));
-    return ctx.isReviewer
-      ? {
-          isReviewer: true,
-          areas,
-          hoefe: await getHofOverview(await ctx.accessibleHoefe(), ctx.locale),
-        }
-      : { isReviewer: false, areas, hoefe: [] };
+    if (!ctx.isReviewer) return { isReviewer: false, areas, hoefe: [] };
+    const { forms, hoefe } = await getHofOverview(await ctx.accessibleHoefe(), ctx.locale);
+    return { isReviewer: true, areas, forms, hoefe, ownHoefe: await ctx.administeredHoefe() };
   }),
+
+  /**
+   * Where the Höfe of the regions stand that the user manages. The regions come from the
+   * user's groups, never from the request, and a user without one gets an empty list.
+   */
+  getRegionOverviewList: hofDashboardProcedure
+    .input(z.object({ locale: z.enum([LOCALE.DE, LOCALE.FR, LOCALE.EN]) }))
+    .query(
+      async ({ ctx, input }) =>
+        await getRegionOverviews(
+          ctx.managedRegions,
+          enabledLocales.includes(input.locale) ? input.locale : ctx.locale,
+        ),
+    ),
+
+  /** What waits for the Ressort, form by form, for the reviewers. */
+  getReviewQueueList: hofDashboardProcedure
+    .input(z.object({ locale: z.enum([LOCALE.DE, LOCALE.FR, LOCALE.EN]) }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.isReviewer) throw new TRPCError({ code: 'FORBIDDEN' });
+      return await getReviewQueue(
+        await ctx.accessibleHoefe(),
+        enabledLocales.includes(input.locale) ? input.locale : ctx.locale,
+      );
+    }),
 
   /** Every Hof's material orders by form, for the reviewers. */
   getMaterialOrderList: hofDashboardProcedure.query(async ({ ctx }) => {
@@ -57,27 +82,61 @@ export const hofDashboardRouter = createTRPCRouter({
     return await getMaterialOrders(await ctx.accessibleHoefe(), ctx.locale);
   }),
 
+  /** Who did what when: of one Hof for whoever may open it, over every Hof for the reviewers. */
+  getAuditLogList: hofDashboardProcedure
+    .input(
+      z.object({
+        locale: z.enum([LOCALE.DE, LOCALE.FR, LOCALE.EN]),
+        hofId: z.string().min(1).max(64).optional(),
+        search: z.string().max(200).default(''),
+        limit: z.number().int().min(1).max(MAX_AUDIT_EVENTS),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const { hofId } = input;
+      if (hofId === undefined && !ctx.isReviewer) throw new TRPCError({ code: 'FORBIDDEN' });
+      return await getAuditLog({
+        hoefe:
+          hofId === undefined ? await ctx.accessibleHoefe() : [await ctx.assertHofAccess(hofId)],
+        ofOneHof: hofId !== undefined,
+        isReviewer: ctx.isReviewer,
+        locale: enabledLocales.includes(input.locale) ? input.locale : ctx.locale,
+        search: input.search,
+        limit: input.limit,
+      });
+    }),
+
   /** Everything one Hof's dashboard shows. */
   getHofDashboard: hofDashboardProcedure
     // the page's language, so it is part of the cached query and a switch loads the texts anew
-    .input(hofIdInput.extend({ locale: z.enum([LOCALE.DE, LOCALE.FR, LOCALE.EN]).optional() }))
+    .input(
+      hofIdInput.extend({
+        locale: z.enum([LOCALE.DE, LOCALE.FR, LOCALE.EN]).optional(),
+        /** A reviewer's choice to see a Hof they are AVP of as its AVP. */
+        asAvp: z.boolean().default(false),
+      }),
+    )
     .query(async ({ ctx, input }) => {
-      await ctx.assertHofAccess(input.hofId);
+      await (input.asAvp
+        ? ctx.assertHofAdministrator(input.hofId)
+        : ctx.assertHofAccess(input.hofId));
       // a language this deployment does not serve falls back to the reader's
       const locale =
         input.locale !== undefined && enabledLocales.includes(input.locale)
           ? input.locale
           : ctx.locale;
-      return await getHofDashboardData(input.hofId, locale, ctx.isReviewer);
+      return await getHofDashboardData(input.hofId, locale, ctx.isReviewer && !input.asAvp);
     }),
 
-  /** Takes back a submission the Ressort has not taken up yet; the Hof's, not a reviewer's. */
+  /** Takes back a submission the Ressort has not taken up yet; for the Hof's AVP only. */
   deleteSubmission: hofDashboardProcedure
     .input(hofIdInput.extend({ submissionId: z.string().min(1).max(64) }))
     .mutation(async ({ ctx, input }) => {
-      const hof = await ctx.assertHofAccess(input.hofId);
-      if (ctx.isReviewer) throw new TRPCError({ code: 'FORBIDDEN' });
-      await withdrawHofSubmission(hof, input.submissionId);
+      const hof = await ctx.assertHofAdministrator(input.hofId);
+      await withdrawHofSubmission(hof, input.submissionId, {
+        id: ctx.user.uuid,
+        name: ctx.user.name,
+      });
     }),
 
   /**

@@ -601,6 +601,14 @@ export const seedHofDashboard = async (payload: Payload, permission: Permission)
     locale: LOCALE.DE,
     data: {
       deadlines: DEADLINES,
+      infos: [
+        {
+          title: 'Beispiel-Info',
+          summary: 'Was die Höfe wissen sollen, ohne etwas abzugeben.',
+          area: 'infrastructure',
+          body: paragraph('Der Text ist zugeklappt, bis jemand die Info öffnet.'),
+        },
+      ],
       documents: [{ document: merkblattId, area: 'infrastructure' }],
     },
     context: { internal: true },

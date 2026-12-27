@@ -8,7 +8,8 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { FieldLabel, TextInput, useField, useFormFields, useLocale } from '@payloadcms/ui';
 import { Lock, Unlock } from 'lucide-react';
 import type { TextFieldClientProps } from 'payload';
-import React, { useCallback, useEffect, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const modalTitleString: StaticTranslationString = {
   en: 'Change URL Slug',

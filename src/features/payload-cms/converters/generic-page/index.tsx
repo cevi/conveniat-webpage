@@ -4,7 +4,7 @@ import type { ContentBlock } from '@/features/payload-cms/converters/page-sectio
 import type { GenericPage } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import React from 'react';
+import type React from 'react';
 
 export const GenericPageConverter: React.FC<{
   page: GenericPage;

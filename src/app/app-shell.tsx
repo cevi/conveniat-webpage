@@ -10,18 +10,18 @@ import { HideHeaderProvider } from '@/components/header/hide-header-context';
 import { PageBar, PageBarProvider } from '@/components/header/page-bar';
 import { NativePushProvider } from '@/components/native-push-provider';
 import { OfflineBanner } from '@/components/offline-banner';
-import { useHideBackgroundLogo } from '@/components/ui/hide-background-logo-context';
 import { Toaster } from '@/components/ui/toast';
 import { ClientProviders } from '@/context/client-providers';
 import { ForumStatusOutboxSync } from '@/features/chat/components/forum/use-forum-status-outbox';
 import { OfflineQueueSync } from '@/features/chat/hooks/use-offline-queue-processor';
 import { OnboardingRecheck } from '@/features/onboarding/components/onboarding-recheck';
+import { useReloadAfterPersonalDataFlush } from '@/hooks/use-reload-after-personal-data-flush';
 import { PostHogProvider } from '@/providers/post-hog-provider';
 import { TRPCProvider } from '@/trpc/client';
 import type { Locale, NavigationMode } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 
 interface AppShellProperties {
@@ -46,8 +46,8 @@ export const AppShell: React.FC<AppShellProperties> = ({
   locale,
   navigationMode = 'side-nav',
 }) => {
-  const { hideBackgroundLogo } = useHideBackgroundLogo();
   const isTopNavMode = navigationMode === 'top-nav';
+  useReloadAfterPersonalDataFlush();
 
   return (
     <PostHogProvider>
@@ -63,11 +63,12 @@ export const AppShell: React.FC<AppShellProperties> = ({
                   <GetTheAppProvider>
                     <HeaderClientWrapper>{header}</HeaderClientWrapper>
 
-                    {/* Background Logo, on the website only: in the app it shows through the content */}
-                    {!hideBackgroundLogo && !inAppDesign && (
+                    {/* Background Logo, on the website only: in the app it shows through the content.
+                    A page goes without it with <PlainBackground />. */}
+                    {!inAppDesign && (
                       <div
                         className={cn(
-                          'absolute top-0 z-[-999] h-screen w-full p-[56px]',
+                          'plain-background:hidden absolute top-0 z-[-999] h-screen w-full p-[56px]',
                           isTopNavMode ? 'lg:hidden' : 'xl:pl-[480px]',
                         )}
                       >

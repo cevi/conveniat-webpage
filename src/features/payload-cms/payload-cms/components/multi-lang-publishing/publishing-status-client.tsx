@@ -2,7 +2,7 @@
 import { LanguageStatus } from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/publishing-status';
 import type { PublishingStatusType } from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/type';
 import { usePublishingStatus } from '@/features/payload-cms/payload-cms/hooks/use-publishing-status';
-import React from 'react';
+import type React from 'react';
 
 export const PublishingStatusBadges: React.FC<{
   publishingStatus: PublishingStatusType | undefined;

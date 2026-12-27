@@ -352,8 +352,11 @@ export const fetchSmtpBouncesTask: TaskConfig<'fetchSmtpBounces'> = {
           let carriedNothing = false;
 
           try {
-            const rawEmail = await pop3.RETR(messageId);
-            const rawEmailString = String(rawEmail);
+            const rawEmailString = await pop3.RETR(messageId);
+            // node-pop3 hands back a stream only when `parseStreamToString` is off.
+            if (typeof rawEmailString !== 'string') {
+              throw new TypeError(`RETR of message ${uid} returned a stream`);
+            }
             const parsedEmail = await simpleParser(rawEmailString);
 
             if (isDmarcAggregateReport(parsedEmail)) {

@@ -3,7 +3,7 @@
  */
 import { PopulateSubeventsButton } from '@/features/billing/components/populate-subevents-button';
 import { render, screen } from '@testing-library/react';
-import React from 'react';
+import type React from 'react';
 
 let mockHoefePermissions: { create?: boolean; update?: boolean } = {};
 

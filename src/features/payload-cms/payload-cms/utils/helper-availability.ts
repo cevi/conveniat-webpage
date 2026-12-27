@@ -67,11 +67,14 @@ const enumerateDays = ({ startDate, endDate }: DateRange): string[] => {
   return Array.from({ length: Math.max(length, 0) }, (_, index) => addDays(startDate, index));
 };
 
-/** Reads the blocks of a form that carry the days a helper is on the Platz. */
+/**
+ * Reads the blocks of a form that carry the days a helper is on the Platz. A draft form skips
+ * validation and can lack its sections.
+ */
 export const getHelperFormBlocks = (
-  sections: { formSection?: { fields?: unknown[] | null } | null }[],
+  sections: { formSection?: { fields?: unknown[] | null } | null }[] | null | undefined,
 ): HelperFormBlocks => {
-  const fields = sections.map((section) => section.formSection?.fields);
+  const fields = (sections ?? []).map((section) => section.formSection?.fields);
 
   const dateSlotBlocks = fields.flatMap((sectionFields) =>
     getFormBlocks(sectionFields, 'dateSlotSelection'),

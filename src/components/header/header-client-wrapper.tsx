@@ -1,7 +1,8 @@
 'use client';
 
 import { useHideHeader } from '@/components/header/hide-header-context';
-import React, { type ReactNode } from 'react';
+import type React from 'react';
+import { type ReactNode } from 'react';
 
 /**
  * Client wrapper for the header that conditionally hides it based on context.

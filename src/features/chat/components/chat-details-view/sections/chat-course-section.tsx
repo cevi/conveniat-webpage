@@ -3,7 +3,7 @@ import { SectionLabel } from '@/components/ui/section-label';
 import type { Locale } from '@/types/types';
 import { Calendar } from 'lucide-react';
 import Link from 'next/link';
-import React from 'react';
+import type React from 'react';
 
 const labels = {
   courseLink: {

@@ -13,7 +13,7 @@ import { getCachedSession } from '@/utils/auth';
 import { isValidNextAuthUser } from '@/utils/auth-helpers';
 import { getRouteLocale } from '@/utils/get-route-locale';
 import { LogIn } from 'lucide-react';
-import React from 'react';
+import type React from 'react';
 
 import {
   describeHofRoles,

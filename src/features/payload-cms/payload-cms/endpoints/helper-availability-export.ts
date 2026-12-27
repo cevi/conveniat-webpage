@@ -1,4 +1,4 @@
-import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { canManageHelperShifts } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { QUERY_LIMIT } from '@/features/payload-cms/payload-cms/endpoints/participation-export';
 import type { HelperDays } from '@/features/payload-cms/payload-cms/utils/helper-availability';
 import {
@@ -103,7 +103,7 @@ const addDaysSheet = (
  */
 export const helperAvailabilityExportHandler: PayloadHandler = async (request) => {
   try {
-    if (!hasAdminOrWebAccess({ req: request })) {
+    if (!canManageHelperShifts({ req: request })) {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

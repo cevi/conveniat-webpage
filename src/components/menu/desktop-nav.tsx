@@ -10,14 +10,17 @@ import { useFittingItemCount } from '@/components/menu/use-fitting-item-count';
 import { languageOptions } from '@/config/language-options';
 import { InstantSearchDialog } from '@/features/payload-cms/components/search/instant-search-dialog';
 import { useSearchShortcut } from '@/features/payload-cms/components/search/use-search-shortcut';
+import { localizedPagePath } from '@/features/payload-cms/utils/metadata-helper';
 import { useIsApplePlatform } from '@/hooks/use-is-apple-platform';
 import { usePreviewMode } from '@/hooks/use-preview-mode';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { switchLanguage } from '@/utils/switch-language';
 import { cn } from '@/utils/tailwindcss-override';
 import { ChevronDown, Languages, Menu as MenuIcon, Search, X } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 const menuButtonLabel: StaticTranslationString = {
   de: 'Menü',
@@ -33,6 +36,7 @@ const searchLabel: StaticTranslationString = {
 
 const pinnedItemClassName =
   'flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap';
+const highlightedItemClassName = 'bg-red-50 text-cevi-red hover:bg-red-100 hover:text-red-800';
 const pinnedRowClassName = 'flex items-center gap-1 xl:gap-1.5';
 
 const columnHeadingClassName =
@@ -178,12 +182,17 @@ const PinnedItem: React.FC<{
           pinnedItemClassName,
           'transition-colors duration-150',
           isOpen ? 'bg-tint text-heading' : 'hover:bg-tint hover:text-heading text-gray-700',
+          item.isHighlighted && [highlightedItemClassName, isOpen && 'bg-red-100 text-red-800'],
         )}
       >
         <span>{item.label}</span>
         <ChevronDown
           aria-hidden
-          className={cn('size-4 text-gray-400 transition-transform', isOpen && 'rotate-180')}
+          className={cn(
+            'size-4 transition-transform',
+            !item.isHighlighted && 'text-gray-400',
+            isOpen && 'rotate-180',
+          )}
         />
       </button>
     );
@@ -197,6 +206,7 @@ const PinnedItem: React.FC<{
         pinnedItemClassName,
         'hover:bg-tint hover:text-heading text-gray-700 transition-colors duration-150',
         isCurrent && 'text-heading underline decoration-2 underline-offset-8',
+        item.isHighlighted && highlightedItemClassName,
       )}
     />
   );
@@ -265,30 +275,6 @@ export const DesktopNav: React.FC<{
   const closeOnLinkClick = (event: React.MouseEvent): void => {
     if (event.target instanceof Element && event.target.closest('a') !== null) closeMenu();
   };
-  const handleLanguageChange = (lang: Locale): void => {
-    const langRegex = /^\/(de|en|fr)\//;
-    let newPath: string;
-
-    const searchParametersString = searchParameters.toString();
-    const searchParameterPrefixed =
-      searchParametersString === '' ? '' : `?${searchParametersString}`;
-
-    if (langRegex.test(pathname)) {
-      newPath = pathname.replace(langRegex, `/${lang}/`) + searchParameterPrefixed;
-    } else {
-      const path = pathname.replace(/\/(de|en|fr)\/?$/, '');
-      const cleanPath = path.startsWith('//') ? path.slice(1) : path;
-      const pathWithoutLeadingSlash = cleanPath.replace(/^\//, '');
-      newPath = `/${lang}/${pathWithoutLeadingSlash}${searchParameterPrefixed}`;
-    }
-
-    if (newPath.endsWith('/') && newPath.length > 1) {
-      newPath = newPath.slice(0, -1);
-    }
-
-    globalThis.location.assign(newPath);
-  };
-
   return (
     <div ref={barReference} className="hidden min-w-0 flex-1 items-center gap-4 xl:flex">
       {/* The pinned entries that fit, measured by useFittingItemCount */}
@@ -355,7 +341,7 @@ export const DesktopNav: React.FC<{
                   <button
                     key={value}
                     type="button"
-                    onClick={() => handleLanguageChange(value)}
+                    onClick={() => switchLanguage(value)}
                     className={cn(
                       'block w-full rounded-lg px-3 py-1.5 text-left text-xs font-semibold transition-colors',
                       locale === value
@@ -387,7 +373,7 @@ export const DesktopNav: React.FC<{
         open={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         locale={locale}
-        searchPath={`/${locale}${actionURL}`}
+        searchPath={localizedPagePath(locale, actionURL.replace(/^\//, ''))}
       />
 
       {hasMenu && (

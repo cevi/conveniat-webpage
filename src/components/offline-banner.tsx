@@ -9,9 +9,9 @@ import { useCallback, useEffect, useState } from 'react';
 
 // short enough for one line on a 320px phone
 const offlineText: StaticTranslationString = {
-  de: 'Offline – zuletzt geladener Stand',
-  en: 'Offline – last loaded version',
-  fr: 'Hors ligne – dernier état chargé',
+  de: 'Du bist offline',
+  en: 'You are offline',
+  fr: 'Vous êtes hors ligne',
 };
 
 /**

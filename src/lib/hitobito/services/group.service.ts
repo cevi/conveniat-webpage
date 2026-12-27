@@ -139,7 +139,7 @@ export class GroupService {
       // every page links the roles of its own people
       const roleIds = new Set(
         (parsed.linked?.roles ?? [])
-          .filter((role) => role !== null && role.role_class === roleClass)
+          .filter((role) => role?.role_class === roleClass)
           .map((role) => String(role?.id)),
       );
       for (const person of parsed.people ?? []) {

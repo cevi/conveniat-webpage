@@ -16,6 +16,7 @@ import { formBlock } from '@/features/payload-cms/payload-cms/shared-blocks/form
 import { heroSectionBlock } from '@/features/payload-cms/payload-cms/shared-blocks/hero-section-block';
 import { hofDashboardBlock } from '@/features/payload-cms/payload-cms/shared-blocks/hof-dashboard-block';
 import { instagramEmbedBlock } from '@/features/payload-cms/payload-cms/shared-blocks/instagram-embed-block';
+import { lokalheldenWidgetBlock } from '@/features/payload-cms/payload-cms/shared-blocks/lokalhelden-widget-block';
 import { mediaTextBlock } from '@/features/payload-cms/payload-cms/shared-blocks/media-text-block';
 import { newsCardBlock } from '@/features/payload-cms/payload-cms/shared-blocks/news-card-block';
 import { photoCarouselBlock } from '@/features/payload-cms/payload-cms/shared-blocks/photo-carousel-block';
@@ -64,6 +65,7 @@ export const mainContentBlocks: Block[] = [
   callToActionBlock,
   donationCtaBlock,
   donationBarometerBlock,
+  lokalheldenWidgetBlock,
   newsCardBlock,
   campScheduleEntryBlock,
   cardGridBlock,

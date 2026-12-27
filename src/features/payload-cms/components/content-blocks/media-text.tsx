@@ -14,7 +14,7 @@ import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowRight } from 'lucide-react';
 import ImageNode from 'next/image';
-import React from 'react';
+import type React from 'react';
 
 /** Column spans (out of 12) for the image, per configured width. */
 const imageColumnClasses: Record<MediaTextBlock['imageWidth'], string> = {

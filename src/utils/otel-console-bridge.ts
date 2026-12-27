@@ -1,5 +1,5 @@
-import type { LogAttributes } from '@opentelemetry/api-logs';
-import { logs, SeverityNumber } from '@opentelemetry/api-logs';
+import type { Attributes } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { format } from 'node:util';
 
 /**
@@ -74,7 +74,7 @@ const emitRecord = (method: ConsoleMethod, parameters: unknown[]): void => {
 
   try {
     const severity = SEVERITY_BY_METHOD[method];
-    const attributes: LogAttributes = { 'log.source': 'console', 'log.method': method };
+    const attributes: Attributes = { 'log.source': 'console', 'log.method': method };
 
     // `format` reproduces exactly what the console printed, including %s/%d
     // substitution and object inspection, so the record body matches stdout.

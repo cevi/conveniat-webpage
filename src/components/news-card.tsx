@@ -12,8 +12,8 @@ import { cn } from '@/utils/tailwindcss-override';
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical';
 import { RichText } from '@payloadcms/richtext-lexical/react';
 import ImageNode from 'next/image';
+import type React from 'react';
 import type { ReactNode } from 'react';
-import React from 'react';
 
 export interface NewsCardType {
   children?: ReactNode;

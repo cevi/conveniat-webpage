@@ -16,6 +16,7 @@ import {
 import { hasPermissionsForLinkField } from '@/features/payload-cms/payload-cms/utils/link-field-permissions';
 import type { Header } from '@/features/payload-cms/payload-types';
 import { specialPagesTable } from '@/features/payload-cms/special-pages-table';
+import { localizedPagePath } from '@/features/payload-cms/utils/metadata-helper';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { isBuildPhase } from '@/utils/build-phase';
 import { getBuildInfo } from '@/utils/get-build-info';
@@ -25,7 +26,7 @@ import { cn } from '@/utils/tailwindcss-override';
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react';
 import { ChevronDown } from 'lucide-react';
 import { cacheLife, cacheTag } from 'next/cache';
-import React from 'react';
+import type React from 'react';
 
 import { AppFeatures } from '@/components/menu/app-features';
 
@@ -151,6 +152,8 @@ export interface ProcessedMainMenuItem {
   openInNewTab: boolean;
   /** shown in the header bar on large screens as well as in the menu */
   isPinned: boolean;
+  /** red in the header bar and in the phone menu; only a pinned entry can be */
+  isHighlighted: boolean;
   subMenu?: ProcessedSubMenuItem[] | undefined;
 }
 
@@ -296,6 +299,8 @@ export const processMenuTree = async (
       itemLink: itemLink,
       openInNewTab: openInNewTab,
       isPinned: item.pinnedToHeader === true,
+      // the admin panel hides the checkbox of an entry that is no longer pinned, but keeps its value
+      isHighlighted: item.pinnedToHeader === true && item.highlightInRed === true,
       subMenu: subMenuItems,
     });
   }
@@ -328,13 +333,14 @@ const MenuItemsList = async ({
           .filter((item) => item.isVisible || showPreviewForMainMenu)
           .map((item) => {
             const children = visibleChildren(item, showPreviewForMainMenu);
+            const entryClassName = cn(topLevelClassName, item.isHighlighted && 'text-cevi-red');
 
             if (children.length === 0) {
               return (
                 <li key={item.id} className="flex">
                   <MenuEntryLabel
                     node={item}
-                    className={cn(topLevelClassName, 'rounded-lg', item.hasLink && 'hover:bg-tint')}
+                    className={cn(entryClassName, 'rounded-lg', item.hasLink && 'hover:bg-tint')}
                   />
                 </li>
               );
@@ -350,11 +356,11 @@ const MenuItemsList = async ({
                       {item.hasLink ? (
                         <MenuEntryLabel
                           node={item}
-                          className={cn(topLevelClassName, 'hover:bg-tint rounded-lg')}
+                          className={cn(entryClassName, 'hover:bg-tint rounded-lg')}
                         />
                       ) : (
                         <DisclosureButton
-                          className={cn(topLevelClassName, 'cursor-pointer text-left')}
+                          className={cn(entryClassName, 'cursor-pointer text-left')}
                         >
                           {item.label}
                         </DisclosureButton>
@@ -414,7 +420,7 @@ export const MainMenu: React.FC<{
     >
       <div>
         <span className="text-conveniat-green hidden w-full font-['Montserrat'] text-[24px] leading-normal font-extrabold xl:block">
-          <LinkComponent key="home" href="/">
+          <LinkComponent key="home" href={localizedPagePath(locale, '')}>
             conveniat27
           </LinkComponent>
         </span>

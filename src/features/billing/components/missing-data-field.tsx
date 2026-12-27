@@ -1,7 +1,7 @@
 'use client';
 
 import { useField, useTranslation } from '@payloadcms/ui';
-import React from 'react';
+import type React from 'react';
 
 const LABELS: Record<string, { en: string; de: string; fr: string }> = {
   missingStammdaten: {

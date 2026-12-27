@@ -4,6 +4,7 @@ import type {
 } from '@/features/hof-dashboard/api/material-orders';
 import { HOF_ENTRY_STATUS_LABELS } from '@/features/hof-dashboard/constants';
 import { formatDateTime, translate } from '@/features/hof-dashboard/texts';
+import { shortTitles } from '@/features/hof-dashboard/utils/short-titles';
 import type { Locale } from '@/types/types';
 import ExcelJS from 'exceljs';
 
@@ -15,22 +16,6 @@ export type MaterialExportSheet = (typeof MATERIAL_EXPORT_SHEETS)[number];
 /** Excel refuses longer sheet names and these characters in them. */
 const SHEET_NAME_LENGTH = 31;
 const FORBIDDEN_IN_SHEET_NAME = /[\\/?*:[\]]/g;
-
-/**
- * The form titles without the words they all start with, so "Materialbestellung
- * Hof-Infrastruktur" and "Materialbestellung Stadtleben" name their sheets by what differs.
- */
-export const distinctTitles = (titles: readonly string[]): string[] => {
-  if (titles.length < 2) return [...titles];
-  const words = titles.map((title) => title.split(/\s+/));
-  let common = 0;
-  while (
-    words.every((title) => title.length > common + 1 && title[common] === words[0]?.[common])
-  ) {
-    common += 1;
-  }
-  return words.map((title) => title.slice(common).join(' '));
-};
 
 /** A sheet name Excel takes, made unique among those already used. */
 const sheetName = (name: string, used: Set<string>): string => {
@@ -197,7 +182,7 @@ export const buildMaterialOrderWorkbook = async (
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
   const used = new Set<string>();
-  const titles = distinctTitles(forms.map((form) => form.title));
+  const titles = shortTitles(forms.map((form) => form.title));
 
   for (const [index, form] of forms.entries()) {
     const title = titles[index] ?? form.title;

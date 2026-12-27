@@ -6,7 +6,7 @@ import {
 } from '@/features/payload-cms/payload-cms/components/workflow-results/workflow-results-shared';
 import { WORKFLOW_DEFINITIONS } from '@/features/payload-cms/payload-cms/plugins/form/tabs/workflow-tab';
 import { useLocale } from '@payloadcms/ui';
-import React from 'react';
+import type React from 'react';
 
 export const WorkflowResultsCell: React.FC<{
   cellData: unknown;
