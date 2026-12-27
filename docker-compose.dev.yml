@@ -105,7 +105,7 @@ services:
         - traefik.http.routers.conveniat27-dev-router.entrypoints=websecure
         - traefik.http.routers.conveniat27-dev-router.service=conveniat27-dev
 
-        - traefik.http.services.conveniat27-dev.loadbalancer.server.port=3000
+        - traefik.http.services.conveniat27-dev.loadbalancer.server.port=80
 
         # Apply the retry middleware to this router
         - traefik.http.routers.conveniat27-dev-router.middlewares=retry-middleware
@@ -250,8 +250,9 @@ configs:
     file: /cluster/dist_storage_insane/config/conveniat27-dev/seaweedfs-entrypoint.sh
 
   nginx-config:
-    name: nginx_conveniat27_dev_v2
-    external: true
+    # A copy of nginx/nginx.conf from this repository.
+    name: nginx_conveniat27_dev-${STAMP}
+    file: /cluster/dist_storage_insane/config/conveniat27-dev/nginx.conf
 
 networks:
   traefik-net-1400:
