@@ -333,7 +333,7 @@ a group id in a rule and never a second list of groups to keep in sync. Roles ad
 not require two roles at once, because nobody can then tell from a person's groups what they may
 do. `canOpenAdminPanel` decides who gets into `/admin` and grants nothing else.
 `/admin/access-overview` renders every Cevi.DB group and any person against the real rules, so
-open it after you change one and check the column you meant to change, and no other.
+open it after you change one and check the group you meant to change, and no other.
 
 Inside the app, chat membership is the other source of rights: what someone may do in a chat
 comes from their membership of it, not from a role. The forum adds two more of the same kind,
