@@ -1,13 +1,13 @@
 import { toRoleTarget } from '@/features/payload-cms/payload-cms/access-rules/access-grants';
-import {
-  AccessFact,
-  AccessFacts,
-} from '@/features/payload-cms/payload-cms/components/access-overview/access-facts';
 import { AccessGrantDrawer } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-drawer';
 import type { ListedGrant } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-list';
 import { AccessGrantList } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-list';
 import { accessOverviewGroupHref } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-group-link';
 import { AccessGroupRights } from '@/features/payload-cms/payload-cms/components/access-overview/access-right-editor';
+import {
+  FactRow,
+  FactsPanel,
+} from '@/features/payload-cms/payload-cms/components/shared/facts-panel';
 import {
   ACCESS_OVERVIEW_TAB_PARAMETER,
   ACCESS_OVERVIEW_USER_PARAMETER,
@@ -136,7 +136,7 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <AccessFacts
+      <FactsPanel
         header={
           <>
             <h2 className="m-0 text-xl font-semibold">{name}</h2>
@@ -152,7 +152,7 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
           </>
         }
       >
-        <AccessFact label={texts.group[locale]}>
+        <FactRow label={texts.group[locale]}>
           <a
             href={`${hitobitoUrl}/groups/${column.groupId}`}
             target="_blank"
@@ -162,15 +162,15 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
             {texts.ceviDatabaseGroup[locale]} {column.groupId}
             <ExternalLinkIcon className="size-3.5" aria-hidden />
           </a>
-        </AccessFact>
+        </FactRow>
         {column.roles.length > 0 && (
-          <AccessFact label={texts.fixedRole[locale]}>{group?.roles}</AccessFact>
+          <FactRow label={texts.fixedRole[locale]}>{group?.roles}</FactRow>
         )}
-        <AccessFact label={texts.tabPeople[locale]}>
+        <FactRow label={texts.tabPeople[locale]}>
           <GroupMembers data={data} column={column} />
-        </AccessFact>
+        </FactRow>
         {granted.length > 0 && (
-          <AccessFact label={texts.generalRights[locale]}>
+          <FactRow label={texts.generalRights[locale]}>
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {granted.map((capability) => (
                 <li key={capability} className="flex items-center gap-2">
@@ -179,9 +179,9 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
                 </li>
               ))}
             </ul>
-          </AccessFact>
+          </FactRow>
         )}
-      </AccessFacts>
+      </FactsPanel>
 
       {column.grants.length > 0 && (
         <section className="rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) px-5 py-3 shadow-sm">
