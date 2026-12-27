@@ -447,6 +447,28 @@ The tunnel runs in the foreground and forwards traffic to the remote infrastruct
 ```bash
 pnpm db:tunnel-prod  # For Production
 pnpm db:tunnel-dev   # For Development
+pnpm db:tunnel-konekta  # For konekta.ch
+```
+
+#### MongoDB login
+
+The deployed MongoDBs need a login, the local one does not. From a laptop, use the login `operator`; every instance has
+its own password, which is in the password manager. `mongosh` asks for it:
+
+```bash
+docker run --rm -it --network host mongo:9.0.9 \
+  mongosh 'mongodb://operator@localhost:27018/conveniat?authSource=admin'
+```
+
+#### Migrations
+
+A deployed instance runs its pending Payload migrations itself when it starts. To look at them or run them from a
+laptop, open the tunnel and pass the login in `DATABASE_URI`. `read` keeps the password out of the shell history:
+
+```bash
+read -rs MONGO_PASSWORD
+DATABASE_URI="mongodb://operator:$MONGO_PASSWORD@localhost:27018/conveniat?authSource=admin" \
+  pnpm payload migrate:status
 ```
 
 ### Synchronize Database

@@ -51,8 +51,15 @@ if [ -z "$MONGO_ID" ]; then
   echo "ERROR: Local MongoDB container is not running. Start it first with 'docker compose up -d mongo'."
   exit 1
 fi
-docker run -i --rm --network host mongo:9.0.9 \
-  mongodump --host localhost --port 27018 --archive | \
+read -r -s -p "Enter Remote MongoDB Password (login 'operator'): " MONGO_PASSWORD_REMOTE; echo
+export MONGO_PASSWORD_REMOTE
+# The config file keeps the password out of the process list. Only the `conveniat` database is
+# copied: a dump of the whole server carries its logins.
+docker run -i --rm --network host -e MONGO_PASSWORD_REMOTE mongo:9.0.9 sh -c '
+  umask 077
+  printf "password: %s\n" "$MONGO_PASSWORD_REMOTE" > /tmp/login.yaml
+  exec mongodump --config /tmp/login.yaml --username operator --authenticationDatabase admin \
+    --host localhost --port 27018 --db conveniat --archive' | \
 docker exec -i $MONGO_ID mongorestore --archive --drop
 
 echo "SUCCESS: Remote state pulled to local."
