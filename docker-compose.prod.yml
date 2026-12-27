@@ -63,8 +63,9 @@ services:
       - .env
       # Only DATABASE_URI, with the password of the `app` login. Postgres and SeaweedFS
       # read .env as well and must not get it. See docker-swarm/mongodb.md in
-      # cevi-tools-infrastructure.
-      - mongo.env
+      # cevi-tools-infrastructure. The path is absolute, because `deploy` pipes the rendered
+      # file into `docker stack deploy`, which resolves a relative one against stacks/.
+      - /cluster/swarm/stacks/conveniat/mongo.env
 
     # OpenTelemetry wiring for the shared, multi-tenant observability stack.
     # Declared here rather than in .env so the telemetry identity of this
