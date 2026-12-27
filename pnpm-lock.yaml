@@ -436,6 +436,9 @@ importers:
       jest-environment-jsdom:
         specifier: ^30.5.2
         version: 30.5.2
+      jest-environment-node:
+        specifier: ^30.5.2
+        version: 30.5.2
       lint-staged:
         specifier: ^17.7.0
         version: 17.7.0
