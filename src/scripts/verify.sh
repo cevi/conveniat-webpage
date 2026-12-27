@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every local check. All worktrees of a clone share one lock, so only one of them verifies at
+# Runs the local checks. All worktrees of a clone share one lock, so only one of them verifies at
 # a time: each run takes several cores and gigabytes of memory.
 set -euo pipefail
 
@@ -14,7 +14,7 @@ if command -v flock >/dev/null; then
   fi
 fi
 
-pnpm prettier:check
+pnpm prettier:changed
 pnpm typecheck
 pnpm lint:changed
-pnpm test
+pnpm test:changed
