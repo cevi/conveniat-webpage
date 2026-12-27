@@ -13,6 +13,7 @@ import {
 import { writePreference } from '@/lib/preferences';
 import type { TestTrpc } from '@/trpc/test-trpc';
 import { createTestTrpc } from '@/trpc/test-trpc';
+import { Cookie } from '@/types/types';
 import { assignLocation } from '@/utils/assign-location';
 import {
   notifyForegroundMessage,
@@ -21,6 +22,7 @@ import {
 import { reloadPage } from '@/utils/reload-page';
 import type { RenderHookResult } from '@testing-library/react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import Cookies from 'js-cookie';
 
 jest.mock('@/utils/reload-page', () => ({
   reloadPage: jest.fn(),
@@ -62,6 +64,9 @@ jest.mock(
   () =>
     jest.requireActual<typeof import('@/trpc/test-trpc')>('@/trpc/test-trpc').mockTrpcClientModule,
 );
+
+let mockAuthStatus: 'loading' | 'authenticated' | 'unauthenticated' = 'authenticated';
+jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => mockAuthStatus }));
 
 const mockRegisterDevice = jest.fn();
 const mockUnregisterDevice = jest.fn();
@@ -147,6 +152,8 @@ describe('useNativePush', () => {
     mockUnregisterDevice.mockReset().mockResolvedValue({ success: true });
     server = createServer();
     writePreference('native-push-opted-out', false);
+    mockAuthStatus = 'authenticated';
+    Cookies.remove(Cookie.HAS_SKIPPED_AUTH);
     Object.defineProperty(navigator, 'userAgent', {
       value: 'KonektaApp/1.0',
       configurable: true,
@@ -551,6 +558,65 @@ describe('useNativePush', () => {
 
       expect(navigationsPerDelivery).toBeGreaterThan(0);
       expect(mockPush).toHaveBeenCalledTimes(navigationsPerDelivery);
+    });
+  });
+
+  /** A 401 signs out and leads to the login step, so a guest must not cause one. */
+  describe('without a login', () => {
+    beforeEach(() => {
+      sessionStorage.removeItem('pending_push_redirect');
+      localStorage.removeItem('pending_push_redirect');
+      mockAuthStatus = 'unauthenticated';
+    });
+
+    it('registers the token of a guest only once they log in', async () => {
+      Cookies.set(Cookie.HAS_SKIPPED_AUTH, 'true');
+      mockAuthStatus = 'loading';
+      const { rerender } = renderNativePush();
+      await dispatchToken('token-guest');
+      mockAuthStatus = 'unauthenticated';
+      rerender();
+      await dispatchToken('token-guest');
+      expect(mockRegisterDevice).not.toHaveBeenCalled();
+
+      mockAuthStatus = 'authenticated';
+      rerender();
+      await flushCalls();
+
+      expect(mockRegisterDevice).toHaveBeenCalledTimes(1);
+      expect(mockRegisterDevice).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'token-guest', platform: 'android' }),
+      );
+      expect(Cookies.get(Cookie.HAS_SKIPPED_AUTH)).toBeUndefined();
+    });
+
+    it('does not remove the token of a guest who turned push off', async () => {
+      Cookies.set(Cookie.HAS_SKIPPED_AUTH, 'true');
+      writePreference('native-push-opted-out', true);
+      renderNativePush();
+
+      await dispatchToken('token-guest');
+      await act(async () => {
+        globalThis.dispatchEvent(
+          new CustomEvent('app-webview-native-push-event', {
+            detail: {
+              type: 'native-push-token-deleted',
+              payload: { token: 'token-guest', platform: 'android' },
+            },
+          }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(mockUnregisterDevice).not.toHaveBeenCalled();
+    });
+
+    it('still asks the server when a session is missing that nobody skipped', async () => {
+      renderNativePush();
+
+      await dispatchToken('token-expired-session');
+
+      expect(mockRegisterDevice).toHaveBeenCalledTimes(1);
     });
   });
 
