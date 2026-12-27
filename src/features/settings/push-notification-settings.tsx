@@ -144,7 +144,7 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
 
     if (isUnauthenticated) {
       addLog('User not authenticated, triggering signIn()');
-      void signIn();
+      void signIn('cevi-db', { callbackUrl: globalThis.location.href });
       return;
     }
 
