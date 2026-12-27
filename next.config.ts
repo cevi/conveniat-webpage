@@ -1,5 +1,6 @@
 import { cachingHeaders, optimizedImageMinimumCacheTTL } from '@/cache-control';
 import { deploymentId } from '@/config/deployment-id';
+import { securityHeaders } from '@/security-headers';
 import { logStartupBanner } from '@/utils/startup-banner';
 import { withPayload } from '@payloadcms/next/withPayload';
 import { withPostHogConfig } from '@posthog/nextjs-config';
@@ -182,7 +183,10 @@ const nextConfig: NextConfig = {
       afterFiles: [...postHogRewrites()],
     };
   },
-  headers: cachingHeaders,
+  headers: () => [
+    ...cachingHeaders(),
+    ...securityHeaders({ isProductionBuild: process.env['NODE_ENV'] === 'production' }),
+  ],
 };
 
 const config = withPayload(nextConfig, { devBundleServerPackages: false });
