@@ -27,11 +27,12 @@ const LEVEL_PILLS: Record<
   manage: 'dark',
 };
 
-const LevelPill: React.FC<{ level: AccessLevel | undefined; note?: string; locale: Locale }> = ({
-  level,
-  note = '',
-  locale,
-}) =>
+/** A level as a pill, with how much of an area it covers behind it. */
+export const LevelPill: React.FC<{
+  level: AccessLevel | undefined;
+  note?: string;
+  locale: Locale;
+}> = ({ level, note = '', locale }) =>
   level === undefined ? (
     <span className="text-(--theme-elevation-500)">{texts.noAccess[locale]}</span>
   ) : (
