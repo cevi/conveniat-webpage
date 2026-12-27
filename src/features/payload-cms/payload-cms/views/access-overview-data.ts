@@ -18,6 +18,7 @@ import {
   WRISTBAND_ADMIN_ROLES,
   WRISTBAND_READER_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { loadAccessGroupSizes } from '@/features/payload-cms/payload-cms/utils/access-group-sizes';
 import type { AccessLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type {
   AdminEntity,
@@ -173,6 +174,8 @@ export interface GroupColumn {
   grants: StoredGrant[];
   /** How many people who have logged in are in the group. */
   memberCount: number;
+  /** How many more Cevi.DB lists; 0 as well for a group it does not show in full. */
+  neverLoggedInCount: number;
   /** The first members by name, each a person the overview can explain. */
   members: { id: string; name: string }[];
   access: SubjectAccess;
@@ -187,7 +190,10 @@ export const loadGroupColumns = async (
   entities: AdminEntity[],
   request: PayloadRequest,
 ): Promise<GroupColumn[]> => {
-  const grants = await loadGrants(request);
+  const [grants, sizes] = await Promise.all([
+    loadGrants(request),
+    loadAccessGroupSizes(request.payload),
+  ]);
   return Promise.all(
     listRoleGroups().map(async ({ groupId, roles }) => {
       const [members, access] = await Promise.all([
@@ -211,6 +217,7 @@ export const loadGroupColumns = async (
         roles,
         grants: grants.get(groupId)?.grants ?? [],
         memberCount: members.totalDocs,
+        neverLoggedInCount: Math.max(0, (sizes[groupId] ?? 0) - members.totalDocs),
         members: members.docs.map((member) => ({ id: member.id, name: personName(member) })),
         access,
       };

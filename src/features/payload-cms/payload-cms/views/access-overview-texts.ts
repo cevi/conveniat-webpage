@@ -98,9 +98,14 @@ export const accessOverviewTexts = {
   person: { de: 'Person', en: 'person', fr: 'personne' },
   people: { de: 'Personen', en: 'people', fr: 'personnes' },
   memberNote: {
-    de: 'Gezählt sind Personen, die sich schon einmal angemeldet haben.',
-    en: 'Counts people who have logged in at least once.',
-    fr: 'Seules les personnes qui se sont déjà connectées sont comptées.',
+    de: 'Wer sich noch nie angemeldet hat, fehlt hier und erhält die Rechte mit der ersten Anmeldung.',
+    en: 'Whoever has never logged in is missing here and gets the rights with their first login.',
+    fr: 'Les personnes qui ne se sont jamais connectées manquent ici et obtiennent les droits à leur première connexion.',
+  },
+  neverLoggedIn: {
+    de: 'noch nie angemeldet',
+    en: 'never logged in',
+    fr: 'jamais connectées',
   },
   moreMembers: { de: 'weitere', en: 'more', fr: 'de plus' },
   noAccess: { de: 'Kein Zugriff', en: 'No access', fr: 'Aucun accès' },
