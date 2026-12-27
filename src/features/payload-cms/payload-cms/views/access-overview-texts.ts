@@ -131,9 +131,9 @@ export const accessOverviewTexts = {
     fr: 'autres groupes sans droits',
   },
   lastSync: {
-    de: 'Stand des letzten Abgleichs mit der Cevi.DB: bei der Anmeldung und danach jedes Mal, wenn die Sitzung der Person erneuert wird.',
-    en: 'As of the last sync with Cevi.DB: at login, and again whenever the person’s session is renewed.',
-    fr: 'État de la dernière synchronisation avec Cevi.DB : à la connexion, puis à chaque renouvellement de la session de la personne.',
+    de: 'Stand des letzten Abgleichs mit der Cevi.DB: bei der Anmeldung und solange die Person die Website nutzt etwa alle zwei Stunden; die Gruppen unter «conveniat27» zusätzlich jede Stunde.',
+    en: 'As of the last sync with Cevi.DB: at login and about every two hours while the person uses the website; the groups under “conveniat27” every hour as well.',
+    fr: 'État de la dernière synchronisation avec Cevi.DB : à la connexion, puis environ toutes les deux heures tant que la personne utilise le site ; les groupes sous « conveniat27 » en plus toutes les heures.',
   },
   hofDashboardOf: {
     de: 'Hof-Dashboard von',
@@ -216,9 +216,9 @@ export const accessGrantTexts = {
     fr: 'personnes qui se sont déjà connectées obtiennent :',
   },
   consequences: {
-    de: 'Wer neu in die Gruppe kommt, erhält die Rechte mit der nächsten Anmeldung ebenfalls. Alle Full Admins werden per E-Mail informiert.',
-    en: 'Whoever joins the group gets the rights with their next login as well. All full admins are told by email.',
-    fr: 'Toute personne qui rejoint le groupe obtient aussi les droits à sa prochaine connexion. Tous les full admins sont informés par e-mail.',
+    de: 'Wer neu in die Gruppe kommt, erhält die Rechte ebenfalls: spätestens mit der nächsten Anmeldung, bei Gruppen unter «conveniat27» innerhalb einer Stunde. Alle Full Admins werden per E-Mail informiert.',
+    en: 'Whoever joins the group gets the rights as well: with their next login at the latest, within an hour for groups under “conveniat27”. All full admins are told by email.',
+    fr: 'Toute personne qui rejoint le groupe obtient aussi les droits : au plus tard à sa prochaine connexion, dans l’heure pour les groupes sous « conveniat27 ». Tous les full admins sont informés par e-mail.',
   },
   confirm: { de: 'Rechte geben', en: 'Give the rights', fr: 'Donner les droits' },
   saved: { de: 'Rechte vergeben.', en: 'Rights given.', fr: 'Droits attribués.' },

@@ -41,6 +41,7 @@ import { sendBillsTask } from '@/features/payload-cms/payload-cms/tasks/send-bil
 import { sendPflichtangabenRemindersTask } from '@/features/payload-cms/payload-cms/tasks/send-pflichtangaben-reminders';
 import { sendVisitDayBillTask } from '@/features/payload-cms/payload-cms/tasks/send-visit-day-bill';
 import { sendWeeklyReportTask } from '@/features/payload-cms/payload-cms/tasks/send-weekly-report';
+import { syncAccessGroupMembersTask } from '@/features/payload-cms/payload-cms/tasks/sync-access-group-members';
 import { syncActivePiketMembersTask } from '@/features/payload-cms/payload-cms/tasks/sync-active-piket-members';
 import { syncFunktionenTask } from '@/features/payload-cms/payload-cms/tasks/sync-funktionen';
 import { syncNewUserAnnouncementChatsTask } from '@/features/payload-cms/payload-cms/tasks/sync-new-user-announcement-chats';
@@ -303,6 +304,7 @@ const jobsConfig: JobsConfig = {
       cleanupTemporaryFormFilesTask,
       refreshUserHoefeTask,
       syncFunktionenTask,
+      syncAccessGroupMembersTask,
       autoCheckoutPresenceTask,
       sendScheduleRemindersTask,
     ].map((task) => withActiveJobTracking(task)),

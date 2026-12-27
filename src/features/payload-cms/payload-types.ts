@@ -287,6 +287,7 @@ export interface Config {
       cleanupTemporaryFormFiles: TaskCleanupTemporaryFormFiles;
       refreshUserHoefe: TaskRefreshUserHoefe;
       syncFunktionen: TaskSyncFunktionen;
+      syncAccessGroupMembers: TaskSyncAccessGroupMembers;
       autoCheckoutPresence: TaskAutoCheckoutPresence;
       sendScheduleReminders: TaskSendScheduleReminders;
       createCollectionExport: TaskCreateCollectionExport;
@@ -5893,6 +5894,7 @@ export interface PayloadJob {
           | 'cleanupTemporaryFormFiles'
           | 'refreshUserHoefe'
           | 'syncFunktionen'
+          | 'syncAccessGroupMembers'
           | 'autoCheckoutPresence'
           | 'sendScheduleReminders'
           | 'createCollectionExport'
@@ -5953,6 +5955,7 @@ export interface PayloadJob {
         | 'cleanupTemporaryFormFiles'
         | 'refreshUserHoefe'
         | 'syncFunktionen'
+        | 'syncAccessGroupMembers'
         | 'autoCheckoutPresence'
         | 'sendScheduleReminders'
         | 'createCollectionExport'
@@ -11741,6 +11744,14 @@ export interface TaskRefreshUserHoefe {
  * via the `definition` "TaskSyncFunktionen".
  */
 export interface TaskSyncFunktionen {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSyncAccessGroupMembers".
+ */
+export interface TaskSyncAccessGroupMembers {
   input?: unknown;
   output?: unknown;
 }
