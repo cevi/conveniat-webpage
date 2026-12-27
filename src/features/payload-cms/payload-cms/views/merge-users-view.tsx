@@ -1,16 +1,18 @@
 import { isFullAdmin } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AccessOverviewUserPicker } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-user-picker';
 import { MergeUsersButton } from '@/features/payload-cms/payload-cms/components/merge-users/merge-users-button';
+import { FactRow } from '@/features/payload-cms/payload-cms/components/shared/facts-panel';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import type { ReferenceCount } from '@/features/payload-cms/payload-cms/views/merge-users-data';
 import { countUserReferences } from '@/features/payload-cms/payload-cms/views/merge-users-data';
 import type { User } from '@/features/payload-cms/payload-types';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { DefaultTemplate } from '@payloadcms/next/templates';
-import { Banner, Gutter, SetStepNav } from '@payloadcms/ui';
+import { Banner, Gutter, Pill, SetStepNav, Table } from '@payloadcms/ui';
+import { ArrowRightIcon } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import type { AdminViewServerProps, BasePayload } from 'payload';
+import type { AdminViewServerProps, BasePayload, Column } from 'payload';
 import type React from 'react';
 
 const SOURCE_PARAMETER = 'source';
@@ -101,6 +103,8 @@ const storeLabels: Record<ReferenceCount['store'], StaticTranslationString> = {
   payload: { de: 'Inhalte im Adminpanel', en: 'Admin panel content', fr: "Contenus de l'admin" },
 };
 
+const countLabel: StaticTranslationString = { de: 'Anzahl', en: 'Count', fr: 'Nombre' };
+
 const samePersonWarning: StaticTranslationString = {
   de: 'Zweimal derselbe Benutzer. Wähle zwei verschiedene.',
   en: 'The same user twice. Pick two different ones.',
@@ -171,83 +175,119 @@ const findUser = async (
 
 const isLinked = (user: User): boolean => typeof user.cevi_db_uuid === 'number';
 
+/** Muted, so a panel without a user reads as empty and not as a value. */
+const emptyValue = <span className="text-(--theme-elevation-500)">–</span>;
+
+/**
+ * One of the two users. The pill says what the merge does to them, and the picker sits in the
+ * same bar. The panel does not clip its content, the list of the picker opens over its edge.
+ */
 const UserPanel: React.FC<{
   label: string;
+  pillStyle: 'error' | 'success';
   parameter: string;
   user: User | undefined;
   locale: Locale;
   adminRoute: string;
   apiRoute: string;
-}> = ({ label, parameter, user, locale, adminRoute, apiRoute }) => (
-  <div className="flex flex-1 flex-col gap-2">
-    <label htmlFor={`merge-users-${parameter}`} className="text-sm font-semibold">
-      {label}
-    </label>
-    <AccessOverviewUserPicker
-      apiRoute={apiRoute}
-      parameter={parameter}
-      inputId={`merge-users-${parameter}`}
-      selected={
-        user === undefined ? undefined : { id: user.id, label: user.displayName ?? user.id }
-      }
-      placeholder={pickerPlaceholder[locale]}
-      noResults={pickerNoResults[locale]}
-      searchFailed={pickerSearchFailed[locale]}
-    />
-    {user !== undefined && (
-      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt className="text-(--theme-elevation-600)">{emailLabel[locale]}</dt>
-        <dd className="m-0">{user.email}</dd>
-        <dt className="text-(--theme-elevation-600)">{ceviDatabaseIdLabel[locale]}</dt>
-        <dd className="m-0">{user.cevi_db_uuid ?? notLinkedLabel[locale]}</dd>
-        <dt className="text-(--theme-elevation-600)">{createdLabel[locale]}</dt>
-        <dd className="m-0">{new Date(user.createdAt).toLocaleDateString(DATE_LOCALES[locale])}</dd>
-        <dd className="col-span-2 m-0">
+}> = ({ label, pillStyle, parameter, user, locale, adminRoute, apiRoute }) => (
+  <section className="min-w-0 rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) shadow-sm">
+    <div className="flex flex-col gap-3 rounded-t-(--style-radius-m) border-0 border-b border-solid border-(--theme-elevation-150) bg-(--theme-elevation-50) px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label htmlFor={`merge-users-${parameter}`}>
+          <Pill size="small" pillStyle={pillStyle}>
+            {label}
+          </Pill>
+        </label>
+        {user !== undefined && (
           <Link
             href={`${adminRoute}/collections/users/${user.id}`}
             className="underline underline-offset-2"
           >
             {openUserLabel[locale]}
           </Link>
-        </dd>
-      </dl>
-    )}
-  </div>
+        )}
+      </div>
+      <AccessOverviewUserPicker
+        apiRoute={apiRoute}
+        parameter={parameter}
+        inputId={`merge-users-${parameter}`}
+        selected={
+          user === undefined ? undefined : { id: user.id, label: user.displayName ?? user.id }
+        }
+        placeholder={pickerPlaceholder[locale]}
+        noResults={pickerNoResults[locale]}
+        searchFailed={pickerSearchFailed[locale]}
+      />
+    </div>
+    <dl className="m-0 px-5 py-1">
+      <FactRow label={emailLabel[locale]}>
+        <span className="break-words">{user?.email ?? emptyValue}</span>
+      </FactRow>
+      <FactRow label={ceviDatabaseIdLabel[locale]}>
+        {user === undefined ? emptyValue : (user.cevi_db_uuid ?? notLinkedLabel[locale])}
+      </FactRow>
+      <FactRow label={createdLabel[locale]}>
+        {user === undefined
+          ? emptyValue
+          : new Date(user.createdAt).toLocaleDateString(DATE_LOCALES[locale])}
+      </FactRow>
+    </dl>
+  </section>
 );
 
-const ReferenceList: React.FC<{ references: ReferenceCount[]; locale: Locale }> = ({
-  references,
-  locale,
-}) => {
-  if (references.length === 0) {
-    return <p className="text-sm text-(--theme-elevation-600)">{nothingToMoveLabel[locale]}</p>;
-  }
+const toColumn = (accessor: string, heading: string, renderedCells: React.ReactNode[]): Column => ({
+  accessor,
+  active: true,
+  field: { name: accessor, type: 'text' },
+  Heading: heading,
+  renderedCells,
+});
+
+/** What the merge moves, one table per store, with the button that starts it in the bar. */
+const ReferencePanel: React.FC<{
+  references: ReferenceCount[];
+  action: React.ReactNode;
+  locale: Locale;
+}> = ({ references, action, locale }) => {
+  const stores = (['postgres', 'payload'] as const)
+    .map((store) => ({ store, rows: references.filter((entry) => entry.store === store) }))
+    .filter(({ rows }) => rows.length > 0);
   return (
-    <div className="flex flex-col gap-3 text-sm">
-      <span className="font-semibold">{movedLabel[locale]}</span>
-      {(['postgres', 'payload'] as const).map((store) => {
-        const rows = references.filter((reference) => reference.store === store);
-        if (rows.length === 0) return;
-        return (
-          <div key={store}>
-            <div className="mb-1 text-xs font-semibold tracking-wide uppercase opacity-60">
-              {storeLabels[store][locale]}
-            </div>
-            <ul className="m-0 flex list-none flex-col p-0">
-              {rows.map((reference) => (
-                <li
-                  key={reference.name}
-                  className="flex max-w-md justify-between border-t border-current/10 py-1"
-                >
-                  <span>{reference.name}</span>
-                  <span className="tabular-nums">{reference.count}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-    </div>
+    <section className="overflow-hidden rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-(--theme-elevation-50) px-5 py-3">
+        <h2 className="m-0 text-base font-semibold">
+          {stores.length === 0 ? nothingToMoveLabel[locale] : movedLabel[locale]}
+        </h2>
+        {action}
+      </div>
+      {stores.length > 0 && (
+        <div className="grid items-start gap-x-8 gap-y-4 border-0 border-t border-solid border-(--theme-elevation-150) p-5 md:grid-cols-2 [&_.table]:m-0 [&_table]:w-full [&_td]:min-w-0! [&_th]:min-w-0!">
+          {stores.map(({ store, rows }) => (
+            <Table
+              key={store}
+              data={rows.map(({ name }) => ({ id: name }))}
+              columns={[
+                toColumn(
+                  'name',
+                  storeLabels[store][locale],
+                  rows.map(({ name }) => name),
+                ),
+                toColumn(
+                  'count',
+                  countLabel[locale],
+                  rows.map(({ name, count }) => (
+                    <span key={name} className="tabular-nums">
+                      {count}
+                    </span>
+                  )),
+                ),
+              ]}
+            />
+          ))}
+        </div>
+      )}
+    </section>
   );
 };
 
@@ -302,20 +342,26 @@ export default async function MergeUsersView({
       <Gutter className="flex flex-col gap-6 pt-8 pb-16">
         <div>
           <h1 className="mb-1 text-3xl font-bold">{title[locale]}</h1>
-          <p className="max-w-3xl opacity-70">{intro[locale]}</p>
+          <p className="m-0 max-w-3xl text-(--theme-elevation-600)">{intro[locale]}</p>
         </div>
 
-        <div className="flex max-w-5xl flex-col gap-8 md:flex-row">
+        <div className="grid items-center gap-3 md:grid-cols-[1fr_auto_1fr]">
           <UserPanel
             label={sourceLabel[locale]}
+            pillStyle="error"
             parameter={SOURCE_PARAMETER}
             user={source}
             locale={locale}
             adminRoute={adminRoute}
             apiRoute={payload.config.routes.api}
           />
+          <ArrowRightIcon
+            className="size-6 rotate-90 justify-self-center text-(--theme-elevation-500) md:rotate-0"
+            aria-hidden
+          />
           <UserPanel
             label={targetLabel[locale]}
+            pillStyle="success"
             parameter={TARGET_PARAMETER}
             user={target}
             locale={locale}
@@ -324,35 +370,51 @@ export default async function MergeUsersView({
           />
         </div>
 
-        {isSamePerson && <Banner type="error">{samePersonWarning[locale]}</Banner>}
-        {isOwnAccount && <Banner type="error">{ownAccountWarning[locale]}</Banner>}
+        {isSamePerson && (
+          <Banner className="m-0" type="error">
+            {samePersonWarning[locale]}
+          </Banner>
+        )}
+        {isOwnAccount && (
+          <Banner className="m-0" type="error">
+            {ownAccountWarning[locale]}
+          </Banner>
+        )}
         {canMerge && isLinked(source) && isLinked(target) && (
-          <Banner type="error">{bothLinkedWarning[locale]}</Banner>
+          <Banner className="m-0" type="error">
+            {bothLinkedWarning[locale]}
+          </Banner>
         )}
         {canMerge && isLinked(source) && !isLinked(target) && (
-          <Banner type="info">{takesOverLinkNote[locale]}</Banner>
+          <Banner className="m-0" type="info">
+            {takesOverLinkNote[locale]}
+          </Banner>
         )}
 
-        {source !== undefined && <ReferenceList references={references} locale={locale} />}
-
-        {canMerge && (
-          <div>
-            <MergeUsersButton
-              sourceId={source.id}
-              targetId={target.id}
-              targetHref={`${adminRoute}/collections/users/${target.id}`}
-              locale={locale}
-              labels={{
-                button: buttonLabels.button[locale],
-                confirmTitle: buttonLabels.confirmTitle[locale],
-                confirmMessage: describe(buttonLabels.confirmMessage[locale]),
-                submitting: buttonLabels.submitting[locale],
-                merged: buttonLabels.merged[locale],
-                forbidden: buttonLabels.forbidden[locale],
-                failed: buttonLabels.failed[locale],
-              }}
-            />
-          </div>
+        {source !== undefined && (
+          <ReferencePanel
+            references={references}
+            locale={locale}
+            action={
+              canMerge && (
+                <MergeUsersButton
+                  sourceId={source.id}
+                  targetId={target.id}
+                  targetHref={`${adminRoute}/collections/users/${target.id}`}
+                  locale={locale}
+                  labels={{
+                    button: buttonLabels.button[locale],
+                    confirmTitle: buttonLabels.confirmTitle[locale],
+                    confirmMessage: describe(buttonLabels.confirmMessage[locale]),
+                    submitting: buttonLabels.submitting[locale],
+                    merged: buttonLabels.merged[locale],
+                    forbidden: buttonLabels.forbidden[locale],
+                    failed: buttonLabels.failed[locale],
+                  }}
+                />
+              )
+            }
+          />
         )}
       </Gutter>
     </DefaultTemplate>
