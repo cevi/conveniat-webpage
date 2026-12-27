@@ -1,10 +1,12 @@
 'use client';
+import { useAuthStatus } from '@/hooks/use-auth-status';
 import { usePreference } from '@/hooks/use-preference';
 import { usePushNavigation } from '@/hooks/use-push-navigation';
 import type { NotificationType } from '@/lib/notification-type';
 import { readPreference, writePreference } from '@/lib/preferences';
 import { useOptionalTrpcQueries, useTRPC } from '@/trpc/client';
 import { Cookie } from '@/types/types';
+import { isCookieTrue } from '@/utils/cookie-utils';
 import {
   type ConversationMessage,
   type NativeShowNotificationRequest,
@@ -429,7 +431,10 @@ export function useNativePush(): {
   const registrationInFlightReference = useRef<string | undefined>(undefined);
   /** Token already removed from the backend because it arrived while push is opted out. */
   const optedOutTokenReference = useRef<string | undefined>(undefined);
+  /** What the latest token event of a guest still has to tell the backend once they log in. */
+  const heldTokenUpdateReference = useRef<(() => void) | undefined>(undefined);
   const isOptedOut = usePreference('native-push-opted-out');
+  const authStatus = useAuthStatus();
 
   const addLog = (message: string, data?: unknown): void => {
     const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
@@ -545,6 +550,17 @@ export function useNativePush(): {
       }
     };
 
+    // A subscription belongs to an account, and the 401 a guest would get signs them out and
+    // sends them to the login step. Only the skipped login makes a guest: a missing session
+    // alone can be an expired one, which has to end in that 401.
+    const updateSubscription = (update: () => void): void => {
+      if (isCookieTrue(Cookie.HAS_SKIPPED_AUTH)) {
+        heldTokenUpdateReference.current = update;
+      } else {
+        update();
+      }
+    };
+
     const handleUnregisterDevice = async (
       token: string,
       platform: 'ios' | 'android',
@@ -649,17 +665,19 @@ export function useNativePush(): {
             // reports it on every resume, so a token turning up is no sign the user wants
             // push. While they opted out it is not registered, and removed from the backend
             // once in case an earlier build or a failed delete left it there.
-            if (!readPreference('native-push-opted-out')) {
-              optedOutTokenReference.current = undefined;
-              void handleRegisterDevice(
-                token,
-                platform as 'ios' | 'android',
-                rendersChatNotifications,
-              );
-            } else if (optedOutTokenReference.current !== token) {
-              optedOutTokenReference.current = token;
-              void handleUnregisterDevice(token, platform as 'ios' | 'android');
-            }
+            updateSubscription(() => {
+              if (!readPreference('native-push-opted-out')) {
+                optedOutTokenReference.current = undefined;
+                void handleRegisterDevice(
+                  token,
+                  platform as 'ios' | 'android',
+                  rendersChatNotifications,
+                );
+              } else if (optedOutTokenReference.current !== token) {
+                optedOutTokenReference.current = token;
+                void handleUnregisterDevice(token, platform as 'ios' | 'android');
+              }
+            });
             setStatus('granted');
             setHasToken(true);
             setLastError(undefined);
@@ -675,7 +693,9 @@ export function useNativePush(): {
           const platform = payload['platform'];
           console.log('[NativePush:PWA] token deleted: platform =', platform);
           if (typeof token === 'string' && typeof platform === 'string') {
-            void handleUnregisterDevice(token, platform as 'ios' | 'android');
+            updateSubscription(() => {
+              void handleUnregisterDevice(token, platform as 'ios' | 'android');
+            });
           }
           setHasToken(false);
           setStatus('prompt');
@@ -875,6 +895,14 @@ export function useNativePush(): {
     markDelivered,
     trpcQueries,
   ]);
+
+  // Not every login clears the skipped one, and whoever has a session is no guest any more.
+  useEffect(() => {
+    if (authStatus !== 'authenticated') return;
+    Cookies.remove(Cookie.HAS_SKIPPED_AUTH);
+    heldTokenUpdateReference.current?.();
+    heldTokenUpdateReference.current = undefined;
+  }, [authStatus]);
 
   const requestPermission = (): void => {
     Cookies.remove(Cookie.SKIP_PUSH_NOTIFICATION);
