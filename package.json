@@ -27,18 +27,21 @@
     "generate:importmap": "cross-env NODE_OPTIONS=--no-deprecation payload generate:importmap",
     "generate:types": "cross-env NODE_OPTIONS=--no-deprecation payload generate:types",
     "lint": "eslint -c eslint.config.mjs --fix --fix-type problem,suggestion,layout --quiet --cache .",
+    "lint:changed": "bash src/scripts/lint-changed.sh",
     "lint:check": "eslint -c eslint.config.mjs .",
     "lint:warnings": "eslint -c eslint.config.mjs --fix --fix-type problem,suggestion,layout .",
     "lint-staged": "lint-staged",
     "prepare": "git config core.hooksPath .githooks || true",
     "prettier": "prettier --config-path .prettierrc.json --write --cache --experimental-cli .",
-    "prettier:check": "prettier  --config .prettierrc.json --check .",
+    "prettier:changed": "bash src/scripts/prettier-changed.sh",
+    "prettier:check": "prettier --config .prettierrc.json --check --cache .",
     "setup:worktree": "bash setup-worktree.sh",
     "start": "cross-env NODE_OPTIONS=--no-deprecation next start",
     "test": "jest",
+    "test:changed": "bash src/scripts/test-changed.sh",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noemit --project ./tsconfig.json",
-    "verify": "pnpm prettier:check && pnpm typecheck && pnpm lint:check && pnpm test"
+    "verify": "bash src/scripts/verify.sh"
   },
   "lint-staged": {
     "**/package.json": "sort-package-json",

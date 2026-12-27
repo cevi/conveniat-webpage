@@ -159,15 +159,25 @@ A fresh clone or worktree lacks the gitignored Prisma client, `src/build.ts` and
 `typecheck` fails on dozens of missing modules without them. Run `pnpm setup:worktree` first, and
 again after a rebase that changed `prisma/schema`. T3 Code runs it when it creates a worktree.
 
-Run the full suite before you call a task done or write a commit:
+Run the local checks before you call a task done or write a commit:
 
 ```bash
 pnpm verify
 ```
 
-It runs `prettier:check`, `typecheck`, `lint:check` and `test`, in that order. Do not skip it and do
-not substitute a narrower check for it. Format with `pnpm prettier`, never `npx prettier` or a
-global binary.
+It runs `prettier:changed`, `typecheck`, `lint:changed` and `test:changed`, in that order. Do not skip
+it and do not substitute a narrower check for it. The `:changed` scripts look only at the files that
+differ from `origin/dev` and, for the tests, at every suite that imports one of them. They check
+everything when a config, the lockfile or the Prisma schema changed. CI always checks the whole
+project.
+
+When you change a type or a signature that many files use, run `pnpm lint:check` as well, because the
+lint error can land in a file you did not touch.
+
+Only one worktree verifies at a time. When `pnpm verify` prints that it is waiting, another worktree
+holds the lock: let it wait, with a timeout long enough for both runs.
+
+Format with `pnpm prettier`, never `npx prettier` or a global binary.
 
 Jest covers unit and integration tests. Playwright lives behind `pnpm test:e2e` and is not part of
 `verify`, so run it yourself when you touch caching, the service worker, or offline behaviour.
