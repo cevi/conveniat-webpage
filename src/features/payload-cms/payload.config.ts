@@ -371,10 +371,12 @@ export const payloadConfig: RoutableConfig = {
   plugins: [
     // the Besuchstag takes its places before the form builder sends the confirmation email
     withVisitDayPlaces(formPluginConfiguration),
+    // `s3StoragePlugins` only wraps upload collections that are already in the config, so the plugin
+    // that registers `imports` and `exports` has to run first
+    importExportConfiguration,
     ...s3StoragePlugins,
     searchPluginConfiguration,
     redirectsPluginConfiguration,
-    importExportConfiguration,
     mcpPluginConfiguration,
   ],
   jobs: jobsConfig,
