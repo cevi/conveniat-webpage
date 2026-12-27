@@ -1,4 +1,8 @@
 import { toRoleTarget } from '@/features/payload-cms/payload-cms/access-rules/access-grants';
+import {
+  AccessFact,
+  AccessFacts,
+} from '@/features/payload-cms/payload-cms/components/access-overview/access-facts';
 import { AccessGrantDrawer } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-drawer';
 import type { ListedGrant } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-list';
 import { AccessGrantList } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-list';
@@ -30,39 +34,53 @@ import type React from 'react';
 const countPeople = (count: number, locale: Locale): string =>
   `${count} ${count === 1 ? texts.person[locale] : texts.people[locale]}`;
 
-/** Who is in a group: the count, which opens the names, each a link to that person's rights. */
+/** More people than this are behind their count, so a large group does not push the rights away. */
+const MAX_NAMES_SHOWN = 5;
+
+/** Who is in a group, each a link to that person's rights. */
 const GroupMembers: React.FC<{ data: OverviewPageData; column: GroupColumn }> = ({
   data: { adminRoute, locale },
   column,
 }) => {
   const count = countPeople(column.memberCount, locale);
-  if (column.memberCount === 0) return <p className="m-0">{count}</p>;
+  if (column.memberCount === 0) return count;
   const unlisted = column.memberCount - column.members.length;
+  const names = (
+    <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
+      {column.members.map((member) => (
+        <li key={member.id}>
+          <Link
+            href={`${adminRoute}/access-overview?${stringify({
+              [ACCESS_OVERVIEW_TAB_PARAMETER]: 'people',
+              [ACCESS_OVERVIEW_USER_PARAMETER]: member.id,
+            })}`}
+            className="underline-offset-2 hover:underline"
+          >
+            {member.name}
+          </Link>
+        </li>
+      ))}
+      {unlisted > 0 && (
+        <li>
+          + {unlisted} {texts.moreMembers[locale]}
+        </li>
+      )}
+    </ul>
+  );
   return (
-    <details>
-      <summary className="cursor-pointer underline-offset-2 hover:underline">{count}</summary>
-      <ul className="m-0 mt-1 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
-        {column.members.map((member) => (
-          <li key={member.id}>
-            <Link
-              href={`${adminRoute}/access-overview?${stringify({
-                [ACCESS_OVERVIEW_TAB_PARAMETER]: 'people',
-                [ACCESS_OVERVIEW_USER_PARAMETER]: member.id,
-              })}`}
-              className="underline-offset-2 hover:underline"
-            >
-              {member.name}
-            </Link>
-          </li>
-        ))}
-        {unlisted > 0 && (
-          <li>
-            + {unlisted} {texts.moreMembers[locale]}
-          </li>
-        )}
-      </ul>
-      <p className="mt-1 mb-0 text-xs">{texts.memberNote[locale]}</p>
-    </details>
+    <>
+      {column.memberCount > MAX_NAMES_SHOWN ? (
+        <details>
+          <summary className="mb-1 cursor-pointer underline-offset-2 hover:underline">
+            {count}
+          </summary>
+          {names}
+        </details>
+      ) : (
+        names
+      )}
+      <p className="mt-1 mb-0 text-xs text-(--theme-elevation-600)">{texts.memberNote[locale]}</p>
+    </>
   );
 };
 
@@ -118,43 +136,56 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="m-0 text-xl font-semibold">{name}</h2>
-          <div className="mt-1 text-sm text-(--theme-elevation-600)">
-            <p className="m-0">
-              Cevi.DB {column.groupId} ·{' '}
-              <a
-                href={`${hitobitoUrl}/groups/${column.groupId}`}
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-2"
-              >
-                {texts.openInCeviDatabase[locale]}
-              </a>
-            </p>
-            {column.roles.length > 0 && (
-              <p className="m-0">
-                {texts.fixedRole[locale]}: {group?.roles}
-              </p>
-            )}
-            <GroupMembers data={data} column={column} />
-          </div>
-        </div>
-        <AccessGrantDrawer
-          groupId={column.groupId}
-          areas={areas}
-          roles={data.grantableRoles}
-          adminRoute={data.adminRoute}
-          apiRoute={data.apiRoute}
-          locale={locale}
-          buttonStyle="primary"
-          label={accessGrantTexts.give[locale]}
-        />
-      </div>
+      <AccessFacts
+        header={
+          <>
+            <h2 className="m-0 text-xl font-semibold">{name}</h2>
+            <AccessGrantDrawer
+              groupId={column.groupId}
+              areas={areas}
+              roles={data.grantableRoles}
+              adminRoute={data.adminRoute}
+              apiRoute={data.apiRoute}
+              locale={locale}
+              buttonStyle="primary"
+              label={accessGrantTexts.give[locale]}
+            />
+          </>
+        }
+      >
+        <AccessFact label="Cevi.DB">
+          {column.groupId} ·{' '}
+          <a
+            href={`${hitobitoUrl}/groups/${column.groupId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-2"
+          >
+            {texts.openInCeviDatabase[locale]}
+          </a>
+        </AccessFact>
+        {column.roles.length > 0 && (
+          <AccessFact label={texts.fixedRole[locale]}>{group?.roles}</AccessFact>
+        )}
+        <AccessFact label={texts.tabPeople[locale]}>
+          <GroupMembers data={data} column={column} />
+        </AccessFact>
+        {granted.length > 0 && (
+          <AccessFact label={texts.generalRights[locale]}>
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {granted.map((capability) => (
+                <li key={capability} className="flex items-center gap-2">
+                  <CheckIcon className="size-4 shrink-0" aria-hidden />
+                  {capabilityLabels[capability][locale]}
+                </li>
+              ))}
+            </ul>
+          </AccessFact>
+        )}
+      </AccessFacts>
 
       {column.grants.length > 0 && (
-        <section className="rounded-(--style-radius-m) border border-solid border-(--theme-elevation-200) px-4 py-3">
+        <section className="rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) px-5 py-3 shadow-sm">
           <h3 className="m-0 text-base font-semibold">{accessGrantTexts.heading[locale]}</h3>
           <AccessGrantList
             grants={column.grants.map((grant) => listGrant(grant, data))}
@@ -162,20 +193,6 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
             apiRoute={data.apiRoute}
             locale={locale}
           />
-        </section>
-      )}
-
-      {granted.length > 0 && (
-        <section className="rounded-(--style-radius-m) border border-solid border-(--theme-elevation-200) px-4 py-3">
-          <h3 className="m-0 mb-1 text-base font-semibold">{texts.generalRights[locale]}</h3>
-          <ul className="m-0 list-none p-0 text-sm">
-            {granted.map((capability) => (
-              <li key={capability} className="flex items-center gap-2 py-0.5">
-                <CheckIcon className="size-4 shrink-0" aria-hidden />
-                {capabilityLabels[capability][locale]}
-              </li>
-            ))}
-          </ul>
         </section>
       )}
 
