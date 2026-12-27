@@ -20,8 +20,10 @@ jest.mock('@/features/payload-cms/payload-cms/plugins/strip-control-characters-p
 import {
   applyDefaultAccess,
   keepDraftsToEditors,
+  requireCollectionFileMatch,
   restrictInternalEntities,
 } from '@/features/payload-cms/payload-cms/access-rules/build-secure-config';
+import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { Access, GlobalConfig, PayloadRequest, Where } from 'payload';
 
 type Rules = Record<string, Access>;
@@ -184,5 +186,67 @@ describe('keepDraftsToEditors', () => {
     keepDraftsToEditors({ globals: [global] });
 
     expect(global.hooks?.beforeOperation).toBeUndefined();
+  });
+});
+
+/** What the `read` rule of an upload collection answers once files have to match a document. */
+const readAnswer = async (
+  read: Access,
+  { file, request = participant }: { file: boolean; request?: PayloadRequest },
+): Promise<unknown> => {
+  const collection = { access: { read } as Rules, upload: true };
+  requireCollectionFileMatch({ collections: [collection] });
+  return await collection.access['read']?.({ req: request, isReadingStaticFile: file });
+};
+
+const everyone = (): boolean => true;
+
+describe('requireCollectionFileMatch', () => {
+  const own: Where = { uploaded_by: { equals: 'u1' } };
+  const editorsAllOthersOwn: Access = ({ req }) => {
+    if (hasAdminOrWebAccess({ req })) return true;
+    return req.user === null ? false : own;
+  };
+  const anonymous = { user: null } as unknown as PayloadRequest;
+
+  it.each<[string, Access]>([
+    ['a sync', everyone],
+    ['an async', (): Promise<boolean> => Promise.resolve(true)],
+  ])('has a file looked up in its collection under %s rule open to everyone', async (_, read) => {
+    expect(await readAnswer(read, { file: true })).toEqual({});
+    expect(await readAnswer(read, { file: false })).toBe(true);
+  });
+
+  it.each<[string, Access, unknown]>([
+    ['a refusal', (): boolean => false, false],
+    ['an async refusal', (): Promise<boolean> => Promise.resolve(false), false],
+    ['a narrowed read', (): Where => own, own],
+    ['an async narrowed read', (): Promise<Where> => Promise.resolve(own), own],
+  ])('leaves %s as it is for a file', async (_, read, expected) => {
+    expect(await readAnswer(read, { file: true })).toEqual(expected);
+  });
+
+  it('narrows only the readers who may read everything', async () => {
+    const rule = editorsAllOthersOwn;
+
+    expect(await readAnswer(rule, { file: true, request: fullAdmin })).toEqual({});
+    expect(await readAnswer(rule, { file: true, request: participant })).toEqual(own);
+    expect(await readAnswer(rule, { file: true, request: anonymous })).toBe(false);
+  });
+
+  it('answers any other read synchronously, as the rule did', () => {
+    const collection = { access: { read: everyone } as Rules, upload: true };
+    requireCollectionFileMatch({ collections: [collection] });
+
+    expect(allows(collection.access, 'read', participant)).toBe(true);
+  });
+
+  it('does not touch a collection without uploads', () => {
+    const plain = { access: { read: everyone } };
+    const disabled = { access: { read: everyone }, upload: false as unknown as true };
+    requireCollectionFileMatch({ collections: [plain, disabled] });
+
+    expect(plain.access.read).toBe(everyone);
+    expect(disabled.access.read).toBe(everyone);
   });
 });
