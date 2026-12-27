@@ -56,6 +56,18 @@ describe('Validation Service', () => {
       expect(result.missingFields).toContain('Geburtsdatum');
     });
 
+    it.each(['', null, undefined])(
+      'should report a house number of %p as missing',
+      (housenumber) => {
+        const result = validateParticipant({
+          person: { ...validPerson, housenumber },
+          answers: validAnswers,
+        });
+
+        expect(result.missingStammdaten).toEqual(['Hausnummer']);
+      },
+    );
+
     it('should detect missing answers via fuzzy matching', () => {
       const result = validateParticipant({
         person: validPerson,
