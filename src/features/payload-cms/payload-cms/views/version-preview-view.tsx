@@ -6,7 +6,7 @@ import { toVersionEntry } from '@/features/payload-cms/payload-cms/utils/version
 import { generatePreviewUrl } from '@/features/payload-cms/utils/preview/generate-preview-url';
 import type { StaticTranslationString } from '@/types/types';
 import { generatePreviewToken } from '@/utils/preview-token';
-import { SetDocumentStepNav } from '@payloadcms/ui';
+import { Gutter, SetDocumentStepNav } from '@payloadcms/ui';
 import { formatDate } from '@payloadcms/ui/shared';
 import { notFound } from 'next/navigation';
 import type { DocumentViewServerProps } from 'payload';
@@ -147,13 +147,15 @@ const VersionPreviewView: React.FC<DocumentViewServerProps> = async ({
         view={i18n.t('version:versions')}
       />
       <main>
-        <VersionCompareFrames
-          before={beforePane}
-          after={afterPane}
-          options={entries
-            .filter((entry) => entry.id !== after.id)
-            .map((entry) => ({ label: describe(entry), value: entry.id }))}
-        />
+        <Gutter className="pt-4 pb-8">
+          <VersionCompareFrames
+            before={beforePane}
+            after={afterPane}
+            options={entries
+              .filter((entry) => entry.id !== after.id)
+              .map((entry) => ({ label: describe(entry), value: entry.id }))}
+          />
+        </Gutter>
       </main>
     </>
   );

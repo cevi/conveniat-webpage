@@ -54,10 +54,11 @@ export interface VersionComparePane {
   url: string;
 }
 
+/** Of a fixed height, so both pages start level. Two rows on a phone, a pane is narrow there. */
 const paneHeaderClassName =
-  'flex h-16 items-center gap-3 border-0 border-b border-solid border-(--theme-elevation-150) px-4';
+  'flex h-22 flex-col justify-center gap-x-3 gap-y-1 border-0 border-b border-solid border-(--theme-elevation-150) px-3 md:h-16 md:flex-row md:items-center md:justify-start md:px-5';
 
-const frameClassName = 'block h-[calc(100vh-270px)] min-h-[420px] w-full border-0 bg-white';
+const frameClassName = 'block h-[calc(100vh-300px)] min-h-[420px] w-full border-0 bg-white';
 
 const LegendEntry: React.FC<{ swatchClassName: string; count: number; label: string }> = ({
   swatchClassName,
@@ -109,8 +110,8 @@ export const VersionCompareFrames: React.FC<{
     summary !== undefined && summary.removed + summary.added + summary.changed > 0;
 
   return (
-    <>
-      <div className="flex min-h-12 flex-wrap items-center gap-x-8 gap-y-2 px-(--gutter-h) py-2">
+    <section className="overflow-hidden rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) shadow-sm">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-8 gap-y-2 border-0 border-b border-solid border-(--theme-elevation-150) bg-(--theme-elevation-50) px-5 py-3">
         <CheckboxInput
           id="version-compare-highlight"
           checked={highlight}
@@ -119,7 +120,7 @@ export const VersionCompareFrames: React.FC<{
         />
         {hasDifferences && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-(--theme-elevation-800)">
-            <span className="text-(--theme-elevation-500)">{blocksLabel[locale]}</span>
+            <span className="text-(--theme-elevation-600)">{blocksLabel[locale]}</span>
             <LegendEntry
               swatchClassName="bg-(--theme-error-500)"
               count={summary.removed}
@@ -138,17 +139,18 @@ export const VersionCompareFrames: React.FC<{
           </div>
         )}
         {summary !== undefined && !hasDifferences && (
-          <span className="text-(--theme-elevation-500)">{noDifferencesLabel[locale]}</span>
+          <span className="text-(--theme-elevation-600)">{noDifferencesLabel[locale]}</span>
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-px border-0 border-y border-solid border-(--theme-elevation-150) bg-(--theme-elevation-150)">
-        <div className="min-w-0 bg-(--theme-bg)">
+      <div className="grid grid-cols-2 gap-px bg-(--theme-elevation-150)">
+        <div className="min-w-0 bg-(--theme-elevation-0)">
           <div className={paneHeaderClassName}>
-            <span className="shrink-0 text-(--theme-elevation-500)">
+            <span className="shrink-0 text-(--theme-elevation-600)">
               {compareWithLabel[locale]}
             </span>
-            <div className="min-w-0 flex-1">
+            {/* Payload wraps the arrow of a narrow select onto a second line */}
+            <div className="min-w-0 md:flex-1 [&_.rs\_\_control]:flex-nowrap!">
               <ReactSelect
                 isClearable={false}
                 isSearchable={false}
@@ -159,7 +161,12 @@ export const VersionCompareFrames: React.FC<{
             </div>
           </div>
           {before === undefined ? (
-            <div className={cn(frameClassName, 'p-4 text-(--theme-elevation-500)')}>
+            <div
+              className={cn(
+                frameClassName,
+                'bg-(--theme-elevation-0) p-5 text-(--theme-elevation-600)',
+              )}
+            >
               {nothingToCompareLabel[locale]}
             </div>
           ) : (
@@ -175,9 +182,9 @@ export const VersionCompareFrames: React.FC<{
           )}
         </div>
 
-        <div className="min-w-0 bg-(--theme-bg)">
+        <div className="min-w-0 bg-(--theme-elevation-0)">
           <div className={paneHeaderClassName}>
-            <span className="shrink-0 text-(--theme-elevation-500)">
+            <span className="shrink-0 text-(--theme-elevation-600)">
               {thisVersionLabel[locale]}
             </span>
             <span className="truncate font-medium text-(--theme-elevation-800)">{after.label}</span>
@@ -192,6 +199,6 @@ export const VersionCompareFrames: React.FC<{
           />
         </div>
       </div>
-    </>
+    </section>
   );
 };

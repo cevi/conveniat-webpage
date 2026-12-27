@@ -1,4 +1,8 @@
 import type { PublishingStatusType } from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/type';
+import {
+  FactRow,
+  FactsPanel,
+} from '@/features/payload-cms/payload-cms/components/shared/facts-panel';
 import { SelectVersionButton } from '@/features/payload-cms/payload-cms/components/version-history/select-version-button';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import type {
@@ -11,13 +15,28 @@ import {
 } from '@/features/payload-cms/payload-cms/utils/version-history';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { Gutter, Pill, SetDocumentStepNav } from '@payloadcms/ui';
+import { Button, Gutter, Pill, SetDocumentStepNav } from '@payloadcms/ui';
 import { formatDate } from '@payloadcms/ui/shared';
+import { ChevronRightIcon } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { DocumentViewServerProps } from 'payload';
 import { formatAdminURL } from 'payload/shared';
 import type React from 'react';
+
+const languagesTitle: StaticTranslationString = {
+  de: 'Stand pro Sprache',
+  en: 'Status by language',
+  fr: 'État par langue',
+};
+
+const languagesLabel: StaticTranslationString = { de: 'Sprachen', en: 'Languages', fr: 'Langues' };
+
+const savedByLabel: StaticTranslationString = {
+  de: 'Gespeichert von',
+  en: 'Saved by',
+  fr: 'Enregistré par',
+};
 
 const pendingTitle: StaticTranslationString = {
   de: 'Noch nicht veröffentlicht',
@@ -100,14 +119,19 @@ interface VersionLine {
   id: string;
   href: string;
   timestamp: string;
-  /** Who saved it, and whether it was an autosave. */
-  byline: string;
+  /** Who saved it, unknown to a reader who may not read users. */
+  editorName: string | undefined;
+  /** Set when Payload saved the draft on its own. */
+  autosaved: boolean;
 }
 
 interface VersionRowData extends VersionLine {
   publishedLocales: string[];
   drafts: VersionLine[];
 }
+
+/** When, who, the languages, then the way to open it. A phone shows them under each other. */
+const COLUMNS = 'grid gap-x-6 gap-y-1 px-5 md:grid-cols-[11rem_minmax(0,1fr)_7rem_11rem]';
 
 const readPublishingStatus = (value: unknown): PublishingStatusType => {
   if (typeof value !== 'object' || value === null) return {};
@@ -137,6 +161,15 @@ const renderTimestamp = (
     </Link>
   );
 
+const renderEditor = (line: VersionLine, locale: Locale): React.ReactNode => (
+  <span className="min-w-0">
+    {line.editorName ?? <span className="text-(--theme-elevation-400)">–</span>}
+    {line.autosaved && (
+      <span className="block text-xs text-(--theme-elevation-600)">{autosavedLabel[locale]}</span>
+    )}
+  </span>
+);
+
 /** The drafts behind a row, closed until someone asks for them. */
 const renderFoldedDrafts = (
   drafts: VersionLine[],
@@ -146,15 +179,22 @@ const renderFoldedDrafts = (
   if (drafts.length === 0) return;
 
   return (
-    <details className="mt-2">
-      <summary className="cursor-pointer text-(--theme-elevation-500) select-none">
+    <details className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-5 pb-3 text-(--theme-elevation-600) select-none hover:text-(--theme-elevation-1000) [&::-webkit-details-marker]:hidden">
+        <ChevronRightIcon className="size-4 shrink-0 group-open:rotate-90" aria-hidden />
         {draftsBeforeLabel[locale](drafts.length)}
       </summary>
-      <ul className="m-0 mt-2 list-none border-0 border-l border-solid border-(--theme-elevation-150) p-0 pl-4">
+      <ul className="m-0 list-none bg-(--theme-elevation-50) p-0">
         {drafts.map((draft) => (
-          <li key={draft.id} className="flex flex-wrap items-baseline gap-x-3 py-1">
-            {renderTimestamp(draft, picksVersion)}
-            <span className="text-(--theme-elevation-500)">{draft.byline}</span>
+          <li
+            key={draft.id}
+            className={cn(
+              COLUMNS,
+              'border-0 border-t border-solid border-(--theme-elevation-150) py-3',
+            )}
+          >
+            <span className="pl-6">{renderTimestamp(draft, picksVersion)}</span>
+            <span className="max-md:pl-6">{renderEditor(draft, locale)}</span>
           </li>
         ))}
       </ul>
@@ -164,74 +204,90 @@ const renderFoldedDrafts = (
 
 const renderVersionRow = ({
   row,
-  pillStyle,
-  pillLabel,
   actionLabel,
   locale,
   picksVersion,
 }: {
   row: VersionRowData;
-  pillStyle: 'warning' | 'success' | 'light-gray';
-  pillLabel: string;
-  actionLabel: string;
+  /** Left out where the bar of the panel already holds the action. */
+  actionLabel?: string;
   locale: Locale;
   picksVersion: boolean;
 }): React.ReactNode => (
   <li
     key={row.id}
-    className="flex flex-wrap items-start gap-x-6 gap-y-2 border-0 border-t border-solid border-(--theme-elevation-100) px-4 py-3 first:border-t-0"
+    className="border-0 border-t border-solid border-(--theme-elevation-150) first:border-t-0"
   >
-    <div className="min-w-0 flex-1">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {renderTimestamp(row, picksVersion, 'font-medium')}
-        <Pill pillStyle={pillStyle} size="small">
-          {pillLabel}
-        </Pill>
-        {row.publishedLocales.length > 0 && (
-          <span className="flex gap-1" title={liveLocalesLabel[locale]}>
-            {row.publishedLocales.map((code) => (
-              <Pill key={code} pillStyle="light-gray" size="small">
-                {code.toUpperCase()}
-              </Pill>
-            ))}
-          </span>
-        )}
-        <span className="text-(--theme-elevation-500)">{row.byline}</span>
-      </div>
-      {renderFoldedDrafts(row.drafts, locale, picksVersion)}
+    <div className={cn(COLUMNS, 'items-start py-3')}>
+      <span>{renderTimestamp(row, picksVersion, 'font-semibold')}</span>
+      {renderEditor(row, locale)}
+      <span
+        className={cn('flex flex-wrap gap-1', {
+          'max-md:hidden': row.publishedLocales.length === 0,
+        })}
+        title={row.publishedLocales.length > 0 ? liveLocalesLabel[locale] : undefined}
+      >
+        {row.publishedLocales.map((code) => (
+          <Pill key={code} pillStyle="light-gray" size="small">
+            {code.toUpperCase()}
+          </Pill>
+        ))}
+      </span>
+      {!picksVersion && actionLabel !== undefined && (
+        <Link href={row.href} prefetch={false} className="md:text-right">
+          {actionLabel}
+        </Link>
+      )}
     </div>
-    {!picksVersion && (
-      <Link href={row.href} prefetch={false} className="shrink-0">
-        {actionLabel}
-      </Link>
-    )}
+    {renderFoldedDrafts(row.drafts, locale, picksVersion)}
   </li>
 );
 
+/** The versions in one state: the bar names it, and the state is the heading of their dates. */
 const renderHistorySection = ({
   title,
   description,
-  accentClassName,
+  action,
+  pillStyle,
+  pillLabel,
+  showsLanguages,
   rows,
+  locale,
 }: {
   title: string;
   description?: string;
-  accentClassName: string;
+  action?: React.ReactNode;
+  pillStyle: 'warning' | 'success' | 'light-gray';
+  pillLabel: string;
+  showsLanguages: boolean;
   rows: React.ReactNode;
+  locale: Locale;
 }): React.ReactNode => (
-  <section className="mt-8 first:mt-0">
-    <h3 className="m-0 text-xl font-medium text-(--theme-elevation-800)">{title}</h3>
-    {description !== undefined && (
-      <p className="m-0 mt-1 text-(--theme-elevation-500)">{description}</p>
-    )}
-    <ul
+  <section className="mt-6 overflow-hidden rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) shadow-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-0 border-b border-solid border-(--theme-elevation-150) bg-(--theme-elevation-50) px-5 py-3">
+      <div>
+        <h2 className="m-0 text-lg font-semibold">{title}</h2>
+        {description !== undefined && (
+          <p className="m-0 text-(--theme-elevation-600)">{description}</p>
+        )}
+      </div>
+      {action}
+    </div>
+    <div
       className={cn(
-        'm-0 mt-3 list-none rounded-sm border border-l-4 border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) p-0',
-        accentClassName,
+        COLUMNS,
+        'items-center border-0 border-b border-solid border-(--theme-elevation-150) py-2 text-(--theme-elevation-600)',
       )}
     >
-      {rows}
-    </ul>
+      <span>
+        <Pill pillStyle={pillStyle} size="small">
+          {pillLabel}
+        </Pill>
+      </span>
+      <span className="max-md:hidden">{savedByLabel[locale]}</span>
+      {showsLanguages && <span className="max-md:hidden">{languagesLabel[locale]}</span>}
+    </div>
+    <ul className="m-0 list-none p-0">{rows}</ul>
   </section>
 );
 
@@ -241,30 +297,31 @@ const renderLanguageStatus = (
   status: PublishingStatusType,
   locale: Locale,
 ): React.ReactNode => (
-  <ul className="m-0 mb-8 flex list-none flex-wrap gap-x-8 gap-y-2 p-0">
+  <FactsPanel header={<h2 className="m-0 text-lg font-semibold">{languagesTitle[locale]}</h2>}>
     {locales.map(({ code, label }) => {
       const state = status[code];
       return (
-        <li key={code} className="flex items-center gap-2">
-          <span className="font-medium text-(--theme-elevation-800)">{label}</span>
-          {state?.published === true ? (
-            <Pill pillStyle="success" size="small">
-              {liveTitle[locale]}
-            </Pill>
-          ) : (
-            <Pill pillStyle="light-gray" size="small">
-              {notPublishedLabel[locale]}
-            </Pill>
-          )}
-          {state?.published === true && state.pendingChanges && (
-            <Pill pillStyle="warning" size="small">
-              {pendingChangesLabel[locale]}
-            </Pill>
-          )}
-        </li>
+        <FactRow key={code} label={label}>
+          <span className="flex flex-wrap gap-1.5">
+            {state?.published === true ? (
+              <Pill pillStyle="success" size="small">
+                {liveTitle[locale]}
+              </Pill>
+            ) : (
+              <Pill pillStyle="light-gray" size="small">
+                {notPublishedLabel[locale]}
+              </Pill>
+            )}
+            {state?.published === true && state.pendingChanges && (
+              <Pill pillStyle="warning" size="small">
+                {pendingChangesLabel[locale]}
+              </Pill>
+            )}
+          </span>
+        </FactRow>
       );
     })}
-  </ul>
+  </FactsPanel>
 );
 
 /**
@@ -335,12 +392,8 @@ const VersionHistoryView: React.FC<DocumentViewServerProps> = async ({
       pattern: config.admin.dateFormat,
       timezone: config.admin.timezones.defaultTimezone,
     }),
-    byline: [
-      version.editorName,
-      version.autosave && version.status === 'draft' ? autosavedLabel[locale] : undefined,
-    ]
-      .filter((part) => part !== undefined)
-      .join(' · '),
+    editorName: version.editorName,
+    autosaved: version.autosave && version.status === 'draft',
   });
 
   // Opening a publication compares it against the one before, so the diff covers its drafts.
@@ -377,59 +430,54 @@ const VersionHistoryView: React.FC<DocumentViewServerProps> = async ({
 
   const history = (
     <>
-      {renderLanguageStatus(locales, readPublishingStatus(doc['publishingStatus']), locale)}
+      {locales.length > 0 &&
+        renderLanguageStatus(locales, readPublishingStatus(doc['publishingStatus']), locale)}
 
       {versions.docs.length === 0 && (
-        <div className="versions__no-versions">{i18n.t('version:noFurtherVersionsFound')}</div>
+        <p className="mt-6 mb-0 text-(--theme-elevation-600)">
+          {i18n.t('version:noFurtherVersionsFound')}
+        </p>
       )}
 
       {pendingRow !== undefined &&
         renderHistorySection({
           title: pendingTitle[locale],
           description: pendingDescription[locale],
-          accentClassName: 'border-l-(--theme-warning-500)',
-          rows: renderVersionRow({
-            row: pendingRow,
-            pillStyle: 'warning',
-            pillLabel: draftLabel[locale],
-            actionLabel:
-              liveRows.length > 0 ? compareWithLiveLabel[locale] : showChangesLabel[locale],
-            locale,
-            picksVersion,
-          }),
+          action: !picksVersion && (
+            <Button el="link" to={pendingRow.href} size="small" margin={false}>
+              {liveRows.length > 0 ? compareWithLiveLabel[locale] : showChangesLabel[locale]}
+            </Button>
+          ),
+          pillStyle: 'warning',
+          pillLabel: draftLabel[locale],
+          showsLanguages: false,
+          rows: renderVersionRow({ row: pendingRow, locale, picksVersion }),
+          locale,
         })}
 
       {liveRows.length > 0 &&
         renderHistorySection({
           title: liveTitle[locale],
           description: liveDescription[locale],
-          accentClassName: 'border-l-(--theme-success-500)',
+          pillStyle: 'success',
+          pillLabel: publishedLabel[locale],
+          showsLanguages: true,
           rows: liveRows.map((row) =>
-            renderVersionRow({
-              row,
-              pillStyle: 'success',
-              pillLabel: publishedLabel[locale],
-              actionLabel: showChangesLabel[locale],
-              locale,
-              picksVersion,
-            }),
+            renderVersionRow({ row, actionLabel: showChangesLabel[locale], locale, picksVersion }),
           ),
+          locale,
         })}
 
       {earlierRows.length > 0 &&
         renderHistorySection({
           title: earlierTitle[locale],
-          accentClassName: 'border-l-(--theme-elevation-250)',
+          pillStyle: 'light-gray',
+          pillLabel: publishedLabel[locale],
+          showsLanguages: true,
           rows: earlierRows.map((row) =>
-            renderVersionRow({
-              row,
-              pillStyle: 'light-gray',
-              pillLabel: publishedLabel[locale],
-              actionLabel: showChangesLabel[locale],
-              locale,
-              picksVersion,
-            }),
+            renderVersionRow({ row, actionLabel: showChangesLabel[locale], locale, picksVersion }),
           ),
+          locale,
         })}
     </>
   );
@@ -446,7 +494,7 @@ const VersionHistoryView: React.FC<DocumentViewServerProps> = async ({
       />
       <main className="versions">
         {/* Payload's drawer brings a gutter of its own. */}
-        {disableGutter ? history : <Gutter className="versions__wrap">{history}</Gutter>}
+        {disableGutter ? history : <Gutter className="versions__wrap mt-4">{history}</Gutter>}
       </main>
     </>
   );
