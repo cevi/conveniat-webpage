@@ -38,7 +38,7 @@ import type { PDFRow } from 'swissqrbill/pdf';
 
 /**
  * How long a run may hold its lock before it is assumed dead. Generous: a full run over a
- * few thousand participants fetches a Cevi.DB person and renders a PDF for each.
+ * few thousand participants renders and uploads a PDF for each.
  */
 const RUN_LOCK_TTL_SECONDS = 2 * 60 * 60;
 
