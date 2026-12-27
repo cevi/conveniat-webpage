@@ -7,7 +7,8 @@ import type { HitobitoNextAuthUser } from '@/types/hitobito-next-auth-user';
  * Checks if a user has permission to archive a chat.
  *
  * Archiving also removes the chat from the user's own view. Once a chat is archived, that removal
- * is the only effect left, so every member may do it, whatever their permission.
+ * is the only effect left, so every member may do it, whatever their permission. The same goes for
+ * an emergency chat, which `archiveChat` never archives.
  *
  * @param user - The UUID of the user to check.
  * @param chatMemberships - Array of chat memberships where each membership contains userId and chatPermission.
@@ -54,7 +55,7 @@ export const canUserArchiveChat = (
   }
 
   if (chat.type === ChatType.EMERGENCY) {
-    return true; // user can delete emergency chats regardless of their permission level
+    return true; // only removes the chat from the user's own view, see `archiveChat`
   }
 
   return false;

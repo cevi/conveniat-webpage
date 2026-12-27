@@ -8,7 +8,7 @@ import { ChatIdProvider } from '@/features/chat/context/chat-id-context';
 import { usePendingChatDeletionContext } from '@/features/chat/context/pending-chat-deletion-context';
 import type { ChatListActions } from '@/features/chat/hooks/use-chat-list-actions';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
-import { canDeleteChat } from '@/features/chat/utils/can-delete-chat';
+import { canDeleteChat, isDeletedForEveryone } from '@/features/chat/utils/can-delete-chat';
 import { ChatType } from '@/lib/prisma/enums';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import {
@@ -137,7 +137,7 @@ export const ChatActionsSheet: React.FC<{
               destructive
               onClick={() => {
                 if (canLeave) setLeaving(chat);
-                else deleteChat({ chatId: chat.id, forEveryone: chat.isArchived !== true });
+                else deleteChat({ chatId: chat.id, forEveryone: isDeletedForEveryone(chat) });
                 onClose();
               }}
             />

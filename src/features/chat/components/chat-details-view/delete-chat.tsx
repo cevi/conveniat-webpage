@@ -5,6 +5,7 @@ import { usePendingChatDeletionContext } from '@/features/chat/context/pending-c
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useUpdateChatMutation } from '@/features/chat/hooks/use-update-chat-mutation';
 import { useUserCanArchiveChat } from '@/features/chat/hooks/use-user-can-archive';
+import { isDeletedForEveryone } from '@/features/chat/utils/can-delete-chat';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { isChatArchived } from '@/lib/chat-shared';
 import { ChatMembershipPermission } from '@/lib/prisma/enums';
@@ -72,7 +73,12 @@ export const DeleteChat: React.FC = () => {
   const currentUserMembership = chatDetails?.participants.find((p) => p.id === currentUser);
   const userRole = currentUserMembership?.chatPermission ?? ChatMembershipPermission.GUEST;
 
-  const isForEveryone = chatDetails === undefined || !isChatArchived(chatDetails);
+  const isForEveryone =
+    chatDetails === undefined ||
+    isDeletedForEveryone({
+      chatType: chatDetails.type,
+      isArchived: isChatArchived(chatDetails),
+    });
   const participantCount = chatDetails?.participants.length ?? 0;
   let subtitle = getCannotDeleteExplanation(userRole, locale);
   if (canUserArchiveChat) {
@@ -88,7 +94,7 @@ export const DeleteChat: React.FC = () => {
   };
 
   return (
-    // red: it deletes the chat for everybody, and it says so
+    // red: it deletes the chat, and it says for whom
     <ListRow
       tone="danger"
       className="disabled:opacity-60"

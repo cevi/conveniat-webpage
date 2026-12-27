@@ -913,6 +913,8 @@ export const adminRouter = createTRPCRouter({
         where: { uuid: input.chatId },
         data: {
           status: ChatStatus.OPEN,
+          // an archived chat refuses every message, whatever its status
+          archivedAt: null,
           lastUpdate: new Date(),
         },
       });

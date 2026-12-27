@@ -2,7 +2,7 @@
 
 import { usePendingChatDeletionContext } from '@/features/chat/context/pending-chat-deletion-context';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
-import { canDeleteChat } from '@/features/chat/utils/can-delete-chat';
+import { canDeleteChat, isDeletedForEveryone } from '@/features/chat/utils/can-delete-chat';
 import { cn } from '@/utils/tailwindcss-override';
 import { animate, motion, useMotionValue, useTransform } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
@@ -46,7 +46,7 @@ export const SwipeToDeleteChat: React.FC<SwipeToDeleteChatProperties> = ({ chat,
 
     // no question first: the list holds the delete back for a moment and offers to undo it
     if (isRightSwipe && distanceMet && canDelete) {
-      deleteChat({ chatId: chat.id, forEveryone: chat.isArchived !== true });
+      deleteChat({ chatId: chat.id, forEveryone: isDeletedForEveryone(chat) });
     }
     animate(draggingX, 0, { type: 'spring', stiffness: 500, damping: 35 });
   };
