@@ -531,8 +531,9 @@ export const beforeEmailChangeHook: BeforeEmail = async (
       emailsWithIds.push({ email, outgoingEmailId: outgoingEmailDocument.id });
     } catch (error: unknown) {
       payload.logger.error({
+        'form_submission.id': formSubmissionId,
         err: mailErrorForLog(error),
-        msg: `Failed to create outgoing-email record synchronously for submission ${formSubmissionId}`,
+        msg: 'Failed to create outgoing-email record synchronously',
       });
       // Queue the email for delivery anyway to avoid silent drop!
       emailsWithIds.push({ email, outgoingEmailId: undefined });
@@ -547,8 +548,10 @@ export const beforeEmailChangeHook: BeforeEmail = async (
         await sendFormEmail(payload, item.email, formSubmissionId, item.outgoingEmailId);
       } catch (error: unknown) {
         payload.logger.error({
+          'outgoing_email.id': item.outgoingEmailId,
+          'form_submission.id': formSubmissionId,
           err: mailErrorForLog(error),
-          msg: `Asynchronous sendFormEmail failed for email ${item.outgoingEmailId ?? 'without a record'} of submission ${formSubmissionId}`,
+          msg: 'Asynchronous sendFormEmail failed',
         });
       }
     }

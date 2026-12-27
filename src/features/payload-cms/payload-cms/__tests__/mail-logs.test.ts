@@ -96,9 +96,11 @@ const world = (): World => {
 /** Lets the sending that the form hooks leave running in the background finish. */
 const backgroundWork = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
-const expectNoAddress = (lines: string[]): void => {
+/** The logged records, once none of them turned out to carry the address. */
+const recordsWithoutAddress = (lines: string[]): Record<string, unknown>[] => {
   expect(lines).not.toHaveLength(0);
   expect(lines.join('')).not.toContain('muster.person');
+  return lines.map((line) => JSON.parse(line) as Record<string, unknown>);
 };
 
 const submitForm = async (payload: Payload): Promise<void> => {
@@ -127,17 +129,18 @@ describe('the log of a mail that failed', () => {
 
     const result = await sendTrackedEmail(payload, { to: ADDRESS, subject: 'Anmeldung' });
 
-    expectNoAddress(lines);
-    expect(lines).toHaveLength(1);
-    const record = JSON.parse(lines[0] ?? '{}') as { msg: string; err: { stack: string } };
-    expect(record.msg).toContain('mail-1');
-    expect(record.err).toMatchObject({
-      code: 'EENVELOPE',
-      responseCode: 550,
-      command: 'RCPT TO',
-      response: '550 5.1.1 <[address]> unknown user',
-    });
-    expect(record.err.stack).toContain('mail-logs.test');
+    expect(recordsWithoutAddress(lines)).toEqual([
+      expect.objectContaining({
+        'outgoing_email.id': 'mail-1',
+        'smtp.error_code': 'EENVELOPE',
+        'smtp.response_code': 550,
+        err: expect.objectContaining({
+          command: 'RCPT TO',
+          response: '550 5.1.1 <[address]> unknown user',
+          stack: expect.stringContaining('mail-logs.test') as unknown,
+        }) as unknown,
+      }),
+    ]);
     // The row keeps the server's own words for the editors.
     expect(result.error).toContain(ADDRESS);
   });
@@ -148,10 +151,14 @@ describe('the log of a mail that failed', () => {
 
     await sendTrackedEmail(payload, { to: ADDRESS, subject: 'Anmeldung' }, 'submission-1');
 
-    expectNoAddress(lines);
-    expect(lines).toHaveLength(3);
-    expect(lines[1]).toContain('mail-1');
-    expect(lines[2]).toContain('submission-1');
+    const records = recordsWithoutAddress(lines);
+    expect(records).toHaveLength(3);
+    for (const record of records) {
+      expect(record).toMatchObject({
+        'outgoing_email.id': 'mail-1',
+        'form_submission.id': 'submission-1',
+      });
+    }
   });
 
   it('names the mail that was resent from its row', async () => {
@@ -163,8 +170,10 @@ describe('the log of a mail that failed', () => {
       payload,
     } as unknown as PayloadRequest);
 
-    expectNoAddress(lines);
-    expect(lines[0]).toContain('mail-1');
+    expect(recordsWithoutAddress(lines)[0]).toMatchObject({
+      'outgoing_email.id': 'mail-1',
+      'smtp.response_code': 550,
+    });
   });
 
   it.each([
@@ -176,8 +185,11 @@ describe('the log of a mail that failed', () => {
 
     await send(payload);
 
-    expectNoAddress(lines);
-    expect(lines.filter((line) => line.includes('submission-1'))).toHaveLength(2);
+    const records = recordsWithoutAddress(lines);
+    expect(records).toHaveLength(3);
+    for (const record of records) {
+      expect(record).toMatchObject({ 'form_submission.id': 'submission-1' });
+    }
   });
 
   it('names the mail whose bounce could not be counted in Redis', async () => {
@@ -195,7 +207,6 @@ describe('the log of a mail that failed', () => {
       { email: ADDRESS, action: 'failed', status: '5.2.2' },
     );
 
-    expectNoAddress(lines);
-    expect(lines[0]).toContain('mail-1');
+    expect(recordsWithoutAddress(lines)[0]).toMatchObject({ 'outgoing_email.id': 'mail-1' });
   });
 });

@@ -501,8 +501,9 @@ export const drainEmailOutbox = async (
         }
       } catch (error) {
         payload.logger.error({
+          'outgoing_email.id': email.id,
           err: mailErrorForLog(error),
-          msg: `Queued mail ${email.id} could not be sent.`,
+          msg: 'Queued mail could not be sent.',
         });
         await payload.update({
           collection: 'outgoing-emails',

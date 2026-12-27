@@ -205,8 +205,9 @@ const applyToBounceHistory = async (
     // The history is only kept in Redis. Losing a report costs one more bounce before an
     // address is suppressed, so a Redis that cannot be reached must not hold up the bounce.
     payload.logger.warn({
+      'outgoing_email.id': outgoingEmail.id,
       err: mailErrorForLog(error),
-      msg: `Could not count the report on outgoing email ${outgoingEmail.id} towards a suppression`,
+      msg: 'Could not count the report on an outgoing email towards a suppression',
     });
     return;
   }

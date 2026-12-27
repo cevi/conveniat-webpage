@@ -314,8 +314,10 @@ export const updateTrackingRecords = async (
         });
       } catch (error: unknown) {
         payload.logger.error({
+          'outgoing_email.id': envelopeId,
+          'form_submission.id': formSubmissionId,
           err: mailErrorForLog(error),
-          msg: `Failed to update form-submission ${formSubmissionId} for bounce`,
+          msg: 'Failed to update form-submission for bounce',
         });
       }
     }

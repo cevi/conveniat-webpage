@@ -100,9 +100,13 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
     } catch (error: unknown) {
       success = false;
       responseOrError = error instanceof Error ? error.message : String(error);
+      const loggedError = mailErrorForLog(error);
       payload.logger.error({
-        err: mailErrorForLog(error),
-        msg: `Error while resending tracked email ${id}. Email not sent.`,
+        'outgoing_email.id': id,
+        'smtp.error_code': loggedError.code,
+        'smtp.response_code': loggedError.responseCode,
+        err: loggedError,
+        msg: 'Tracked email could not be resent.',
       });
     }
 
@@ -173,8 +177,10 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
         });
       } catch (error) {
         payload.logger.error({
+          'outgoing_email.id': id,
+          'form_submission.id': formSubmissionId,
           err: mailErrorForLog(error),
-          msg: `Failed to update form-submissions record ${formSubmissionId} with resent SMTP results in resendOutgoingEmailHandler.`,
+          msg: 'Failed to update form-submissions record with resent SMTP results in resendOutgoingEmailHandler.',
         });
       }
     }
@@ -186,8 +192,9 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
     });
   } catch (error) {
     payload.logger.error({
+      'outgoing_email.id': id,
       err: mailErrorForLog(error),
-      msg: `Error in resendOutgoingEmailHandler for email ${id}`,
+      msg: 'Error in resendOutgoingEmailHandler',
     });
     return Response.json({ error: String(error) }, { status: 500 });
   }

@@ -532,12 +532,11 @@ describe('sendPflichtangabenReminders', () => {
 
     await sendPflichtangabenReminders(payload, { force: true, participantId: 'a' });
 
-    const lines = JSON.stringify([
-      warn.mock.calls,
-      (payload.logger.debug as unknown as jest.Mock).mock.calls,
-    ]);
-    expect(lines).toContain('e1');
-    expect(lines).not.toContain('@');
+    const log = success ? (payload.logger.debug as unknown as jest.Mock) : warn;
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ 'outgoing_email.id': 'e1', 'event.id': '11' }),
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain('@');
   });
 
   it('advances the weekly guard when every Hof was reached', async () => {

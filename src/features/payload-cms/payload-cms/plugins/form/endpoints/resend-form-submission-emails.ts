@@ -91,7 +91,7 @@ export const resendFormSubmissionEmailsHandler: PayloadHandler = async (request)
     );
   } catch (error: unknown) {
     request.payload.logger.error(
-      { err: mailErrorForLog(error) },
+      { 'form_submission.id': request.routeParams?.['id'], err: mailErrorForLog(error) },
       'Failed to resend form submission emails',
     );
     return Response.json({ error: 'Internal Server Error' }, { status: 500 });

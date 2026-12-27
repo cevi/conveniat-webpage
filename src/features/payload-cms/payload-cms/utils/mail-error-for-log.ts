@@ -1,6 +1,9 @@
 /** What says why a mail failed. Every other field may name the people it was addressed to. */
 const LOGGED_FIELDS = ['code', 'originalCode', 'responseCode', 'command', 'response'] as const;
 
+/** An error with the fields above, as far as it had them. */
+type LoggedMailError = Error & Partial<Record<(typeof LOGGED_FIELDS)[number], string | number>>;
+
 /** Deep enough for a wrapped database or socket error, finite for a loop. */
 const MAX_CAUSE_DEPTH = 3;
 
@@ -18,10 +21,10 @@ export const maskEmailAddresses = (text: string): string =>
  * `rejected`, `rejectedErrors` and `recipient`, so only the fields named above are copied.
  * The address itself is on the `outgoing-emails` row, behind its access rules.
  */
-export const mailErrorForLog = (error: unknown, depth = 0): Error => {
+export const mailErrorForLog = (error: unknown, depth = 0): LoggedMailError => {
   if (!(error instanceof Error)) return new Error(maskEmailAddresses(String(error)));
 
-  const logged = new Error(maskEmailAddresses(error.message));
+  const logged: LoggedMailError = new Error(maskEmailAddresses(error.message));
   logged.name = error.name;
   // Only the frames: a stack starts with the message as it was when the error was created.
   const frames = (error.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line));

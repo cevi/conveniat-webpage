@@ -244,7 +244,8 @@ than `any`. Import React as a type with `import type React from 'react'`.
 Server code never calls `console.log`, `info`, `debug` or `trace`, and ESLint blocks it. Use
 `req.payload.logger` when a Payload request is in scope, otherwise `createLogger(name)` from
 `@/utils/server-logger`. Anything firing per request, per render or per cache write is `debug`.
-Logs carry IDs, never names, addresses or message content.
+Logs carry IDs, never names, addresses or message content. Each ID is a field of its own, like
+`'outgoing_email.id'`, and the message is a fixed text.
 `console.error` is not a way to make a debug line reach Loki. Three of them once produced 82% of a
 day's error volume and made the error rate meaningless.
 

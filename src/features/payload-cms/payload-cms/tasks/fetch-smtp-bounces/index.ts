@@ -470,8 +470,10 @@ export const fetchSmtpBouncesTask: TaskConfig<'fetchSmtpBounces'> = {
             // We isolate individual message failures so the loop continues
             // We DO NOT delete the message here so it can be retried on the next run
             logger.error({
+              'pop3.message_number': messageId,
+              'pop3.uid': uid,
               err: mailErrorForLog(error),
-              msg: `Failed to process message ${messageId} (UID ${uid}), leaving in inbox for retry`,
+              msg: 'Failed to process message, leaving in inbox for retry',
             });
             errorCount++;
 

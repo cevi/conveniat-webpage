@@ -68,6 +68,12 @@ export const sendTrackedEmail = async (
   const body = await composeEmailBody(payload, { html: options.html, text: options.text });
 
   let outgoingEmailId = existingOutgoingEmailId;
+  // On every line this mail logs, so a search for any of the ids finds them all.
+  const logFields = (): Record<string, unknown> => ({
+    'outgoing_email.id': outgoingEmailId,
+    'form_submission.id': formSubmissionId,
+    'bill_participant.id': billParticipantId,
+  });
 
   if (!outgoingEmailId) {
     // 1. Create the outgoing-emails record first
@@ -104,6 +110,7 @@ export const sendTrackedEmail = async (
       outgoingEmailId = outgoingEmailDocument.id;
     } catch (error) {
       payload.logger.error({
+        ...logFields(),
         err: mailErrorForLog(error),
         msg: 'Failed to create outgoing-emails record before sending email.',
       });
@@ -168,9 +175,13 @@ export const sendTrackedEmail = async (
   } catch (error: unknown) {
     success = false;
     responseOrError = error instanceof Error ? error.message : String(error);
+    const loggedError = mailErrorForLog(error);
     payload.logger.error({
-      err: mailErrorForLog(error),
-      msg: `Error while sending tracked email ${String(outgoingEmailId)}. Email not sent.`,
+      ...logFields(),
+      'smtp.error_code': loggedError.code,
+      'smtp.response_code': loggedError.responseCode,
+      err: loggedError,
+      msg: 'Tracked email could not be sent.',
     });
   }
   const isPartlyWithheld = suppressed.length > 0 && !isWithheld;
@@ -184,8 +195,9 @@ export const sendTrackedEmail = async (
     } catch (error) {
       // Without what it needs to be sent later, the mail stays failed for a person to resend.
       payload.logger.error({
+        ...logFields(),
         err: mailErrorForLog(error),
-        msg: `Could not queue mail ${String(outgoingEmailId)} after the server refused it for its limit.`,
+        msg: 'Could not queue a mail after the server refused it for its limit.',
       });
     }
   }
@@ -235,8 +247,9 @@ export const sendTrackedEmail = async (
     });
   } catch (error) {
     payload.logger.error({
+      ...logFields(),
       err: mailErrorForLog(error),
-      msg: `Failed to update outgoing-emails record ${outgoingEmailId} with smtp results.`,
+      msg: 'Failed to update outgoing-emails record with smtp results.',
     });
   }
 
@@ -260,8 +273,9 @@ export const sendTrackedEmail = async (
       });
     } catch (error) {
       payload.logger.error({
+        ...logFields(),
         err: mailErrorForLog(error),
-        msg: `Failed to update form-submissions record ${formSubmissionId} with smtp results.`,
+        msg: 'Failed to update form-submissions record with smtp results.',
       });
     }
   }

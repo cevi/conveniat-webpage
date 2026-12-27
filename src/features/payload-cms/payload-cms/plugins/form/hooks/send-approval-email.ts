@@ -351,8 +351,9 @@ export const sendApprovalEmail: CollectionAfterChangeHook = async ({
       outgoingEmailId = outgoingEmailDocument.id;
     } catch (createError) {
       req.payload.logger.error({
+        'form_submission.id': formSubmissionId,
         err: mailErrorForLog(createError),
-        msg: `sendApprovalEmail: Failed to create outgoing-emails document for submission ${formSubmissionId}`,
+        msg: 'sendApprovalEmail: Failed to create outgoing-emails document',
       });
     }
 
@@ -362,8 +363,10 @@ export const sendApprovalEmail: CollectionAfterChangeHook = async ({
         await sendFormEmail(req.payload, formattedEmail, formSubmissionId, outgoingEmailId);
       } catch (sendError) {
         req.payload.logger.error({
+          'outgoing_email.id': outgoingEmailId,
+          'form_submission.id': formSubmissionId,
           err: mailErrorForLog(sendError),
-          msg: `sendApprovalEmail: Failed to send approval email ${outgoingEmailId ?? 'without a record'} of submission ${formSubmissionId}`,
+          msg: 'sendApprovalEmail: Failed to send approval email',
         });
       }
     })();

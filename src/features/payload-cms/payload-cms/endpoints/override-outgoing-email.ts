@@ -137,8 +137,10 @@ export const overrideOutgoingEmailStatusHandler: PayloadHandler = async (request
         });
       } catch (error) {
         payload.logger.error({
+          'outgoing_email.id': id,
+          'form_submission.id': formSubmissionId,
           err: mailErrorForLog(error),
-          msg: `Failed to update form-submissions record ${formSubmissionId} with overridden SMTP results in overrideOutgoingEmailStatusHandler.`,
+          msg: 'Failed to update form-submissions record with overridden SMTP results in overrideOutgoingEmailStatusHandler.',
         });
       }
     }
@@ -149,6 +151,7 @@ export const overrideOutgoingEmailStatusHandler: PayloadHandler = async (request
     });
   } catch (error) {
     payload.logger.error({
+      'outgoing_email.id': id,
       err: mailErrorForLog(error),
       msg: 'Error in overrideOutgoingEmailStatusHandler',
     });
