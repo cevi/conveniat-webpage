@@ -19,6 +19,7 @@ import type {
   JobProgressReporter,
   JobProgressUpdate,
 } from '@/features/billing/services/job-progress-reporter';
+import type { SyncHistoryEntry } from '@/features/billing/services/sync-history-summary';
 import {
   syncParticipantsUseCase,
   syncSingleParticipantUseCase,
@@ -125,6 +126,18 @@ const billedRow = (overrides: Record<string, unknown> = {}): BillParticipant =>
 /** A row that waits for its bill. */
 const waitingRow = (overrides: Record<string, unknown> = {}): BillParticipant =>
   billedRow({ status: 'new', invoiceNumber: null, billCreatedDate: null, ...overrides });
+
+/** A row whose person has no house number in the Cevi.DB, which is a Pflichtangabe. */
+const rowWithoutNumber = (overrides: Record<string, unknown> = {}): BillParticipant =>
+  waitingRow({
+    status: 'pflichtangaben_missing',
+    missingStammdaten: ['Hausnummer'],
+    ...overrides,
+  });
+
+/** The history a sync wrote, which Payload types as any JSON. */
+const historyOf = (update: Partial<BillParticipant> | undefined): SyncHistoryEntry[] =>
+  (update?.syncHistory ?? []) as SyncHistoryEntry[];
 
 /** What the sync wrote to one row, if it wrote to it at all. */
 const updateOf = (
@@ -938,7 +951,11 @@ describe('Sync Service', () => {
   const syncRow = async (
     row: BillParticipant,
     external: SyncedExternalParticipant,
-  ): Promise<{ update: Partial<BillParticipant> | undefined; changedCount: number }> => {
+  ): Promise<{
+    update: Partial<BillParticipant> | undefined;
+    changedCount: number;
+    unchangedCount: number;
+  }> => {
     mockParticipantRepo.findByParticipationUuid.mockResolvedValue(row);
     mockHitobitoService.fetchParticipations.mockResolvedValue([external]);
     mockHitobitoService.fetchParticipationAnswers.mockResolvedValue(completeAnswers);
@@ -952,6 +969,7 @@ describe('Sync Service', () => {
     return {
       update: updateOf(mockParticipantRepo.update, 'doc-1'),
       changedCount: summary.changedCount,
+      unchangedCount: summary.unchangedCount,
     };
   };
 
@@ -974,15 +992,96 @@ describe('Sync Service', () => {
       );
     });
 
-    it('is filled in on a row synced before it was stored, without calling that a change', async () => {
-      // Every waiting row lacks it on the first sync after the field arrived. Marking them
-      // all `updated` would tell an editor the Cevi.DB changed, which it did not.
-      const { update, changedCount } = await syncRow(waitingRow(), externalParticipant());
+    it('is stored empty with a new registration that has none', async () => {
+      mockParticipantRepo.findByParticipationUuid.mockResolvedValue(null);
+      mockParticipantRepo.findRemovedParticipant.mockResolvedValue(null);
+      const external = externalParticipant({ housenumber: null });
+      mockHitobitoService.fetchParticipations.mockResolvedValue([external]);
+      mockHitobitoService.fetchParticipationAnswers.mockResolvedValue(completeAnswers);
+
+      await syncParticipantsUseCase(
+        mockParticipantRepo,
+        mockHitobitoService,
+        mockSettingsRepo,
+        mockLogger,
+      );
+
+      expect(mockParticipantRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          housenumber: '',
+          status: 'pflichtangaben_missing',
+          missingStammdaten: ['Hausnummer'],
+        }),
+      );
+    });
+
+    // Every row lacks it on the first sync after the field arrived. Marking them all `updated`
+    // would tell an editor the Cevi.DB changed, which it did not.
+    it.each([undefined, null])(
+      'is filled in on a row that holds %s, without calling that a change',
+      async (housenumber) => {
+        const { update, changedCount, unchangedCount } = await syncRow(
+          waitingRow({ housenumber }),
+          externalParticipant(),
+        );
+
+        expect(update?.housenumber).toBe('42');
+        expect(update?.status).toBeUndefined();
+        expect(historyOf(update).map(({ action }) => action)).toEqual(['sync_confirmed']);
+        expect({ changedCount, unchangedCount }).toEqual({ changedCount: 0, unchangedCount: 1 });
+      },
+    );
+
+    it.each([undefined, null])(
+      'is filled in as empty on a row that holds %s when the Cevi.DB has none',
+      async (housenumber) => {
+        const { update, changedCount, unchangedCount } = await syncRow(
+          rowWithoutNumber({ housenumber }),
+          externalParticipant({ housenumber: null }),
+        );
+
+        expect(update?.housenumber).toBe('');
+        expect(update?.status).toBeUndefined();
+        expect(historyOf(update).map(({ action }) => action)).toEqual(['sync_confirmed']);
+        expect({ changedCount, unchangedCount }).toEqual({ changedCount: 0, unchangedCount: 1 });
+      },
+    );
+
+    it('is recorded as a change when it is added to a row synced without one', async () => {
+      const { update, changedCount } = await syncRow(
+        rowWithoutNumber({ housenumber: '' }),
+        externalParticipant(),
+      );
 
       expect(update?.housenumber).toBe('42');
-      expect(update?.status).toBeUndefined();
-      expect(changedCount).toBe(0);
+      expect(update?.status).toBe('new');
+      expect(historyOf(update).at(-1)?.diff).toMatchObject({
+        housenumber: { from: '', to: '42' },
+      });
+      expect(changedCount).toBe(1);
     });
+
+    it.each([null, ''])(
+      'is recorded when the Cevi.DB clears it to %p, and again when it comes back',
+      async (housenumber) => {
+        const row = waitingRow({ housenumber: '42' });
+        const cleared = await syncRow(row, externalParticipant({ housenumber }));
+
+        expect(cleared.update?.housenumber).toBe('');
+        expect(cleared.update?.status).toBe('pflichtangaben_missing');
+        expect(historyOf(cleared.update).at(-1)?.diff).toMatchObject({
+          housenumber: { from: '42', to: '' },
+        });
+
+        mockParticipantRepo.update.mockClear();
+        const restored = await syncRow({ ...row, ...cleared.update }, externalParticipant());
+
+        expect(restored.update?.housenumber).toBe('42');
+        expect(historyOf(restored.update).at(-1)?.diff).toMatchObject({
+          housenumber: { from: '', to: '42' },
+        });
+      },
+    );
 
     it('is recorded as a change once the Cevi.DB holds a different one', async () => {
       const { update } = await syncRow(

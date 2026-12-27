@@ -208,7 +208,8 @@ async function syncParticipation(
       roleType,
       enrollmentDate: participation.enrollmentDate,
       street: participation.street ?? null,
-      housenumber: participation.housenumber ?? null,
+      // Empty, not null: null means the house number was never synced, see `isHousenumberBackfill`.
+      housenumber: participation.housenumber ?? '',
       zip: participation.zip ?? null,
       zipCode: participation.zipCode ?? null,
       town: participation.town ?? null,
@@ -301,9 +302,9 @@ async function syncParticipation(
     const hasStreetChanged = normalize(document_.street) !== normalize(participation.street);
     const hasHousenumberChanged =
       normalize(document_.housenumber) !== normalize(participation.housenumber);
-    // A row synced before the house number was stored holds none. Filling it in is not a
-    // change in the Cevi.DB, so it is written below without marking every waiting row as
-    // `updated`.
+    // Only a row whose house number was never synced lacks the string: a sync that finds none in
+    // the Cevi.DB stores ''. Filling it in is not a change in the Cevi.DB, so it is written below
+    // without marking every waiting row as `updated`, while a number added to '' is a change.
     const isHousenumberBackfill = typeof document_.housenumber !== 'string';
     const hasZipChanged = normalize(document_.zip) !== normalize(participation.zip);
     const hasZipCodeChanged = normalize(document_.zipCode) !== normalize(participation.zipCode);
@@ -436,7 +437,7 @@ async function syncParticipation(
         roleType,
         status: newStatus,
         street: participation.street ?? null,
-        housenumber: participation.housenumber ?? null,
+        housenumber: participation.housenumber ?? '',
         zip: participation.zip ?? null,
         zipCode: participation.zipCode ?? null,
         town: participation.town ?? null,
@@ -464,7 +465,7 @@ async function syncParticipation(
     } else {
       await participantRepo.update(document_.id, {
         lastSyncDate: now,
-        ...(hasHousenumberChanged ? { housenumber: participation.housenumber ?? null } : {}),
+        ...(isHousenumberBackfill ? { housenumber: participation.housenumber ?? '' } : {}),
         syncHistory: [...history, { date: now, action: 'sync_confirmed' }],
       });
       summary.unchangedCount++;

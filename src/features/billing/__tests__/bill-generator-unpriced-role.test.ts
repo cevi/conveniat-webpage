@@ -426,8 +426,8 @@ describe('resolveBillRecipient', () => {
     expect(resolveBillRecipient(stored).firstName).toBe('Anna Maria');
   });
 
-  it('leaves the house number out when the Cevi.DB holds none', () => {
-    const { debtor } = resolveBillRecipient({ ...stored, housenumber: null });
+  it.each(['', null])('leaves out a house number of %p', (housenumber) => {
+    const { debtor } = resolveBillRecipient({ ...stored, housenumber });
 
     expect(debtor.street).toBe('Zürichstrasse');
     expect(debtor.buildingNumber).toBeUndefined();
