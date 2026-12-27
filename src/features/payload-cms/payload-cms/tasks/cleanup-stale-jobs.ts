@@ -3,6 +3,33 @@ import type { Payload, PayloadRequest } from 'payload';
 export const DEFAULT_QUEUE = 'default';
 export const MAIL_QUEUE = 'mail';
 
+/**
+ * Maximum number of permanently failed scheduled jobs kept per task slug.
+ * Frequent tasks (every minute) would otherwise accumulate ~1440 records per day during an outage.
+ */
+export const MAX_RETAINED_FAILED_SCHEDULED_JOBS = 50;
+
+/**
+ * Deletes job documents by id through a `where` query rather than `delete({ id })`.
+ * If another replica already deleted some or all of the ids, a `where` delete succeeds quietly
+ * instead of throwing `NotFound` and aborting `beforeSchedule`.
+ */
+async function deleteJobsByIds(payload: Payload, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const result = await payload.delete({
+    collection: 'payload-jobs',
+    where: {
+      id: { in: ids },
+    },
+  });
+  if (result.errors.length > 0) {
+    payload.logger.error(
+      { errors: result.errors },
+      `Failed to delete ${result.errors.length} payload-jobs document(s) during cleanup`,
+    );
+  }
+}
+
 async function getActiveWorkerJobIds(payload: Payload): Promise<Set<string>> {
   const twoMinutesAgo = new Date();
   twoMinutesAgo.setMinutes(twoMinutesAgo.getMinutes() - 2);
@@ -13,6 +40,8 @@ async function getActiveWorkerJobIds(payload: Payload): Promise<Set<string>> {
       lastHeartbeat: { greater_than: twoMinutesAgo.toISOString() },
     },
     limit: 100,
+    pagination: false,
+    depth: 0,
     context: { internal: true },
   });
 
@@ -26,13 +55,67 @@ async function getActiveWorkerJobIds(payload: Payload): Promise<Set<string>> {
   );
 }
 
+const PRUNE_BATCH_SIZE = 100;
+
+/**
+ * Bounds the number of permanently failed scheduled jobs retained for a task slug so a lasting
+ * outage on a frequent task cannot grow `payload-jobs` without limit. Keeps the newest
+ * `maxRetained` failed scheduled jobs and deletes older ones in batches.
+ *
+ * @param request The Payload request object
+ * @param taskSlug The slug of the task to prune
+ * @param maxRetained Maximum number of failed scheduled jobs to keep (default 50)
+ */
+export async function pruneFailedScheduledJobs(
+  request: PayloadRequest,
+  taskSlug: string,
+  maxRetained: number = MAX_RETAINED_FAILED_SCHEDULED_JOBS,
+): Promise<void> {
+  const keep = Math.max(0, Math.floor(maxRetained));
+  const failedJobs = await request.payload.find({
+    collection: 'payload-jobs',
+    where: {
+      and: [
+        { taskSlug: { equals: taskSlug } },
+        { hasError: { equals: true } },
+        { 'meta.scheduled': { equals: true } },
+        // A manually rerun failed job (`runByID`) temporarily has `processing: true` while
+        // `hasError` is still `true`; never prune it while it runs.
+        { processing: { not_equals: true } },
+      ],
+    },
+    sort: ['-createdAt', '-id'],
+    limit: keep + PRUNE_BATCH_SIZE,
+    pagination: false,
+    select: { createdAt: true },
+    depth: 0,
+  });
+
+  const excessFailedJobs = failedJobs.docs.slice(keep);
+  if (excessFailedJobs.length === 0) return;
+
+  const activeWorkerJobIds = await getActiveWorkerJobIds(request.payload);
+  const deletableIds = excessFailedJobs
+    .filter((job) => !activeWorkerJobIds.has(job.id))
+    .map((job) => job.id);
+
+  if (deletableIds.length > 0) {
+    request.payload.logger.debug(
+      `Pruning ${deletableIds.length} oldest failed ${taskSlug} job(s) beyond retention limit of ${keep}`,
+    );
+    await deleteJobsByIds(request.payload, deletableIds);
+  }
+}
+
 /**
  * Cleans up stale incomplete scheduled jobs (e.g. from process crashes or OOM kills)
- * that would otherwise permanently block the scheduler.
+ * that would otherwise permanently block the scheduler, and bounds retained failed jobs.
  *
  * `countRunnableOrActiveJobsForQueue` already excludes properly errored jobs
- * (those with the `error` field set), but crash-orphaned jobs lack this field
- * and remain counted as active indefinitely.
+ * (those with the `error` field set), so permanently failed jobs do not block scheduling and
+ * are kept for inspection up to {@link MAX_RETAINED_FAILED_SCHEDULED_JOBS} per task.
+ * Crash-orphaned jobs lack an error record and remain counted as active indefinitely, so they
+ * are still removed here.
  *
  * @param request The Payload request object
  * @param taskSlug The slug of the task to clean up
@@ -53,6 +136,12 @@ export async function cleanupStaleScheduledJobs(
       and: [
         { taskSlug: { equals: taskSlug } },
         { completedAt: { exists: false } },
+        // Permanently failed jobs keep `completedAt` unset and carry both `hasError: true` and
+        // `error`. Requiring both keeps real failure records for operators while still cleaning
+        // up a job missing `error`, which `countRunnableOrActiveJobsForQueue` would count as active.
+        {
+          or: [{ hasError: { not_equals: true } }, { error: { exists: false } }],
+        },
         { 'meta.scheduled': { equals: true } },
         { createdAt: { less_than: cutoffDate.toISOString() } },
         // A scheduled job is created as soon as the scheduler decides the occurrence,
@@ -69,28 +158,32 @@ export async function cleanupStaleScheduledJobs(
       ],
     },
     limit: 100,
+    pagination: false,
+    depth: 0,
   });
 
-  const activeWorkerJobIds = await getActiveWorkerJobIds(request.payload);
-  const actuallyStaleJobs = staleJobs.docs.filter((job) => !activeWorkerJobIds.has(job.id));
+  if (staleJobs.docs.length > 0) {
+    const activeWorkerJobIds = await getActiveWorkerJobIds(request.payload);
+    const actuallyStaleJobs = staleJobs.docs.filter((job) => !activeWorkerJobIds.has(job.id));
 
-  if (actuallyStaleJobs.length > 0) {
-    request.payload.logger.warn(
-      `Cleaning up ${actuallyStaleJobs.length} stale ${taskSlug} job(s) older than ${maxAgeMinutes} minutes`,
-    );
-    for (const staleJob of actuallyStaleJobs) {
-      await request.payload.delete({
-        collection: 'payload-jobs',
-        id: staleJob.id,
-      });
+    if (actuallyStaleJobs.length > 0) {
+      request.payload.logger.warn(
+        `Cleaning up ${actuallyStaleJobs.length} stale ${taskSlug} job(s) older than ${maxAgeMinutes} minutes`,
+      );
+      await deleteJobsByIds(
+        request.payload,
+        actuallyStaleJobs.map((job) => job.id),
+      );
     }
   }
+
+  await pruneFailedScheduledJobs(request, taskSlug);
 }
 
 /**
  * Cleans up completed scheduled jobs for a specific task slug to keep the database size in check.
  * This is safe to run in beforeSchedule since the job being scheduled hasn't started yet,
- * and the previous job is fully completed.
+ * and the previous job is fully completed. Failed jobs are left for {@link pruneFailedScheduledJobs}.
  *
  * @param request The Payload request object
  * @param taskSlug The slug of the task to clean up
@@ -105,19 +198,21 @@ export async function cleanupCompletedScheduledJobs(
       and: [
         { taskSlug: { equals: taskSlug } },
         { completedAt: { exists: true } },
+        { hasError: { not_equals: true } },
+        { processing: { not_equals: true } },
         { 'meta.scheduled': { equals: true } },
       ],
     },
     limit: 100, // Clean up in batches of 100 to prevent long-running queries
+    pagination: false,
+    depth: 0,
   });
 
   if (completedJobs.docs.length > 0) {
-    for (const completedJob of completedJobs.docs) {
-      await request.payload.delete({
-        collection: 'payload-jobs',
-        id: completedJob.id,
-      });
-    }
+    await deleteJobsByIds(
+      request.payload,
+      completedJobs.docs.map((job) => job.id),
+    );
   }
 }
 
@@ -126,7 +221,7 @@ export async function cleanupCompletedScheduledJobs(
  * because a worker process crashed, restarted, or was killed.
  *
  * It resets `processing: false` so that the job can either be retried
- * by the runner (if attempts remaining) or marked as completed/failed.
+ * by the runner (if attempts remaining) or marked as failed.
  */
 export async function recoverStaleJobs(
   request: PayloadRequest,
@@ -134,6 +229,7 @@ export async function recoverStaleJobs(
 ): Promise<void> {
   const cutoffDate = new Date();
   cutoffDate.setMinutes(cutoffDate.getMinutes() - maxAgeMinutes);
+  const cutoffIso = cutoffDate.toISOString();
 
   const staleJobs = await request.payload.find({
     collection: 'payload-jobs',
@@ -141,11 +237,15 @@ export async function recoverStaleJobs(
       and: [
         { processing: { equals: true } },
         { completedAt: { exists: false } },
-        { updatedAt: { less_than: cutoffDate.toISOString() } },
+        { updatedAt: { less_than: cutoffIso } },
       ],
     },
     limit: 100,
+    pagination: false,
+    depth: 0,
   });
+
+  if (staleJobs.docs.length === 0) return;
 
   const activeWorkerJobIds = await getActiveWorkerJobIds(request.payload);
   const actuallyStaleJobs = staleJobs.docs.filter((job) => !activeWorkerJobIds.has(job.id));
@@ -161,29 +261,52 @@ export async function recoverStaleJobs(
       const maxRetries =
         taskConfig && typeof taskConfig.retries === 'number' ? taskConfig.retries : 3;
       const totalTried = typeof staleJob.totalTried === 'number' ? staleJob.totalTried : 0;
-      const hasExceededAttempts = totalTried > maxRetries;
+      const alreadyFailed = staleJob.hasError === true;
+      const hasExceededAttempts = !alreadyFailed && totalTried > maxRetries;
 
       const updateData: Record<string, unknown> = {
         processing: false,
       };
 
       if (hasExceededAttempts) {
-        updateData['completedAt'] = new Date().toISOString();
+        // Leave `completedAt` unset to match Payload's own failure records: `hasError` keeps
+        // `runJobs` from retrying it, and `error` excludes it from
+        // `countRunnableOrActiveJobsForQueue`. `error` is a JSON field, so write an object.
         updateData['hasError'] = true;
-        updateData['error'] = 'Job aborted: worker process terminated and retry limit exceeded.';
+        updateData['error'] = {
+          message: 'Job aborted: worker process terminated and retry limit exceeded.',
+        };
       }
 
-      await request.payload.update({
+      const updated = await request.payload.update({
         collection: 'payload-jobs',
-        id: staleJob.id,
+        where: {
+          and: [
+            { id: { equals: staleJob.id } },
+            { processing: { equals: true } },
+            { completedAt: { exists: false } },
+            { updatedAt: { less_than: cutoffIso } },
+          ],
+        },
         data: updateData,
+        depth: 0,
       });
 
-      request.payload.logger.info(
-        `Recovered stuck job ID ${staleJob.id} (task: ${staleJob.taskSlug}). Status: ${
-          hasExceededAttempts ? 'Marked Failed' : 'Reset for Retry'
-        }`,
-      );
+      if (updated.errors.length > 0) {
+        request.payload.logger.error(
+          { errors: updated.errors },
+          `Failed to recover stuck job ID ${staleJob.id} (task: ${staleJob.taskSlug})`,
+        );
+      }
+
+      if (updated.docs.length > 0) {
+        let status = 'Reset for Retry';
+        if (alreadyFailed) status = 'Cleared Stuck Flag';
+        else if (hasExceededAttempts) status = 'Marked Failed';
+        request.payload.logger.info(
+          `Recovered stuck job ID ${staleJob.id} (task: ${staleJob.taskSlug}). Status: ${status}`,
+        );
+      }
     }
   }
 }
