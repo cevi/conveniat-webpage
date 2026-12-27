@@ -1,10 +1,10 @@
 import { AccessAreaRights } from '@/features/payload-cms/payload-cms/components/access-overview/access-area-rights';
-import {
-  AccessFact,
-  AccessFacts,
-} from '@/features/payload-cms/payload-cms/components/access-overview/access-facts';
 import { AccessOverviewGroupLink } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-group-link';
 import { AccessOverviewUserPicker } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-user-picker';
+import {
+  FactRow,
+  FactsPanel,
+} from '@/features/payload-cms/payload-cms/components/shared/facts-panel';
 import { highestLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type {
   AccessOperation,
@@ -176,19 +176,19 @@ export const AccessOverviewPerson: React.FC<{
         />
       </div>
       <div className="mt-6">
-        <AccessFacts>
-          <AccessFact label={texts.groupsWithRole[locale]}>
+        <FactsPanel>
+          <FactRow label={texts.groupsWithRole[locale]}>
             <PersonGroups data={data} person={person} memberColumns={memberColumns} />
-          </AccessFact>
+          </FactRow>
           {person.hofDashboardHoefe.length > 0 && (
-            <AccessFact label={texts.hofDashboardOf[locale]}>
+            <FactRow label={texts.hofDashboardOf[locale]}>
               {person.hofDashboardHoefe.join(', ')}
-            </AccessFact>
+            </FactRow>
           )}
-          <AccessFact label={texts.generalRights[locale]}>
+          <FactRow label={texts.generalRights[locale]}>
             <GeneralRights data={data} person={person} memberColumns={memberColumns} />
-          </AccessFact>
-        </AccessFacts>
+          </FactRow>
+        </FactsPanel>
       </div>
 
       <h2 className="mt-7 mb-2 text-base font-semibold">{texts.collectionRights[locale]}</h2>

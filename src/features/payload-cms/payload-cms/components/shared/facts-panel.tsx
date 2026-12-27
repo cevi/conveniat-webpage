@@ -1,8 +1,8 @@
 import type React from 'react';
 
-/** What is known of a group or a person in one panel: a label on the left, its value on the right. */
-export const AccessFacts: React.FC<{
-  /** The bar on top, for a subject that is not named elsewhere. */
+/** What is known of one thing in the admin panel: a label on the left, its value on the right. */
+export const FactsPanel: React.FC<{
+  /** The bar on top: the name of the thing, and the main action on it. */
   header?: React.ReactNode;
   children: React.ReactNode;
 }> = ({ header, children }) => (
@@ -17,7 +17,7 @@ export const AccessFacts: React.FC<{
 );
 
 /** One row of the panel. */
-export const AccessFact: React.FC<{ label: string; children: React.ReactNode }> = ({
+export const FactRow: React.FC<{ label: string; children: React.ReactNode }> = ({
   label,
   children,
 }) => (
