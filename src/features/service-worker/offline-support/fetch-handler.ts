@@ -28,6 +28,14 @@ import {
   matchCachedRsc,
   sanitizeRscResponse,
 } from '@/features/service-worker/offline-support/rsc-utils';
+import {
+  distrustSavedStart,
+  isStartDocument,
+  mayUseSavedSession,
+  noteSavedStart,
+  savedStartFor,
+  trustSavedStart,
+} from '@/features/service-worker/offline-support/saved-start';
 import { DesignModeTriggers } from '@/utils/design-codes';
 import { isDraftMode } from '@/utils/draft-mode';
 import {
@@ -472,6 +480,22 @@ async function networkTimeout(usual: number): Promise<number> {
 }
 
 /**
+ * Records "no answer" when a request whose page is already on screen stays unanswered for as
+ * long as it would have been waited for, so the offline banner shows as it does without a copy.
+ */
+async function watchForAnswer(fromNetwork: Promise<unknown>, usual: number): Promise<void> {
+  const startedAt = Date.now();
+  const waitMs = await networkTimeout(usual);
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const slowNetwork = new Promise<'slow'>((resolve) => {
+    timeoutId = setTimeout(() => resolve('slow'), waitMs);
+  });
+  const first = await Promise.race([fromNetwork.then(noop, noop), slowNetwork]);
+  clearTimeout(timeoutId);
+  if (first === 'slow') await markNetworkUnreachable(startedAt);
+}
+
+/**
  * Stores an App Mode page or RSC payload for offline use. RSC payloads are buffered and stored
  * without `Vary`, so later lookups match regardless of the request headers.
  */
@@ -614,13 +638,20 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
     // waiting for the network, up to APP_MODE_NETWORK_GIVE_UP_MS, instead of giving up on a page
     // that would have arrived. Once a request went unanswered, the next ones wait only briefly
     // (see network-reachability.ts).
-    if (isAppMode && (isDocument || isRsc)) {
+    //
+    // An app start does not wait at all when it has a copy it can trust (see saved-start.ts).
+    // WebKit names no page for a navigation, so the app's start is not recognised as App Mode
+    // there; the copy itself then says whether it is the app's.
+    const isAppStart =
+      isDocument && isStartDocument(url) && (isAppMode || event.resultingClientId === '');
+    if (isAppStart || (isAppMode && (isDocument || isRsc))) {
       // Only navigation payloads are cached. Offline, `matchCachedRsc` answers a navigation
       // with any entry for the same path, and a prefetch response there (a route tree or a
       // single segment) is one the router cannot use, so it reloaded the whole page.
       const isPrefetch = event.request.headers.has('Next-Router-Prefetch');
 
       const startedAt = Date.now();
+      const generation = sessionGeneration;
       const fromNetwork = fetch(requestToHandle).then(
         (networkResponse) => {
           event.waitUntil(markNetworkReachable());
@@ -634,7 +665,13 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
             );
           }
           if (networkResponse.ok && !isPrefetch) {
-            event.waitUntil(storeAppModeResponse(networkResponse.clone(), url, isRsc));
+            const stored = storeAppModeResponse(networkResponse.clone(), url, isRsc);
+            event.waitUntil(
+              // a page requested before a login or logout is the previous user's
+              isDocument && generation === sessionGeneration
+                ? stored.then(() => trustSavedStart(url))
+                : stored,
+            );
           }
           return networkResponse;
         },
@@ -643,6 +680,27 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
           throw error;
         },
       );
+
+      /** Lets the network's answer for a page shown from its copy finish and checks its build. */
+      const checkWhenAnswered = (shown: Response): void => {
+        const cachedCopy = shown.clone();
+        // looked up now, before the page can navigate away from this path
+        const page = servedPage(event.resultingClientId, url.pathname);
+        event.waitUntil(
+          fromNetwork.then(
+            (late) => reportStaleBuildPage(cachedCopy, late, page, url.pathname, startedAt),
+            noop,
+          ),
+        );
+      };
+
+      const savedStart = isAppStart ? await savedStartFor(event.request, url) : undefined;
+      if (savedStart !== undefined) {
+        checkWhenAnswered(savedStart);
+        event.waitUntil(noteSavedStart(event.resultingClientId, url));
+        event.waitUntil(watchForAnswer(fromNetwork, APP_MODE_NETWORK_TIMEOUT_MS));
+        return savedStart;
+      }
 
       const waitMs = await networkTimeout(APP_MODE_NETWORK_TIMEOUT_MS);
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -672,15 +730,7 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
           if (isRsc) {
             event.waitUntil(fromNetwork.then(noop, noop));
           } else {
-            const cachedCopy = cached.clone();
-            // looked up now, before the page can navigate away from this path
-            const page = servedPage(event.resultingClientId, url.pathname);
-            event.waitUntil(
-              fromNetwork.then(
-                (late) => reportStaleBuildPage(cachedCopy, late, page, url.pathname, startedAt),
-                noop,
-              ),
-            );
+            checkWhenAnswered(cached);
           }
           return cached;
         }
@@ -778,7 +828,7 @@ let sessionGeneration = 0;
 /** Drops the cached session, and any session answer still on its way in. */
 export async function forgetCachedSession(): Promise<void> {
   sessionGeneration++;
-  await caches.delete(CACHE_NAMES.AUTH_SESSION);
+  await Promise.all([caches.delete(CACHE_NAMES.AUTH_SESSION), distrustSavedStart()]);
 }
 
 /** Keeps the session of a logged-in user for offline use and forgets it on a logout. */
@@ -911,6 +961,15 @@ export const handleFetchEvent =
               throw error;
             },
           );
+
+          if (mayUseSavedSession(event.request, event.clientId)) {
+            const savedSession = await cachedSessionFor(event.request);
+            if (savedSession) {
+              event.waitUntil(watchForAnswer(fromNetwork, TIMEOUTS.SESSION_FETCH));
+              event.waitUntil(fromNetwork.then(noop, noop));
+              return savedSession;
+            }
+          }
 
           const waitMs = await networkTimeout(TIMEOUTS.SESSION_FETCH);
           let timeoutId: ReturnType<typeof setTimeout> | undefined;
