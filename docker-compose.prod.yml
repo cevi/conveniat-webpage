@@ -61,8 +61,7 @@ services:
       - mongo
     env_file:
       - .env
-      # Only DATABASE_URI, with the password of the `app` login. Postgres reads .env
-      # as well and must not get it. See docker-swarm/mongodb.md in
+      # Only DATABASE_URI, with the password of the `app` login. See docker-swarm/mongodb.md in
       # cevi-tools-infrastructure. The path is absolute, because `deploy` pipes the rendered
       # file into `docker stack deploy`, which resolves a relative one against stacks/.
       - /cluster/swarm/stacks/conveniat/mongo.env
@@ -328,7 +327,8 @@ services:
         - traefik.tcp.services.conveniat27-database.loadbalancer.server.port=5432
 
     env_file:
-      - .env
+      # Only the POSTGRES_* settings: .env holds the secrets of the website.
+      - /cluster/swarm/stacks/conveniat/postgres.env
 
     volumes:
       - /cluster/dist_storage_insane/service_data/conveniat-prod/postgres:/var/lib/postgresql/data
