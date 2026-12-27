@@ -1,6 +1,7 @@
 'use client';
 
 import { requestAccessGrants } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-request';
+import { AccessLevelPicker } from '@/features/payload-cms/payload-cms/components/access-overview/access-level-picker';
 import { accessOverviewGroupHref } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-group-link';
 import type { AccessLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import {
@@ -15,7 +16,6 @@ import {
   accessOverviewTexts as texts,
 } from '@/features/payload-cms/payload-cms/views/access-overview-texts';
 import type { Locale } from '@/types/types';
-import { cn } from '@/utils/tailwindcss-override';
 import type { ReactSelectOption } from '@payloadcms/ui';
 import {
   Banner,
@@ -36,33 +36,6 @@ const WHOLE_AREA = 'area/';
 
 const toList = (options: ReactSelectOption | ReactSelectOption[] | null): string[] =>
   [options ?? []].flat().map((option) => String(option.value));
-
-/** What each level opens, in the words of the person who picks it. */
-const LevelPicker: React.FC<{
-  level: AccessLevel;
-  onChange: (level: AccessLevel) => void;
-  locale: Locale;
-}> = ({ level, onChange, locale }) => (
-  <div className="flex flex-col gap-2">
-    {ACCESS_LEVELS.map((candidate) => (
-      <button
-        key={candidate}
-        type="button"
-        aria-pressed={level === candidate}
-        onClick={() => onChange(candidate)}
-        className={cn(
-          'cursor-pointer rounded-sm border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) px-3 py-2 text-left text-(--theme-elevation-800)',
-          { 'border-(--theme-elevation-900) bg-(--theme-elevation-100)': level === candidate },
-        )}
-      >
-        <span className="block font-semibold">{levelLabels[candidate][locale]}</span>
-        <span className="block text-xs text-(--theme-elevation-600)">
-          {accessGrantTexts.levelHints[candidate][locale]}
-        </span>
-      </button>
-    ))}
-  </div>
-);
 
 export interface AccessGrantFormProperties {
   /** The group the form starts with; undefined to ask for one. */
@@ -242,7 +215,12 @@ const AccessGrantForm: React.FC<AccessGrantFormProperties & { onDone: () => void
         />
       </div>
       {pickedEntries.length > 0 && (
-        <LevelPicker level={level} onChange={setLevel} locale={locale} />
+        <AccessLevelPicker
+          levels={ACCESS_LEVELS}
+          level={level}
+          onChange={setLevel}
+          locale={locale}
+        />
       )}
       <div>
         <FieldLabel htmlFor="access-grant-roles" label={accessGrantTexts.roles[locale]} />
@@ -275,10 +253,9 @@ const AccessGrantForm: React.FC<AccessGrantFormProperties & { onDone: () => void
 };
 
 /** The button that opens the form to give a Cevi.DB group rights. */
-export const AccessGrantDrawer: React.FC<AccessGrantFormProperties & { label: string }> = ({
-  label,
-  ...form
-}) => {
+export const AccessGrantDrawer: React.FC<
+  AccessGrantFormProperties & { label: string; buttonStyle?: 'primary' | 'secondary' }
+> = ({ label, buttonStyle = 'secondary', ...form }) => {
   const { closeModal, openModal } = useModal();
   // a fresh form for every opening
   const [opening, setOpening] = useState(0);
@@ -288,7 +265,7 @@ export const AccessGrantDrawer: React.FC<AccessGrantFormProperties & { label: st
       <Button
         margin={false}
         size="small"
-        buttonStyle="secondary"
+        buttonStyle={buttonStyle}
         onClick={() => {
           setOpening((count) => count + 1);
           openModal(slug);

@@ -37,7 +37,7 @@ const GrantRow: React.FC<{
   };
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-0 border-b border-solid border-(--theme-elevation-150) py-2">
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-0 border-b border-solid border-(--theme-elevation-150) py-2 last:border-b-0">
       <span>
         {grant.label}
         <span className="block text-xs text-(--theme-elevation-600)">{grant.origin}</span>
@@ -68,19 +68,16 @@ export const AccessGrantList: React.FC<{
   groupName: string;
   apiRoute: string;
   locale: Locale;
-}> = ({ grants, groupName, apiRoute, locale }) =>
-  grants.length === 0 ? (
-    <p className="m-0 text-sm text-(--theme-elevation-600)">{accessGrantTexts.none[locale]}</p>
-  ) : (
-    <ul className="m-0 list-none p-0 text-sm">
-      {grants.map((grant) => (
-        <GrantRow
-          key={grant.id}
-          grant={grant}
-          groupName={groupName}
-          apiRoute={apiRoute}
-          locale={locale}
-        />
-      ))}
-    </ul>
-  );
+}> = ({ grants, groupName, apiRoute, locale }) => (
+  <ul className="m-0 list-none p-0 text-sm">
+    {grants.map((grant) => (
+      <GrantRow
+        key={grant.id}
+        grant={grant}
+        groupName={groupName}
+        apiRoute={apiRoute}
+        locale={locale}
+      />
+    ))}
+  </ul>
+);

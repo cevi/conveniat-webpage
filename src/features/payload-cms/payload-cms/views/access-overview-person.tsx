@@ -1,3 +1,4 @@
+import { AccessAreaRights } from '@/features/payload-cms/payload-cms/components/access-overview/access-area-rights';
 import { AccessOverviewGroupLink } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-group-link';
 import { AccessOverviewUserPicker } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-user-picker';
 import { highestLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
@@ -14,10 +15,7 @@ import type {
   GroupColumn,
   Person,
 } from '@/features/payload-cms/payload-cms/views/access-overview-data';
-import {
-  AreaRights,
-  AreasWithoutAccess,
-} from '@/features/payload-cms/payload-cms/views/access-overview-groups';
+import { AreasWithoutAccess } from '@/features/payload-cms/payload-cms/views/access-overview-groups';
 import type { OverviewPageData } from '@/features/payload-cms/payload-cms/views/access-overview-page-data';
 import {
   capabilityLabels,
@@ -183,30 +181,31 @@ export const AccessOverviewPerson: React.FC<{
       </div>
       <PersonGroups data={data} person={person} memberColumns={memberColumns} />
 
-      <h2 className="mt-7 mb-2 text-sm font-semibold text-(--theme-elevation-600)">
-        {texts.generalRights[locale]}
-      </h2>
+      <h2 className="mt-7 mb-2 text-base font-semibold">{texts.generalRights[locale]}</h2>
       <GeneralRights data={data} person={person} memberColumns={memberColumns} />
 
-      <h2 className="mt-7 mb-1 text-sm font-semibold text-(--theme-elevation-600)">
-        {texts.collectionRights[locale]}
-      </h2>
+      <h2 className="mt-7 mb-2 text-base font-semibold">{texts.collectionRights[locale]}</h2>
       {withoutAccess.length === areas.length && <p className="m-0">{texts.noAccess[locale]}</p>}
-      {reached
-        .filter(({ isReached }) => isReached)
-        .map(({ area, entries }) => (
-          <AreaRights
-            key={area.key}
-            area={area}
-            rights={entries.map((entry) => entry.rights)}
-            ceilings={entries.map((entry) => entry.ceiling)}
-            reason={<Reason data={data} groupIds={entries.flatMap((entry) => entry.groupIds)} />}
-            entryReasons={entries.map((entry, position) => (
-              <Reason key={area.entries[position]?.key} data={data} groupIds={entry.groupIds} />
-            ))}
-            locale={locale}
-          />
-        ))}
+      <div className="flex flex-col gap-2">
+        {reached
+          .filter(({ isReached }) => isReached)
+          .map(({ area, entries }) => (
+            <AccessAreaRights
+              key={area.key}
+              area={area}
+              rows={entries.map((entry, position) => ({
+                rights: entry.rights,
+                ceiling: entry.ceiling,
+                aside: (
+                  <Reason key={area.entries[position]?.key} data={data} groupIds={entry.groupIds} />
+                ),
+              }))}
+              asideLabel={texts.reason[locale]}
+              reason={<Reason data={data} groupIds={entries.flatMap((entry) => entry.groupIds)} />}
+              locale={locale}
+            />
+          ))}
+      </div>
       <AreasWithoutAccess areas={withoutAccess} locale={locale} />
 
       <details className="mt-6">
