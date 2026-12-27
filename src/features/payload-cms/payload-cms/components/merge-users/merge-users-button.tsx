@@ -50,7 +50,7 @@ export const MergeUsersButton: React.FC<{
 
   return (
     <>
-      <Button buttonStyle="primary" onClick={() => setIsOpen(true)}>
+      <Button buttonStyle="primary" size="small" margin={false} onClick={() => setIsOpen(true)}>
         {labels.button}
       </Button>
       <ConfirmationModal
