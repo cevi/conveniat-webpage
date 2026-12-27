@@ -4,7 +4,6 @@ import {
   evaluateEntityAccess,
   findGrantingGroupIds,
   isHiddenInAdmin,
-  isOpenToEveryone,
   resolveGroupKey,
   toAccessStatus,
 } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
@@ -138,23 +137,6 @@ describe('findGrantingGroupIds', () => {
 
   it('names the group that turns "only some entries" for everyone into all of them', () => {
     expect(findGrantingGroupIds('read', groups, access({ read: 'conditional' }))).toEqual([541]);
-  });
-});
-
-describe('isOpenToEveryone', () => {
-  it('is true when the person has nothing beyond what everyone has', () => {
-    const everyone = access({ read: 'granted', create: 'granted' });
-    expect(isOpenToEveryone(access({ read: 'granted' }), everyone)).toBe(true);
-    expect(isOpenToEveryone(access({ read: 'granted', update: 'denied' }), everyone)).toBe(true);
-  });
-
-  it('is false as soon as the person may do more, or more of it', () => {
-    expect(isOpenToEveryone(access({ update: 'granted' }), access({ read: 'granted' }))).toBe(
-      false,
-    );
-    expect(isOpenToEveryone(access({ read: 'granted' }), access({ read: 'conditional' }))).toBe(
-      false,
-    );
   });
 });
 
