@@ -124,6 +124,34 @@ describe('useChatSSE', () => {
     jest.advanceTimersByTime(1);
   });
 
+  it.each([
+    ['refetches the details of an archived chat once it is reopened', new Date(0), 1],
+    ['only patches the details of a chat that was never archived', null, 0],
+  ])('%s', (_, archivedAt, refetches) => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const { trpc, queryClient } = testTrpc;
+    const detailsKey = trpc.chat.chatDetails.queryKey({ chatId });
+    queryClient.setQueryData(detailsKey, { archivedAt, status: 'CLOSED' } as never);
+    const { unmount } = renderSSE([chatId]);
+    jest.advanceTimersByTime(1);
+    const invalidations = countInvalidations();
+
+    streamListener('message')?.({
+      data: JSON.stringify({
+        type: 'chat_updated',
+        chatId,
+        senderId: 'system',
+        chat: { status: 'OPEN', capabilities: [] },
+      }),
+    });
+
+    expect(queryClient.getQueryData(detailsKey)?.status).toBe('OPEN');
+    expect(invalidations(detailsKey)).toBe(refetches);
+
+    unmount();
+    jest.advanceTimersByTime(1);
+  });
+
   it('patches the chat list for a new message instead of refetching it', () => {
     const chatId = '550e8400-e29b-41d4-a716-446655440000';
     const otherChatId = '550e8400-e29b-41d4-a716-446655440001';

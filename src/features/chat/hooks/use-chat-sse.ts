@@ -284,7 +284,10 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
       if (data.type === 'chat_updated' && data.chat) {
         const updatedChatStatus = data.chat.status as ChatStatus;
         const updatedCapabilities = data.chat.capabilities;
-        queryClient.setQueryData(trpc.chat.chatDetails.queryKey({ chatId: data.chatId }), (old) => {
+        const detailsKey = trpc.chat.chatDetails.queryKey({ chatId: data.chatId });
+        // reopening also takes back an archive, which the event does not carry
+        const wasArchived = Boolean(queryClient.getQueryData(detailsKey)?.archivedAt);
+        queryClient.setQueryData(detailsKey, (old) => {
           if (!old) return old;
           return {
             ...old,
@@ -292,6 +295,9 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
             capabilities: updatedCapabilities,
           };
         });
+        if (wasArchived) {
+          queryClient.invalidateQueries({ queryKey: detailsKey }).catch(console.error);
+        }
         queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
         return;
       }

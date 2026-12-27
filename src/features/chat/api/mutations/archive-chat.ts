@@ -2,6 +2,7 @@ import { canUserArchiveChat } from '@/features/chat/api/checks/can-user-archive-
 import { findChatByUuid } from '@/features/chat/api/database-interactions/find-chat-by-uuid';
 import { markChatAsArchived } from '@/features/chat/api/database-interactions/mark-chat-as-archived';
 import { markChatAsDeletedForUser } from '@/features/chat/api/database-interactions/mark-chat-as-deleted-for-user';
+import { ChatType } from '@/lib/prisma/enums';
 import { trpcBaseProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
 import { TRPCError } from '@trpc/server';
@@ -27,6 +28,8 @@ export const archiveChat = trpcBaseProcedure
       });
     }
 
-    await markChatAsArchived(chat, prisma);
+    // An emergency chat only leaves the caller's own list: ending the case for everyone is up to
+    // `closeChat`, or one member tidying up would silence the person in need and the piket.
+    if (chat.type !== ChatType.EMERGENCY) await markChatAsArchived(chat, prisma);
     await markChatAsDeletedForUser(chat, user, prisma);
   });

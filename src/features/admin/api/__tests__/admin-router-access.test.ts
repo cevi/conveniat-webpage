@@ -6,7 +6,9 @@ jest.mock('@payload-config', () => ({}), { virtual: true });
 jest.mock('payload', () => ({ getPayload: jest.fn() }));
 jest.mock('@/utils/auth', () => ({ auth: jest.fn() }));
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
-jest.mock('@/lib/db/chat-pubsub', () => ({ chatPubSub: { publish: jest.fn() } }));
+jest.mock('@/lib/db/chat-pubsub', () => ({
+  chatPubSub: { publish: (): Promise<void> => Promise.resolve() },
+}));
 jest.mock('@/lib/s3', () => ({ S3_BUCKET_NAME: 'bucket', s3ClientPublic: {} }));
 jest.mock('@/lib/push/send-notification', () => ({
   sendNotification: jest.fn(),
@@ -173,6 +175,19 @@ describe('the support desk of the web core team', () => {
       code: 'FORBIDDEN',
     });
     expect(mockMessageFindMany).not.toHaveBeenCalled();
+  });
+
+  it('reopens an emergency chat that was archived, so its members can write again', async () => {
+    mockMessageCreate.mockResolvedValue({ uuid: 'message-1', createdAt: new Date(0) });
+    mockChatUpdate.mockResolvedValue({});
+
+    await callerAs(webCoreTeam).reopenChat({ chatId: ALERT_CHAT_ID });
+
+    expect(mockChatUpdate).toHaveBeenCalledWith({
+      where: { uuid: ALERT_CHAT_ID },
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest matcher is any
+      data: expect.objectContaining({ status: 'OPEN', archivedAt: null }),
+    });
   });
 
   it('refuses to write into, close or join a private chat', async () => {
