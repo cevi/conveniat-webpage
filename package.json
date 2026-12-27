@@ -11,7 +11,7 @@
   "type": "module",
   "scripts": {
     "analyze": "pnpm run build:cache && cross-env NODE_OPTIONS=--no-deprecation next analyze",
-    "build": "pnpm run build:cache && pnpm run build:map-worker && pnpm run build:heic-decoder && cross-env NODE_OPTIONS=--no-deprecation next build && serwist build --config serwist.config.js && (cp public/sw.js .next/standalone/public/sw.js 2>/dev/null || true)",
+    "build": "pnpm run typecheck && pnpm run build:cache && pnpm run build:map-worker && pnpm run build:heic-decoder && cross-env NODE_OPTIONS=--no-deprecation next build && serwist build --config serwist.config.js && (cp public/sw.js .next/standalone/public/sw.js 2>/dev/null || true)",
     "build:cache": "esbuild src/cache-handlers/default.ts src/cache-handlers/incremental.ts --bundle --platform=node --format=cjs --outdir=src/cache-handlers --out-extension:.js=.cjs --external:next --external:ioredis --external:node:crypto --external:node:fs --external:node:path --external:node:fs/promises --external:@opentelemetry/api --external:node:os",
     "build:heic-decoder": "rm -f public/heic-to-*.js && cp node_modules/heic-to/dist/csp/heic-to.js public/heic-to-$(node -p \"require('./node_modules/heic-to/package.json').version\").js",
     "build:map-worker": "rm -f public/maplibre-gl-worker*.js && esbuild node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs --bundle --minify --format=esm --outfile=public/maplibre-gl-worker-$(node -p \"require('./node_modules/maplibre-gl/package.json').version\").js && cp public/maplibre-gl-worker-*.js public/maplibre-gl-worker.js",
@@ -180,6 +180,7 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@types/web-push": "^3.6.4",
+    "@typescript/native": "npm:typescript@7.1.2",
     "baseline-browser-mapping": "^2.11.45",
     "dotenv": "^18.0.10",
     "esbuild": "^0.28.2",
@@ -207,7 +208,7 @@
     "sort-package-json": "^4.2.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
-    "typescript": "5.9.3",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "^8.76.0",
     "undici": "^8.14.1",
     "unrs-resolver": "^1.13.0"

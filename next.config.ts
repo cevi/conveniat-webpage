@@ -53,6 +53,9 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@t3-oss/env-nextjs', '@t3-oss/env-core'],
   poweredByHeader: false,
   reactStrictMode: true,
+  // `pnpm build` checks the types with TypeScript 7 before it calls `next build`, which would use
+  // the slower TypeScript 6 that ESLint needs.
+  typescript: { ignoreBuildErrors: true },
   cacheComponents: true,
 
   /**

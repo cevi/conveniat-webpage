@@ -1,5 +1,6 @@
 import { Accordion } from '@/features/payload-cms/components/accordion/accordion';
 import { AccordionTimelineElement } from '@/features/payload-cms/components/accordion/accordion-timeline-element';
+import { TeamMembers } from '@/features/payload-cms/components/accordion/team-members';
 import {
   FileDownload,
   type FileDownloadType,
@@ -17,7 +18,6 @@ import type {
 import type { Locale } from '@/types/types';
 import type React from 'react';
 import { Fragment } from 'react';
-import { TeamMembers } from 'src/features/payload-cms/components/accordion/team-members';
 
 export interface AccordionContentProperties {
   valueBlocks: Array<
