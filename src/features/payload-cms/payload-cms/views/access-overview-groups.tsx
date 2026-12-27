@@ -147,7 +147,6 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
               adminRoute={data.adminRoute}
               apiRoute={data.apiRoute}
               locale={locale}
-              buttonStyle="primary"
               label={accessGrantTexts.give[locale]}
             />
           </>

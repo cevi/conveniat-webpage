@@ -45,7 +45,7 @@ const GrantRow: React.FC<{
       <Button
         margin={false}
         size="small"
-        buttonStyle="secondary"
+        buttonStyle="pill"
         aria-label={`${accessGrantTexts.remove[locale]}: ${grant.label}`}
         onClick={() => openModal(slug)}
       >
