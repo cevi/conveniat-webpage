@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.72.3](https://github.com/cevi/conveniat-webpage/compare/v1.72.2...v1.72.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* **app:** back after logout no longer shows the signed-out session ([d2e1af2](https://github.com/cevi/conveniat-webpage/commit/d2e1af2d7adf41935eaebb64ff5b66caaa8568d9))
+* **app:** back after logout no longer shows the signed-out session ([c1f697b](https://github.com/cevi/conveniat-webpage/commit/c1f697bacb3a0d990e1a3301c0b3686e86149bb0)), refs [#2533](https://github.com/cevi/conveniat-webpage/issues/2533)
+* **nginx:** access-controlled uploads are no longer cached for everyone ([eb8b2c9](https://github.com/cevi/conveniat-webpage/commit/eb8b2c9f5b75b19874c5bbf61ef29d4bd94ae5b5))
+* open PostHog issues of December ([08127ee](https://github.com/cevi/conveniat-webpage/commit/08127ee6d5547efe584f5c81291192abd5fdc888))
+* **posthog:** drop the theme callback an Android in-app browser evaluates ([3197968](https://github.com/cevi/conveniat-webpage/commit/3197968c5ddfa8f07bbc7d07f749d1c2fdc7d2c3))
+* **proxy:** reject page posts with a malformed next-action header ([2116d47](https://github.com/cevi/conveniat-webpage/commit/2116d475db20c490048eff73e814c41c9e486cf0))
+* **qr-scanner:** closing the scanner while the camera starts throws no AbortError ([54b4c14](https://github.com/cevi/conveniat-webpage/commit/54b4c149dff8b752a933100497cf977cc9c2920d))
+* **schedule:** load all entries with pagination off instead of limit 99_999 ([7f568fc](https://github.com/cevi/conveniat-webpage/commit/7f568fc5394bbb75cc1081ef96a4c39b81e81760))
+* **schedule:** load all entries with pagination off instead of limit 99_999 ([15d647c](https://github.com/cevi/conveniat-webpage/commit/15d647c551c301cd7e8151c8b49095682098ea47)), refs [#2548](https://github.com/cevi/conveniat-webpage/issues/2548)
+* **schedule:** Programm opens on the camp's today after midnight ([9b39528](https://github.com/cevi/conveniat-webpage/commit/9b3952822c78ac5d516d8a11a5a8c70100016415))
+* **schedule:** Programm opens on the camp's today after midnight ([7910767](https://github.com/cevi/conveniat-webpage/commit/7910767d9509ac5935b4d5a004e8ec511a416d2d)), refs [#1632](https://github.com/cevi/conveniat-webpage/issues/1632)
+* **wristbands:** iOS scan sheet in the page's language ([9916f58](https://github.com/cevi/conveniat-webpage/commit/9916f58fd3a0ed708eb3d44f13d3ef330129ba1d))
+* **wristbands:** iOS scan sheet in the page's language ([a67568f](https://github.com/cevi/conveniat-webpage/commit/a67568f2c5d16ae3e3a954f6d10e2f6deb675f4a)), refs [#2801](https://github.com/cevi/conveniat-webpage/issues/2801)
+
+
+### Performance
+
+* **sitemap:** read the pages in one query instead of three more per page ([3db34f6](https://github.com/cevi/conveniat-webpage/commit/3db34f6cdb7e05e5e232450c65230e291da07b7f))
+* **sitemap:** read the pages in one query instead of three more per page ([ff68972](https://github.com/cevi/conveniat-webpage/commit/ff6897202b8bcd3c083a169b6362243fb335a2c1)), refs [#2145](https://github.com/cevi/conveniat-webpage/issues/2145)
+
 ## [1.72.2](https://github.com/cevi/conveniat-webpage/compare/v1.72.1...v1.72.2) (2026-12-20)
 
 
