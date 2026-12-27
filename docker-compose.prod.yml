@@ -74,6 +74,10 @@ services:
       OTEL_SERVICE_NAME: conveniat27-app
       OTEL_SERVICE_NAMESPACE: conveniat27
       DEPLOYMENT_ENV: production
+      # Which replica this is, for the dashboards: the node and the task name `docker service ps`
+      # prints (src/lib/replica-attributes.ts in cevi/conveniat-webpage).
+      SWARM_NODE_HOSTNAME: '{{.Node.Hostname}}'
+      SWARM_TASK_NAME: '{{.Service.Name}}.{{.Task.Slot}}'
       # No head sampling: every trace goes to the collector, which keeps errors, slow requests
       # and a share of the rest for Tempo (observability/otel-collector.yaml). Setting
       # OTEL_TRACES_SAMPLER_ARG again would hide errors from it and skew the RED metrics.
@@ -97,7 +101,7 @@ services:
         - swarmpit.service.deployment.autoredeploy=true
 
         - traefik.enable=true
-        - traefik.docker.network=traefik-net-1400
+        - traefik.swarm.network=traefik-net-1400
 
         # redirect conveniat.ch (HTTPS)
         - traefik.http.routers.conveniat-redirect-secure.rule=Host(`conveniat.ch`)
@@ -246,7 +250,7 @@ services:
 
     environment:
       # Space separated list of buckets created on start.
-      SEAWEEDFS_BUCKETS: conveniat-files conveniat-bill-pdfs conveniat-form-files
+      SEAWEEDFS_BUCKETS: conveniat-files conveniat-bill-pdfs conveniat-form-files conveniat-mail-attachments
 
     configs:
       - source: seaweedfs-entrypoint
@@ -260,7 +264,7 @@ services:
       labels:
         - traefik.enable=true
         # The service sits on three networks, so traefik has to be told which one to dial.
-        - traefik.docker.network=traefik-net-1400
+        - traefik.swarm.network=traefik-net-1400
 
         - traefik.http.routers.conveniat-seaweedfs-router-http.rule=Host(`s3.conveniat27.ch`)
         - traefik.http.routers.conveniat-seaweedfs-router-http.entrypoints=web
@@ -303,6 +307,9 @@ services:
         - traefik.tcp.routers.conveniat27-database.tls=true
         - traefik.tcp.routers.conveniat27-database.tls.certresolver=myresolver
         - traefik.tcp.routers.conveniat27-database.middlewares=vpn-whitelist@file
+        - traefik.tcp.routers.conveniat27-database.tls.options=postgres@file
+        # postgres is on backend-net too; Traefik reaches it only on this one
+        - traefik.swarm.network=traefik-net-1400
 
         - traefik.tcp.services.conveniat27-database.loadbalancer.server.port=5432
 
