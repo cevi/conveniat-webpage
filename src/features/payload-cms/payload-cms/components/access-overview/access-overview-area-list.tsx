@@ -134,69 +134,73 @@ export const AccessOverviewAreaList: React.FC<{
       <p className="mt-2 mb-0 text-xs text-(--theme-elevation-600)">{levelExplanation[locale]}</p>
       {found.length === 0 && <p className="mt-4">{texts.searchNothing[locale]}</p>}
 
-      {found.map(({ area, entries }, position) => {
-        const isOpen = needle !== '' || openAreas.has(area.key);
-        const startsSection = found[position - 1]?.area.section !== area.section;
-        return (
-          <Fragment key={area.key}>
-            {startsSection && (
-              <h2 className="mt-7 mb-1 text-sm font-semibold text-(--theme-elevation-600)">
-                {area.section}
-              </h2>
-            )}
-            <section className="border-0 border-b border-solid border-(--theme-elevation-150)">
-              <div className="grid gap-x-6 gap-y-2 py-3 md:grid-cols-[16rem_1fr]">
-                <div>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => toggle(area.key)}
-                    className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left font-semibold"
+      {[...new Set(found.map(({ area }) => area.section))].map((section) => (
+        <Fragment key={section}>
+          <h2 className="mt-7 mb-2 text-base font-semibold">{section}</h2>
+          <div className="rounded-(--style-radius-m) border border-solid border-(--theme-elevation-200)">
+            {found
+              .filter(({ area }) => area.section === section)
+              .map(({ area, entries }) => {
+                const isOpen = needle !== '' || openAreas.has(area.key);
+                return (
+                  <section
+                    key={area.key}
+                    className="border-0 border-b border-solid border-(--theme-elevation-150) last:border-b-0"
                   >
-                    <ChevronRightIcon
-                      className={isOpen ? 'size-4 shrink-0 rotate-90' : 'size-4 shrink-0'}
-                      aria-hidden
-                    />
-                    {area.name}
-                  </button>
-                  <span className="ml-6 text-xs text-(--theme-elevation-600)">
-                    {area.entries.length}{' '}
-                    {area.entries.length === 1 ? texts.entry[locale] : texts.entries[locale]}
-                  </span>
-                </div>
-                <LevelRows
-                  held={holdersOfArea(area, groups, locale)}
-                  adminRoute={adminRoute}
-                  locale={locale}
-                />
-              </div>
-              {isOpen && (
-                <ul className="m-0 mb-3 list-none p-0">
-                  {entries.map((entry) => (
-                    <li
-                      key={entry.key}
-                      className="grid gap-x-6 gap-y-2 border-0 border-t border-dashed border-(--theme-elevation-150) py-2 md:grid-cols-[16rem_1fr]"
-                    >
-                      <Link
-                        href={entry.href}
-                        className="pl-6 text-sm underline-offset-2 hover:underline"
-                      >
-                        {entry.label}
-                      </Link>
+                    <div className="grid gap-x-6 gap-y-2 px-4 py-3 hover:bg-(--theme-elevation-50) md:grid-cols-[16rem_1fr]">
+                      <div>
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => toggle(area.key)}
+                          className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left font-semibold"
+                        >
+                          <ChevronRightIcon
+                            className={isOpen ? 'size-4 shrink-0 rotate-90' : 'size-4 shrink-0'}
+                            aria-hidden
+                          />
+                          {area.name}
+                        </button>
+                        <span className="ml-6 text-xs text-(--theme-elevation-600)">
+                          {area.entries.length}{' '}
+                          {area.entries.length === 1 ? texts.entry[locale] : texts.entries[locale]}
+                        </span>
+                      </div>
                       <LevelRows
-                        held={holdersOfEntry(entry, groups, locale)}
-                        everyoneRights={entry.everyoneRights}
+                        held={holdersOfArea(area, groups, locale)}
                         adminRoute={adminRoute}
                         locale={locale}
                       />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </Fragment>
-        );
-      })}
+                    </div>
+                    {isOpen && (
+                      <ul className="m-0 list-none bg-(--theme-elevation-50) p-0">
+                        {entries.map((entry) => (
+                          <li
+                            key={entry.key}
+                            className="grid gap-x-6 gap-y-2 border-0 border-t border-solid border-(--theme-elevation-150) px-4 py-2 md:grid-cols-[16rem_1fr]"
+                          >
+                            <Link
+                              href={entry.href}
+                              className="pl-6 text-sm underline-offset-2 hover:underline"
+                            >
+                              {entry.label}
+                            </Link>
+                            <LevelRows
+                              held={holdersOfEntry(entry, groups, locale)}
+                              everyoneRights={entry.everyoneRights}
+                              adminRoute={adminRoute}
+                              locale={locale}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                );
+              })}
+          </div>
+        </Fragment>
+      ))}
     </div>
   );
 };

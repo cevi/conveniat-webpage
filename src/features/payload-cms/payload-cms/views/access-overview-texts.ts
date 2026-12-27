@@ -84,6 +84,7 @@ export const accessOverviewTexts = {
     fr: "Droits dans le panneau d'administration",
   },
 
+  reason: { de: 'Warum', en: 'Why', fr: 'Pourquoi' },
   group: { de: 'Gruppe', en: 'Group', fr: 'Groupe' },
   fixedRole: { de: 'Rolle', en: 'Role', fr: 'Rôle' },
   openInCeviDatabase: {
@@ -162,12 +163,6 @@ export const accessOverviewTexts = {
 /** The texts of giving a group rights and taking them away. */
 export const accessGrantTexts = {
   heading: { de: 'Hier vergebene Rechte', en: 'Rights given here', fr: 'Droits attribués ici' },
-  explanation: {
-    de: 'Ergänzen die festen Rollen aus den Server-Einstellungen, die sich hier nicht entfernen lassen.',
-    en: 'They add to the fixed roles from the server settings, which cannot be removed here.',
-    fr: 'Ils complètent les rôles fixes des réglages du serveur, qui ne peuvent pas être retirés ici.',
-  },
-  none: { de: 'Noch keine', en: 'None yet', fr: 'Aucun pour l’instant' },
   give: { de: 'Rechte vergeben', en: 'Give rights', fr: 'Attribuer des droits' },
   giveOther: {
     de: 'Andere Gruppe berechtigen',
@@ -234,6 +229,30 @@ export const accessGrantTexts = {
   },
   removed: { de: 'Recht entfernt.', en: 'Right removed.', fr: 'Droit retiré.' },
   givenBy: { de: 'vergeben von', en: 'given by', fr: 'attribué par' },
+  change: { de: 'Ändern', en: 'Change', fr: 'Modifier' },
+  changed: { de: 'Recht geändert.', en: 'Right changed.', fr: 'Droit modifié.' },
+  save: { de: 'Speichern', en: 'Save', fr: 'Enregistrer' },
+  changeHint: {
+    de: 'Bereich aufklappen und beim Eintrag «Ändern» wählen. Was fest aus einer Rolle kommt, lässt sich hier erweitern, aber nicht wegnehmen.',
+    en: 'Open an area and choose “Change” next to an entry. What comes with a role can be extended here, but not taken away.',
+    fr: 'Ouvrir un domaine et choisir « Modifier » à côté d’une entrée. Ce qui vient d’un rôle peut être étendu ici, mais pas retiré.',
+  },
+  fromRole: { de: 'fest durch die Rolle', en: 'fixed by the role', fr: 'fixé par le rôle' },
+  notGrantable: {
+    de: 'hier nicht vergebbar',
+    en: 'cannot be given here',
+    fr: 'ne peut pas être attribué ici',
+  },
+  roleStays: {
+    de: 'Was die Rolle gibt, bleibt. Hier kannst du es nur erweitern.',
+    en: 'What the role gives stays. Here you can only extend it.',
+    fr: 'Ce que le rôle donne reste. Ici, tu peux seulement l’étendre.',
+  },
+  noAccessHint: {
+    de: 'Kein Recht über diese Gruppe',
+    en: 'No right through this group',
+    fr: 'Aucun droit par ce groupe',
+  },
   levelHints: {
     view: {
       de: 'Lesen, auch Entwürfe und alte Versionen',
