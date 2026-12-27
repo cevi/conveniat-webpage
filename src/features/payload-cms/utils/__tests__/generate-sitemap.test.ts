@@ -82,6 +82,23 @@ describe('cachedSitemapGenerator', () => {
     expect(await sitemapOf([page])).toEqual(['https://conveniat27.ch/nur-deutsch']);
   });
 
+  it('leaves out a page whose status is null and lists the others', async () => {
+    const broken = { ...(buildPage('kaputt', ['de']) as object), _localized_status: null };
+    expect(await sitemapOf([broken, buildPage('anmeldung', ['de'])])).toEqual([
+      'https://conveniat27.ch/anmeldung',
+    ]);
+  });
+
+  it('reads the pages without their publishingStatus, which costs three queries a page', async () => {
+    await sitemapOf([buildPage('anmeldung', ['de'])]);
+
+    const pageRead = find.mock.calls
+      .map(([arguments_]: [{ collection: string; select?: Record<string, unknown> }]) => arguments_)
+      .find(({ collection }) => collection === 'generic-page');
+    expect(pageRead?.select).toBeDefined();
+    expect(pageRead?.select).not.toHaveProperty('publishingStatus');
+  });
+
   it('leaves out a page that is not public', async () => {
     expect(await sitemapOf([buildPage('intern', ['de'], 'permission-logged-in')])).toEqual([]);
   });

@@ -76,13 +76,12 @@ const getPublishedLocalizedPageUrls = (
   const localizedUrls: Partial<Record<Locale, string>> = {};
 
   // read in every locale, both fields are keyed by locale; one never saved has no entry
-  const localizedStatus = page._localized_status as unknown as Partial<
-    Record<Locale, { published?: boolean }>
-  >;
+  const localizedStatus = page._localized_status as unknown as
+    Partial<Record<Locale, { published?: boolean }>> | null | undefined;
   const multiLangSlug = page.seo.urlSlug as unknown as Record<Locale, string>;
 
   for (const locale of enabledLocales) {
-    if (localizedStatus[locale]?.published !== true) {
+    if (localizedStatus?.[locale]?.published !== true) {
       continue;
     }
 
