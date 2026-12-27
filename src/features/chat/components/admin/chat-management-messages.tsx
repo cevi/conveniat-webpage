@@ -1,7 +1,9 @@
 import type { ChatMessage } from '@/features/chat/api/types';
+import { AlertLogLine, isLogMessage } from '@/features/chat/components/admin/alert-log-line';
 import { MessageComponent } from '@/features/chat/components/chat-view/message';
 import type { ChatType } from '@/lib/prisma/enums';
-import type { Locale } from '@/types/types';
+import type { Locale, StaticTranslationString } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
 import { Loader2 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
@@ -10,17 +12,17 @@ interface ChatManagementMessagesProperties {
   messages: ChatMessage[];
   currentUserId: string | undefined;
   loading: boolean;
-  locale: string;
+  locale: Locale;
   chatType: ChatType;
 }
 
-const loadingMessagesText: Record<string, string> = {
+const loadingMessagesText: StaticTranslationString = {
   de: 'Nachrichten werden geladen...',
   en: 'Loading messages...',
   fr: 'Chargement des messages...',
 };
 
-const todayText: Record<string, string> = {
+const todayText: StaticTranslationString = {
   de: 'Heute',
   en: 'Today',
   fr: "Aujourd'hui",
@@ -49,27 +51,24 @@ export const ChatManagementMessages: React.FC<ChatManagementMessagesProperties> 
 
   if (loading && messages.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center space-y-2 text-(--theme-elevation-400)">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-(--theme-elevation-600)">
         <Loader2 className="animate-spin" />
-        <div className="text-sm">{loadingMessagesText[locale] ?? loadingMessagesText['en']}</div>
+        <div className="text-[14px]">{loadingMessagesText[locale]}</div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto bg-(--theme-elevation-0) p-4">
-      <div className="flex-1" />
-      <div className="space-y-6">
+    <div className="admin-chat-log flex min-h-0 flex-1 flex-col overflow-y-auto px-[12px] py-[14px]">
+      <div>
         {Object.entries(messagesByDate).map(([date, messagesForDate]) => (
           <div key={date}>
-            <div className="my-6 flex justify-center">
-              <div className="rounded-full border border-(--theme-elevation-150) bg-(--theme-elevation-50) px-4 py-1 text-xs font-medium text-(--theme-elevation-500) shadow-sm">
-                {date === new Date().toLocaleDateString()
-                  ? (todayText[locale] ?? todayText['en'])
-                  : date}
+            <div className="mb-[8px] px-[8px]">
+              <div className="text-[13px] font-semibold text-(--theme-elevation-600)">
+                {date === new Date().toLocaleDateString() ? todayText[locale] : date}
               </div>
             </div>
-            <div className="space-y-1">
+            <div className="mb-[20px]">
               {messagesForDate.map((message, index) => {
                 const previousMessage = index > 0 ? messagesForDate[index - 1] : undefined;
                 const isWithin5Min = previousMessage
@@ -82,16 +81,19 @@ export const ChatManagementMessages: React.FC<ChatManagementMessagesProperties> 
                 const isCurrentUser = message.senderId === currentUserId;
 
                 return (
-                  <div
-                    key={message.id}
-                    className={`admin-chat-message ${isWithin5Min ? 'mt-1' : 'mt-4'}`}
-                  >
-                    <MessageComponent
-                      message={message}
-                      isCurrentUser={isCurrentUser}
-                      chatType={chatType}
-                      locale={locale as Locale}
-                    />
+                  <div key={message.id} className={cn(isWithin5Min ? 'mt-[6px]' : 'mt-[16px]')}>
+                    {isLogMessage(message) ? (
+                      <div className="px-[8px]">
+                        <AlertLogLine message={message} locale={locale} />
+                      </div>
+                    ) : (
+                      <MessageComponent
+                        message={message}
+                        isCurrentUser={isCurrentUser}
+                        chatType={chatType}
+                        locale={locale}
+                      />
+                    )}
                   </div>
                 );
               })}

@@ -306,8 +306,10 @@ The admin panel looks like Payload, because editors should not have to learn a s
 Wherever `@payloadcms/ui` has a piece for the job, use it: `Button`, `Pill`, `Banner`, `TextInput`,
 `FieldLabel`, `Gutter`, `ShimmerEffect`, `toast`, and its drawers and modals. Colour everything else
 with Payload's theme variables, like `text-(--theme-elevation-500)`, so dark mode follows. shadcn/ui
-belongs to the public site, not to `/admin`. Before you replace an edit view, try a `ui` field, a tab
-or `admin.position: 'sidebar'`. A replaced view loses the document controls, and delete with them.
+belongs to the public site, not to `/admin`. The one exception is the emergency alerts page, which
+has the look of shadcn/ui on Payload's theme variables, because people work in it like in an app.
+Before you replace an edit view, try a `ui` field, a tab or `admin.position: 'sidebar'`. A replaced
+view loses the document controls, and delete with them.
 Tailwind is fine for layout, but a Payload class that is also a Tailwind utility, like `table`,
 gets the utility's styles instead.
 

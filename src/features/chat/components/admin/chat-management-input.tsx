@@ -1,10 +1,16 @@
-import { Button } from '@/components/ui/buttons/button';
+import {
+  iconButtonClasses,
+  primaryButtonClasses,
+} from '@/features/chat/components/admin/admin-chat-styles';
 import { useAutoResizeTextarea } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-auto-resize-textarea';
 import { useImageUpload } from '@/features/chat/hooks/use-image-upload';
 import { CHAT_MESSAGE_MAX_LENGTH } from '@/features/chat/limits';
 import type { MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
-import { Paperclip, Send } from 'lucide-react';
+import type { Locale, StaticTranslationString } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
+import { toast } from '@payloadcms/ui';
+import { Paperclip } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -12,32 +18,55 @@ import { useMutation } from '@tanstack/react-query';
 
 interface ChatManagementInputProperties {
   chatId: string;
+  /** Who reads the message, for the empty field. */
+  recipient: string;
   onSendMessage: (content: string, type?: MessageType) => Promise<void>;
   sending: boolean;
   disabled: boolean;
-  locale: string;
+  locale: Locale;
 }
 
-const messagePlaceholder: Record<string, string> = {
-  de: 'Nachricht eingeben...',
-  en: 'Type a message...',
-  fr: 'Tapez un message...',
+const messagePlaceholder: StaticTranslationString = {
+  de: 'Nachricht an {name}',
+  en: 'Message to {name}',
+  fr: 'Message à {name}',
 };
 
-const messageTooLongText: Record<string, string> = {
+const messageTooLongText: StaticTranslationString = {
   de: 'Nachricht zu lang',
   en: 'Message too long',
   fr: 'Message trop long',
 };
 
-const splitAndSendText: Record<string, string> = {
+const splitAndSendText: StaticTranslationString = {
   de: 'Aufteilen & Senden',
   en: 'Split & Send',
   fr: 'Diviser et envoyer',
 };
 
+const attachImageText: StaticTranslationString = {
+  de: 'Bild senden',
+  en: 'Send an image',
+  fr: 'Envoyer une image',
+};
+
+const sendText: StaticTranslationString = { de: 'Senden', en: 'Send', fr: 'Envoyer' };
+
+const uploadFailedText: StaticTranslationString = {
+  de: 'Das Bild konnte nicht gesendet werden.',
+  en: 'The image could not be sent.',
+  fr: "L'image n'a pas pu être envoyée.",
+};
+
+const lockedText: StaticTranslationString = {
+  de: 'Dieser Chat ist abgeschlossen und gesperrt.',
+  en: 'This chat is resolved and locked.',
+  fr: 'Ce chat est clos et verrouillé.',
+};
+
 export const ChatManagementInput: React.FC<ChatManagementInputProperties> = ({
   chatId,
+  recipient,
   onSendMessage,
   sending,
   disabled,
@@ -76,7 +105,8 @@ export const ChatManagementInput: React.FC<ChatManagementInputProperties> = ({
     chatId,
     onSuccess: () => {},
     onError: (error) => {
-      alert('Failed to upload image: ' + error.message);
+      console.error('Failed to upload image:', error);
+      toast.error(uploadFailedText[locale]);
     },
     uploadUrlMutation: adminGetUploadUrlMutation,
     sendMessageMutation: {
@@ -143,23 +173,28 @@ export const ChatManagementInput: React.FC<ChatManagementInputProperties> = ({
 
   if (disabled) {
     return (
-      <div className="py-2 text-center text-sm text-(--theme-elevation-400) italic">
-        This chat is resolved and locked.
-      </div>
+      <p className="m-0 border-0 border-t border-solid border-(--theme-elevation-150) p-[16px] text-center text-[14px] text-(--theme-elevation-600)">
+        {lockedText[locale]}
+      </p>
     );
   }
 
+  const placeholder = messagePlaceholder[locale].replace('{name}', recipient);
+  const isBusy = sending || isUploading;
+
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-[4px] px-[16px] pb-[16px] @max-[960px]:px-[12px] @max-[960px]:pb-[12px]">
       {isNearLimit && (
         <div
-          className={`text-right text-xs ${isTooLong ? 'font-semibold text-(--theme-error-500)' : 'text-(--theme-warning-500)'}`}
+          className={cn('text-right text-[12px] text-(--theme-warning-600)', {
+            'font-semibold text-(--theme-error-600)': isTooLong,
+          })}
         >
           {messageLength}/{CHAT_MESSAGE_MAX_LENGTH}
-          {isTooLong && ` - ${messageTooLongText[locale] ?? messageTooLongText['en']}`}
+          {isTooLong && ` - ${messageTooLongText[locale]}`}
         </div>
       )}
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-[4px] rounded-[10px] border border-solid border-(--theme-elevation-500) p-[6px] focus-within:border-(--theme-elevation-800)">
         <input
           type="file"
           ref={fileInputReference}
@@ -172,55 +207,37 @@ export const ChatManagementInput: React.FC<ChatManagementInputProperties> = ({
             }
           }}
         />
-        <Button
+        <button
+          type="button"
           onClick={() => fileInputReference.current?.click()}
-          size="icon"
-          variant="outline"
-          className="h-10 w-10 shrink-0 rounded-full border-(--theme-elevation-150) text-(--theme-elevation-500) hover:bg-(--theme-elevation-100) hover:text-[var(--theme-elevation-800)]"
-          disabled={sending || isUploading}
+          disabled={isBusy}
+          aria-label={attachImageText[locale]}
+          title={attachImageText[locale]}
+          className={iconButtonClasses}
         >
-          <Paperclip className="h-5 w-5" />
-        </Button>
+          <Paperclip className="size-[18px]" aria-hidden />
+        </button>
 
         <textarea
-          ref={(reference) => {
-            // Combine refs
-            textareaRef.current = reference;
-          }}
+          ref={textareaRef}
           value={newMessage}
-          onChange={(event) => {
-            setNewMessage(event.target.value);
-            // Trigger auto resize logic if needed, usually handled by hook on value change or manual call
-          }}
+          onChange={(event) => setNewMessage(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={messagePlaceholder[locale] ?? messagePlaceholder['en']}
-          className="flex-1 resize-none rounded border border-(--theme-elevation-150) bg-(--theme-input-bg) p-2 text-sm text-[var(--theme-elevation-800)] shadow-[0_2px_2px_-1px_rgba(0,0,0,0.1)] transition-[border,box-shadow] placeholder:text-[var(--theme-elevation-400)] hover:border-[var(--theme-elevation-250)] focus:border-[var(--theme-elevation-400)] focus:shadow-none focus:outline-none"
+          placeholder={placeholder}
+          aria-label={placeholder}
+          className="box-border max-h-[200px] min-h-[38px] min-w-0 flex-1 resize-none border-0 bg-transparent px-[6px] py-[8px] [font-family:inherit] text-[15px] leading-[22px] text-(--theme-elevation-800) placeholder:text-(--theme-elevation-600) focus:outline-none @max-[960px]:min-h-[44px] @max-[960px]:py-[11px] @max-[960px]:text-[16px]"
           rows={1}
           disabled={isUploading}
-          style={{ minHeight: '40px', maxHeight: '200px' }}
         />
 
-        {isTooLong ? (
-          <Button
-            onClick={() => {
-              void handleSplitAndSend();
-            }}
-            disabled={sending || isUploading}
-            className="rounded bg-(--theme-warning-500) px-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[var(--theme-warning-600)]"
-          >
-            {splitAndSendText[locale] ?? splitAndSendText['en']}
-          </Button>
-        ) : (
-          <Button
-            onClick={() => {
-              void handleSendMessage();
-            }}
-            disabled={sending || newMessage.trim().length === 0 || isUploading}
-            className="rounded bg-(--theme-success-500) px-6 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[var(--theme-success-600)] disabled:opacity-50"
-          >
-            {sending || isUploading ? '...' : <Send className="h-5 w-5" />}
-          </Button>
-        )}
+        <button
+          type="button"
+          className={primaryButtonClasses}
+          disabled={isBusy || newMessage.trim().length === 0}
+          onClick={() => void (isTooLong ? handleSplitAndSend() : handleSendMessage())}
+        >
+          {isBusy ? '...' : (isTooLong ? splitAndSendText : sendText)[locale]}
+        </button>
       </div>
     </div>
   );
