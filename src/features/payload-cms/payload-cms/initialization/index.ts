@@ -1,4 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
+import { startRefreshingAccessGrants } from '@/features/payload-cms/payload-cms/access-rules/refresh-access-grants';
 import { deleteDatabase } from '@/features/payload-cms/payload-cms/initialization/deleting';
 import { ensureIndexes } from '@/features/payload-cms/payload-cms/initialization/ensure-indexes';
 import {
@@ -31,6 +32,7 @@ const LOCK_FILE = path.join(process.cwd(), 'seeding.lock');
 // Generate a stable worker ID for this process instance
 export const workerId = crypto.randomUUID();
 let heartbeatStarted = false;
+let accessGrantsStarted = false;
 
 const startWorkerHeartbeat = (payload: Payload): void => {
   const hostname = os.hostname();
@@ -150,6 +152,12 @@ export const onPayloadInit = async (payload: Payload): Promise<void> => {
   if (!heartbeatStarted) {
     heartbeatStarted = true;
     startWorkerHeartbeat(payload);
+  }
+
+  if (!accessGrantsStarted) {
+    accessGrantsStarted = true;
+    // awaited, and before the admin panel access of the users is worked out from them
+    await startRefreshingAccessGrants(payload);
   }
 
   if (isPayloadInitCompleted()) {

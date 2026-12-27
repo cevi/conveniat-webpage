@@ -1,6 +1,10 @@
 import { environmentVariables } from '@/config/environment-variables';
+import { refreshAccessGrants } from '@/features/payload-cms/payload-cms/access-rules/refresh-access-grants';
 import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/role-labels';
-import { isFullAdmin } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import {
+  GRANTABLE_ROLES,
+  isFullAdmin,
+} from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AccessOverviewAreaList } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-area-list';
 import { AccessOverviewFinder } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-finder';
 import {
@@ -92,6 +96,9 @@ export default async function AccessOverviewView({
   const fallbackTab: Tab = typeof requestedUser === 'string' ? 'people' : 'areas';
   const tab: Tab = isTab(requestedTab) ? requestedTab : fallbackTab;
 
+  // another replica may have saved the change this page is opened to show
+  await refreshAccessGrants(payload);
+
   const entities = listAdminEntities(payload.config, i18n);
   const ownId = String(user.id);
   const loadRequestedPerson = async (): ReturnType<typeof loadPerson> => {
@@ -113,6 +120,7 @@ export default async function AccessOverviewView({
   const data: OverviewPageData = {
     locale,
     adminRoute,
+    apiRoute: payload.config.routes.api,
     hitobitoUrl: environmentVariables.HITOBITO_FORWARD_URL,
     entities,
     capabilities,
@@ -128,6 +136,10 @@ export default async function AccessOverviewView({
         .filter((capability) => capability !== 'adminPanel')
         .filter((capability) => column.access.capabilities[capability])
         .map((capability) => capabilityLabels[capability][locale]),
+    })),
+    grantableRoles: GRANTABLE_ROLES.map((role) => ({
+      value: role,
+      label: ROLE_LABELS[role][locale],
     })),
   };
 
@@ -175,7 +187,7 @@ export default async function AccessOverviewView({
             data={data}
             person={person}
             isSelf={person.id === ownId}
-            apiRoute={payload.config.routes.api}
+            apiRoute={data.apiRoute}
             req={req}
           />
         )}

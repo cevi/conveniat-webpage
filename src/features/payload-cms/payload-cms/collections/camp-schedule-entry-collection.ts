@@ -18,13 +18,16 @@ import {
 } from '@payloadcms/richtext-lexical';
 import type { CollectionAfterReadHook, CollectionConfig, TextFieldSingleValidation } from 'payload';
 
+import { getGrantedLevel } from '@/features/payload-cms/payload-cms/access-rules/access-grants';
 import {
+  getUserGroups,
   hasAdminOrWebAccess,
   isEditor,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { campScheduleOrganiserExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-organiser-export';
 import { courseParticipantsExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-participants-export';
 import { handleParticipantMutation } from '@/features/payload-cms/payload-cms/endpoints/course-participants-manager';
+import { reachesLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import { syncOrganisers } from '@/features/payload-cms/payload-cms/utils/sync-organisers';
 
 /**
@@ -59,6 +62,10 @@ export const LEADER_NOTES_CONTEXT = 'scheduleLeaderNotes';
 export const hideLeaderNotes: CollectionAfterReadHook<CampScheduleEntry> = ({ doc, req }) => {
   if (req.context[LEADER_NOTES_CONTEXT] === true) return doc;
   if (req.user !== null && hasAdminOrWebAccess({ req })) return doc;
+  const groupIds = getUserGroups(req.user).map((group) => group.id);
+  if (reachesLevel(getGrantedLevel(groupIds, 'collections/camp-schedule-entry'), 'edit')) {
+    return doc;
+  }
 
   const publicPart: CampScheduleEntry & { hasLeaderSection?: boolean } = { ...doc };
   // Whether there is a part for Leitende at all, for the programme's filter "Für Leitende".

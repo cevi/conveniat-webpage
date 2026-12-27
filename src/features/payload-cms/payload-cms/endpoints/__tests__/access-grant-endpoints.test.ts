@@ -1,0 +1,167 @@
+jest.mock('@/config/environment-variables', () => ({
+  environmentVariables: {
+    APP_HOST_URL: 'https://example.org',
+    CEVIDB_GROUP_FULL_ADMIN: [541],
+    CEVIDB_GROUP_WEB_CORE_TEAM: [105],
+    CEVIDB_GROUP_TRANSLATION_TEAM: [],
+    CEVIDB_GROUP_PROGRAM_TEAM: [],
+    CEVIDB_GROUP_HELPER_POOL: [],
+    CEVIDB_GROUP_REGION_MANAGERS: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
+    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    BILLING_ADMIN_GROUP_ID: [],
+    CEVIDB_GROUP_MATERIAL_TEAM: [],
+    CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [],
+  },
+}));
+jest.mock('payload', () => ({ isolateObjectProperty: jest.fn() }));
+const queueBackgroundEmail = jest.fn();
+jest.mock('@/features/payload-cms/payload-cms/utils/email-outbox', () => ({
+  queueBackgroundEmail: (...parameters: unknown[]): unknown =>
+    queueBackgroundEmail(...parameters) as unknown,
+}));
+const findCeviDatabaseGroup = jest.fn();
+jest.mock('@/features/payload-cms/payload-cms/utils/cevidb-group', () => ({
+  findCeviDatabaseGroup: (...parameters: unknown[]): unknown =>
+    findCeviDatabaseGroup(...parameters) as unknown,
+}));
+
+import {
+  getAccessGrants,
+  setAccessGrants,
+} from '@/features/payload-cms/payload-cms/access-rules/access-grants';
+import {
+  giveAccessGrantsHandler,
+  removeAccessGrantHandler,
+} from '@/features/payload-cms/payload-cms/endpoints/access-grant-endpoints';
+import type { PayloadRequest } from 'payload';
+
+interface Stored {
+  id: string;
+  groupId: number;
+  groupName: string;
+  target: string;
+  level?: string;
+}
+
+let stored: Stored[] = [];
+
+const entity = (slug: string, isGrantable: boolean): object => ({
+  slug,
+  label: slug,
+  labels: { plural: slug },
+  admin: {},
+  custom: { isGrantable },
+});
+
+const payload = {
+  config: {
+    collections: [entity('camp-map-annotations', true), entity('payload-mcp-api-keys', false)],
+    globals: [],
+  },
+  db: { collections: {} },
+  logger: { info: jest.fn(), error: jest.fn() },
+  find: jest.fn(({ collection }: { collection: string }) =>
+    Promise.resolve({
+      docs: collection === 'users' ? [{ email: 'admin@example.org' }] : stored,
+    }),
+  ),
+  create: jest.fn(({ data }: { data: Omit<Stored, 'id'> }) => {
+    stored.push({ id: String(stored.length + 1), ...data });
+    return Promise.resolve({});
+  }),
+  update: jest.fn(({ id, data }: { id: string; data: Partial<Stored> }) => {
+    stored = stored.map((grant) => (grant.id === id ? { ...grant, ...data } : grant));
+    return Promise.resolve({});
+  }),
+  delete: jest.fn(({ where }: { where: { id: { equals: string } } }) => {
+    const removed = stored.filter((grant) => grant.id === where.id.equals);
+    stored = stored.filter((grant) => grant.id !== where.id.equals);
+    return Promise.resolve({ docs: removed });
+  }),
+};
+
+const requestFrom = (groupId: number, body?: unknown, id?: string): PayloadRequest =>
+  ({
+    payload,
+    i18n: { language: 'de' },
+    user: { id: 'u1', collection: 'users', fullName: 'Admin', groups: [{ id: groupId }] },
+    json: () => Promise.resolve(body),
+    routeParams: { id },
+  }) as unknown as PayloadRequest;
+
+const mapRight = (level: string): object => ({
+  groupId: 4087,
+  rights: [{ entry: 'collections/camp-map-annotations', level }],
+});
+
+beforeEach(() => {
+  stored = [];
+  setAccessGrants([]);
+  jest.clearAllMocks();
+  findCeviDatabaseGroup.mockResolvedValue({ groupId: 4087, name: 'Infrastruktur', memberCount: 2 });
+});
+
+describe('giving a right', () => {
+  it('is for full admins alone, the web core team included', async () => {
+    const response = await giveAccessGrantsHandler(requestFrom(105, mapRight('manage')));
+    expect(response.status).toBe(403);
+    expect(stored).toEqual([]);
+  });
+
+  it('puts the right into force at once and tells the full admins', async () => {
+    const response = await giveAccessGrantsHandler(requestFrom(541, mapRight('manage')));
+    expect(response.status).toBe(200);
+    expect(getAccessGrants()).toEqual([
+      {
+        kind: 'entry',
+        groupId: 4087,
+        entry: 'collections/camp-map-annotations',
+        level: 'manage',
+      },
+    ]);
+    expect(queueBackgroundEmail).toHaveBeenCalledWith(
+      payload,
+      expect.objectContaining({ to: ['admin@example.org'] }),
+    );
+  });
+
+  it('changes the level of a right the group has instead of adding a second one', async () => {
+    await giveAccessGrantsHandler(requestFrom(541, mapRight('manage')));
+    await giveAccessGrantsHandler(requestFrom(541, mapRight('view')));
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.level).toBe('view');
+  });
+
+  it.each([
+    [{ groupId: 4087, rights: [{ entry: 'collections/payload-mcp-api-keys', level: 'view' }] }],
+    [{ groupId: 4087, rights: [{ entry: 'collections/unknown', level: 'view' }] }],
+    [{ groupId: 4087, rights: [{ role: 'full-admin' }] }],
+    [{ groupId: 4087, rights: [] }],
+  ])('refuses %j', async (body) => {
+    const response = await giveAccessGrantsHandler(requestFrom(541, body));
+    expect(response.status).toBe(400);
+    expect(stored).toEqual([]);
+  });
+
+  it('refuses a group Cevi.DB does not know', async () => {
+    findCeviDatabaseGroup.mockResolvedValue(void 0);
+    const response = await giveAccessGrantsHandler(requestFrom(541, mapRight('view')));
+    expect(response.status).toBe(404);
+    expect(stored).toEqual([]);
+  });
+});
+
+describe('taking a right away', () => {
+  it('ends it at once and tells the full admins, and is for full admins alone', async () => {
+    await giveAccessGrantsHandler(requestFrom(541, mapRight('manage')));
+    const id = stored[0]?.id;
+    const refused = await removeAccessGrantHandler(requestFrom(105, undefined, id));
+    expect(refused.status).toBe(403);
+    expect(getAccessGrants()).toHaveLength(1);
+
+    await removeAccessGrantHandler(requestFrom(541, undefined, id));
+    expect(getAccessGrants()).toEqual([]);
+    expect(queueBackgroundEmail).toHaveBeenCalledTimes(2);
+  });
+});

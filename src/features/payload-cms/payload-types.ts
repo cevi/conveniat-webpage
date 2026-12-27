@@ -93,6 +93,7 @@ export interface Config {
     'outgoing-emails': OutgoingEmail;
     'email-suppressions': EmailSuppression;
     'payload-workers': PayloadWorker;
+    'access-grants': AccessGrant;
     'chat-images': ChatImage;
     'hof-dashboard-log': HofDashboardLogEntry;
     'smtp-bounce-mail-tracking': SmtpBounceMailTracking;
@@ -188,6 +189,7 @@ export interface Config {
     'outgoing-emails': OutgoingEmailsSelect<false> | OutgoingEmailsSelect<true>;
     'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'payload-workers': PayloadWorkersSelect<false> | PayloadWorkersSelect<true>;
+    'access-grants': AccessGrantsSelect<false> | AccessGrantsSelect<true>;
     'chat-images': ChatImagesSelect<false> | ChatImagesSelect<true>;
     'hof-dashboard-log': HofDashboardLogSelect<false> | HofDashboardLogSelect<true>;
     'smtp-bounce-mail-tracking': SmtpBounceMailTrackingSelect<false> | SmtpBounceMailTrackingSelect<true>;
@@ -5494,6 +5496,20 @@ export interface PayloadWorker {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "access-grants".
+ */
+export interface AccessGrant {
+  id: string;
+  groupId: number;
+  groupName: string;
+  target: string;
+  level?: ('view' | 'edit' | 'manage') | null;
+  grantedBy?: (string | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "chat-images".
  */
 export interface ChatImage {
@@ -6132,6 +6148,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'payload-workers';
         value: string | PayloadWorker;
+      } | null)
+    | ({
+        relationTo: 'access-grants';
+        value: string | AccessGrant;
       } | null)
     | ({
         relationTo: 'chat-images';
@@ -8407,6 +8427,19 @@ export interface PayloadWorkersSelect<T extends boolean = true> {
         jobId?: T;
         id?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "access-grants_select".
+ */
+export interface AccessGrantsSelect<T extends boolean = true> {
+  groupId?: T;
+  groupName?: T;
+  target?: T;
+  level?: T;
+  grantedBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -11781,6 +11814,7 @@ export interface TaskCreateCollectionExport {
       | 'outgoing-emails'
       | 'email-suppressions'
       | 'payload-workers'
+      | 'access-grants'
       | 'chat-images'
       | 'hof-dashboard-log'
       | 'smtp-bounce-mail-tracking'

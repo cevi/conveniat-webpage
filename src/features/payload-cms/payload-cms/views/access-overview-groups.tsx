@@ -1,3 +1,7 @@
+import { toRoleTarget } from '@/features/payload-cms/payload-cms/access-rules/access-grants';
+import { AccessGrantDrawer } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-drawer';
+import type { ListedGrant } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-list';
+import { AccessGrantList } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-list';
 import { accessOverviewGroupHref } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-group-link';
 import { summariseArea } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import {
@@ -9,9 +13,13 @@ import type {
   OverviewArea,
 } from '@/features/payload-cms/payload-cms/views/access-overview-areas-data';
 import { describeShare } from '@/features/payload-cms/payload-cms/views/access-overview-areas-data';
-import type { GroupColumn } from '@/features/payload-cms/payload-cms/views/access-overview-data';
+import type {
+  GroupColumn,
+  StoredGrant,
+} from '@/features/payload-cms/payload-cms/views/access-overview-data';
 import type { OverviewPageData } from '@/features/payload-cms/payload-cms/views/access-overview-page-data';
 import {
+  accessGrantTexts,
   capabilityLabels,
   levelLabels,
   accessOverviewTexts as texts,
@@ -144,6 +152,30 @@ export const AreasWithoutAccess: React.FC<{ areas: OverviewArea[]; locale: Local
     </>
   );
 
+/** A right in words, with who gave it and when. */
+const listGrant = (
+  grant: StoredGrant,
+  { areas, grantableRoles, locale }: OverviewPageData,
+): ListedGrant => {
+  const role = grantableRoles.find(({ value }) => toRoleTarget(value) === grant.target);
+  const entry = areas
+    .flatMap((area) => area.entries)
+    .find((candidate) => candidate.key === grant.target);
+  const level = grant.level === undefined ? '' : `: ${levelLabels[grant.level][locale]}`;
+  const date = new Date(grant.givenAt).toLocaleDateString(`${locale}-CH`, {
+    timeZone: 'Europe/Zurich',
+  });
+  return {
+    id: grant.id,
+    label:
+      role === undefined
+        ? `${entry?.label ?? grant.target}${level}`
+        : `${texts.fixedRole[locale]}: ${role.label}`,
+    origin:
+      grant.givenBy === '' ? date : `${accessGrantTexts.givenBy[locale]} ${grant.givenBy}, ${date}`,
+  };
+};
+
 /** Everything one Cevi.DB group opens. */
 const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = ({
   data,
@@ -172,10 +204,36 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
             {texts.openInCeviDatabase[locale]}
           </a>
         </p>
-        <p className="m-0">
-          {texts.fixedRole[locale]}: {group?.roles}
-        </p>
+        {column.roles.length > 0 && (
+          <p className="m-0">
+            {texts.fixedRole[locale]}: {group?.roles}
+          </p>
+        )}
         <GroupMembers data={data} column={column} />
+      </div>
+
+      <h3 className="mt-6 mb-1 text-sm font-semibold text-(--theme-elevation-600)">
+        {accessGrantTexts.heading[locale]}
+      </h3>
+      <p className="mt-0 mb-2 text-xs text-(--theme-elevation-600)">
+        {accessGrantTexts.explanation[locale]}
+      </p>
+      <AccessGrantList
+        grants={column.grants.map((grant) => listGrant(grant, data))}
+        groupName={group?.name ?? ''}
+        apiRoute={data.apiRoute}
+        locale={locale}
+      />
+      <div className="mt-3">
+        <AccessGrantDrawer
+          groupId={column.groupId}
+          areas={areas}
+          roles={data.grantableRoles}
+          adminRoute={data.adminRoute}
+          apiRoute={data.apiRoute}
+          locale={locale}
+          label={accessGrantTexts.give[locale]}
+        />
       </div>
 
       {granted.length > 0 && (
@@ -248,6 +306,17 @@ export const AccessOverviewGroups: React.FC<{
             );
           })}
         </ul>
+        <div className="mt-4">
+          <AccessGrantDrawer
+            groupId={undefined}
+            areas={data.areas}
+            roles={data.grantableRoles}
+            adminRoute={adminRoute}
+            apiRoute={data.apiRoute}
+            locale={locale}
+            label={accessGrantTexts.giveOther[locale]}
+          />
+        </div>
       </nav>
       <GroupDetail data={data} column={selected} />
     </div>
