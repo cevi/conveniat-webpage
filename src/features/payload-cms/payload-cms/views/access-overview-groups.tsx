@@ -26,7 +26,7 @@ import {
 } from '@/features/payload-cms/payload-cms/views/access-overview-texts';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { CheckIcon } from 'lucide-react';
+import { CheckIcon, ExternalLinkIcon } from 'lucide-react';
 import Link from 'next/link';
 import { stringify } from 'qs-esm';
 import type React from 'react';
@@ -153,15 +153,15 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
           </>
         }
       >
-        <AccessFact label="Cevi.DB">
-          {column.groupId} ·{' '}
+        <AccessFact label={texts.group[locale]}>
           <a
             href={`${hitobitoUrl}/groups/${column.groupId}`}
             target="_blank"
             rel="noreferrer"
-            className="underline underline-offset-2"
+            className="inline-flex items-center gap-1.5 underline underline-offset-2"
           >
-            {texts.openInCeviDatabase[locale]}
+            {texts.ceviDatabaseGroup[locale]} {column.groupId}
+            <ExternalLinkIcon className="size-3.5" aria-hidden />
           </a>
         </AccessFact>
         {column.roles.length > 0 && (

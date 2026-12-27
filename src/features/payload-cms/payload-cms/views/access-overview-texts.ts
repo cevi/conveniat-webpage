@@ -86,6 +86,7 @@ export const accessOverviewTexts = {
 
   reason: { de: 'Warum', en: 'Why', fr: 'Pourquoi' },
   group: { de: 'Gruppe', en: 'Group', fr: 'Groupe' },
+  ceviDatabaseGroup: { de: 'Cevi.DB Gruppe', en: 'Cevi.DB group', fr: 'Groupe Cevi.DB' },
   fixedRole: { de: 'Rolle', en: 'Role', fr: 'Rôle' },
   openInCeviDatabase: {
     de: 'in der Cevi.DB öffnen',
