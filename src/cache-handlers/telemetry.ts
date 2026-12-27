@@ -18,7 +18,23 @@ import { trace } from '@opentelemetry/api';
  */
 export type CacheLookupResult = 'hit' | 'stale' | 'miss' | 'error';
 
+/**
+ * How the check of a page shell's tags against the flush times in Redis ended:
+ *
+ * - `ok`: Redis answered within the deadline.
+ * - `late`: the answer was read after the deadline but still used, because the event loop was
+ *   blocked and not Redis slow. Its duration is about the length of the stall.
+ * - `timeout`: no answer by the deadline, so the shell was served unchecked.
+ * - `error`: Redis failed, so the shell was served unchecked.
+ */
+export type ShellTagCheckResult = 'ok' | 'late' | 'timeout' | 'error';
+
 const SCOPE = 'nextjs-redis-cache';
+
+/** A Redis round trip takes about a millisecond; commands give up after one second. */
+const REDIS_DURATION_BUCKETS = [
+  0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5,
+];
 
 const lookups = defineCounter<{ result: CacheLookupResult }>({
   scope: SCOPE,
@@ -30,8 +46,20 @@ const lookupDuration = defineHistogram<{ result: CacheLookupResult }>({
   scope: SCOPE,
   name: 'cache_lookup_duration_seconds',
   description: "Time to look up a 'use cache' entry, including the tag flush check",
-  // A Redis round trip takes about a millisecond; commands give up after one second.
-  buckets: [0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5],
+  buckets: REDIS_DURATION_BUCKETS,
+});
+
+const shellTagChecks = defineCounter<{ result: ShellTagCheckResult }>({
+  scope: SCOPE,
+  name: 'cache_shell_tag_checks_total',
+  description: 'Checks of a page shell against the tag flushes in Redis, by how they ended',
+});
+
+const shellTagCheckDuration = defineHistogram<{ result: ShellTagCheckResult }>({
+  scope: SCOPE,
+  name: 'cache_shell_tag_check_duration_seconds',
+  description: 'Time a page shell waited for the tag flushes in Redis',
+  buckets: REDIS_DURATION_BUCKETS,
 });
 
 const entrySize = defineHistogram({
@@ -103,4 +131,15 @@ export const recordLookup = (
  */
 export const recordEntrySize = (bytes: number): void => {
   entrySize.record(bytes);
+};
+
+/**
+ * Counts a check of a page shell's tags.
+ *
+ * @param result How it ended.
+ * @param waitedMs How long the shell waited for it, in milliseconds.
+ */
+export const recordShellTagCheck = (result: ShellTagCheckResult, waitedMs: number): void => {
+  shellTagChecks.add(1, { result });
+  shellTagCheckDuration.record(waitedMs / 1000, { result });
 };

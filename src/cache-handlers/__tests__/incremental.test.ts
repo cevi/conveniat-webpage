@@ -8,9 +8,14 @@ import {
 /**
  * The Redis both replicas share, holding only what this handler reads: the `flushed-at:` times
  * the `'use cache'` handler writes on every `revalidateTag()`. `failing` makes reads reject, `hanging`
- * makes them never answer.
+ * makes them never answer. `reads` lists the keys of every read.
  */
-const sharedRedis = { values: new Map<string, string>(), failing: false, hanging: false };
+const sharedRedis = {
+  values: new Map<string, string>(),
+  reads: [] as string[][],
+  failing: false,
+  hanging: false,
+};
 
 jest.mock('ioredis', () => {
   class FakeRedis {
@@ -19,6 +24,7 @@ jest.mock('ioredis', () => {
     }
 
     mget(keys: string[]): Promise<(string | null)[]> {
+      sharedRedis.reads.push(keys);
       if (sharedRedis.failing) return Promise.reject(new Error('connection refused'));
       if (sharedRedis.hanging) return new Promise(() => {});
       return Promise.resolve(keys.map((key) => sharedRedis.values.get(key) ?? null));
@@ -40,15 +46,15 @@ const createHandler = (): IncrementalCache =>
     revalidatedTags: [],
   } as never);
 
-/** Stores a shell carrying `TAGS`, the way Next.js does after rendering a page. */
-const storeShell = async (handler: IncrementalCache): Promise<void> => {
+/** Stores a shell carrying `tags`, the way Next.js does after rendering a page. */
+const storeShell = async (handler: IncrementalCache, tags = TAGS): Promise<void> => {
   await handler.set(
     ROUTE_KEY,
     {
       kind: 'APP_ROUTE',
       body: Buffer.from('<footer>old</footer>'),
       status: 200,
-      headers: { 'x-next-cache-tags': TAGS.join(',') },
+      headers: { 'x-next-cache-tags': tags.join(',') },
     } as never,
     { cacheControl: { revalidate: false, expire: undefined } } as never,
   );
@@ -66,6 +72,7 @@ const isStale = (entry: CacheHandlerValue): boolean => areTagsStale(TAGS, entry.
 describe('IncrementalCache', () => {
   beforeEach(() => {
     sharedRedis.values.clear();
+    sharedRedis.reads.length = 0;
     sharedRedis.failing = false;
     sharedRedis.hanging = false;
     tagsManifest.clear();
@@ -96,6 +103,22 @@ describe('IncrementalCache', () => {
     await storeShell(handler);
 
     expect(isStale(await readShell(handler))).toBe(false);
+  });
+
+  it('does not look up the path tags of Next.js, which nothing flushes', async () => {
+    const handler = createHandler();
+    await storeShell(handler, ['_N_T_/layout', ...TAGS, '_N_T_/de/app']);
+    await readShell(handler);
+
+    expect(sharedRedis.reads).toStrictEqual([['flushed-at:payload', 'flushed-at:global:footer']]);
+  });
+
+  it('does not ask Redis about a shell with path tags only', async () => {
+    const handler = createHandler();
+    await storeShell(handler, ['_N_T_/layout', '_N_T_/de/app']);
+    await readShell(handler);
+
+    expect(sharedRedis.reads).toStrictEqual([]);
   });
 
   it('serves the local shell while Redis is down', async () => {
