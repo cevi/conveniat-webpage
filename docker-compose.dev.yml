@@ -168,7 +168,7 @@ services:
       labels:
         - traefik.enable=true
         # The service sits on three networks, so traefik has to be told which one to dial.
-        - traefik.docker.network=traefik-net-1400
+        - traefik.swarm.network=traefik-net-1400
 
         - traefik.http.routers.conveniat27-dev-s3-router-http.rule=Host(`s3.conveniat27.cevi.tools`)
         - traefik.http.routers.conveniat27-dev-s3-router-http.entrypoints=web
