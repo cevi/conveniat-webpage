@@ -252,10 +252,14 @@ const AccessGrantForm: React.FC<AccessGrantFormProperties & { onDone: () => void
   );
 };
 
-/** The button that opens the form to give a Cevi.DB group rights. */
-export const AccessGrantDrawer: React.FC<
-  AccessGrantFormProperties & { label: string; buttonStyle?: 'primary' | 'secondary' }
-> = ({ label, buttonStyle = 'secondary', ...form }) => {
+/**
+ * The button that opens the form to give a Cevi.DB group rights. Without a group it adds one to
+ * the list above it, and looks like the button that adds a row to a list in Payload.
+ */
+export const AccessGrantDrawer: React.FC<AccessGrantFormProperties & { label: string }> = ({
+  label,
+  ...form
+}) => {
   const { closeModal, openModal } = useModal();
   // a fresh form for every opening
   const [opening, setOpening] = useState(0);
@@ -264,8 +268,14 @@ export const AccessGrantDrawer: React.FC<
     <>
       <Button
         margin={false}
-        size="small"
-        buttonStyle={buttonStyle}
+        {...(form.groupId === undefined
+          ? {
+              buttonStyle: 'icon-label' as const,
+              icon: 'plus' as const,
+              iconPosition: 'left' as const,
+              iconStyle: 'with-border' as const,
+            }
+          : { buttonStyle: 'primary' as const, size: 'small' as const })}
         onClick={() => {
           setOpening((count) => count + 1);
           openModal(slug);

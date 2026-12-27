@@ -150,8 +150,9 @@ export const AccessGroupRights: React.FC<{
           <Button
             key={entry.key}
             margin={false}
-            size="small"
-            buttonStyle="secondary"
+            buttonStyle="icon-label"
+            icon="edit"
+            iconPosition="left"
             aria-label={`${accessGrantTexts.change[locale]}: ${entry.label}`}
             onClick={() => edit(entry)}
           >
