@@ -71,7 +71,9 @@ export const AreaCollapsible: React.FC<{
     }
   >
     {/* Payload's cells are at least 150px wide, which pushes the last one off a phone */}
-    <div className="[&_td]:min-w-0! [&_th]:min-w-0!">{children}</div>
+    <div className="[&_td]:min-w-0! max-sm:[&_td]:px-1.5! [&_th]:min-w-0! max-sm:[&_th]:px-1.5!">
+      {children}
+    </div>
   </Collapsible>
 );
 
@@ -79,8 +81,10 @@ export const AreaCollapsible: React.FC<{
 export interface AreaRow {
   rights: EntryRights;
   ceiling: AccessLevel | undefined;
-  /** What stands at the end of the row: where the right comes from, or the way to change it. */
-  aside: React.ReactNode;
+  /** Where the right comes from. */
+  origin: React.ReactNode;
+  /** The way to change it, if there is one. */
+  action?: React.ReactNode;
 }
 
 /** One area of a subject: its levels, which open the exact rights on each entry. */
@@ -88,13 +92,13 @@ export const AccessAreaRights: React.FC<{
   area: OverviewArea;
   /** One per entry of the area, in their order. */
   rows: AreaRow[];
-  asideLabel: string;
+  originLabel: string;
   /** Lists the entries the subject does not reach as well. */
   showsUnreached?: boolean;
   /** What to show next to the area, such as the groups the rights come from. */
   reason?: React.ReactNode;
   locale: Locale;
-}> = ({ area, rows, asideLabel, showsUnreached = false, reason, locale }) => {
+}> = ({ area, rows, originLabel, showsUnreached = false, reason, locale }) => {
   const shares = summariseArea(
     rows.map((row) => row.rights.level),
     rows.map((row) => row.ceiling),
@@ -155,10 +159,19 @@ export const AccessAreaRights: React.FC<{
             )),
           ),
           toColumn(
-            'aside',
-            asideLabel,
-            shown.map(({ aside }) => aside),
+            'origin',
+            originLabel,
+            shown.map(({ origin }) => origin),
           ),
+          ...(shown.some(({ action }) => action !== undefined)
+            ? [
+                toColumn(
+                  'action',
+                  '',
+                  shown.map(({ action }) => action),
+                ),
+              ]
+            : []),
         ]}
       />
     </AreaCollapsible>

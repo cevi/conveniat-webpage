@@ -211,7 +211,11 @@ export const forumRightsTexts = {
 /** The texts of giving a group rights and taking them away. */
 export const accessGrantTexts = {
   heading: { de: 'Hier vergebene Rechte', en: 'Rights given here', fr: 'Droits attribués ici' },
-  give: { de: 'Rechte vergeben', en: 'Give rights', fr: 'Attribuer des droits' },
+  give: {
+    de: 'Weitere Rechte geben',
+    en: 'Give more rights',
+    fr: 'Donner d’autres droits',
+  },
   giveOther: {
     de: 'Andere Gruppe berechtigen',
     en: 'Give another group rights',
@@ -233,9 +237,9 @@ export const accessGrantTexts = {
     fr: 'Le nombre dans l’adresse du groupe : db.cevi.ch/groups/4800',
   },
   entries: {
-    de: 'Einträge im Adminpanel',
-    en: 'Entries in the admin panel',
-    fr: 'Entrées du panneau d’administration',
+    de: 'Einzelne Einträge oder Bereiche',
+    en: 'Single entries or areas',
+    fr: 'Entrées ou domaines particuliers',
   },
   entriesPlaceholder: {
     de: 'Einträge oder ganzen Bereich wählen',
@@ -243,12 +247,12 @@ export const accessGrantTexts = {
     fr: 'Choisir des entrées ou un domaine entier',
   },
   all: { de: 'Alle Einträge', en: 'All entries', fr: 'Toutes les entrées' },
-  roles: { de: 'Rollen', en: 'Roles', fr: 'Rôles' },
+  roles: { de: 'Oder eine ganze Rolle', en: 'Or a whole role', fr: 'Ou un rôle entier' },
   rolesPlaceholder: { de: 'Rolle wählen', en: 'Choose a role', fr: 'Choisir un rôle' },
   rolesHint: {
-    de: 'Eine Rolle gibt der Gruppe alles, was die Rolle darf, auch in der App. Was das ist, zeigt eine Gruppe, die sie schon hat.',
-    en: 'A role gives the group everything the role may do, in the app as well. A group that already has it shows what that is.',
-    fr: 'Un rôle donne au groupe tout ce que le rôle permet, aussi dans l’app. Un groupe qui l’a déjà montre ce que c’est.',
+    de: 'Eine Rolle gibt der Gruppe alles, was die Rolle darf, auch in der App.',
+    en: 'A role gives the group everything the role may do, in the app as well.',
+    fr: 'Un rôle donne au groupe tout ce que le rôle permet, aussi dans l’app.',
   },
   next: { de: 'Weiter', en: 'Continue', fr: 'Continuer' },
   back: { de: 'Zurück', en: 'Back', fr: 'Retour' },
@@ -278,14 +282,32 @@ export const accessGrantTexts = {
   removed: { de: 'Recht entfernt.', en: 'Right removed.', fr: 'Droit retiré.' },
   givenBy: { de: 'vergeben von', en: 'given by', fr: 'attribué par' },
   change: { de: 'Ändern', en: 'Change', fr: 'Modifier' },
+  extend: { de: 'Erweitern', en: 'Extend', fr: 'Étendre' },
+  giveEntry: { de: 'Recht geben', en: 'Give right', fr: 'Donner un droit' },
   changed: { de: 'Recht geändert.', en: 'Right changed.', fr: 'Droit modifié.' },
   save: { de: 'Speichern', en: 'Save', fr: 'Enregistrer' },
   changeHint: {
-    de: 'Bereich aufklappen und beim Eintrag «Ändern» wählen. Was fest aus einer Rolle kommt, lässt sich hier erweitern, aber nicht wegnehmen.',
-    en: 'Open an area and choose “Change” next to an entry. What comes with a role can be extended here, but not taken away.',
-    fr: 'Ouvrir un domaine et choisir « Modifier » à côté d’une entrée. Ce qui vient d’un rôle peut être étendu ici, mais pas retiré.',
+    de: 'Bereich aufklappen, um einzelne Rechte zu geben oder zu ändern.',
+    en: 'Open an area to give or change single rights.',
+    fr: 'Ouvrir un domaine pour donner ou modifier des droits particuliers.',
   },
-  fromRole: { de: 'fest durch die Rolle', en: 'fixed by the role', fr: 'fixé par le rôle' },
+  lockedHint: {
+    de: 'Kommt aus der Rolle und bleibt. Du kannst weitere Rechte dazugeben und diese wieder ändern.',
+    en: 'Comes with the role and stays. You can add more rights and change those again.',
+    fr: 'Vient du rôle et reste. Tu peux ajouter d’autres droits et les modifier ensuite.',
+  },
+  roleFixed: {
+    de: 'auf dem Server festgelegt, hier nicht änderbar',
+    en: 'set on the server, cannot be changed here',
+    fr: 'défini sur le serveur, non modifiable ici',
+  },
+  givenHere: { de: 'Hier vergeben', en: 'Given here', fr: 'Attribué ici' },
+  fromOneRole: {
+    de: 'Aus einer der Rollen',
+    en: 'From one of the roles',
+    fr: 'D’un des rôles',
+  },
+  origin: { de: 'Woher', en: 'From', fr: 'Origine' },
   notGrantable: {
     de: 'hier nicht vergebbar',
     en: 'cannot be given here',

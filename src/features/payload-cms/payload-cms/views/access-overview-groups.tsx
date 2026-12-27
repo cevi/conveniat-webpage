@@ -1,4 +1,7 @@
 import { toRoleTarget } from '@/features/payload-cms/payload-cms/access-rules/access-grants';
+import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/role-labels';
+import type { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { getFixedRoleGroupIds } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AccessGrantDrawer } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-drawer';
 import type { ListedGrant } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-list';
 import { AccessGrantList } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-list';
@@ -27,7 +30,7 @@ import {
 } from '@/features/payload-cms/payload-cms/views/access-overview-texts';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { CheckIcon, ExternalLinkIcon } from 'lucide-react';
+import { CheckIcon, ExternalLinkIcon, LockIcon } from 'lucide-react';
 import Link from 'next/link';
 import { stringify } from 'qs-esm';
 import type React from 'react';
@@ -124,6 +127,40 @@ const listGrant = (
   };
 };
 
+/** The roles of a group that the server settings give it. */
+const listFixedRoles = ({ groupId, roles }: GroupColumn): Roles[] =>
+  roles.filter((role) => getFixedRoleGroupIds(role).includes(groupId));
+
+const toHeldRoles = ({ columns }: OverviewPageData): Record<number, string[]> =>
+  Object.fromEntries(columns.map(({ groupId, roles }) => [groupId, roles]));
+
+/** The roles of a group: first those the server settings give it, then those given here. */
+const GroupRoles: React.FC<{ column: GroupColumn; locale: Locale }> = ({ column, locale }) => {
+  const fixed = listFixedRoles(column);
+  const given = column.roles.filter((role) => !fixed.includes(role));
+  const toNames = (roles: Roles[]): string =>
+    roles.map((role) => ROLE_LABELS[role][locale]).join(', ');
+  return (
+    <span className="flex flex-col gap-1">
+      {fixed.length > 0 && (
+        <span className="flex flex-wrap items-center gap-x-2">
+          {toNames(fixed)}
+          <span className="inline-flex items-center gap-1.5 text-(--theme-elevation-600)">
+            <LockIcon className="size-3.5 shrink-0" aria-hidden />
+            {accessGrantTexts.roleFixed[locale]}
+          </span>
+        </span>
+      )}
+      {given.length > 0 && (
+        <span className="flex flex-wrap items-center gap-x-2">
+          {toNames(given)}
+          <span className="text-(--theme-elevation-600)">{accessGrantTexts.givenHere[locale]}</span>
+        </span>
+      )}
+    </span>
+  );
+};
+
 /** Everything one Cevi.DB group opens. */
 const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = ({
   data,
@@ -132,6 +169,8 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
   const { areas, capabilities, groups, hitobitoUrl, locale } = data;
   const group = groups.find((candidate) => candidate.id === column.groupId);
   const name = group?.name ?? '';
+  const hasFixedRoles =
+    column.roles.length > 0 && listFixedRoles(column).length === column.roles.length;
   const granted = capabilities.filter((capability) => column.access.capabilities[capability]);
 
   return (
@@ -144,6 +183,7 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
               groupId={column.groupId}
               areas={areas}
               roles={data.grantableRoles}
+              heldRoles={toHeldRoles(data)}
               adminRoute={data.adminRoute}
               apiRoute={data.apiRoute}
               locale={locale}
@@ -164,7 +204,9 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
           </a>
         </FactRow>
         {column.roles.length > 0 && (
-          <FactRow label={texts.fixedRole[locale]}>{group?.roles}</FactRow>
+          <FactRow label={texts.fixedRole[locale]}>
+            <GroupRoles column={column} locale={locale} />
+          </FactRow>
         )}
         <FactRow
           label={texts.tabPeople[locale]}
@@ -201,7 +243,14 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
       <section>
         <h3 className="m-0 text-base font-semibold">{texts.collectionRights[locale]}</h3>
         <p className="mt-1 mb-3 text-sm text-(--theme-elevation-600)">
-          {accessGrantTexts.changeHint[locale]}
+          {hasFixedRoles ? (
+            <span className="inline-flex items-center gap-1.5">
+              <LockIcon className="size-3.5 shrink-0" aria-hidden />
+              {accessGrantTexts.lockedHint[locale]}
+            </span>
+          ) : (
+            accessGrantTexts.changeHint[locale]
+          )}
         </p>
         <AccessGroupRights
           key={column.groupId}
@@ -210,6 +259,12 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
             id: column.groupId,
             name,
             roles: group?.roles ?? '',
+            // the rules answer for the group, not for each of its roles
+            roleOrigin:
+              column.roles.length > 1
+                ? accessGrantTexts.fromOneRole[locale]
+                : `${texts.fixedRole[locale]} ${group?.roles ?? ''}`,
+            hasFixedRoles,
             grantIds: Object.fromEntries(
               column.grants
                 .filter((grant) => grant.level !== undefined)
@@ -266,6 +321,7 @@ export const AccessOverviewGroups: React.FC<{
             groupId={undefined}
             areas={data.areas}
             roles={data.grantableRoles}
+            heldRoles={toHeldRoles(data)}
             adminRoute={adminRoute}
             apiRoute={data.apiRoute}
             locale={locale}

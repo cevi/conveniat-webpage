@@ -218,11 +218,11 @@ export const AccessOverviewPerson: React.FC<{
               rows={entries.map((entry, position) => ({
                 rights: entry.rights,
                 ceiling: entry.ceiling,
-                aside: (
+                origin: (
                   <Reason key={area.entries[position]?.key} data={data} groupIds={entry.groupIds} />
                 ),
               }))}
-              asideLabel={texts.reason[locale]}
+              originLabel={texts.reason[locale]}
               reason={<Reason data={data} groupIds={entries.flatMap((entry) => entry.groupIds)} />}
               locale={locale}
             />

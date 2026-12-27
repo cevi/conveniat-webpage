@@ -10,6 +10,7 @@ import {
 } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type { CeviDatabaseGroupSummary } from '@/features/payload-cms/payload-cms/utils/cevidb-group';
 import type { OverviewArea } from '@/features/payload-cms/payload-cms/views/access-overview-areas-data';
+import type { GrantableRole } from '@/features/payload-cms/payload-cms/views/access-overview-page-data';
 import {
   accessGrantTexts,
   levelLabels,
@@ -30,6 +31,8 @@ import {
 import { useRouter } from 'next/navigation';
 import type React from 'react';
 import { useState } from 'react';
+import type { OptionProps } from 'react-select';
+import { components } from 'react-select';
 
 const GROUP_NUMBER = /^[1-9]\d{0,8}$/;
 const WHOLE_AREA = 'area/';
@@ -37,11 +40,21 @@ const WHOLE_AREA = 'area/';
 const toList = (options: ReactSelectOption | ReactSelectOption[] | null): string[] =>
   [options ?? []].flat().map((option) => String(option.value));
 
+/** A role with what it opens below its name. */
+const RoleOption: React.FC<OptionProps<GrantableRole>> = ({ data, ...properties }) => (
+  <components.Option {...properties} data={data}>
+    {data.label}
+    <span className="block text-xs text-(--theme-elevation-600)">{data.description}</span>
+  </components.Option>
+);
+
 export interface AccessGrantFormProperties {
   /** The group the form starts with; undefined to ask for one. */
   groupId: number | undefined;
   areas: OverviewArea[];
-  roles: { value: string; label: string }[];
+  roles: GrantableRole[];
+  /** The roles each group already has, which the form does not offer again. */
+  heldRoles: Record<number, string[]>;
   adminRoute: string;
   apiRoute: string;
   locale: Locale;
@@ -51,6 +64,7 @@ const AccessGrantForm: React.FC<AccessGrantFormProperties & { onDone: () => void
   groupId,
   areas,
   roles,
+  heldRoles,
   adminRoute,
   apiRoute,
   locale,
@@ -76,6 +90,10 @@ const AccessGrantForm: React.FC<AccessGrantFormProperties & { onDone: () => void
       ...area.entries.map((entry) => ({ value: entry.key, label: entry.label })),
     ],
   }));
+  const offeredRoles = roles.filter(
+    (role) => !(heldRoles[Number(groupNumber)] ?? []).includes(role.value),
+  );
+  const chosenRoles = offeredRoles.filter((role) => pickedRoles.includes(role.value));
   const pickedEntries = entries.filter((entry) => entryKeys.includes(entry.key));
   /** An entry nobody can delete, like a setting, gets the highest level it knows. */
   const levelOf = (ceiling: AccessLevel | undefined): AccessLevel =>
@@ -118,7 +136,7 @@ const AccessGrantForm: React.FC<AccessGrantFormProperties & { onDone: () => void
           groupId: checked.groupId,
           rights: [
             ...pickedEntries.map((entry) => ({ entry: entry.key, level: levelOf(entry.ceiling) })),
-            ...pickedRoles.map((role) => ({ role })),
+            ...chosenRoles.map((role) => ({ role: role.value })),
           ],
         }),
       });
@@ -132,7 +150,7 @@ const AccessGrantForm: React.FC<AccessGrantFormProperties & { onDone: () => void
       router.refresh();
     });
 
-  const hasRights = pickedEntries.length > 0 || pickedRoles.length > 0;
+  const hasRights = pickedEntries.length > 0 || chosenRoles.length > 0;
 
   if (group !== undefined) {
     return (
@@ -157,13 +175,11 @@ const AccessGrantForm: React.FC<AccessGrantFormProperties & { onDone: () => void
               {entry.label}: {levelLabels[levelOf(entry.ceiling)][locale]}
             </li>
           ))}
-          {roles
-            .filter((role) => pickedRoles.includes(role.value))
-            .map((role) => (
-              <li key={role.value}>
-                {texts.fixedRole[locale]}: {role.label}
-              </li>
-            ))}
+          {chosenRoles.map((role) => (
+            <li key={role.value}>
+              {texts.fixedRole[locale]}: {role.label}
+            </li>
+          ))}
         </ul>
         <p className="m-0 text-sm text-(--theme-elevation-600)">
           {accessGrantTexts.consequences[locale]}
@@ -230,9 +246,10 @@ const AccessGrantForm: React.FC<AccessGrantFormProperties & { onDone: () => void
           isClearable
           isSearchable
           onChange={(options) => setPickedRoles(toList(options))}
-          options={roles}
+          components={{ Option: RoleOption }}
+          options={offeredRoles.map((role) => ({ ...role }))}
           placeholder={accessGrantTexts.rolesPlaceholder[locale]}
-          value={roles.filter((role) => pickedRoles.includes(role.value))}
+          value={chosenRoles.map((role) => ({ ...role }))}
         />
         <p className="mt-2 mb-0 text-xs text-(--theme-elevation-600)">
           {accessGrantTexts.rolesHint[locale]}

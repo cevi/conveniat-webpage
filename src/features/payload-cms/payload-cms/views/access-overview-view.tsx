@@ -1,6 +1,9 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { refreshAccessGrants } from '@/features/payload-cms/payload-cms/access-rules/refresh-access-grants';
-import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/role-labels';
+import {
+  ROLE_DESCRIPTIONS,
+  ROLE_LABELS,
+} from '@/features/payload-cms/payload-cms/access-rules/role-labels';
 import {
   GRANTABLE_ROLES,
   isFullAdmin,
@@ -140,6 +143,7 @@ export default async function AccessOverviewView({
     grantableRoles: GRANTABLE_ROLES.map((role) => ({
       value: role,
       label: ROLE_LABELS[role][locale],
+      description: ROLE_DESCRIPTIONS[role][locale],
     })),
   };
 

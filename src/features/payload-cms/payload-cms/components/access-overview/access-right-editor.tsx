@@ -17,8 +17,9 @@ import {
   accessGrantTexts,
   accessOverviewTexts as texts,
 } from '@/features/payload-cms/payload-cms/views/access-overview-texts';
-import type { Locale } from '@/types/types';
+import type { Locale, StaticTranslationString } from '@/types/types';
 import { Banner, Button, Drawer, toast, useModal } from '@payloadcms/ui';
+import { LockIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type React from 'react';
 import { useState } from 'react';
@@ -31,6 +32,10 @@ export interface EditableGroup {
   name: string;
   /** Its roles in words; empty for none. */
   roles: string;
+  /** What a right that comes with a role names as its origin. */
+  roleOrigin: string;
+  /** All of its roles are set on the server, so what they give cannot be taken away here. */
+  hasFixedRoles: boolean;
   /** The rights given in the admin panel: the id of each by the entry it opens. */
   grantIds: Record<string, string>;
 }
@@ -47,6 +52,33 @@ const isFixed = (entry: OverviewEntry, group: EditableGroup, level: AccessLevel)
 /** The levels a full admin can still give the group on an entry, or take from it. */
 const canChange = (entry: OverviewEntry, group: EditableGroup): boolean =>
   entry.isGrantable && !isFixed(entry, group, entry.ceiling ?? 'manage');
+
+/** What the button on an entry does: only a right given here can also be lowered or taken away. */
+const labelOfChange = (
+  level: AccessLevel | undefined,
+  isGiven: boolean,
+): StaticTranslationString => {
+  if (isGiven) return accessGrantTexts.change;
+  return level === undefined ? accessGrantTexts.giveEntry : accessGrantTexts.extend;
+};
+
+/** Where the group has a right from: given here, or with its role. */
+const Origin: React.FC<{
+  isReached: boolean;
+  isGiven: boolean;
+  group: EditableGroup;
+  locale: Locale;
+}> = ({ isReached, isGiven, group, locale }) => {
+  if (!isGiven && (!isReached || group.roles === '')) {
+    return <span className="text-(--theme-elevation-500)">–</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-(--theme-elevation-600) max-sm:text-xs">
+      {!isGiven && group.hasFixedRoles && <LockIcon className="size-3.5 shrink-0" aria-hidden />}
+      {isGiven ? accessGrantTexts.givenHere[locale] : group.roleOrigin}
+    </span>
+  );
+};
 
 const RightForm: React.FC<{
   entry: OverviewEntry;
@@ -138,31 +170,48 @@ export const AccessGroupRights: React.FC<{
     openModal(DRAWER_SLUG);
   };
 
+  const toAction = (entry: OverviewEntry, level: AccessLevel | undefined): React.ReactNode => {
+    if (!canChange(entry, group)) {
+      return level === undefined ? (
+        <span key={entry.key} className="text-xs text-(--theme-elevation-600)">
+          {accessGrantTexts.notGrantable[locale]}
+        </span>
+      ) : undefined;
+    }
+    const label = labelOfChange(level, group.grantIds[entry.key] !== undefined)[locale];
+    return (
+      <Button
+        key={entry.key}
+        margin={false}
+        buttonStyle="icon-label"
+        icon="edit"
+        iconPosition="left"
+        aria-label={`${label}: ${entry.label}`}
+        onClick={() => edit(entry)}
+      >
+        {/* on a phone the pencil has to do, the aria-label says the rest */}
+        <span className="max-sm:hidden">{label}</span>
+      </Button>
+    );
+  };
+
   const toRow = (entry: OverviewEntry): AreaRow[] => {
     const rights = entry.groups[group.id];
     if (rights === undefined) return [];
-    const hint = entry.isGrantable ? accessGrantTexts.fromRole : accessGrantTexts.notGrantable;
     return [
       {
         rights,
         ceiling: entry.ceiling,
-        aside: canChange(entry, group) ? (
-          <Button
+        origin: (
+          <Origin
             key={entry.key}
-            margin={false}
-            buttonStyle="icon-label"
-            icon="edit"
-            iconPosition="left"
-            aria-label={`${accessGrantTexts.change[locale]}: ${entry.label}`}
-            onClick={() => edit(entry)}
-          >
-            {accessGrantTexts.change[locale]}
-          </Button>
-        ) : (
-          <span key={entry.key} className="text-xs text-(--theme-elevation-600)">
-            {hint[locale]}
-          </span>
+            isReached={rights.level !== undefined}
+            isGiven={group.grantIds[entry.key] !== undefined}
+            group={group}
+            locale={locale}
+          />
         ),
+        action: toAction(entry, rights.level),
       },
     ];
   };
@@ -175,7 +224,7 @@ export const AccessGroupRights: React.FC<{
             key={area.key}
             area={area}
             rows={area.entries.flatMap((entry) => toRow(entry))}
-            asideLabel=""
+            originLabel={accessGrantTexts.origin[locale]}
             showsUnreached
             locale={locale}
           />
