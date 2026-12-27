@@ -224,6 +224,37 @@ test.describe('the app follows the language the reader chose', () => {
   });
 });
 
+test.describe('the login page follows the locale cookie', () => {
+  for (const [language, button] of [
+    ['de', 'Anmelden mit Cevi.DB'],
+    ['fr', 'Connexion avec Cevi.DB'],
+    ['en', 'Login with Cevi.DB'],
+  ] as const) {
+    test(`the server and the browser both render ${language}`, async ({
+      page,
+      context,
+      baseURL,
+    }) => {
+      await context.addCookies([
+        { name: 'next-locale', value: language, url: baseURL ?? 'http://localhost:3000' },
+      ]);
+      const pageErrors: string[] = [];
+      page.on('pageerror', (error) => pageErrors.push(error.message));
+
+      const response = await page.goto('/login');
+      expect(await response?.text()).toContain(button);
+
+      // hydrated: React has attached its props to the button
+      await page.waitForFunction(() => {
+        const element = document.querySelector('article button');
+        return element && Object.keys(element).some((key) => key.startsWith('__reactProps$'));
+      });
+      await expect(page.getByRole('button', { name: button })).toBeVisible();
+      expect(pageErrors).toEqual([]);
+    });
+  }
+});
+
 test.describe('with the service worker', () => {
   test.use({ serviceWorkers: 'allow' });
 

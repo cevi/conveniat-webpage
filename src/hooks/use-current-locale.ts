@@ -11,7 +11,7 @@ import { useParams } from 'next/navigation';
  * The proxy serves a prefix-less URL in the locale of the cookie, so for `/app/schedule` with a
  * French cookie the server would render German and the browser French, and hydration fails. The
  * `[locale]` param is the one the proxy rewrote to, the same on both sides; the cookie and the
- * pathname only decide outside of that segment, on the login page and in the admin panel.
+ * pathname only decide outside of that segment, in the admin panel.
  */
 export const useCurrentLocale = (config: Config): string | undefined => {
   const { locale: routeLocale } = useParams<{ locale?: string }>();
