@@ -37,6 +37,8 @@ import { UserCollection } from '@/features/payload-cms/payload-cms/collections/u
 import { UserSubmittedImagesCollection } from '@/features/payload-cms/payload-cms/collections/user-submitted-images-collection';
 import { asInstrumentalCollection } from '@/features/payload-cms/payload-cms/utils/instrumentalized-collection';
 import { slugToUrlMapping } from '@/features/payload-cms/slug-to-url-mapping';
+import { PicassoBlocksCollection } from '@/features/picasso/payload-cms/picasso-blocks-collection';
+import { PicassoPlansCollection } from '@/features/picasso/payload-cms/picasso-plans-collection';
 import { PresenceLogCollection } from '@/features/presence/payload-cms/collections/presence-log-collection';
 import { StoryChallengesCollection } from '@/features/story/payload-cms/story-challenges-collection';
 import { StoryEventsCollection } from '@/features/story/payload-cms/story-events-collection';
@@ -78,6 +80,8 @@ const rawCollectionsConfig: CollectionConfig[] = [
   QuartiereCollection,
   CampCategoryCollection,
   CampScheduleEntryCollection,
+  PicassoPlansCollection,
+  PicassoBlocksCollection,
   JobCollection,
   HelperShiftsCollection,
   StoryEventsCollection,

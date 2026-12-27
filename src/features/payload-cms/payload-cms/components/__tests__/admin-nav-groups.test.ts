@@ -73,6 +73,7 @@ describe('buildAdminNavGroups', () => {
       ],
       // the Zentrale is a page of the app
       'App · Betrieb': ['/admin/forum-protocol', '/app/forum/zentrale'],
+      'App · Lagerplatz & Programm': ['/admin/picasso-planer'],
       'App · Story': ['/admin/story-board'],
       'App · Helfende': ['/admin/schicht-kontingente'],
     });
@@ -82,6 +83,7 @@ describe('buildAdminNavGroups', () => {
       'Benutzer zusammenführen',
       'Hof-Dashboard Einstellungen',
       'Materialdepot einrichten',
+      'Picasso-Planer',
       'Story-Board',
       'Forum-Protokoll',
       'Forum-Zentrale',
@@ -100,6 +102,7 @@ describe('buildAdminNavGroups', () => {
     expect(groups.map((group) => group.links.map((link) => link.label))).toEqual([
       ['Utilisateurs', 'Accès par groupe Cevi.DB', 'Fusionner des utilisateurs'],
       ['Paramètres du tableau de bord des Hofs', 'Configurer le dépôt de matériel'],
+      ['Planificateur Picasso'],
       ['Story-Board'],
       ['Protocole du forum', 'Zentrale du forum'],
       ['Quotas de services'],
@@ -117,6 +120,7 @@ describe('buildAdminNavGroups', () => {
     expect(linksByGroup(groups)).toEqual({
       'Backoffice · Personen & Zugriff': ['/admin/collections/users'],
       'Backoffice · Höfe & Material': ['/admin/globals/hof-dashboard-settings'],
+      'App · Lagerplatz & Programm': ['/admin/picasso-planer'],
       'App · Betrieb': ['/admin/forum-protocol', '/app/forum/zentrale'],
       'App · Story': ['/admin/story-board'],
       'App · Helfende': ['/admin/schicht-kontingente'],

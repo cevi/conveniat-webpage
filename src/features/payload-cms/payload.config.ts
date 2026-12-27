@@ -159,6 +159,11 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
         path: '/story-board',
         exact: true,
       },
+      picassoPlaner: {
+        Component: '@/features/picasso/payload-cms/picasso-planer-view#default',
+        path: '/picasso-planer',
+        exact: true,
+      },
     },
   },
   user: UserCollection.slug,

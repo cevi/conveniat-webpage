@@ -51,6 +51,14 @@ interface AdminViewLink {
  */
 const ADMIN_VIEW_LINKS: AdminViewLink[] = [
   {
+    // first in its group: visual schedule, staffing, material & map planning
+    path: '/picasso-planer',
+    label: { de: 'Picasso-Planer', en: 'Picasso Planner', fr: 'Planificateur Picasso' },
+    group: 'AppCampsite',
+    requiredRoles: EDITOR_ROLES,
+    first: true,
+  },
+  {
     // first in its group: the week at a glance, where the story team works
     path: '/story-board',
     label: { de: 'Story-Board', en: 'Story board', fr: 'Story-Board' },

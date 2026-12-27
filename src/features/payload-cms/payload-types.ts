@@ -69,6 +69,8 @@ export interface Config {
     quartiere: Quartier;
     'camp-categories': CampCategory;
     'camp-schedule-entry': CampScheduleEntry;
+    'picasso-plans': PicassoPlan;
+    'picasso-blocks': PicassoBlock;
     'helper-jobs': HelperJob;
     'helper-shifts': HelperShift;
     'story-events': StoryEvent;
@@ -164,6 +166,8 @@ export interface Config {
     quartiere: QuartiereSelect<false> | QuartiereSelect<true>;
     'camp-categories': CampCategoriesSelect<false> | CampCategoriesSelect<true>;
     'camp-schedule-entry': CampScheduleEntrySelect<false> | CampScheduleEntrySelect<true>;
+    'picasso-plans': PicassoPlansSelect<false> | PicassoPlansSelect<true>;
+    'picasso-blocks': PicassoBlocksSelect<false> | PicassoBlocksSelect<true>;
     'helper-jobs': HelperJobsSelect<false> | HelperJobsSelect<true>;
     'helper-shifts': HelperShiftsSelect<false> | HelperShiftsSelect<true>;
     'story-events': StoryEventsSelect<false> | StoryEventsSelect<true>;
@@ -4588,6 +4592,72 @@ export interface PhotoContest {
   createdAt: string;
 }
 /**
+ * Setup, camp and teardown schedules. Fastest to edit visually in the Picasso Planner.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "picasso-plans".
+ */
+export interface PicassoPlan {
+  id: string;
+  name: string;
+  location?: string | null;
+  startHour: number;
+  endHour: number;
+  defaultStaffPerBlock: number;
+  description?: string | null;
+  days?:
+    | {
+        dayId: string;
+        date: string;
+        label: string;
+        phase: 'aufbau' | 'lager' | 'abbau';
+        notes?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Individual work and programme blocks of a Picasso plan.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "picasso-blocks".
+ */
+export interface PicassoBlock {
+  id: string;
+  plan: string | PicassoPlan;
+  title: string;
+  dayId: string;
+  dayDate?: string | null;
+  startTime: string;
+  endTime: string;
+  phase: 'aufbau' | 'lager' | 'abbau';
+  category: 'bau' | 'programm' | 'logistik' | 'verpflegung' | 'sicherheit' | 'leitung' | 'abbau' | 'reserve';
+  status: 'geplant' | 'bestaetigt' | 'kritisch' | 'erledigt';
+  requiredStaff: number;
+  responsiblePerson?: string | null;
+  location?: string | null;
+  color: string;
+  locationCoordinates?: {
+    latitude?: number | null;
+    longitude?: number | null;
+  };
+  description?: string | null;
+  notes?: string | null;
+  materials?:
+    | {
+        name: string;
+        quantity: number;
+        unit: string;
+        notes?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "helper-shifts".
  */
@@ -6033,6 +6103,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'camp-schedule-entry';
         value: string | CampScheduleEntry;
+      } | null)
+    | ({
+        relationTo: 'picasso-plans';
+        value: string | PicassoPlan;
+      } | null)
+    | ({
+        relationTo: 'picasso-blocks';
+        value: string | PicassoBlock;
       } | null)
     | ({
         relationTo: 'helper-jobs';
@@ -7779,6 +7857,68 @@ export interface CampScheduleEntrySelect<T extends boolean = true> {
   updatedAt?: T;
   createdAt?: T;
   deletedAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "picasso-plans_select".
+ */
+export interface PicassoPlansSelect<T extends boolean = true> {
+  name?: T;
+  location?: T;
+  startHour?: T;
+  endHour?: T;
+  defaultStaffPerBlock?: T;
+  description?: T;
+  days?:
+    | T
+    | {
+        dayId?: T;
+        date?: T;
+        label?: T;
+        phase?: T;
+        notes?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "picasso-blocks_select".
+ */
+export interface PicassoBlocksSelect<T extends boolean = true> {
+  plan?: T;
+  title?: T;
+  dayId?: T;
+  dayDate?: T;
+  startTime?: T;
+  endTime?: T;
+  phase?: T;
+  category?: T;
+  status?: T;
+  requiredStaff?: T;
+  responsiblePerson?: T;
+  location?: T;
+  color?: T;
+  locationCoordinates?:
+    | T
+    | {
+        latitude?: T;
+        longitude?: T;
+      };
+  description?: T;
+  notes?: T;
+  materials?:
+    | T
+    | {
+        name?: T;
+        quantity?: T;
+        unit?: T;
+        notes?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -11751,6 +11891,8 @@ export interface TaskCreateCollectionExport {
       | 'quartiere'
       | 'camp-categories'
       | 'camp-schedule-entry'
+      | 'picasso-plans'
+      | 'picasso-blocks'
       | 'helper-jobs'
       | 'helper-shifts'
       | 'story-events'

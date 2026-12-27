@@ -154,6 +154,7 @@ import { default as default_dbd7fa7f7e394074f3d89896acb3145a } from '@/features/
 import { default as default_bddf5124e0a255102b491a3f76a08f03 } from '@/features/payload-cms/payload-cms/views/hof-shift-quota-view'
 import { default as default_1301ab5d76cd2e924cf1719e5409e3b4 } from '@/features/material/payload-cms/material-setup-view'
 import { default as default_f20cab4b24ace06c3fe23b393b527f59 } from '@/features/story/payload-cms/story-board-view'
+import { default as default_c6d34acac984de385169edeb283b406a } from '@/features/picasso/payload-cms/picasso-planer-view'
 import { default as default_e7ca4c1ba39ad98f5b6b68aa103e80ee } from '@/features/payload-cms/payload-cms/widgets/emergency-widget'
 import { default as default_f2e2a798db2c97cbd7f7b11ab9c64d45 } from '@/features/presence/payload-cms/widgets/presence-count-widget'
 import { default as default_264aa1452821b700131c9a40a3b93a91 } from '@/features/payload-cms/payload-cms/widgets/user-count-widget'
@@ -320,6 +321,7 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/views/hof-shift-quota-view#default": default_bddf5124e0a255102b491a3f76a08f03,
   "@/features/material/payload-cms/material-setup-view#default": default_1301ab5d76cd2e924cf1719e5409e3b4,
   "@/features/story/payload-cms/story-board-view#default": default_f20cab4b24ace06c3fe23b393b527f59,
+  "@/features/picasso/payload-cms/picasso-planer-view#default": default_c6d34acac984de385169edeb283b406a,
   "@/features/payload-cms/payload-cms/widgets/emergency-widget#default": default_e7ca4c1ba39ad98f5b6b68aa103e80ee,
   "@/features/presence/payload-cms/widgets/presence-count-widget#default": default_f2e2a798db2c97cbd7f7b11ab9c64d45,
   "@/features/payload-cms/payload-cms/widgets/user-count-widget#default": default_264aa1452821b700131c9a40a3b93a91,
