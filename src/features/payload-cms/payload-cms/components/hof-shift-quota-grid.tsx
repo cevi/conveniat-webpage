@@ -10,6 +10,7 @@ import type {
   CampDay,
   QuotaChange,
 } from '@/features/payload-cms/payload-cms/utils/hof-shift-quotas';
+import { moveBetweenTableCells } from '@/features/payload-cms/payload-cms/utils/table-cell-keyboard';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import type { ReactSelectOption } from '@payloadcms/ui';
@@ -28,6 +29,11 @@ import { useMemo, useRef, useState } from 'react';
 
 const texts = {
   quotas: { de: 'Kontingente', en: 'Quotas', fr: 'Quotas' },
+  keyboardHint: {
+    de: 'Mit Pfeiltasten und Enter von Zelle zu Zelle.',
+    en: 'Arrow keys and Enter move from cell to cell.',
+    fr: 'Les flèches et Entrée passent d’une cellule à l’autre.',
+  },
   searchNothing: { de: 'Kein Hof gefunden.', en: 'No Hof found.', fr: 'Aucun Hof trouvé.' },
   search: { de: 'Hof suchen', en: 'Search Hof', fr: 'Chercher un Hof' },
   allQuartiere: { de: 'Alle Quartiere', en: 'All Quartiere', fr: 'Tous les quartiers' },
@@ -660,9 +666,10 @@ export const HofShiftQuotaGrid: React.FC<{ initialGrid: QuotaGrid; locale: Local
                 <LegendItem cell={COMPUTED_CELL}>{texts.legendComputed[locale]}</LegendItem>
                 <LegendItem cell={PINNED_CELL}>{texts.legendPinned[locale]}</LegendItem>
                 <LegendItem cell={PROPOSED_CELL}>{texts.legendProposed[locale]}</LegendItem>
+                <span className="max-md:hidden">{texts.keyboardHint[locale]}</span>
               </p>
-              {/* the scroll padding keeps a cell reached with Tab clear of the fixed parts */}
-              <div className="scroll-pt-14 scroll-pb-32 scroll-pl-44 overflow-auto md:max-h-[75vh]">
+              {/* the scroll padding keeps a cell reached with the keyboard clear of the fixed parts */}
+              <div className="scroll-pt-14 scroll-pb-36 scroll-pl-44 overflow-auto md:max-h-[75vh]">
                 <table className="w-full border-separate border-spacing-0">
                   <thead>
                     <tr>
@@ -743,6 +750,7 @@ export const HofShiftQuotaGrid: React.FC<{ initialGrid: QuotaGrid; locale: Local
                                         : `${hof.name}, ${dayLabel(locale, day)}, ${texts.savedValue[locale].replace('{value}', String(saved))}`
                                     }
                                     value={text}
+                                    onKeyDown={moveBetweenTableCells}
                                     onChange={(event) => {
                                       const { value } = event.target;
                                       // typed in by hand: "Neu verteilen" keeps it from now on
