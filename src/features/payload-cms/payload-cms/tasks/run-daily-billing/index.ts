@@ -2,6 +2,7 @@ import { BillingTaskSlug } from '@/features/billing/types';
 import {
   cleanupCompletedScheduledJobs,
   DEFAULT_QUEUE,
+  pruneFailedScheduledJobs,
 } from '@/features/payload-cms/payload-cms/tasks/cleanup-stale-jobs';
 import {
   scheduleUnlessQueued,
@@ -30,6 +31,7 @@ export const runDailyBillingTask: TaskConfig = {
           // Most ticks decide that nothing is due, and the result worth keeping is the
           // `generateBills` job a due tick queues, so the hourly documents are not kept.
           await cleanupCompletedScheduledJobs(req, BillingTaskSlug.RunDailyBilling);
+          await pruneFailedScheduledJobs(req, BillingTaskSlug.RunDailyBilling);
 
           const runnableOrActiveJobs = await countRunnableOrActiveJobsForQueue({
             queue: queueable.scheduleConfig.queue,
