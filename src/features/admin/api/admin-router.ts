@@ -7,6 +7,8 @@ import {
 // eslint-disable-next-line import/no-restricted-paths
 import { formatCaseNumber } from '@/features/chat/api/utils/case-number-utils';
 // eslint-disable-next-line import/no-restricted-paths
+import { describeAlert } from '@/features/chat/api/utils/describe-alert';
+// eslint-disable-next-line import/no-restricted-paths
 import { getMessagePreviewText } from '@/features/chat/api/utils/get-message-preview-text';
 // eslint-disable-next-line import/no-restricted-paths
 import { getJoinGroupMessagePayload } from '@/features/chat/api/utils/system-message-helpers';
@@ -375,6 +377,9 @@ export const adminRouter = createTRPCRouter({
             status: getStatusFromMessageEvents(lastMessage.messageEvents),
           },
           userChatPermission: ChatMembershipPermission.ADMIN,
+          ...(chat.type === ChatType.EMERGENCY && {
+            alert: describeAlert(chat.createdAt, messages),
+          }),
         };
       });
     }),

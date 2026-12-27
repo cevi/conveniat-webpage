@@ -30,7 +30,7 @@ const openInMapsText: StaticTranslationString = {
  * @param longitude
  * @constructor
  */
-const LocationFallback: React.FC<{ latitude: number; longitude: number }> = ({
+export const LocationFallback: React.FC<{ latitude: number; longitude: number }> = ({
   latitude,
   longitude,
 }) => {

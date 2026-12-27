@@ -1,31 +1,11 @@
+import {
+  realtimeStatusDescriptions,
+  realtimeStatusLabels,
+} from '@/features/chat/components/admin/realtime-status-texts';
 import type { RealtimeConnectionStatus } from '@/features/chat/utils/realtime-connection';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import React from 'react';
-
-const statusLabels: Record<RealtimeConnectionStatus, StaticTranslationString> = {
-  live: { de: 'Live', en: 'Live', fr: 'Live' },
-  connecting: { de: 'Verbinde…', en: 'Connecting…', fr: 'Connexion…' },
-  offline: { de: 'Nicht live', en: 'Not live', fr: 'Hors ligne' },
-};
-
-const statusDescriptions: Record<RealtimeConnectionStatus, StaticTranslationString> = {
-  live: {
-    de: 'Live-Synchronisierung aktiv – neue Meldungen erscheinen automatisch.',
-    en: 'Live sync active – new alerts appear automatically.',
-    fr: 'Synchronisation en direct active – les nouvelles alertes apparaissent automatiquement.',
-  },
-  connecting: {
-    de: 'Verbindung wird aufgebaut – Änderungen können kurz fehlen.',
-    en: 'Connecting – updates may be missing for a moment.',
-    fr: 'Connexion en cours – des mises à jour peuvent manquer un instant.',
-  },
-  offline: {
-    de: 'Keine Live-Verbindung! Neue Meldungen erscheinen NICHT automatisch. Zum erneuten Verbinden klicken.',
-    en: 'No live connection! New alerts will NOT appear automatically. Click to reconnect.',
-    fr: 'Pas de connexion en direct ! Les nouvelles alertes n’apparaîtront PAS automatiquement. Cliquez pour reconnecter.',
-  },
-};
 
 const lastSignalLabel: StaticTranslationString = {
   de: 'Letztes Signal vor',
@@ -39,15 +19,16 @@ const secondsSuffix: StaticTranslationString = { de: 's', en: 's ago', fr: 's' }
 const AGE_REFRESH_INTERVAL_MS = 5000;
 
 const dotClasses: Record<RealtimeConnectionStatus, string> = {
-  live: 'bg-[var(--theme-success-500)]',
-  connecting: 'bg-[var(--theme-warning-500)]',
-  offline: 'bg-[var(--theme-error-500)]',
+  live: 'bg-[#16a34a] animate-pulse',
+  connecting: 'bg-(--theme-warning-500)',
+  offline: 'bg-white',
 };
 
 const badgeClasses: Record<RealtimeConnectionStatus, string> = {
-  live: 'text-[var(--theme-success-500)] border-[var(--theme-success-500)]',
-  connecting: 'text-[var(--theme-warning-500)] border-[var(--theme-warning-500)]',
-  offline: 'text-white bg-[var(--theme-error-500)] border-[var(--theme-error-500)]',
+  live: 'bg-transparent text-(--theme-elevation-800)',
+  connecting: 'bg-(--theme-warning-150) text-(--theme-warning-800)',
+  // the same red in both themes, since this is the state nobody may overlook
+  offline: 'bg-danger text-white',
 };
 
 interface RealtimeStatusBadgeProperties {
@@ -86,8 +67,8 @@ export const RealtimeStatusBadge: React.FC<RealtimeStatusBadgeProperties> = ({
 
   const title =
     secondsSinceSignal === undefined
-      ? statusDescriptions[status][locale]
-      : `${statusDescriptions[status][locale]} (${lastSignalLabel[locale]} ${secondsSinceSignal}${secondsSuffix[locale]})`;
+      ? realtimeStatusDescriptions[status][locale]
+      : `${realtimeStatusDescriptions[status][locale]} (${lastSignalLabel[locale]} ${secondsSinceSignal}${secondsSuffix[locale]})`;
 
   return (
     <button
@@ -96,19 +77,12 @@ export const RealtimeStatusBadge: React.FC<RealtimeStatusBadgeProperties> = ({
       title={title}
       aria-live="polite"
       className={cn(
-        'flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors',
+        'flex min-h-[28px] cursor-pointer items-center gap-[6px] rounded-full border-0 px-[10px] text-[13px] font-semibold',
         badgeClasses[status],
       )}
     >
-      <span
-        className={cn(
-          'h-2 w-2 shrink-0 rounded-full',
-          dotClasses[status],
-          status === 'live' && 'animate-pulse',
-          status === 'offline' && 'bg-white',
-        )}
-      />
-      {statusLabels[status][locale]}
+      <span aria-hidden className={cn('size-[8px] shrink-0 rounded-full', dotClasses[status])} />
+      {realtimeStatusLabels[status][locale]}
     </button>
   );
 };
