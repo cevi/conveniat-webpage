@@ -45,8 +45,8 @@ describe('EmailStatsWidget', () => {
   it('shows the queue next to the sent and failed mails, with the hour used so far', async () => {
     await renderWidget();
 
-    expect(screen.getByText('In Warteschlange').previousSibling?.textContent).toBe('16');
-    expect(screen.getByText('Wird gesendet').previousSibling?.textContent).toBe('1');
+    expect(screen.getByText('In Warteschlange').nextSibling?.textContent).toBe('16');
+    expect(screen.getByText('Wird gesendet').nextSibling?.textContent).toBe('1');
     expect(
       screen.getByText('Warteschlange: 12 von 40 Mails in der letzten Stunde verschickt'),
     ).toBeTruthy();
@@ -67,7 +67,7 @@ describe('EmailStatsWidget', () => {
 
     await renderWidget();
 
-    expect(screen.getByText('Erfolgreich gesendet').previousSibling?.textContent).toBe('246');
+    expect(screen.getByText('Erfolgreich gesendet').nextSibling?.textContent).toBe('246');
     expect(screen.queryByText(/Warteschlange:/)).toBeNull();
   });
 });

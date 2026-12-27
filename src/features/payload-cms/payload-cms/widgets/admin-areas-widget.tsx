@@ -164,35 +164,39 @@ export default function AdminAreasWidget({
   );
 
   return (
-    // one card per area, on the 12px gap of the dashboard grid, so they line up with the row above
-    <div className="grid h-full gap-[12px] md:grid-cols-3">
+    // one panel per area, on the 12px gap of the dashboard grid, so they line up with the row above
+    <div className="@container flex flex-col gap-[12px]">
       {columns.map((column) => (
-        <section key={column.area} className="card h-full flex-col justify-start gap-5">
-          <div>
-            <h3 className="m-0 text-xl font-semibold">{AdminPanelAreas[column.area][locale]}</h3>
-            <p className="m-0 mt-1 text-sm text-(--theme-elevation-500)">
+        <section
+          key={column.area}
+          className="overflow-hidden rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) shadow-sm"
+        >
+          <div className="flex flex-wrap items-baseline gap-x-4 bg-(--theme-elevation-50) px-5 py-3">
+            <h2 className="m-0 text-lg font-semibold">{AdminPanelAreas[column.area][locale]}</h2>
+            <p className="m-0 text-(--theme-elevation-600)">
               {areaDescriptions[column.area][locale]}
             </p>
           </div>
           {column.groups.map((group) => (
-            <div key={group.key}>
-              <h4 className="m-0 mb-1 text-sm font-semibold tracking-wide text-(--theme-elevation-500) uppercase">
-                {group.name[locale]}
-              </h4>
-              <ul className="m-0 flex list-none flex-col p-0">
+            <div
+              key={group.key}
+              className="grid gap-x-4 gap-y-1 border-0 border-t border-solid border-(--theme-elevation-150) px-5 py-3 @min-[700px]:grid-cols-[180px_1fr]"
+            >
+              <h3 className="m-0 text-base leading-[26px] font-semibold">{group.name[locale]}</h3>
+              <ul className="m-0 grid list-none gap-x-4 p-0 @min-[480px]:grid-cols-2 @min-[900px]:grid-cols-3">
                 {group.rows.map((row) => (
                   // as tall as the pill, so a row with one keeps the rhythm of the rows without
-                  <li key={row.key} className="flex min-h-[24px] items-center gap-2">
+                  <li key={row.key} className="flex min-h-[26px] items-center gap-2">
                     <Link
                       href={row.href}
-                      className="no-underline hover:underline"
+                      className="no-underline underline-offset-2 hover:underline"
                       {...(row.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                     >
                       {row.label}
                     </Link>
                     {row.external && (
                       <ExternalLink
-                        className="h-3.5 w-3.5 text-(--theme-elevation-500)"
+                        className="size-3.5 shrink-0 text-(--theme-elevation-500)"
                         aria-hidden="true"
                       />
                     )}

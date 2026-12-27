@@ -47,18 +47,24 @@ export const widgetDefaultLayout = async (): Promise<WidgetInstance[]> => {
     requiredRoles: [Roles.FullAdmin, Roles.WebCoreTeam],
   });
 
-  const cards = [
-    ...(seesAlerts ? ['emergency-alerts'] : []),
-    ...(seesStatistics && environmentVariables.FEATURE_ENABLE_PRESENCE_TRACKING
-      ? ['presence-count']
-      : []),
-    ...(seesStatistics ? ['user-count', 'email-stats'] : []),
-  ];
-  // the cards share one row: four quarters with every card, three thirds with one less
-  const width = cards.length > 3 ? 'x-small' : 'small';
-
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const layout: WidgetInstance<any>[] = cards.map((widgetSlug) => ({ widgetSlug, width }));
+  const layout: WidgetInstance<any>[] = [];
+
+  // what may need action stands on top, the user counts stand below the areas, which editors come for
+  if (seesAlerts) {
+    layout.push({ widgetSlug: 'emergency-alerts', width: seesStatistics ? 'small' : 'full' });
+  }
+  if (seesStatistics) {
+    layout.push({ widgetSlug: 'email-stats', width: seesAlerts ? 'large' : 'full' });
+  }
+
   layout.push({ widgetSlug: 'admin-areas', width: 'full' });
+
+  if (seesStatistics) {
+    const showPresence = environmentVariables.FEATURE_ENABLE_PRESENCE_TRACKING;
+    if (showPresence) layout.push({ widgetSlug: 'presence-count', width: 'medium' });
+    layout.push({ widgetSlug: 'user-count', width: showPresence ? 'medium' : 'full' });
+  }
+
   return layout;
 };
