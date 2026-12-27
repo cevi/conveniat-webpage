@@ -6,6 +6,8 @@ import {
   NativeNfcError,
   NFC_SESSION_TIMEOUT_MS,
 } from '@/features/wristbands/native-nfc';
+import { nfcSheetMessages } from '@/features/wristbands/sheet-texts';
+import type { Locale } from '@/types/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const SIGNATURE = /^[0-9A-Fa-f]{64}$/;
@@ -51,7 +53,7 @@ export interface BandCheck {
  * outside its own scan session, and a link from outside carries none. A scan of another band
  * says so instead of checking it. A session still open when the page goes away is cancelled.
  */
-export const useCheckBand = (uid: string): BandCheck => {
+export const useCheckBand = (uid: string, locale: Locale): BandCheck => {
   // undefined until the address was looked at; a signature read by a scan replaces the tap's
   const [checked, setChecked] = useState<{ signature: string | null | undefined } | undefined>();
   const [state, setState] = useState<BandCheckState>({ step: 'idle' });
@@ -74,7 +76,11 @@ export const useCheckBand = (uid: string): BandCheck => {
     sessionReference.current = session;
     setState({ step: 'waiting' });
 
-    identifyBand({ signal: session.signal, timeoutMs: NFC_SESSION_TIMEOUT_MS })
+    identifyBand({
+      messages: nfcSheetMessages('read', locale),
+      signal: session.signal,
+      timeoutMs: NFC_SESSION_TIMEOUT_MS,
+    })
       .then((band) => {
         if (sessionReference.current !== session) return;
         const readUid = band.uid.toUpperCase();
@@ -91,7 +97,7 @@ export const useCheckBand = (uid: string): BandCheck => {
         // a cancel is the user's own choice and needs no screen
         setState(code === 'cancelled' ? { step: 'idle' } : { step: 'failed', code });
       });
-  }, [uid]);
+  }, [uid, locale]);
 
   const cancel = useCallback((): void => {
     sessionReference.current?.abort();

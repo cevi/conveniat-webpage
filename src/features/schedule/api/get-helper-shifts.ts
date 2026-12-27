@@ -78,7 +78,8 @@ const getHelperShiftsCached = async (
     fallbackLocale: 'de',
     depth: 1,
     where: where,
-    limit: 99_999,
+    // nothing reads `totalDocs`; with pagination on, Payload runs a count query for it
+    pagination: false,
   });
 
   return shifts.docs

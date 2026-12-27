@@ -15,6 +15,7 @@ import { ClientProviders } from '@/context/client-providers';
 import { ForumStatusOutboxSync } from '@/features/chat/components/forum/use-forum-status-outbox';
 import { OfflineQueueSync } from '@/features/chat/hooks/use-offline-queue-processor';
 import { OnboardingRecheck } from '@/features/onboarding/components/onboarding-recheck';
+import { useReloadAfterPersonalDataFlush } from '@/hooks/use-reload-after-personal-data-flush';
 import { PostHogProvider } from '@/providers/post-hog-provider';
 import { TRPCProvider } from '@/trpc/client';
 import type { Locale, NavigationMode } from '@/types/types';
@@ -46,6 +47,7 @@ export const AppShell: React.FC<AppShellProperties> = ({
   navigationMode = 'side-nav',
 }) => {
   const isTopNavMode = navigationMode === 'top-nav';
+  useReloadAfterPersonalDataFlush();
 
   return (
     <PostHogProvider>

@@ -541,7 +541,7 @@ export const BandContacts: React.FC<{ uid: string; signature: string | null }> =
  */
 export const TagView: React.FC<{ uid: string }> = ({ uid }) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
-  const check = useCheckBand(uid);
+  const check = useCheckBand(uid, locale);
   const cardQuery = useWristbandCard(uid, check.signature, check.ready);
   const chat = useStartChat(uid, check.signature, locale);
   const card = cardQuery.data;

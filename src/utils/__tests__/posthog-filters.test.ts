@@ -325,6 +325,16 @@ describe('filterPostHogNoise', () => {
       expect(filterPostHogNoise(event)).toBeNull();
     });
 
+    it('drops the theme callback an Android in-app browser evaluates in the page', () => {
+      // See https://github.com/cevi/conveniat-webpage/issues/2946
+      const event = exceptionEvent({
+        type: 'ReferenceError',
+        value: 'onSystemThemeChanged is not defined',
+      });
+
+      expect(filterPostHogNoise(event)).toBeNull();
+    });
+
     it("drops WebKit's synthetic, stackless 'Internal error'", () => {
       // See https://github.com/cevi/conveniat-webpage/issues/1609
       const event = exceptionEvent({ type: 'TypeError', value: 'Internal error', synthetic: true });

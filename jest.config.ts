@@ -6,6 +6,10 @@ const config: Config = {
   coverageProvider: 'v8',
   testEnvironment: 'node',
 
+  // Jest's default cache sits in os.tmpdir(), one folder per checkout, and nothing removes it.
+  // Inside node_modules it goes away with the worktree.
+  cacheDirectory: '<rootDir>/node_modules/.cache/jest',
+
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     // maplibre-gl 6 ships ESM only and its `exports` map has no `require` condition, which

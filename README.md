@@ -306,12 +306,11 @@ pnpm build
 
 ### Analyse Bundle Size
 
-To analyze the bundle size of the Next.js application, you can use the `next-bundle-analyzer` package.
-Xou can run the following command to analyze the bundle size. This will generate a report and open it in
-your default browser.
+`next analyze` compiles the production bundle with Turbopack and serves an interactive report of its
+modules and chunks. It does not produce a build you can run.
 
 ```bash
-ANALYZE=true pnpm build
+pnpm analyze
 ```
 
 ## Git Workflow
