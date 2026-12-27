@@ -17,12 +17,17 @@ export const FactsPanel: React.FC<{
 );
 
 /** One row of the panel. */
-export const FactRow: React.FC<{ label: string; children: React.ReactNode }> = ({
-  label,
-  children,
-}) => (
-  <div className="grid gap-x-6 gap-y-1 border-0 border-b border-solid border-(--theme-elevation-100) py-3 last:border-b-0 sm:grid-cols-[10rem_1fr]">
-    <dt className="text-(--theme-elevation-600)">{label}</dt>
+export const FactRow: React.FC<{
+  label: string;
+  /** An `InfoHint` next to the label. */
+  hint?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ label, hint, children }) => (
+  <div className="grid gap-x-6 gap-y-1 border-0 border-b border-solid border-(--theme-elevation-100) py-3 last:border-b-0 sm:grid-cols-[12rem_1fr]">
+    <dt className="flex items-center gap-1.5 self-start text-(--theme-elevation-600)">
+      {label}
+      {hint}
+    </dt>
     <dd className="m-0 min-w-0">{children}</dd>
   </div>
 );

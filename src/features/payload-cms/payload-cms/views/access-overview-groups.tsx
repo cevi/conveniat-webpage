@@ -8,6 +8,7 @@ import {
   FactRow,
   FactsPanel,
 } from '@/features/payload-cms/payload-cms/components/shared/facts-panel';
+import { InfoHint } from '@/features/payload-cms/payload-cms/components/shared/info-hint';
 import {
   ACCESS_OVERVIEW_TAB_PARAMETER,
   ACCESS_OVERVIEW_USER_PARAMETER,
@@ -79,7 +80,6 @@ const GroupMembers: React.FC<{ data: OverviewPageData; column: GroupColumn }> = 
       ) : (
         names
       )}
-      <p className="mt-1 mb-0 text-xs text-(--theme-elevation-600)">{texts.memberNote[locale]}</p>
     </>
   );
 };
@@ -166,7 +166,10 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
         {column.roles.length > 0 && (
           <FactRow label={texts.fixedRole[locale]}>{group?.roles}</FactRow>
         )}
-        <FactRow label={texts.tabPeople[locale]}>
+        <FactRow
+          label={texts.tabPeople[locale]}
+          hint={<InfoHint locale={locale}>{texts.memberNote[locale]}</InfoHint>}
+        >
           <GroupMembers data={data} column={column} />
         </FactRow>
         {granted.length > 0 && (

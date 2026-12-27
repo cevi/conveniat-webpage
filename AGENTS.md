@@ -455,6 +455,7 @@ say how to use it.
   `mt-6` or `gap-6` apart. Do not put a panel in a panel.
 - **Facts.** What is known of one thing is a `FactsPanel` with a `FactRow` per fact, the label on the
   left. No loose lines of text under a title, and no box of its own for a single fact.
+  An explanation longer than a few words goes behind an `InfoHint` next to the label.
 - **Lists.** The same kind of thing several times is a table: Payload's `Table`, or a grid with the
   columns of the header when rows open. What repeats in every row becomes a column heading. Groups
   that open are Payload's `Collapsible`. An empty cell is a muted `–`, an empty list says what is
