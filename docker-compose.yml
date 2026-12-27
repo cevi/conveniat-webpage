@@ -36,11 +36,14 @@ services:
       - CI=true
 
     healthcheck:
-      test: ['CMD-SHELL', 'curl -f http://localhost:3000/status | grep -q ''"status":"ok"''']
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/status | grep -q ''"status":"ok"''']
       interval: 30s
-      timeout: 10s
+      # the first request compiles /status, which takes 15 to 25 s
+      timeout: 30s
       retries: 3
-      start_period: 40s
+      # covers the package install in a new worktree; the first success ends it early
+      start_period: 5m
+      start_interval: 2s
 
   payload-service-worker:
     profiles:
@@ -78,11 +81,14 @@ services:
       - CI=true
 
     healthcheck:
-      test: ['CMD-SHELL', 'curl -f http://localhost:3000/status | grep -q ''"status":"ok"''']
+      # the standalone server listens on $HOSTNAME only, which Docker sets to the container id
+      test: ['CMD-SHELL', 'wget -qO- http://$$HOSTNAME:3000/status | grep -q ''"status":"ok"''']
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      # covers the package install and the production build; the first success ends it early
+      start_period: 10m
+      start_interval: 2s
     develop:
       watch:
         - action: sync+restart
