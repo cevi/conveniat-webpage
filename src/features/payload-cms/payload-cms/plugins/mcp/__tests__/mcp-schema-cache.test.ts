@@ -1,4 +1,7 @@
-/** @jest-environment ./jest.payload-environment.ts */
+/**
+ * @jest-environment ./jest.payload-environment.ts
+ * @jest-environment-options {"packages": ["@payloadcms/plugin-mcp"]}
+ */
 
 // The plugin builds its schemas with the real Payload, see `jest.payload-environment.ts`
 jest.mock('payload', () => (globalThis as unknown as { realPayload: unknown }).realPayload);
@@ -19,12 +22,13 @@ const onBuild = jest.fn(({ jsonSchema }: { jsonSchema: JSONSchema4 }) => jsonSch
 const MAY_CREATE = { genericPage: { create: true } };
 const MAY_CREATE_AND_UPDATE = { genericPage: { create: true, update: true } };
 
-const { importNatively } = globalThis as unknown as {
-  importNatively: (name: string) => Promise<typeof import('@payloadcms/plugin-mcp')>;
-};
+const { mcpPlugin } = (
+  globalThis as unknown as {
+    realPackages: { '@payloadcms/plugin-mcp': typeof import('@payloadcms/plugin-mcp') };
+  }
+).realPackages['@payloadcms/plugin-mcp'];
 
 const buildTestConfig = async (): Promise<SanitizedConfig> => {
-  const { mcpPlugin } = await importNatively('@payloadcms/plugin-mcp');
   return buildConfig({
     secret: 'test',
     db: {
