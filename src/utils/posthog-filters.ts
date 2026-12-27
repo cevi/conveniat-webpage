@@ -2,6 +2,9 @@ import type { CaptureResult } from 'posthog-js';
 
 /**
  * Filter out known noise like CefSharp bot errors (e.g., from Outlook Safe Links)
+ *
+ * `instrumentation.ts` matches server errors against the same list, so no entry may appear in the
+ * message of a genuine server error.
  */
 export const noiseMessages = [
   // see: https://github.com/cevi/conveniat-webpage/issues/708
@@ -136,6 +139,23 @@ export const noiseMessages = [
   // undefined. The frame is `<anonymous>:1:1`, the script the host app evaluated, and nothing in
   // this repository defines or calls a function of that name.
   'onSystemThemeChanged is not defined',
+
+  // see: https://github.com/cevi/conveniat-webpage/issues/1834
+  // Not an exception: the browser tells the page that an element changed its size again while its
+  // ResizeObserver callbacks ran, and delivers the rest in the next frame. The second wording is
+  // the one of older Chromium versions.
+  'ResizeObserver loop completed with undelivered notifications',
+  'ResizeObserver loop limit exceeded',
+
+  // see: https://github.com/cevi/conveniat-webpage/issues/1777
+  // Browser translation and extensions that modify a document the browser has locked.
+  'NoModificationAllowedError',
+
+  // see: https://github.com/cevi/conveniat-webpage/issues/1764
+  // Chrome's prefix for an extension whose background page is gone. The content script throws it
+  // into our page without a frame of an extension scheme, so `hasBrowserExtensionFrame` below
+  // cannot catch it.
+  'Looks like there is an error in the background page',
 ];
 
 /**

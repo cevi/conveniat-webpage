@@ -312,6 +312,34 @@ describe('filterPostHogNoise', () => {
     });
   });
 
+  describe('messages of the browser and of extensions', () => {
+    // The values are what posthog-js reports in Chrome, see
+    // https://github.com/cevi/conveniat-webpage/issues/1834
+    it.each([
+      ['Error', 'ResizeObserver loop completed with undelivered notifications.'],
+      ['Error', 'ResizeObserver loop limit exceeded'],
+      [
+        'DOMException',
+        'NoModificationAllowedError: Modifications are not allowed for this document',
+      ],
+      [
+        'Error',
+        "Looks like there is an error in the background page. undefined is not an object (evaluating 'window.fixinatorInputs.has')",
+      ],
+    ])('drops %s: %s', (type, value) => {
+      expect(filterPostHogNoise(exceptionEvent({ type, value }))).toBeNull();
+    });
+
+    it('keeps an error of ours that only mentions a ResizeObserver', () => {
+      const event = exceptionEvent({
+        type: 'TypeError',
+        value: "Failed to construct 'ResizeObserver': parameter 1 is not of type 'Function'.",
+      });
+
+      expect(filterPostHogNoise(event)).toBe(event);
+    });
+  });
+
   describe('a fetch the browser never completed', () => {
     // Each browser words a cancelled or failed request differently and gives the TypeError an
     // empty stack, so the event names neither the request nor its caller.
