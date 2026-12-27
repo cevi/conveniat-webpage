@@ -19,6 +19,7 @@ export const InfoHint: React.FC<{ children: React.ReactNode; locale: Locale }> =
   <Popup
     size="fit-content"
     className="inline-flex"
+    buttonClassName="border-0 bg-transparent! p-0"
     noBackground
     button={
       <InfoIcon
