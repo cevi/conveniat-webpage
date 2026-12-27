@@ -26,9 +26,8 @@ const isCurrentAppPage = (pathname: string, href: string): boolean => {
 export const AppFeatureLink: React.FC<{
   href: string;
   openInNewTab: boolean;
-  prefetch?: boolean;
   children: React.ReactNode;
-}> = ({ href, openInNewTab, prefetch, children }) => {
+}> = ({ href, openInNewTab, children }) => {
   const pathname = useContext(CurrentMenuPathContext);
   const isCurrent = pathname !== undefined && isCurrentAppPage(pathname, href);
 
@@ -36,7 +35,6 @@ export const AppFeatureLink: React.FC<{
     <LinkComponent
       href={href}
       openInNewTab={openInNewTab}
-      {...(prefetch === undefined ? {} : { prefetch })}
       aria-current={isCurrent ? 'page' : undefined}
       className="group/feature"
     >
