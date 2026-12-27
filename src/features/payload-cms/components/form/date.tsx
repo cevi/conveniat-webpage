@@ -14,7 +14,7 @@ import { fieldIsRequiredText } from '@/features/payload-cms/components/form/stat
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import type { DateField } from 'node_modules/@payloadcms/plugin-form-builder/dist/types';
+import type { DateField } from '@payloadcms/plugin-form-builder/types';
 import type React from 'react';
 
 export const Date: React.FC<

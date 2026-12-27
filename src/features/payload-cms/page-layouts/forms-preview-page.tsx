@@ -1,5 +1,6 @@
 import { HeadlineH1 } from '@/components/ui/typography/headline-h1';
 import { ShowForm } from '@/features/payload-cms/components/content-blocks/show-form';
+import type { FormBlockType } from '@/features/payload-cms/components/form';
 import type { LocalizedCollectionPage, StaticTranslationString } from '@/types/types';
 import { withSpan } from '@/utils/tracing-helpers';
 import config from '@payload-config';
@@ -7,7 +8,6 @@ import type { Form } from '@payloadcms/plugin-form-builder/types';
 import { notFound } from 'next/navigation';
 import { getPayload } from 'payload';
 import type React from 'react';
-import type { FormBlockType } from 'src/features/payload-cms/components/form';
 
 const pageTitle: StaticTranslationString = {
   en: 'Preview of a forms',

@@ -1,6 +1,5 @@
 import type { FormSubmission } from '@/features/payload-cms/payload-types';
-import type { AfterChangeHook as CollectionAfterChangeHook } from 'node_modules/payload/dist/collections/config/types';
-import type { TypedJobs } from 'payload';
+import type { CollectionAfterChangeHook, TypedJobs } from 'payload';
 
 type WorkflowTriggerWideEvent = Record<string, string | number | boolean>;
 

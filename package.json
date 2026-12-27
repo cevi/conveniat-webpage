@@ -177,6 +177,7 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@types/web-push": "^3.6.4",
+    "@typescript/native": "npm:typescript@7.1.2",
     "baseline-browser-mapping": "^2.11.45",
     "dotenv": "^18.0.10",
     "esbuild": "^0.28.2",
@@ -204,7 +205,7 @@
     "sort-package-json": "^4.2.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
-    "typescript": "5.9.3",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "^8.76.0",
     "undici": "^8.14.1",
     "unrs-resolver": "^1.13.0"
