@@ -185,7 +185,10 @@ const nextConfig: NextConfig = {
   },
   headers: () => [
     ...cachingHeaders(),
-    ...securityHeaders({ isProductionBuild: process.env['NODE_ENV'] === 'production' }),
+    ...securityHeaders({
+      isProductionBuild: process.env['NODE_ENV'] === 'production',
+      storageOrigin: process.env['S3_PUBLIC_HOST'],
+    }),
   ],
 };
 

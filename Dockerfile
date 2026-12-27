@@ -61,6 +61,11 @@ ENV NEXT_PUBLIC_PLAY_STORE_URL=${NEXT_PUBLIC_PLAY_STORE_URL}
 ARG NEXT_PUBLIC_NAVIGATION_MODE
 ENV NEXT_PUBLIC_NAVIGATION_MODE=${NEXT_PUBLIC_NAVIGATION_MODE}
 
+# The origin browsers upload to and read signed files from, for the Content-Security-Policy. Next.js
+# writes the headers of next.config.ts at build time, so the value of the running container, which
+# the app signs URLs with, does not reach them. Both have to name the same origin.
+ARG S3_PUBLIC_HOST
+
 COPY . .
 
 # Copy the dev icons for the dev build
