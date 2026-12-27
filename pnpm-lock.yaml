@@ -10,6 +10,7 @@ overrides:
 
 patchedDependencies:
   '@payloadcms/next': 7a41180d65e9e878cc4b2d24722c9906363516dd863f85d02f6ddb8ca7f98dbd
+  '@payloadcms/plugin-mcp': de7cee1cf369a90e9b00ee5843990436db64a254e6cb4452a7e56a58f09867e8
 
 importers:
 
@@ -80,7 +81,7 @@ importers:
         version: 3.97.0(@payloadcms/ui@3.97.0(@types/react@19.3.0)(monaco-editor@0.55.1)(next@16.5.3(@babel/core@7.29.13)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@24.19.2)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@19.1.0-rc.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.97.0(graphql@16.14.0)(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))(payload@3.97.0(graphql@16.14.0)(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@payloadcms/plugin-mcp':
         specifier: ^3.97.0
-        version: 3.97.0(next@16.5.3(@babel/core@7.29.13)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@24.19.2)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@19.1.0-rc.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.97.0(graphql@16.14.0)(typescript@5.9.3))
+        version: 3.97.0(patch_hash=de7cee1cf369a90e9b00ee5843990436db64a254e6cb4452a7e56a58f09867e8)(next@16.5.3(@babel/core@7.29.13)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@24.19.2)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@19.1.0-rc.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.97.0(graphql@16.14.0)(typescript@5.9.3))
       '@payloadcms/plugin-redirects':
         specifier: ^3.97.0
         version: 3.97.0(payload@3.97.0(graphql@16.14.0)(typescript@5.9.3))
@@ -12057,7 +12058,7 @@ snapshots:
       - react
       - react-dom
 
-  '@payloadcms/plugin-mcp@3.97.0(next@16.5.3(@babel/core@7.29.13)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@24.19.2)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@19.1.0-rc.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.97.0(graphql@16.14.0)(typescript@5.9.3))':
+  '@payloadcms/plugin-mcp@3.97.0(patch_hash=de7cee1cf369a90e9b00ee5843990436db64a254e6cb4452a7e56a58f09867e8)(next@16.5.3(@babel/core@7.29.13)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@24.19.2)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@19.1.0-rc.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.97.0(graphql@16.14.0)(typescript@5.9.3))':
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.0(zod@3.25.76)
       '@types/json-schema': 7.0.15
