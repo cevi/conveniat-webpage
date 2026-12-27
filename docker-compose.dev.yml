@@ -51,6 +51,10 @@ services:
       - redis
     env_file:
       - .env
+      # Only DATABASE_URI, with the password of the `app` login. Postgres and SeaweedFS
+      # read .env as well and must not get it. See docker-swarm/mongodb.md in
+      # cevi-tools-infrastructure.
+      - mongo.env
 
     # OpenTelemetry wiring for the shared, multi-tenant observability stack.
     # Declared here rather than in .env so the telemetry identity of this
@@ -133,6 +137,8 @@ services:
     image: mongo:9.0.9
     command:
       - --storageEngine=wiredTiger
+      # Every client needs a login, and the logins have to exist before this is deployed.
+      - --auth
     volumes:
       - /cluster/dist_storage_insane/service_data/conveniat-dev/mongodb-data:/data/db
     logging:
