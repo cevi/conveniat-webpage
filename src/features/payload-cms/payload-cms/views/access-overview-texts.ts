@@ -84,6 +84,8 @@ export const accessOverviewTexts = {
     fr: "Droits dans le panneau d'administration",
   },
 
+  rights: { de: 'Rechte', en: 'Rights', fr: 'Droits' },
+
   reason: { de: 'Warum', en: 'Why', fr: 'Pourquoi' },
   group: { de: 'Gruppe', en: 'Group', fr: 'Groupe' },
   ceviDatabaseGroup: { de: 'Cevi.DB Gruppe', en: 'Cevi.DB group', fr: 'Groupe Cevi.DB' },
@@ -164,6 +166,46 @@ export const accessOverviewTexts = {
     fr: 'seulement certaines entrées',
   },
   apiOnly: { de: 'nur über die API', en: 'API only', fr: 'API uniquement' },
+} as const satisfies Record<string, StaticTranslationString>;
+
+/** The texts of the rights in the forum that come from no role. */
+export const forumRightsTexts = {
+  title: { de: 'App · Forum', en: 'App · Forum', fr: 'App · Forum' },
+  explanation: {
+    de: 'Im Forum kommen Rechte nicht nur aus Rollen: Wer Kernteam eines Themas ist oder gerade Piket hat, moderiert. Wer einen Auftrag hat, sieht den Beitrag, antwortet und ändert seinen Status. Jede solche Änderung steht im Forum-Protokoll.',
+    en: 'In the forum, rights do not only come from roles: whoever is core team of a topic or on piket duty moderates. Whoever a post was forwarded to sees it, replies and changes its status. Every such change is in the forum protocol.',
+    fr: 'Dans le forum, les droits ne viennent pas seulement des rôles : l’équipe centrale d’un thème et le piquet de service modèrent. Qui a une mission voit la publication, y répond et change son statut. Chaque modification de ce type figure dans le protocole du forum.',
+  },
+  target: { de: 'Thema oder Beitrag', en: 'Topic or post', fr: 'Thème ou publication' },
+  allTopics: { de: 'Alle Themen', en: 'All topics', fr: 'Tous les thèmes' },
+  moderate: { de: 'Moderieren', en: 'Moderate', fr: 'Modérer' },
+  topic: { de: 'Thema', en: 'topic', fr: 'thème' },
+  topics: { de: 'Themen', en: 'topics', fr: 'thèmes' },
+  assignment: { de: 'Auftrag', en: 'Assignment', fr: 'Mission' },
+  post: { de: 'Beitrag', en: 'post', fr: 'publication' },
+  posts: { de: 'Beiträge', en: 'posts', fr: 'publications' },
+  kernteam: { de: 'Kernteam', en: 'Core team', fr: 'Équipe centrale' },
+  topicCreator: {
+    de: 'hat das Thema erstellt',
+    en: 'created the topic',
+    fr: 'a créé le thème',
+  },
+  piketUntil: { de: 'Piket bis', en: 'Piket until', fr: 'Piquet jusqu’au' },
+  assignmentFrom: { de: 'Auftrag von', en: 'Assignment from', fr: 'Mission de' },
+  changeKernteam: {
+    de: 'Kernteam ändern',
+    en: 'Change core team',
+    fr: 'Modifier l’équipe',
+  },
+  changePiket: { de: 'Piket ändern', en: 'Change piket', fr: 'Modifier le piquet' },
+  openPost: { de: 'Im Forum', en: 'In the forum', fr: 'Dans le forum' },
+  none: {
+    de: 'Diese Person hat keine Rechte im Forum. Das Kernteam wird beim Thema gewählt, das Piket im Zeitplan:',
+    en: 'This person has no rights in the forum. The core team is chosen on the topic, the piket in the schedule:',
+    fr: 'Cette personne n’a aucun droit dans le forum. L’équipe centrale se choisit dans le thème, le piquet dans l’horaire :',
+  },
+  topicList: { de: 'Forum-Themen', en: 'Forum topics', fr: 'Thèmes du forum' },
+  piketList: { de: 'Piket-Zeitpläne', en: 'Piket schedules', fr: 'Horaires de permanence' },
 } as const satisfies Record<string, StaticTranslationString>;
 
 /** The texts of giving a group rights and taking them away. */
