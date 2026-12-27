@@ -4,10 +4,11 @@ import { expect, test } from '@playwright/test';
 /**
  * A client navigation between two CMS pages shows the page it navigated to.
  *
- * Every CMS page is the one `[[...slugs]]` route. The header logo links to `/` with
- * `prefetch={true}`, and Next.js 16.4 records the prefetched index page as not depending on
- * `slugs` (vercel/next.js#99675). The router then reuses the homepage for every other slug: the
- * URL changes, no request is made, and the homepage stays on screen until a reload.
+ * Every CMS page is the one `[[...slugs]]` route. When a link to `/` has `prefetch={true}`,
+ * Next.js records the prefetched index page as not depending on `slugs` (vercel/next.js#99675).
+ * The router then reuses the homepage for every other slug: the URL changes, no request is made,
+ * and the homepage stays on screen until a reload. The header logo uses the default prefetch, so
+ * the bug only shows here with `prefetch` added to it.
  *
  * Runs against a production build, see instant-nav.rig.md; `next dev` does not prefetch.
  */

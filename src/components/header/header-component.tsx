@@ -134,7 +134,6 @@ const TopNavHeader: React.FC<{
           <LinkComponent
             href={`/${languagePrefix}`}
             aria-label={landingPageAreaLinktText[locale]}
-            prefetch
             className={cn(
               'group flex shrink-0 items-center gap-3 focus:outline-hidden',
               // in the app the logo shows on a desktop only; on a phone the link would be an
@@ -219,7 +218,6 @@ const SideNavHeader: React.FC<{
               <LinkComponent
                 href={`/${languagePrefix}`}
                 aria-label={landingPageAreaLinktText[locale]}
-                prefetch
               >
                 <ConveniatLogo className="absolute top-[12px] left-[24px] z-[105]" />
               </LinkComponent>

@@ -10,7 +10,6 @@ interface AppFeatureMenuItemProperties {
   Icon: LucideIcon;
   text: string;
   openInNewTab?: boolean;
-  prefetch?: boolean;
 }
 
 const itemClassName: Record<AppFeaturesVariant, string> = {
@@ -24,13 +23,9 @@ const itemClassName: Record<AppFeaturesVariant, string> = {
 /** One link of the app's features in the menu. */
 export const AppFeatureMenuItem: React.FC<
   AppFeatureMenuItemProperties & { variant: AppFeaturesVariant }
-> = ({ href, Icon, text, openInNewTab = false, prefetch, variant }) => {
+> = ({ href, Icon, text, openInNewTab = false, variant }) => {
   return (
-    <AppFeatureLink
-      href={href}
-      openInNewTab={openInNewTab}
-      {...(prefetch === undefined ? {} : { prefetch })}
-    >
+    <AppFeatureLink href={href} openInNewTab={openInNewTab}>
       <span className={itemClassName[variant]}>
         <Icon aria-hidden="true" className="size-5" />
         {text}

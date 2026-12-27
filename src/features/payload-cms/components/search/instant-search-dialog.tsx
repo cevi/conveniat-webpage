@@ -84,9 +84,8 @@ const InstantResultRow: React.FC<{
       href={result.url}
       role="option"
       aria-selected={isSelected}
-      // the chosen page is prefetched in full, so opening it shows the page and not its loading
-      // state; only the chosen one, not a server render for every result of every keystroke
-      prefetch={!isDocument && isSelected}
+      // only the chosen page is prefetched, not every result of every keystroke
+      prefetch={!isDocument && isSelected ? 'auto' : false}
       {...(isDocument ? { target: '_blank', rel: 'noopener' } : {})}
       onMouseMove={onHover}
       onClick={onOpen}
