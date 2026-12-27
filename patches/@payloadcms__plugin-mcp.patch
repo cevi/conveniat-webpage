@@ -1,0 +1,93 @@
+diff --git a/dist/mcp/getMcpHandler.js b/dist/mcp/getMcpHandler.js
+index b65d11e2b50cf7ae35eb87d97caf55f2f881cd40..6254a3f911d84234ba90c924bddb4838df204390 100644
+--- a/dist/mcp/getMcpHandler.js
++++ b/dist/mcp/getMcpHandler.js
+@@ -31,11 +31,39 @@ import { updateConfigTool } from './tools/config/update.js';
+ import { createJobTool } from './tools/job/create.js';
+ import { runJobTool } from './tools/job/run.js';
+ import { updateJobTool } from './tools/job/update.js';
++/**
++ * The schemas of the enabled collections and globals, by config and then by language. Building
++ * them walks the whole config, and nothing else of a request goes into them: a field description
++ * without English is taken in the request's language, and what the key may do only decides which
++ * tools are registered.
++ */ const entitySchemasByConfig = new WeakMap();
++const getEntitySchemas = (pluginOptions, req)=>{
++    const { payload, i18n } = req;
++    let byLanguage = entitySchemasByConfig.get(payload.config);
++    if (!byLanguage) {
++        byLanguage = new Map();
++        entitySchemasByConfig.set(payload.config, byLanguage);
++    }
++    let schemas = byLanguage.get(i18n?.language);
++    if (!schemas) {
++        const { definitions } = configToJSONSchema(payload.config, payload.db.defaultIDType, i18n, {
++            forceInlineBlocks: true
++        });
++        const toSchemas = (slugs, getVirtualFieldNames)=>Object.fromEntries(slugs.filter((slug)=>definitions?.[slug]).map((slug)=>[
++                    slug,
++                    removeVirtualFieldsFromSchema(JSON.parse(JSON.stringify(definitions[slug])), getVirtualFieldNames(payload.config, slug))
++                ]));
++        schemas = {
++            collections: toSchemas(getEnabledSlugs(pluginOptions.collections || {}, 'collection'), getCollectionVirtualFieldNames),
++            globals: toSchemas(getEnabledSlugs(pluginOptions.globals || {}, 'global'), getGlobalVirtualFieldNames)
++        };
++        byLanguage.set(i18n?.language, schemas);
++    }
++    return schemas;
++};
+ export const getMcpHandler = (pluginOptions, mcpAccessSettings, req)=>{
+     const { payload } = req;
+-    const configSchema = configToJSONSchema(payload.config, payload.db.defaultIDType, req.i18n, {
+-        forceInlineBlocks: true
+-    });
++    const entitySchemas = getEntitySchemas(pluginOptions, req);
+     // Handler wrapper that injects req before the _extra argument
+     const wrapHandler = (handler)=>{
+         return async (...args)=>{
+@@ -72,9 +100,7 @@ export const getMcpHandler = (pluginOptions, mcpAccessSettings, req)=>{
+             // Collection Operation Tools
+             enabledCollectionSlugs.forEach((enabledCollectionSlug)=>{
+                 try {
+-                    const rawSchema = configSchema.definitions?.[enabledCollectionSlug];
+-                    const virtualFieldNames = getCollectionVirtualFieldNames(payload.config, enabledCollectionSlug);
+-                    const schema = removeVirtualFieldsFromSchema(JSON.parse(JSON.stringify(rawSchema)), virtualFieldNames);
++                    const schema = entitySchemas.collections[enabledCollectionSlug];
+                     const toolCapabilities = mcpAccessSettings?.[`${toCamelCase(enabledCollectionSlug)}`];
+                     const allowCreate = toolCapabilities?.create;
+                     const allowUpdate = toolCapabilities?.update;
+@@ -100,9 +126,7 @@ export const getMcpHandler = (pluginOptions, mcpAccessSettings, req)=>{
+             const enabledGlobalSlugs = getEnabledSlugs(globalsPluginConfig, 'global');
+             enabledGlobalSlugs.forEach((enabledGlobalSlug)=>{
+                 try {
+-                    const rawSchema = configSchema.definitions?.[enabledGlobalSlug];
+-                    const virtualFieldNames = getGlobalVirtualFieldNames(payload.config, enabledGlobalSlug);
+-                    const schema = removeVirtualFieldsFromSchema(JSON.parse(JSON.stringify(rawSchema)), virtualFieldNames);
++                    const schema = entitySchemas.globals[enabledGlobalSlug];
+                     const toolCapabilities = mcpAccessSettings?.[`${toCamelCase(enabledGlobalSlug)}`];
+                     const allowFind = toolCapabilities?.['find'];
+                     const allowUpdate = toolCapabilities?.['update'];
+diff --git a/dist/utils/schemaConversion/convertCollectionSchemaToZod.js b/dist/utils/schemaConversion/convertCollectionSchemaToZod.js
+index 504c0a041cacdefe438ceae9e2c59c6d3da5300f..fc2fa876f412b5b1a45ff85656e7552a974c12c8 100644
+--- a/dist/utils/schemaConversion/convertCollectionSchemaToZod.js
++++ b/dist/utils/schemaConversion/convertCollectionSchemaToZod.js
+@@ -4,7 +4,19 @@ import { z } from 'zod';
+ import { sanitizeJsonSchema } from './sanitizeJsonSchema.js';
+ import { simplifyRelationshipFields } from './simplifyRelationshipFields.js';
+ import { transformPointFieldsForMCP } from './transformPointFields.js';
++/**
++ * The Zod schema of each JSON schema. The conversion runs the TypeScript compiler, and the result
++ * is only ever read: the tools derive their own object from its shape.
++ */ const zodSchemas = new WeakMap();
+ export const convertCollectionSchemaToZod = (schema)=>{
++    let zodSchema = zodSchemas.get(schema);
++    if (!zodSchema) {
++        zodSchema = convert(schema);
++        zodSchemas.set(schema, zodSchema);
++    }
++    return zodSchema;
++};
++const convert = (schema)=>{
+     try {
+         // Clone to avoid mutating the original schema (used elsewhere for tool listing)
+         const schemaClone = JSON.parse(JSON.stringify(schema));
