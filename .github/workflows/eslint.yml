@@ -101,7 +101,7 @@ jobs:
           restore-keys: lint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Run prettier
-        run: pnpm prettier:check --cache
+        run: pnpm prettier:check
 
       - name: generate prisma client
         run: npx prisma generate --no-hints

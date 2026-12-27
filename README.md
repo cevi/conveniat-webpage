@@ -238,7 +238,7 @@ catch errors at compile time and improves code reliability.
   # Run ESLint checks and fix issues
   pnpm lint
 
-  # Run full verification suite (Prettier, Typecheck, ESLint, Tests)
+  # Run all local checks (Prettier, Typecheck, ESLint on the changed files, Tests)
   pnpm verify
   ```
 
