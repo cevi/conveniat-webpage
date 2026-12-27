@@ -5,6 +5,7 @@ import {
   FactRow,
   FactsPanel,
 } from '@/features/payload-cms/payload-cms/components/shared/facts-panel';
+import { InfoHint } from '@/features/payload-cms/payload-cms/components/shared/info-hint';
 import { highestLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type {
   AccessOperation,
@@ -74,10 +75,11 @@ const PersonGroups: React.FC<{
             ))}
         </span>
       )}
-      <p className="mt-1 mb-0 text-xs text-(--theme-elevation-600)">
-        {withoutRole > 0 && `+ ${withoutRole} ${texts.otherGroups[locale]}. `}
-        {texts.lastSync[locale]}
-      </p>
+      {withoutRole > 0 && (
+        <p className="mt-1 mb-0 text-xs text-(--theme-elevation-600)">
+          + {withoutRole} {withoutRole === 1 ? texts.otherGroup[locale] : texts.otherGroups[locale]}
+        </p>
+      )}
     </>
   );
 };
@@ -177,7 +179,10 @@ export const AccessOverviewPerson: React.FC<{
       </div>
       <div className="mt-6">
         <FactsPanel>
-          <FactRow label={texts.groupsWithRole[locale]}>
+          <FactRow
+            label={texts.groupsWithRole[locale]}
+            hint={<InfoHint locale={locale}>{texts.lastSync[locale]}</InfoHint>}
+          >
             <PersonGroups data={data} person={person} memberColumns={memberColumns} />
           </FactRow>
           {person.hofDashboardHoefe.length > 0 && (

@@ -125,6 +125,11 @@ export const accessOverviewTexts = {
     en: 'In no group with rights: no access to the admin panel.',
     fr: "Dans aucun groupe avec des droits : pas d'accès au panneau d'administration.",
   },
+  otherGroup: {
+    de: 'weitere Gruppe ohne Rechte',
+    en: 'more group without rights',
+    fr: 'autre groupe sans droits',
+  },
   otherGroups: {
     de: 'weitere Gruppen ohne Rechte',
     en: 'more groups without rights',
