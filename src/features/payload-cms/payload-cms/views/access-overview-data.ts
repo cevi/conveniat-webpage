@@ -25,6 +25,7 @@ import {
   evaluateEntityAccess,
   isHiddenInAdmin,
 } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
+import { Hitobito, HITOBITO_CONFIG } from '@/lib/hitobito';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type { PayloadRequest, TypedUser } from 'payload';
 import { createLocalReq } from 'payload';
@@ -123,7 +124,7 @@ const personName = (user: {
 /** A Cevi.DB group that holds a role, as a column of the overview. */
 export interface GroupColumn {
   groupId: number;
-  /** The name of the group in Cevi.DB, known once one of its members has logged in. */
+  /** The name of the group in Cevi.DB; undefined when Cevi.DB does not answer. */
   name: string | undefined;
   roles: Roles[];
   /** How many people who have logged in are in the group. */
@@ -132,6 +133,34 @@ export interface GroupColumn {
   members: { id: string; name: string }[];
   access: SubjectAccess;
 }
+
+/** How long the page waits for Cevi.DB before it shows a group by its number. */
+const GROUP_NAME_TIMEOUT_MS = 3000;
+
+/**
+ * Asks Cevi.DB for the name of a group. A login stores the names of the person's own groups, so
+ * this is for a group nobody has logged in from yet. The page works without the name.
+ */
+const fetchGroupName = async (
+  groupId: number,
+  request: PayloadRequest,
+): Promise<string | undefined> => {
+  try {
+    // the JSON:API needs the token only, not the browser session
+    const hitobito = Hitobito.create({ ...HITOBITO_CONFIG, browserCookie: '' });
+    const name = await hitobito.groups.getGroupName(
+      String(groupId),
+      AbortSignal.timeout(GROUP_NAME_TIMEOUT_MS),
+    );
+    return name === '' ? undefined : name;
+  } catch (error: unknown) {
+    request.payload.logger.warn(
+      { err: error, 'cevidb.group_id': groupId },
+      'Could not read the name of a Cevi.DB group for the access overview',
+    );
+    return undefined;
+  }
+};
 
 /**
  * One column per Cevi.DB group that holds a role. The column is the group, not the role, because
@@ -158,7 +187,9 @@ export const loadGroupColumns = async (
       const memberGroups = (members.docs[0]?.groups ?? []) as CeviDatabaseGroup[];
       return {
         groupId,
-        name: memberGroups.find((group) => group.id === groupId)?.name ?? undefined,
+        name:
+          memberGroups.find((group) => group.id === groupId)?.name ??
+          (await fetchGroupName(groupId, request)),
         roles,
         memberCount: members.totalDocs,
         members: members.docs.map((member) => ({ id: member.id, name: personName(member) })),

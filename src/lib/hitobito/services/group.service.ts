@@ -87,11 +87,12 @@ export class GroupService {
   constructor(private readonly client: HitobitoClient) {}
 
   /** The name of one group, empty when Cevi.DB has none. */
-  async getGroupName(groupId: string): Promise<string> {
+  async getGroupName(groupId: string, signal?: AbortSignal): Promise<string> {
     assertGroupId(groupId);
     const response = await this.client.apiRequest<{ data?: { attributes?: { name?: string } } }>(
       'GET',
       `/api/groups/${groupId}`,
+      signal === undefined ? {} : { signal },
     );
     return response.data?.attributes?.name ?? '';
   }
