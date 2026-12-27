@@ -1,3 +1,4 @@
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import {
   sendTrackedEmail,
   type SendEmailOptions,
@@ -499,7 +500,10 @@ export const drainEmailOutbox = async (
           break;
         }
       } catch (error) {
-        payload.logger.error({ err: error, msg: `Queued mail ${email.id} could not be sent.` });
+        payload.logger.error({
+          err: mailErrorForLog(error),
+          msg: `Queued mail ${email.id} could not be sent.`,
+        });
         await payload.update({
           collection: 'outgoing-emails',
           id: email.id,

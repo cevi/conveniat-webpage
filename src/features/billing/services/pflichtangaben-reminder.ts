@@ -6,6 +6,7 @@ import { flattenHofEvents } from '@/features/billing/services/hof-events';
 import { parseRecipients } from '@/features/billing/services/send-weekly-report';
 import { BillingTaskSlug } from '@/features/billing/types';
 import { queueBackgroundEmail } from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import { maskEmailAddresses } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { sendTrackedEmail } from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
 import type { BillParticipant } from '@/features/payload-cms/payload-types';
 import { HITOBITO_CONFIG } from '@/lib/hitobito';
@@ -458,7 +459,7 @@ async function sendPflichtangabenRemindersLocked(
         `Die Erinnerung für ${group.eventName} konnte nicht versendet werden: ${delivery.error ?? 'unbekannter Fehler'}`,
       );
       payload.logger.warn(
-        `Pflichtangaben reminder for ${group.eventName} to ${group.recipients.join(', ')} was not delivered: ${delivery.error ?? 'unknown error'}`,
+        `Pflichtangaben reminder ${delivery.outgoingEmailId} for ${group.eventName} was not delivered: ${maskEmailAddresses(delivery.error ?? 'unknown error')}`,
       );
       continue;
     }
@@ -474,7 +475,7 @@ async function sendPflichtangabenRemindersLocked(
     mailCount += 1;
     participantCount += group.participants.length;
     payload.logger.debug(
-      `Pflichtangaben reminder for ${group.eventName} sent to ${group.recipients.join(', ')} covering ${String(group.participants.length)} registration(s).`,
+      `Pflichtangaben reminder ${delivery.outgoingEmailId} for ${group.eventName} sent, covering ${String(group.participants.length)} registration(s).`,
     );
   }
 

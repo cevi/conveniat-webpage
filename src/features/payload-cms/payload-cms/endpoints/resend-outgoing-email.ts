@@ -9,6 +9,7 @@ import {
   splitSuppressedRecipients,
   suppressedReason,
 } from '@/features/payload-cms/payload-cms/utils/email-suppression';
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import type { PayloadHandler } from 'payload';
 
 export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
@@ -100,8 +101,8 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
       success = false;
       responseOrError = error instanceof Error ? error.message : String(error);
       payload.logger.error({
-        err: error,
-        msg: `Error while resending tracked email to address: ${emailDocument.to}. Email not sent.`,
+        err: mailErrorForLog(error),
+        msg: `Error while resending tracked email ${id}. Email not sent.`,
       });
     }
 
@@ -172,7 +173,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
         });
       } catch (error) {
         payload.logger.error({
-          err: error,
+          err: mailErrorForLog(error),
           msg: `Failed to update form-submissions record ${formSubmissionId} with resent SMTP results in resendOutgoingEmailHandler.`,
         });
       }
@@ -184,7 +185,10 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
       ...(success ? {} : { error: String(responseOrError) }),
     });
   } catch (error) {
-    payload.logger.error({ err: error, msg: 'Error in resendOutgoingEmailHandler' });
+    payload.logger.error({
+      err: mailErrorForLog(error),
+      msg: `Error in resendOutgoingEmailHandler for email ${id}`,
+    });
     return Response.json({ error: String(error) }, { status: 500 });
   }
 };

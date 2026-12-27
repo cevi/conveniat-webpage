@@ -5,6 +5,7 @@ import {
   splitSuppressedRecipients,
   suppressedReason,
 } from '@/features/payload-cms/payload-cms/utils/email-suppression';
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { isRateLimitRejection } from '@/features/payload-cms/payload-cms/utils/rate-limit-rejection';
 import type { Payload } from 'payload';
 
@@ -103,7 +104,7 @@ export const sendTrackedEmail = async (
       outgoingEmailId = outgoingEmailDocument.id;
     } catch (error) {
       payload.logger.error({
-        err: error,
+        err: mailErrorForLog(error),
         msg: 'Failed to create outgoing-emails record before sending email.',
       });
       // Even if it fails, we shouldn't necessarily crash the email sending, but we can't track it properly with DSN without an ID.
@@ -168,8 +169,8 @@ export const sendTrackedEmail = async (
     success = false;
     responseOrError = error instanceof Error ? error.message : String(error);
     payload.logger.error({
-      err: error,
-      msg: `Error while sending tracked email to address: ${to}. Email not sent.`,
+      err: mailErrorForLog(error),
+      msg: `Error while sending tracked email ${String(outgoingEmailId)}. Email not sent.`,
     });
   }
   const isPartlyWithheld = suppressed.length > 0 && !isWithheld;
@@ -183,7 +184,7 @@ export const sendTrackedEmail = async (
     } catch (error) {
       // Without what it needs to be sent later, the mail stays failed for a person to resend.
       payload.logger.error({
-        err: error,
+        err: mailErrorForLog(error),
         msg: `Could not queue mail ${String(outgoingEmailId)} after the server refused it for its limit.`,
       });
     }
@@ -234,7 +235,7 @@ export const sendTrackedEmail = async (
     });
   } catch (error) {
     payload.logger.error({
-      err: error,
+      err: mailErrorForLog(error),
       msg: `Failed to update outgoing-emails record ${outgoingEmailId} with smtp results.`,
     });
   }
@@ -259,7 +260,7 @@ export const sendTrackedEmail = async (
       });
     } catch (error) {
       payload.logger.error({
-        err: error,
+        err: mailErrorForLog(error),
         msg: `Failed to update form-submissions record ${formSubmissionId} with smtp results.`,
       });
     }

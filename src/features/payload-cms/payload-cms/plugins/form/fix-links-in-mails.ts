@@ -12,6 +12,7 @@ import {
   type CustomAutoLinkNode,
   escapeHTML,
 } from '@/features/payload-cms/payload-cms/utils/html-utils';
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { phoneLinkHTMLConverters } from '@/features/payload-cms/payload-cms/utils/phone-link-html-converter';
 import { FORM_FILE_BUCKET_NAME, s3Client } from '@/lib/s3';
 import type { Locale } from '@/types/types';
@@ -529,11 +530,9 @@ export const beforeEmailChangeHook: BeforeEmail = async (
       });
       emailsWithIds.push({ email, outgoingEmailId: outgoingEmailDocument.id });
     } catch (error: unknown) {
-      const emailOptions = email as { to?: unknown };
-      const emailTo = typeof emailOptions.to === 'string' ? emailOptions.to : 'unknown';
       payload.logger.error({
-        err: error instanceof Error ? error : new Error(String(error)),
-        msg: `Failed to create outgoing-email record synchronously for email to: ${emailTo}`,
+        err: mailErrorForLog(error),
+        msg: `Failed to create outgoing-email record synchronously for submission ${formSubmissionId}`,
       });
       // Queue the email for delivery anyway to avoid silent drop!
       emailsWithIds.push({ email, outgoingEmailId: undefined });
@@ -547,11 +546,9 @@ export const beforeEmailChangeHook: BeforeEmail = async (
       try {
         await sendFormEmail(payload, item.email, formSubmissionId, item.outgoingEmailId);
       } catch (error: unknown) {
-        const itemEmailOptions = item.email as { to?: unknown };
-        const emailTo = typeof itemEmailOptions.to === 'string' ? itemEmailOptions.to : 'unknown';
         payload.logger.error({
-          err: error instanceof Error ? error : new Error(String(error)),
-          msg: `Asynchronous sendFormEmail failed for email to: ${emailTo}`,
+          err: mailErrorForLog(error),
+          msg: `Asynchronous sendFormEmail failed for email ${item.outgoingEmailId ?? 'without a record'} of submission ${formSubmissionId}`,
         });
       }
     }

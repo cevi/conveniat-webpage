@@ -1,3 +1,4 @@
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { redis } from '@/lib/db/redis';
 import type { Payload } from 'payload';
 
@@ -204,7 +205,7 @@ const applyToBounceHistory = async (
     // The history is only kept in Redis. Losing a report costs one more bounce before an
     // address is suppressed, so a Redis that cannot be reached must not hold up the bounce.
     payload.logger.warn({
-      err: error instanceof Error ? error : new Error(String(error)),
+      err: mailErrorForLog(error),
       msg: `Could not count the report on outgoing email ${outgoingEmail.id} towards a suppression`,
     });
     return;
