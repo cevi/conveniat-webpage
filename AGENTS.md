@@ -133,7 +133,8 @@ Use pnpm. Never npm, yarn or bun. Node 24.
 
 Two TypeScript versions are installed. `tsc`, and with it `pnpm typecheck`, is TypeScript 7, from the
 package `@typescript/native`. The package `typescript` is TypeScript 6, because ESLint needs its
-JavaScript API; `next build` checks the types with it too. Code has to pass both.
+JavaScript API. `pnpm build` runs `pnpm typecheck` first and turns off the type check of `next build`,
+so never build with `next build` alone.
 
 Non-interactive shells do not load NVM, so prepend the Node binary directory before running package
 manager or git commands:
