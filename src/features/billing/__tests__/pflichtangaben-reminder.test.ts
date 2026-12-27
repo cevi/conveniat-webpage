@@ -522,6 +522,23 @@ describe('sendPflichtangabenReminders', () => {
     expect(warn).toHaveBeenCalled();
   });
 
+  it.each([true, false])('logs the mail and not its recipients (sent: %s)', async (success) => {
+    (sendTrackedEmail as jest.Mock).mockResolvedValue({
+      success,
+      outgoingEmailId: 'e1',
+      ...(success ? {} : { error: '550 5.1.1 <muster.person@example.org> unknown user' }),
+    });
+    const { payload, warn } = mockPayload(settings, [participant({ id: 'a', eventId: '11' })]);
+
+    await sendPflichtangabenReminders(payload, { force: true, participantId: 'a' });
+
+    const log = success ? (payload.logger.debug as unknown as jest.Mock) : warn;
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ 'outgoing_email.id': 'e1', 'event.id': '11' }),
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain('@');
+  });
+
   it('advances the weekly guard when every Hof was reached', async () => {
     const { payload, updateGlobal } = mockPayload(settings, [
       participant({ id: 'a', eventId: '11' }),

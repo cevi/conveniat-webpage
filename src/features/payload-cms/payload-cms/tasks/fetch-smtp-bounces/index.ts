@@ -22,6 +22,7 @@ import {
   skipSchedule,
   type ScheduleDecision,
 } from '@/features/payload-cms/payload-cms/tasks/schedule-decision';
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { redis } from '@/lib/db/redis';
 import { simpleParser } from 'mailparser';
 import POP3Command from 'node-pop3';
@@ -469,8 +470,10 @@ export const fetchSmtpBouncesTask: TaskConfig<'fetchSmtpBounces'> = {
             // We isolate individual message failures so the loop continues
             // We DO NOT delete the message here so it can be retried on the next run
             logger.error({
-              err: error instanceof Error ? error : new Error(String(error)),
-              msg: `Failed to process message ${messageId} (UID ${uid}), leaving in inbox for retry`,
+              'pop3.message_number': messageId,
+              'pop3.uid': uid,
+              err: mailErrorForLog(error),
+              msg: 'Failed to process message, leaving in inbox for retry',
             });
             errorCount++;
 

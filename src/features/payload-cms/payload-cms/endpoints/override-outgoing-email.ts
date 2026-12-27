@@ -1,5 +1,6 @@
 import { hasAccessToThis, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { releaseQueuedAttachments } from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import type { PayloadHandler } from 'payload';
 
 export const overrideOutgoingEmailStatusHandler: PayloadHandler = async (request) => {
@@ -136,8 +137,10 @@ export const overrideOutgoingEmailStatusHandler: PayloadHandler = async (request
         });
       } catch (error) {
         payload.logger.error({
-          err: error,
-          msg: `Failed to update form-submissions record ${formSubmissionId} with overridden SMTP results in overrideOutgoingEmailStatusHandler.`,
+          'outgoing_email.id': id,
+          'form_submission.id': formSubmissionId,
+          err: mailErrorForLog(error),
+          msg: 'Failed to update form-submissions record with overridden SMTP results in overrideOutgoingEmailStatusHandler.',
         });
       }
     }
@@ -147,7 +150,11 @@ export const overrideOutgoingEmailStatusHandler: PayloadHandler = async (request
       deliveryStatus: targetStatus,
     });
   } catch (error) {
-    payload.logger.error({ err: error, msg: 'Error in overrideOutgoingEmailStatusHandler' });
+    payload.logger.error({
+      'outgoing_email.id': id,
+      err: mailErrorForLog(error),
+      msg: 'Error in overrideOutgoingEmailStatusHandler',
+    });
     return Response.json({ error: String(error) }, { status: 500 });
   }
 };

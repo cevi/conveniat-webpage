@@ -1,4 +1,5 @@
 import { hasAccessToThis, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { sendTrackedEmail } from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
 import type { OutgoingEmail } from '@/features/payload-cms/payload-types';
 import type { PayloadHandler } from 'payload';
@@ -89,7 +90,10 @@ export const resendFormSubmissionEmailsHandler: PayloadHandler = async (request)
       { status: 200 },
     );
   } catch (error: unknown) {
-    request.payload.logger.error({ err: error }, 'Failed to resend form submission emails');
+    request.payload.logger.error(
+      { 'form_submission.id': request.routeParams?.['id'], err: mailErrorForLog(error) },
+      'Failed to resend form submission emails',
+    );
     return Response.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 };
