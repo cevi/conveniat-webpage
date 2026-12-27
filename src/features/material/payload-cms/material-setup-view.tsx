@@ -3,14 +3,21 @@ import { MaterialSetupForms } from '@/features/material/payload-cms/material-set
 import {
   getRoleGroupIds,
   hasAccessToThis,
+  isFullAdmin,
   MATERIAL_DEPOT_ROLES,
   Roles,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import {
+  FactRow,
+  FactsPanel,
+} from '@/features/payload-cms/payload-cms/components/shared/facts-panel';
+import { InfoHint } from '@/features/payload-cms/payload-cms/components/shared/info-hint';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import prisma from '@/lib/db/prisma';
 import type { StaticTranslationString } from '@/types/types';
 import { DefaultTemplate } from '@payloadcms/next/templates';
 import { Banner, Gutter, SetStepNav } from '@payloadcms/ui';
+import { ExternalLinkIcon } from 'lucide-react';
 import { redirect } from 'next/navigation';
 import type { AdminViewServerProps } from 'payload';
 import type React from 'react';
@@ -34,9 +41,27 @@ const openApp: StaticTranslationString = {
 };
 
 const teamLabel: StaticTranslationString = {
-  de: 'Materialteam (Cevi.DB-Gruppen aus CEVIDB_GROUP_MATERIAL_TEAM, dazu alle Admins)',
-  en: 'Material team (Cevi.DB groups from CEVIDB_GROUP_MATERIAL_TEAM, plus all admins)',
-  fr: 'Équipe matériel (groupes Cevi.DB de CEVIDB_GROUP_MATERIAL_TEAM, plus tous les admins)',
+  de: 'Materialteam',
+  en: 'Material team',
+  fr: 'Équipe matériel',
+};
+
+const ceviDatabaseGroup: StaticTranslationString = {
+  de: 'Cevi.DB Gruppe',
+  en: 'Cevi.DB group',
+  fr: 'Groupe Cevi.DB',
+};
+
+const teamNote: StaticTranslationString = {
+  de: 'dazu alle Admins',
+  en: 'plus all admins',
+  fr: 'plus tous les admins',
+};
+
+const teamNoteForAdmins: StaticTranslationString = {
+  de: 'Cevi.DB-Gruppen aus CEVIDB_GROUP_MATERIAL_TEAM, dazu alle Admins',
+  en: 'Cevi.DB groups from CEVIDB_GROUP_MATERIAL_TEAM, plus all admins',
+  fr: 'Groupes Cevi.DB de CEVIDB_GROUP_MATERIAL_TEAM, plus tous les admins',
 };
 
 const noTeamGroup: StaticTranslationString = {
@@ -70,10 +95,19 @@ const hoefeSource: StaticTranslationString = {
 };
 
 const disabledWarning: StaticTranslationString = {
+  de: 'Das Materialdepot ist auf dieser Instanz ausgeschaltet: die App zeigt es noch nicht.',
+  en: 'The material depot is switched off on this instance: the app does not show it yet.',
+  fr: 'Le dépôt de matériel est désactivé sur cette instance : l’app ne l’affiche pas encore.',
+};
+
+const disabledWarningForAdmins: StaticTranslationString = {
   de: 'FEATURE_ENABLE_MATERIAL_MANAGEMENT ist auf dieser Instanz aus: die App zeigt das Materialdepot noch nicht.',
   en: 'FEATURE_ENABLE_MATERIAL_MANAGEMENT is off on this instance: the app does not show the material depot yet.',
   fr: 'FEATURE_ENABLE_MATERIAL_MANAGEMENT est désactivé sur cette instance : l’app n’affiche pas encore le dépôt.',
 };
+
+const linkClass = 'inline-flex items-center gap-1.5 underline underline-offset-2';
+const noteClass = 'mt-1 mb-0 max-w-3xl text-sm text-(--theme-elevation-600)';
 
 /**
  * Admin view at `/admin/material-setup` for the one-off setup of the material depot. The
@@ -107,6 +141,8 @@ export default async function MaterialSetupView({
   );
   const itemCount = itemsByCategory.reduce((sum, row) => sum + row._count._all, 0);
   const teamGroups = getRoleGroupIds(Roles.MaterialTeam);
+  // only a full admin can act on a setting of the environment, so only they read its name
+  const namesSettings = isFullAdmin({ req });
 
   return (
     <DefaultTemplate
@@ -120,31 +156,53 @@ export default async function MaterialSetupView({
       visibleEntities={visibleEntities}
     >
       <SetStepNav nav={[{ label: title[locale] }]} />
-      <Gutter className="flex flex-col pt-8 pb-16">
+      <Gutter className="pt-8 pb-16">
         <h1 className="mb-1 text-3xl font-bold">{title[locale]}</h1>
-        <p className="mb-4 max-w-3xl opacity-70">{intro[locale]}</p>
+        <p className="mb-4 max-w-3xl text-(--theme-elevation-600)">{intro[locale]}</p>
         {!environmentVariables.FEATURE_ENABLE_MATERIAL_MANAGEMENT && (
-          <Banner type="warning">{disabledWarning[locale]}</Banner>
+          <Banner type="warning">
+            {(namesSettings ? disabledWarningForAdmins : disabledWarning)[locale]}
+          </Banner>
         )}
-        <dl className="mb-2 grid gap-x-6 gap-y-1 text-sm md:grid-cols-[auto_1fr]">
-          <dt className="font-semibold">{teamLabel[locale]}</dt>
-          <dd>{teamGroups.length === 0 ? noTeamGroup[locale] : teamGroups.join(', ')}</dd>
-          <dt className="font-semibold">{itemsLabel[locale]}</dt>
-          <dd>
+        <FactsPanel>
+          <FactRow label={teamLabel[locale]}>
+            {teamGroups.length === 0 ? (
+              noTeamGroup[locale]
+            ) : (
+              <span className="flex flex-wrap gap-x-4 gap-y-1">
+                {teamGroups.map((groupId) => (
+                  <a
+                    key={groupId}
+                    className={linkClass}
+                    href={`${environmentVariables.HITOBITO_FORWARD_URL}/groups/${groupId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {ceviDatabaseGroup[locale]} {groupId}
+                    <ExternalLinkIcon className="size-3.5" aria-hidden />
+                  </a>
+                ))}
+              </span>
+            )}
+            <p className={noteClass}>{(namesSettings ? teamNoteForAdmins : teamNote)[locale]}</p>
+          </FactRow>
+          <FactRow label={itemsLabel[locale]}>
             {itemCount} ·{' '}
-            <a className="underline" href="/app/material" target="_blank" rel="noreferrer">
+            <a className={linkClass} href="/app/material" target="_blank" rel="noreferrer">
               {openApp[locale]}
+              <ExternalLinkIcon className="size-3.5" aria-hidden />
             </a>
-          </dd>
-          <dt className="font-semibold">{hoefeLabel[locale]}</dt>
-          <dd>
+          </FactRow>
+          <FactRow
+            label={hoefeLabel[locale]}
+            hint={<InfoHint locale={locale}>{hoefeSource[locale]}</InfoHint>}
+          >
             {hoefe.totalDocs} ·{' '}
-            <a className="underline" href={`${payload.config.routes.admin}/collections/hoefe`}>
+            <a className={linkClass} href={`${payload.config.routes.admin}/collections/hoefe`}>
               {openHoefe[locale]}
             </a>
-          </dd>
-        </dl>
-        <p className="mb-6 max-w-3xl text-sm opacity-70">{hoefeSource[locale]}</p>
+          </FactRow>
+        </FactsPanel>
         <MaterialSetupForms
           locale={locale}
           categories={categories.map((category) => ({
