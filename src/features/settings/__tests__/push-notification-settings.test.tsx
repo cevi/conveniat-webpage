@@ -8,7 +8,8 @@ import { writePreference } from '@/lib/preferences';
 import { createTestTrpc } from '@/trpc/test-trpc';
 import { assignLocation } from '@/utils/assign-location';
 import '@testing-library/jest-dom';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { signIn } from 'next-auth/react';
 import React, { Activity } from 'react';
 
 jest.mock('@/utils/assign-location', () => ({ assignLocation: jest.fn() }));
@@ -26,7 +27,8 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('next-auth/react', () => ({ signIn: jest.fn() }));
-jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => 'authenticated' }));
+let mockAuthStatus = 'authenticated';
+jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => mockAuthStatus }));
 jest.mock('@/hooks/use-push-notification-state', () => ({
   usePushNotificationState: (): Record<string, unknown> => ({
     isChecked: true,
@@ -98,6 +100,7 @@ const renderShell = async (): Promise<void> => {
 describe('PushNotificationSettings in the native app', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAuthStatus = 'authenticated';
     localStorage.clear();
     sessionStorage.clear();
     writePreference('native-push-opted-out', false);
@@ -156,6 +159,19 @@ describe('PushNotificationSettings in the native app', () => {
     await dispatchNativeEvent('native-push-token', { token: 'token', platform: 'android' });
 
     expect(screen.getByRole('switch')).toBeChecked();
+  });
+
+  it('sends a guest who turns push on straight to the Cevi.DB login and back here', async () => {
+    mockAuthStatus = 'unauthenticated';
+    await renderShell();
+    await dispatchNativeEvent('native-push-status', {
+      authorizationLabel: 'authorized',
+      hasToken: true,
+    });
+
+    fireEvent.click(screen.getByRole('switch'));
+
+    expect(signIn).toHaveBeenCalledWith('cevi-db', { callbackUrl: globalThis.location.href });
   });
 
   it('asks the app for the status again every time it is shown', async () => {
