@@ -35,7 +35,7 @@ A task for the app team, shown in place.
 
 Pictures:
 - Upload the bare screenshot. Never draw numbers, arrows, frames or circles into it: only ":::schritte" numbers a place, as a blue square, with the same number in the list below.
-- Pink is what readers wrote: comments, answers, ticks, and the ground of a passage somebody commented on. Never use pink, or a bubble with a number, in a picture or as a mark of your own.
+- Pink is what readers wrote: comments, answers, ticks, and the ground of a passage somebody commented on. A settled comment is paler, a hollow bubble that is nearly grey. Never use pink, or a bubble with a number, in a picture or as a mark of your own.
 - Put a frame around the thing itself, a point beside a small button, and never cover the text it is about. Number in the order somebody does it.
 - In the text a step is "Schritt 2", a question "Frage 2" and a comment "Kommentar 2", never a bare number.
 - An animation is a GIF in ":::bilder", never in ":::schritte", because its marks would stay while the screen moves. It shows one action in at most ten seconds, and the text says the same in words. Its first frame has to make sense alone: the PDF and readers who asked for less motion see only that.

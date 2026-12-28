@@ -74,7 +74,8 @@ const Note: React.FC<{
   if (isClosed) state = conceptText('closed', locale);
   if (hasDraft) state = conceptText('draft', locale);
   return (
-    <NoteCard isClosed={isClosed}>
+    // a settled note steps back until somebody opens it
+    <NoteCard isClosed={isClosed && !isOpen}>
       <button
         type="button"
         data-note={name}
@@ -89,7 +90,14 @@ const Note: React.FC<{
           {isOpen ? title : (entries[0]?.text ?? title)}
         </span>
         {state !== '' && (
-          <span className="shrink-0 text-[12px] text-[#7d5068] sm:max-lg:hidden">{state}</span>
+          <span
+            className={cn(
+              'shrink-0 text-[12px] sm:max-lg:hidden',
+              (!isClosed || isOpen) && 'text-[#7d5068]',
+            )}
+          >
+            {state}
+          </span>
         )}
       </button>
       {isOpen && <div className="px-[10px] pb-[8px]">{children}</div>}
@@ -113,7 +121,10 @@ export const AnswersNote: React.FC<{ questionKey: string }> = ({ questionKey }) 
       name={name}
       sign={
         openNote !== name && (
-          <b aria-hidden="true" className={cn(labelClassNames.reader, 'shrink-0 font-bold')}>
+          <b
+            aria-hidden="true"
+            className={cn('shrink-0 font-bold', !isClosed && labelClassNames.reader)}
+          >
             {conceptText('question', locale, { n: number })}
           </b>
         )

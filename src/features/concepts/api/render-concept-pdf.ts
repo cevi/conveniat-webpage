@@ -82,6 +82,16 @@ const PINK = {
   card: '#FDF3F8',
   cardStroke: '#EFC9DC',
 } as const;
+/** What readers wrote and is settled, see `concept-styles.ts`. */
+const SETTLED = {
+  text: '#6B5A63',
+  fill: '#FFFFFF',
+  stroke: '#A08C96',
+  card: '#FFFFFF',
+  cardStroke: '#DDD5D9',
+} as const;
+const readerColors = (isClosed: boolean): typeof PINK | typeof SETTLED =>
+  isClosed ? SETTLED : PINK;
 const GREEN = { text: '#33694E', fill: '#EDF6F0', stroke: '#C3DFCF' } as const;
 
 const BODY: TextStyle = { size: 9.5, color: INK };
@@ -147,18 +157,18 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
     document_.fillAndStroke('#DCE8FA', BLUE.line);
     numberAt(number, BLUE.text, x, y);
   };
-  /** The number of a comment, a pink bubble with its tip at the bottom left, hollow when settled. */
+  /** The number of a comment, a pink bubble with its tip at the bottom left, hollow and pale when settled. */
   const bubble = (pin: ConceptPin, x: number, y: number): void => {
     const [middleX, middleY] = [x + BUBBLE, y - BUBBLE];
-    const isClosed = pin.closed !== undefined;
+    const colors = readerColors(pin.closed !== undefined);
     const shape = (radius: number, color: string): void => {
       document_.circle(middleX, middleY, radius).fill(color);
       document_.rect(middleX - radius, middleY, radius, radius).fill(color);
     };
     shape(BUBBLE + 1, '#FFFFFF');
-    shape(BUBBLE, PINK.stroke);
-    shape(BUBBLE - 0.9, isClosed ? '#FFFFFF' : PINK.fill);
-    numberAt(pin.number, PINK.text, middleX, middleY);
+    shape(BUBBLE, colors.stroke);
+    shape(BUBBLE - 0.9, colors.fill);
+    numberAt(pin.number, colors.text, middleX, middleY);
   };
 
   const entryRows = (entries: readonly ConceptEntry[], width: number): PdfRow[] =>
@@ -402,9 +412,9 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
     plain(text, innerWidth, { size: 8.5, color, bold: true });
 
   const readerFrame = (isClosed: boolean): NonNullable<PdfSection['frame']> => ({
-    fill: isClosed ? '#FFFFFF' : PINK.card,
-    stroke: PINK.cardStroke,
-    accent: PINK.stroke,
+    fill: readerColors(isClosed).card,
+    stroke: readerColors(isClosed).cardStroke,
+    accent: readerColors(isClosed).stroke,
     padding: PADDING,
   });
 
@@ -437,7 +447,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
         rows: [
           ...label(
             conceptText('aboutQuestion', locale, { n: input.numbers.get(key) ?? '' }),
-            PINK.text,
+            readerColors(state === 'closed').text,
           ),
           ...entryRows(entries, innerWidth),
         ],
@@ -456,7 +466,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
             indent(
               label(
                 `${conceptText('onPicture', locale, { n: pin.number, caption })}${pin.closed === undefined ? '' : `, ${conceptText('closed', locale)}`}`,
-                PINK.text,
+                readerColors(pin.closed !== undefined).text,
               ),
               18,
             ),
@@ -473,7 +483,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
       rows: [
         ...label(
           `${conceptText('onPassage', locale, { n: number, quote })}${closed === undefined ? '' : `, ${conceptText('closed', locale)}`}`,
-          PINK.text,
+          readerColors(closed !== undefined).text,
         ),
         ...entryRows(entries, innerWidth),
       ],
