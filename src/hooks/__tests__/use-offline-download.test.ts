@@ -138,6 +138,7 @@ describe('a download that did not work', () => {
             stored.add(`${name} ${key}`);
             return Promise.resolve();
           },
+          delete: (key: string) => Promise.resolve(stored.delete(`${name} ${key}`)),
         }),
     } as unknown as CacheStorage;
     const serviceWorker = new EventTarget();
@@ -236,6 +237,22 @@ describe('a download that did not work', () => {
     act(() => result.current.startDownload());
 
     await waitFor(() => expect(result.current.status).toBe('success'));
+  });
+
+  it('takes back what that worker recorded when the data is missing', async () => {
+    onDownload = (say): void => {
+      stored.add(DONE);
+      completes()(say);
+    };
+    const { result } = renderHook(() =>
+      useOfflineDownload({ dataSyncFn: () => Promise.reject(new Error('Failed to fetch')) }),
+    );
+
+    act(() => result.current.startDownload());
+
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(result.current.hasEarlierDownload).toBe(false);
+    expect(stored).not.toContain(DONE);
   });
 
   it('gives a worker of the release before time for a slow page, but not forever', async () => {

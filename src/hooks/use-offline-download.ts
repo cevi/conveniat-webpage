@@ -138,11 +138,16 @@ const download = async (
       return false;
     }
   };
+  const hadDownload = await isDownloadDone();
   // both to their end, so a retry never runs beside the rest of a failed download
   const [pagesSaved, dataSaved] = await Promise.all([savePages(worker, onProgress), saveData()]);
-  if (!pagesSaved || !dataSaved) return false;
   try {
     const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
+    if (!pagesSaved || !dataSaved) {
+      // an earlier worker sets the flag without waiting for the data
+      if (!hadDownload) await statusCache.delete(OFFLINE_ENABLED_FLAG);
+      return false;
+    }
     // a logout in another tab deletes the pages while the data is still loading; an earlier worker
     // sets the "download done" flag itself instead of this one
     const hasPages =
