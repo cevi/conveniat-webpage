@@ -1,4 +1,3 @@
-import type { UploadReturnType } from '@/features/payload-cms/components/user-upload/upload-user-image';
 import type { UserImageContentType } from '@/features/payload-cms/constants/user-image-upload';
 import { uploadErrorTexts } from '@/features/payload-cms/upload-error-texts';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
@@ -10,8 +9,12 @@ import { useCallback, useState } from 'react';
 
 import { useMutation } from '@tanstack/react-query';
 
-/** `isRetryable` marks a failure that says nothing about the image, like the rate limit. */
-export type UserUploadResult = UploadReturnType & { isRetryable: boolean };
+export interface UserUploadResult {
+  error: boolean;
+  message: string;
+  /** Marks a failure that says nothing about the image, like the rate limit. */
+  isRetryable: boolean;
+}
 
 /** The terms the user agreed to on the page: the language they read them in and their version. */
 export interface AgreedTerms {
