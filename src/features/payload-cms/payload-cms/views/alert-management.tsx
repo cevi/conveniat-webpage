@@ -81,6 +81,7 @@ const AlertManagementContent: React.FC = () => {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showClosed, setShowClosed] = useState(false);
   const [isMapMaximized, setIsMapMaximized] = useState(false);
+  const [isChatMaximized, setIsChatMaximized] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isReopenModalOpen, setIsReopenModalOpen] = useState(false);
 
@@ -139,11 +140,17 @@ const AlertManagementContent: React.FC = () => {
     setIsMapMaximized(false);
   };
 
+  const leaveChat = (): void => {
+    setSelectedChatId(undefined);
+    // the next alert starts with its place on the map
+    setIsChatMaximized(false);
+  };
+
   const handleCloseConfirm = async (): Promise<void> => {
     await closeChat();
     setIsModalOpen(false);
     // Deselect the closed chat, so that it can animate out of the list.
-    setSelectedChatId(undefined);
+    leaveChat();
   };
 
   const handleReopenConfirm = async (): Promise<void> => {
@@ -177,6 +184,8 @@ const AlertManagementContent: React.FC = () => {
 
   const isOffline = realtimeStatus === 'offline';
   const hasChat = selectedChat !== undefined;
+  // the list stays, so that a new alert is seen while the chat has the room of the map
+  const isMapHidden = hasChat && isChatMaximized;
 
   return (
     <>
@@ -210,7 +219,7 @@ const AlertManagementContent: React.FC = () => {
       <div className="@container flex h-[calc(100dvh-var(--app-header-height))] min-h-[480px] flex-col border-0 border-t border-solid border-(--theme-elevation-150) text-(--theme-elevation-800)">
         {isOffline && (
           <RealtimeWarning
-            className="@min-[960px]:hidden"
+            className={cn({ '@min-[960px]:hidden': !isMapHidden })}
             onReconnect={reconnectRealtime}
             locale={locale}
           />
@@ -221,6 +230,10 @@ const AlertManagementContent: React.FC = () => {
             hasChat
               ? 'grid-rows-[auto_auto_minmax(0,1fr)] @min-[960px]:grid-cols-[320px_minmax(0,1fr)_400px] @min-[960px]:grid-rows-[auto_minmax(0,1fr)] @min-[1300px]:grid-cols-[340px_minmax(0,1fr)_440px]'
               : 'grid-rows-[minmax(0,1fr)] @min-[960px]:grid-cols-[320px_minmax(0,1fr)] @min-[1300px]:grid-cols-[340px_minmax(0,1fr)]',
+            {
+              '@min-[960px]:grid-cols-[320px_0_minmax(0,1fr)] @min-[1300px]:grid-cols-[340px_0_minmax(0,1fr)]':
+                isMapHidden,
+            },
           )}
         >
           <ChatManagementSidebar
@@ -246,14 +259,16 @@ const AlertManagementContent: React.FC = () => {
 
           {selectedChat && (
             <ChatManagementHeader
-              className="@min-[960px]:col-start-3 @min-[960px]:border-l"
+              className={cn('@min-[960px]:col-start-3', { '@min-[960px]:border-l': !isMapHidden })}
               selectedChat={selectedChat}
               otherNewsCount={
                 openChats.filter((chat) => chat.unreadCount > 0 && chat.id !== selectedChat.id)
                   .length
               }
               locale={locale}
-              onBack={() => setSelectedChatId(undefined)}
+              isMaximized={isChatMaximized}
+              onToggleMaximize={() => setIsChatMaximized((isMaximized) => !isMaximized)}
+              onBack={leaveChat}
               onCloseChat={() => setIsModalOpen(true)}
               onReopenChat={() => setIsReopenModalOpen(true)}
             />
@@ -269,6 +284,7 @@ const AlertManagementContent: React.FC = () => {
                     !isMapMaximized,
                   '@max-[960px]:hidden': !hasChat || selectedLocation === undefined,
                   'absolute! inset-0 z-20': isMapMaximized,
+                  hidden: isMapHidden,
                 },
               )}
               pins={pins}
@@ -292,7 +308,12 @@ const AlertManagementContent: React.FC = () => {
 
           {selectedChat && (
             <ChatIdProvider chatId={selectedChat.id}>
-              <div className="row-start-3 flex min-h-0 flex-col border-0 border-solid border-(--theme-elevation-150) @min-[960px]:col-start-3 @min-[960px]:row-start-2 @min-[960px]:border-l">
+              <div
+                className={cn(
+                  'row-start-3 flex min-h-0 flex-col border-0 border-solid border-(--theme-elevation-150) @min-[960px]:col-start-3 @min-[960px]:row-start-2',
+                  { '@min-[960px]:border-l': !isMapHidden },
+                )}
+              >
                 <ChatManagementMessages
                   messages={messages}
                   currentUserId={currentUserId}
