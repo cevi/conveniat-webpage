@@ -13,11 +13,11 @@ import { getCsrfToken, getProviders, signIn, signOut } from 'next-auth/react';
 const LOGIN_START_TIMEOUT_MS = 30_000;
 
 /** Says on the current page that the login failed, with a way to try again. */
-const showLoginFailed = (callbackUrl: string | undefined): void => {
+export const showLoginFailed = (retry: () => void): void => {
   const locale = getDocumentLocale();
   toast.error(loginFailedTranslation[locale], {
     id: 'login-failed',
-    action: { label: tryAgainTranslation[locale], onClick: () => handleLogin(callbackUrl) },
+    action: { label: tryAgainTranslation[locale], onClick: retry },
   });
 };
 
@@ -31,15 +31,15 @@ let isLoginStarting = false;
  * A login that fails later, at Cevi.DB, ends on `/login`.
  *
  * @param callbackUrl where the login returns to; the open page if not given
- * @param onUnreachable called when the login could not start. The default is a toast, which a
- *   page outside the app shell does not have.
+ * @param onUnreachable called when the login could not start
+ * @returns whether this call started a login; false while another one is under way
  */
 export const handleLogin = (
-  callbackUrl?: string,
-  onUnreachable: () => void = () => showLoginFailed(callbackUrl),
-): void => {
+  callbackUrl: string | undefined,
+  onUnreachable: () => void,
+): boolean => {
   // a second tap would have its requests cut off by the navigation of the first and report that
-  if (isLoginStarting) return;
+  if (isLoginStarting) return false;
   isLoginStarting = true;
 
   let hasTimedOut = false;
@@ -67,6 +67,7 @@ export const handleLogin = (
       clearTimeout(timer);
       isLoginStarting = false;
     });
+  return true;
 };
 
 /**

@@ -1,12 +1,13 @@
 'use client';
 
 import { Button } from '@/components/ui/buttons/button';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { EmptyState } from '@/components/ui/empty-state';
 import { readerText } from '@/features/wristbands/reader-texts';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useLogin } from '@/hooks/use-login';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { handleLogin } from '@/utils/login-handler';
 import { LogIn } from 'lucide-react';
 import type React from 'react';
 
@@ -22,6 +23,7 @@ export const SignInToWristbands: React.FC<{
   children?: React.ReactNode;
 }> = ({ callbackUrl, children }) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
+  const { login, isConnecting } = useLogin();
   return (
     <EmptyState
       icon={LogIn}
@@ -32,10 +34,12 @@ export const SignInToWristbands: React.FC<{
             variant="primary"
             size="touch"
             className="w-full"
-            onClick={() => handleLogin(callbackUrl)}
+            disabled={isConnecting}
+            onClick={() => login(callbackUrl)}
           >
-            <LogIn aria-hidden />
-            {readerText('signIn', locale)}
+            <LoginButtonContent isConnecting={isConnecting} locale={locale} icon={LogIn}>
+              {readerText('signIn', locale)}
+            </LoginButtonContent>
           </Button>
           {children}
         </div>
