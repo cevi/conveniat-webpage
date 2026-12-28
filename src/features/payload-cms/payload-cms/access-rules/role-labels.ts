@@ -24,9 +24,9 @@ export const ROLE_LABELS: Record<Roles, StaticTranslationString> = {
     fr: 'Responsables de région',
   },
   [Roles.EmergencyCenter]: {
-    de: 'Notfallzentrale',
-    en: 'Emergency centre',
-    fr: 'Centrale d’urgence',
+    de: 'Einsatzzentrale',
+    en: 'Operations centre',
+    fr: 'Centrale d’intervention',
   },
   [Roles.SafetyTeam]: {
     de: 'Ressort Sicherheit',

@@ -49,7 +49,7 @@ describe('the piket schedule', () => {
     expect(defaultKind(FULL_ADMIN)).toBeUndefined();
   });
 
-  it('lets the Notfallzentrale see and plan the emergency piket alone', () => {
+  it('lets the Einsatzzentrale see and plan the emergency piket alone', () => {
     expect(ask('read', EMERGENCY_CENTER)).toEqual({ chatTypes: { in: ['EMERGENCY'] } });
     expect(ask('create', EMERGENCY_CENTER)).toBe(true);
     expect(ask('update', EMERGENCY_CENTER)).toEqual(only('EMERGENCY', 'FORUM'));

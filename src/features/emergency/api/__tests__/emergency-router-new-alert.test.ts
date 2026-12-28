@@ -402,7 +402,7 @@ describe('emergencyRouter.newAlert', () => {
   });
 
   describe('with nobody on emergency piket', () => {
-    it('leaves the Notfallzentrale alone while somebody is on piket', async () => {
+    it('leaves the Einsatzzentrale alone while somebody is on piket', async () => {
       await raiseAlert();
 
       expect(pushedIds()).toEqual(['piket-1']);
@@ -410,7 +410,7 @@ describe('emergencyRouter.newAlert', () => {
       expect(chatLines()).toEqual(['Erika Beispiel wurde automatisch hinzugefügt (Piket-Dienst)']);
     });
 
-    it('alerts the whole Notfallzentrale and says so in one line', async () => {
+    it('alerts the whole Einsatzzentrale and says so in one line', async () => {
       mockGetActivePiketMembers.mockResolvedValue([]);
 
       await raiseAlert();
@@ -424,10 +424,10 @@ describe('emergencyRouter.newAlert', () => {
         expect.objectContaining({ notificationType: 'emergency' }),
       );
       expect(chatMemberIds()).toEqual(['reporter-1', 'center-1', 'center-2']);
-      expect(chatLines()).toEqual(['Die Notfallzentrale wurde alarmiert (2 Personen)']);
+      expect(chatLines()).toEqual(['Die Einsatzzentrale wurde alarmiert (2 Personen)']);
     });
 
-    it('alerts the Notfallzentrale when the reporter is the only one on piket', async () => {
+    it('alerts the Einsatzzentrale when the reporter is the only one on piket', async () => {
       mockGetActivePiketMembers.mockResolvedValue([{ id: 'reporter-1', name: 'Anna Muster' }]);
 
       await raiseAlert();
@@ -435,7 +435,7 @@ describe('emergencyRouter.newAlert', () => {
       expect(pushedIds()).toEqual(['center-1', 'center-2']);
     });
 
-    it('alerts the Notfallzentrale when the piket cannot be read', async () => {
+    it('alerts the Einsatzzentrale when the piket cannot be read', async () => {
       mockGetActivePiketMembers.mockRejectedValue(new Error('connection reset'));
 
       await raiseAlert();
@@ -443,7 +443,7 @@ describe('emergencyRouter.newAlert', () => {
       expect(pushedIds()).toEqual(['center-1', 'center-2']);
     });
 
-    it('alerts the full admins when nobody is in the Notfallzentrale but the reporter', async () => {
+    it('alerts the full admins when nobody is in the Einsatzzentrale but the reporter', async () => {
       mockGetActivePiketMembers.mockResolvedValue([]);
       people = [
         { id: 'reporter-1', fullName: 'Anna Muster', groupIds: [113] },

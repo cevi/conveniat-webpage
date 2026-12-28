@@ -15,7 +15,7 @@ group may hold several roles.
   admin panel
 - region managers: see on the Hof dashboard where the Höfe of their region stand, and nothing
   more; the one role whose group also says what for, its region
-- Notfallzentrale: answers and closes the emergency alerts, plans the emergency piket and reads the
+- Einsatzzentrale: answers and closes the emergency alerts, plans the emergency piket and reads the
   NFC wristbands; is alerted about an emergency while nobody is on piket
 - safety team: the Ressort Sicherheit, which writes the emergency cards and the questions of an
   alert, reads the NFC wristbands and reads the alerts without answering them
@@ -244,7 +244,7 @@ export const canReadCampReferences: ({ req }: { req: PayloadRequest }) => boolea
 /**
  * Who may open the admin panel at all: the editors, and the teams that come for one thing, the
  * billing team for the billing, the material team for the depot setup, the Helferpool for the
- * Schichteinsätze, and the Notfallzentrale, the LVZ and the Ressort Sicherheit for the emergency
+ * Schichteinsätze, and the Einsatzzentrale, the LVZ and the Ressort Sicherheit for the emergency
  * alerts and what belongs to them. Opening it grants nothing by itself; every collection still
  * decides with its own rule.
  */
@@ -301,7 +301,7 @@ export const getManagedRegions = (groupIds: readonly number[]): RegionKey[] =>
 
 /**
  * Who reads an NFC wristband in the app and sees whose it is, and keeps the list of every
- * band offline on the phone: the Ressort Sicherheit, the Notfallzentrale and the full admins.
+ * band offline on the phone: the Ressort Sicherheit, the Einsatzzentrale and the full admins.
  * Checked on the tRPC side with the session user. Programming a band is not a role: the AVP of a Hof programs the
  * bands of that Hof, see `WRISTBAND_ADMIN_ROLES`.
  */
@@ -322,7 +322,7 @@ export const WRISTBAND_ADMIN_ROLES: Roles[] = [Roles.FullAdmin];
 
 /**
  * Who reads the emergency alerts in the admin panel without being a member of their chats: the
- * full admins, the Notfallzentrale, the LVZ and the Ressort Sicherheit. Reading leaves no trace
+ * full admins, the Einsatzzentrale, the LVZ and the Ressort Sicherheit. Reading leaves no trace
  * in the chat, see `EMERGENCY_HANDLER_ROLES`. Checked in tRPC and on the realtime stream with
  * the session user.
  */
@@ -335,7 +335,7 @@ export const EMERGENCY_READER_ROLES: Roles[] = [
 
 /**
  * Who handles the emergency alerts: answers, marks them as read, closes and reopens them, adds
- * people and plans the emergency piket. The full admins and the Notfallzentrale alone, so that
+ * people and plans the emergency piket. The full admins and the Einsatzzentrale alone, so that
  * whoever reported an emergency is answered by one team, and a read mark means that it saw it.
  */
 export const EMERGENCY_HANDLER_ROLES: Roles[] = [Roles.FullAdmin, Roles.EmergencyCenter];
@@ -495,7 +495,7 @@ export const USER_FUNKTIONEN_ROLES: Roles[] = [...EDITOR_ROLES, Roles.HelperPool
 /**
  * Who reads the name of every user: the editors, who see in the admin panel who wrote and last
  * edited what, the Helferpool, which picks the Schichtleitung and enrols helpers by hand, and the
- * Notfallzentrale, the LVZ and the Ressort Sicherheit, who put people on piket and see who edited
+ * Einsatzzentrale, the LVZ and the Ressort Sicherheit, who put people on piket and see who edited
  * what. Everything beyond the name has a rule of its own on the field, see `userFieldAccess`.
  */
 export const USER_NAME_ROLES: Roles[] = [

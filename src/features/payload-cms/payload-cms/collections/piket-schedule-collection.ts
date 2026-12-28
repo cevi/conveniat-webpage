@@ -80,9 +80,9 @@ export const PiketScheduleCollection: CollectionConfig = {
     hidden: hiddenUnlessRole([...EMERGENCY_HANDLER_ROLES, ...FORUM_ZENTRALE_ROLES]),
     defaultColumns: ['startTime', 'endTime', 'chatTypes', 'users'],
     description: {
-      de: 'Wer wann Piket hat. Das Notfall-Piket plant die Notfallzentrale, das Forum-Piket das LVZ.',
-      en: 'Who is on piket duty when. The Notfallzentrale plans the emergency piket, the LVZ the forum piket.',
-      fr: 'Qui est de piquet et quand. La Notfallzentrale planifie le piquet d’urgence, le LVZ celui du forum.',
+      de: 'Wer wann Piket hat. Das Notfall-Piket plant die Einsatzzentrale, das Forum-Piket das LVZ.',
+      en: 'Who is on piket duty when. The Einsatzzentrale plans the emergency piket, the LVZ the forum piket.',
+      fr: 'Qui est de piquet et quand. L’Einsatzzentrale planifie le piquet d’urgence, le LVZ celui du forum.',
     },
   },
   access: {

@@ -70,9 +70,9 @@ const resolveEmergencyChatName = (locale: Locale, name: string): string =>
 
 const STAND_IN_ALERTED: Record<Exclude<AlertedTeam, 'piket'>, StaticTranslationString> = {
   [Roles.EmergencyCenter]: {
-    de: 'Die Notfallzentrale wurde alarmiert',
-    en: 'The emergency centre was alerted',
-    fr: 'La centrale d’urgence a été alertée',
+    de: 'Die Einsatzzentrale wurde alarmiert',
+    en: 'The operations centre was alerted',
+    fr: 'La centrale d’intervention a été alertée',
   },
   [Roles.FullAdmin]: {
     de: 'Das Admin-Team wurde alarmiert',
