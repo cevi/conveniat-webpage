@@ -43,6 +43,7 @@ interface Revision {
 let sentAt: Date;
 let revisions: Revision[];
 let editedAt: Date | null;
+let contentChanges: number;
 
 const prisma = {
   $transaction: <T>(callback: (tx: unknown) => Promise<T>): Promise<T> => callback(prisma),
@@ -67,6 +68,14 @@ const prisma = {
       return Promise.resolve();
     },
   },
+  chat: {
+    // an edit hands the message no new position; this counter is what the chat's
+    // resync sees, see `Chat.contentChangeSeq`
+    update: ({ data }: { data: { contentChangeSeq: { increment: number } } }): Promise<void> => {
+      contentChanges += data.contentChangeSeq.increment;
+      return Promise.resolve();
+    },
+  },
   messageContent: {
     create: ({ data }: { data: Revision }): Promise<void> => {
       revisions.push({ revision: data.revision, payload: data.payload });
@@ -87,6 +96,7 @@ beforeEach(() => {
     { revision: 1, payload: { text: 'Treffpunkt um 8 beim Hof Cevi Uster', quotedMessageId: 'q' } },
   ];
   editedAt = null;
+  contentChanges = 0;
 });
 
 describe('editing a message', () => {
@@ -111,6 +121,8 @@ describe('editing a message', () => {
     ]);
     expect(editedAt).toBeInstanceOf(Date);
     expect(result.editedAt).toEqual(editedAt);
+    // the chat counts the edit as the content change it is, so a resync refetches it
+    expect(contentChanges).toBe(1);
   });
 
   it('refuses an edit more than a day after sending', async () => {
@@ -121,5 +133,6 @@ describe('editing a message', () => {
     ).rejects.toMatchObject({ reason: 'editWindowOver' });
     expect(revisions).toHaveLength(1);
     expect(editedAt).toBeNull();
+    expect(contentChanges).toBe(0);
   });
 });

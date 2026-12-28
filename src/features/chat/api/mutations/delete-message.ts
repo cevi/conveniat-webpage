@@ -1,4 +1,5 @@
 import { forumError } from '@/features/chat/api/forum/forum-errors';
+import { bumpChatContentChangeSeq } from '@/features/chat/api/utils/bump-chat-content-seq';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import poolPrisma from '@/lib/db/prisma';
 import { ChatType, MessageEventType, MessageType } from '@/lib/prisma/enums';
@@ -85,6 +86,7 @@ export const deleteMessage = trpcBaseProcedure
     }
 
     await prisma.messageReaction.deleteMany({ where: { messageId: message.uuid } });
+    await bumpChatContentChangeSeq(prisma, message.chatId);
 
     ctx.afterTransactionCommit(() => {
       logger.info('Message deleted by its sender', {

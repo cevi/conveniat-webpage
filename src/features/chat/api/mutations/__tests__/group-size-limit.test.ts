@@ -73,6 +73,10 @@ const mockPrisma = {
       writes.push('chat.create');
       return Promise.resolve({ uuid: CHAT_ID });
     },
+    update: (): Promise<unknown> => {
+      writes.push('chat.update');
+      return Promise.resolve();
+    },
   },
   chatMembership: {
     createMany: ({ data }: { data: unknown[] }): Promise<unknown> => {
@@ -139,13 +143,14 @@ describe('addParticipants', () => {
   it('adds people up to the limit', async () => {
     await add([people[1] ?? '']);
 
-    expect(writes).toEqual(['chatMembership.createMany(1)']);
+    // the chat counts the addition as the content change it is, so a resync sees it
+    expect(writes).toEqual(['chatMembership.createMany(1)', 'chat.update']);
   });
 
   it('counts a person selected twice once', async () => {
     await add([people[1] ?? '', people[1] ?? '']);
 
-    expect(writes).toEqual(['chatMembership.createMany(1)']);
+    expect(writes).toEqual(['chatMembership.createMany(1)', 'chat.update']);
   });
 
   it('refuses to grow a group past the limit and writes nothing', async () => {
@@ -162,6 +167,6 @@ describe('addParticipants', () => {
 
     await add([people[1] ?? '', people[2] ?? '', people[3] ?? '']);
 
-    expect(writes).toEqual(['chatMembership.createMany(3)']);
+    expect(writes).toEqual(['chatMembership.createMany(3)', 'chat.update']);
   });
 });

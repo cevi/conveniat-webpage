@@ -4,6 +4,7 @@ import { assertContactable } from '@/features/chat/api/checks/assert-contactable
 import { assertGroupSize } from '@/features/chat/api/checks/assert-group-size';
 import { isUserMemberOfChat } from '@/features/chat/api/checks/is-user-member-of-chat';
 import { findChatByUuid } from '@/features/chat/api/database-interactions/find-chat-by-uuid';
+import { bumpChatContentChangeSeq } from '@/features/chat/api/utils/bump-chat-content-seq';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import { unhideMembershipForUser } from '@/lib/db/unhide-chat-memberships';
 import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
@@ -98,6 +99,9 @@ export const addParticipants = trpcBaseProcedure
         })),
         skipDuplicates: true,
       });
+      // no system message marks the addition, so the counter is what a resync of the chat
+      // sees, see `Chat.contentChangeSeq`
+      await bumpChatContentChangeSeq(prisma, chat.uuid);
 
       // Announce the chat on each added user's personal channel: their SSE
       // connections are not subscribed to this chat, so without this their open
