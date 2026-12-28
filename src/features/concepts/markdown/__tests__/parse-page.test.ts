@@ -1,4 +1,8 @@
-import { numberQuestions, parseConcept } from '@/features/concepts/markdown/parse-page';
+import {
+  numberQuestions,
+  parseConcept,
+  pictureKeysIn,
+} from '@/features/concepts/markdown/parse-page';
 import { normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
 import type { ConceptSource } from '@/features/concepts/types';
 
@@ -211,5 +215,26 @@ describe('numberQuestions', () => {
   it('refuses a fixed number that another question has', () => {
     const { problems } = numberQuestions([{ key: 'a', fixedNumber: 1 }], new Map([['b', 1]]));
     expect(problems).toHaveLength(1);
+  });
+});
+
+describe('pictureKeysIn', () => {
+  it('finds the pictures inside a question too', () => {
+    const page = parseConcept([
+      {
+        key: 'essen',
+        markdown: `## Essen
+
+![Die Küche.](bild:kueche)
+
+:::frage{#zeit}
+### Wann essen wir?
+
+![Der Plan.](bild:plan)
+:::`,
+      },
+    ]);
+    expect(page.problems).toEqual([]);
+    expect(pictureKeysIn(page.topics[0]?.blocks ?? [])).toEqual(['kueche', 'plan']);
   });
 });
