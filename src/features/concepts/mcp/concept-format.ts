@@ -49,6 +49,8 @@ Concept and readers:
 
 A phone number is a link people can tap, with the country code: "[+41 27 000 00 00](tel:+41270000000)".
 
+A source is a link whose text starts with "Quelle:", then the title of the document and, behind a comma, the chapter: "laut [Quelle: Sanitätskonzept, 10.1.3](https://…)" or "[Quelle: Lagerregeln](https://…)". The page and the PDF draw it as a grey mark with a document symbol, the title and the chapter, without the word "Quelle" and the comma, so write the sentence around it as if only the title stood there. Use it wherever the text names the document something comes from, like the original concept, and an ordinary link for everything else. The address has to start with https://; many readers may not open the document, so the text still says itself what matters. The first comma ends the title, so a title has none.
+
 Links to another part of the page are "#thema-<key>" and "#frage-<key>". A question that already had a number elsewhere keeps it with ":::frage{#key nr=3}" when it is first published.`;
 
 /** The part of the server's instructions about the concept pages. */

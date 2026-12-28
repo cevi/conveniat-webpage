@@ -37,6 +37,11 @@ export const conceptErrorTexts = {
     en: 'Could not save the text. Titles cannot be empty, and “:::”, HTML and pasted pictures are not allowed.',
     fr: 'Impossible d’enregistrer le texte. Les titres ne peuvent pas être vides, et « ::: », le HTML et les images collées ne sont pas autorisés.',
   },
+  badSource: {
+    de: 'Die Quelle braucht noch einen Titel und dahinter in der Klammer eine vollständige Adresse mit https://.',
+    en: 'The source still needs a title and a complete address with https:// in the brackets behind it.',
+    fr: 'Il manque encore à la source un titre et une adresse complète en https:// dans la parenthèse qui suit.',
+  },
   busy: {
     de: 'Gerade schreiben viele an dieser Seite. Dein Text wird gleich nochmals gesendet.',
     en: 'Many people are writing on this page right now. Your text is sent again in a moment.',

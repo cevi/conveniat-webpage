@@ -695,6 +695,17 @@ describe('changing the text of a page', () => {
     expect(await textNow()).toBe(START);
   });
 
+  it('takes a source once it has its address, and says so until then', async () => {
+    const text = START.replace('das Material', '[Quelle: Regeln, 2](https://)');
+    await expect(as(anna).updateText({ ...lager, base: START, text })).rejects.toMatchObject({
+      reason: 'badSource',
+    });
+    expect(await textNow()).toBe(START);
+    const whole = text.replace('https://', 'https://example.org');
+    await as(anna).updateText({ ...lager, base: START, text: whole });
+    expect(await textNow()).toBe(whole);
+  });
+
   it('is only for full admins once the text is final', async () => {
     const page = mockStore.rows('concept-pages').find(({ slug }) => slug === 'lager');
     Object.assign(page ?? {}, { textLocked: true });

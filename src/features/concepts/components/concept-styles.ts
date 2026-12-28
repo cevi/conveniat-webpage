@@ -8,6 +8,9 @@ Pink is what the readers wrote, answers, comments and ticks, and it is used for 
 nobody takes the opinion of a reader for a part of the concept, or the other way round. The same on a
 picture: a blue square is a step the page explains, a pink bubble a comment, and in the text a
 passage with a pink ground has one. What is settled is hollow and nearly grey.
+
+A source, a link to the document something comes from, is a grey mark: blue would make it a step or
+an ordinary link, pink the word of a reader.
 `render-concept-pdf.ts` draws the same, and `CONCEPT_FORMAT` tells the authors.
 */
 
@@ -58,6 +61,10 @@ export const readerCardClassNames = {
 /** A word about the readers in the middle of the concept, like how many answered. */
 export const readerChipClassName =
   'inline-flex items-center gap-[6px] rounded-full border border-[#efc9dc] bg-[#fdf3f8] px-[10px] py-[3px] text-[13.5px] leading-[1.35] text-[#7d1f55]';
+
+/** A source in the text. One box that breaks its lines inside, as in a narrow cell of a table. */
+export const referenceClassName =
+  'bg-quiet text-heading inline-flex max-w-full items-start gap-[4px] rounded-[6px] border border-[#cfd9d3] px-[6px] py-[1px] align-baseline text-[0.93em] leading-[1.4] font-semibold hover:bg-[#e6ece8]';
 
 /** The number of a step, in the picture and in the list below it. */
 export const stepNumberClassName =

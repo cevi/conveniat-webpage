@@ -3,6 +3,8 @@ import type { StaticTranslationString } from '@/types/types';
 /** Something in the text of a page that is ignored on it and stops it from being published. */
 export interface ConceptProblem {
   message: StaticTranslationString;
+  /** whether it is a source without an address, which a reader is told in words of its own */
+  isAboutSource?: true;
 }
 
 const quoted = (value: string): string => `«${value}»`;
@@ -77,6 +79,30 @@ export const conceptProblems = {
       de: `Der Link ${quoted(href)} ist nicht erlaubt. Möglich sind https://, mailto:, / und # oder eine Telefonnummer ohne Leerzeichen wie tel:+41270000000.`,
       en: `The link ${quoted(href)} is not allowed. It may start with https://, mailto:, / or #, or be a phone number without spaces like tel:+41270000000.`,
       fr: `Le lien ${quoted(href)} n’est pas autorisé. Possible : https://, mailto:, / et #, ou un numéro de téléphone sans espaces comme tel:+41270000000.`,
+    },
+  }),
+  sourceWithoutTitle: (): ConceptProblem => ({
+    isAboutSource: true,
+    message: {
+      de: 'Eine Quelle hat keinen Titel. Schreibe sie so: «[Quelle: Sanitätskonzept, 10.1.3](https://…)».',
+      en: 'A source has no title. Write it like this: “[Quelle: Sanitätskonzept, 10.1.3](https://…)”.',
+      fr: 'Une source n’a pas de titre. Écris-la ainsi : « [Quelle: Sanitätskonzept, 10.1.3](https://…) ».',
+    },
+  }),
+  sourceWithoutAddress: (label: string): ConceptProblem => ({
+    isAboutSource: true,
+    message: {
+      de: `Die Quelle ${quoted(label)} hat keine Adresse. Schreibe sie so: «[Quelle: ${label}](https://…)», die Adresse direkt dahinter und ohne Leerzeichen.`,
+      en: `The source ${quoted(label)} has no address. Write it like this: “[Quelle: ${label}](https://…)”, with the address right behind it and without spaces.`,
+      fr: `La source ${quoted(label)} n’a pas d’adresse. Écris-la ainsi : « [Quelle: ${label}](https://…) », avec l’adresse juste après et sans espaces.`,
+    },
+  }),
+  badSourceAddress: (label: string, href: string): ConceptProblem => ({
+    isAboutSource: true,
+    message: {
+      de: `Die Adresse ${quoted(href)} der Quelle ${quoted(label)} ist ungültig. Sie muss mit https:// beginnen.`,
+      en: `The address ${quoted(href)} of the source ${quoted(label)} is not valid. It has to start with https://.`,
+      fr: `L’adresse ${quoted(href)} de la source ${quoted(label)} n’est pas valable. Elle doit commencer par https://.`,
     },
   }),
   badPicture: (source: string): ConceptProblem => ({

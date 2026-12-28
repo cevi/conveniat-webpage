@@ -43,6 +43,9 @@ const structureOf = (key: string, markdown: string): string => {
   ]);
 };
 
+const brokenSources = (key: string, markdown: string): number =>
+  parseConcept([{ key, markdown }]).problems.filter(({ isAboutSource }) => isAboutSource).length;
+
 const withMarkdown = (
   topics: readonly StoredTopic[],
   key: string,
@@ -124,7 +127,8 @@ export const changeConceptText = async (
       const after = mergeTexts(normalizeMarkdown(base), normalizeMarkdown(text), before);
       if (after === before) return live;
       if (structureOf(topic, after) !== structureOf(topic, before)) {
-        throw conceptError('BAD_REQUEST', 'badText');
+        const isSource = brokenSources(topic, after) > brokenSources(topic, before);
+        throw conceptError('BAD_REQUEST', isSource ? 'badSource' : 'badText');
       }
       await recordTextChange(payload, { pageId: live.id, topic, before, after }, author);
       return saveText(payload, live, topic, before, after);

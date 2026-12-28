@@ -67,12 +67,18 @@ export interface TextStyle {
 }
 
 const LINK_COLOR = '#35598F';
+/** A source, as on the page, see `concept-styles.ts`. */
+const REFERENCE = { title: '#2F4037', chapter: '#53655B', fill: '#E9EEEB' } as const;
+/** The room of the document symbol in front of a source, as a part of the size of its text. */
+const SYMBOL_WIDTH = 1.15;
 
 interface Run {
   text: string;
   font: string;
   color: string;
   href?: string;
+  /** a word of a source, which has a grey ground; the first one starts with the symbol */
+  reference?: 'start' | 'rest';
 }
 
 interface PlacedRun extends Run {
@@ -86,6 +92,8 @@ const toRuns = (
   style: TextStyle,
   resolveLink: (href: string) => string | undefined,
 ): (Run | 'break')[] => {
+  const words = (text: string, run: Omit<Run, 'text'>): Run[] =>
+    (text.match(/\s+|[^\s]+/g) ?? []).map((word) => ({ ...run, text: word }));
   const walk = (
     children: readonly ConceptInline[],
     context: { isBold: boolean; isItalic: boolean; href?: string },
@@ -105,6 +113,17 @@ const toRuns = (
           const href = resolveLink(node.href);
           return walk(node.children, { ...context, ...(href === undefined ? {} : { href }) });
         }
+        case 'reference': {
+          const { href, title, chapter } = node;
+          const mark = (text: string, color: string, font: string): Run[] =>
+            words(printable(text), { color, font: style.font ?? font, href, reference: 'rest' });
+          return [
+            ...mark(title, REFERENCE.title, 'Helvetica-Bold').map((run, index) =>
+              index === 0 ? { ...run, reference: 'start' as const } : run,
+            ),
+            ...(chapter === undefined ? [] : mark(` ${chapter}`, REFERENCE.chapter, 'Helvetica')),
+          ];
+        }
         default: {
           const weight = context.isBold ? 'Bold' : '';
           const slant = context.isItalic ? 'Oblique' : '';
@@ -113,12 +132,11 @@ const toRuns = (
           const font = style.font ?? `${family}${suffix === '' ? '' : `-${suffix}`}`;
           return printableLines(node.value).flatMap((line, index) => [
             ...(index === 0 ? [] : ['break' as const]),
-            ...(line.match(/\s+|[^\s]+/g) ?? []).map((text) => ({
-              text,
+            ...words(line, {
               font,
               color: context.href === undefined ? style.color : LINK_COLOR,
               ...(context.href === undefined ? {} : { href: context.href }),
-            })),
+            }),
           ]);
         }
       }
@@ -140,6 +158,24 @@ export const plainText = (text: string): ConceptInline[] => [
 /** The same with its web addresses as links. */
 export const plainTextWithLinks = (text: string): ConceptInline[] => linkedText(keepLineEnds(text));
 
+/** A sheet with a folded corner and two lines, in front of a source. */
+const drawDocument = (document_: PdfDocument, x: number, y: number, height: number): void => {
+  const [width, fold] = [height * 0.78, height * 0.3];
+  document_
+    .moveTo(x, y)
+    .lineTo(x + width - fold, y)
+    .lineTo(x + width, y + fold)
+    .lineTo(x + width, y + height)
+    .lineTo(x, y + height)
+    .closePath();
+  for (const line of [0.52, 0.75]) {
+    document_
+      .moveTo(x + width * 0.25, y + height * line)
+      .lineTo(x + width * 0.75, y + height * line);
+  }
+  document_.lineWidth(0.6).strokeColor(REFERENCE.chapter).stroke();
+};
+
 /** Breaks running text into rows of a width. */
 export const textRows = (
   document_: PdfDocument,
@@ -148,8 +184,10 @@ export const textRows = (
   style: TextStyle,
   resolveLink: (href: string) => string | undefined = (): undefined => undefined,
 ): PdfRow[] => {
-  const measure = ({ text, font }: Run): number =>
-    document_.font(font).fontSize(style.size).widthOfString(text);
+  const symbolWidth = ({ reference }: Run): number =>
+    reference === 'start' ? style.size * SYMBOL_WIDTH : 0;
+  const measure = (run: Run): number =>
+    document_.font(run.font).fontSize(style.size).widthOfString(run.text) + symbolWidth(run);
 
   const lines: PlacedRun[][] = [[]];
   let x = 0;
@@ -180,28 +218,39 @@ export const textRows = (
       continue;
     }
     // a word wider than the column, like a long address, is cut where the column ends
-    let part = '';
+    let part = { ...run, text: '' };
     for (const character of run.text) {
-      if (measure({ ...run, text: part + character }) > width - x && part !== '') {
-        place({ ...run, text: part }, measure({ ...run, text: part }));
+      if (measure({ ...part, text: part.text + character }) > width - x && part.text !== '') {
+        place(part, measure(part));
         newLine();
-        part = '';
+        part = { ...part, text: '', ...(run.reference === undefined ? {} : { reference: 'rest' }) };
       }
-      part += character;
+      part = { ...part, text: part.text + character };
     }
-    place({ ...run, text: part }, measure({ ...run, text: part }));
+    place(part, measure(part));
   }
 
   const height = style.size * (style.lineHeight ?? 1.4);
   return lines.map((runs) => ({
     height,
     draw: (left, top): void => {
+      for (const run of runs.filter(({ reference }) => reference !== undefined)) {
+        document_.rect(left + run.x - 1.5, top - 0.5, run.width + 3, height - 1);
+        document_.fill(REFERENCE.fill);
+      }
       for (const run of runs) {
+        const symbol = symbolWidth(run);
+        if (symbol > 0) {
+          const size = style.size * 0.8;
+          drawDocument(document_, left + run.x + 0.5, top + (height - size) / 2 - 1.5, size);
+        }
         document_
           .font(run.font)
           .fontSize(style.size)
           .fillColor(run.color)
-          .text(run.text, left + run.x, top + (height - style.size) / 2, { lineBreak: false });
+          .text(run.text, left + run.x + symbol, top + (height - style.size) / 2, {
+            lineBreak: false,
+          });
         // `text` has a link option, but it only knows how wide a text is that it wrapped itself
         if (run.href?.startsWith('#') === true) {
           document_.goTo(left + run.x, top, run.width, height, run.href.slice(1));

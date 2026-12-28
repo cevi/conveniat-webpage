@@ -11,7 +11,7 @@ import { fieldValue } from '@/features/concepts/utils/text-session';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { userErrorMessage } from '@/utils/user-error-message';
-import { Bold, Link } from 'lucide-react';
+import { Bold, FileText, Link } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
@@ -97,9 +97,11 @@ export const TextField: React.FC<{ open: OpenTextField; label: string }> = ({ op
     // set by hand where the browser did not type it itself
     requestAnimationFrame(() => field.current?.setSelectionRange(start, end));
   };
-  const wrap = (before: string, after: string): void => {
+  /** Puts marks around the selected text, or around an example to write over. */
+  const wrap = (before: string, after: string, example = ''): void => {
     const { selectionStart = 0, selectionEnd = 0 } = field.current ?? {};
-    const selected = value.slice(selectionStart, selectionEnd);
+    const selected =
+      selectionStart === selectionEnd ? example : value.slice(selectionStart, selectionEnd);
     const start = selectionStart + before.length;
     change(
       value.slice(0, selectionStart) + before + selected + after + value.slice(selectionEnd),
@@ -166,6 +168,15 @@ export const TextField: React.FC<{ open: OpenTextField; label: string }> = ({ op
           onClick={() => wrap('[', '](https://)')}
         >
           <Link aria-hidden="true" className="h-[16px] w-[16px]" />
+        </button>
+        <button
+          type="button"
+          aria-label={conceptText('source', locale)}
+          title={conceptText('source', locale)}
+          className="hover:bg-quiet grid h-[44px] w-[44px] place-items-center rounded-[8px] sm:h-[34px] sm:w-[34px]"
+          onClick={() => wrap('[Quelle: ', '](https://)', conceptText('sourceExample', locale))}
+        >
+          <FileText aria-hidden="true" className="h-[16px] w-[16px]" />
         </button>
         <span
           role={open.status === 'failed' ? 'alert' : 'status'}

@@ -76,6 +76,14 @@ export const conceptTexts = {
   },
   bold: { de: 'Fett', en: 'Bold', fr: 'Gras' },
   link: { de: 'Link', en: 'Link', fr: 'Lien' },
+  source: { de: 'Quelle', en: 'Source', fr: 'Source' },
+  /** between the brackets of a new source, to be written over */
+  sourceExample: { de: 'Titel, Kapitel', en: 'Title, chapter', fr: 'Titre, chapitre' },
+  sourceLink: {
+    de: 'Quelle, öffnet in neuem Tab:',
+    en: 'Source, opens in a new tab:',
+    fr: 'Source, s’ouvre dans un nouvel onglet :',
+  },
   textChanged: {
     de: 'Text geändert von {name}, {date}',
     en: 'Text changed by {name}, {date}',
