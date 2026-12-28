@@ -193,12 +193,21 @@ describe('the endpoints that hand out participant data', () => {
     });
   });
 
-  it.each([
-    ['a full admin', FULL_ADMIN],
-    ['the web core team', WEB_CORE_TEAM],
-  ])('lets %s remove a participant', async (_, groupId) => {
+  it.each(endpoints.filter(({ request }) => request.url.includes('/api/helper-')))(
+    'refuses the web core team the $name',
+    async ({ handler, request: options }) => {
+      const { request, find } = createRequest({ ...options, groupId: WEB_CORE_TEAM });
+
+      const response = await handler(request);
+
+      expect(response.status).toBe(401);
+      expect(find).not.toHaveBeenCalled();
+    },
+  );
+
+  it('lets a full admin remove a participant', async () => {
     const { request } = createRequest({
-      groupId,
+      groupId: FULL_ADMIN,
       url: 'http://localhost/api/helper-shifts/c1/participants?userId=u2',
       method: 'DELETE',
       id: 'c1',

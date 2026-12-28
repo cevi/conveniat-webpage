@@ -249,11 +249,11 @@ describe('canReadHelperJobs', () => {
 });
 
 describe('canManageHelperShifts', () => {
-  it('lets the admins, the web core team and the Helferpool plan the Schichteinsätze', () => {
-    for (const groupId of [FULL_ADMIN, WEB_CORE_TEAM, HELPER_POOL]) {
+  it('lets the full admins and the Helferpool plan the Schichteinsätze', () => {
+    for (const groupId of [FULL_ADMIN, HELPER_POOL]) {
       expect(canManageHelperShifts({ req: requestFor(groupId) })).toBe(true);
     }
-    for (const groupId of [TRANSLATION_TEAM, PROGRAM_TEAM, BILLING, PARTICIPANT]) {
+    for (const groupId of [WEB_CORE_TEAM, TRANSLATION_TEAM, PROGRAM_TEAM, BILLING, PARTICIPANT]) {
       expect(canManageHelperShifts({ req: requestFor(groupId) })).toBe(false);
     }
     expect(canManageHelperShifts({ req: anonymous })).toBe(false);
