@@ -27,6 +27,9 @@ export const CACHE_NAMES = {
  */
 export const OFFLINE_ENABLED_FLAG = '/offline-enabled';
 
+/** Key in the `OFFLINE_STATUS` cache with the build that last pruned the static files. */
+export const STATIC_FILES_PRUNED_FLAG = '/static-files-pruned';
+
 export const TIMEOUTS = {
   DEFAULT_FETCH: 10_000, // 10 seconds
   RSC_FETCH: 3000, // 3 seconds

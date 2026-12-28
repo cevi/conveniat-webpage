@@ -158,12 +158,63 @@ export function cancelRunningDownload(): void {
   inFlightPageRequests.clear();
 }
 
+/** How many page downloads this worker has started, see `idlePageDownloads`. */
+let startedPageDownloads = 0;
+
+/**
+ * The number of page downloads so far, or undefined while one runs. The same number twice means
+ * that no page and none of its files were stored in between.
+ */
+export function idlePageDownloads(): number | undefined {
+  return inFlightPageRequests.size === 0 ? startedPageDownloads : undefined;
+}
+
+const NEXT_STATIC_PATH = '/_next/static/';
+
+/**
+ * The key a file is cached under. The name of a file under `/_next/static/` carries a hash of its
+ * content, while the `?dpl=<build id>` Next.js adds to it changes with every release, so its key
+ * is the bare path. Any other file keeps its URL.
+ */
+export function assetCacheKey(url: string): string {
+  return url.startsWith(NEXT_STATIC_PATH) ? url.replace(/[?#].*$/, '') : url;
+}
+
+/** Whether a response is a page: a captive portal answers any URL with its login page. */
+const isHtml = (response: Response): boolean =>
+  response.headers.get('content-type')?.includes('text/html') === true;
+
+/**
+ * Whether a file under `/_next/static/` is already on the phone. `ignoreSearch` also finds the
+ * copies that phones hold under `?dpl=<build id>`.
+ *
+ * The precache and the runtime caches count too, but their copy is added to `target`: the
+ * precache drops the files of a build as soon as the next worker activates, and a page of that
+ * build may still be open, see `pruneUnusedStaticFiles`.
+ */
+async function hasStaticFile(target: Cache, key: Request): Promise<boolean> {
+  const options = { ignoreSearch: true, ignoreVary: true };
+  const stored = await target.match(key, options);
+  if (stored) {
+    if (!isHtml(stored)) return true;
+    // `match` returns the oldest entry, so this one would hide the file stored after it
+    await target.delete(key, options);
+  }
+  const elsewhere = await caches.match(key, options);
+  if (!elsewhere || isHtml(elsewhere)) return false;
+  await target.put(key, elsewhere);
+  return true;
+}
+
 const inFlightAssetRequests = new Map<string, Promise<void>>();
 
 async function cacheAsset(url: string): Promise<void> {
+  const cacheKey = assetCacheKey(url);
+  const isStaticFile = cacheKey.startsWith(NEXT_STATIC_PATH);
+
   // 1. Deduplicate concurrent identical requests
-  if (inFlightAssetRequests.has(url)) {
-    return inFlightAssetRequests.get(url);
+  if (inFlightAssetRequests.has(cacheKey)) {
+    return inFlightAssetRequests.get(cacheKey);
   }
 
   const doCache = async (): Promise<void> => {
@@ -179,8 +230,11 @@ async function cacheAsset(url: string): Promise<void> {
     }
 
     // Check if it already exists to prevent duplicate fetches
-    const existing = await cacheTarget.match(new Request(url, { mode: 'cors' }));
-    if (existing) {
+    const key = new Request(cacheKey, { mode: 'cors' });
+    const exists = isStaticFile
+      ? await hasStaticFile(cacheTarget, key)
+      : (await cacheTarget.match(key)) !== undefined;
+    if (exists) {
       return;
     }
 
@@ -207,6 +261,11 @@ async function cacheAsset(url: string): Promise<void> {
       console.warn(`[SW] Skipping cache for failed asset: ${url}`);
       return;
     }
+    // Its key is the same in every build, so a wrong copy would stay for as long as the file does.
+    if (isStaticFile && isHtml(response)) {
+      console.warn(`[SW] Skipping cache for a static file answered with a page: ${url}`);
+      return;
+    }
 
     const safeHeaders = cleanHeaders(response.headers);
     const safeResponse = new Response(await response.blob(), {
@@ -216,21 +275,32 @@ async function cacheAsset(url: string): Promise<void> {
     });
 
     // Always cache using the ORIGINAL normalized URL (vectortiles0)
-    await cacheTarget.put(new Request(url, { mode: 'cors' }), safeResponse);
+    await cacheTarget.put(key, safeResponse);
   };
 
   const promise = doCache();
-  inFlightAssetRequests.set(url, promise);
+  inFlightAssetRequests.set(cacheKey, promise);
 
   try {
     await promise;
   } finally {
-    inFlightAssetRequests.delete(url);
+    inFlightAssetRequests.delete(cacheKey);
   }
 }
 
-function extractAssetUrls(htmlText: string, rscText?: string): string[] {
-  const assets = new Set<string>();
+/**
+ * The scripts, stylesheets and fonts a page or its RSC payload names, each file once. A tag names
+ * a file with `?dpl=<build id>` and the Flight stream names it without; the tag's URL wins, as it
+ * is the one the page itself requests.
+ */
+export function extractAssetUrls(htmlText: string, rscText?: string): string[] {
+  const urls = new Map<string, string>();
+  const assets = {
+    add: (url: string): void => {
+      const key = assetCacheKey(url);
+      if (!urls.has(key)) urls.set(key, url);
+    },
+  };
 
   // 1. Script tags: <script src="...">
   const scriptRegex = /<script[^>]+src=["']([^"']+)["']/gi;
@@ -281,7 +351,7 @@ function extractAssetUrls(htmlText: string, rscText?: string): string[] {
     }
   }
 
-  return [...assets];
+  return [...urls.values()];
 }
 
 async function cacheSinglePageAndScrape(pageUrl: string): Promise<void> {
@@ -426,6 +496,7 @@ async function cacheSinglePageAndScrape(pageUrl: string): Promise<void> {
     }
   };
 
+  startedPageDownloads++;
   const promise = doPageCache();
   inFlightPageRequests.set(pageUrl, promise);
 
