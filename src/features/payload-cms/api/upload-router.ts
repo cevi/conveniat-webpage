@@ -8,11 +8,12 @@ import {
   USER_IMAGE_UPLOAD,
 } from '@/features/payload-cms/constants/user-image-upload';
 import { uploadErrorTexts } from '@/features/payload-cms/upload-error-texts';
+import { withImageSlot } from '@/features/payload-cms/utils/image-slots';
 import { createPresignedUploadUrl } from '@/lib/presigned-urls';
 import { S3_BUCKET_NAME, s3Client } from '@/lib/s3';
 import { uploadInputShape } from '@/lib/upload-policy';
 import { createErrorThrower, invariantError } from '@/trpc/error-formatter';
-import { createTRPCRouter, trpcBaseProcedure } from '@/trpc/init';
+import { createTRPCRouter, middleware, trpcBaseProcedure } from '@/trpc/init';
 import { rateLimit } from '@/trpc/middleware/rate-limit';
 import { createLogger } from '@/utils/server-logger';
 import { DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
@@ -43,6 +44,12 @@ const ALLOWED_EXTENSIONS = [
 /** A batch picked in one go passes at once; the window caps what one account can store. */
 const UPLOAD_RATE_LIMIT = { limit: 30, windowMs: 10 * 60 * 1000 };
 
+/**
+ * Four calls for each upload, because the browser asks again after `tooBusy`. What one account
+ * can store is capped by the upload URLs, not by this.
+ */
+const COMPLETE_RATE_LIMIT = { limit: 120, windowMs: 10 * 60 * 1000 };
+
 /** Looking at and withdrawing one's own images; far above what anyone does by hand. */
 const OWN_IMAGES_RATE_LIMIT = { limit: 60, windowMs: 10 * 60 * 1000 };
 
@@ -58,6 +65,22 @@ export interface OwnSubmittedImage {
 const uploadError = createErrorThrower(uploadErrorTexts);
 const refuseTooManyUploads = (): TRPCError => uploadError('TOO_MANY_REQUESTS', 'tooManyUploads');
 const refuseTooManyRequests = (): TRPCError => uploadError('TOO_MANY_REQUESTS', 'tooManyRequests');
+
+/**
+ * Lets only a few images into memory at a time. A call that waited too long is refused before
+ * the procedure runs, so its upload stays in the bucket and only has to be completed again.
+ */
+const oneImageSlot = middleware(({ ctx, next }) =>
+  withImageSlot(
+    () => next(),
+    () => {
+      logger.warn('Refused an uploaded image, too many are being processed', {
+        'user.id': ctx.user?.uuid,
+      });
+      return uploadError('TOO_MANY_REQUESTS', 'tooBusy');
+    },
+  ),
+);
 
 /**
  * Whether `key` names an upload directly under the user's own temporary prefix, so one user
@@ -90,7 +113,7 @@ export const uploadRouter = createTRPCRouter({
       rateLimit({
         name: 'upload.completeUserUpload',
         refuse: refuseTooManyUploads,
-        ...UPLOAD_RATE_LIMIT,
+        ...COMPLETE_RATE_LIMIT,
       }),
     )
     .input(
@@ -104,6 +127,7 @@ export const uploadRouter = createTRPCRouter({
           .optional(),
       }),
     )
+    .use(oneImageSlot)
     .mutation(async ({ input, ctx }) => {
       if (!isTemporaryUploadOf(input.key, ctx.user.uuid)) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your upload' });
@@ -147,7 +171,8 @@ export const uploadRouter = createTRPCRouter({
           });
         }
 
-        const buffer = Buffer.from(fileBody);
+        // a view on the same bytes, not a second copy of the image
+        const buffer = Buffer.from(fileBody.buffer, fileBody.byteOffset, fileBody.byteLength);
         const hash = createHash('sha256').update(buffer).digest('hex');
 
         // Validate file extension
