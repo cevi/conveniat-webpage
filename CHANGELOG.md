@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.75.0](https://github.com/cevi/conveniat-webpage/compare/v1.74.0...v1.75.0) (2026-12-28)
+
+
+### Features
+
+* **concepts:** readers comment on a passage of the text ([cb1f366](https://github.com/cevi/conveniat-webpage/commit/cb1f3660e34eed3f80fbd7c19be877761a3a1282))
+
 ## [1.74.0](https://github.com/cevi/conveniat-webpage/compare/v1.73.0...v1.74.0) (2026-12-28)
 
 
