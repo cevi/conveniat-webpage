@@ -123,7 +123,7 @@ export default async function EmailStatsWidget({
         ? {}
         : {
             footer: (
-              <p className="m-0 text-sm text-(--theme-elevation-500)">
+              <p className="m-0 text-xs text-(--theme-elevation-600)">
                 {holdUntil === undefined
                   ? budgetText(
                       queue.sentLastHour,

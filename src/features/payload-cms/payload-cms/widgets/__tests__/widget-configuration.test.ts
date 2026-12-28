@@ -27,19 +27,19 @@ describe('the dashboard of the admin panel', () => {
   it('shows the full admins the alerts and the statistics', async () => {
     expect(await widgetsFor(541)).toEqual([
       'emergency-alerts',
-      'presence-count',
-      'user-count',
       'email-stats',
       'admin-areas',
+      'presence-count',
+      'user-count',
     ]);
   });
 
   it('shows the web core team the statistics without the alerts', async () => {
     expect(await widgetsFor(105)).toEqual([
-      'presence-count',
-      'user-count',
       'email-stats',
       'admin-areas',
+      'presence-count',
+      'user-count',
     ]);
   });
 
