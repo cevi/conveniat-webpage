@@ -34,7 +34,8 @@ export interface UseOfflineDownloadOptions {
   /**
    * Optional async function to sync application data (tRPC cache, IndexedDB)
    * concurrently with the SW page prefetch. The download only reports "success"
-   * once BOTH the SW prefetch and this function have completed.
+   * once BOTH the SW prefetch and this function have completed. It has to end by itself, and
+   * reject when data the user needs offline is missing.
    */
   dataSyncFn?: () => Promise<void>;
 }
@@ -42,9 +43,99 @@ export interface UseOfflineDownloadOptions {
 export interface UseOfflineDownloadResult {
   status: OfflineDownloadStatus;
   progress: OfflineDownloadProgress;
+  /** With the status `error`: whether an earlier download is still there and works offline. */
+  hasEarlierDownload: boolean;
   startDownload: () => void;
   deleteContent: () => Promise<void>;
 }
+
+/**
+ * How long the worker may say nothing during a download before it counts as dead. It speaks up
+ * every `TIMEOUTS.DOWNLOAD_SIGN_OF_LIFE`, but browsers stop a worker whenever they like.
+ */
+const WORKER_SILENCE_MS = 30_000;
+
+/**
+ * The service worker's "download done" flag, the same signal onboarding uses. Counting cached
+ * pages called a user who only browsed a few pages "downloaded", and turned a deleted download
+ * back on after a handful of page loads.
+ */
+const isDownloadDone = async (): Promise<boolean> => {
+  try {
+    const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
+    return (await statusCache.match(OFFLINE_ENABLED_FLAG)) !== undefined;
+  } catch {
+    // Cache API might not be available
+    return false;
+  }
+};
+
+/** Lets the worker save the pages. Resolves to whether it did; false too when it goes silent. */
+const savePages = (
+  worker: ServiceWorker,
+  onProgress: (progress: OfflineDownloadProgress) => void,
+): Promise<boolean> =>
+  new Promise((resolve) => {
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const finish = (saved: boolean): void => {
+      clearTimeout(silence);
+      navigator.serviceWorker.removeEventListener('message', handleMessage);
+      resolve(saved);
+    };
+    const expectWord = (): void => {
+      clearTimeout(silence);
+      silence = setTimeout(() => finish(false), WORKER_SILENCE_MS);
+    };
+    const handleMessage = (event: MessageEvent): void => {
+      const data = event.data as { type?: string; payload?: unknown } | null;
+      if (data?.type === ServiceWorkerMessages.OFFLINE_DOWNLOAD_PROGRESS) {
+        expectWord();
+        onProgress(data.payload as OfflineDownloadProgress);
+      } else if (data?.type === ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE) {
+        // a worker from before `saved` sends no payload
+        finish((data.payload as { saved?: boolean } | undefined)?.saved !== false);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleMessage);
+    expectWord();
+    worker.postMessage({
+      type: ServiceWorkerMessages.START_OFFLINE_DOWNLOAD,
+      // the language the reader chose, for the homepage to keep: not every worker can read cookies
+      locale: Cookies.get(Cookie.LOCALE_COOKIE),
+      savesData: true,
+    });
+  });
+
+/**
+ * Saves the pages and the data side by side and records the download as done once both are there.
+ * Outside the hook, so it finishes when the user moves on to another screen meanwhile.
+ */
+const download = async (
+  worker: ServiceWorker,
+  dataSyncFunction: (() => Promise<void>) | undefined,
+  onProgress: (progress: OfflineDownloadProgress) => void,
+): Promise<boolean> => {
+  const saveData = async (): Promise<boolean> => {
+    try {
+      await dataSyncFunction?.();
+      return true;
+    } catch (error) {
+      console.warn('[OfflineDownload] Data sync failed:', error);
+      return false;
+    }
+  };
+  // both to their end, so a retry never runs beside the rest of a failed download
+  const [pagesSaved, dataSaved] = await Promise.all([savePages(worker, onProgress), saveData()]);
+  if (!pagesSaved || !dataSaved) return false;
+  try {
+    const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
+    await statusCache.put(OFFLINE_ENABLED_FLAG, new Response('true'));
+    return true;
+  } catch (error) {
+    console.warn('[OfflineDownload] Could not record the download as done:', error);
+    return false;
+  }
+};
 
 export const useOfflineDownload = (
   options: UseOfflineDownloadOptions = {},
@@ -55,56 +146,25 @@ export const useOfflineDownload = (
     checkSwReadyOnMount ? 'checking' : 'idle',
   );
   const [progress, setProgress] = useState<OfflineDownloadProgress>({ total: 0, current: 0 });
+  const [hasEarlierDownload, setHasEarlierDownload] = useState(false);
 
   // Use ref to avoid stale closures
   const onSuccessReference = useRef(onSuccess);
   // eslint-disable-next-line react-hooks/refs
   onSuccessReference.current = onSuccess;
 
-  // Track whether both halves of the download have completed
-  const swCompleteReference = useRef(false);
-  const dataSyncCompleteReference = useRef(false);
   const dataSyncFunctionReference = useRef(dataSyncFn);
   // eslint-disable-next-line react-hooks/refs
   dataSyncFunctionReference.current = dataSyncFn;
-
-  const tryResolveSuccess = useCallback(() => {
-    if (swCompleteReference.current && dataSyncCompleteReference.current) {
-      setStatus('success');
-      onSuccessReference.current?.();
-    }
-  }, []);
 
   // Check for existing cached content (settings page use case)
   useEffect(() => {
     if (!checkCacheOnMount) return;
 
-    const checkCache = async (): Promise<void> => {
-      try {
-        // The service worker's "download done" flag, the same signal onboarding uses. Counting
-        // cached pages called a user who only browsed a few pages "downloaded", and turned a
-        // deleted download back on after a handful of page loads.
-        const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
-        if ((await statusCache.match(OFFLINE_ENABLED_FLAG)) !== undefined) {
-          setStatus('has-content');
-        }
-      } catch {
-        // Cache API might not be available
-      }
-    };
-    void checkCache();
+    void isDownloadDone().then((isDone) => {
+      if (isDone) setStatus('has-content');
+    });
   }, [checkCacheOnMount]);
-
-  // Handle messages using the new hook
-  useServiceWorkerMessage<{ total: number; current: number }>(
-    ServiceWorkerMessages.OFFLINE_DOWNLOAD_PROGRESS,
-    (payload) => setProgress(payload),
-  );
-
-  useServiceWorkerMessage(ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE, () => {
-    swCompleteReference.current = true;
-    tryResolveSuccess();
-  });
 
   useServiceWorkerMessage<{ ready: boolean }>(
     ServiceWorkerMessages.CHECK_OFFLINE_READY,
@@ -158,30 +218,21 @@ export const useOfflineDownload = (
 
   const startDownload = useCallback((): void => {
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-      // Reset completion trackers for a fresh download
-      swCompleteReference.current = false;
-      dataSyncCompleteReference.current = false;
-
+      setProgress({ total: 0, current: 0 });
       setStatus('downloading');
-      navigator.serviceWorker.controller.postMessage({
-        type: ServiceWorkerMessages.START_OFFLINE_DOWNLOAD,
-        // the language the reader chose, for the homepage to keep: not every worker can read cookies
-        locale: Cookies.get(Cookie.LOCALE_COOKIE),
+      void download(
+        navigator.serviceWorker.controller,
+        dataSyncFunctionReference.current,
+        setProgress,
+      ).then(async (isSaved) => {
+        if (isSaved) {
+          setStatus('success');
+          onSuccessReference.current?.();
+          return;
+        }
+        setHasEarlierDownload(await isDownloadDone());
+        setStatus('error');
       });
-
-      // Run the data sync function concurrently with the SW prefetch
-      if (dataSyncFunctionReference.current) {
-        dataSyncFunctionReference
-          .current()
-          .catch((error: unknown) => console.warn('[OfflineDownload] Data sync failed:', error))
-          .finally(() => {
-            dataSyncCompleteReference.current = true;
-            tryResolveSuccess();
-          });
-      } else {
-        // No data sync function provided — mark as immediately complete
-        dataSyncCompleteReference.current = true;
-      }
     } else {
       console.warn('Service Worker not ready');
 
@@ -196,7 +247,7 @@ export const useOfflineDownload = (
         });
       });
     }
-  }, [tryResolveSuccess]);
+  }, []);
 
   const deleteContent = useCallback(async (): Promise<void> => {
     const cacheNamesToDelete = [
@@ -221,6 +272,7 @@ export const useOfflineDownload = (
   return {
     status,
     progress,
+    hasEarlierDownload,
     startDownload,
     deleteContent,
   };

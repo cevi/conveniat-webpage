@@ -139,7 +139,7 @@ self.addEventListener('message', (event) => {
     event.source instanceof Client
   ) {
     const clientId = event.source.id;
-    const { locale } = data as { locale?: unknown };
+    const { locale, savesData } = data as { locale?: unknown; savesData?: unknown };
     event.waitUntil(
       (async (): Promise<void> => {
         const client = await self.clients.get(clientId);
@@ -151,13 +151,19 @@ self.addEventListener('message', (event) => {
             payload: { total, current },
           });
         };
-        await prefetchOfflinePages(
+        const saved = await prefetchOfflinePages(
           clientId,
           onProgress,
           typeof locale === 'string' ? locale : undefined,
+          // a page from before this field leaves the "download done" flag to the worker
+          savesData !== true,
         );
 
-        client.postMessage({ type: ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE });
+        // Also on a failure: a page from before `saved` knows no other end and would wait forever.
+        client.postMessage({
+          type: ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE,
+          payload: { saved },
+        });
       })(),
     );
   }

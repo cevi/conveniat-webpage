@@ -314,8 +314,19 @@ const enableOfflineContent = async (page: Page): Promise<void> => {
   await expect(updateButton(page)).toBeVisible({ timeout: 90_000 });
 };
 
-/** Presses "Update" and waits for the download to finish, however long that may be. */
-const pressUpdateAndWait = async (page: Page, timeout: number): Promise<number> => {
+/** What the row says after an update, and the button it offers then. */
+const updated = { text: 'Heruntergeladen', button: 'Aktualisieren' };
+const updateFailed = {
+  text: 'Aktualisierung fehlgeschlagen. Dein früherer Download ist noch da.',
+  button: 'Nochmals versuchen',
+};
+
+/** Presses "Update" and waits for the download to end as expected, however long that may be. */
+const pressUpdateAndWait = async (
+  page: Page,
+  timeout: number,
+  outcome: typeof updated,
+): Promise<number> => {
   const button = updateButton(page);
   await expect(button).toBeVisible({ timeout: 20_000 });
 
@@ -343,9 +354,12 @@ const pressUpdateAndWait = async (page: Page, timeout: number): Promise<number> 
     )
     .toBe(true);
   // the button makes way for the progress bar while the download runs, and comes back after it
-  await expect(button).toBeVisible({ timeout });
+  await expect(offlineRow(page).getByRole('button', { name: outcome.button })).toBeVisible({
+    timeout,
+  });
   await expect(offlineRow(page).getByText('Lädt...')).toHaveCount(0);
-  await expect(offlineRow(page).getByText('Heruntergeladen', { exact: true })).toBeVisible();
+  await expect(offlineRow(page).getByText(outcome.text, { exact: true })).toBeVisible();
+  await expect(offlineRow(page).getByRole('switch')).toBeChecked();
   return Date.now() - startedAt;
 };
 
@@ -496,7 +510,7 @@ test.describe('Map annotations edited in the CMS reach an installed app', () => 
 
     await page.goto('/app/settings');
     await waitForServiceWorker(page);
-    const updateMs = await pressUpdateAndWait(page, 90_000);
+    const updateMs = await pressUpdateAndWait(page, 90_000, updated);
     test.info().annotations.push({ type: 'update online took', description: `${updateMs} ms` });
 
     // what is on the device now, read where nothing can fetch it again
@@ -513,7 +527,7 @@ test.describe('Map annotations edited in the CMS reach an installed app', () => 
     await expect(annotationHeading(page, 'v3')).toBeVisible({ timeout: 20_000 });
   });
 
-  test('C2: "Update" pressed offline finishes and keeps what was downloaded', async ({
+  test('C2: "Update" pressed offline fails, says so and keeps what was downloaded', async ({
     page,
     context,
   }) => {
@@ -531,7 +545,7 @@ test.describe('Map annotations edited in the CMS reach an installed app', () => 
     await waitForServiceWorker(page);
     await context.setOffline(true);
 
-    const updateMs = await pressUpdateAndWait(page, 30_000);
+    const updateMs = await pressUpdateAndWait(page, 30_000, updateFailed);
     test.info().annotations.push({ type: 'update offline took', description: `${updateMs} ms` });
 
     await expect.poll(() => persistedMapTitle(page), { timeout: 5000 }).toBe(annotationTitle('v2'));

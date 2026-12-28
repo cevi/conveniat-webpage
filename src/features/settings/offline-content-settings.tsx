@@ -36,6 +36,24 @@ const notDownloadedText: StaticTranslationString = {
   fr: 'Non téléchargé',
 };
 
+const downloadFailedText: StaticTranslationString = {
+  en: 'Download failed. Check your connection and try again.',
+  de: 'Download fehlgeschlagen. Prüfe deine Verbindung und versuche es nochmals.',
+  fr: 'Échec du téléchargement. Vérifie ta connexion et réessaie.',
+};
+
+const updateFailedText: StaticTranslationString = {
+  en: 'Update failed. Your earlier download is still there.',
+  de: 'Aktualisierung fehlgeschlagen. Dein früherer Download ist noch da.',
+  fr: 'Échec de la mise à jour. Ton téléchargement précédent est toujours là.',
+};
+
+const retryButton: StaticTranslationString = {
+  en: 'Try again',
+  de: 'Nochmals versuchen',
+  fr: 'Réessayer',
+};
+
 const downloadingText: StaticTranslationString = {
   en: 'Downloading...',
   de: 'Lädt...',
@@ -55,38 +73,45 @@ interface OfflineContentSettingsProperties {
 export const OfflineContentSettings: React.FC<OfflineContentSettingsProperties> = ({ locale }) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const { status, progress, startDownload, deleteContent } = useOfflineDownload({
-    checkCacheOnMount: true,
-    dataSyncFn: () => syncAllOfflineData({ trpc, queryClient }),
-  });
+  const { status, progress, hasEarlierDownload, startDownload, deleteContent } = useOfflineDownload(
+    {
+      checkCacheOnMount: true,
+      dataSyncFn: () => syncAllOfflineData({ trpc, queryClient }),
+    },
+  );
 
   const displayStatus = status === 'success' ? 'has-content' : status;
+  const hasContent =
+    displayStatus === 'has-content' || (displayStatus === 'error' && hasEarlierDownload);
+  const errorTexts: Partial<Record<typeof status, StaticTranslationString>> = {
+    'sw-error': offlineUnavailableText,
+    error: hasEarlierDownload ? updateFailedText : downloadFailedText,
+  };
+  const reloadLabel = (displayStatus === 'error' ? retryButton : updateButton)[locale];
 
   return (
     <SettingsRow
       title={offlineSettingsTitle[locale]}
-      subtitle={
-        displayStatus === 'has-content' ? downloadedText[locale] : notDownloadedText[locale]
-      }
-      error={displayStatus === 'sw-error' ? offlineUnavailableText[locale] : undefined}
+      subtitle={hasContent ? downloadedText[locale] : notDownloadedText[locale]}
+      error={errorTexts[status]?.[locale]}
       action={
         <>
-          {displayStatus === 'has-content' && (
+          {(hasContent || displayStatus === 'error') && (
             <Button
               variant="quiet"
               size="touchIcon"
               onClick={() => {
                 startDownload();
               }}
-              title={updateButton[locale]}
-              aria-label={updateButton[locale]}
+              title={reloadLabel}
+              aria-label={reloadLabel}
             >
               <RefreshCw aria-hidden="true" />
             </Button>
           )}
           <Switch
             aria-label={offlineSettingsTitle[locale]}
-            checked={displayStatus === 'has-content' || displayStatus === 'downloading'}
+            checked={hasContent || displayStatus === 'downloading'}
             onCheckedChange={(checked) => {
               if (checked) {
                 startDownload();

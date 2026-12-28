@@ -44,9 +44,9 @@ export const offlineContentSuccess: StaticTranslationString = {
 };
 
 export const offlineContentError: StaticTranslationString = {
-  en: 'Download failed. Please try again later.',
-  de: 'Download fehlgeschlagen. Bitte versuchen Sie es später erneut.',
-  fr: 'Échec du téléchargement. Veuillez réessayer plus tard.',
+  en: 'Download failed. Check your connection and try again.',
+  de: 'Download fehlgeschlagen. Bitte prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
+  fr: 'Échec du téléchargement. Veuillez vérifier votre connexion et réessayer.',
 };
 
 export const offlineContentServiceWorkerError: StaticTranslationString = {

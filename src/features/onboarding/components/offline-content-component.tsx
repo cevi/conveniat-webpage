@@ -6,6 +6,7 @@ import {
   offlineContentDownloading,
   offlineContentError,
   offlineContentNotNowButton,
+  offlineContentRetryButton,
   offlineContentServiceWorkerError,
   offlineContentSuccess,
   offlineContentTitle,
@@ -90,22 +91,6 @@ export const OfflineContentEntrypointComponent: React.FC<
           </div>
         )}
 
-        {status === 'idle' && (
-          <div className="flex flex-col gap-3">
-            <Button variant="primary" size="touch" className="w-full" onClick={handleDownload}>
-              {offlineContentDownloadButton[locale]}
-            </Button>
-            <Button
-              variant="plain"
-              size="touch"
-              className="w-full text-green-500"
-              onClick={handleNotNow}
-            >
-              {offlineContentNotNowButton[locale]}
-            </Button>
-          </div>
-        )}
-
         {status === 'downloading' && (
           <div className="w-full space-y-2">
             <div className="text-center text-[15px] font-medium text-green-700">
@@ -142,10 +127,35 @@ export const OfflineContentEntrypointComponent: React.FC<
         )}
 
         {status === 'error' && (
-          <div className="bg-danger-soft text-danger-text flex items-start gap-2.5 rounded-xl p-3 text-left text-[15px] leading-normal">
+          <div
+            role="alert"
+            className="bg-danger-soft text-danger-text flex items-start gap-2.5 rounded-xl p-3 text-left text-[15px] leading-normal"
+          >
             <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{offlineContentError[locale]}</span>
           </div>
+        )}
+
+        {(status === 'idle' || status === 'error') && (
+          <Button variant="primary" size="touch" className="w-full" onClick={handleDownload}>
+            {
+              (status === 'error' ? offlineContentRetryButton : offlineContentDownloadButton)[
+                locale
+              ]
+            }
+          </Button>
+        )}
+
+        {/* also during the download, which takes minutes on a slow network */}
+        {(status === 'idle' || status === 'error' || status === 'downloading') && (
+          <Button
+            variant="plain"
+            size="touch"
+            className="w-full text-green-500"
+            onClick={handleNotNow}
+          >
+            {offlineContentNotNowButton[locale]}
+          </Button>
         )}
 
         {status === 'sw-error' && (

@@ -42,7 +42,12 @@ export const TIMEOUTS = {
   // sharing the asset pool deadlocks as soon as the pages fill it.
   PAGE_PREFETCH_CONCURRENCY: 6,
   ASSET_FETCH: 15_000, // 15 seconds per asset
-  PROGRESS_STALL: 25_000, // 25 seconds without progress = stall
+  // An offline download that got no byte for this long gives up on everything it still lacks.
+  // Three unanswered attempts at a file fit in, so one dropped connection does not end it.
+  DOWNLOAD_SILENCE: 40_000,
+  // How often the worker tells the page that the download is still running. The page takes
+  // `WORKER_SILENCE_MS` in `use-offline-download.ts` without a word for a dead worker.
+  DOWNLOAD_SIGN_OF_LIFE: 10_000,
   MAX_RETRIES: 3, // Retry failed fetches up to 3 times
   BACKOFF_BASE: 500, // Start with 500ms delay
 } as const;

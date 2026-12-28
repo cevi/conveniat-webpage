@@ -152,6 +152,29 @@ describe('Onboarding Finite State Machine', () => {
       expect(step).toBe(OnboardingStep.Loading);
     });
 
+    it('keeps the download screen when the network is lost during the download', () => {
+      const context = {
+        ...initialOnboardingContext,
+        hasAnsweredCookieBanner: true,
+        authStatus: 'authenticated' as const,
+        hasSkippedPush: true,
+      };
+      const downloading = { step: OnboardingStep.OfflineContent, context };
+
+      const offline = onboardingReducer(downloading, {
+        type: OnboardingAction.UPDATE_CONTEXT,
+        payload: { isOnline: false },
+      });
+      expect(offline.step).toBe(OnboardingStep.OfflineContent);
+
+      // and "not now" still leads out of it
+      const declined = onboardingReducer(offline, {
+        type: OnboardingAction.USER_ACTION_HANDLE_OFFLINE,
+        accepted: false,
+      });
+      expect(declined.step).toBe(OnboardingStep.NoInternet);
+    });
+
     it('should return OfflineContent if push is handled (skipped) and offline not handled', () => {
       const step = determineNextStep({
         ...initialOnboardingContext,

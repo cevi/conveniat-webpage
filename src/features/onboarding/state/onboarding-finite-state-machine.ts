@@ -55,7 +55,10 @@ export const initialOnboardingState: OnboardingState = {
  * Pure function to determine the next step based on the current context.
  * This encapsulates the business rules for the onboarding flow.
  */
-export const determineNextStep = (context: OnboardingContext): OnboardingStep => {
+export const determineNextStep = (
+  context: OnboardingContext,
+  currentStep?: OnboardingStep,
+): OnboardingStep => {
   const {
     hasAnsweredCookieBanner,
     authStatus,
@@ -97,9 +100,11 @@ export const determineNextStep = (context: OnboardingContext): OnboardingStep =>
   }
 
   // Offer the offline download until it was handled, skipped or has run. Offline there is
-  // nothing to download, so the offer waits for the connection.
+  // nothing to download, so the offer waits for the connection. Once made it stays until it is
+  // answered: a network lost during the download would otherwise take away the screen that says
+  // it failed.
   const showOffline = !offlineContentHandled && !hasDownloadedContent && !hasSkippedOffline;
-  if (showOffline && isOnline) {
+  if (showOffline && (isOnline || currentStep === OnboardingStep.OfflineContent)) {
     return OnboardingStep.OfflineContent;
   }
 
@@ -119,7 +124,7 @@ export const onboardingReducer = (
   switch (event.type) {
     case OnboardingAction.UPDATE_CONTEXT: {
       const newContext = { ...state.context, ...event.payload };
-      const nextStep = determineNextStep(newContext);
+      const nextStep = determineNextStep(newContext, state.step);
       return {
         step: nextStep,
         context: newContext,
@@ -129,7 +134,7 @@ export const onboardingReducer = (
     case OnboardingAction.EVALUATE_NEXT_STEP: {
       return {
         ...state,
-        step: determineNextStep(state.context),
+        step: determineNextStep(state.context, state.step),
       };
     }
 

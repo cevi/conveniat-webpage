@@ -1,6 +1,11 @@
 export const ServiceWorkerMessages = {
+  /**
+   * Page to worker: `{ locale, savesData }`. With `savesData` the page saves the data beside it and
+   * sets the "download done" flag itself, once both are there.
+   */
   START_OFFLINE_DOWNLOAD: 'START_OFFLINE_DOWNLOAD',
   OFFLINE_DOWNLOAD_PROGRESS: 'OFFLINE_DOWNLOAD_PROGRESS',
+  /** Worker to page: `{ saved }`, false when it failed. A worker from before that sends none. */
   OFFLINE_DOWNLOAD_COMPLETE: 'OFFLINE_DOWNLOAD_COMPLETE',
   CHECK_OFFLINE_READY: 'CHECK_OFFLINE_READY',
   CAPTURE_POSTHOG_EVENT: 'CAPTURE_POSTHOG_EVENT',
