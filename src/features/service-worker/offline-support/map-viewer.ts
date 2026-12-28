@@ -258,16 +258,27 @@ export const registerMapOfflineSupport: () => void = (): void => {
     },
   };
 
+  const downloadedUrls = new Set(urlsToPrecache);
+
   offlineRegistry.register('map-viewer', {
     precacheAssets: urlsToPrecache,
     prefetchUrls: ['/app/map'],
     runtimeCaching: [
       {
+        // The camp map has a cache of its own, without an expiration: a phone has to keep it for
+        // the whole camp, however far someone panned and however long ago it was downloaded.
+        matcher: ({ url }): boolean => downloadedUrls.has(normalizeTileUrl(url.href)),
+        handler: new CacheFirst({
+          cacheName: CACHE_NAMES.MAP_TILES,
+          plugins: [tileNormalizationPlugin],
+        }),
+      },
+      {
         // Fonts too: otherwise they fall to the generic cross-origin rule, which waits for the
         // network first, and wifi without an uplink leaves the map unlabelled until it times out.
         matcher: /https:\/\/vectortiles[0-9]?\.geo\.admin\.ch\/(tiles|styles|fonts)\/.*/,
         handler: new CacheFirst({
-          cacheName: CACHE_NAMES.MAP_TILES,
+          cacheName: CACHE_NAMES.MAP_TILES_BROWSED,
           plugins: [
             tileNormalizationPlugin,
             new ExpirationPlugin({

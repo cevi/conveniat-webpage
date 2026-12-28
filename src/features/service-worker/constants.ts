@@ -12,7 +12,10 @@ export const CACHE_NAMES = {
 
   // Offline Features
   OFFLINE_ASSETS: 'offline-assets-cache-v1',
+  // The camp map of the offline download. Nothing in it expires.
   MAP_TILES: 'map-tiles-cache-v1',
+  // Everything else someone looked at on the map, limited in number and age.
+  MAP_TILES_BROWSED: 'map-browsed-tiles-cache-v1',
   OFFLINE_STATUS: 'offline-status-cache-v1',
   APP_MODE: 'app-mode-persistence-v1',
   AUTH_SESSION: 'next-auth-session-cache',

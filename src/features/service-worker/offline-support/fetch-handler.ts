@@ -303,12 +303,14 @@ async function offlineFallback(
   // Before the App Mode check below: MapLibre fetches its tiles from a web worker, whose client
   // is never in App Mode, and a tile looks the same in either design anyway.
   if (url.host.includes('geo.admin.ch')) {
-    const tileCache = await caches.open(CACHE_NAMES.MAP_TILES);
     const normalizedUrl = normalizeTileUrl(url.toString());
-    const cachedTile = await tileCache.match(normalizedUrl, { ignoreVary: true });
-    if (cachedTile) {
-      console.log(`[SW] Serving cached map tile/asset for: ${url.toString()}`);
-      return cachedTile;
+    for (const cacheName of [CACHE_NAMES.MAP_TILES, CACHE_NAMES.MAP_TILES_BROWSED]) {
+      const tileCache = await caches.open(cacheName);
+      const cachedTile = await tileCache.match(normalizedUrl, { ignoreVary: true });
+      if (cachedTile) {
+        console.log(`[SW] Serving cached map tile/asset for: ${url.toString()}`);
+        return cachedTile;
+      }
     }
   }
 
