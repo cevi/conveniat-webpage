@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/.github/release-please/node_modules
 /.pnp
 .pnp.js
 .yarn/install-state.gz
