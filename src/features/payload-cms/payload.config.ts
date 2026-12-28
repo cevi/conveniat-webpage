@@ -130,7 +130,10 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       },
     ],
     Nav: '@/features/payload-cms/payload-cms/components/admin-nav/admin-nav',
-    providers: ['@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard'],
+    providers: [
+      '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
+      '@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads',
+    ],
     views: {
       accessOverview: {
         Component: '@/features/payload-cms/payload-cms/views/access-overview-view#default',
