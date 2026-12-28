@@ -262,6 +262,7 @@ export const MapLibreRenderer = ({
         <ForumMapOverlays
           annotationPoints={annotationPoints}
           annotationPolygons={annotationPolygons}
+          onOpenSpot={closeDrawer}
         />
       )}
       <MaplibreMap
