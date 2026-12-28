@@ -110,7 +110,7 @@ export const TextHistory: React.FC<{ topicKey: string }> = ({ topicKey }) => {
   const change = feedback.textChanges[topicKey];
   if (change === undefined || isPreview) return;
   return (
-    <div className="mb-[10px]">
+    <div data-label className="mb-[10px]">
       <p
         className={cn(
           labelClassNames.reader,

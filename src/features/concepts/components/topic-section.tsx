@@ -42,7 +42,7 @@ const TopicBlocks: React.FC<{ blocks: ConceptBlock[]; topicKey: string }> = ({
     if (box?.type === 'appTeam') {
       return (
         <div key={index} className={cn(boxClassName, boxClassNames.appTeam, 'my-[14px]')}>
-          <p className={cn(labelClassName, labelClassNames.appTeam, 'mb-[4px]')}>
+          <p data-label className={cn(labelClassName, labelClassNames.appTeam, 'mb-[4px]')}>
             {conceptText('appTeam', locale)}
           </p>
           <Blocks blocks={box.children} topicKey={topicKey} />
@@ -64,10 +64,11 @@ const picturesIn = (blocks: readonly ConceptBlock[]): string[] =>
 export const TopicSection: React.FC<{ topic: ConceptTopic }> = ({ topic }) => {
   const { key, title, titleSource, blocks } = topic;
   return (
-    <section id={topicAnchor(key)} aria-label={title} className="scroll-mt-[12px]">
+    <section id={topicAnchor(key)} aria-label={title} data-place={key} className="scroll-mt-[12px]">
       <SheetRow
         notes={
           <TopicNotes
+            place={key}
             pictureKeys={picturesIn(blocks)}
             questionKeys={blocks.flatMap((block) => (block.type === 'question' ? [block.key] : []))}
           />

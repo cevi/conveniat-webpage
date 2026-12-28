@@ -5740,6 +5740,8 @@ export interface ConceptItem {
   x?: number | null;
   y?: number | null;
   topic?: string | null;
+  quote?: string | null;
+  before?: string | null;
   closedAt?: string | null;
   closedBy?: (string | null) | User;
   closedByName?: string | null;
@@ -8943,6 +8945,8 @@ export interface ConceptItemsSelect<T extends boolean = true> {
   x?: T;
   y?: T;
   topic?: T;
+  quote?: T;
+  before?: T;
   closedAt?: T;
   closedBy?: T;
   closedByName?: T;

@@ -19,7 +19,11 @@ import {
   createConceptUpload,
   takeConceptUploads,
 } from '@/features/concepts/api/concept-uploads';
-import { conceptVersion, withConceptLock } from '@/features/concepts/api/concept-version';
+import {
+  conceptVersion,
+  HOLDS_CONCEPT_LOCK,
+  withConceptLock,
+} from '@/features/concepts/api/concept-version';
 import type { ConceptUser } from '@/features/concepts/api/concept-viewer';
 import {
   findLatestConcept,
@@ -199,7 +203,7 @@ const inEnglish = (problems: readonly ConceptProblem[]): string[] =>
 const STATE_NAMES = { open: 'offen', answered: 'beantwortet', closed: 'geklärt' } as const;
 
 const lastEntryAt = (feedback: ConceptFeedback): string | undefined =>
-  [...feedback.questions, ...feedback.pins]
+  [...feedback.questions, ...feedback.pins, ...feedback.passages]
     .flatMap(({ entries }) => entries.map(({ at }) => at))
     .toSorted()
     .at(-1);
@@ -305,7 +309,7 @@ const toThread = (entries: readonly ConceptEntry[]): Record<string, unknown>[] =
     text,
   }));
 
-/** When something about an item last changed: a new or edited text, or its state. */
+/** When something about an item last changed: a new, edited or deleted text, or its state. */
 const changedAt = (
   id: string | undefined,
   items: readonly ConceptItem[],
@@ -315,7 +319,8 @@ const changedAt = (
     0,
     ...items
       .filter((item) => item.id === id)
-      .map((item) => (typeof item.closedAt === 'string' ? Date.parse(item.closedAt) : 0)),
+      // settling, reopening and deleting an entry change the item, creating it is no news
+      .map(({ createdAt, updatedAt }) => (updatedAt === createdAt ? 0 : Date.parse(updatedAt))),
     ...entries
       .filter((entry) => relationId(entry.item) === id)
       .map((entry) => Date.parse(entry.updatedAt)),
@@ -428,6 +433,18 @@ const getConceptFeedback = tool(
           ...(picture === undefined ? { isFormerPicture: true } : {}),
           ...(filename === undefined ? {} : { image: await createPresignedDownloadUrl(filename) }),
           thread: toThread(pin.entries),
+        });
+      }
+      for (const passage of feedback.passages) {
+        const passageState = passage.closed === undefined ? 'offen' : 'geklärt';
+        add(passage.id, passageState, {
+          id: `text:${passage.number}`,
+          label: `Kommentar ${passage.number} zum Text`,
+          state: passageState,
+          topic: passage.place,
+          quote: passage.quote,
+          ...(passage.isChanged ? { isTextChangedSince: true } : {}),
+          thread: toThread(passage.entries),
         });
       }
       for (const task of feedback.tasks) {
@@ -551,7 +568,7 @@ const updateConceptSection = tool(
           },
           req: request,
           overrideAccess: false,
-          context: keyContextOf(request),
+          context: { ...keyContextOf(request), ...HOLDS_CONCEPT_LOCK },
         });
         return { page, uploadProblems: [] };
       }
@@ -593,7 +610,7 @@ const updateConceptSection = tool(
         },
         req: request,
         overrideAccess: false,
-        context: keyContextOf(request),
+        context: { ...keyContextOf(request), ...HOLDS_CONCEPT_LOCK },
       });
       return { page, uploadProblems };
     });
@@ -652,9 +669,11 @@ const createConceptImage = tool(
 
 const itemParameter = z
   .string()
-  .describe('Id from getConceptFeedback: "frage:<key>" or "bild:<name>#<number>".');
+  .describe(
+    'Id from getConceptFeedback: "frage:<key>", "bild:<name>#<number>" or "text:<number>".',
+  );
 
-/** The question or picture comment behind an id of `getConceptFeedback`. */
+/** The question or comment behind an id of `getConceptFeedback`. */
 const findTarget = async (
   { payload }: PayloadRequest,
   page: ConceptPage,
@@ -666,12 +685,16 @@ const findTarget = async (
   const items = await loadConceptItems(payload, page.id);
   const question = /^frage:(.+)$/.exec(id)?.[1];
   const [, picture, number] = /^bild:(.+)#(\d+)$/.exec(id) ?? [];
+  const passage = /^text:(\d+)$/.exec(id)?.[1];
   const item = items.find(
     (candidate) =>
       (candidate.kind === 'question' && candidate.key === question) ||
       (candidate.kind === 'pin' &&
         candidate.key === picture &&
-        candidate.number === Number(number)),
+        candidate.number === Number(number)) ||
+      (candidate.kind === 'pin' &&
+        typeof candidate.quote === 'string' &&
+        candidate.number === Number(passage)),
   );
   if (item === undefined) return refuse(`The page has nothing with the id "${id}".`);
   return {
@@ -698,7 +721,7 @@ const auditedItem = (
 
 const createConceptReply = tool(
   'createConceptReply',
-  'Answers a question or a picture comment on a concept page, as "Claude für <owner of the key>". ' +
+  'Answers a question or a comment on a concept page, as "Claude für <owner of the key>". ' +
     'Everybody on the page sees it at once, so show the user the text first.',
   {
     page: pageParameter,
@@ -717,7 +740,7 @@ const createConceptReply = tool(
 
 const updateConceptItem = tool(
   'updateConceptItem',
-  'Marks a question or a picture comment on a concept page as "geklärt", which closes it for new ' +
+  'Marks a question or a comment on a concept page as "geklärt", which closes it for new ' +
     'answers, or opens it again. Everybody on the page sees it at once. Only for a full admin.',
   {
     page: pageParameter,
@@ -744,7 +767,7 @@ const exportConcept = tool(
     withAnswers: z
       .boolean()
       .default(true)
-      .describe('Whether the PDF holds the answers and picture comments, with their names.'),
+      .describe('Whether the PDF holds the answers and comments, with their names.'),
   },
   async ({ page: slug, withAnswers }, owner, request) => {
     const page = await publishedPage(request, owner, slug);

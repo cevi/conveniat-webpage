@@ -6,7 +6,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 interface Space {
   /** how high the sheet beside the notes is */
   sheet: number;
-  /** how much higher the open note is than a closed one */
+  /** how much higher the open notes are than closed ones */
   opened: number;
 }
 
@@ -40,11 +40,17 @@ export const useFittingNotes = (
   const [space, setSpace] = useState<Space>({ sheet: Number.POSITIVE_INFINITY, opened: 0 });
   const measure = useEffectEvent(() => {
     const sheet = column.current?.parentElement?.previousElementSibling;
-    const open = list.current?.querySelector('[aria-expanded="true"]')?.parentElement;
+    // the one that is open and the one somebody is writing
+    const open = list.current?.querySelectorAll(
+      '[data-note][aria-expanded="true"], [data-new-note]',
+    );
     const next = {
       // the padding of the column at both ends
       sheet: (sheet?.clientHeight ?? 0) - 36,
-      opened: open === undefined || open === null ? 0 : open.offsetHeight + 6 - lineHeight,
+      opened: [...(open ?? [])].reduce(
+        (sum, note) => sum + (note.parentElement?.offsetHeight ?? 0) + 6 - lineHeight,
+        0,
+      ),
     };
     setSpace((current) =>
       current.sheet === next.sheet && current.opened === next.opened ? current : next,

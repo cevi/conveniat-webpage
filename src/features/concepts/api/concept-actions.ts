@@ -4,7 +4,10 @@ import type { EntryAuthor } from '@/features/concepts/api/entry-author';
 import { authorshipOf } from '@/features/concepts/api/entry-author';
 import { conceptErrorTexts } from '@/features/concepts/error-texts';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
+import { placeText } from '@/features/concepts/markdown/place-text';
+import { relationId } from '@/features/concepts/payload-cms/relation-id';
 import type { ConceptViewer } from '@/features/concepts/types';
+import { findPassage, withoutSpaces } from '@/features/concepts/utils/passage';
 import type {
   ConceptFeedbackEntry,
   ConceptItem,
@@ -25,7 +28,9 @@ export type EntryTarget =
   | { kind: 'question'; key: string }
   | { kind: 'pin'; id: string }
   /** a new comment on a spot of a picture, in percent */
-  | { kind: 'spot'; picture: string; x: number; y: number };
+  | { kind: 'spot'; picture: string; x: number; y: number }
+  /** a new comment on a passage of the text */
+  | { kind: 'passage'; place: string; quote: string; before: string };
 
 const findItem = async (
   payload: BasePayload,
@@ -108,10 +113,19 @@ export const addConceptEntry = async (
       item = await createConceptPin(payload, page.id, { ...target, topic: picture.topicKey });
       break;
     }
+    case 'passage': {
+      // nobody puts words into the mouth of the concept
+      const shown = placeText(parseConcept(page.topics), target.place);
+      if (shown === undefined || findPassage(withoutSpaces(shown), target) === undefined) {
+        throw conceptError('NOT_FOUND', 'gone');
+      }
+      item = await createConceptPin(payload, page.id, target);
+      break;
+    }
   }
   if (typeof item.closedAt === 'string') throw conceptError('CONFLICT', 'closed');
 
-  return payload.create({
+  const entry = await payload.create({
     collection: 'concept-feedback',
     depth: 0,
     data: {
@@ -121,6 +135,16 @@ export const addConceptEntry = async (
       ...authorshipOf(author),
     },
   });
+  // the page may have been deleted since the access was checked
+  const { totalDocs } = await payload.count({
+    collection: 'concept-pages',
+    where: { id: { equals: page.id } },
+  });
+  if (totalDocs === 0) {
+    await payload.delete({ collection: 'concept-feedback', id: entry.id, depth: 0 });
+    throw conceptError('NOT_FOUND', 'gone');
+  }
+  return entry;
 };
 
 const findOwnEntry = async (
@@ -168,6 +192,13 @@ export const deleteConceptEntry = async (
 ): Promise<void> => {
   const entry = await findOwnEntry(payload, page, id, viewer);
   await payload.delete({ collection: 'concept-feedback', id: entry.id, depth: 0 });
+  // the date of the item tells whoever reads over MCP that something is gone
+  await payload.update({
+    collection: 'concept-items',
+    id: relationId(entry.item),
+    depth: 0,
+    data: {},
+  });
 };
 
 /**

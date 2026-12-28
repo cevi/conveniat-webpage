@@ -5,6 +5,13 @@ export interface DraftSpot {
   y: number;
 }
 
+/** A passage of the text somebody is about to comment on, see `passage.ts`. */
+export interface DraftPassage {
+  place: string;
+  quote: string;
+  before: string;
+}
+
 /**
  * What somebody has typed on a page and not sent yet, by what it is written on. A key is there as
  * long as its field is open, also while the field is empty.
@@ -12,9 +19,11 @@ export interface DraftSpot {
 export interface ConceptDrafts {
   texts: Readonly<Record<string, string>>;
   spot?: DraftSpot | undefined;
+  passage?: DraftPassage | undefined;
 }
 
 export const SPOT_DRAFT = 'stelle';
+export const PASSAGE_DRAFT = 'textstelle';
 export const questionDraft = (key: string): string => `frage:${key}`;
 export const pinDraft = (id: string): string => `bild:${id}`;
 /** A piece of the page's own text the server did not take. */
@@ -79,4 +88,5 @@ export const withText = (drafts: ConceptDrafts, key: string, text: string): Conc
 export const withoutText = (drafts: ConceptDrafts, key: string): ConceptDrafts => ({
   texts: Object.fromEntries(Object.entries(drafts.texts).filter(([name]) => name !== key)),
   ...(key === SPOT_DRAFT ? {} : { spot: drafts.spot }),
+  ...(key === PASSAGE_DRAFT ? {} : { passage: drafts.passage }),
 });

@@ -32,6 +32,12 @@ export interface ParsedConcept {
   problems: ConceptProblem[];
 }
 
+/** The pictures a block shows itself, without those of the blocks inside it. */
+const picturesOf = (block: ConceptBlock): ConceptPicture[] => {
+  if (block.type === 'pictures') return block.pictures;
+  return block.type === 'steps' ? [block.picture] : [];
+};
+
 /** All blocks of a topic with the ones inside them. */
 const walk = (blocks: readonly ConceptBlock[]): ConceptBlock[] =>
   blocks.flatMap((block): ConceptBlock[] => {
@@ -53,6 +59,10 @@ const walk = (blocks: readonly ConceptBlock[]): ConceptBlock[] =>
       }
     }
   });
+
+/** The names of all pictures in some blocks, the ones inside other blocks included. */
+export const pictureKeysIn = (blocks: readonly ConceptBlock[]): string[] =>
+  walk(blocks).flatMap((block) => picturesOf(block).map(({ key }) => key));
 
 const isArchived = (block: ConceptBlock): boolean =>
   (block.type === 'question' || block.type === 'task') && block.archived;
@@ -118,10 +128,7 @@ export const parseConcept = (stored: readonly StoredTopic[] | null | undefined):
     if (isTopicArchived) continue;
 
     for (const block of walk(blocks)) {
-      let pictures: ConceptPicture[] = [];
-      if (block.type === 'pictures') pictures = block.pictures;
-      if (block.type === 'steps') pictures = [block.picture];
-      for (const picture of pictures) {
+      for (const picture of picturesOf(block)) {
         if (pictureKeys.has(picture.key)) continue;
         pictureKeys.add(picture.key);
         result.pictures.push({ ...picture, ...place });

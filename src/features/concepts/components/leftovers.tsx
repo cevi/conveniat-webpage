@@ -1,16 +1,19 @@
 'use client';
 
 import { CommentPicture } from '@/features/concepts/components/comment-picture';
+import type { ConceptPageData } from '@/features/concepts/components/concept-context';
 import { useConcept } from '@/features/concepts/components/concept-context';
 import {
   mutedClassName,
   textButtonClassName,
   topicTitleClassName,
 } from '@/features/concepts/components/concept-styles';
-import { NoteCard, PinNote } from '@/features/concepts/components/note';
+import { NoteCard, PassageNote, PinNote } from '@/features/concepts/components/note';
+import { TASKS_PLACE } from '@/features/concepts/markdown/place-text';
 import { conceptText } from '@/features/concepts/texts';
 import {
   entryDraft,
+  PASSAGE_DRAFT,
   pinDraft,
   questionDraft,
   SPOT_DRAFT,
@@ -50,6 +53,28 @@ const FormerPictures: React.FC = () => {
   );
 };
 
+/** The places in the text somebody can comment on. */
+const placesOf = ({ topics, tasks }: ConceptPageData): Set<string> =>
+  new Set([...topics.map(({ key }) => key), ...(tasks.length > 0 ? [TASKS_PLACE] : [])]);
+
+/** The comments on topics the page no longer shows. */
+const FormerPassages: React.FC = () => {
+  const { page, feedback } = useConcept();
+  const places = placesOf(page);
+  const former = feedback.passages.filter(({ place }) => !places.has(place));
+  if (former.length === 0) return;
+  return (
+    <section className={sectionClassName}>
+      <h2 className={topicTitleClassName}>{conceptText('formerPassages', page.locale)}</h2>
+      <div className="grid gap-[6px]">
+        {former.map((passage) => (
+          <PassageNote key={passage.id} passage={passage} />
+        ))}
+      </div>
+    </section>
+  );
+};
+
 /** Texts whose question, comment or picture is gone since somebody began to type them. */
 const UnsentTexts: React.FC = () => {
   const { page, feedback, drafts } = useConcept();
@@ -58,12 +83,15 @@ const UnsentTexts: React.FC = () => {
   const questions = page.topics.flatMap(({ blocks }) =>
     blocks.flatMap((block) => (block.type === 'question' ? [block.key] : [])),
   );
-  const entries = [...feedback.questions, ...feedback.pins].flatMap((item) => item.entries);
+  const entries = [...feedback.questions, ...feedback.pins, ...feedback.passages].flatMap(
+    (item) => item.entries,
+  );
   const places = new Set([
     ...questions.map((key) => questionDraft(key)),
-    ...feedback.pins.map(({ id }) => pinDraft(id)),
+    ...[...feedback.pins, ...feedback.passages].map(({ id }) => pinDraft(id)),
     ...entries.map(({ id }) => entryDraft(id)),
     ...(page.pictures.some(({ key }) => key === drafts.spot?.picture) ? [SPOT_DRAFT] : []),
+    ...(placesOf(page).has(drafts.passage?.place ?? '') ? [PASSAGE_DRAFT] : []),
   ]);
   const lost = Object.entries(drafts.texts).filter(
     ([key, text]) => text.trim() !== '' && !places.has(key),
@@ -97,6 +125,7 @@ const UnsentTexts: React.FC = () => {
 export const Leftovers: React.FC = () => (
   <>
     <FormerPictures />
+    <FormerPassages />
     <UnsentTexts />
   </>
 );

@@ -135,7 +135,7 @@ export const compareTexts = (before: string, after: string): ConceptTextChangeEn
   });
 };
 
-/** The latest changes, of one topic or of the whole page, the newest first. */
+/** The latest changes, or all since a time, of one topic or of the whole page, the newest first. */
 export const findTextChanges = async (
   payload: BasePayload,
   pageId: string,
@@ -151,7 +151,9 @@ export const findTextChanges = async (
       ],
     },
     depth: 0,
-    limit: SHOWN_CHANGES,
+    // whoever asks for everything since a time must not miss the older ones
+    pagination: since === undefined,
+    limit: since === undefined ? SHOWN_CHANGES : 0,
     sort: '-updatedAt',
   });
   return docs;

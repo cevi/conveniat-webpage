@@ -40,7 +40,7 @@ export const QuestionBox: React.FC<{ question: ConceptQuestion; topicKey: string
       id={questionAnchor(question.key)}
       className={cn(boxClassName, boxClassNames[tone], 'my-[14px] scroll-mt-[20px]')}
     >
-      <p className={cn(labelClassName, labelClassNames[tone])}>
+      <p data-label className={cn(labelClassName, labelClassNames[tone])}>
         {state === 'open' ? label : `${label}, ${conceptText(state, locale)}`}
       </p>
       <h3 className={boxTitleClassName}>
