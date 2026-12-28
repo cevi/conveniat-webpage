@@ -435,8 +435,9 @@ export function useNativePush(): {
   const registrationInFlightReference = useRef<string | undefined>(undefined);
   /** Token already removed from the backend because it arrived while push is opted out. */
   const optedOutTokenReference = useRef<string | undefined>(undefined);
-  /** What the latest token event of a guest still has to tell the backend once they log in. */
+  /** What the latest token event without a session still has to tell the backend after a login. */
   const heldTokenUpdateReference = useRef<(() => void) | undefined>(undefined);
+  const hasSessionReference = useRef(false);
   const isOptedOut = usePreference('native-push-opted-out');
   const authStatus = useAuthStatus();
 
@@ -557,14 +558,15 @@ export function useNativePush(): {
       }
     };
 
-    // A subscription belongs to an account, and the 401 a guest would get signs them out and
-    // sends them to the login step. Only the skipped login makes a guest: a missing session
-    // alone can be an expired one, which has to end in that 401.
+    // A subscription belongs to an account, and without a session the server answers 401,
+    // which signs out and sends the page to the login step: a guest, or the page right after a
+    // logout. The update waits for a session instead. An expired session reaches the login
+    // step through `useOnboardingRecheck`, which asks the server itself.
     const updateSubscription = (update: () => void): void => {
-      if (isCookieTrue(Cookie.HAS_SKIPPED_AUTH)) {
-        heldTokenUpdateReference.current = update;
-      } else {
+      if (hasSessionReference.current) {
         update();
+      } else {
+        heldTokenUpdateReference.current = update;
       }
     };
 
@@ -908,8 +910,9 @@ export function useNativePush(): {
     trpcQueries,
   ]);
 
-  // Whoever has a session is no guest any more.
+  // Whoever has a session gets the held token update and is no guest any more.
   useEffect(() => {
+    hasSessionReference.current = authStatus === 'authenticated';
     if (authStatus !== 'authenticated') return;
     // A guest was never asked for push, so the next start runs the onboarding for that step.
     if (isCookieTrue(Cookie.HAS_SKIPPED_AUTH)) forgetOnboardingComplete();
