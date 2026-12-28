@@ -11,13 +11,14 @@ import {
   useLocateOnArrival,
 } from '@/features/map/hooks/use-locate-control';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
+import { MAP_SEARCH_ATTRIBUTE } from '@/features/map/utils/annotation-focus';
 import type { MapFilter, MapFilterId } from '@/features/map/utils/map-filters';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 const searchLabel: StaticTranslationString = {
   de: 'Ort oder Quartier suchen',
@@ -99,6 +100,32 @@ const FloatingStatus: React.FC<{
 );
 
 /**
+ * Says on the map's box how far down the controls at its top reach, for what stands below them:
+ * they grow with the count of a filter and with a notice.
+ */
+const useSearchBottomVariable = (): React.RefObject<HTMLDivElement | null> => {
+  const reference = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = reference.current;
+    const box = element?.parentElement;
+    if (element === null || box === null || box === undefined) return;
+    const publish = (): void =>
+      box.style.setProperty(
+        '--map-search-bottom',
+        `calc(12px + var(--app-logo-overhang, 0px) + ${element.offsetHeight}px)`,
+      );
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(element);
+    return (): void => {
+      observer.disconnect();
+      box.style.removeProperty('--map-search-bottom');
+    };
+  }, []);
+  return reference;
+};
+
+/**
  * Over the map: the search for a place or a Quartier, the filters under it, and the buttons in
  * the corner. The map moves to what the search or a filter finds. A filter says how many places
  * it found, a search that finds nothing says so, and both offer the way back.
@@ -112,12 +139,27 @@ export const MapSearchRow: React.FC<{
   onFilter: (filterId?: MapFilterId) => void;
   /** the map stays here when the user is far away */
   campCenter: [number, number];
+  /** on a desktop the panel of a place is open under the search, which then stands on it */
+  isOnPanel?: boolean;
   /** more chips at the end of the row, for what is not a kind of place */
   extraChips?: React.ReactNode;
-}> = ({ value, onSearch, results, filters, activeFilter, onFilter, campCenter, extraChips }) => {
+}> = ({
+  value,
+  onSearch,
+  results,
+  filters,
+  activeFilter,
+  onFilter,
+  campCenter,
+  isOnPanel = false,
+  extraChips,
+}) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const { locate, tryLocate, state: locateState, distanceKm } = useLocateControl(campCenter);
   const [dismissedState, setDismissedState] = useState<LocateState | undefined>();
+  // "Weg anzeigen" looks for the position with the same control, and its answer is new as well
+  if (locateState === 'searching' && dismissedState !== undefined) setDismissedState(undefined);
+  const reference = useSearchBottomVariable();
   useLocateOnArrival(tryLocate);
   useFitToSearchResults(value, results, activeFilter);
 
@@ -151,8 +193,13 @@ export const MapSearchRow: React.FC<{
         aria-hidden="true"
         className="from-page pointer-events-none absolute inset-x-0 top-0 z-30 h-[calc(120px+var(--app-logo-overhang,0px))] bg-linear-to-b from-80% to-transparent xl:hidden"
       />
-      {/* only the controls take a tap: between them it goes to the map */}
-      <div className="pointer-events-none absolute top-[calc(12px+var(--app-logo-overhang,0px))] right-0 left-0 z-50 xl:right-auto xl:w-[380px]">
+      {/* Only the controls take a tap: between them it goes to the map. On a desktop they lie above
+          the panel of a place (z-110), on a phone a sheet pulled up covers them. */}
+      <div
+        ref={reference}
+        {...{ [MAP_SEARCH_ATTRIBUTE]: '' }}
+        className="pointer-events-none absolute top-[calc(12px+var(--app-logo-overhang,0px))] right-0 left-0 z-50 xl:right-auto xl:z-[111] xl:w-[380px]"
+      >
         {/* the app's search, white with a line as on the grey page, floating over the map */}
         <AppSearchBar
           onPage
@@ -160,27 +207,30 @@ export const MapSearchRow: React.FC<{
           value={value}
           onChange={(event) => onSearch(event.target.value)}
           onClear={() => onSearch('')}
-          className={cn('pointer-events-auto mx-[16px]', floatingClassName)}
+          className={cn(
+            'pointer-events-auto mx-[16px]',
+            floatingClassName,
+            isOnPanel && 'xl:bg-quiet xl:border-transparent xl:shadow-none',
+          )}
         />
-        {(filters.length > 0 || Boolean(extraChips)) && (
-          <div
-            role="group"
-            aria-label={filtersLabel[locale]}
-            className="pointer-events-auto flex w-fit max-w-full [scrollbar-width:none] gap-[8px] overflow-x-auto overscroll-x-contain px-[16px] py-[4px] [&::-webkit-scrollbar]:hidden"
-          >
-            {filters.map(({ id, label, Icon }) => (
-              <MapFilterChip
-                key={id}
-                label={label[locale]}
-                Icon={Icon}
-                chosen={id === activeFilter}
-                onClick={() => onFilter(id === activeFilter ? undefined : id)}
-                {...(id === 'favourites' && { iconClassName: 'fill-amber-500 text-amber-700' })}
-              />
-            ))}
-            {extraChips}
-          </div>
-        )}
+        <div
+          role="group"
+          aria-label={filtersLabel[locale]}
+          // the extra chips decide themselves whether they show, so only the row knows it is empty
+          className="pointer-events-auto flex w-fit max-w-full [scrollbar-width:none] gap-[8px] overflow-x-auto overscroll-x-contain px-[16px] py-[4px] empty:hidden [&::-webkit-scrollbar]:hidden"
+        >
+          {filters.map(({ id, label, Icon }) => (
+            <MapFilterChip
+              key={id}
+              label={label[locale]}
+              Icon={Icon}
+              chosen={id === activeFilter}
+              onClick={() => onFilter(id === activeFilter ? undefined : id)}
+              {...(id === 'favourites' && { iconClassName: 'fill-amber-500 text-amber-700' })}
+            />
+          ))}
+          {extraChips}
+        </div>
         <FloatingStatus message={message} action={action} />
         <div role="status" className="pointer-events-auto mx-[16px]">
           {locateState !== dismissedState && (

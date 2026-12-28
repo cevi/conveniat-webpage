@@ -9,7 +9,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { PanInfo } from 'framer-motion';
 import { motion, useReducedMotion } from 'framer-motion';
 import type React from 'react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const moreLabel: StaticTranslationString = {
   de: 'Mehr anzeigen',
@@ -67,6 +67,25 @@ export const settleSheet = (
   )[0];
 };
 
+/**
+ * How much of its bottom a page keeps clear of the sheet, as a CSS variable on the element the
+ * sheet is rendered in. The page's own controls count with it to stand on the sheet. Pulled up to
+ * its full height the sheet leaves no room for them, and covers them.
+ */
+const useSheetHeightVariable = (
+  area: React.RefObject<HTMLDivElement | null>,
+  snap: SheetSnap | undefined,
+): void => {
+  useEffect(() => {
+    const page = area.current?.parentElement;
+    if (page === null || page === undefined || snap === undefined) return;
+    page.style.setProperty('--sheet-height', snapHeights[snap === 'full' ? 'half' : snap]);
+    return (): void => {
+      page.style.removeProperty('--sheet-height');
+    };
+  }, [area, snap]);
+};
+
 /** A panel slides in from the side it is docked to; a sheet comes up from below. */
 const motionFrom = (docked: boolean): { x?: number; y?: string; opacity?: number } =>
   docked ? { x: -24, opacity: 0 } : { y: '100%' };
@@ -81,6 +100,11 @@ export interface PeekSheetProperties {
   contentKey: string;
   /** an attribute on the area the sheet covers at rest, for the page to measure */
   areaAttribute?: string;
+  /**
+   * The height, in CSS, that the page's own controls take at the top of the docked panel: they
+   * stand on it, and what the panel is about starts below them.
+   */
+  dockedTop?: string | undefined;
   header: React.ReactNode;
   children: React.ReactNode;
 }
@@ -96,12 +120,15 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
   onSnapChange,
   contentKey,
   areaAttribute,
+  dockedTop,
   header,
   children,
 }) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const docked = useIsDesktop();
   const reduceMotion = useReducedMotion() ?? false;
+  const areaReference = useRef<HTMLDivElement>(null);
+  useSheetHeightVariable(areaReference, open && !docked ? snap : undefined);
   const sheetReference = useRef<HTMLDivElement>(null);
   const openerReference = useRef<HTMLElement | undefined>(undefined);
   // the height under the finger, and the one the pull started from
@@ -136,6 +163,7 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
         // The area at rest. The sheet in it slides in and follows the finger, so measuring that one
         // would give the height of a single frame.
         <div
+          ref={areaReference}
           {...(areaAttribute !== undefined && { [areaAttribute]: '' })}
           className={cn(
             'pointer-events-none z-[110]',
@@ -181,7 +209,9 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
                         'transition-[height] duration-200 ease-out',
                     ),
               )}
-              style={docked ? {} : { height: pulledHeight ?? snapHeights[snap] }}
+              style={
+                docked ? { paddingTop: dockedTop } : { height: pulledHeight ?? snapHeights[snap] }
+              }
               initial={reduceMotion ? false : motionFrom(docked)}
               animate={{ x: 0, y: 0, opacity: 1 }}
               transition={{ type: 'tween', duration: reduceMotion ? 0 : 0.24, ease: 'easeOut' }}
@@ -197,7 +227,7 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
             >
               <motion.div className="shrink-0 touch-none select-none" {...(docked ? {} : pull)}>
                 {docked ? (
-                  <div className="h-3" />
+                  <div className={cn('h-3', dockedTop !== undefined && 'border-line border-t')} />
                 ) : (
                   // the grabber works with a tap and a key as well; its touch area is larger than it
                   <button

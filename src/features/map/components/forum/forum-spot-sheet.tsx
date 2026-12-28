@@ -2,8 +2,13 @@
 
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/buttons/button';
+import type { SheetSnap } from '@/components/ui/peek-sheet';
 import { SectionLabel } from '@/components/ui/section-label';
 import { forumMapText } from '@/features/map/components/forum/forum-map-texts';
+import {
+  ANNOTATION_DRAWER_ATTRIBUTE,
+  BELOW_MAP_SEARCH,
+} from '@/features/map/utils/annotation-focus';
 import { composerHrefFor, type NearbyAnnotation } from '@/features/map/utils/nearest-annotation';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useToggleForumLike } from '@/hooks/use-toggle-forum-like';
@@ -15,6 +20,7 @@ import { cn } from '@/utils/tailwindcss-override';
 import { Lock, Plus, ThumbsUp } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
+import { useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
@@ -99,7 +105,8 @@ const ForumSpotActions: React.FC<{
 
 /**
  * What the forum knows about a spot of the map and what to do there: the reports first, so nobody
- * reports the same thing twice, then a new one. Open while there is a `spot`.
+ * reports the same thing twice, then a new one. Open while there is a `spot`, beside the map like
+ * the details of a place: with reports half pulled up, so they and the new one are both in sight.
  */
 export const ForumSpotSheet: React.FC<{
   spot: [number, number] | undefined;
@@ -110,8 +117,17 @@ export const ForumSpotSheet: React.FC<{
   onClose: () => void;
 }> = ({ spot, annotation, posts, topicId, onClose }) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
+  // how far the user pulled the sheet of one spot says nothing about the next
+  const [pulled, setPulled] = useState<{ spot: [number, number]; snap: SheetSnap } | undefined>();
+  const restingSnap: SheetSnap = posts.length > 0 ? 'half' : 'peek';
   return (
     <BottomSheet
+      modal={false}
+      snap={pulled !== undefined && pulled.spot === spot ? pulled.snap : restingSnap}
+      onSnapChange={(snap) => spot !== undefined && setPulled({ spot, snap })}
+      contentKey={spot?.join('/') ?? ''}
+      areaAttribute={ANNOTATION_DRAWER_ATTRIBUTE}
+      dockedTop={BELOW_MAP_SEARCH}
       open={spot !== undefined}
       onOpenChange={(next) => !next && onClose()}
       title={

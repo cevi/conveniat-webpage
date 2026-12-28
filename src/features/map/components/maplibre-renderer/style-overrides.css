@@ -28,7 +28,8 @@
    12px below it. */
 .map-has-corner-buttons .maplibregl-ctrl-top-right {
   top: auto;
-  bottom: 100px;
+  bottom: calc(var(--sheet-height, 0px) + 100px);
+  transition: bottom 200ms ease-out;
 }
 
 @media (min-width: 80rem) {
@@ -44,11 +45,13 @@
     visibility 150ms;
 }
 
-/* The scale and the swisstopo credit are one quiet pill, side by side. The gap to the map's edge
-   is a margin, because a page that covers that edge sets `bottom` itself. */
+/* The scale and the swisstopo credit are one quiet pill, side by side, on top of a sheet over the
+   map (peek-sheet.tsx). The gap to the map's edge is a margin, because a page that covers that edge
+   sets `bottom` itself. */
 .maplibregl-map .maplibregl-ctrl-bottom-right {
   display: flex;
-  margin: 0 12px 10px 0;
+  margin: 0 12px calc(var(--sheet-height, 0px) + 10px) 0;
+  transition: margin-bottom 200ms ease-out;
   overflow: hidden;
   border-radius: 7px;
 }

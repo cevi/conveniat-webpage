@@ -9,7 +9,10 @@ import { AnnotationForumAndReportSection } from '@/features/map/components/map-a
 import { AnnotationImagesSection } from '@/features/map/components/map-annotations/sections/image-section';
 import { AnnotationOpeningHoursSection } from '@/features/map/components/map-annotations/sections/opening-hours-section';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
-import { ANNOTATION_DRAWER_ATTRIBUTE } from '@/features/map/utils/annotation-focus';
+import {
+  ANNOTATION_DRAWER_ATTRIBUTE,
+  BELOW_MAP_SEARCH,
+} from '@/features/map/utils/annotation-focus';
 import type { Locale } from '@/types/types';
 import type React from 'react';
 import { useState } from 'react';
@@ -32,7 +35,11 @@ export const AnnotationDetailsDrawer: React.FC<{
   closeDrawer: () => void;
   annotation: CampMapAnnotationPoint | CampMapAnnotationPolygon;
   locale: Locale;
-}> = ({ closeDrawer, annotation, locale }) => {
+  /** the map has its search, which stands at the top of the panel on a desktop */
+  enableSearch?: boolean;
+  /** where "Weg anzeigen" stays when the user is far away */
+  campCenter?: [number, number];
+}> = ({ closeDrawer, annotation, locale, enableSearch = false, campCenter }) => {
   const [snap, setSnap] = useState<SheetSnap>('peek');
 
   return (
@@ -48,10 +55,12 @@ export const AnnotationDetailsDrawer: React.FC<{
       contentKey={annotation.id}
       // `useFlyToAnnotation` measures how much of the map this covers
       areaAttribute={ANNOTATION_DRAWER_ATTRIBUTE}
+      dockedTop={enableSearch ? BELOW_MAP_SEARCH : undefined}
     >
       <AnnotationDrawerHeader
         annotation={annotation}
         locale={locale}
+        campCenter={campCenter}
         // at once: the map is fitted beside the sheet as it measures it next
         onShowWay={() => flushSync(() => setSnap('peek'))}
       />

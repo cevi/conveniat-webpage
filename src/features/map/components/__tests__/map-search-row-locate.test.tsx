@@ -66,6 +66,7 @@ jest.mock('maplibre-gl', () => ({
 }));
 
 interface FakeControl {
+  trigger: () => boolean;
   watchState: string;
   succeed: (longitude: number, latitude: number) => void;
   fail: (code: number) => void;
@@ -85,6 +86,13 @@ const map = {
   hasControl: (): boolean => false,
   getContainer: (): HTMLElement => document.body,
 } as unknown as MapLibre;
+
+// jsdom has no layout to observe
+globalThis.ResizeObserver = class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+};
 
 const PERMISSION_DENIED = 1;
 const POSITION_UNAVAILABLE = 2;
@@ -126,6 +134,17 @@ describe('MapSearchRow locating the user', () => {
     expect(screen.queryByText(deniedTitle)).toBeNull();
 
     fireEvent.click(locateButton());
+    act(() => control().fail(PERMISSION_DENIED));
+    expect(screen.getByText(deniedTitle)).toBeTruthy();
+  });
+
+  it('says it again when "Weg anzeigen" tried with the same control', () => {
+    act(() => control().fail(PERMISSION_DENIED));
+    dismiss();
+
+    act(() => {
+      control().trigger();
+    });
     act(() => control().fail(PERMISSION_DENIED));
     expect(screen.getByText(deniedTitle)).toBeTruthy();
   });

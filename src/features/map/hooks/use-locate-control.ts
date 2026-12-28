@@ -1,5 +1,5 @@
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
-import { distanceKmBetween } from '@/features/map/utils/camp-distance';
+import { distanceKmBetween, FAR_FROM_CAMP_KM } from '@/features/map/utils/camp-distance';
 import type { GeolocateErrorEvent, GeolocatePositionEvent } from 'maplibre-gl';
 import { GeolocateControl } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,9 +14,6 @@ export const OWN_LOCATE_BUTTON_CLASS = 'map-has-own-locate-button';
  * - `denied` when the user or the browser refused, `unavailable` when there is no fix or no GPS
  */
 export type LocateState = 'idle' | 'searching' | 'active' | 'far' | 'denied' | 'unavailable';
-
-/** Beyond this distance the map stays at the camp instead of moving to the user. */
-const FAR_FROM_CAMP_KM = 5;
 
 /**
  * Finding oneself on the map, from a button the page draws itself. MapLibre's control does the

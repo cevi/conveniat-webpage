@@ -12,6 +12,7 @@ import {
   getRecenteredMapCenterPoint,
   getUnobstructedRegion,
   isAnnotationComfortablyVisible,
+  MAP_SEARCH_ATTRIBUTE,
 } from '@/features/map/utils/annotation-focus';
 import type * as maplibregl from 'maplibre-gl';
 import { useEffect } from 'react';
@@ -20,20 +21,24 @@ const FLY_TO_DURATION_IN_MS = 1000;
 
 /**
  * Measures how much of the map canvas the place details cover: the lower part under the sheet on a
- * phone, the left part under the panel on a desktop.
+ * phone, the left part under the panel on a desktop. On a phone the search and its chips cover the
+ * top as well.
  *
  * They are a sibling of the map container and the user can resize the sheet, so their actual size
  * is read from the DOM instead of being assumed.
  *
- * @returns the covered width and height in CSS pixels, `0` if no place is open
+ * @returns the covered width and heights in CSS pixels, `0` if no place is open
  */
 export const measureObstruction = (map: maplibregl.Map): Obstruction => {
-  const details = (map.getContainer().parentElement ?? document).querySelector(
-    `[${ANNOTATION_DRAWER_ATTRIBUTE}]`,
-  );
+  const page = map.getContainer().parentElement ?? document;
+  const details = page.querySelector(`[${ANNOTATION_DRAWER_ATTRIBUTE}]`);
   if (!details) return { left: 0, bottom: 0 };
 
-  return getObstruction(map.getCanvas().getBoundingClientRect(), details.getBoundingClientRect());
+  const canvas = map.getCanvas().getBoundingClientRect();
+  const covered = getObstruction(canvas, details.getBoundingClientRect());
+  const search = page.querySelector(`[${MAP_SEARCH_ATTRIBUTE}]`);
+  if (search === null || covered.left > 0) return covered;
+  return { ...covered, top: Math.max(0, search.getBoundingClientRect().bottom - canvas.top) };
 };
 
 /**

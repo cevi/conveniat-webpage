@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/buttons/button';
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { InitialMapPose } from '@/features/map/types/types';
+import { BELOW_MAP_SEARCH } from '@/features/map/utils/annotation-focus';
 import { isOutsideOfflineCampBounds } from '@/features/map/utils/offline-camp-bounds';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useOnlineStatus } from '@/hooks/use-online-status';
@@ -68,10 +69,11 @@ export const MapOfflineBoundsNotice: React.FC<{ initialMapPose: InitialMapPose }
   };
 
   return (
-    // below the search row and the round buttons under it, which end at 160px
+    // below the search and the chips, and whatever they say under them
     <div
       role="status"
-      className="absolute top-[calc(172px+var(--app-logo-overhang,0px))] right-6 left-6 z-30 mx-auto max-w-sm"
+      className="absolute right-6 left-6 z-30 mx-auto max-w-sm"
+      style={{ top: BELOW_MAP_SEARCH }}
     >
       {!isOnline && isOutside && (
         <div className="border-line bg-quiet flex flex-col gap-3 rounded-[14px] border p-3.5 shadow-[0_2px_10px_rgba(0,0,0,0.15)]">

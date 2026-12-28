@@ -1,7 +1,9 @@
 /**
  * @jest-environment jsdom
  */
+import type { ForumSpot } from '@/features/map/components/forum/forum-map-overlays';
 import { ForumMapOverlays } from '@/features/map/components/forum/forum-map-overlays';
+import { ForumReportsChip } from '@/features/map/components/forum/forum-reports-chip';
 import { setForumReportsShown } from '@/features/map/components/forum/use-forum-reports-layer';
 import { MapContext } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPoint } from '@/features/map/types/types';
@@ -10,6 +12,8 @@ import { createTestTrpc } from '@/trpc/test-trpc';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type * as maplibregl from 'maplibre-gl';
 import { useSession } from 'next-auth/react';
+import type React from 'react';
+import { useCallback, useState } from 'react';
 
 let address = '';
 let forumEnabled = true;
@@ -95,9 +99,10 @@ const createFakeMap = (): {
       listeners.get(type)?.delete(listener);
     },
     getContainer: (): HTMLElement => container,
+    getCanvas: (): HTMLElement => container,
+    getCanvasContainer: (): HTMLElement => container,
     getZoom: (): number => 15,
     project: (): { x: number; y: number } => ({ x: 0, y: 0 }),
-    panBy: jest.fn(),
     flyTo,
   };
   return {
@@ -115,6 +120,26 @@ const lngLat = { lng: SPOT[0], lat: SPOT[1] };
 let openReports: ForumPostSummary[];
 const toggleReaction = jest.fn((input: unknown) => ({ input }));
 const onOpenSpot = jest.fn();
+
+/** The Karte as far as the forum needs it: the chip in its row, and the open spot. */
+const Karte: React.FC<{ points: CampMapAnnotationPoint[] }> = ({ points }) => {
+  const [openSpot, setOpenSpot] = useState<ForumSpot | undefined>();
+  const open = useCallback((spot: ForumSpot | undefined): void => {
+    onOpenSpot(spot);
+    setOpenSpot(spot);
+  }, []);
+  return (
+    <>
+      <ForumReportsChip />
+      <ForumMapOverlays
+        annotationPoints={points}
+        annotationPolygons={[]}
+        openSpot={openSpot}
+        onOpenSpot={open}
+      />
+    </>
+  );
+};
 
 const renderOverlays = (
   points: CampMapAnnotationPoint[] = [infopoint],
@@ -137,7 +162,7 @@ const renderOverlays = (
   const fake = createFakeMap();
   render(
     <MapContext.Provider value={fake.map}>
-      <ForumMapOverlays annotationPoints={points} annotationPolygons={[]} onOpenSpot={onOpenSpot} />
+      <Karte points={points} />
     </MapContext.Provider>,
     { wrapper },
   );
@@ -220,7 +245,7 @@ describe('the forum on the camp map', () => {
     fire('contextmenu', { lngLat, preventDefault: jest.fn() });
 
     expect(container.querySelector('[data-spot]')?.getAttribute('data-spot')).toBe('8.301/46.502');
-    expect(onOpenSpot).toHaveBeenCalled();
+    expect(onOpenSpot).toHaveBeenCalledWith({ coordinates: SPOT });
 
     const sheet = screen.getByRole('dialog', { name: 'Bei Infopoint' });
     expect(within(sheet).getByRole('heading', { name: '2 Meldungen hier' })).toBeTruthy();
@@ -271,7 +296,7 @@ describe('the forum on the camp map', () => {
     jest.useFakeTimers();
     try {
       openReports = [];
-      const { fire } = renderOverlays([]);
+      const { container, fire } = renderOverlays([]);
       const touch = { points: [{}], lngLat };
 
       fire('touchstart', touch);
@@ -284,6 +309,17 @@ describe('the forum on the camp map', () => {
       const sheet = screen.getByRole('dialog', { name: 'Hier etwas melden' });
       expect(within(sheet).queryByRole('list')).toBeNull();
       expect(within(sheet).getByRole('link', { name: 'Problem melden' })).toBeTruthy();
+
+      // the tap a browser makes of the lifted finger is not one on the map, the next one is
+      const onMapClick = jest.fn();
+      container.addEventListener('click', onMapClick);
+      const canvas = document.createElement('canvas');
+      container.append(canvas);
+      fire('touchend', touch);
+      fireEvent.click(canvas);
+      expect(onMapClick).not.toHaveBeenCalled();
+      fireEvent.click(canvas);
+      expect(onMapClick).toHaveBeenCalledTimes(1);
     } finally {
       jest.useRealTimers();
     }

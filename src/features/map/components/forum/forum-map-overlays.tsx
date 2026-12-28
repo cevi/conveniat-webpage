@@ -1,6 +1,5 @@
 'use client';
 import { ForumLocationPicker } from '@/features/map/components/forum/forum-location-picker';
-import { ForumReportsChip } from '@/features/map/components/forum/forum-reports-chip';
 import {
   ForumSpotSheet,
   type ForumMapPost,
@@ -12,7 +11,14 @@ import {
 } from '@/features/map/components/forum/use-forum-reports-layer';
 import { LocationPin } from '@/features/map/components/maplibre-renderer/dynamic-lucid-icon-renderer';
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
+import { measureObstruction } from '@/features/map/hooks/use-fly-to-annotation';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
+import {
+  ANNOTATION_FOCUS_MARGINS,
+  getFocusTargetPoint,
+  getUnobstructedRegion,
+  isAnnotationComfortablyVisible,
+} from '@/features/map/utils/annotation-focus';
 import { findNearestAnnotation } from '@/features/map/utils/nearest-annotation';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { distanceInMetres, FORUM_NEARBY_RADIUS_METRES } from '@/lib/forum-shared';
@@ -28,7 +34,7 @@ import {
 } from 'maplibre-gl';
 import { useSearchParams } from 'next/navigation';
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
@@ -43,10 +49,12 @@ interface Cluster {
 }
 
 /** A spot whose sheet is open: one somebody pressed, or the reports behind a marker. */
-interface OpenSpot {
+export interface ForumSpot {
   coordinates: [number, number];
   /** one of the reports behind the marker; missing for a pressed spot, which lists what is near */
   postId?: string;
+  /** a link to a report brings the map this close at least */
+  minZoom?: number;
 }
 
 const clusterPosts = (posts: readonly ForumMapPost[]): Cluster[] => {
@@ -124,7 +132,7 @@ const useForumMarkers = (
   }, [map, clusters, onOpen]);
 };
 
-/** A pin at the pressed spot, for as long as its sheet is open, kept clear of the sheet. */
+/** A pin at the pressed spot, for as long as its sheet is open. */
 const usePressedPin = (map: MaplibreMap | undefined, spot: [number, number] | undefined): void => {
   useEffect(() => {
     if (map === undefined || spot === undefined) return;
@@ -135,19 +143,41 @@ const usePressedPin = (map: MaplibreMap | undefined, spot: [number, number] | un
     );
     element.className = 'pointer-events-none z-[5]';
     const marker = new Marker({ element, anchor: 'bottom' }).setLngLat(spot).addTo(map);
-    // the sheet covers the lower half of the map
-    const { y } = map.project(spot);
-    const height = map.getContainer().clientHeight;
-    if (y > height / 2) map.panBy([0, y - height / 3]);
     return (): void => {
       marker.remove();
     };
   }, [map, spot]);
 };
 
+/** Moves the map when the sheet of the open spot, or the search, would cover it. */
+const useSpotInSight = (map: MaplibreMap | undefined, spot: ForumSpot | undefined): void => {
+  useEffect(() => {
+    if (map === undefined || spot === undefined) return;
+    const { coordinates, minZoom } = spot;
+    const { clientWidth: width, clientHeight: height } = map.getContainer();
+    const region = getUnobstructedRegion({ width, height }, measureObstruction(map));
+    if (
+      minZoom === undefined &&
+      isAnnotationComfortablyVisible(map.project(coordinates), region, ANNOTATION_FOCUS_MARGINS)
+    ) {
+      return;
+    }
+    const target = getFocusTargetPoint(region, ANNOTATION_FOCUS_MARGINS);
+    map.flyTo({
+      center: coordinates,
+      zoom: Math.max(map.getZoom(), minZoom ?? 0),
+      offset: [target.x - width / 2, target.y - height / 2],
+    });
+  }, [map, spot]);
+};
+
+/** A press whose finger lifts is a tap to the browser too, up to this long after. */
+const CLICK_AFTER_PRESS_MS = 500;
+
 /**
  * A long press on the map, or a right click on a desktop, hands the spot to `onPress`. A press
- * that moves is a pan, not a press.
+ * that moves is a pan, not a press. The click a browser may send when the finger lifts is kept from
+ * the map, which would open the place under it, or close the sheet that has just opened.
  */
 const useLongPress = (
   map: MaplibreMap | undefined,
@@ -156,15 +186,29 @@ const useLongPress = (
   useEffect(() => {
     if (map === undefined) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let hasPressed = false;
+    let liftedAt = Number.NEGATIVE_INFINITY;
     const cancel = (): void => {
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
     };
+    const onTouchEnd = (): void => {
+      cancel();
+      if (hasPressed) liftedAt = performance.now();
+      hasPressed = false;
+    };
+    const onClick = (event: MouseEvent): void => {
+      if (performance.now() - liftedAt < CLICK_AFTER_PRESS_MS) event.stopPropagation();
+      liftedAt = Number.NEGATIVE_INFINITY;
+    };
     const onTouchStart = (event: MapTouchEvent): void => {
       cancel();
+      hasPressed = false;
+      liftedAt = Number.NEGATIVE_INFINITY;
       if (event.points.length !== 1) return;
       const { lngLat } = event;
       timer = setTimeout(() => {
+        hasPressed = true;
         onPress([lngLat.lng, lngLat.lat]);
       }, LONG_PRESS_MS);
     };
@@ -175,19 +219,23 @@ const useLongPress = (
       onPress([event.lngLat.lng, event.lngLat.lat]);
     };
     map.on('touchstart', onTouchStart);
-    map.on('touchend', cancel);
+    map.on('touchend', onTouchEnd);
     map.on('touchcancel', cancel);
     map.on('touchmove', cancel);
     map.on('movestart', cancel);
     map.on('contextmenu', onContextMenu);
+    // before MapLibre, which listens on the same element
+    const canvas = map.getCanvasContainer();
+    canvas.addEventListener('click', onClick, { capture: true });
     return (): void => {
       cancel();
       map.off('touchstart', onTouchStart);
-      map.off('touchend', cancel);
+      map.off('touchend', onTouchEnd);
       map.off('touchcancel', cancel);
       map.off('touchmove', cancel);
       map.off('movestart', cancel);
       map.off('contextmenu', onContextMenu);
+      canvas.removeEventListener('click', onClick, { capture: true });
     };
   }, [map, onPress]);
 };
@@ -205,12 +253,15 @@ const useLinkedPost = (): ForumMapPost | undefined => {
   return data;
 };
 
+/** Close enough to tell the report a link names from its neighbours. */
+const LINKED_POST_ZOOM = 17;
+
 /** Shows the reports and opens the one a link names, once per visit of the page. */
 const useOpenLinkedPost = (
   map: MaplibreMap | undefined,
   linkedPost: ForumMapPost | undefined,
   clusters: readonly Cluster[],
-  onOpen: (cluster: Cluster) => void,
+  onOpen: (cluster: Cluster, minZoom: number) => void,
 ): void => {
   const opened = useRef<string | undefined>(undefined);
   // Next.js hides a page that is left and keeps its state, so the same link has to work again
@@ -226,8 +277,7 @@ const useOpenLinkedPost = (
     if (cluster === undefined) return;
     opened.current = linkedPost.id;
     setForumReportsShown(true, { remember: false });
-    map.flyTo({ center: cluster.coordinates, zoom: Math.max(map.getZoom(), 17) });
-    onOpen(cluster);
+    onOpen(cluster, LINKED_POST_ZOOM);
   }, [map, linkedPost, clusters, onOpen]);
 };
 
@@ -239,9 +289,10 @@ const useOpenLinkedPost = (
 export const ForumMapOverlays: React.FC<{
   annotationPoints: readonly CampMapAnnotationPoint[];
   annotationPolygons: readonly CampMapAnnotationPolygon[];
-  /** called when a spot opens its sheet, which takes the place of the details of a map entry */
-  onOpenSpot: () => void;
-}> = ({ annotationPoints, annotationPolygons, onOpenSpot }) => {
+  /** the spot whose sheet is open; the map holds it, because a place and a spot are never both open */
+  openSpot: ForumSpot | undefined;
+  onOpenSpot: (spot?: ForumSpot) => void;
+}> = ({ annotationPoints, annotationPolygons, openSpot, onOpenSpot }) => {
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const map = useMap();
@@ -250,7 +301,6 @@ export const ForumMapOverlays: React.FC<{
   const topicId = parameters.get('topic');
   const available = useForumAvailable(locale);
   const shown = useForumReportsShown();
-  const [openSpot, setOpenSpot] = useState<OpenSpot | undefined>();
 
   const { data } = useQuery(
     trpc.forum.getForumPostMapList.queryOptions({}, { enabled: available }),
@@ -269,23 +319,23 @@ export const ForumMapOverlays: React.FC<{
   );
 
   const openCluster = useCallback(
-    (cluster: Cluster): void => {
-      onOpenSpot();
-      setOpenSpot({ coordinates: cluster.coordinates, postId: cluster.key });
-    },
+    (cluster: Cluster, minZoom?: number): void =>
+      onOpenSpot({
+        coordinates: cluster.coordinates,
+        postId: cluster.key,
+        ...(minZoom !== undefined && { minZoom }),
+      }),
     [onOpenSpot],
   );
   const press = useCallback(
-    (coordinates: [number, number]): void => {
-      onOpenSpot();
-      setOpenSpot({ coordinates });
-    },
+    (coordinates: [number, number]): void => onOpenSpot({ coordinates }),
     [onOpenSpot],
   );
 
   useForumMarkers(available ? map : undefined, visibleClusters, openCluster);
   useLongPress(available && !isPicking ? map : undefined, press);
   usePressedPin(map, openSpot?.postId === undefined ? openSpot?.coordinates : undefined);
+  useSpotInSight(available && !isPicking ? map : undefined, openSpot);
   useOpenLinkedPost(available && !isPicking ? map : undefined, linkedPost, clusters, openCluster);
 
   if (!available) return <></>;
@@ -311,18 +361,12 @@ export const ForumMapOverlays: React.FC<{
   }
 
   return (
-    <>
-      {/* the corner of the map that MapLibre's controls and the search leave free */}
-      <div className="pointer-events-none absolute bottom-[calc(8px+var(--app-tab-bar-height,0px))] left-[16px] z-40">
-        <ForumReportsChip />
-      </div>
-      <ForumSpotSheet
-        spot={openSpot?.coordinates}
-        annotation={annotation}
-        posts={postsHere}
-        topicId={topicId}
-        onClose={() => setOpenSpot(undefined)}
-      />
-    </>
+    <ForumSpotSheet
+      spot={openSpot?.coordinates}
+      annotation={annotation}
+      posts={postsHere}
+      topicId={topicId}
+      onClose={() => onOpenSpot()}
+    />
   );
 };

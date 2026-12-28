@@ -45,6 +45,7 @@ const quartierText = (quartier: MapQuartier): string => {
 interface AnnotationDrawerHeaderProperties {
   annotation: CampMapAnnotationPoint | CampMapAnnotationPolygon;
   locale: Locale;
+  campCenter: [number, number] | undefined;
   /** makes room on the map before it shows the way */
   onShowWay: () => void;
 }
@@ -57,12 +58,13 @@ interface AnnotationDrawerHeaderProperties {
 export const AnnotationDrawerHeader: React.FC<AnnotationDrawerHeaderProperties> = ({
   annotation,
   locale,
+  campCenter,
   onShowWay,
 }) => {
   const { isStarred, toggleStar } = useStar();
   const starred = isStarred(annotation.id);
   const position = useMemo(() => getAnnotationFocusCoordinates(annotation), [annotation]);
-  const { showWay, state } = useShowWay(position);
+  const { showWay, state } = useShowWay(position, campCenter);
   const WayIcon = state === 'searching' ? Loader2 : Navigation;
   const { quartier } = annotation;
   // read defensively: a phone can restore a map from before the Quartier was an object

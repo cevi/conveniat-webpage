@@ -22,8 +22,8 @@ import type {
   ExpressionSpecification,
   FilterSpecification,
   GeoJSONSource,
-  Map as MapLibreMap,
   MapGeoJSONFeature,
+  Map as MapLibreMap,
   MapMouseEvent,
 } from 'maplibre-gl';
 import { useEffect, useState } from 'react';

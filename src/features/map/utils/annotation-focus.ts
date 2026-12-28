@@ -25,17 +25,28 @@ export interface EdgeMargins {
   left: number;
 }
 
-/** How much of the map canvas the place details cover, from its left and from its bottom edge. */
+/** How much of the map canvas is covered, from its left, its bottom and its top edge. */
 export interface Obstruction {
   left: number;
   bottom: number;
+  /** what the search and its chips take on a phone; on a desktop they stand on the panel */
+  top?: number;
 }
 
 /**
- * Marks the place details in the DOM, the sheet on a phone and the panel on a desktop, so that the
- * fly-to logic can measure how much of the map canvas they cover.
+ * Marks the details of a place or of a forum spot in the DOM, the sheet on a phone and the panel on
+ * a desktop, so that the fly-to logic can measure how much of the map canvas they cover.
  */
 export const ANNOTATION_DRAWER_ATTRIBUTE = 'data-annotation-drawer';
+
+/** Marks the search and its chips over the map, for the same measurement. */
+export const MAP_SEARCH_ATTRIBUTE = 'data-map-search';
+
+/**
+ * Where the map is free below the search, its chips and what they say, in CSS. `MapSearchRow` sets
+ * the variable while it is on the map.
+ */
+export const BELOW_MAP_SEARCH = 'calc(var(--map-search-bottom, 108px) + 8px)';
 
 /**
  * Space that has to stay free around an annotation for it to count as "comfortably visible".
@@ -108,7 +119,7 @@ export const getUnobstructedRegion = (
   canvasSize: { width: number; height: number },
   obstruction: Obstruction,
 ): ScreenRectangle => ({
-  top: 0,
+  top: Math.min(canvasSize.height, Math.max(0, obstruction.top ?? 0)),
   right: canvasSize.width,
   bottom: Math.max(0, canvasSize.height - Math.max(0, obstruction.bottom)),
   left: Math.min(canvasSize.width, Math.max(0, obstruction.left)),

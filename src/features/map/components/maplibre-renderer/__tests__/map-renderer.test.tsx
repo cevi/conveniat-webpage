@@ -4,7 +4,7 @@
 
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
 import { createTestTrpc } from '@/trpc/test-trpc';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type React from 'react';
 
 jest.mock(
@@ -32,23 +32,48 @@ jest.mock('@/features/map/hooks/use-map-initialization', () => ({
   }),
 }));
 jest.mock('@/features/map/components/forum/forum-map-overlays', () => ({
-  ForumMapOverlays: (): React.ReactNode => <></>,
+  ForumMapOverlays: ({
+    openSpot,
+    onOpenSpot,
+  }: {
+    openSpot: object | undefined;
+    onOpenSpot: (spot: object) => void;
+  }): React.ReactNode => (
+    <>
+      <button type="button" onClick={() => onOpenSpot({ coordinates: [8.3, 46.5] })}>
+        Lange drücken
+      </button>
+      {openSpot !== undefined && <p>Meldungen hier</p>}
+    </>
+  ),
+}));
+jest.mock('@/features/map/components/forum/forum-reports-chip', () => ({
+  ForumReportsChip: (): React.ReactNode => <button type="button">Meldungen</button>,
+}));
+jest.mock('@/features/map/components/map-offline-bounds-notice', () => ({
+  MapOfflineBoundsNotice: (): React.ReactNode => <></>,
 }));
 jest.mock('@/features/map/components/map-search-row', () => ({
-  MapSearchRow: (): React.ReactNode => <></>,
+  MapSearchRow: ({ extraChips }: { extraChips: React.ReactNode }): React.ReactNode => (
+    <div role="group">{extraChips}</div>
+  ),
 }));
 jest.mock('@/features/map/components/map-annotations/annotation-details-drawer', () => ({
-  AnnotationDetailsDrawer: (): React.ReactNode => <></>,
+  AnnotationDetailsDrawer: ({ annotation }: { annotation: { title: string } }): React.ReactNode => (
+    <p>Details: {annotation.title}</p>
+  ),
 }));
 
 // lists what would be drawn, in the place of the WebGL map jsdom cannot show
 jest.mock('@/features/map/components/maplibre-renderer/maplibre-map', () => ({
   MaplibreMap: ({
     openAnnotation,
+    setOpenAnnotation,
     campMapAnnotationPoints,
     campMapAnnotationPolygons,
   }: {
     openAnnotation: { title: string } | undefined;
+    setOpenAnnotation: (annotation: CampMapAnnotationPoint | undefined) => void;
     campMapAnnotationPoints: CampMapAnnotationPoint[];
     campMapAnnotationPolygons: CampMapAnnotationPolygon[];
   }): React.ReactNode => (
@@ -56,6 +81,12 @@ jest.mock('@/features/map/components/maplibre-renderer/maplibre-map', () => ({
       <p data-testid="points">{campMapAnnotationPoints.map(({ title }) => title).join(', ')}</p>
       <p data-testid="areas">{campMapAnnotationPolygons.map(({ title }) => title).join(', ')}</p>
       <p data-testid="selected">{openAnnotation?.title}</p>
+      <button type="button" onClick={() => setOpenAnnotation(campMapAnnotationPoints[0])}>
+        Pin antippen
+      </button>
+      <button type="button" onClick={() => setOpenAnnotation(undefined)}>
+        Leere Karte antippen
+      </button>
     </>
   ),
 }));
@@ -104,5 +135,43 @@ describe('MapLibreRenderer', () => {
 
     await waitFor(() => expect(screen.getByTestId('points').textContent).toBe('WC 1, Kiosk'));
     expect(screen.getByTestId('areas').textContent).toBe('Bar, Kirche');
+  });
+
+  it('has either a place or a forum spot open, never both', async () => {
+    const { wrapper } = createTestTrpc({ 'map.getMapAnnotations': () => wholeCamp });
+    render(<MapLibreRenderer initialMapPose={pose} ceviLogoMarkers={[]} enableSearch />, {
+      wrapper,
+    });
+    await waitFor(() => expect(screen.getByTestId('points').textContent).toBe('WC 1, Kiosk'));
+    const tap = (name: string): boolean => fireEvent.click(screen.getByRole('button', { name }));
+
+    tap('Pin antippen');
+    expect(screen.getByText('Details: WC 1')).toBeTruthy();
+
+    tap('Lange drücken');
+    expect(screen.queryByText('Details: WC 1')).toBeNull();
+    expect(screen.getByText('Meldungen hier')).toBeTruthy();
+
+    tap('Pin antippen');
+    expect(screen.queryByText('Meldungen hier')).toBeNull();
+    expect(screen.getByText('Details: WC 1')).toBeTruthy();
+
+    tap('Lange drücken');
+    tap('Leere Karte antippen');
+    expect(screen.queryByText('Meldungen hier')).toBeNull();
+  });
+
+  it('has the chip of the forum in the row of the filters, on the Karte only', () => {
+    const { wrapper } = createTestTrpc({ 'map.getMapAnnotations': () => wholeCamp });
+    const { unmount } = render(
+      <MapLibreRenderer initialMapPose={pose} ceviLogoMarkers={[]} enableSearch />,
+      { wrapper },
+    );
+    const row = screen.getByRole('group');
+    expect(within(row).getByRole('button', { name: 'Meldungen' })).toBeTruthy();
+    unmount();
+
+    render(<MapLibreRenderer initialMapPose={pose} ceviLogoMarkers={[]} />, { wrapper });
+    expect(screen.queryByRole('button', { name: 'Meldungen' })).toBeNull();
   });
 });

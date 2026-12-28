@@ -19,6 +19,13 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type React from 'react';
 import { useState } from 'react';
 
+// jsdom has no layout to observe
+globalThis.ResizeObserver = class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+};
+
 const marker = (title: string, icon: string): CampMapAnnotationPoint =>
   ({ id: title, title, icon, geometry: { coordinates: [8.3, 46.5] } }) as CampMapAnnotationPoint;
 

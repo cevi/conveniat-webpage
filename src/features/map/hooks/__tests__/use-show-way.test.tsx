@@ -42,6 +42,8 @@ jest.mock('maplibre-gl', () => ({
 }));
 
 const PLACE: [number, number] = [8.301, 46.502];
+const CAMP_CENTER: [number, number] = [8.301_211, 46.502_822];
+const FAR_USER = { coords: { longitude: 8.5417, latitude: 47.3769 } };
 const USER = { coords: { longitude: 8.299, latitude: 46.504 } };
 const BEARING = 53;
 
@@ -83,7 +85,7 @@ const setUp = (
     fitBounds,
   } as unknown as maplibregl.Map;
 
-  const { result, unmount } = renderHook(() => useShowWay(PLACE), {
+  const { result, unmount } = renderHook(() => useShowWay(PLACE, CAMP_CENTER), {
     wrapper: ({ children }) => <MapContext.Provider value={map}>{children}</MapContext.Provider>,
   });
   return { control, trigger, fitBounds, result, unmount };
@@ -153,6 +155,18 @@ describe('useShowWay', () => {
     });
     expect(result.current.state).toBe('unavailable');
     expect(fitBounds).toHaveBeenCalledWith(placeAlone, expect.anything());
+  });
+
+  it('stays at the camp for a user far away, and leaves the control to say so', () => {
+    const { result, trigger, fitBounds } = setUp('BACKGROUND', FAR_USER);
+    act(() => result.current.showWay());
+
+    expect(trigger).toHaveBeenCalledTimes(1);
+    // a move of its own does not end the control's following, which would take the notice away
+    expect(fitBounds).toHaveBeenCalledWith(placeAlone, expect.anything(), {
+      geolocateSource: true,
+    });
+    expect(result.current.state).toBe('idle');
   });
 
   it('gives up on a phone that finds no position', () => {

@@ -1,3 +1,6 @@
+/** Beyond this distance the map stays at the camp instead of moving to the user. */
+export const FAR_FROM_CAMP_KM = 5;
+
 const EARTH_RADIUS_KM = 6371;
 
 const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;

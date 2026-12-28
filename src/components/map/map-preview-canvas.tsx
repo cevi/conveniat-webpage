@@ -1,5 +1,6 @@
 'use client';
 
+import { useCampMapBearing } from '@/context/camp-map-bearing-context';
 import { configureMapLibreWorker } from '@/lib/maplibre-worker';
 import { LngLatBounds, Map as MapLibre } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -58,9 +59,9 @@ interface MapPreviewCanvasProperties {
 }
 
 /**
- * The camp map around one place, centred on it, as a picture: it answers no gesture and knows no
- * other place. Mounted it holds a WebGL context, of which a phone only has a handful, and it
- * gives the context back when it unmounts.
+ * The camp map around one place, centred on it and turned like the Karte, as a picture: it answers
+ * no gesture and knows no other place. Mounted it holds a WebGL context, of which a phone only has
+ * a handful, and it gives the context back when it unmounts.
  */
 const MapPreviewCanvas: React.FC<MapPreviewCanvasProperties> = ({
   coordinates,
@@ -68,6 +69,7 @@ const MapPreviewCanvas: React.FC<MapPreviewCanvasProperties> = ({
   onUnavailable,
 }) => {
   const container = useRef<HTMLDivElement>(null);
+  const bearing = useCampMapBearing();
   // compared by value, so that a caller building its array on every render keeps its map
   const shape = JSON.stringify(coordinates);
 
@@ -88,7 +90,8 @@ const MapPreviewCanvas: React.FC<MapPreviewCanvasProperties> = ({
         // the strip names the source itself: MapLibre's control is a button, inside a link
         attributionControl: false,
         bounds,
-        fitBoundsOptions: { padding: OUTLINE_PADDING, maxZoom: MAX_ZOOM },
+        // fitting to the bounds turns the map north unless it is told otherwise
+        fitBoundsOptions: { padding: OUTLINE_PADDING, maxZoom: MAX_ZOOM, bearing },
       });
     } catch (error) {
       console.warn('Failed to initialize the map preview, rendering fallback instead:', error);
@@ -100,7 +103,7 @@ const MapPreviewCanvas: React.FC<MapPreviewCanvasProperties> = ({
     if (outline.length > 1) map.once('style.load', () => drawArea(map, outline, color));
 
     return (): void => map.remove();
-  }, [shape, color, onUnavailable]);
+  }, [shape, color, bearing, onUnavailable]);
 
   return <div ref={container} className="h-full w-full" />;
 };

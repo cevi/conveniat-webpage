@@ -53,11 +53,13 @@ jest.mock('@/trpc/client', () => ({
   },
 }));
 
+import { CampMapBearingProvider } from '@/context/camp-map-bearing-context';
 import type { ChatMessage } from '@/features/chat/api/types';
 import { LocationMessage } from '@/features/chat/components/chat-view/message/location-message';
 import { MessageBubble } from '@/features/chat/components/chat-view/message/message-bubble';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, type RenderResult } from '@testing-library/react';
+import type React from 'react';
 
 const MARKER_ID = '6650c1f2a9e47d0013b8a5e4';
 const AREA_ID = '6650c1f2a9e47d0013b8a5e5';
@@ -147,6 +149,28 @@ describe('a message with a link to a place on the camp map', () => {
 
     reportOnScreen?.(false);
     expect(mockRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['turned like the Karte in the app', 53],
+    ['north up where nothing says how the Karte lies', undefined],
+  ])('shows the map %s', async (_, bearing) => {
+    render(
+      <LocationMessage message={messageOf({ location: { latitude: 46.5, longitude: 8.3 } })} />,
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) =>
+          bearing === undefined ? (
+            children
+          ) : (
+            <CampMapBearingProvider bearing={bearing}>{children}</CampMapBearingProvider>
+          ),
+      },
+    );
+    reportOnScreen?.(true);
+
+    await waitFor(() => expect(mockMap).toHaveBeenCalledTimes(1));
+    const [[options]] = mockMap.mock.calls as [[{ fitBoundsOptions: { bearing: number } }]];
+    expect(options.fitBoundsOptions.bearing).toBe(bearing ?? 0);
   });
 
   it('draws the outline of an area', async () => {

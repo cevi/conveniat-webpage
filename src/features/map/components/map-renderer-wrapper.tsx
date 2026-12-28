@@ -24,8 +24,8 @@ const mapLoadingText: StaticTranslationString = {
   fr: 'Chargement de la carte …',
 };
 
-/** The ground of `camp_style.json`, so the map's box has one colour from the first frame on. */
-const mapGroundClassName = 'bg-[#F6F7F2]';
+/** The map's box has the colour of the map from the first frame on. */
+const mapGroundClassName = 'bg-map-ground';
 
 const LOADING_NOTICE_DELAY_MS = 500;
 

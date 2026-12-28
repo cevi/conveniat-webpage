@@ -1,6 +1,7 @@
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import { measureObstruction } from '@/features/map/hooks/use-fly-to-annotation';
 import { ANNOTATION_FOCUS_MARGINS } from '@/features/map/utils/annotation-focus';
+import { distanceKmBetween, FAR_FROM_CAMP_KM } from '@/features/map/utils/camp-distance';
 import type * as maplibregl from 'maplibre-gl';
 import { GeolocateControl, LngLatBounds } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -23,15 +24,30 @@ export type ShowWayState = 'idle' | 'searching' | 'unavailable';
 const locateControlOf = (map: maplibregl.Map): GeolocateControl | undefined =>
   map._controls.find((control) => control instanceof GeolocateControl);
 
-/** Moves the map to show all `points` in the part the place details leave free, turned as it is. */
-const frame = (map: maplibregl.Map, points: [number, number][]): void => {
+/**
+ * Moves the map to show all `points` in the part the place details leave free, turned as it is.
+ * With `keepLocating` the locate control takes the move for its own and goes on.
+ */
+const frame = (
+  map: maplibregl.Map,
+  points: [number, number][],
+  { keepLocating = false }: { keepLocating?: boolean } = {},
+): void => {
   const [first] = points;
   if (first === undefined) return;
-  const { left, bottom } = measureObstruction(map);
+  const { left, bottom, top = 0 } = measureObstruction(map);
+  const canvas = map.getCanvas().getBoundingClientRect();
+  // on a short phone the margins take half of the free height at most: MapLibre zooms far out for
+  // the last few pixels, and does not move at all without any
+  const free = Math.max(0, canvas.bottom - canvas.top - top - bottom);
+  const share = Math.min(
+    1,
+    free / 2 / (ANNOTATION_FOCUS_MARGINS.top + ANNOTATION_FOCUS_MARGINS.bottom),
+  );
 
   // The control follows the user until the map is moved, but takes a move that zooms, as this one
   // does, for its own, and would centre the map on the user again with the next fix.
-  map.jumpTo({ center: map.getCenter() });
+  if (!keepLocating) map.jumpTo({ center: map.getCenter() });
   map.fitBounds(
     points.reduce((bounds, point) => bounds.extend(point), new LngLatBounds(first, first)),
     {
@@ -39,21 +55,26 @@ const frame = (map: maplibregl.Map, points: [number, number][]): void => {
       maxZoom: points.length > 1 ? MAX_ZOOM : map.getZoom(),
       padding: {
         ...ANNOTATION_FOCUS_MARGINS,
+        top: ANNOTATION_FOCUS_MARGINS.top * share + top,
         left: ANNOTATION_FOCUS_MARGINS.left + left,
-        bottom: ANNOTATION_FOCUS_MARGINS.bottom + bottom,
+        bottom: ANNOTATION_FOCUS_MARGINS.bottom * share + bottom,
       },
     },
+    ...(keepLocating ? [{ geolocateSource: true }] : []),
   );
 };
 
 /**
  * Shows the way to a place: the user and the place together on the map. A map that does not know
- * where the user is starts looking, and shows both with the first fix.
+ * where the user is starts looking, and shows both with the first fix. For a user far from the camp
+ * it shows the place alone, and the locate control says how far they are, see `useLocateControl`.
  *
  * @param place the position of the place, `undefined` for one without a usable geometry
+ * @param campCenter without it, no user counts as far away
  */
 export const useShowWay = (
   place: [number, number] | undefined,
+  campCenter?: [number, number],
 ): { showWay: () => void; state: ShowWayState } => {
   const map = useMap();
   const [state, setState] = useState<ShowWayState>('idle');
@@ -70,7 +91,14 @@ export const useShowWay = (
     const showBoth = ({ coords }: Pick<GeolocationPosition, 'coords'>): void => {
       stopWaiting.current?.();
       setState('idle');
-      frame(map, [place, [coords.longitude, coords.latitude]]);
+      const user: [number, number] = [coords.longitude, coords.latitude];
+      if (campCenter === undefined || distanceKmBetween(campCenter, user) <= FAR_FROM_CAMP_KM) {
+        frame(map, [place, user]);
+        return;
+      }
+      // the control reports the distance only while it follows the user
+      if (control?._watchState === 'BACKGROUND') control.trigger();
+      frame(map, [place], { keepLocating: true });
     };
     const showPlaceOnly = (): void => {
       stopWaiting.current?.();
@@ -108,7 +136,7 @@ export const useShowWay = (
     }
     // `false` while the control is not ready yet, e.g. before the map has loaded
     if (control._watchState !== 'WAITING_ACTIVE' && !control.trigger()) showPlaceOnly();
-  }, [map, place]);
+  }, [map, place, campCenter]);
 
   return { showWay, state };
 };

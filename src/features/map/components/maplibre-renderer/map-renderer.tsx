@@ -1,7 +1,9 @@
 'use client';
 import { MapUnavailableFallback } from '@/components/map/map-unavailable-fallback';
 import { CeviLogo } from '@/components/svg-logos/cevi-logo';
+import type { ForumSpot } from '@/features/map/components/forum/forum-map-overlays';
 import { ForumMapOverlays } from '@/features/map/components/forum/forum-map-overlays';
+import { ForumReportsChip } from '@/features/map/components/forum/forum-reports-chip';
 import { AnnotationDetailsDrawer } from '@/features/map/components/map-annotations/annotation-details-drawer';
 import { MapOfflineBoundsNotice } from '@/features/map/components/map-offline-bounds-notice';
 import { MapSearchRow } from '@/features/map/components/map-search-row';
@@ -94,7 +96,19 @@ export const MapLibreRenderer = ({
   });
   const [searchTerm, setSearchTerm] = useMapSearchTerm();
 
+  const [openSpot, setOpenSpot] = useState<ForumSpot | undefined>();
+
   const closeDrawer = useCallback(() => setOpenAnnotation(undefined), []);
+  // A place and a forum spot open in the same part of the page, so one takes the place of the
+  // other. A tap on the bare map closes either.
+  const openPlace: typeof setOpenAnnotation = useCallback((annotation) => {
+    setOpenSpot(undefined);
+    setOpenAnnotation(annotation);
+  }, []);
+  const openForumSpot = useCallback((spot: ForumSpot | undefined): void => {
+    if (spot !== undefined) setOpenAnnotation(undefined);
+    setOpenSpot(spot);
+  }, []);
   const locale = useCurrentLocale(i18nConfig) as Locale;
 
   // A map that names its places shows those and nothing else. Every other map shows the whole
@@ -165,7 +179,7 @@ export const MapLibreRenderer = ({
 
   useMapUrlSync(
     openAnnotation,
-    setOpenAnnotation,
+    openPlace,
     closeDrawer,
     annotationPoints,
     annotationPolygons,
@@ -273,6 +287,8 @@ export const MapLibreRenderer = ({
           closeDrawer={closeDrawer}
           annotation={openAnnotation}
           locale={locale}
+          enableSearch={enableSearch}
+          campCenter={initialMapPose.initialMapCenter}
         />
       )}
       <div className="h-full w-full" ref={(element) => setMapContainer(element ?? undefined)} />
@@ -287,6 +303,8 @@ export const MapLibreRenderer = ({
             activeFilter={activeFilter}
             onFilter={handleFilter}
             campCenter={initialMapPose.initialMapCenter}
+            isOnPanel={isPlaceOpen || openSpot !== undefined}
+            extraChips={<ForumReportsChip />}
           />
           <MapOfflineBoundsNotice initialMapPose={initialMapPose} />
         </>
@@ -296,12 +314,13 @@ export const MapLibreRenderer = ({
         <ForumMapOverlays
           annotationPoints={annotationPoints}
           annotationPolygons={annotationPolygons}
-          onOpenSpot={closeDrawer}
+          openSpot={openSpot}
+          onOpenSpot={openForumSpot}
         />
       )}
       <MaplibreMap
         openAnnotation={openAnnotation}
-        setOpenAnnotation={isPickingForumSpot ? noAnnotation : setOpenAnnotation}
+        setOpenAnnotation={isPickingForumSpot ? noAnnotation : openPlace}
         campMapAnnotationPoints={filteredAnnotationPoints}
         campMapAnnotationPolygons={
           dimAreas ? visibleAnnotationPolygons : filteredAnnotationPolygons

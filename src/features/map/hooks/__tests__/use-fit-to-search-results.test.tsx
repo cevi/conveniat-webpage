@@ -19,7 +19,12 @@ const place = (title: string): CampMapAnnotationPoint =>
 
 const fitBounds = jest.fn();
 const CAMP_BEARING = 53;
-const map = { fitBounds, getBearing: () => CAMP_BEARING } as unknown as MapLibre;
+const container = document.createElement('div');
+const map = {
+  fitBounds,
+  getBearing: () => CAMP_BEARING,
+  getContainer: () => container,
+} as unknown as MapLibre;
 
 const Search: React.FC<{
   term: string;

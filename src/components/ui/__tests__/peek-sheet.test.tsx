@@ -79,6 +79,20 @@ describe('BottomSheet with modal={false}', () => {
     expect(heights).toEqual(['min(236px, 50dvh)', '50dvh', '85dvh', 'min(236px, 50dvh)']);
   });
 
+  it('tells the page how much of it to keep clear, until it is closed', () => {
+    const { container } = render(<PageWithSheet />);
+    const height = (): string => container.style.getPropertyValue('--sheet-height');
+    expect(height()).toBe('');
+
+    openSheet();
+    expect(height()).toBe('min(236px, 50dvh)');
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr anzeigen' }));
+    expect(height()).toBe('50dvh');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Schliessen' }));
+    expect(height()).toBe('');
+  });
+
   it('closes with Escape and hands focus back', async () => {
     render(<PageWithSheet />);
     const pin = openSheet();

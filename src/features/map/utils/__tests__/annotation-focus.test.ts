@@ -76,6 +76,12 @@ describe('getUnobstructedRegion', () => {
     );
   });
 
+  it('starts below the search and its chips', () => {
+    expect(
+      getUnobstructedRegion({ width: 400, height: 700 }, { left: 0, bottom: 236, top: 108 }),
+    ).toEqual(rectangle(108, 400, 464, 0));
+  });
+
   it('never returns a negative region', () => {
     expect(getUnobstructedRegion({ width: 300, height: 700 }, { left: 380, bottom: 0 })).toEqual(
       rectangle(0, 300, 700, 300),

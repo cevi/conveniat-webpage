@@ -1,6 +1,7 @@
 'use client';
 
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
+import { measureObstruction } from '@/features/map/hooks/use-fly-to-annotation';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
 import { LngLatBounds } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
@@ -61,10 +62,15 @@ export const useFitToSearchResults = (
         (sum, point) => sum.extend(point),
         new LngLatBounds(first, first),
       );
+      // a place that is part of what was found stays open, beside the map or over its lower part
+      const { left, bottom } = measureObstruction(map);
       const reduceMotion = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
       map.fitBounds(bounds, {
         padding: {
           ...PADDING,
+          left: PADDING.left + left,
+          // MapLibre does not move at all when the padding leaves no room
+          bottom: PADDING.bottom + Math.min(bottom, map.getContainer().clientHeight / 3),
           top: filterId === undefined ? PADDING_TOP : PADDING_TOP_WITH_COUNT,
         },
         maxZoom: MAX_ZOOM,
