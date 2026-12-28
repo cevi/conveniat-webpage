@@ -71,16 +71,23 @@ const prismaUser = (uuid: string): Record<string, unknown> => ({
   profilePictureVersion: undefined,
 });
 
-const message = {
-  uuid: 'message-1',
+/**
+ * One message of a chat, the row its `lastMessageSeq` names. The list reads it by `(chatId, seq)`
+ * in one query, see #2791.
+ */
+const messageFor = (chatId: string): Record<string, unknown> => ({
+  uuid: `message-${chatId}`,
+  chatId,
+  seq: 1,
   createdAt: new Date(0),
   senderId: partnerId,
   sender: { name: 'Partner' },
   type: 'TEXT_MSG',
   parentId: undefined,
+  deletedAt: null,
   messageEvents: [],
   contentVersions: [{ payload: { text: 'hallo' } }],
-};
+});
 
 const chatRow = (uuid: string, type: string): Record<string, unknown> => ({
   uuid,
@@ -95,7 +102,9 @@ const chatRow = (uuid: string, type: string): Record<string, unknown> => ({
   lastUpdate: new Date(0),
   pinned: false,
   capabilities: [],
-  messages: [message],
+  lastMessageSeq: 1,
+  // `getChat` reads the messages of the row itself; the list reads them by `(chatId, seq)`
+  messages: [messageFor(uuid)],
 });
 
 interface Membership {
@@ -227,7 +236,15 @@ const createPrisma = (
       },
     },
     message: {
-      findMany: jest.fn().mockResolvedValue([]),
+      // the last message of a chat, the row its `lastMessageSeq` names, one per chat, see #2791
+      findMany: jest.fn(
+        ({ where }: { where: { OR?: { chatId: string; seq: number }[] } }): Promise<unknown[]> =>
+          Promise.resolve(
+            (where.OR ?? []).flatMap(({ chatId, seq }) =>
+              chats.get(chatId)?.['lastMessageSeq'] === seq ? [messageFor(chatId)] : [],
+            ),
+          ),
+      ),
       // every chat holds its one message; nothing is unread unless a test says so
       groupBy: jest.fn(
         ({

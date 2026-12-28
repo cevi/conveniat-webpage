@@ -74,7 +74,7 @@ const prismaWith = (chats: ChatSetup[]): Record<string, unknown> => ({
               archivedAt: null,
               lastUpdate: at(chat.lastUpdate),
               pinned: chat.pinnedForEveryone === true,
-              messages: [],
+              lastMessageSeq: 0,
             },
           })),
       );
