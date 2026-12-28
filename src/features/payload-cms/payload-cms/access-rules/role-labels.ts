@@ -95,8 +95,8 @@ export const ROLE_DESCRIPTIONS: Record<Roles, StaticTranslationString> = {
     fr: 'S’occuper du forum et planifier son piquet, suivre les alertes d’urgence',
   },
   [Roles.HelperPool]: {
-    de: 'Schichteinsätze planen und Helfende exportieren',
-    en: 'Plan the shifts and export the helpers',
-    fr: 'Planifier les engagements et exporter les helpers',
+    de: 'Schichteinsätze planen, Helfende exportieren und im Chat anschreiben',
+    en: 'Plan the shifts, export the helpers and write to them in the chat',
+    fr: 'Planifier les engagements, exporter les helpers et leur écrire dans le chat',
   },
 };

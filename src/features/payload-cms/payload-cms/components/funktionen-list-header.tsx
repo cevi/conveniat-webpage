@@ -7,7 +7,7 @@ import type { StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { useAuth, useLocale } from '@payloadcms/ui';
 import type { LucideIcon } from 'lucide-react';
-import { BriefcaseBusiness, FlaskConical, QrCode, Tent, Users } from 'lucide-react';
+import { BriefcaseBusiness, FlaskConical, HandHelping, QrCode, Tent, Users } from 'lucide-react';
 import type React from 'react';
 
 const hintTitle: StaticTranslationString = {
@@ -72,6 +72,16 @@ const ADDRESS_BOOK_RULES: AddressBookRule[] = [
       en: 'both of them, mutually',
       fr: "l'un et l'autre, mutuellement",
     },
+    everyone: false,
+  },
+  {
+    icon: HandHelping,
+    who: {
+      de: 'Wer für einen Schichteinsatz angemeldet ist',
+      en: 'Whoever is enrolled in a shift',
+      fr: 'Qui est inscrit à un service',
+    },
+    seenBy: { de: 'dem Helferpool', en: 'the helper pool', fr: 'le pool de helpers' },
     everyone: false,
   },
   {

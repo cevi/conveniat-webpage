@@ -93,6 +93,42 @@ describe('offline download with many pages', () => {
     expect(cached).toContain(OFFLINE_ENABLED_FLAG);
   });
 
+  /** Answers one page with `status` and everything else as before. */
+  const answerPageWith = (page: string, status: number): void => {
+    const healthyFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn((input: string) =>
+      input === page ? Promise.resolve(new Response('', { status })) : healthyFetch(input),
+    ) as typeof fetch;
+  };
+
+  it('does not count as done while the server fails for a page', async () => {
+    answerPageWith('/app/page-3', 502);
+
+    await expect(prefetchOfflinePages('client')).resolves.toBe(false);
+
+    expect(cached).not.toContain(OFFLINE_ENABLED_FLAG);
+  });
+
+  it('does not count as done without a connection', async () => {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: false, languages: ['de-CH'] },
+      configurable: true,
+    });
+
+    await expect(prefetchOfflinePages('client')).resolves.toBe(false);
+
+    expect(cached).not.toContain(OFFLINE_ENABLED_FLAG);
+  });
+
+  it('is done without a page this deployment does not have', async () => {
+    answerPageWith('/app/page-3', 404);
+
+    await expect(prefetchOfflinePages('client')).resolves.toBe(true);
+
+    expect(cached).not.toContain('/app/page-3');
+    expect(cached).toContain(OFFLINE_ENABLED_FLAG);
+  });
+
   it('also keeps the homepage in the language of the reader, as `/` is the German one', async () => {
     Object.defineProperty(globalThis, 'navigator', {
       value: { onLine: true, languages: ['fr-CH'] },

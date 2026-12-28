@@ -2,17 +2,19 @@ import { OnboardingAction, OnboardingStep } from '@/features/onboarding/types';
 
 export interface OnboardingContext {
   hasAnsweredCookieBanner: boolean;
-  authStatus: 'loading' | 'authenticated' | 'unauthenticated';
+  /** `unknown` while the server does not say whether there is a session. */
+  authStatus: 'loading' | 'authenticated' | 'unauthenticated' | 'unknown';
   hasSkippedLogin: boolean;
-  hasSkippedPush: boolean;
-  pushPermission: NotificationPermission;
+  /** The push step was answered on this device, with push or without. */
+  hasAnsweredPush: boolean;
+  /** The browser has not said yet whether it holds a subscription. */
+  isCheckingPush: boolean;
   hasPushSubscription: boolean;
   offlineContentHandled: boolean;
   /** The app can start without a connection: the page the entrypoint hands over to is cached. */
   hasCachedContent: boolean;
   /** The offline download ran to the end, so there is nothing left to offer. */
   hasDownloadedContent: boolean;
-  hasSkippedOffline: boolean;
   isOnline: boolean;
   /** The app sent the user here because their session expired, see SESSION_EXPIRED_ENTRYPOINT. */
   isSessionExpired: boolean;
@@ -28,20 +30,19 @@ export type OnboardingEvent =
   | { type: OnboardingAction.EVALUATE_NEXT_STEP }
   | { type: OnboardingAction.USER_ACTION_ANSWER_COOKIES }
   | { type: OnboardingAction.USER_ACTION_SKIP_LOGIN }
-  | { type: OnboardingAction.USER_ACTION_SKIP_PUSH }
-  | { type: OnboardingAction.USER_ACTION_HANDLE_OFFLINE; accepted: boolean };
+  | { type: OnboardingAction.USER_ACTION_ANSWER_PUSH }
+  | { type: OnboardingAction.USER_ACTION_HANDLE_OFFLINE };
 
 export const initialOnboardingContext: OnboardingContext = {
   hasAnsweredCookieBanner: false,
   authStatus: 'loading',
   hasSkippedLogin: false,
-  hasSkippedPush: false,
-  pushPermission: 'default',
+  hasAnsweredPush: false,
+  isCheckingPush: false,
   hasPushSubscription: false,
   offlineContentHandled: false,
   hasCachedContent: false,
   hasDownloadedContent: false,
-  hasSkippedOffline: false,
   isOnline: true,
   isSessionExpired: false,
 };
@@ -54,18 +55,25 @@ export const initialOnboardingState: OnboardingState = {
 /**
  * Pure function to determine the next step based on the current context.
  * This encapsulates the business rules for the onboarding flow.
+ *
+ * @param currentStep the step on screen. The push and the download step stay until they are
+ *   answered: a short loss of the connection, or a subscription the server has not confirmed yet,
+ *   must not take them away from under the user.
  */
-export const determineNextStep = (context: OnboardingContext): OnboardingStep => {
+export const determineNextStep = (
+  context: OnboardingContext,
+  currentStep: OnboardingStep = OnboardingStep.Checking,
+): OnboardingStep => {
   const {
     hasAnsweredCookieBanner,
     authStatus,
     hasSkippedLogin,
-    hasSkippedPush,
+    hasAnsweredPush,
+    isCheckingPush,
     hasPushSubscription,
     offlineContentHandled,
     hasCachedContent,
     hasDownloadedContent,
-    hasSkippedOffline,
     isOnline,
     isSessionExpired,
   } = context;
@@ -86,20 +94,26 @@ export const determineNextStep = (context: OnboardingContext): OnboardingStep =>
   // sent the user here for an expired session: that one is known, and letting them through
   // would only have the app send them back once the network answers.
   if (!isAuth && !hasSkippedLogin && (isOnline || isSessionExpired)) {
+    // A server that does not answer cannot log anybody in either, and offering the login would
+    // tell a logged-in user they are not.
+    if (authStatus === 'unknown' && !isSessionExpired) {
+      return hasCachedContent ? OnboardingStep.Loading : OnboardingStep.ServerUnreachable;
+    }
     return OnboardingStep.Login;
   }
 
-  // Push Notification check
-  // Show if: NO subscription AND NOT skipped
-  const showPush = !hasPushSubscription && !hasSkippedPush;
-  if (showPush) {
-    return OnboardingStep.PushNotifications;
+  // Ask for push once. A subscription belongs to an account and is stored by the server, so a
+  // guest is not asked, and neither is anybody offline.
+  if (isAuth && !hasAnsweredPush) {
+    if (currentStep === OnboardingStep.PushNotifications) return currentStep;
+    if (isOnline && isCheckingPush) return OnboardingStep.Checking;
+    if (isOnline && !hasPushSubscription) return OnboardingStep.PushNotifications;
   }
 
-  // Offer the offline download until it was handled, skipped or has run. Offline there is
+  // Offer the offline download until it was answered or has run. Offline there is
   // nothing to download, so the offer waits for the connection.
-  const showOffline = !offlineContentHandled && !hasDownloadedContent && !hasSkippedOffline;
-  if (showOffline && isOnline) {
+  const showOffline = !offlineContentHandled && !hasDownloadedContent;
+  if (showOffline && (isOnline || currentStep === OnboardingStep.OfflineContent)) {
     return OnboardingStep.OfflineContent;
   }
 
@@ -119,7 +133,7 @@ export const onboardingReducer = (
   switch (event.type) {
     case OnboardingAction.UPDATE_CONTEXT: {
       const newContext = { ...state.context, ...event.payload };
-      const nextStep = determineNextStep(newContext);
+      const nextStep = determineNextStep(newContext, state.step);
       return {
         step: nextStep,
         context: newContext,
@@ -129,14 +143,14 @@ export const onboardingReducer = (
     case OnboardingAction.EVALUATE_NEXT_STEP: {
       return {
         ...state,
-        step: determineNextStep(state.context),
+        step: determineNextStep(state.context, state.step),
       };
     }
 
     case OnboardingAction.USER_ACTION_ANSWER_COOKIES: {
       const newContext = { ...state.context, hasAnsweredCookieBanner: true };
       return {
-        step: determineNextStep(newContext),
+        step: determineNextStep(newContext, state.step),
         context: newContext,
       };
     }
@@ -144,15 +158,15 @@ export const onboardingReducer = (
     case OnboardingAction.USER_ACTION_SKIP_LOGIN: {
       const newContext = { ...state.context, hasSkippedLogin: true };
       return {
-        step: determineNextStep(newContext),
+        step: determineNextStep(newContext, state.step),
         context: newContext,
       };
     }
 
-    case OnboardingAction.USER_ACTION_SKIP_PUSH: {
-      const newContext = { ...state.context, hasSkippedPush: true };
+    case OnboardingAction.USER_ACTION_ANSWER_PUSH: {
+      const newContext = { ...state.context, hasAnsweredPush: true };
       return {
-        step: determineNextStep(newContext),
+        step: determineNextStep(newContext, state.step),
         context: newContext,
       };
     }
@@ -161,10 +175,9 @@ export const onboardingReducer = (
       const newContext = {
         ...state.context,
         offlineContentHandled: true,
-        hasSkippedOffline: !event.accepted,
       };
       return {
-        step: determineNextStep(newContext),
+        step: determineNextStep(newContext, state.step),
         context: newContext,
       };
     }

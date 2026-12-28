@@ -15,6 +15,11 @@ export const uploadErrorTexts = {
     en: 'That was a lot of requests just now. Please try again in a few minutes.',
     fr: "C'étaient beaucoup de demandes d'un coup. Réessaie dans quelques minutes.",
   },
+  tooBusy: {
+    de: 'Gerade reichen sehr viele Leute Bilder ein. Versuche es in einer Minute nochmals, das Hochladen geht dann schneller.',
+    en: 'A lot of people are submitting images right now. Please try again in a minute, the upload will be faster then.',
+    fr: "Beaucoup de personnes envoient des images en ce moment. Réessaie dans une minute, l'envoi sera alors plus rapide.",
+  },
   termsChanged: {
     de: 'Die Bedingungen wurden in der Zwischenzeit geändert. Lade die Seite neu und bestätige sie nochmals.',
     en: 'The terms have changed in the meantime. Reload the page and agree to them again.',

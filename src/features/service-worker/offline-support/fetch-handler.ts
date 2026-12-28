@@ -220,6 +220,9 @@ async function isRequestForCurrentPage(
   return getCleanAppPath(new URL(pageUrl).pathname) === getCleanAppPath(url.pathname);
 }
 
+/** The proxy in front of the app answers these while the app itself is down. */
+const isGatewayError = (response: Response): boolean => [502, 503, 504].includes(response.status);
+
 async function offlineFallback(
   request: Request,
   url: URL,
@@ -619,6 +622,10 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
       const fromNetwork = fetch(requestToHandle).then(
         (networkResponse) => {
           event.waitUntil(markNetworkReachable());
+          // the cached page or our offline page, both of which lead on, not the proxy's error page
+          if (isDocument && isGatewayError(networkResponse)) {
+            throw new Error(`The server is down: HTTP ${networkResponse.status}`);
+          }
           if (isRsc) {
             event.waitUntil(
               reportSkewRefusal(event.request, networkResponse, event.clientId, url.pathname),
@@ -849,8 +856,11 @@ export const handleFetchEvent =
     // harmful: Firefox terminates a worker 30 s after its last event and cuts the body it is
     // still relaying, which surfaced as "Error in input stream" on the NDJSON admin endpoints
     // and drops the chat EventSource every 30 s.
+    // The same goes for the one tRPC call that is slow by design: the server lets a submitted
+    // image wait for its turn, longer than the timeout below allows.
+    const isSubmittedImage = isTrpcRequest && routedPath.includes('upload.completeUserUpload');
     const isApiWithoutOfflineStrategy =
-      routedPath.startsWith('/api/') && !isAuthRequest && !isTrpcRequest;
+      isSubmittedImage || (routedPath.startsWith('/api/') && !isAuthRequest && !isTrpcRequest);
 
     // avoid the service worker for admin panel, ingest and plain API requests
     if (isAdminPanel || isIngestRequest || isApiWithoutOfflineStrategy) {
@@ -887,6 +897,10 @@ export const handleFetchEvent =
           const fromNetwork = fetch(event.request).then(
             async (networkResponse) => {
               event.waitUntil(markNetworkReachable());
+              // says nothing about the session, so the cached one answers
+              if (networkResponse.status >= 500) {
+                throw new Error(`No session answer: HTTP ${networkResponse.status}`);
+              }
               await rememberSession(event.request, networkResponse, generation);
               return networkResponse;
             },

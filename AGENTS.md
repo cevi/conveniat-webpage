@@ -336,9 +336,10 @@ the full admins give a Cevi.DB group a role, or a level (Ansehen, Bearbeiten, Ve
 single collection or global, in `/admin/access-overview`. Those rights are documents in
 `access-grants`, only ever add to what the rules allow, and never open what no role opens.
 `applyAccessGrants` puts them in front of every rule, so a collection needs nothing for it. What
-holds a credential, like the MCP keys, the Cevi.DB session and the links in the sent mails, goes on
-`NEVER_GRANTED` there, next to the page of the emergency alerts, whose data follows the roles
-alone, and the role of the full admins stays in the environment. A hook or a component that checks a role to
+holds a credential, like the MCP keys, the Cevi.DB session and the links in the sent mails, or the
+data of users under another name, like the stored exports, goes on `NEVER_GRANTED` there, next to
+the page of the emergency alerts, whose data follows the roles alone, and the role of the full
+admins stays in the environment. A hook or a component that checks a role to
 decide what an editor gets has to ask `getGrantedLevel` as well: `hideLeaderNotes` shows why, a
 field that a hook takes away is emptied by the next save. Roles add up: a rule must
 not require two roles at once, because nobody can then tell from a person's groups what they may
@@ -375,7 +376,9 @@ Cevi.DB. A private question to a topic's Kernteam is a chat of its own (`FORUM_C
 so who reads it is who is a member of it. Do not hide content inside a chat others belong to:
 the posts of a topic that wait for approval or that a moderator hid are the one exception, and
 every procedure that reads, counts, pushes or publishes them asks `forum-visibility.ts`. A new
-right outside the app is still a role in `roles.ts`.
+right outside the app is still a role in `roles.ts`. Whom someone may start a chat with is
+`getContactFilter`, where one role adds people: the Helferpool reaches everyone enrolled in a
+Schichteinsatz.
 
 `admin.hidden` is not access control. It keeps an entry out of the sidebar and nothing more, so give
 the entry a real rule as well and keep the two saying the same thing.

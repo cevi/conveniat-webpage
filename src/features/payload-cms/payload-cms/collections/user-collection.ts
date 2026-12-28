@@ -216,6 +216,7 @@ export const UserCollection: CollectionConfig = {
     read: canReadUser,
     create: () => false,
     delete: () => false,
+    // the fields say it again: a right given in the admin panel widens this rule, not theirs
     update: isFullAdmin,
   },
   /**
@@ -270,7 +271,11 @@ export const UserCollection: CollectionConfig = {
                 beforeChange: [({ siblingData }): string => toDisplayName(siblingData)],
                 afterRead: [
                   async ({ value, data, req }): Promise<string> => {
-                    if (typeof value === 'string' && value !== '') return value;
+                    // A stored title can hold the email: a server of the previous release still
+                    // running during a rollout writes one, and the cleanup on start can fail.
+                    if (typeof value === 'string' && value !== '' && !value.includes('@')) {
+                      return value;
+                    }
                     const user = (data ?? {}) as Partial<User>;
                     if ('fullName' in user || 'nickname' in user) return toDisplayName(user);
                     if (user.id === undefined) return UNNAMED_USER;
@@ -489,7 +494,7 @@ export const UserCollection: CollectionConfig = {
             },
             {
               name: 'description',
-              access: { read: userFieldAccess() },
+              access: { read: userFieldAccess(), update: isFullAdmin },
               label: 'Description',
               type: 'text',
               required: false,
@@ -499,7 +504,7 @@ export const UserCollection: CollectionConfig = {
             },
             {
               name: 'presentAtCamp',
-              access: { read: userFieldAccess(Roles.HelperPool) },
+              access: { read: userFieldAccess(Roles.HelperPool), update: isFullAdmin },
               label: {
                 en: 'Present at Campsite',
                 de: 'Auf dem Lagerplatz anwesend',
@@ -551,7 +556,7 @@ export const UserCollection: CollectionConfig = {
     },
     {
       name: 'profilePictureVersion',
-      access: { read: userFieldAccess() },
+      access: { read: userFieldAccess(), update: isFullAdmin },
       type: 'text',
       label: { en: 'Profile picture', de: 'Profilbild', fr: 'Photo de profil' },
       hooks: {
@@ -586,7 +591,7 @@ export const UserCollection: CollectionConfig = {
       fields: [
         {
           name: 'hidden',
-          access: { read: userFieldAccess() },
+          access: { read: userFieldAccess(), update: isFullAdmin },
           label: {
             en: 'Not findable in the chat',
             de: 'Im Chat nicht auffindbar',
@@ -604,7 +609,7 @@ export const UserCollection: CollectionConfig = {
         },
         {
           name: 'testAccount',
-          access: { read: userFieldAccess() },
+          access: { read: userFieldAccess(), update: isFullAdmin },
           label: { en: 'Test account', de: 'Testkonto', fr: 'Compte de test' },
           type: 'checkbox',
           defaultValue: false,

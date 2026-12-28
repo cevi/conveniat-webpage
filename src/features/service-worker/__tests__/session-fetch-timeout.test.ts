@@ -108,6 +108,16 @@ describe('service worker session check', () => {
     expect(serverAnswer.headers.has(ANSWERED_BY_SERVICE_WORKER_HEADER)).toBe(false);
   });
 
+  it.each([500, 502, 503])('answers from the cached session on HTTP %i', async (status) => {
+    useCachedSession(sessionOf('Lena Muster'));
+    globalThis.fetch = jest.fn(() => Promise.resolve(new Response('Bad Gateway', { status })));
+
+    const answer = await requestSession().answer;
+
+    expect(answer.headers.get(ANSWERED_BY_SERVICE_WORKER_HEADER)).toBe('1');
+    await expect(nameIn(answer)).resolves.toBe('Lena Muster');
+  });
+
   it('keeps waiting for the network when no session is cached', async () => {
     // Right after a login the cached session was just cleared; a slow answer must not turn
     // into "logged out".
@@ -149,7 +159,7 @@ describe('service worker session check', () => {
   });
 
   it('answers before the entrypoint gives up on the session', () => {
-    // use-onboarding treats a session still loading after 3 s as logged out
+    // use-onboarding-auth-status waits 3 s for the session
     expect(TIMEOUTS.SESSION_FETCH).toBeLessThan(3000);
   });
 });

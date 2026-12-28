@@ -97,6 +97,30 @@ it('lets only the full admins change a user', () => {
   }
 });
 
+it('keeps every field from whoever was only given a right to edit users', () => {
+  // these work their value out on every write, whatever was sent
+  const computed = new Set(['displayName', 'adminPanelAccess', 'lastEditedByUser', 'presenceLogs']);
+  const writable = fields.filter((field) => {
+    const update = ('access' in field ? field.access.update : undefined) as FieldAccess | undefined;
+    return update === undefined || update({ req: requestOf(TRANSLATION_TEAM) } as never) === true;
+  });
+  expect(writable.map(({ name }) => name).filter((name) => !computed.has(name))).toEqual([]);
+});
+
+it('reads a stored title that still holds the email as the name', async () => {
+  const displayName = fields.find(({ name }) => name === 'displayName');
+  const hook = displayName && 'hooks' in displayName ? displayName.hooks.afterRead?.[0] : null;
+  const value = 'Anna Muster v/o Fuchs (anna@example.com)';
+  const user = { id: 'u2', fullName: 'Anna Muster', nickname: 'Fuchs' };
+  expect(await hook?.({ value, data: user } as never)).toBe('Anna Muster v/o Fuchs');
+
+  // a picker selects the title alone
+  const request = { payload: { findByID: jest.fn().mockResolvedValue(user) } };
+  expect(await hook?.({ value, data: { id: 'u2' }, req: request } as never)).toBe(
+    'Anna Muster v/o Fuchs',
+  );
+});
+
 it('keeps the email out of the stored title', () => {
   const displayName = fields.find(({ name }) => name === 'displayName');
   const hook = displayName && 'hooks' in displayName ? displayName.hooks.beforeChange?.[0] : null;

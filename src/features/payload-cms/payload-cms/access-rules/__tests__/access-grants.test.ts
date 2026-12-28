@@ -150,8 +150,8 @@ describe('a right on a single entry', () => {
     expect(await ask(footer, 'update', member)).toBe(true);
   });
 
-  it('never opens an entry that holds a credential or is kept internal', async () => {
-    for (const slug of ['payload-mcp-api-keys', 'outgoing-emails']) {
+  it('never opens an entry that holds a credential or files of users, or is kept internal', async () => {
+    for (const slug of ['payload-mcp-api-keys', 'outgoing-emails', 'exports', 'imports']) {
       const holder = secured(collection(slug));
       give(`collections/${slug}`, 'manage');
       expect(await allowed(holder)).toEqual([]);
