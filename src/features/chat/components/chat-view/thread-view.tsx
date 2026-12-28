@@ -189,7 +189,6 @@ export const ThreadView: React.FC<ThreadViewProperties> = ({ threadId, onClose }
       messageId: threadId,
     }),
   );
-  const rootSender = chatDetails?.participants.find((p) => p.id === parentMessage?.senderId);
 
   const { mutate: markThreadAsRead } = useMutation(
     trpc.chat.markThreadAsRead.mutationOptions({
@@ -296,7 +295,7 @@ export const ThreadView: React.FC<ThreadViewProperties> = ({ threadId, onClose }
               <ThreadRoot
                 message={parentMessage}
                 currentUserId={currentUserId}
-                pictureUrl={rootSender?.pictureUrl}
+                pictureUrl={parentMessage.senderPictureUrl}
                 locale={locale}
                 // a thread opened from a thread has its message in that thread, not the chat
                 onShowInChat={

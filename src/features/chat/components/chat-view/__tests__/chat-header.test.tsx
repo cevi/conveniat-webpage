@@ -35,8 +35,8 @@ const participant = (
   id: string,
   name: string,
   pictureUrl?: string,
-): ChatDetails['participants'][number] =>
-  ({ id, name, pictureUrl, isOnline: false }) as ChatDetails['participants'][number];
+): NonNullable<ChatDetails['participants']>[number] =>
+  ({ id, name, pictureUrl, isOnline: false }) as NonNullable<ChatDetails['participants']>[number];
 
 const detailsLink = (): HTMLElement => screen.getByRole('link', { name: /, Chat-Details öffnen$/ });
 
@@ -102,10 +102,14 @@ describe('ChatHeader', () => {
       name: 'Anna Muster v/o Fuchs',
       type: 'ONE_TO_ONE',
       capabilities: [] as string[],
-      participants: [
-        participant(ME, 'Max Muster v/o Igel'),
-        participant('user-anna', 'Anna Muster v/o Fuchs', '/pictures/anna.webp'),
-      ],
+      self: { chatPermission: 'MEMBER' },
+      memberCount: 2,
+      partner: {
+        id: 'user-anna',
+        name: 'Anna Muster v/o Fuchs',
+        isOnline: false,
+        pictureUrl: '/pictures/anna.webp',
+      },
     } as ChatDetails);
 
     expect(detailsLink().innerHTML).toBe(before);
@@ -117,6 +121,26 @@ describe('ChatHeader', () => {
 
     expect(detailsLink()).toHaveAccessibleName('Hofleitung Züri 11, Chat-Details öffnen');
     expect(screen.queryByText(/und du$/)).toBeNull();
+
+    await detailsArrive({
+      id: CHAT_ID,
+      name: 'Hofleitung Züri 11',
+      type: 'GROUP',
+      capabilities: [] as string[],
+      self: { chatPermission: 'MEMBER' },
+      memberCount: 3,
+      owners: [{ id: 'user-anna', name: 'Anna Muster v/o Fuchs' }],
+      heroes: [
+        { id: 'user-anna', name: 'Anna Muster v/o Fuchs' },
+        { id: 'user-ben', name: 'Ben Beispiel v/o Dachs' },
+      ],
+    } as ChatDetails);
+
+    expect(screen.getByText('Fuchs, Dachs und du')).toBeInTheDocument();
+  });
+
+  it('reads the member line a cache persisted before the summary replaced it', async () => {
+    renderHeader([listEntry({ name: 'Hofleitung Züri 11', chatType: 'GROUP' })]);
 
     await detailsArrive({
       id: CHAT_ID,

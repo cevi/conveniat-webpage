@@ -22,6 +22,11 @@ export interface DetailsParticipant {
 
 interface ParticipantsListProperties {
   participants: DetailsParticipant[];
+  /**
+   * How many members the chat has in total. The list pages through its members, so it holds
+   * only the pages loaded so far; the label counts the whole chat. Defaults to the loaded ones.
+   */
+  count?: number;
   currentUser: string | undefined;
   /** Shows the row that opens the add sheet; for the chat's admins in a group. */
   onAdd: (() => void) | undefined;
@@ -32,6 +37,8 @@ interface ParticipantsListProperties {
   actionFor: (
     participant: DetailsParticipant,
   ) => { kind: 'menu' | 'message'; run: () => void } | undefined;
+  /** The element at the bottom of the list the reader scrolls to; see `useChatMemberList`. */
+  sentinelReference?: React.Ref<HTMLDivElement>;
   locale: Locale;
 }
 
@@ -124,15 +131,19 @@ const ParticipantBody: React.FC<{
  */
 export const ParticipantsList: React.FC<ParticipantsListProperties> = ({
   participants,
+  count,
   currentUser,
   onAdd,
   actionFor,
+  sentinelReference,
   locale,
 }) => {
   const rowClassName = 'min-h-[64px]';
   return (
     <section>
-      <SectionLabel className="mb-2">{participantsText(participants.length, locale)}</SectionLabel>
+      <SectionLabel className="mb-2">
+        {participantsText(count ?? participants.length, locale)}
+      </SectionLabel>
       <ul className="border-line divide-line divide-y overflow-hidden rounded-[14px] border bg-white">
         {onAdd !== undefined && (
           <li>
@@ -188,6 +199,9 @@ export const ParticipantsList: React.FC<ParticipantsListProperties> = ({
           );
         })}
       </ul>
+      {sentinelReference !== undefined && (
+        <div ref={sentinelReference} className="h-1 w-full opacity-0" aria-hidden="true" />
+      )}
     </section>
   );
 };

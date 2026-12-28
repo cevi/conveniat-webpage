@@ -55,6 +55,8 @@ export interface ChatRealtimeEvent {
     messagePayload: unknown;
     senderId: string | undefined;
     senderName?: string;
+    /** The sender's profile picture, so a live message shows it like a read one, see `ChatMessage`. */
+    senderPictureUrl?: string | undefined;
     status: string;
     type: string;
     parentId?: string | undefined;
