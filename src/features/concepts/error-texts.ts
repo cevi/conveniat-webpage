@@ -42,6 +42,11 @@ export const conceptErrorTexts = {
     en: 'A source needs a title, and its address has to start with https:// and have no spaces.',
     fr: 'Une source a besoin d’un titre, et son adresse doit commencer par https:// et ne pas contenir d’espaces.',
   },
+  notRestorable: {
+    de: 'Dieser Stand lässt sich nicht wiederherstellen: Ein Bild davon fehlt, oder eine Frage daraus steht heute in einem anderen Thema. Stelle im zweiten Fall die ganze Seite wieder her.',
+    en: 'This state cannot be restored: one of its pictures is missing, or one of its questions is in another topic today. In that case, restore the whole page.',
+    fr: 'Impossible de rétablir cet état : une de ses images manque, ou une de ses questions se trouve aujourd’hui dans un autre thème. Dans ce cas, rétablis toute la page.',
+  },
   busy: {
     de: 'Gerade schreiben viele an dieser Seite. Dein Text wird gleich nochmals gesendet.',
     en: 'Many people are writing on this page right now. Your text is sent again in a moment.',

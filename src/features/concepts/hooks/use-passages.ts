@@ -24,9 +24,10 @@ const contains = (range: Range, { clientX, clientY }: MouseEvent): boolean =>
  */
 export const usePassageMarks = (): void => {
   const { page, feedback, drafts, editor, openNote, showNote } = useConcept();
-  const { topics, tasks, isPreview } = page;
+  const { topics, tasks, isReadOnly } = page;
   const { passages } = feedback;
-  const draft = drafts.texts[PASSAGE_DRAFT] === undefined || isPreview ? undefined : drafts.passage;
+  const draft =
+    drafts.texts[PASSAGE_DRAFT] === undefined || isReadOnly ? undefined : drafts.passage;
   const marked = useRef<{ id: string; ranges: Range[] }[]>([]);
 
   useEffect(() => {

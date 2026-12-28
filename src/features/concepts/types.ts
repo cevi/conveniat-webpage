@@ -6,7 +6,9 @@ export type ConceptInline =
   | { type: 'strong'; children: ConceptInline[] }
   | { type: 'emphasis'; children: ConceptInline[] }
   | { type: 'link'; href: string; children: ConceptInline[] }
-  | ConceptReference;
+  | ConceptReference
+  /** what the history shows as put in or taken out, see `compare-topics.ts` */
+  | { type: ConceptChange; children: ConceptInline[] };
 
 /** The document something in the text comes from, like the original concept. */
 export interface ConceptReference {
@@ -17,6 +19,9 @@ export interface ConceptReference {
   /** where in the document, like "10.1.3" */
   chapter?: string;
 }
+
+/** What happened to a part of a text between two states of it. */
+export type ConceptChange = 'added' | 'removed';
 
 /** Where in the Markdown of its topic something stands, from the first letter to behind the last. */
 export interface ConceptSource {
@@ -30,6 +35,9 @@ export interface ConceptPicture {
   caption: string;
   /** where the caption is written */
   source?: ConceptSource | undefined;
+  change?: ConceptChange;
+  /** the caption with what changed in it */
+  captionChange?: ConceptInline[];
 }
 
 /** Where on a picture a step points, in percent of its width and height. */
@@ -66,7 +74,7 @@ export type ConceptBlock = (
   | ConceptQuestion
   | ConceptTask
   | { type: 'appTeam'; children: ConceptBlock[] }
-) & { source?: ConceptSource | undefined };
+) & { source?: ConceptSource | undefined; change?: ConceptChange };
 
 export interface ConceptQuestion {
   type: 'question';
@@ -75,6 +83,8 @@ export interface ConceptQuestion {
   fixedNumber?: number;
   archived: boolean;
   title: string;
+  /** the title with what changed in it */
+  titleChange?: ConceptInline[];
   titleSource?: ConceptSource | undefined;
   children: ConceptBlock[];
 }
@@ -91,6 +101,8 @@ export interface ConceptTask {
 export interface ConceptTopic {
   key: string;
   title: string;
+  /** the title with what changed in it */
+  titleChange?: ConceptInline[];
   titleSource?: ConceptSource | undefined;
   blocks: ConceptBlock[];
 }
@@ -110,6 +122,8 @@ export interface ConceptEntry {
   text: string;
   /** whether the viewer wrote it and may change or delete it */
   isOwn: boolean;
+  /** an entry of an old state whose author deleted it later; nothing else of it is known */
+  isDeleted?: boolean;
 }
 
 /** Who ticked a task or marked something as "geklärt", and when. The name may be kept back. */
@@ -178,11 +192,58 @@ export interface ConceptTextChanger extends ConceptClosing {
   isWriting: boolean;
 }
 
-/** One change in the history of a topic. */
-export interface ConceptTextChangeEntry extends ConceptTextChanger {
+/** A piece of a changed text: what stayed, what was put in or what was taken out. */
+export interface ConceptTextPart {
+  kind: 'same' | 'added' | 'removed';
+  text: string;
+}
+
+/** What happened at one point of a page's history. */
+export type ConceptHistoryEvent =
+  /** the oldest state that is known of a page that is older than its history */
+  | 'start'
+  | 'published'
+  | 'restored'
+  | 'textChanged'
+  | 'topicsAdded'
+  | 'topicsRemoved'
+  /** the title of the page or the order of its topics */
+  | 'outlineChanged'
+  | 'answered'
+  | 'commented'
+  | 'replied'
+  | 'entryChanged'
+  | 'entryDeleted'
+  | 'settled'
+  | 'reopened'
+  | 'taskDone'
+  | 'taskReopened';
+
+/** A point of the history: everything one person changed at that moment. */
+export interface ConceptHistoryStop {
   id: string;
-  /** the text with what was taken out and put in; long parts that stayed are cut */
-  parts: { kind: 'same' | 'added' | 'removed'; text: string }[];
+  at: string;
+  event: ConceptHistoryEvent;
+  /** left out for whoever may not see it */
+  by?: string;
+  isGuest: boolean;
+  isViaClaude: boolean;
+  /** the topics whose text or place changed */
+  topics: { key: string; title: string }[];
+  /** the changes of the texts, each of which can be taken back */
+  changes: { id: string; topic: string }[];
+  /** the question or comment it is about; `id` is the item of a comment */
+  item?:
+    { kind: 'question'; key: string; number: number } | { kind: 'pin'; id: string; number: number };
+  /** from when the state is that was brought back */
+  restoredFrom?: string;
+}
+
+export interface ConceptHistory {
+  /** the oldest first */
+  stops: ConceptHistoryStop[];
+  /** from when on every state is stored in full; undefined when all of them are */
+  exactSince?: string;
 }
 
 /** Everything people wrote and ticked on a page, as far as the viewer may see it. */

@@ -66,6 +66,12 @@ export const readerChipClassName =
 export const referenceClassName =
   'bg-quiet text-heading inline-flex max-w-full items-start gap-[4px] rounded-[6px] border border-[#cfd9d3] px-[6px] py-[1px] align-baseline text-[0.93em] leading-[1.4] font-semibold';
 
+/** What the history shows as put into the text or taken out of it. */
+export const changeClassNames = {
+  added: 'bg-[#dcefe3] text-[#1f4a35] no-underline',
+  removed: 'bg-[#f6e3dc] text-[#7a3b25] line-through',
+} as const;
+
 /** The number of a step, in the picture and in the list below it. */
 export const stepNumberClassName =
   'grid h-[22px] w-[22px] place-items-center rounded-[5px] border border-[#5f8bd0] bg-[#dce8fa] text-[13px] leading-none font-bold text-[#28477a]';

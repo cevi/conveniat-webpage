@@ -1,3 +1,4 @@
+import { hasShownPicture } from '@/features/concepts/api/concept-text-changes';
 import { isConceptKey } from '@/features/concepts/markdown/parse-topic';
 import { canEditConcepts, hideConcepts } from '@/features/concepts/payload-cms/concept-access';
 import { relationId } from '@/features/concepts/payload-cms/relation-id';
@@ -5,10 +6,13 @@ import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/ad
 import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
 import type {
   CollectionBeforeChangeHook,
+  CollectionBeforeDeleteHook,
   CollectionBeforeOperationHook,
   CollectionConfig,
+  PayloadRequest,
   TextFieldSingleValidation,
 } from 'payload';
+import { APIError } from 'payload';
 
 export const conceptImageUid = (pageId: string, key: string): string => `${pageId}/${key}`;
 
@@ -28,6 +32,51 @@ const setUid: CollectionBeforeChangeHook = ({ data, originalDoc }) => {
     ...data,
     uid: conceptImageUid(relationId(page ?? stored?.page), key ?? stored?.key ?? ''),
   };
+};
+
+/** The history shows old states of a page with their pictures, so those stay as they were. */
+const refuseWhenShown = async (
+  { payload, i18n }: PayloadRequest,
+  { page: pageId, key }: { page?: unknown; key?: string },
+): Promise<void> => {
+  const { docs } = await payload.find({
+    collection: 'concept-pages',
+    where: { id: { equals: relationId(pageId) } },
+    depth: 0,
+    limit: 1,
+    draft: false,
+  });
+  const [page] = docs;
+  if (page === undefined || !(await hasShownPicture(payload, page, key ?? ''))) return;
+  throw new APIError(
+    getValidationMessage(i18n.language, {
+      en: 'This picture was on the page and stays in its history. Upload a changed one under a new name.',
+      de: 'Dieses Bild stand auf der Seite und bleibt in ihrem Verlauf. Lade ein geändertes unter einem neuen Namen hoch.',
+      fr: 'Cette image figurait sur la page et reste dans son historique. Téléverse une version modifiée sous un nouveau nom.',
+    }),
+    409,
+    undefined,
+    true,
+  );
+};
+
+const keepShownFile: CollectionBeforeChangeHook = async ({ data, originalDoc, req }) => {
+  const stored = originalDoc as { page?: unknown; key?: string; filename?: string } | undefined;
+  const { page, key, filename } = data as { page?: unknown; key?: string; filename?: string };
+  if (stored === undefined) return data;
+  const isSame =
+    (page === undefined || relationId(page) === relationId(stored.page)) &&
+    (key === undefined || key === stored.key) &&
+    (filename === undefined || filename === stored.filename);
+  if (!isSame) await refuseWhenShown(req, stored);
+  return data;
+};
+
+const keepShownPicture: CollectionBeforeDeleteHook = async ({ id, req, context }) => {
+  // set by `deleteConceptData`, which takes the history along
+  if (context['deletesConceptPage'] === true) return;
+  const image = await req.payload.findByID({ collection: 'concept-images', id, depth: 0 });
+  await refuseWhenShown(req, image);
 };
 
 const validateKey: TextFieldSingleValidation = (value, { req }) =>
@@ -66,7 +115,8 @@ export const ConceptImagesCollection: CollectionConfig = {
   },
   hooks: {
     beforeOperation: [randomizeFilename],
-    beforeChange: [setUid],
+    beforeChange: [keepShownFile, setUid],
+    beforeDelete: [keepShownPicture],
   },
   fields: [
     {

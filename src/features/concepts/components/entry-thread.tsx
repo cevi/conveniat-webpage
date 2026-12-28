@@ -76,31 +76,37 @@ const OwnEntryActions: React.FC<{ entry: ConceptEntry }> = ({ entry }) => {
 /** What people wrote about one question or one spot, the oldest first. */
 export const EntryThread: React.FC<{ entries: ConceptEntry[] }> = ({ entries }) => {
   const { page, drafts } = useConcept();
-  const { locale, isPreview } = page;
-  return entries.map((entry) => (
-    <article key={entry.id} className="my-[6px]">
-      <p className="[overflow-wrap:anywhere]">
-        <b className="font-bold">{entryAuthor(entry, locale)}</b>
-        {entry.isGuest && (
-          <span className="bg-chip ml-[6px] inline-block rounded-[5px] px-[6px] text-[12px] leading-[18px] font-semibold">
-            {conceptText('guest', locale)}
-          </span>
-        )}{' '}
-        <span className={cn(mutedClassName, 'whitespace-nowrap')}>
-          <time dateTime={entry.at}>{formatConceptTime(entry.at, locale)}</time>
-          {entry.isEdited && `, ${conceptText('edited', locale)}`}
-        </span>
+  const { locale, isReadOnly } = page;
+  return entries.map((entry) =>
+    entry.isDeleted === true ? (
+      <p key={entry.id} className={cn(mutedClassName, 'my-[6px] italic')}>
+        {conceptText('entryDeleted', locale)}
       </p>
-      {entry.isOwn && drafts.texts[entryDraft(entry.id)] !== undefined ? (
-        <EntryEditor entry={entry} />
-      ) : (
-        <>
-          <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">
-            <InlineText nodes={linkedText(entry.text)} />
-          </p>
-          {entry.isOwn && !isPreview && <OwnEntryActions entry={entry} />}
-        </>
-      )}
-    </article>
-  ));
+    ) : (
+      <article key={entry.id} className="my-[6px]">
+        <p className="[overflow-wrap:anywhere]">
+          <b className="font-bold">{entryAuthor(entry, locale)}</b>
+          {entry.isGuest && (
+            <span className="bg-chip ml-[6px] inline-block rounded-[5px] px-[6px] text-[12px] leading-[18px] font-semibold">
+              {conceptText('guest', locale)}
+            </span>
+          )}{' '}
+          <span className={cn(mutedClassName, 'whitespace-nowrap')}>
+            <time dateTime={entry.at}>{formatConceptTime(entry.at, locale)}</time>
+            {entry.isEdited && `, ${conceptText('edited', locale)}`}
+          </span>
+        </p>
+        {entry.isOwn && drafts.texts[entryDraft(entry.id)] !== undefined ? (
+          <EntryEditor entry={entry} />
+        ) : (
+          <>
+            <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">
+              <InlineText nodes={linkedText(entry.text)} />
+            </p>
+            {entry.isOwn && !isReadOnly && <OwnEntryActions entry={entry} />}
+          </>
+        )}
+      </article>
+    ),
+  );
 };

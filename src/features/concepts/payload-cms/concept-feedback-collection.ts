@@ -34,5 +34,14 @@ export const ConceptFeedbackCollection: CollectionConfig = {
     { name: 'text', type: 'textarea', required: true, maxLength: MAX_ENTRY_LENGTH },
     ...authorshipFields,
     { name: 'editedAt', type: 'date' },
+    // what the entry said before it was changed, each text with when it was replaced
+    {
+      name: 'revisions',
+      type: 'array',
+      fields: [
+        { name: 'text', type: 'textarea', required: true },
+        { name: 'until', type: 'date', required: true },
+      ],
+    },
   ],
 };

@@ -1,7 +1,10 @@
 'use client';
 
 import { useConcept } from '@/features/concepts/components/concept-context';
-import { referenceClassName } from '@/features/concepts/components/concept-styles';
+import {
+  changeClassNames,
+  referenceClassName,
+} from '@/features/concepts/components/concept-styles';
 import { EditableText, isInField } from '@/features/concepts/components/editable-text';
 import { PictureRow } from '@/features/concepts/components/picture-row';
 import { StepsBlock } from '@/features/concepts/components/steps-block';
@@ -9,6 +12,7 @@ import { conceptText } from '@/features/concepts/texts';
 import type {
   ConceptBlock,
   ConceptCell,
+  ConceptChange,
   ConceptInline,
   ConceptReference,
 } from '@/features/concepts/types';
@@ -59,6 +63,33 @@ const Reference: React.FC<{ reference: ConceptReference }> = ({ reference }) => 
   );
 };
 
+/**
+ * A part of the text the history shows as put in or taken out. What was taken out is not a part of
+ * the page any more, so no comment is looked for in it.
+ */
+export const Changed: React.FC<{
+  change: ConceptChange | undefined;
+  isInline?: boolean;
+  children: React.ReactNode;
+}> = ({ change, isInline = false, children }) => {
+  if (change === undefined) return children;
+  const Tag = change === 'added' ? 'ins' : 'del';
+  return (
+    <Tag
+      data-change={change}
+      {...(change === 'removed' ? { 'data-label': true } : {})}
+      className={cn(
+        changeClassNames[change],
+        isInline
+          ? 'rounded-[3px] box-decoration-clone px-[1px]'
+          : 'mb-[10px] block rounded-[6px] px-[8px] py-[4px] shadow-none [&>:last-child]:mb-0',
+      )}
+    >
+      {children}
+    </Tag>
+  );
+};
+
 /** Running text. The parser lets through nothing but these nodes and checked links. */
 export const InlineText: React.FC<{ nodes: ConceptInline[] }> = ({ nodes }) =>
   nodes.map((node, index) => {
@@ -93,6 +124,14 @@ export const InlineText: React.FC<{ nodes: ConceptInline[] }> = ({ nodes }) =>
       }
       case 'reference': {
         return <Reference key={key} reference={node} />;
+      }
+      case 'added':
+      case 'removed': {
+        return (
+          <Changed key={key} change={node.type} isInline>
+            <InlineText nodes={node.children} />
+          </Changed>
+        );
       }
       case 'link': {
         // a phone link in a new tab leaves an empty tab behind the call
@@ -216,7 +255,12 @@ const Block: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, top
 const PlainBlocks: React.FC<{ blocks: ConceptBlock[]; topicKey: string }> = ({
   blocks,
   topicKey,
-}) => blocks.map((block, index) => <Block key={index} block={block} topicKey={topicKey} />);
+}) =>
+  blocks.map((block, index) => (
+    <Changed key={index} change={block.change}>
+      <Block block={block} topicKey={topicKey} />
+    </Changed>
+  ));
 
 /** What cannot be changed in one piece: a table by its cells, pictures by their captions. */
 const HAS_PIECES = new Set<ConceptBlock['type']>(['table', 'pictures', 'steps']);
@@ -236,7 +280,11 @@ export const Blocks: React.FC<{
     !HAS_PIECES.has(block.type) && isInField(field, topicKey, block.source);
   const first = blocks.findIndex((block) => isOpen(block));
   return blocks.map((block, index) => {
-    const content = <Block key={index} block={block} topicKey={topicKey} />;
+    const content = (
+      <Changed key={index} change={block.change}>
+        <Block block={block} topicKey={topicKey} />
+      </Changed>
+    );
     if (HAS_PIECES.has(block.type)) return content;
     if (isOpen(block) && index !== first) return;
     return (

@@ -70,6 +70,9 @@ const Note: React.FC<{
   const { locale } = page;
   const isOpen = openNote === name;
   const replies = entries.length - 1;
+  const [first] = entries;
+  const firstLine =
+    first?.isDeleted === true ? conceptText('entryDeleted', locale) : (first?.text ?? title);
   let state = replies > 0 ? countText(['oneAnswer', 'manyAnswers'], replies, locale) : '';
   if (isClosed) state = conceptText('closed', locale);
   if (hasDraft) state = conceptText('draft', locale);
@@ -87,7 +90,7 @@ const Note: React.FC<{
         {!isOpen && <span className="sr-only">{title}</span>}
         <span className={cn('min-w-0 flex-1 truncate', isOpen && 'font-bold')}>
           {/* the open note says the text below */}
-          {isOpen ? title : (entries[0]?.text ?? title)}
+          {isOpen ? title : firstLine}
         </span>
         {state !== '' && (
           <span
@@ -113,7 +116,7 @@ export const AnswersNote: React.FC<{ questionKey: string }> = ({ questionKey }) 
   const name = answersNote(questionKey);
   const { number, state, entries } = questionFeedback(context, questionKey);
   const draftKey = questionDraft(questionKey);
-  const isWriting = drafts.texts[draftKey] !== undefined && !page.isPreview;
+  const isWriting = drafts.texts[draftKey] !== undefined && !page.isReadOnly;
   const isClosed = state === 'closed';
   const target = { kind: 'question', key: questionKey } as const;
   return (
@@ -143,7 +146,7 @@ export const AnswersNote: React.FC<{ questionKey: string }> = ({ questionKey }) 
         />
       )}
       <div className="flex flex-wrap items-center gap-x-[14px]">
-        {!isWriting && !isClosed && !page.isPreview && (
+        {!isWriting && !isClosed && !page.isReadOnly && (
           <button
             type="button"
             className={cn(textButtonClassName, labelClassNames.reader)}
@@ -170,7 +173,7 @@ const CommentNote: React.FC<{
   const { locale } = page;
   const { id, number, entries, closed } = comment;
   const draftKey = pinDraft(id);
-  const isWriting = drafts.texts[draftKey] !== undefined && !page.isPreview;
+  const isWriting = drafts.texts[draftKey] !== undefined && !page.isReadOnly;
   const isClosed = closed !== undefined;
   const target = { kind: 'pin', id } as const;
   return (
@@ -199,7 +202,7 @@ const CommentNote: React.FC<{
         />
       )}
       <div className="flex flex-wrap items-center gap-x-[14px]">
-        {!isWriting && !isClosed && !page.isPreview && (
+        {!isWriting && !isClosed && !page.isReadOnly && (
           <button
             type="button"
             className={cn(textButtonClassName, labelClassNames.reader)}

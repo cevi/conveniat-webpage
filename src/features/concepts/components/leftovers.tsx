@@ -78,7 +78,7 @@ const FormerPassages: React.FC = () => {
 /** Texts whose question, comment or picture is gone since somebody began to type them. */
 const UnsentTexts: React.FC = () => {
   const { page, feedback, drafts } = useConcept();
-  if (page.isPreview) return;
+  if (page.isReadOnly) return;
   const { locale } = page;
   const questions = page.topics.flatMap(({ blocks }) =>
     blocks.flatMap((block) => (block.type === 'question' ? [block.key] : [])),

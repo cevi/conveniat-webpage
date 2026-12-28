@@ -3,7 +3,9 @@
 import type { Drafts } from '@/features/concepts/hooks/use-drafts';
 import type { TextEditor } from '@/features/concepts/hooks/use-text-editor';
 import type {
+  ConceptChange,
   ConceptFeedback,
+  ConceptHistoryStop,
   ConceptPicture,
   ConceptQuestionFeedback,
   ConceptTask,
@@ -22,7 +24,7 @@ export interface ConceptText {
   title: string;
   publishedAt: string | undefined;
   topics: ConceptTopic[];
-  tasks: (ConceptTask & { topicKey: string })[];
+  tasks: (ConceptTask & { topicKey: string; change?: ConceptChange })[];
   /** the pictures the text shows, each with the topic it is commented under */
   pictures: (ConceptPicture & { topicKey: string })[];
   dimensions: Record<string, PictureDimensions>;
@@ -35,11 +37,33 @@ export interface ConceptText {
 /** A page as the server hands it to the browser. */
 export interface ConceptPageData extends ConceptText {
   slug: string;
-  /** the draft of a full admin, which takes no feedback */
-  isPreview: boolean;
+  /** the draft of a full admin or an old state, which take no feedback */
+  isReadOnly: boolean;
   locale: Locale;
   viewer: PageViewer;
   feedback: ConceptFeedback;
+}
+
+/** A page as it was at a time. */
+export interface PastConcept {
+  text: ConceptText;
+  feedback: ConceptFeedback;
+  /** what the viewer can bring back to it, which is everything that differs from the page of today */
+  restorable: { page: boolean; topics: string[] };
+  /** the changes shown in it that can be taken back on their own */
+  undoable: string[];
+}
+
+/** Something of the history that is asked about before it is done. */
+export type HistoryAction =
+  { kind: 'page' } | { kind: 'topic'; topic: string } | { kind: 'undo'; id: string; topic: string };
+
+/** The point of the history a page is shown at. */
+export interface ShownPast extends Pick<PastConcept, 'restorable' | 'undoable'> {
+  stop: ConceptHistoryStop;
+  /** whether it is the last point, and with it the page of today */
+  isLatest: boolean;
+  ask: (action: HistoryAction) => void;
 }
 
 export interface ConceptContextValue {
@@ -56,6 +80,10 @@ export interface ConceptContextValue {
   shownPicture: string | undefined;
   openPicture: (key: string) => void;
   closePicture: () => void;
+  /** shows the history of the page, at the last change of a topic when one is named */
+  openHistory: (topicKey?: string) => void;
+  /** undefined for the page of today */
+  past?: ShownPast | undefined;
 }
 
 const ConceptContext = createContext<ConceptContextValue | undefined>(undefined);

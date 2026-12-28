@@ -5723,6 +5723,13 @@ export interface ConceptFeedbackEntry {
   guestLink?: (string | null) | ConceptGuestLink;
   guestId?: string | null;
   editedAt?: string | null;
+  revisions?:
+    | {
+        text: string;
+        until: string;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -5747,6 +5754,24 @@ export interface ConceptItem {
   closedBy?: (string | null) | User;
   closedByName?: string | null;
   closedViaMcp?: boolean | null;
+  closings?:
+    | {
+        at: string;
+        byName?: string | null;
+        viaMcp?: boolean | null;
+        until: string;
+        untilByName?: string | null;
+        untilViaMcp?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  deleted?:
+    | {
+        from: string;
+        until: string;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -5774,9 +5799,28 @@ export interface ConceptGuestLink {
 export interface ConceptTextChange {
   id: string;
   page: string | ConceptPage;
-  topic: string;
+  topic?: string | null;
   before?: string | null;
   after?: string | null;
+  steps?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  outline?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  restoredFrom?: string | null;
   author?: (string | null) | User;
   authorName: string;
   viaMcp?: boolean | null;
@@ -8898,6 +8942,13 @@ export interface ConceptFeedbackSelect<T extends boolean = true> {
   guestLink?: T;
   guestId?: T;
   editedAt?: T;
+  revisions?:
+    | T
+    | {
+        text?: T;
+        until?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
@@ -8910,6 +8961,9 @@ export interface ConceptTextChangesSelect<T extends boolean = true> {
   topic?: T;
   before?: T;
   after?: T;
+  steps?: T;
+  outline?: T;
+  restoredFrom?: T;
   author?: T;
   authorName?: T;
   viaMcp?: T;
@@ -8954,6 +9008,24 @@ export interface ConceptItemsSelect<T extends boolean = true> {
   closedBy?: T;
   closedByName?: T;
   closedViaMcp?: T;
+  closings?:
+    | T
+    | {
+        at?: T;
+        byName?: T;
+        viaMcp?: T;
+        until?: T;
+        untilByName?: T;
+        untilViaMcp?: T;
+        id?: T;
+      };
+  deleted?:
+    | T
+    | {
+        from?: T;
+        until?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }

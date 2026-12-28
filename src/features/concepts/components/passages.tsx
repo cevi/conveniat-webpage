@@ -66,7 +66,7 @@ export const Passages: React.FC = () => {
   return (
     <>
       <style>{MARK_STYLES}</style>
-      {!page.isPreview && !editor.isOn && <CommentButton />}
+      {!page.isReadOnly && !editor.isOn && <CommentButton />}
     </>
   );
 };
