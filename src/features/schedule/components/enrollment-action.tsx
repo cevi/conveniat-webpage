@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/buttons/button';
 import { EnrolmentFailure, isFullRefusal } from '@/features/schedule/components/enrolment-failure';
 import { localizedPast } from '@/features/schedule/components/shift-capacity';
 import { useCourseStatus } from '@/features/schedule/context/schedule-status-context';
-import { useNow } from '@/features/schedule/hooks/use-now';
+import { useNow } from '@/hooks/use-now';
 import { isDeadlinePassed, timeConflictOf } from '@/features/schedule/utils/time-conflict';
 import { isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import { useCurrentLocale } from '@/hooks/use-current-locale';

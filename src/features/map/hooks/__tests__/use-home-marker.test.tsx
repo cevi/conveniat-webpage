@@ -37,6 +37,7 @@ const fakeMap = (): {
     addSource: (id: string, source: { data: Collection }): unknown => data.set(id, source.data),
     getLayer: (): undefined => undefined,
     addLayer: jest.fn(),
+    setPaintProperty: jest.fn(),
     getBearing: (): number => bearing,
     on: (_event: string, listener: () => void): unknown => listeners.add(listener),
     off: (_event: string, listener: () => void): unknown => listeners.delete(listener),

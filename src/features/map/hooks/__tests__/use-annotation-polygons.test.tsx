@@ -22,12 +22,16 @@ const fakeMap = (): {
   removed: jest.Mock;
   on: jest.Mock;
   setFilter: jest.Mock;
+  paint: Map<string, unknown>;
+  filterOf: (layerId: string) => unknown;
 } => {
   const sources = new Map<string, FakeSource>();
   const layers = new Set<string>();
   const removed = jest.fn();
   const on = jest.fn();
-  const setFilter = jest.fn();
+  const paint = new Map<string, unknown>();
+  const filters = new Map<string, unknown>();
+  const setFilter = jest.fn((id: string, filter: unknown) => filters.set(id, filter));
   const map = {
     isStyleLoaded: (): boolean => true,
     hasImage: (): boolean => true,
@@ -44,18 +48,31 @@ const fakeMap = (): {
       sources.set(id, source);
     },
     getLayer: (id: string): string | undefined => (layers.has(id) ? id : undefined),
-    addLayer: ({ id }: { id: string }): void => {
+    addLayer: ({ id, filter }: { id: string; filter?: unknown }): void => {
       layers.add(id);
+      filters.set(id, filter);
     },
     removeLayer: removed,
     removeSource: removed,
     setFilter,
+    setPaintProperty: (id: string, property: string, value: unknown): void => {
+      paint.set(`${id}/${property}`, value);
+    },
     on,
     off: jest.fn(),
     once: jest.fn(),
     getCanvas: (): HTMLCanvasElement => document.createElement('canvas'),
   };
-  return { map: map as unknown as MapLibre, sources, layers, removed, on, setFilter };
+  return {
+    map: map as unknown as MapLibre,
+    sources,
+    layers,
+    removed,
+    on,
+    setFilter,
+    paint,
+    filterOf: (id) => filters.get(id),
+  };
 };
 
 const area = (title: string): CampMapAnnotationPolygon =>
@@ -141,5 +158,50 @@ describe('useAnnotationPolygons', () => {
 
     expect(removed).not.toHaveBeenCalled();
     expect(layers).toEqual(drawn);
+  });
+
+  it('fades the areas behind the markers of a filter, and brings them back', () => {
+    const { map, sources, paint } = fakeMap();
+    const wrapper = ({ children }: { children: React.ReactNode }): React.ReactNode => (
+      <MapContextProvider map={map}>{children}</MapContextProvider>
+    );
+    const areas = [area('Stadtleben')];
+    // ['case', is a Quartier, its opacity, the opacity of every other area]
+    const fillOpacities = (): number[] =>
+      (paint.get('all-polygons-fill-layer/fill-opacity') as unknown[]).slice(2) as number[];
+    const { rerender } = renderHook(
+      ({ dimAreas }) => useAnnotationPolygons(areas, undefined, jest.fn(), { dimAreas }),
+      { wrapper, initialProps: { dimAreas: false } },
+    );
+    expect(fillOpacities()).toEqual([0.2, 0.1]);
+
+    rerender({ dimAreas: true });
+    const [quartier, other] = fillOpacities();
+    expect(quartier).toBeLessThan(0.2);
+    expect(other).toBeLessThan(0.1);
+    expect(other).toBeGreaterThan(0);
+    expect(titlesIn(sources.get('all-polygons-source'))).toEqual(['Stadtleben']);
+    expect(paint.get('polygon-labels-layer/text-opacity')).toBe(0);
+
+    rerender({ dimAreas: false });
+    expect(fillOpacities()).toEqual([0.2, 0.1]);
+    expect(paint.get('polygon-labels-layer/text-opacity')).toBe(1);
+  });
+
+  it('draws areas of low importance at every zoom level once they were searched for', () => {
+    const { map, filterOf } = fakeMap();
+    const wrapper = ({ children }: { children: React.ReactNode }): React.ReactNode => (
+      <MapContextProvider map={map}>{children}</MapContextProvider>
+    );
+    const areas = [area('Bar')];
+    const { rerender } = renderHook(
+      ({ isSearching }) =>
+        useAnnotationPolygons(areas, undefined, jest.fn(), { showAllZoomLevels: isSearching }),
+      { wrapper, initialProps: { isSearching: false } },
+    );
+    expect(filterOf('all-polygons-fill-layer')).not.toBe(true);
+
+    rerender({ isSearching: true });
+    expect(filterOf('all-polygons-fill-layer')).toBe(true);
   });
 });

@@ -2,7 +2,7 @@ import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/feature
 import { houseOfQuartierplatz } from '@/features/map/utils/quartier-areas';
 import { formatHexColor } from '@/utils/format-hex-color';
 
-/** How prominent a pin is, from the Notfall down to the WCs. */
+/** How prominent a pin is, from the Notfallzentrum down to the WCs. */
 export type PinTier = 'emergency' | 'landmark' | 'regular' | 'minor';
 
 /** Diameter of a pin in CSS pixels. */
@@ -32,7 +32,8 @@ const TIER_OF_IMPORTANCE: Record<CampMapAnnotationPoint['importance'], PinTier> 
 };
 
 /**
- * The tier and the colour a place is drawn with. A Quartierplatz takes the colour of its house and
+ * The tier and the colour a place is drawn with. First aid is always red, and only the most
+ * important place of it, the Notfallzentrum, stands above the landmarks. A Quartierplatz takes the colour of its house and
  * stays small, because the area around it already says which Quartier it is.
  * @param annotation the place
  * @param areas the areas of the map, whatever a search leaves of them
@@ -41,7 +42,13 @@ export const pinOf = (
   annotation: Pick<CampMapAnnotationPoint, 'icon' | 'importance' | 'color' | 'geometry'>,
   areas: readonly CampMapAnnotationPolygon[],
 ): { tier: PinTier; color: string } => {
-  if (annotation.icon === 'BriefcaseMedical') return { tier: 'emergency', color: EMERGENCY_COLOR };
+  if (annotation.icon === 'BriefcaseMedical') {
+    return {
+      tier:
+        annotation.importance === 'high' ? 'emergency' : TIER_OF_IMPORTANCE[annotation.importance],
+      color: EMERGENCY_COLOR,
+    };
+  }
   const house = houseOfQuartierplatz(annotation, areas);
   if (house !== undefined) return { tier: 'minor', color: house.color };
   return {

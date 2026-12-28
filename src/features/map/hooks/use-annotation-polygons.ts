@@ -19,8 +19,10 @@ import {
   ringOfArea,
 } from '@/features/map/utils/quartier-areas';
 import type {
+  ExpressionSpecification,
   FilterSpecification,
   GeoJSONSource,
+  Map as MapLibreMap,
   MapGeoJSONFeature,
   MapMouseEvent,
 } from 'maplibre-gl';
@@ -50,6 +52,22 @@ const IMPORTANCE_FILTER: FilterSpecification = [
   ['all', ['==', ['get', 'importance'], 'low'], ['>=', ['zoom'], 16]],
 ];
 
+/** How much of their strength the areas keep as the ground behind the pins of a filter. */
+const DIMMED = 0.45;
+
+/** A Quartier is drawn stronger than any other area, so a bright one does not outshine it. */
+const fillOpacity = (dimAreas: boolean): ExpressionSpecification => {
+  const strength = dimAreas ? DIMMED : 1;
+  return ['case', ['get', 'isQuartier'], 0.2 * strength, 0.1 * strength];
+};
+
+const applyStrength = (map: MapLibreMap, dimAreas: boolean): void => {
+  map.setPaintProperty(AREA_FILL_LAYER_ID, 'fill-opacity', fillOpacity(dimAreas));
+  map.setPaintProperty(AREA_OUTLINE_LAYER_ID, 'line-opacity', dimAreas ? DIMMED : 1);
+  // the names of the areas would only be in the way of what was looked for
+  map.setPaintProperty(AREA_LABELS_LAYER_ID, 'text-opacity', dimAreas ? 0 : 1);
+};
+
 const areaFilter = (showAllZoomLevels: boolean): FilterSpecification =>
   showAllZoomLevels ? true : IMPORTANCE_FILTER;
 
@@ -70,6 +88,7 @@ const buildAreaCollection = (
           // the same hue, darkened where a thin line of it would be lost on the pale ground
           outlineColor: color === undefined ? undefined : getMarkerLabelColor(color),
           isInteractive: annotation.isInteractive,
+          isQuartier: houseOfArea(annotation) !== undefined,
           importance: annotation.importance,
         },
         geometry: { type: 'Polygon', coordinates: ringOfArea(annotation.geometry.coordinates) },
@@ -103,6 +122,8 @@ const buildLabelCollection = (
 export interface AreaOptions {
   /** draws the less important areas on the overview as well, for a map that shows only what was looked for */
   showAllZoomLevels?: boolean;
+  /** fades the areas to the ground behind the pins a filter found */
+  dimAreas?: boolean;
 }
 
 export const useAnnotationPolygons = (
@@ -111,7 +132,7 @@ export const useAnnotationPolygons = (
   setCurrentAnnotation: (
     annotation: CampMapAnnotationPoint | CampMapAnnotationPolygon | undefined,
   ) => void,
-  { showAllZoomLevels = false }: AreaOptions = {},
+  { showAllZoomLevels = false, dimAreas = false }: AreaOptions = {},
 ): void => {
   const map = useMap();
 
@@ -137,6 +158,7 @@ export const useAnnotationPolygons = (
         for (const id of [AREA_FILL_LAYER_ID, AREA_OUTLINE_LAYER_ID, AREA_LABELS_LAYER_ID]) {
           map.setFilter(id, filter);
         }
+        applyStrength(map, dimAreas);
         return;
       }
 
@@ -147,7 +169,7 @@ export const useAnnotationPolygons = (
         type: 'fill',
         source: AREAS_SOURCE_ID,
         filter,
-        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.2, 'fill-antialias': false },
+        paint: { 'fill-color': ['get', 'color'], 'fill-antialias': false },
       });
       addCampLayer(map, {
         id: AREA_OUTLINE_LAYER_ID,
@@ -172,8 +194,9 @@ export const useAnnotationPolygons = (
         },
         paint: { 'text-color': '#2F3B33', 'text-halo-color': '#ffffff', 'text-halo-width': 1.8 },
       });
+      applyStrength(map, dimAreas);
     });
-  }, [map, annotations, showAllZoomLevels]);
+  }, [map, annotations, showAllZoomLevels, dimAreas]);
 
   // The outline of the selected area
   useEffect(() => {

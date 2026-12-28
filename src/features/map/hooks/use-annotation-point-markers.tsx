@@ -43,7 +43,7 @@ export interface PinOptions {
   areas: readonly CampMapAnnotationPolygon[];
   /** the places where a programme block runs now */
   runningPlaceIds: ReadonlySet<string>;
-  /** draws the small pins on the overview as well, for a map that shows only what was looked for */
+  /** draws every pin at every zoom level, for a map that shows only what was looked for */
   showAllZoomLevels?: boolean;
 }
 
@@ -62,7 +62,7 @@ const overviewFilter = (showAllZoomLevels: boolean): FilterSpecification =>
  * MapLibre's collision detection in order of their rank: where two would overlap, the less
  * important one is left out, and zooming in makes room for it.
  */
-const addPinLayers = (map: MapLibreMap, showAllZoomLevels: boolean): void => {
+const addPinLayers = (map: MapLibreMap): void => {
   const icon: SymbolLayerSpecification['layout'] = {
     'icon-image': ['get', 'badge'],
     'icon-size': SMOOTH_ICON_SIZE,
@@ -91,7 +91,7 @@ const addPinLayers = (map: MapLibreMap, showAllZoomLevels: boolean): void => {
     type: 'symbol',
     source: POINTS_SOURCE_ID,
     maxzoom: CLOSE_UP_MIN_ZOOM,
-    filter: overviewFilter(showAllZoomLevels),
+    filter: overviewFilter(false),
     layout: icon,
   });
   addCampLayer(map, {
@@ -137,6 +137,17 @@ const addPinLayers = (map: MapLibreMap, showAllZoomLevels: boolean): void => {
       'symbol-sort-key': ['-', 0, ['get', 'rank']],
     },
   });
+};
+
+/**
+ * What a search or a filter found is drawn completely: the small pins on the overview as well, and
+ * each pin even where two overlap, its name only where there is room.
+ */
+const showEveryPin = (map: MapLibreMap, isOn: boolean): void => {
+  map.setFilter(OVERVIEW_PINS_LAYER_ID, overviewFilter(isOn));
+  for (const layerId of [OVERVIEW_PINS_LAYER_ID, CLOSE_UP_PINS_LAYER_ID]) {
+    map.setLayoutProperty(layerId, 'icon-overlap', isOn ? 'always' : 'never');
+  }
 };
 
 export const useAnnotationPointMarkers = (
@@ -190,11 +201,11 @@ export const useAnnotationPointMarkers = (
       const source = map.getSource<GeoJSONSource>(POINTS_SOURCE_ID);
       if (source === undefined) {
         map.addSource(POINTS_SOURCE_ID, { type: 'geojson', data });
-        addPinLayers(map, showAllZoomLevels);
+        addPinLayers(map);
       } else {
         void source.setData(data);
-        map.setFilter(OVERVIEW_PINS_LAYER_ID, overviewFilter(showAllZoomLevels));
       }
+      showEveryPin(map, showAllZoomLevels);
     };
 
     const stopWaiting = whenStyleIsReady(map, POINTS_SOURCE_ID, () => {

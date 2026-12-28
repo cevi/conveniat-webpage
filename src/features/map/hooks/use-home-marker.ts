@@ -67,7 +67,7 @@ const addHomeLayers = (map: MapLibreMap): void => {
     type: 'line',
     source: OUTLINE_SOURCE_ID,
     layout: { 'line-join': 'round' },
-    paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.9 },
+    paint: { 'line-color': '#ffffff', 'line-width': 6 },
   });
   addCampLayer(map, {
     id: HOME_OUTLINE_LAYER_ID,
@@ -100,15 +100,22 @@ const addHomeLayers = (map: MapLibreMap): void => {
   });
 };
 
+const applyStrength = (map: MapLibreMap, dimAreas: boolean): void => {
+  map.setPaintProperty(HOME_CASING_LAYER_ID, 'line-opacity', dimAreas ? 0.5 : 0.9);
+  map.setPaintProperty(HOME_OUTLINE_LAYER_ID, 'line-opacity', dimAreas ? 0.55 : 1);
+};
+
 /**
  * Marks the user's own Quartier on the camp map with a green outline and a "Mein Quartier" sign
  * hanging on its left side (#493).
  * @param areas the areas on the map
  * @param isCampMap asks for the user's Quartiere; any other map only reads what is cached
+ * @param dimAreas fades the outline and takes the sign away, behind the pins of a filter
  */
 export const useHomeMarker = (
   areas: readonly CampMapAnnotationPolygon[],
   isCampMap: boolean,
+  dimAreas = false,
 ): void => {
   const map = useMap();
   const trpc = useTRPC();
@@ -132,11 +139,12 @@ export const useHomeMarker = (
     if (!map) return;
     let cancelled = false;
 
+    const labelledAreas = dimAreas ? [] : homeAreas;
     // hung on the left side again once the map was turned
     const placeLabels = (): void => {
       void map
         .getSource<GeoJSONSource>(LABEL_SOURCE_ID)
-        ?.setData(buildLabels(homeAreas, map.getBearing(), label));
+        ?.setData(buildLabels(labelledAreas, map.getBearing(), label));
     };
 
     const update = async (): Promise<void> => {
@@ -144,6 +152,7 @@ export const useHomeMarker = (
       if (source !== undefined) {
         void source.setData(buildOutlines(homeAreas));
         placeLabels();
+        applyStrength(map, dimAreas);
         return;
       }
       if (homeAreas.length === 0) return;
@@ -153,9 +162,10 @@ export const useHomeMarker = (
       map.addSource(OUTLINE_SOURCE_ID, { type: 'geojson', data: buildOutlines(homeAreas) });
       map.addSource(LABEL_SOURCE_ID, {
         type: 'geojson',
-        data: buildLabels(homeAreas, map.getBearing(), label),
+        data: buildLabels(labelledAreas, map.getBearing(), label),
       });
       addHomeLayers(map);
+      applyStrength(map, dimAreas);
     };
 
     const stopWaiting = whenStyleIsReady(map, OUTLINE_SOURCE_ID, () => {
@@ -172,5 +182,5 @@ export const useHomeMarker = (
       stopWaiting();
       map.off('rotateend', placeLabels);
     };
-  }, [map, homeAreas, label]);
+  }, [map, homeAreas, label, dimAreas]);
 };

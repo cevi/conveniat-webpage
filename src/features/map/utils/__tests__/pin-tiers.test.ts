@@ -42,6 +42,13 @@ describe('pinOf', () => {
     expect(pinOf(place({ color: 'ff8126' }), []).color).toBe('#ff8126');
   });
 
+  it('leaves the largest pin to the Notfallzentrum, so a landing pad for helicopters stays red but regular', () => {
+    expect(pinOf(place({ icon: 'BriefcaseMedical', importance: 'medium' }), [])).toEqual({
+      tier: 'regular',
+      color: '#C41333',
+    });
+  });
+
   it('keeps a Quartierplatz small and in the colour of its house', () => {
     expect(pinOf(place({ icon: 'Flag', color: '#b56aff' }), [quartier])).toEqual({
       tier: 'minor',

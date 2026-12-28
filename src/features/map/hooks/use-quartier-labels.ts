@@ -8,6 +8,7 @@ import {
 } from '@/features/map/utils/camp-map-layers';
 import { getMarkerLabelColor } from '@/features/map/utils/marker-label-color';
 import { centreOfArea, houseOfArea, quartierMapLabel } from '@/features/map/utils/quartier-areas';
+import { shortQuartierName } from '@/utils/quartier-names';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect } from 'react';
 
@@ -45,8 +46,15 @@ const addLabelLayer = (map: MapLibreMap): void =>
     },
   });
 
-/** Names every Quartier on its area: the animal of its house and "Q5 Greif" under it. */
-export const useQuartierLabels = (areas: readonly CampMapAnnotationPolygon[]): void => {
+/**
+ * Names every Quartier on its area: the animal of its house and "Q5 Greif" under it.
+ * @param areas the areas on the map
+ * @param isBrief only "Q5", where the Quartiere are the ground behind the pins of a filter
+ */
+export const useQuartierLabels = (
+  areas: readonly CampMapAnnotationPolygon[],
+  isBrief: boolean,
+): void => {
   const map = useMap();
 
   useEffect(() => {
@@ -70,8 +78,9 @@ export const useQuartierLabels = (areas: readonly CampMapAnnotationPolygon[]): v
         features: labels.map(({ quartier, house, position }) => ({
           type: 'Feature',
           properties: {
-            house: getHouseImageId(house),
-            label: quartierMapLabel(quartier, house),
+            // MapLibre draws no icon for an empty name
+            house: isBrief ? '' : getHouseImageId(house),
+            label: isBrief ? shortQuartierName(quartier) : quartierMapLabel(quartier, house),
             color: getMarkerLabelColor(house.color, MAX_NAME_BRIGHTNESS),
           },
           geometry: { type: 'Point', coordinates: position },
@@ -98,5 +107,5 @@ export const useQuartierLabels = (areas: readonly CampMapAnnotationPolygon[]): v
       cancelled = true;
       stopWaiting();
     };
-  }, [map, areas]);
+  }, [map, areas, isBrief]);
 };

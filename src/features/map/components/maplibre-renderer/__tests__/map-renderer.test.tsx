@@ -14,6 +14,10 @@ jest.mock(
 );
 jest.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}));
 jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
+const mockStarredEntries = new Set<string>();
+jest.mock('@/hooks/use-star', () => ({
+  useStar: (): unknown => ({ starredEntries: mockStarredEntries }),
+}));
 jest.mock('next/navigation', () => ({
   useSearchParams: (): URLSearchParams => new URLSearchParams(),
 }));

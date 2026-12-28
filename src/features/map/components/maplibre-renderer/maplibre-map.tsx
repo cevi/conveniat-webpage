@@ -25,13 +25,15 @@ export const MaplibreMap: React.FC<{
   campMapAnnotationPolygons: CampMapAnnotationPolygon[];
   /** the areas of the whole map, also those a search leaves out */
   allAreas: CampMapAnnotationPolygon[];
-  /** the map shows only what was searched for, so all of it at every zoom level */
+  /** a search or a filter is on: what it found is drawn at every zoom level */
   isSearching?: boolean;
   /** the Karte, not one of the small maps */
   isCampMap?: boolean;
   ceviLogoMarkers: CeviLogoMarker[];
   mapControlOptions?: MapControlOptions | undefined;
   disableFlyTo?: boolean;
+  /** the areas are only the ground behind the markers a filter found */
+  dimAreas?: boolean;
 }> = ({
   openAnnotation,
   setOpenAnnotation,
@@ -43,6 +45,7 @@ export const MaplibreMap: React.FC<{
   ceviLogoMarkers,
   mapControlOptions,
   disableFlyTo = false,
+  dimAreas = false,
 }) => {
   useFlyToAnnotation(openAnnotation, !disableFlyTo);
   useMapControls(mapControlOptions);
@@ -54,10 +57,12 @@ export const MaplibreMap: React.FC<{
     showAllZoomLevels: isSearching,
   });
   useAnnotationPolygons(campMapAnnotationPolygons, openAnnotation, setOpenAnnotation, {
-    showAllZoomLevels: isSearching,
+    // areas shown as the ground were not searched for, so they keep their zoom levels
+    showAllZoomLevels: isSearching && !dimAreas,
+    dimAreas,
   });
-  useQuartierLabels(campMapAnnotationPolygons);
-  useHomeMarker(campMapAnnotationPolygons, isCampMap);
+  useQuartierLabels(campMapAnnotationPolygons, dimAreas);
+  useHomeMarker(campMapAnnotationPolygons, isCampMap, dimAreas);
 
   return <></>;
 };
