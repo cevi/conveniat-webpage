@@ -27,9 +27,29 @@ const ANCHOR_OFFSET_PX = 56;
 
 const AT_BOTTOM_THRESHOLD_PX = 100;
 
+/** Marks the row of a message in the list, for the reading position. */
+export const messageRowProperties = { 'data-message-row': '' } as const;
+
+/** The message at the top of the view, where it stands, and how far the list was scrolled. */
+interface ReadingPosition {
+  row: Element;
+  top: number;
+  scrollTop: number;
+}
+
+const readPosition = (container: HTMLElement): ReadingPosition | undefined => {
+  const viewTop = container.getBoundingClientRect().top;
+  for (const row of container.querySelectorAll('[data-message-row]')) {
+    const { top } = row.getBoundingClientRect();
+    if (top >= viewTop) return { row, top, scrollTop: container.scrollTop };
+  }
+  return undefined;
+};
+
 /**
  * Keeps the message list anchored: pinned to the bottom while the reader is there, left alone
- * while they read history, and steady when an older page is prepended above them.
+ * while they read history, and steady when an older page is prepended or a photo gets its size
+ * above them.
  *
  * Messages that arrive while the reader is scrolled up are counted instead of scrolled to, so
  * the list can offer a "new messages" jump without yanking the text they are reading.
@@ -42,14 +62,15 @@ export const useChatScrollManager = ({
   initialAnchorReference,
   isInitialAnchorDecided = true,
 }: ChatScrollManagerProperties): {
-  scrollContainerReference: React.RefObject<HTMLDivElement | null>;
+  scrollContainerReference: React.RefCallback<HTMLDivElement>;
   messagesEndReference: React.RefObject<HTMLDivElement | null>;
   handleScroll: () => void;
   isAtBottom: boolean;
   unseenCount: number;
   scrollToBottom: () => void;
 } => {
-  const scrollContainerReference = useRef<HTMLDivElement>(null);
+  const containerReference = useRef<HTMLDivElement>(null);
+  const readingPositionReference = useRef<ReadingPosition | undefined>(undefined);
   const messagesEndReference = useRef<HTMLDivElement>(null);
   const hasScrolledReference = useRef(false);
   const isAtBottomReference = useRef(true);
@@ -61,8 +82,9 @@ export const useChatScrollManager = ({
   const [unseenCount, setUnseenCount] = useState(0);
 
   const handleScroll = (): void => {
-    const container = scrollContainerReference.current;
+    const container = containerReference.current;
     if (!container) return;
+    readingPositionReference.current = readPosition(container);
     // Shrinking the list (composer grows, keyboard opens) fires a scroll event without
     // moving it, and before the resize observer re-pins it. Only a real move decides
     // whether the reader left the bottom.
@@ -85,7 +107,7 @@ export const useChatScrollManager = ({
   // The second message is checked too, because a thread pins its root at index 0 whatever
   // page is loaded behind it.
   useLayoutEffect(() => {
-    const container = scrollContainerReference.current;
+    const container = containerReference.current;
     if (!container) return;
 
     const movedDown = (id: string | undefined, index: number): boolean =>
@@ -118,7 +140,7 @@ export const useChatScrollManager = ({
       }
       hasScrolledReference.current = true;
       const anchor = initialAnchorReference?.current;
-      const container = scrollContainerReference.current;
+      const container = containerReference.current;
       if (anchor && container) {
         const offset =
           anchor.getBoundingClientRect().top -
@@ -164,20 +186,31 @@ export const useChatScrollManager = ({
     }
   }, [typingCount]);
 
-  // Handle container resize (e.g. when text input grows or keyboard appears)
-  useEffect(() => {
-    const container = scrollContainerReference.current;
-    if (!container) return;
-
+  // The list changes its height without a scroll when the text input grows, the keyboard appears,
+  // or a photo without a known size arrives. At the bottom it stays there; elsewhere the message
+  // at the top of the view stays where it is, which not every browser does on its own. A list
+  // that was scrolled meanwhile, by the browser or by the effects above, is in place already.
+  // A callback, because the list is only there once the chat has loaded.
+  const scrollContainerReference = useCallback((container: HTMLDivElement): (() => void) => {
+    containerReference.current = container;
     const resizeObserver = new ResizeObserver(() => {
       if (isAtBottomReference.current) {
         messagesEndReference.current?.scrollIntoView({ behavior: 'instant' });
+      } else {
+        const position = readingPositionReference.current;
+        if (position?.row.isConnected === true && position.scrollTop === container.scrollTop) {
+          const moved = position.row.getBoundingClientRect().top - position.top;
+          if (moved !== 0) container.scrollTop += moved;
+        }
       }
+      readingPositionReference.current = readPosition(container);
     });
 
     resizeObserver.observe(container);
+    for (const child of container.children) resizeObserver.observe(child);
     return (): void => {
       resizeObserver.disconnect();
+      containerReference.current = null;
     };
   }, []);
 

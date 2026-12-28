@@ -230,7 +230,13 @@ export const MessageBody: React.FC<MessageBodyProperties> = ({
       {attachedImages.length > 0 && (
         <div className="mb-2 flex flex-col gap-2 last:mb-0">
           {attachedImages.map((image) => (
-            <ChatImage key={image.url} url={image.url} alt={image.alt} caption={image.caption} />
+            <ChatImage
+              key={image.url}
+              url={image.url}
+              alt={image.alt}
+              caption={image.caption}
+              details={image.details}
+            />
           ))}
         </div>
       )}

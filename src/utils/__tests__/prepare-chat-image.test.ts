@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import { isHeicFile, scaledSize } from '@/utils/image-file';
-import { prepareChatImage } from '@/utils/prepare-chat-image';
+import { describeChatImage, prepareChatImage } from '@/utils/prepare-chat-image';
 
 const mockHeicTo = jest.fn();
 jest.mock('@/utils/heic-decoder', () => ({
@@ -113,5 +113,20 @@ describe('prepareChatImage', () => {
     const gif = photo('jubel.gif', 'image/gif');
 
     expect(await prepareChatImage(gif)).toBe(gif);
+  });
+});
+
+describe('describeChatImage', () => {
+  it('knows the size of the image that is sent', async () => {
+    decodedSize = { width: 1600, height: 1200 };
+    expect(await describeChatImage(photo('zeltplatz.jpg', 'image/jpeg'))).toMatchObject({
+      width: 1600,
+      height: 1200,
+    });
+  });
+
+  it('says nothing about an image the browser cannot read, which still goes out', async () => {
+    canDecode = false;
+    expect(await describeChatImage(photo('kaputt.gif', 'image/gif'))).toBeUndefined();
   });
 });

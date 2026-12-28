@@ -1,4 +1,6 @@
 import { localizedEntriesOf } from '@/features/chat/components/chat-view/message/utils/localized-payload';
+import type { ChatImageDetails } from '@/lib/chat-images';
+import { readChatImageDetails } from '@/lib/chat-images';
 import type { Locale } from '@/types/types';
 
 /** An image attached to a message, as stored inside the message payload. */
@@ -6,6 +8,7 @@ export interface MessageImage {
   url: string;
   alt?: string | undefined;
   caption?: string | undefined;
+  details?: ChatImageDetails | undefined;
 }
 
 const toMessageImages = (value: unknown): MessageImage[] => {
@@ -21,6 +24,7 @@ const toMessageImages = (value: unknown): MessageImage[] => {
         url,
         alt: typeof entryRecord['alt'] === 'string' ? entryRecord['alt'] : undefined,
         caption: typeof entryRecord['caption'] === 'string' ? entryRecord['caption'] : undefined,
+        details: readChatImageDetails(entryRecord),
       };
     })
     .filter((image): image is MessageImage => image !== undefined);

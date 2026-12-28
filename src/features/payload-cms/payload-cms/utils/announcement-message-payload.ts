@@ -36,6 +36,9 @@ export interface AnnouncementImagePayload {
   url: string;
   alt: string;
   caption?: string;
+  /** the size of the image, so the chat keeps its space free; absent when the CMS has none */
+  width?: number;
+  height?: number;
 }
 
 /** The chat message payload of a single announcement locale. */
@@ -115,7 +118,8 @@ export const loadAnnouncementImages = async (
       .map((image) => {
         // The `large` size is a pre-optimized webp; the original is only a fallback for
         // images that were uploaded before the size existed.
-        const url = getRelativeImageUrl(image.sizes?.large?.url ?? image.url);
+        const file = image.sizes?.large?.url ? image.sizes.large : image;
+        const url = getRelativeImageUrl(file.url);
         const caption = getImageCaptionInLocale(locale, image);
         return {
           url,
@@ -123,6 +127,9 @@ export const loadAnnouncementImages = async (
           ...(caption === undefined || caption === null || caption === ''
             ? {}
             : { caption: caption }),
+          ...(typeof file.width === 'number' && typeof file.height === 'number'
+            ? { width: file.width, height: file.height }
+            : {}),
         };
       })
       .filter((image) => image.url !== '');

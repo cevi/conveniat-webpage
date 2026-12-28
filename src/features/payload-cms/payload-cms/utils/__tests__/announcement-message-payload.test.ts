@@ -115,6 +115,22 @@ describe('buildAnnouncementMessagePayload', () => {
     expect(result['de']?.images?.map((entry) => entry.url)).toEqual(['/a.webp', '/b.webp']);
   });
 
+  it('says the size of the image the chat shows, not that of the original', async () => {
+    const photo = {
+      ...image('a', '/a.webp'),
+      width: 4032,
+      height: 3024,
+      sizes: { large: { url: '/a.webp', width: 1600, height: 1200 } },
+    };
+    const result = await buildAnnouncementMessagePayload({
+      payload: payloadWithImages([photo]),
+      announcement: { title: { de: 'Titel' }, content: {} },
+      imageReferences: ['a'],
+    });
+
+    expect(result['de']?.images).toMatchObject([{ width: 1600, height: 1200 }]);
+  });
+
   it('accepts populated image documents as well as ids', async () => {
     const result = await buildAnnouncementMessagePayload({
       payload: payloadWithImages([image('a', '/a.webp')]),

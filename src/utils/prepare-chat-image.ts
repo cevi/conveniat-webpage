@@ -1,3 +1,4 @@
+import type { ChatImageDetails } from '@/lib/chat-images';
 import { decodeImage, encodeJpeg } from '@/utils/image-file';
 
 /**
@@ -27,5 +28,22 @@ export const prepareChatImage = async (file: File): Promise<File> => {
     return new File([jpeg], `${name}.jpg`, { type: 'image/jpeg' });
   } finally {
     bitmap.close();
+  }
+};
+
+/**
+ * What the message says about the image it sends, see `chatImageDetailsSchema`.
+ *
+ * @param image - the image as it is uploaded, from {@link prepareChatImage}
+ * @returns undefined when the browser cannot read the image, which is sent all the same
+ */
+export const describeChatImage = async (image: File): Promise<ChatImageDetails | undefined> => {
+  try {
+    const bitmap = await decodeImage(image);
+    const { width, height } = bitmap;
+    bitmap.close();
+    return { width, height };
+  } catch {
+    return undefined;
   }
 };

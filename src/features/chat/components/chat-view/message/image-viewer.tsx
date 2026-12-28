@@ -2,11 +2,12 @@
 'use client';
 
 import { Button } from '@/components/ui/buttons/button';
+import { ImageLoadFailed } from '@/components/ui/image-load-failed';
+import { useImageLoad } from '@/hooks/use-image-load';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import type React from 'react';
-import { useState } from 'react';
 
 const closeText: StaticTranslationString = {
   de: 'Bild schliessen',
@@ -36,8 +37,7 @@ export const ImageViewer: React.FC<ImageViewerProperties> = ({
   locale,
   onClose,
 }) => {
-  const [hasFailed, setHasFailed] = useState(false);
-  const showsFallback = hasFailed && fallbackSrc !== undefined;
+  const image = useImageLoad(src);
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
@@ -53,14 +53,26 @@ export const ImageViewer: React.FC<ImageViewerProperties> = ({
           className="fixed inset-0 z-[99999] flex flex-col items-center justify-center gap-3 p-4 pt-[max(3.5rem,var(--status-bar-height))] pb-[max(1rem,env(safe-area-inset-bottom))] focus:outline-none"
         >
           <DialogPrimitive.Title className="sr-only">{alt}</DialogPrimitive.Title>
-          {showsFallback ? (
+          {image.status === 'loading' && (
+            <Loader2 className="absolute size-8 animate-spin text-green-500" aria-hidden="true" />
+          )}
+          {image.status === 'failed' && fallbackSrc === undefined && (
+            <ImageLoadFailed
+              onRetry={image.retry}
+              locale={locale}
+              className="aspect-[4/3] w-full max-w-md rounded-[14px]"
+            />
+          )}
+          {image.status === 'failed' && fallbackSrc !== undefined && (
             // a small picture stays its size instead of being stretched across the screen
             <img src={fallbackSrc} alt={alt} className="max-h-full max-w-full object-contain" />
-          ) : (
+          )}
+          {image.status !== 'failed' && (
             <img
               src={src}
               alt={alt}
-              onError={() => setHasFailed(true)}
+              onLoad={image.handleLoad}
+              onError={image.handleError}
               className="min-h-0 max-w-full flex-1 object-contain"
             />
           )}

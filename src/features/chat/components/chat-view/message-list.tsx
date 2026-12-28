@@ -62,7 +62,10 @@ const emptyChatHintText: StaticTranslationString = {
 };
 
 import { DayLabel } from '@/features/chat/components/chat-view/day-label';
-import { useChatScrollManager } from '@/features/chat/hooks/use-chat-scroll-manager';
+import {
+  messageRowProperties,
+  useChatScrollManager,
+} from '@/features/chat/hooks/use-chat-scroll-manager';
 import { useMessageInfiniteScroll } from '@/features/chat/hooks/use-message-infinite-scroll';
 import { useMessageReadStatus } from '@/features/chat/hooks/use-message-read-status';
 import { useTypists } from '@/features/chat/hooks/use-typing';
@@ -303,7 +306,11 @@ export const MessageList: React.FC<{
                     : undefined;
                 return (
                   // 12 px between runs, 2 px inside one
-                  <div key={message.id} className={isFirstInGroup ? 'mt-3' : 'mt-0.5'}>
+                  <div
+                    key={message.id}
+                    className={isFirstInGroup ? 'mt-3' : 'mt-0.5'}
+                    {...messageRowProperties}
+                  >
                     {firstUnread?.message?.id === message.id && (
                       <div
                         ref={unreadDividerReference}

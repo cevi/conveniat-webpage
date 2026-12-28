@@ -9,6 +9,7 @@ import {
 } from '@/features/chat/utils/notification-sounds';
 import type { RealtimeConnectionStatus } from '@/features/chat/utils/realtime-connection';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT, SYSTEM_SENDER_ID } from '@/lib/chat-shared';
+import type { ChatImageDetails } from '@/lib/chat-images';
 import type { ChatRealtimeEvent } from '@/lib/db/chat-pubsub';
 import { ChatStatus, MessageEventType, MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
@@ -67,7 +68,7 @@ export const useAdminChatManagement = ({
   /** Forces a fresh realtime connection and refetches the view. */
   reconnectRealtime: () => void;
   fetchChats: () => Promise<void>;
-  sendMessage: (content: string, type?: MessageType) => Promise<void>;
+  sendMessage: (content: string, type?: MessageType, image?: ChatImageDetails) => Promise<void>;
   closeChat: () => Promise<void>;
   reopenChat: () => Promise<void>;
 } => {
@@ -155,7 +156,7 @@ export const useAdminChatManagement = ({
 
   const sendMessageMutation = useMutation(
     trpc.admin.postAdminMessage.mutationOptions({
-      async onMutate({ chatId, content, type, uuid }) {
+      async onMutate({ chatId, content, type, image, uuid }) {
         await queryClient.cancelQueries(trpc.admin.getChatMessages.queryFilter({ chatId }));
 
         const previousMessages = queryClient.getQueryData(
@@ -166,7 +167,8 @@ export const useAdminChatManagement = ({
         const optimisticMessage = {
           id: uuid ?? generateMessageId(),
           createdAt: new Date(),
-          messagePayload: type === MessageType.IMAGE_MSG ? { url: content } : { text: content },
+          messagePayload:
+            type === MessageType.IMAGE_MSG ? { url: content, ...image } : { text: content },
           senderId: currentUserId,
           senderName: locale === 'de' ? 'Du (Admin)' : 'You (Admin)',
           type: type ?? MessageType.TEXT_MSG,
@@ -197,14 +199,15 @@ export const useAdminChatManagement = ({
           );
         }
       },
-      onSuccess: (createdMessage, { chatId, content, type }, context) => {
+      onSuccess: (createdMessage, { chatId, content, type, image }, context) => {
         queryClient.setQueryData(trpc.admin.getChatMessages.queryKey({ chatId }), (old) => {
           if (!old) return old;
 
           const storedMessage = {
             id: createdMessage.uuid,
             createdAt: createdMessage.createdAt,
-            messagePayload: type === MessageType.IMAGE_MSG ? { url: content } : { text: content },
+            messagePayload:
+              type === MessageType.IMAGE_MSG ? { url: content, ...image } : { text: content },
             senderId: createdMessage.senderId ?? 'current-admin-user',
             senderName: locale === 'de' ? 'Du (Admin)' : 'You (Admin)',
             type: type ?? MessageType.TEXT_MSG,
@@ -370,7 +373,11 @@ export const useAdminChatManagement = ({
     fetchChats: async (): Promise<void> => {
       await Promise.all([refetchChats(), ...(showClosed ? [refetchClosedChats()] : [])]);
     },
-    sendMessage: async (content: string, type?: MessageType): Promise<void> => {
+    sendMessage: async (
+      content: string,
+      type?: MessageType,
+      image?: ChatImageDetails,
+    ): Promise<void> => {
       if (!selectedChatId) return;
       const messageId = generateMessageId();
       if (recentLocalMessageIdsReference.current.size > 100) {
@@ -381,6 +388,7 @@ export const useAdminChatManagement = ({
         chatId: selectedChatId,
         content,
         type,
+        image,
         uuid: messageId,
       });
     },

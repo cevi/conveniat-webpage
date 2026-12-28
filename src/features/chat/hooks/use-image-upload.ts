@@ -1,11 +1,11 @@
 import { useMessageSend } from '@/features/chat/hooks/use-message-send';
 import { generateMessageId } from '@/features/chat/utils';
 import { isChatClosedError } from '@/features/chat/utils/send-errors';
-import type { ChatImageUploadInput } from '@/lib/chat-images';
+import type { ChatImageDetails, ChatImageUploadInput } from '@/lib/chat-images';
 import { CHAT_IMAGE_MAX_BYTES, isChatImageContentType } from '@/lib/chat-images';
 import { MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
-import { prepareChatImage } from '@/utils/prepare-chat-image';
+import { describeChatImage, prepareChatImage } from '@/utils/prepare-chat-image';
 import { errorReasonOf } from '@/utils/user-error-message';
 import { useCallback, useState } from 'react';
 
@@ -27,6 +27,7 @@ interface UseImageUploadOptions {
         chatId: string;
         content: string;
         type: MessageType;
+        image?: ChatImageDetails | undefined;
         parentId?: string | undefined;
         timestamp?: Date;
         messageId?: string;
@@ -103,6 +104,7 @@ export const useImageUpload = ({
             content: key,
             timestamp: new Date(),
             type: MessageType.IMAGE_MSG,
+            image: await describeChatImage(image),
             parentId,
             messageId: generateMessageId(),
           },

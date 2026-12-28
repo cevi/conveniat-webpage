@@ -5,7 +5,7 @@ import { PhotoContestView } from '@/features/photo-contest/components/photo-cont
 import type { ProcedureHandler } from '@/trpc/test-trpc';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { onlineManager } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 jest.mock(
   '@/trpc/client',
@@ -57,6 +57,35 @@ describe('PhotoContestView', () => {
 
     expect(screen.getByText('Du bist offline')).toBeInTheDocument();
     expect(screen.queryByText('Kein Wettbewerb aktiv')).toBeNull();
+  });
+
+  it('says that the contest is loading', async () => {
+    renderContest({ 'photoContest.getContests': () => new Promise(() => {}) });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Wettbewerb wird geladen');
+  });
+
+  it('offers to load a failed photo again, and still takes votes for it', async () => {
+    renderContest({
+      'photoContest.getContests': () => [contest],
+      'photoContest.getContestBySlug': () => ({
+        ...contest,
+        description: null,
+        status: 'ACTIVE',
+        maxPointsPerUser: 2,
+        maxPointsPerImage: 2,
+        myVotes: [],
+        voteCounts: {},
+        images: [{ id: 'aufbau', title: 'Beim Aufbau', imageUrl: '/aufbau.jpg' }],
+      }),
+    });
+    fireEvent.error(await screen.findByRole('img', { name: 'Beim Aufbau' }));
+
+    expect(screen.queryByRole('img', { name: 'Beim Aufbau' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Punkt hinzufügen' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: /Bild nicht geladen/ }));
+
+    expect(screen.getByRole('img', { name: 'Beim Aufbau' })).toBeInTheDocument();
   });
 
   it('says that there is no contest when there is none', async () => {
