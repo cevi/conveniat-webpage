@@ -7,7 +7,6 @@ const typeText: Record<ChatType, StaticTranslationString> = {
   [ChatType.GROUP]: { de: 'Gruppe', en: 'Group', fr: 'Groupe' },
   [ChatType.COURSE_GROUP]: { de: 'Workshop-Chat', en: 'Workshop chat', fr: 'Chat d’atelier' },
   [ChatType.ANNOUNCEMENT]: { de: 'Ankündigungen', en: 'Announcements', fr: 'Annonces' },
-  [ChatType.SUPPORT_GROUP]: { de: 'Support', en: 'Support', fr: 'Support' },
   [ChatType.EMERGENCY]: { de: 'Notfall', en: 'Emergency', fr: 'Urgence' },
   [ChatType.FORUM]: { de: 'Forum', en: 'Forum', fr: 'Forum' },
   [ChatType.FORUM_CONVERSATION]: {
