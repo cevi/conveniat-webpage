@@ -1,4 +1,5 @@
 import type { ConceptInline } from '@/features/concepts/types';
+import { linkedText } from '@/features/concepts/utils/linked-text';
 
 /*
 The layout of the PDF export. pdfkit writes text at a place but cannot say beforehand how much
@@ -129,10 +130,15 @@ const toRuns = (
 const printableLines = (value: string): string[] =>
   value.split('\u2028').map((line) => printable(line));
 
+const keepLineEnds = (text: string): string => text.replaceAll(/\r\n|\r|\n/g, '\u2028');
+
 /** Plain text of a person as running text that keeps its line breaks. */
 export const plainText = (text: string): ConceptInline[] => [
-  { type: 'text', value: text.replaceAll(/\r\n|\r|\n/g, '\u2028') },
+  { type: 'text', value: keepLineEnds(text) },
 ];
+
+/** The same with its web addresses as links. */
+export const plainTextWithLinks = (text: string): ConceptInline[] => linkedText(keepLineEnds(text));
 
 /** Breaks running text into rows of a width. */
 export const textRows = (
