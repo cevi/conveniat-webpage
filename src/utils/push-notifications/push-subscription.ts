@@ -160,7 +160,8 @@ const isSameKey = (left: Uint8Array, right: Uint8Array): boolean =>
  * it, and no browser fires `pushsubscriptionchange` for that. Only the page can notice.
  */
 export const renewPushSubscriptionOnStaleKey = async (): Promise<void> => {
-  if (vapidPublicKey === '') return;
+  // The native app's WebView has no Web Push: its pushes come through the app's own bridge.
+  if (vapidPublicKey === '' || !isPushSupported()) return;
   // Unsubscribing needs the push service, so offline this would drop the subscription it fixes.
   if (!navigator.onLine || Notification.permission !== 'granted') return;
 
