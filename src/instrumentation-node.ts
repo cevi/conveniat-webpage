@@ -1,6 +1,5 @@
 import build from '@/build';
 import { initHttpClient } from '@/lib/http-client';
-import { registerGracefulShutdown } from '@/lib/server-shutdown';
 import { bindDatabaseInstrumentations, sdk, startRuntimeMetrics } from '@/tracing';
 import { installConsoleOtelBridge } from '@/utils/otel-console-bridge';
 
@@ -35,9 +34,4 @@ export const registerNodeInstrumentation = (): void => {
   // Must come after sdk.start(): before the SDK registers a LoggerProvider the
   // logs API hands back a no-op logger, so anything captured earlier is dropped.
   installConsoleOtelBridge();
-
-  // On SIGTERM, flush the telemetry and drain the chat SSE streams over a window so
-  // clients reconnect spread out instead of all at once, and the process exits on
-  // its own terms before the container's grace period runs out. See #2794 and #2218.
-  registerGracefulShutdown({ flushTelemetry: (): Promise<void> => sdk.shutdown() });
 };
