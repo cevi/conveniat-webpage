@@ -5,8 +5,7 @@ import { Switch } from '@/components/ui/switch';
 import { SettingsRow } from '@/features/settings/components/settings-row';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { usePushNotificationState } from '@/hooks/use-push-notification-state';
-import { Cookie, type Locale, type StaticTranslationString } from '@/types/types';
-import Cookies from 'js-cookie';
+import { type Locale, type StaticTranslationString } from '@/types/types';
 import { Bug, Check, Share2, X } from 'lucide-react';
 import { signIn } from 'next-auth/react';
 import type React from 'react';
@@ -137,7 +136,6 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
     globalThis.Notification.permission === 'denied';
 
   const handleToggle = (): void => {
-    Cookies.remove(Cookie.SKIP_PUSH_NOTIFICATION);
     addLog(
       `Toggle clicked. authenticated=${String(isAuthenticated)}, isNativeApp=${String(isNativeApp)}, isNativeSubscribed=${String(isNativeSubscribed)}, isWebSubscribed=${String(isWebSubscribed)}, status=${status}`,
     );

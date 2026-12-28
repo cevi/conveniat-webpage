@@ -54,9 +54,8 @@ jest.mock('@/features/onboarding/components/login-screen', () => ({
   LoginScreen: (): undefined => undefined,
   loginDismissText: { de: '', fr: '', en: '' },
 }));
-jest.mock('@/features/onboarding/components/push-notification-manager', () => ({
-  PushNotificationManagerEntrypointComponent: (): undefined => undefined,
-  skipPushNotificationText: { de: '', fr: '', en: '' },
+jest.mock('@/features/onboarding/components/push-notification-subscription-manager', () => ({
+  PushNotificationSubscriptionManager: (): undefined => undefined,
 }));
 jest.mock('@/features/onboarding/components/offline-content-component', () => ({
   OfflineContentEntrypointComponent: (): undefined => undefined,

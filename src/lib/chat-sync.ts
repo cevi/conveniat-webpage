@@ -206,6 +206,16 @@ const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<vo
     ),
   );
   if (!(await isSettledWithin(loaded, ESSENTIAL_DATA_TIMEOUT_MS))) {
+    // or the next try would wait for the same unanswered requests instead of sending its own
+    for (const queryKey of [
+      trpc.schedule.getScheduleEntries.queryKey(),
+      trpc.emergency.getAlertSettings.queryKey(),
+      trpc.emergency.getEmergencyCards.queryKey(),
+      trpc.chat.chats.queryKey({}),
+      trpc.map.getMapAnnotations.queryKey(),
+    ]) {
+      void queryClient.cancelQueries({ queryKey });
+    }
     throw new Error('The essential data took too long');
   }
 };

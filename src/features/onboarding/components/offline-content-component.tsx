@@ -1,6 +1,7 @@
 'use client';
 import { Button } from '@/components/ui/buttons/button';
 import {
+  offlineContentBackgroundButton,
   offlineContentDescription,
   offlineContentDownloadButton,
   offlineContentDownloading,
@@ -13,6 +14,7 @@ import {
 } from '@/features/onboarding/onboarding-constants';
 import { useOfflineDownload } from '@/hooks/use-offline-download';
 import { syncAllOfflineData } from '@/lib/chat-sync';
+import { writePreference } from '@/lib/preferences';
 import type { Locale } from '@/types/types';
 import { motion } from 'framer-motion';
 import { Check, CircleAlert, CloudOff } from 'lucide-react';
@@ -24,7 +26,7 @@ import { useTRPC } from '@/trpc/client';
 import { useQueryClient } from '@tanstack/react-query';
 
 interface OfflineContentEntrypointComponentProperties {
-  callback: (accepted: boolean) => void;
+  callback: () => void;
   locale: Locale;
 }
 
@@ -37,7 +39,7 @@ export const OfflineContentEntrypointComponent: React.FC<
 
   const { status, progress, startDownload } = useOfflineDownload({
     checkSwReadyOnMount: true,
-    onSuccess: () => callback(true),
+    onSuccess: () => callback(),
     dataSyncFn: () => syncAllOfflineData({ trpc, queryClient }),
   });
 
@@ -46,7 +48,7 @@ export const OfflineContentEntrypointComponent: React.FC<
   // Guarded so each path is fetched once per mount: `router.prefetch()` can change the `router`
   // identity this effect depends on, and with `staleTimes.dynamic` at 0 a repeat call always hits
   // the network instead of the prefetch cache, so an unguarded effect re-issues the same `?_rsc=`
-  // request for as long as this step stays on screen. See the matching guard in use-onboarding.
+  // request for as long as this step stays on screen.
   const prefetchedReference = useRef(false);
   useEffect(() => {
     if (prefetchedReference.current) return;
@@ -64,7 +66,13 @@ export const OfflineContentEntrypointComponent: React.FC<
   };
 
   const handleNotNow = (): void => {
-    callback(false);
+    callback();
+  };
+
+  // Leaving ends what this page still fetches; the worker's own download goes on.
+  const handleContinueInBackground = (): void => {
+    writePreference('offline-data-sync-pending', true);
+    callback();
   };
 
   return (
@@ -74,9 +82,11 @@ export const OfflineContentEntrypointComponent: React.FC<
           <h2 className="font-heading text-heading text-[17px] leading-snug font-bold">
             {offlineContentTitle[locale]}
           </h2>
-          <p className="text-[15px] leading-normal text-balance text-green-700">
-            {offlineContentDescription[locale]}
-          </p>
+          {status !== 'error' && (
+            <p className="text-[15px] leading-normal text-balance text-green-700">
+              {offlineContentDescription[locale]}
+            </p>
+          )}
         </div>
       </div>
 
@@ -88,6 +98,22 @@ export const OfflineContentEntrypointComponent: React.FC<
               animate={{ rotate: 360 }}
               transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
             />
+          </div>
+        )}
+
+        {status === 'idle' && (
+          <div className="flex flex-col gap-3">
+            <Button variant="primary" size="touch" className="w-full" onClick={handleDownload}>
+              {offlineContentDownloadButton[locale]}
+            </Button>
+            <Button
+              variant="plain"
+              size="touch"
+              className="w-full text-green-500"
+              onClick={handleNotNow}
+            >
+              {offlineContentNotNowButton[locale]}
+            </Button>
           </div>
         )}
 
@@ -116,6 +142,14 @@ export const OfflineContentEntrypointComponent: React.FC<
                 />
               </motion.div>
             </div>
+            <Button
+              variant="plain"
+              size="touch"
+              className="w-full text-green-500"
+              onClick={handleContinueInBackground}
+            >
+              {offlineContentBackgroundButton[locale]}
+            </Button>
           </div>
         )}
 
@@ -127,35 +161,26 @@ export const OfflineContentEntrypointComponent: React.FC<
         )}
 
         {status === 'error' && (
-          <div
-            role="alert"
-            className="bg-danger-soft text-danger-text flex items-start gap-2.5 rounded-xl p-3 text-left text-[15px] leading-normal"
-          >
-            <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>{offlineContentError[locale]}</span>
+          <div className="flex flex-col gap-3">
+            <div
+              role="alert"
+              className="bg-danger-soft text-danger-text flex items-start gap-2.5 rounded-xl p-3 text-left text-[15px] leading-normal"
+            >
+              <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{offlineContentError[locale]}</span>
+            </div>
+            <Button variant="primary" size="touch" className="w-full" onClick={handleDownload}>
+              {offlineContentRetryButton[locale]}
+            </Button>
+            <Button
+              variant="plain"
+              size="touch"
+              className="w-full text-green-500"
+              onClick={handleNotNow}
+            >
+              {offlineContentNotNowButton[locale]}
+            </Button>
           </div>
-        )}
-
-        {(status === 'idle' || status === 'error') && (
-          <Button variant="primary" size="touch" className="w-full" onClick={handleDownload}>
-            {
-              (status === 'error' ? offlineContentRetryButton : offlineContentDownloadButton)[
-                locale
-              ]
-            }
-          </Button>
-        )}
-
-        {/* also during the download, which takes minutes on a slow network */}
-        {(status === 'idle' || status === 'error' || status === 'downloading') && (
-          <Button
-            variant="plain"
-            size="touch"
-            className="w-full text-green-500"
-            onClick={handleNotNow}
-          >
-            {offlineContentNotNowButton[locale]}
-          </Button>
         )}
 
         {status === 'sw-error' && (

@@ -110,20 +110,21 @@ describe('the downloaded status on the settings page', () => {
   });
 });
 
+/** A worker that could not save every page. */
+const fails = (say: (message: object) => void): void => say({ type: 'OFFLINE_DOWNLOAD_FAILED' });
+
 describe('a download that did not work', () => {
   const original = { caches: globalThis.caches, Response: globalThis.Response };
   const DONE = 'offline-status-cache-v1 /offline-enabled';
-  const PAGES_SAVED = 'offline-status-cache-v1 /offline-pages-saved';
   let stored: Set<string>;
   /** What the worker does with a request to download; `say` sends the page a message. */
   let onDownload: (say: (message: object) => void) => void;
 
-  const completes =
-    (payload?: { saved: boolean }): typeof onDownload =>
-    (say) => {
-      if (payload?.saved === true) stored.add(PAGES_SAVED);
-      say({ type: 'OFFLINE_DOWNLOAD_COMPLETE', payload });
-    };
+  /** The worker records the pages as done before it says so, also when the page is gone. */
+  const completes: typeof onDownload = (say) => {
+    stored.add(DONE);
+    say({ type: 'OFFLINE_DOWNLOAD_COMPLETE' });
+  };
 
   beforeEach(() => {
     stored = new Set();
@@ -164,14 +165,14 @@ describe('a download that did not work', () => {
     const onSuccess = jest.fn();
     const { result } = renderHook(() => useOfflineDownload({ onSuccess }));
 
-    onDownload = completes({ saved: false });
+    onDownload = fails;
     act(() => result.current.startDownload());
     await waitFor(() => expect(result.current.status).toBe('error'));
     expect(stored).not.toContain(DONE);
-    expect(result.current.hasEarlierDownload).toBe(false);
+    expect(result.current.hasContent).toBe(false);
     expect(onSuccess).not.toHaveBeenCalled();
 
-    onDownload = completes({ saved: true });
+    onDownload = completes;
     act(() => result.current.startDownload());
     await waitFor(() => expect(result.current.status).toBe('success'));
     expect(stored).toContain(DONE);
@@ -179,7 +180,7 @@ describe('a download that did not work', () => {
   });
 
   it('is an error when only the data is missing', async () => {
-    onDownload = completes({ saved: true });
+    onDownload = completes;
     const { result } = renderHook(() =>
       useOfflineDownload({ dataSyncFn: () => Promise.reject(new Error('Failed to fetch')) }),
     );
@@ -192,14 +193,14 @@ describe('a download that did not work', () => {
 
   it('leaves an earlier download in place', async () => {
     stored.add(DONE);
-    onDownload = completes({ saved: false });
+    onDownload = fails;
     const { result } = renderHook(() => useOfflineDownload({ checkCacheOnMount: true }));
     await waitFor(() => expect(result.current.status).toBe('has-content'));
 
     act(() => result.current.startDownload());
 
     await waitFor(() => expect(result.current.status).toBe('error'));
-    expect(result.current.hasEarlierDownload).toBe(true);
+    expect(result.current.hasContent).toBe(true);
     expect(stored).toContain(DONE);
   });
 
@@ -217,71 +218,13 @@ describe('a download that did not work', () => {
       act(() =>
         say?.({
           type: 'OFFLINE_DOWNLOAD_PROGRESS',
-          payload: { total: 9, current: 1, givesSignsOfLife: true },
+          payload: { total: 9, current: 1 },
         }),
       );
     }
     expect(result.current.status).toBe('downloading');
 
-    await act(() => jest.advanceTimersByTimeAsync(60_000));
+    await act(() => jest.advanceTimersByTimeAsync(70_000));
     expect(result.current.status).toBe('error');
-  });
-
-  it('understands a worker of the release before, which only says that it is done', async () => {
-    onDownload = (say): void => {
-      stored.add(DONE);
-      completes()(say);
-    };
-    const { result } = renderHook(() => useOfflineDownload());
-
-    act(() => result.current.startDownload());
-
-    await waitFor(() => expect(result.current.status).toBe('success'));
-  });
-
-  it('takes back what that worker recorded when the data is missing', async () => {
-    onDownload = (say): void => {
-      stored.add(DONE);
-      completes()(say);
-    };
-    const { result } = renderHook(() =>
-      useOfflineDownload({ dataSyncFn: () => Promise.reject(new Error('Failed to fetch')) }),
-    );
-
-    act(() => result.current.startDownload());
-
-    await waitFor(() => expect(result.current.status).toBe('error'));
-    expect(result.current.hasEarlierDownload).toBe(false);
-    expect(stored).not.toContain(DONE);
-  });
-
-  it('gives a worker of the release before time for a slow page, but not forever', async () => {
-    jest.useFakeTimers();
-    onDownload = (say): void =>
-      say({ type: 'OFFLINE_DOWNLOAD_PROGRESS', payload: { total: 9, current: 1 } });
-    const { result } = renderHook(() => useOfflineDownload());
-    act(() => result.current.startDownload());
-
-    await act(() => jest.advanceTimersByTimeAsync(160_000));
-    expect(result.current.status).toBe('downloading');
-
-    await act(() => jest.advanceTimersByTimeAsync(60_000));
-    expect(result.current.status).toBe('error');
-  });
-
-  it('is not recorded as done when a logout deleted the pages meanwhile', async () => {
-    onDownload = completes({ saved: true });
-    let finishData: (() => void) | undefined;
-    const { result } = renderHook(() =>
-      useOfflineDownload({ dataSyncFn: () => new Promise((resolve) => (finishData = resolve)) }),
-    );
-    act(() => result.current.startDownload());
-    await waitFor(() => expect(stored).toContain(PAGES_SAVED));
-
-    stored.clear();
-    act(() => finishData?.());
-
-    await waitFor(() => expect(result.current.status).toBe('error'));
-    expect(stored).not.toContain(DONE);
   });
 });

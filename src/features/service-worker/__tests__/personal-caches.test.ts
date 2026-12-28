@@ -1,4 +1,4 @@
-import { CACHE_NAMES, OFFLINE_PAGES_SAVED_FLAG } from '@/features/service-worker/constants';
+import { CACHE_NAMES } from '@/features/service-worker/constants';
 import { clearPersonalCaches } from '@/features/service-worker/offline-support/personal-caches';
 import {
   cachePageAndScrape,
@@ -89,14 +89,9 @@ describe('clearing personal caches on logout', () => {
   });
 
   it('no longer reports the offline download as done', async () => {
-    const status = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
-    await status.put(OFFLINE_PAGES_SAVED_FLAG, new Response('true'));
-
     await clearPersonalCaches();
 
     await expect(isOfflineSupportEnabled()).resolves.toBe(false);
-    // or a page still saving its data would record the download as done after all
-    expect(pathsIn(entries, CACHE_NAMES.OFFLINE_STATUS)).toEqual([]);
   });
 
   it('does not store a page the running download fetched with the previous cookie', async () => {

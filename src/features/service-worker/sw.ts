@@ -139,7 +139,7 @@ self.addEventListener('message', (event) => {
     event.source instanceof Client
   ) {
     const clientId = event.source.id;
-    const { locale, savesData } = data as { locale?: unknown; savesData?: unknown };
+    const { locale } = data as { locale?: unknown };
     event.waitUntil(
       (async (): Promise<void> => {
         const client = await self.clients.get(clientId);
@@ -148,21 +148,22 @@ self.addEventListener('message', (event) => {
         const onProgress = (total: number, current: number): void => {
           client.postMessage({
             type: ServiceWorkerMessages.OFFLINE_DOWNLOAD_PROGRESS,
-            payload: { total, current, givesSignsOfLife: true },
+            payload: { total, current },
           });
         };
-        const saved = await prefetchOfflinePages(
+        const isComplete = await prefetchOfflinePages(
           clientId,
           onProgress,
           typeof locale === 'string' ? locale : undefined,
-          // a page from before this field leaves the "download done" flag to the worker
-          savesData !== true,
-        );
+        ).catch((error: unknown) => {
+          console.error('[SW] Offline download failed:', error);
+          return false;
+        });
 
-        // Also on a failure: a page from before `saved` knows no other end and would wait forever.
         client.postMessage({
-          type: ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE,
-          payload: { saved },
+          type: isComplete
+            ? ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE
+            : ServiceWorkerMessages.OFFLINE_DOWNLOAD_FAILED,
         });
       })(),
     );

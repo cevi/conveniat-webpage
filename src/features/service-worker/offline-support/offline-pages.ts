@@ -66,22 +66,3 @@ export const offlinePages = [
   '/~offline',
   '/~offline?app-mode=true',
 ] as const;
-
-/**
- * The pages without which the download failed: what starts the app, and what a participant needs
- * on the camp ground without signal. Every deployment has them.
- *
- * The others may be missing. The website's homepage is no help at camp, the settings, the forum,
- * the story and the challenges can wait, the wristbands are for a few people only, and the worker
- * carries an offline page of its own.
- */
-export const essentialOfflinePages: readonly (typeof offlinePages)[number][] = [
-  '/entrypoint?app-mode=true',
-  '/app/dashboard',
-  '/app/schedule',
-  '/app/emergency',
-  '/app/map',
-  '/app/chat',
-  `/app/chat/${OFFLINE_CHAT_SHELL_ID}`,
-  '/app/helper-portal',
-];

@@ -1,16 +1,13 @@
 'use client';
 
-import {
-  CACHE_NAMES,
-  OFFLINE_ENABLED_FLAG,
-  OFFLINE_PAGES_SAVED_FLAG,
-} from '@/features/service-worker/constants'; // eslint-disable-line import/no-restricted-paths
+import { useCallback, useEffect, useRef, useState } from 'react';
+// eslint-disable-next-line import/no-restricted-paths
+import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
 import { useServiceWorkerMessage } from '@/hooks/use-service-worker-message';
 import { useServiceWorkerStatus } from '@/hooks/use-service-worker-status';
 import { Cookie } from '@/types/types';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 import Cookies from 'js-cookie';
-import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type OfflineDownloadStatus =
   'idle' | 'checking' | 'downloading' | 'success' | 'error' | 'sw-error' | 'has-content';
@@ -45,24 +42,12 @@ export interface UseOfflineDownloadOptions {
 
 export interface UseOfflineDownloadResult {
   status: OfflineDownloadStatus;
+  /** A finished download is on the device. It stays there while a later one runs or fails. */
+  hasContent: boolean;
   progress: OfflineDownloadProgress;
-  /** With the status `error`: whether an earlier download is still there and works offline. */
-  hasEarlierDownload: boolean;
   startDownload: () => void;
   deleteContent: () => Promise<void>;
 }
-
-/**
- * How long the worker may say nothing during a download before it counts as dead. It speaks up
- * every `TIMEOUTS.DOWNLOAD_SIGN_OF_LIFE`, but browsers stop a worker whenever they like.
- */
-const WORKER_SILENCE_MS = 30_000;
-
-/**
- * The same for a worker of an earlier release, which speaks up only when a page is done with all
- * its files. With every retry of both, one page takes it up to about 160 s.
- */
-const EARLIER_WORKER_SILENCE_MS = 180_000;
 
 /**
  * The service worker's "download done" flag, the same signal onboarding uses. Counting cached
@@ -86,28 +71,37 @@ const savePages = (
 ): Promise<boolean> =>
   new Promise((resolve) => {
     let silence: ReturnType<typeof setTimeout> | undefined;
-    let silenceLimit = EARLIER_WORKER_SILENCE_MS;
-    const finish = (saved: boolean): void => {
+    const finish = (isSaved: boolean): void => {
       clearTimeout(silence);
       navigator.serviceWorker.removeEventListener('message', handleMessage);
-      resolve(saved);
+      resolve(isSaved);
     };
+    // A worker the browser stopped reports neither an end nor a failure. Every progress report
+    // starts the wait again.
     const expectWord = (): void => {
       clearTimeout(silence);
-      silence = setTimeout(() => finish(false), silenceLimit);
+      silence = setTimeout(() => finish(false), TIMEOUTS.PROGRESS_STALL);
     };
     const handleMessage = (event: MessageEvent): void => {
       const data = event.data as { type?: string; payload?: unknown } | null;
-      if (data?.type === ServiceWorkerMessages.OFFLINE_DOWNLOAD_PROGRESS) {
-        const { total, current, givesSignsOfLife } = data.payload as OfflineDownloadProgress & {
-          givesSignsOfLife?: boolean;
-        };
-        if (givesSignsOfLife === true) silenceLimit = WORKER_SILENCE_MS;
-        expectWord();
-        onProgress({ total, current });
-      } else if (data?.type === ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE) {
-        // a worker from before `saved` sends no payload
-        finish((data.payload as { saved?: boolean } | undefined)?.saved !== false);
+      switch (data?.type) {
+        case ServiceWorkerMessages.OFFLINE_DOWNLOAD_PROGRESS: {
+          expectWord();
+          onProgress(data.payload as OfflineDownloadProgress);
+
+          break;
+        }
+        case ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE: {
+          finish(true);
+          break;
+        }
+        case ServiceWorkerMessages.OFFLINE_DOWNLOAD_FAILED: {
+          {
+            finish(false);
+            // No default
+          }
+          break;
+        }
       }
     };
     navigator.serviceWorker.addEventListener('message', handleMessage);
@@ -116,12 +110,12 @@ const savePages = (
       type: ServiceWorkerMessages.START_OFFLINE_DOWNLOAD,
       // the language the reader chose, for the homepage to keep: not every worker can read cookies
       locale: Cookies.get(Cookie.LOCALE_COOKIE),
-      savesData: true,
     });
   });
 
 /**
- * Saves the pages and the data side by side and records the download as done once both are there.
+ * Saves the pages and the data side by side. The worker records the download as done once it has
+ * the pages, also when this page is gone by then; without the data that is taken back.
  * Outside the hook, so it finishes when the user moves on to another screen meanwhile.
  */
 const download = async (
@@ -141,25 +135,11 @@ const download = async (
   const hadDownload = await isDownloadDone();
   // both to their end, so a retry never runs beside the rest of a failed download
   const [pagesSaved, dataSaved] = await Promise.all([savePages(worker, onProgress), saveData()]);
-  try {
+  if (!dataSaved && !hadDownload) {
     const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
-    if (!pagesSaved || !dataSaved) {
-      // an earlier worker sets the flag without waiting for the data
-      if (!hadDownload) await statusCache.delete(OFFLINE_ENABLED_FLAG);
-      return false;
-    }
-    // a logout in another tab deletes the pages while the data is still loading; an earlier worker
-    // sets the "download done" flag itself instead of this one
-    const hasPages =
-      (await statusCache.match(OFFLINE_PAGES_SAVED_FLAG)) ??
-      (await statusCache.match(OFFLINE_ENABLED_FLAG));
-    if (hasPages === undefined) return false;
-    await statusCache.put(OFFLINE_ENABLED_FLAG, new Response('true'));
-    return true;
-  } catch (error) {
-    console.warn('[OfflineDownload] Could not record the download as done:', error);
-    return false;
+    await statusCache.delete(OFFLINE_ENABLED_FLAG);
   }
+  return pagesSaved && dataSaved;
 };
 
 export const useOfflineDownload = (
@@ -170,14 +150,15 @@ export const useOfflineDownload = (
   const [status, setStatus] = useState<OfflineDownloadStatus>(
     checkSwReadyOnMount ? 'checking' : 'idle',
   );
+  const [hasContent, setHasContent] = useState(false);
   const [progress, setProgress] = useState<OfflineDownloadProgress>({ total: 0, current: 0 });
-  const [hasEarlierDownload, setHasEarlierDownload] = useState(false);
 
   // Use ref to avoid stale closures
   const onSuccessReference = useRef(onSuccess);
   // eslint-disable-next-line react-hooks/refs
   onSuccessReference.current = onSuccess;
 
+  // Track whether both halves of the download have completed
   const dataSyncFunctionReference = useRef(dataSyncFn);
   // eslint-disable-next-line react-hooks/refs
   dataSyncFunctionReference.current = dataSyncFn;
@@ -187,7 +168,9 @@ export const useOfflineDownload = (
     if (!checkCacheOnMount) return;
 
     void isDownloadDone().then((isDone) => {
-      if (isDone) setStatus('has-content');
+      if (!isDone) return;
+      setStatus('has-content');
+      setHasContent(true);
     });
   }, [checkCacheOnMount]);
 
@@ -196,6 +179,7 @@ export const useOfflineDownload = (
     (payload) => {
       if (payload.ready) {
         setStatus('has-content');
+        setHasContent(true);
         onSuccessReference.current?.();
       } else {
         setStatus('idle');
@@ -250,13 +234,10 @@ export const useOfflineDownload = (
         dataSyncFunctionReference.current,
         setProgress,
       ).then(async (isSaved) => {
-        if (isSaved) {
-          setStatus('success');
-          onSuccessReference.current?.();
-          return;
-        }
-        setHasEarlierDownload(await isDownloadDone());
-        setStatus('error');
+        // an earlier download stays when this one failed
+        setHasContent(isSaved || (await isDownloadDone()));
+        setStatus(isSaved ? 'success' : 'error');
+        if (isSaved) onSuccessReference.current?.();
       });
     } else {
       console.warn('Service Worker not ready');
@@ -292,12 +273,13 @@ export const useOfflineDownload = (
       }
     }
     setStatus('idle');
+    setHasContent(false);
   }, []);
 
   return {
     status,
+    hasContent,
     progress,
-    hasEarlierDownload,
     startDownload,
     deleteContent,
   };

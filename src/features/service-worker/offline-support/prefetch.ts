@@ -1,17 +1,9 @@
-import {
-  CACHE_NAMES,
-  OFFLINE_ENABLED_FLAG,
-  OFFLINE_PAGES_SAVED_FLAG,
-  TIMEOUTS,
-} from '@/features/service-worker/constants';
+import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
 import {
   asEnabledLocale,
   offlinePageLocale,
 } from '@/features/service-worker/offline-support/offline-fallback-page';
-import {
-  essentialOfflinePages,
-  offlinePages,
-} from '@/features/service-worker/offline-support/offline-pages';
+import { offlinePages } from '@/features/service-worker/offline-support/offline-pages';
 import { offlineRegistry } from '@/features/service-worker/offline-support/offline-registry';
 import { getCleanAppPath } from '@/features/service-worker/offline-support/rsc-utils';
 import { Header, i18nConfig } from '@/types/types';
@@ -97,8 +89,8 @@ async function readBody(response: Response, onBytes: () => void): Promise<Respon
  * Robust fetch wrapper with timeout, retries, and exponential backoff.
  * Optionally load-balances across map tile servers (vectortiles0-4).
  *
- * @returns the complete response, a 404 included as the server's word that there is no such
- *   file, or undefined when it could not be had
+ * @returns the complete answer, which is not ok when the resource is missing or not for this
+ *   reader, or undefined when no usable answer came
  */
 async function fetchWithRetryAndTimeout(
   url: string,
@@ -142,8 +134,8 @@ async function fetchWithRetryAndTimeout(
       timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       const response = await fetch(targetUrl, { ...options, signal: controller.signal });
 
-      // Don't retry 404s - the resource doesn't exist
-      if (response.ok || response.status === 404) {
+      // 401, 403 and 404 are the server's final word: there is nothing here for this reader
+      if (response.ok || [401, 403, 404].includes(response.status)) {
         // a body can stall too: it may take as long as it needs while something keeps arriving
         return await readBody(response, () => {
           lastByteAt = Date.now();
@@ -181,12 +173,9 @@ export async function isOfflineSupportEnabled(): Promise<boolean> {
 
 export async function setOfflineSupportEnabled(enabled: boolean): Promise<void> {
   const cache = await caches.open(OFFLINE_STATUS_CACHE);
-  if (enabled) {
-    await cache.put(OFFLINE_ENABLED_FLAG, new Response('true'));
-    return;
-  }
-  await cache.delete(OFFLINE_PAGES_SAVED_FLAG);
-  await cache.delete(OFFLINE_ENABLED_FLAG);
+  await (enabled
+    ? cache.put(OFFLINE_ENABLED_FLAG, new Response('true'))
+    : cache.delete(OFFLINE_ENABLED_FLAG));
 }
 
 /**
@@ -252,7 +241,7 @@ async function cacheAsset(url: string): Promise<boolean> {
       isMapTile,
     );
 
-    if (response === undefined || response.status === 404) {
+    if (response?.ok !== true) {
       console.warn(`[SW] Skipping cache for failed asset: ${url}`);
       return false;
     }
@@ -335,8 +324,10 @@ function extractAssetUrls(htmlText: string, rscText?: string): string[] {
 }
 
 /**
- * Keeps a page and its scripts and styles for offline use. Resolves to whether both are there;
- * the RSC payload is not needed, the router loads the document when it is missing.
+ * Keeps a page and its scripts and styles for offline use. The RSC payload is not needed, the
+ * router loads the document when it is missing.
+ *
+ * @returns whether both are there, or the server has no such page for this reader
  */
 async function cacheSinglePageAndScrape(pageUrl: string): Promise<boolean> {
   const inFlight = inFlightPageRequests.get(pageUrl);
@@ -363,9 +354,9 @@ async function cacheSinglePageAndScrape(pageUrl: string): Promise<boolean> {
       false, // No load balancing for pages
     );
 
-    if (response === undefined || response.status === 404) {
+    if (response?.ok !== true) {
       console.warn(`[SW] Skipping page prefetch for failed URL: ${pageUrl}`);
-      return false;
+      return response !== undefined;
     }
 
     const htmlText = await response.text();
@@ -506,24 +497,21 @@ export async function cachePageAndScrape(pageUrl: string): Promise<boolean> {
 /**
  * Downloads every page and asset kept for offline use.
  *
- * It succeeded when every page of `essentialOfflinePages` is saved with its scripts. The rest, the
- * map tiles and images among it, may be missing. A failed download changes nothing about an
- * earlier one: what that saved stays, and so does its flag. This also runs after an update of the
- * worker, where nobody would see it fail.
+ * A failed download changes nothing about an earlier one: what that saved stays, and so does its
+ * flag. This also runs after an update of the worker, where nobody would see it fail.
  *
  * @param clientId the page that asked, to report progress to
  * @param onProgress called after each page or asset, and every few seconds as a sign of life
  * @param savedLocale the language the reader chose, as the page read it from the locale cookie:
  *   a worker sees that cookie only where the browser has the Cookie Store API
- * @param setsFlag whether to record a success as "download done"; a page that also saves data
- *   records it itself once both are there, and finds `OFFLINE_PAGES_SAVED_FLAG` until then
- * @returns whether the download succeeded
+ * @returns whether the download is complete, and recorded as done. A page the server did not
+ *   answer for or without its scripts, or a connection that is gone, leaves the app incomplete
+ *   offline. Map tiles and images may be missing.
  */
 export async function prefetchOfflinePages(
   clientId?: string,
   onProgress?: (total: number, current: number) => void,
   savedLocale?: string,
-  setsFlag = true,
 ): Promise<boolean> {
   const generation = downloadGeneration;
   const startedAt = Date.now();
@@ -562,15 +550,16 @@ export async function prefetchOfflinePages(
     reportProgress();
   };
   const signOfLife = setInterval(reportProgress, TIMEOUTS.DOWNLOAD_SIGN_OF_LIFE);
-  const missingPages = new Set<string>(essentialOfflinePages);
+  let failedPages = 0;
 
   // 1. Prefetch Core HTML Pages FIRST so page shells are immediately available offline
   await Promise.all(
     [...pagesToPrefetch].map((pageUrl) =>
       pageLimit(async () => {
         try {
-          if (await cachePageAndScrape(pageUrl)) missingPages.delete(pageUrl);
+          if (!(await cachePageAndScrape(pageUrl))) failedPages++;
         } catch (error) {
+          failedPages++;
           console.error(`Page prefetch failed: ${pageUrl}`, error);
         } finally {
           updateProgress();
@@ -601,17 +590,12 @@ export async function prefetchOfflinePages(
     console.log('[SW] Offline download was cancelled by a logout.');
     return false;
   }
-  if (missingPages.size > 0) {
-    console.warn('[SW] Offline download failed, pages missing:', [...missingPages]);
+  if (failedPages > 0 || !navigator.onLine) {
+    console.warn('[SW] Offline download is incomplete.');
     return false;
   }
 
-  if (setsFlag) {
-    await setOfflineSupportEnabled(true);
-  } else {
-    const statusCache = await caches.open(OFFLINE_STATUS_CACHE);
-    await statusCache.put(OFFLINE_PAGES_SAVED_FLAG, new Response('true'));
-  }
+  await setOfflineSupportEnabled(true);
 
   console.log('[SW] Prefetching complete.');
   return true;

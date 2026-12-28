@@ -209,6 +209,10 @@ describe('whether the data counts as downloaded', () => {
     handlers['schedule.getScheduleEntries']?.mockReturnValue(new Promise(() => {}));
 
     expect(await expectFailure(server)).toBeLessThanOrEqual(120_000);
+
+    // the next try asks again instead of waiting for the same request
+    handlers['schedule.getScheduleEntries']?.mockResolvedValue([]);
+    await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
   });
 
   test('survives a single request that fails', async () => {
