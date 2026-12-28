@@ -236,6 +236,52 @@ describe('createRealtimeConnection', () => {
     expect(onResync).toHaveBeenCalledTimes(1);
   });
 
+  it('refetches as soon as the stream is back when the tab wakes on a dead one', () => {
+    connection.setUrl('/api/chat/sse?chatIds=a');
+    latestSource().open();
+
+    // The phone slept: no timer ran, so the watchdog did not notice either.
+    jest.setSystemTime(Date.now() + 10 * 60_000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(latestSource().url).toContain('reason=wake');
+    expect(onResync).not.toHaveBeenCalled();
+
+    latestSource().open();
+    jest.advanceTimersByTime(0);
+
+    expect(onResync).toHaveBeenCalledTimes(1);
+  });
+
+  it('refetches again at once when the stream returns after the network did', () => {
+    connection.setUrl('/api/chat/sse?chatIds=a');
+    latestSource().open();
+    latestSource().emit('error');
+
+    globalThis.dispatchEvent(new Event('online'));
+    jest.advanceTimersByTime(0);
+    expect(onResync).toHaveBeenCalledTimes(1);
+
+    // Whatever was sent before the stream opened may be missing from that refetch.
+    latestSource().open();
+    jest.advanceTimersByTime(0);
+    expect(onResync).toHaveBeenCalledTimes(2);
+  });
+
+  it('spreads the refetch again when the browser reopens a stream the server dropped', () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    connection.setUrl('/api/chat/sse?chatIds=a');
+    latestSource().open();
+
+    latestSource().emit('error');
+    latestSource().open();
+    jest.advanceTimersByTime(RESYNC_JITTER_MS / 2 - 1);
+    expect(onResync).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(1);
+    expect(onResync).toHaveBeenCalledTimes(1);
+    jest.restoreAllMocks();
+  });
+
   it('promotes a queued post-gap refetch when the tab wakes', () => {
     connection.setUrl('/api/chat/sse?chatIds=a');
     latestSource().open();
