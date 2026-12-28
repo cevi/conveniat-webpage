@@ -12,13 +12,15 @@ import {
   AnswersNote,
   answersNote,
   countText,
+  NewPassageNote,
   NOTE_LINE_HEIGHT,
   NoteCard,
+  PassageNote,
   PinNote,
 } from '@/features/concepts/components/note';
 import { useFittingNotes } from '@/features/concepts/hooks/use-fitting-notes';
 import { conceptText } from '@/features/concepts/texts';
-import { questionDraft, SPOT_DRAFT } from '@/features/concepts/utils/draft-store';
+import { PASSAGE_DRAFT, questionDraft, SPOT_DRAFT } from '@/features/concepts/utils/draft-store';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
 import { useState } from 'react';
@@ -48,19 +50,21 @@ const BegunNote: React.FC<{ picture: string }> = ({ picture }) => {
 };
 
 /**
- * What readers wrote about a topic, a line each: the comments on its pictures, then the answers to
- * its questions. Beside the sheet it takes no more room than the sheet has, so the text of the
+ * What readers wrote about a topic, a line each: the comments on its text and pictures by their
+ * number, then the answers to its questions. Beside the sheet it takes no more room than the sheet has, so the text of the
  * concept stays together; the rest is behind a button.
  */
-export const TopicNotes: React.FC<{ pictureKeys: string[]; questionKeys: string[] }> = ({
-  pictureKeys,
-  questionKeys,
-}) => {
+export const TopicNotes: React.FC<{
+  /** the key of the topic, or `TASKS_PLACE` */
+  place: string;
+  pictureKeys?: string[];
+  questionKeys?: string[];
+}> = ({ place, pictureKeys = [], questionKeys = [] }) => {
   const context = useConcept();
   const { page, feedback, drafts, openNote, shownPicture } = context;
   const { locale } = page;
   const [isExpanded, setIsExpanded] = useState(false);
-  const { spot } = drafts;
+  const { spot, passage } = drafts;
   const begunIn =
     !page.isPreview &&
     spot !== undefined &&
@@ -68,13 +72,26 @@ export const TopicNotes: React.FC<{ pictureKeys: string[]; questionKeys: string[
     pictureKeys.includes(spot.picture)
       ? spot.picture
       : undefined;
+  const newPassage =
+    !page.isPreview && passage?.place === place && drafts.texts[PASSAGE_DRAFT] !== undefined
+      ? passage
+      : undefined;
+  const comments = [
+    ...feedback.pins
+      .filter(({ picture }) => pictureKeys.includes(picture))
+      .map((pin) => ({ ...pin, content: <PinNote pin={pin} /> })),
+    ...feedback.passages
+      .filter((comment) => comment.place === place)
+      .map((comment) => ({ ...comment, content: <PassageNote passage={comment} /> })),
+  ].toSorted((one, other) => one.number - other.number);
   const notes = [
+    ...(newPassage === undefined
+      ? []
+      : [{ name: PASSAGE_DRAFT, content: <NewPassageNote passage={newPassage} /> }]),
     ...(begunIn === undefined
       ? []
       : [{ name: SPOT_DRAFT, content: <BegunNote picture={begunIn} /> }]),
-    ...feedback.pins
-      .filter(({ picture }) => pictureKeys.includes(picture))
-      .map((pin) => ({ name: pin.id, content: <PinNote pin={pin} /> })),
+    ...comments.map(({ id, content }) => ({ name: id, content })),
     ...questionKeys
       .filter((key) => hasAnswers(context, key))
       .map((key) => ({ name: answersNote(key), content: <AnswersNote questionKey={key} /> })),

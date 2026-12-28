@@ -13,6 +13,7 @@ import { EditableText } from '@/features/concepts/components/editable-text';
 import { Blocks, InlineText } from '@/features/concepts/components/rich-text';
 import { conceptErrorTexts } from '@/features/concepts/error-texts';
 import { useSetItemClosed } from '@/features/concepts/hooks/use-concept-feedback';
+import { TASKS_PLACE } from '@/features/concepts/markdown/place-text';
 import { conceptText, entryAuthor, formatConceptTime } from '@/features/concepts/texts';
 import type { ConceptClosing } from '@/features/concepts/types';
 import type { Locale } from '@/types/types';
@@ -74,6 +75,7 @@ const TaskRow: React.FC<{ task: ConceptPageData['tasks'][number] }> = ({ task })
           <Blocks blocks={task.children} topicKey={task.topicKey} />
         ) : (
           <p
+            data-label
             className={cn(readerChipClassName, 'mt-[4px] rounded-[10px] [overflow-wrap:anywhere]')}
           >
             {doneText(done, locale)}
@@ -111,7 +113,7 @@ export const TaskList: React.FC = () => {
         <h2 className={cn(labelClassName, labelClassNames.task, 'font-body')}>
           {conceptText('tasks', locale)}
         </h2>
-        <ul className="mt-[6px]">
+        <ul data-place={TASKS_PLACE} className="mt-[6px]">
           {tasks.map((task) => (
             <TaskRow key={task.key} task={task} />
           ))}

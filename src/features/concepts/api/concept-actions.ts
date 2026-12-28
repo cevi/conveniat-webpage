@@ -4,8 +4,10 @@ import type { EntryAuthor } from '@/features/concepts/api/entry-author';
 import { authorshipOf } from '@/features/concepts/api/entry-author';
 import { conceptErrorTexts } from '@/features/concepts/error-texts';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
+import { placeText } from '@/features/concepts/markdown/place-text';
 import { relationId } from '@/features/concepts/payload-cms/relation-id';
 import type { ConceptViewer } from '@/features/concepts/types';
+import { findPassage, withoutSpaces } from '@/features/concepts/utils/passage';
 import type {
   ConceptFeedbackEntry,
   ConceptItem,
@@ -26,7 +28,9 @@ export type EntryTarget =
   | { kind: 'question'; key: string }
   | { kind: 'pin'; id: string }
   /** a new comment on a spot of a picture, in percent */
-  | { kind: 'spot'; picture: string; x: number; y: number };
+  | { kind: 'spot'; picture: string; x: number; y: number }
+  /** a new comment on a passage of the text */
+  | { kind: 'passage'; place: string; quote: string; before: string };
 
 const findItem = async (
   payload: BasePayload,
@@ -107,6 +111,15 @@ export const addConceptEntry = async (
       const picture = parseConcept(page.topics).pictures.find(({ key }) => key === target.picture);
       if (picture === undefined) throw conceptError('NOT_FOUND', 'gone');
       item = await createConceptPin(payload, page.id, { ...target, topic: picture.topicKey });
+      break;
+    }
+    case 'passage': {
+      // nobody puts words into the mouth of the concept
+      const shown = placeText(parseConcept(page.topics), target.place);
+      if (shown === undefined || findPassage(withoutSpaces(shown), target) === undefined) {
+        throw conceptError('NOT_FOUND', 'gone');
+      }
+      item = await createConceptPin(payload, page.id, target);
       break;
     }
   }

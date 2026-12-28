@@ -2,14 +2,17 @@ import { loadConceptItems, syncConceptItems } from '@/features/concepts/api/conc
 import { loadLastTextChanges } from '@/features/concepts/api/concept-text-changes';
 import type { ParsedConcept } from '@/features/concepts/markdown/parse-page';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
+import { placeText } from '@/features/concepts/markdown/place-text';
 import { relationId } from '@/features/concepts/payload-cms/relation-id';
 import type {
   ConceptClosing,
   ConceptEntry,
   ConceptFeedback,
+  ConceptPassage,
   ConceptPin,
   ConceptViewer,
 } from '@/features/concepts/types';
+import { findPassage, withoutSpaces } from '@/features/concepts/utils/passage';
 import type {
   ConceptFeedbackEntry,
   ConceptItem,
@@ -107,25 +110,46 @@ export const buildConceptFeedback = ({
     });
 
   // a comment is there as long as somebody's text is on it
-  const shown = items.filter(({ id, kind }) => kind === 'pin' && entriesOf.has(id));
-  const pins = shown
-    .toSorted((one, other) => (one.number ?? 0) - (other.number ?? 0))
-    .map((item, index): ConceptPin => {
-      const position = index + 1;
-      const { closing } = closingOf(item);
-      return {
-        id: item.id,
-        picture: item.key,
-        number: seesOthers ? (item.number ?? position) : position,
-        x: item.x ?? 0,
-        y: item.y ?? 0,
-        topic: item.topic ?? '',
-        ...(closing === undefined ? {} : { closed: closing }),
-        entries: entriesOf.get(item.id) ?? [],
-      };
-    });
+  const comments = items
+    .filter(({ id, kind }) => kind === 'pin' && entriesOf.has(id))
+    .toSorted((one, other) => (one.number ?? 0) - (other.number ?? 0));
+  const lettersOf = new Map<string, string | undefined>();
+  const lettersIn = (place: string): string | undefined => {
+    if (!lettersOf.has(place)) {
+      const text = placeText(parsed, place);
+      lettersOf.set(place, text === undefined ? undefined : withoutSpaces(text));
+    }
+    return lettersOf.get(place);
+  };
+  const pins: ConceptPin[] = [];
+  const passages: ConceptPassage[] = [];
+  for (const [index, item] of comments.entries()) {
+    const position = index + 1;
+    const { closing } = closingOf(item);
+    const comment = {
+      id: item.id,
+      number: seesOthers ? (item.number ?? position) : position,
+      ...(closing === undefined ? {} : { closed: closing }),
+      entries: entriesOf.get(item.id) ?? [],
+    };
+    const topic = item.topic ?? '';
+    if (typeof item.quote === 'string') {
+      const passage = { quote: item.quote, before: item.before ?? '' };
+      const isChanged = findPassage(lettersIn(topic) ?? '', passage) === undefined;
+      passages.push({ ...comment, ...passage, place: topic, isChanged });
+    } else {
+      pins.push({ ...comment, picture: item.key, x: item.x ?? 0, y: item.y ?? 0, topic });
+    }
+  }
 
-  return { publishedAt: page.publishedAt ?? undefined, questions, tasks, pins, textChanges };
+  return {
+    publishedAt: page.publishedAt ?? undefined,
+    questions,
+    tasks,
+    pins,
+    passages,
+    textChanges,
+  };
 };
 
 export const loadConceptEntries = async (

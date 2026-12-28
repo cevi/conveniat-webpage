@@ -10,7 +10,13 @@ import type { ConceptTextKey } from '@/features/concepts/texts';
 import { conceptText } from '@/features/concepts/texts';
 import { cn } from '@/utils/tailwindcss-override';
 import type { LucideIcon } from 'lucide-react';
-import { CircleHelp, ClipboardCheck, MessageSquarePlus, PencilLine } from 'lucide-react';
+import {
+  CircleHelp,
+  ClipboardCheck,
+  Highlighter,
+  MessageSquarePlus,
+  PencilLine,
+} from 'lucide-react';
 import type React from 'react';
 
 /** A screenshot with a comment on it, in the colours the page uses for both. */
@@ -76,6 +82,7 @@ const IntroDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         {pictures.length > 0 && <IntroPicture />}
         <h2 className="text-heading font-body text-[21px] leading-[1.25] font-bold">{title}</h2>
         <ul className="grid gap-[13px]">
+          <Row icon={Highlighter} title="introPassages" hint="introPassagesHint" />
           {pictures.length > 0 && (
             <Row icon={MessageSquarePlus} title="introPictures" hint="introPicturesHint" />
           )}

@@ -12,6 +12,7 @@ import {
 } from '@/features/concepts/api/pdf-flow';
 import type { ParsedConcept } from '@/features/concepts/markdown/parse-page';
 import { pictureKeysIn } from '@/features/concepts/markdown/parse-page';
+import { TASKS_PLACE } from '@/features/concepts/markdown/place-text';
 import {
   questionAnchor,
   topicAnchor,
@@ -32,6 +33,7 @@ import type {
   ConceptFeedback,
   ConceptInline,
   ConceptMark,
+  ConceptPassage,
   ConceptPicture,
   ConceptPin,
   ConceptQuestion,
@@ -464,7 +466,27 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
       };
     });
 
+  const passageSections = (passages: readonly ConceptPassage[]): PdfSection[] =>
+    passages.map(({ number, quote, closed, entries }) => ({
+      frame: readerFrame(closed !== undefined),
+      rows: [
+        ...label(
+          `${conceptText('onPassage', locale, { n: number, quote })}${closed === undefined ? '' : `, ${conceptText('closed', locale)}`}`,
+          PINK.text,
+        ),
+        ...entryRows(entries, innerWidth),
+      ],
+    }));
+
   const flow = new PdfFlow(document_);
+
+  const addPassages = (place: string): void => {
+    const passages = feedback?.passages.filter((passage) => passage.place === place) ?? [];
+    for (const section of passageSections(passages)) {
+      flow.space(4);
+      flow.add(section);
+    }
+  };
 
   // ── Head: title, QR code, version ──────────────────────────────────────────
   const qrSize = mm(24);
@@ -499,9 +521,6 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
     }),
     gap(6),
     ...plain(version, titleWidth, { size: 9.5, color: HEADING, bold: true }),
-    ...(feedback === undefined
-      ? []
-      : plain(conceptText('legend', locale), titleWidth, { ...SMALL, color: PINK.text })),
     // without the code the link leads to the current version, and it can be typed from paper
     ...(input.qrCode === undefined
       ? textRows(
@@ -565,6 +584,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
         }),
       ],
     });
+    addPassages(TASKS_PLACE);
     flow.space(8);
   }
 
@@ -663,6 +683,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
       rows.push(...blockRows([block], PAGE.width));
     }
     addPart(rows, pictures);
+    addPassages(topic.key);
   }
 
   const shown = new Set(parsed.pictures.map(({ key }) => key));
@@ -677,6 +698,26 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
       }),
     });
     for (const section of pinSections(former)) {
+      flow.space(4);
+      flow.add(section);
+    }
+  }
+
+  const places = new Set([
+    ...topics.map(({ key }) => key),
+    ...(tasks.length > 0 ? [TASKS_PLACE] : []),
+  ]);
+  const formerPassages = feedback?.passages.filter(({ place }) => !places.has(place)) ?? [];
+  if (formerPassages.length > 0) {
+    flow.space(14);
+    flow.add({
+      rows: plain(conceptText('formerPassages', locale), PAGE.width, {
+        size: 13.5,
+        color: HEADING,
+        font: headingFont,
+      }),
+    });
+    for (const section of passageSections(formerPassages)) {
       flow.space(4);
       flow.add(section);
     }

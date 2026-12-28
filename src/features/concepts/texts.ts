@@ -15,16 +15,26 @@ export const conceptTexts = {
     fr: 'Aperçu du brouillon. On peut répondre une fois la page publiée.',
   },
   introShared: {
-    de: 'Alle hier sehen dieselben Häkchen und Antworten. Tippt auf ein Bild zum Vergrössern und Kommentieren.',
-    en: 'Everyone here sees the same ticks and answers. Tap a picture to enlarge and comment on it.',
-    fr: 'Tout le monde ici voit les mêmes coches et réponses. Touchez une image pour l’agrandir et la commenter.',
+    de: 'Alle hier sehen dieselben Häkchen und Antworten. Zum Kommentieren markiert ihr eine Stelle im Text oder tippt auf ein Bild.',
+    en: 'Everyone here sees the same ticks and answers. To comment, select some text or tap a picture.',
+    fr: 'Tout le monde ici voit les mêmes coches et réponses. Pour commenter, sélectionnez un passage du texte ou touchez une image.',
   },
   introOwn: {
-    de: 'Hier siehst du nur deine eigenen Antworten. Tipp auf ein Bild zum Vergrössern und Kommentieren.',
-    en: 'You only see your own answers here. Tap a picture to enlarge and comment on it.',
-    fr: 'Tu ne vois ici que tes propres réponses. Touche une image pour l’agrandir et la commenter.',
+    de: 'Hier siehst du nur deine eigenen Antworten. Zum Kommentieren markierst du eine Stelle im Text oder tippst auf ein Bild.',
+    en: 'You only see your own answers here. To comment, select some text or tap a picture.',
+    fr: 'Tu ne vois ici que tes propres réponses. Pour commenter, sélectionne un passage du texte ou touche une image.',
   },
   introTitle: { de: 'So macht ihr mit', en: 'How to take part', fr: 'Comment participer' },
+  introPassages: {
+    de: 'Text kommentieren',
+    en: 'Comment on the text',
+    fr: 'Commenter le texte',
+  },
+  introPassagesHint: {
+    de: 'Markiert eine Stelle im Text und tippt auf «Kommentieren».',
+    en: 'Select some text and tap “Comment”.',
+    fr: 'Sélectionnez un passage et touchez « Commenter ».',
+  },
   introPictures: {
     de: 'Bilder kommentieren',
     en: 'Comment on pictures',
@@ -48,11 +58,6 @@ export const conceptTexts = {
     fr: 'Avec « Modifier le texte », vous écrivez directement dans la page. Tout le monde voit les changements aussitôt.',
   },
   introStart: { de: 'Los geht’s', en: 'Let’s go', fr: 'C’est parti' },
-  legend: {
-    de: 'Auf dem weissen Blatt steht das Konzept. Alles in Rosa haben Lesende geschrieben.',
-    en: 'The white sheet is the concept. Everything in pink was written by readers.',
-    fr: 'La feuille blanche, c’est le concept. Tout ce qui est en rose vient des lectrices et lecteurs.',
-  },
   fromReaders: {
     de: 'Kommentare und Antworten',
     en: 'Comments and answers',
@@ -146,6 +151,18 @@ export const conceptTexts = {
   edited: { de: 'geändert', en: 'changed', fr: 'modifié' },
   settle: { de: 'Geklärt', en: 'Settled', fr: 'Réglé' },
   reopen: { de: 'Wieder öffnen', en: 'Open again', fr: 'Rouvrir' },
+  comment: { de: 'Kommentieren', en: 'Comment', fr: 'Commenter' },
+  toPassage: { de: 'Zur Textstelle', en: 'Show in text', fr: 'Voir dans le texte' },
+  passageChanged: {
+    de: 'Diese Stelle wurde seither geändert.',
+    en: 'This part of the text has changed since.',
+    fr: 'Ce passage a été modifié depuis.',
+  },
+  formerPassages: {
+    de: 'Kommentare zu früheren Themen',
+    en: 'Comments on earlier topics',
+    fr: 'Commentaires sur d’anciens thèmes',
+  },
   toPicture: { de: 'Zum Bild', en: 'Show in picture', fr: 'Voir dans l’image' },
   formerPictures: {
     de: 'Kommentare zu früheren Bildern',
@@ -242,6 +259,11 @@ export const conceptTexts = {
     de: 'Kommentar {n} zum Bild «{caption}»',
     en: 'Comment {n} on the picture “{caption}”',
     fr: 'Commentaire {n} sur l’image « {caption} »',
+  },
+  onPassage: {
+    de: 'Kommentar {n} zu «{quote}»',
+    en: 'Comment {n} on “{quote}”',
+    fr: 'Commentaire {n} sur « {quote} »',
   },
   unavailableTitle: {
     de: 'Diese Seite ist nicht verfügbar',

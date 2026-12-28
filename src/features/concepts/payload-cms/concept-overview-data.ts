@@ -90,6 +90,9 @@ export const loadConceptOverview = async (
         const caption = parsed.pictures.find(({ key }) => key === picture)?.caption ?? picture;
         return comments.map(toRow(formatErrorText(texts.picture[locale], { caption })));
       }),
+      ...feedback.passages.flatMap(({ quote, entries: comments }) =>
+        comments.map(toRow(formatErrorText(texts.passage[locale], { quote }))),
+      ),
     ].toSorted((one, other) => other.at.localeCompare(one.at));
     return {
       row: {
