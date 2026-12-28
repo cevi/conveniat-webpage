@@ -2,10 +2,12 @@
  * @jest-environment node
  */
 
+jest.mock('server-only', () => ({}));
 jest.mock('@/config/environment-variables', () => ({
   environmentVariables: {
     CAMP_MAP_INITIAL_MAP_CENTER: '8.30155/46.50169',
     CAMP_MAP_INITIAL_ZOOM: '14.7',
+    CAMP_MAP_INITIAL_BEARING: '53',
   },
 }));
 const loadMapAnnotations = jest.fn();
@@ -14,9 +16,13 @@ jest.mock('@/features/map/api/load-map-annotations', () => ({
 }));
 
 import type { CampMapPicture, CampMapPictureOptions } from '@/features/map/api/render-camp-map';
-import { fitView, renderCampMap, UnknownPlaceError } from '@/features/map/api/render-camp-map';
-import { annotationIconSvg } from '@/features/map/utils/annotation-icon-svg';
+import { renderCampMap, UnknownPlaceError } from '@/features/map/api/render-camp-map';
 import type { Payload } from 'payload';
+import sharp from 'sharp';
+
+const CENTRE: [number, number] = [8.301_55, 46.501_69];
+/** The colour of the ground in the app's style of the map. */
+const GROUND = [246, 247, 242];
 
 const marker = (id: string, coordinates: [number, number], more: object = {}): object => ({
   id,
@@ -29,22 +35,34 @@ const marker = (id: string, coordinates: [number, number], more: object = {}): o
 });
 
 const render = async (options: Partial<CampMapPictureOptions> = {}): Promise<CampMapPicture> =>
-  renderCampMap({} as Payload, {
-    locale: 'de',
-    background: 'map',
-    placeIds: [],
-    proposed: [],
-    ...options,
-  });
+  renderCampMap({} as Payload, { locale: 'de', placeIds: [], proposed: [], ...options });
 
 const idsOf = ({ places }: CampMapPicture): string[] => places.map(({ id }) => id);
+const isDrawn = ({ places }: CampMapPicture, id: string): boolean | undefined =>
+  places.find((place) => place.id === id)?.isDrawn;
+
+/** The colour of a pixel, counted from where a place is. */
+const colorAt = async (
+  { jpeg, width, places }: CampMapPicture,
+  id: string,
+  [right, down]: [number, number],
+): Promise<number[]> => {
+  const at = places.find((place) => place.id === id)?.at ?? { x: 0, y: 0 };
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access -- ESLint cannot resolve sharp's types
+  const pixels = (await sharp(jpeg).raw().toBuffer()) as Buffer;
+  const start = ((at.y + down) * width + at.x + right) * 3;
+  return [...pixels.subarray(start, start + 3)];
+};
+
+const saturationOf = (channels: number[]): number => Math.max(...channels) - Math.min(...channels);
 
 beforeEach(() => {
-  // no network: the places are drawn on grey
+  // no network: the places are drawn on the bare ground and without names
   jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
   loadMapAnnotations.mockResolvedValue({
     campMapAnnotationPoints: [
-      marker('stage', [8.301_55, 46.501_69], { title: 'Bühne <1> & Bar' }),
+      marker('stage', CENTRE, { title: 'Bühne <1> & Bar' }),
+      marker('toilet', [8.3035, 46.5012], { importance: 'low', icon: 'Toilet' }),
       marker('hidden', [8.302, 46.502], { hiddenOnDefaultMap: true }),
       marker('far away', [7, 47]),
     ],
@@ -55,14 +73,37 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('a picture of the camp map', () => {
-  it('opens like the app and shows the places in it, even without a background', async () => {
+  it('opens like the app, on the ground of its style and even without a network', async () => {
     const picture = await render();
-    expect(idsOf(picture)).toStrictEqual(['stage']);
+    expect(idsOf(picture)).toStrictEqual(['stage', 'toilet']);
     expect(picture.places[0]?.at).toStrictEqual({ x: 512, y: 384 });
-    expect(picture.zoom).toBe(14.7);
-    expect(picture.missingTiles).toBeGreaterThan(0);
+    expect([picture.zoom, picture.bearing]).toStrictEqual([14.7, 53]);
+    expect(picture.missingFiles).toBeGreaterThan(0);
     // the first bytes of a JPEG
     expect(picture.jpeg.subarray(0, 2).toString('hex')).toBe('ffd8');
+    const ground = await colorAt(picture, 'stage', [-300, 200]);
+    for (const [index, channel] of ground.entries()) {
+      expect(Math.abs(channel - (GROUND[index] ?? 0))).toBeLessThan(4);
+    }
+  });
+
+  it('leaves out what the app shows further in, unless the picture is about it', async () => {
+    expect(isDrawn(await render(), 'toilet')).toBe(false);
+    expect(isDrawn(await render({ zoom: 16 }), 'toilet')).toBe(true);
+    expect(isDrawn(await render({ placeIds: ['toilet'], zoom: 14.7 }), 'toilet')).toBe(true);
+  });
+
+  it('gives the places it is about their colour and all others less of it', async () => {
+    // on the colour of the pin, beside its icon
+    const beside: [number, number] = [-11, 0];
+    const everything = await colorAt(await render(), 'stage', beside);
+    const picture = await render({
+      proposed: [{ title: 'Neu', positions: [[8.303, 46.503]] }],
+      zoom: 15,
+    });
+    expect(saturationOf(everything)).toBeGreaterThan(100);
+    expect(saturationOf(await colorAt(picture, 'stage', beside))).toBeLessThan(50);
+    expect(isDrawn(picture, 'new-1')).toBe(true);
   });
 
   it('draws a hidden place once it is asked for', async () => {
@@ -88,11 +129,16 @@ describe('a picture of the camp map', () => {
       ],
     });
     expect(
-      picture.places.map(({ title, isArea, isProposed }) => [title, isArea, isProposed]),
+      picture.places.map(({ title, isArea, isProposed, isDrawn: drawn }) => [
+        title,
+        isArea,
+        isProposed,
+        drawn,
+      ]),
     ).toEqual(
       expect.arrayContaining([
-        ['Bühne <1> & Bar', false, true],
-        ['Wiese', true, true],
+        ['Bühne <1> & Bar', false, true, true],
+        ['Wiese', true, true, true],
       ]),
     );
     expect(idsOf(picture).filter((id) => id === 'stage')).toHaveLength(1);
@@ -102,30 +148,4 @@ describe('a picture of the camp map', () => {
     await expect(render({ placeIds: ['nope'] })).rejects.toThrow(UnknownPlaceError);
     await expect(render({ proposed: [{ id: 'nope' }] })).rejects.toThrow(UnknownPlaceError);
   });
-});
-
-it('fits a view to all positions, and comes no closer than a single place needs', () => {
-  expect(fitView([])).toBeUndefined();
-  expect(fitView([[8.3, 46.5]])?.zoom).toBe(17);
-  const wide = fitView([
-    [8.2, 46.5],
-    [8.4, 46.5],
-  ]);
-  expect(wide?.centre[0]).toBeCloseTo(8.3);
-  expect(wide?.zoom).toBeLessThan(13);
-});
-
-it.each([
-  'Tent',
-  'Utensils',
-  'Flag',
-  'HelpCircle',
-  'Recycle',
-  'GlassWater',
-  'Toilet',
-  'Stage',
-  'BriefcaseMedical',
-])('draws the icon %s with its own shapes', (icon) => {
-  expect(annotationIconSvg(icon)).toMatch(/^<(path|circle|rect|line) \w+="/);
-  if (icon !== 'Flag') expect(annotationIconSvg(icon)).not.toBe(annotationIconSvg('Flag'));
 });

@@ -101,7 +101,8 @@ const renderParameters = {
     .max(MAX_PLACES)
     .default([])
     .describe(
-      'Fits the picture to these places. A place hidden on the main map is drawn when it is named here.',
+      'Fits the picture to these places and draws all others with less colour. A place hidden on ' +
+        'the main map is drawn when it is named here.',
     ),
   center: position
     .optional()
@@ -112,10 +113,6 @@ const renderParameters = {
     .max(19)
     .optional()
     .describe('15 shows the whole camp, 17 single places, 19 single tents.'),
-  background: z
-    .enum(['map', 'aerial'])
-    .default('map')
-    .describe('The national map, or the aerial photo to line places up with the ground.'),
   proposed: z
     .array(
       z.object({
@@ -135,8 +132,8 @@ const renderParameters = {
     .max(MAX_PLACES)
     .default([])
     .describe(
-      'Changes to try out: drawn with a dashed line and not saved. Same fields as the create and ' +
-        'update tools; what you leave out stays as it is.',
+      'Changes to try out, not saved. Same fields as the create and update tools; what you leave ' +
+        'out stays as it is.',
     ),
 };
 
@@ -159,7 +156,6 @@ const toProposedPlace = ({
 
 const toPictureOptions = (args: RenderArguments): CampMapPictureOptions => ({
   locale: args.locale,
-  background: args.background,
   placeIds: args.placeIds,
   proposed: args.proposed.map((place) => toProposedPlace(place)),
   centre: args.center === undefined ? undefined : [args.center.longitude, args.center.latitude],
@@ -169,26 +165,28 @@ const toPictureOptions = (args: RenderArguments): CampMapPictureOptions => ({
 const describePicture = ({
   centre: [longitude, latitude],
   zoom,
+  bearing,
   width,
   height,
   places,
-  missingTiles,
+  missingFiles,
 }: CampMapPicture): string =>
   [
-    `Camp map, ${width}x${height} pixels, north up, centre ${longitude.toFixed(6)}, ` +
-      `${latitude.toFixed(6)} (longitude, latitude), zoom ${zoom.toFixed(1)}. Every place is ` +
-      'drawn; the app leaves out less important ones until the user zooms in. A name without ' +
-      'room is missing in the picture. Background: swisstopo.',
-    ...(missingTiles > 0
-      ? [`${missingTiles} tiles of the background did not load and are grey.`]
+    `Camp map as the app shows it, ${width}x${height} pixels, centre ${longitude.toFixed(6)}, ` +
+      `${latitude.toFixed(6)} (longitude, latitude), zoom ${zoom.toFixed(1)}. It is turned like in ` +
+      `the app: up is ${bearing} degrees clockwise from north. Ground: © swisstopo.`,
+    ...(missingFiles > 0
+      ? [`${missingFiles} files of the ground or the fonts did not load, so parts are missing.`]
       : []),
-    `${places.length} places in the picture, with their position in pixels:`,
+    `${places.length} places in the picture, with their position in pixels. One that is not drawn ` +
+      'has no room or is less important, and appears when the user zooms in:',
     ...places
       .toSorted((one, other) => Number(other.isProposed) - Number(one.isProposed))
       .slice(0, MAX_LISTED)
       .map(
-        ({ id, title, isArea, isProposed, at }) =>
-          `- ${isProposed ? 'NOT SAVED ' : ''}${isArea ? 'area' : 'marker'} "${title}" (${id}) at ${at.x},${at.y}`,
+        ({ id, title, isArea, isProposed, isDrawn, at }) =>
+          `- ${isProposed ? 'NOT SAVED ' : ''}${isArea ? 'area' : 'marker'} "${title}" (${id}) at ` +
+          `${at.x},${at.y}${isDrawn ? '' : ', not drawn'}`,
       ),
     ...(places.length > MAX_LISTED ? [`- and ${places.length - MAX_LISTED} more`] : []),
   ].join('\n');
@@ -202,9 +200,9 @@ const describePicture = ({
 export const renderMapTool: McpTool = {
   name: RENDER_MAP_TOOL_NAME,
   description:
-    'Get a picture of the camp map with its places, areas, icons, colours and names. Pass ' +
-    '`proposed` to see a change before you save it, and call it again after saving to check the ' +
-    'result. Close to what the app shows, though the app has its own background and is turned.',
+    'Get a picture of the camp map as the app shows it. Pass `proposed` to see a change before you ' +
+    'save it, and call it again after saving to check the result. The places it is about have ' +
+    'their full colours, all others are drawn with less colour.',
   parameters: renderParameters,
   handler: async (args, request) => {
     const parsed = z.object(renderParameters).safeParse(args);

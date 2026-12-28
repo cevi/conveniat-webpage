@@ -74,10 +74,25 @@ describe('renderCampMap', () => {
       height: 768,
       centre: [8.3, 46.5],
       zoom: 15,
-      missingTiles: 0,
+      bearing: 53,
+      missingFiles: 0,
       places: [
-        { id: 'p1', title: 'WC', isArea: false, isProposed: false, at: { x: 1, y: 2 } },
-        { id: 'new-1', title: 'Zelt', isArea: false, isProposed: true, at: { x: 3, y: 4 } },
+        {
+          id: 'p1',
+          title: 'WC',
+          isArea: false,
+          isProposed: false,
+          isDrawn: false,
+          at: { x: 1, y: 2 },
+        },
+        {
+          id: 'new-1',
+          title: 'Zelt',
+          isArea: false,
+          isProposed: true,
+          isDrawn: true,
+          at: { x: 3, y: 4 },
+        },
       ],
     });
     const corners = [
@@ -97,7 +112,7 @@ describe('renderCampMap', () => {
     });
     const text = content[1]?.text ?? '';
     expect(text.indexOf('NOT SAVED marker "Zelt" (new-1) at 3,4')).toBeLessThan(
-      text.indexOf('marker "WC" (p1) at 1,2'),
+      text.indexOf('marker "WC" (p1) at 1,2, not drawn'),
     );
     const [, options] = renderCampMap.mock.calls[0] as [unknown, { proposed: unknown[] }];
     expect(options.proposed).toStrictEqual([

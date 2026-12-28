@@ -1,60 +1,61 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access -- ESLint cannot resolve sharp's types */
 import { environmentVariables } from '@/config/environment-variables';
 import { loadMapAnnotations } from '@/features/map/api/load-map-annotations';
+import { BADGE_DEFINITIONS, houseBadge, pinBadge } from '@/features/map/picture/badge-images';
+import type { MapImage } from '@/features/map/picture/draw-layers';
+import { drawLayers } from '@/features/map/picture/draw-layers';
+import type { SourcePart } from '@/features/map/picture/map-features';
+import { loadVectorSource, toSourcePart } from '@/features/map/picture/map-features';
+import type { Point, Position, Projection, View } from '@/features/map/picture/projection';
+import { createProjection, fitView } from '@/features/map/picture/projection';
 import type {
   CampMapAnnotationPoint,
   CampMapAnnotationPolygon,
   MapQuartier,
 } from '@/features/map/types/types';
-import { annotationIconSvg } from '@/features/map/utils/annotation-icon-svg';
-import { getMarkerLabelColor } from '@/features/map/utils/marker-label-color';
-import { PIN_DIAMETER, PIN_RANK, pinOf } from '@/features/map/utils/pin-tiers';
-import { placeLabels } from '@/features/map/utils/place-labels';
 import {
-  areaColorOf,
-  centreOfArea,
-  houseOfArea,
-  quartierMapLabel,
-} from '@/features/map/utils/quartier-areas';
+  AREA_LABELS_SOURCE_ID,
+  areaLayers,
+  AREAS_SOURCE_ID,
+  buildAreaCollection,
+  buildAreaLabelCollection,
+} from '@/features/map/utils/area-layers';
+import { getCampMapBearing } from '@/features/map/utils/camp-map-bearing';
+import { CAMP_LAYER_ORDER } from '@/features/map/utils/camp-map-layers';
+import { pinLayers, POINTS_SOURCE_ID } from '@/features/map/utils/pin-layers';
+import { PIN_RANK, pinOf } from '@/features/map/utils/pin-tiers';
+import { centreOfArea, quartierMapLabel } from '@/features/map/utils/quartier-areas';
+import {
+  QUARTIER_LABELS_SOURCE_ID,
+  quartierLabelLayer,
+  quartierLabelsOf,
+  quartierNameColor,
+} from '@/features/map/utils/quartier-label-layer';
 import type { Locale } from '@/types/types';
+import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Payload } from 'payload';
-import sharp from 'sharp';
 
 /*
 A picture of the camp map for somebody who has no browser, like an MCP client. The app draws its
-map with WebGL on the phone, which the server has not. This draws the same places with the same
-colours, icons and names on the national map of swisstopo, north up.
+map with WebGL on the phone, which the server has not. This draws the same map from the same style
+file, the same layers and the same data. Where the picture is about certain places, all the others
+are drawn with less colour.
 */
-
-type Position = [longitude: number, latitude: number];
-interface Point {
-  x: number;
-  y: number;
-}
 
 const WIDTH = 1024;
 const HEIGHT = 768;
 /** Room between the places a picture is fitted to and its edge. */
 const FIT_PADDING = 120;
-const TILE_SIZE = 256;
-const MAX_TILE_ZOOM = 19;
-const TILE_TIMEOUT_MS = 8000;
-const LABEL_FONT_SIZE = 13;
-const MAX_LABEL_LENGTH = 40;
-const TEXT_COLOR = '#2F3B33';
 
 export const MIN_ZOOM = 8;
 export const MAX_ZOOM = 19;
 /** Close enough to tell neighbouring places apart. */
 const PLACE_ZOOM = 17;
 
-const TILE_LAYERS = {
-  map: 'ch.swisstopo.pixelkarte-farbe',
-  aerial: 'ch.swisstopo.swissimage',
-} as const;
-
-export type MapBackground = keyof typeof TILE_LAYERS;
+/** What the places keep of their colour that a picture is not about, and how much lighter they are. */
+const MUTED_SATURATION = 0.25;
+const MUTED_LIGHTNESS = 0.35;
 
 /** A place as it would be after a change nobody has saved. */
 export interface ProposedPlace {
@@ -71,7 +72,6 @@ export interface ProposedPlace {
 
 export interface CampMapPictureOptions {
   locale: Locale;
-  background: MapBackground;
   /** the places the picture is fitted to; a hidden one is drawn when it is named here */
   placeIds: readonly string[];
   proposed: readonly ProposedPlace[];
@@ -85,6 +85,8 @@ export interface DrawnPlace {
   title: string;
   isArea: boolean;
   isProposed: boolean;
+  /** whether the app draws it at this zoom level and has room for it */
+  isDrawn: boolean;
   /** where its pin or the middle of the area is, in pixels from the top left */
   at: Point;
 }
@@ -95,10 +97,12 @@ export interface CampMapPicture {
   height: number;
   centre: Position;
   zoom: number;
+  /** what is at the top, in degrees clockwise from north */
+  bearing: number;
   /** what is inside the picture */
   places: DrawnPlace[];
-  /** how much of the background could not be loaded */
-  missingTiles: number;
+  /** how many files of the ground and the fonts could not be loaded */
+  missingFiles: number;
 }
 
 /** A place the picture was asked for does not exist. */
@@ -119,6 +123,8 @@ interface MapPlace {
   hasLabel: boolean;
   quartier?: MapQuartier | undefined;
 }
+
+const DEFAULT_COLOR = '#78909c';
 
 const toPlaces = (
   points: readonly CampMapAnnotationPoint[],
@@ -159,7 +165,7 @@ const applyProposal = (
   isHidden: false,
   isProposed: true,
   positions: positions ?? stored?.positions ?? [],
-  color: proposal.color ?? stored?.color ?? '78909c',
+  color: proposal.color ?? stored?.color ?? DEFAULT_COLOR,
   icon: proposal.icon ?? stored?.icon,
   importance: proposal.importance ?? stored?.importance ?? 'high',
   hasLabel: true,
@@ -177,48 +183,18 @@ const withProposals = (stored: MapPlace[], proposed: readonly ProposedPlace[]): 
   return [...stored.filter(({ id }) => !changedIds.has(id)), ...changed];
 };
 
-/** The Web Mercator position in pixels of the whole world at a zoom level of the app. */
-const toWorld = ([longitude, latitude]: Position, zoom: number): Point => {
-  const size = 2 * TILE_SIZE * 2 ** zoom;
-  const sine = Math.sin((latitude * Math.PI) / 180);
-  return {
-    x: ((longitude + 180) / 360) * size,
-    y: (0.5 - Math.log((1 + sine) / (1 - sine)) / (4 * Math.PI)) * size,
-  };
-};
+/** What the layers of the areas need to know of one. */
+type AreaToDraw = Parameters<typeof buildAreaCollection>[0][number];
 
-const toPosition = ({ x, y }: Point, zoom: number): Position => {
-  const size = 2 * TILE_SIZE * 2 ** zoom;
-  return [
-    (x / size) * 360 - 180,
-    (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / size))) * 180) / Math.PI,
-  ];
-};
-
-interface View {
-  centre: Position;
-  zoom: number;
-}
-
-/** The view that holds all of the positions, no closer than one place needs. */
-export const fitView = (positions: readonly Position[]): View | undefined => {
-  if (positions.length === 0) return undefined;
-  const corners = positions.map((position) => toWorld(position, 0));
-  const xs = corners.map(({ x }) => x);
-  const ys = corners.map(({ y }) => y);
-  const [left, right] = [Math.min(...xs), Math.max(...xs)];
-  const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
-  const zoom = Math.log2(
-    Math.min(
-      (WIDTH - 2 * FIT_PADDING) / (right - left),
-      (HEIGHT - 2 * FIT_PADDING) / (bottom - top),
-    ),
-  );
-  return {
-    centre: toPosition({ x: (left + right) / 2, y: (top + bottom) / 2 }, 0),
-    zoom: Math.max(MIN_ZOOM, Math.min(PLACE_ZOOM, zoom)),
-  };
-};
+const toArea = (place: MapPlace): AreaToDraw => ({
+  id: place.id,
+  title: place.title,
+  color: place.color,
+  importance: place.importance,
+  isInteractive: false,
+  geometry: { coordinates: place.positions },
+  quartier: place.quartier,
+});
 
 /** What the map of the app shows when it opens. */
 const openingView = (): View => {
@@ -229,173 +205,65 @@ const openingView = (): View => {
     centre: [longitude, latitude],
     // production skips the env validation, so this may be the raw string
     zoom: Number.parseFloat(String(environmentVariables.CAMP_MAP_INITIAL_ZOOM)),
+    bearing: getCampMapBearing(),
   };
 };
 
-const loadTile = async (layer: string, zoom: number, x: number, y: number): Promise<Buffer> => {
-  const response = await fetch(
-    `https://wmts.geo.admin.ch/1.0.0/${layer}/default/current/3857/${zoom}/${x}/${y}.jpeg`,
-    { signal: AbortSignal.timeout(TILE_TIMEOUT_MS) },
-  );
-  if (!response.ok) throw new Error(`The map tile answered with ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+/** A pale version of a colour, near to its grey. */
+const mute = (hexColor: string): string => {
+  const value = Number.parseInt(hexColor.slice(1), 16);
+  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  const [red = 0, green = 0, blue = 0] = channels;
+  const grey = 0.299 * red + 0.587 * green + 0.114 * blue;
+  return `#${channels
+    .map((channel) => grey + (channel - grey) * MUTED_SATURATION)
+    .map((channel) => Math.round(channel + (255 - channel) * MUTED_LIGHTNESS))
+    .map((channel) => channel.toString(16).padStart(2, '0'))
+    .join('')}`;
 };
 
-/** The map behind the places. Tiles that do not load stay grey, the places are drawn anyway. */
-const drawBackground = async (
-  { centre, zoom }: View,
-  background: MapBackground,
-): Promise<{ image: Buffer; missingTiles: number }> => {
-  // the app counts in tiles of 512 pixels, so its zoom is one below that of these
-  const tileZoom = Math.min(MAX_TILE_ZOOM, Math.round(zoom + 1));
-  const scale = 2 ** (zoom + 1 - tileZoom);
-  const width = Math.ceil(WIDTH / scale);
-  const height = Math.ceil(HEIGHT / scale);
-  const middle = toWorld(centre, tileZoom - 1);
-  const left = Math.round(middle.x - width / 2);
-  const top = Math.round(middle.y - height / 2);
+type Source = Parameters<typeof toSourcePart>[0];
 
-  const firstColumn = Math.floor(left / TILE_SIZE);
-  const firstRow = Math.floor(top / TILE_SIZE);
-  const columns = Math.floor((left + width - 1) / TILE_SIZE) - firstColumn + 1;
-  const rows = Math.floor((top + height - 1) / TILE_SIZE) - firstRow + 1;
-  const tiles = Array.from({ length: columns * rows }, (_, index) => ({
-    column: index % columns,
-    row: Math.floor(index / columns),
-  }));
-  const loaded = await Promise.allSettled(
-    tiles.map(async ({ column, row }) => ({
-      input: await loadTile(
-        TILE_LAYERS[background],
-        tileZoom,
-        firstColumn + column,
-        firstRow + row,
-      ),
-      left: column * TILE_SIZE,
-      top: row * TILE_SIZE,
-    })),
-  );
-  const images = loaded.flatMap((tile) => (tile.status === 'fulfilled' ? [tile.value] : []));
+interface PlaceDrawing {
+  layers: LayerSpecification[];
+  sources: Record<string, Source>;
+}
 
-  const mosaic = await sharp({
-    create: {
-      width: columns * TILE_SIZE,
-      height: rows * TILE_SIZE,
-      channels: 3,
-      background: '#e6e8e6',
-    },
-  })
-    .composite(images)
-    .png({ compressionLevel: 1 })
-    .toBuffer();
-  const image = await sharp(mosaic)
-    .extract({
-      left: left - firstColumn * TILE_SIZE,
-      top: top - firstRow * TILE_SIZE,
-      width,
-      height,
-    })
-    .resize(WIDTH, HEIGHT, { fit: 'fill' })
-    .png({ compressionLevel: 1 })
-    .toBuffer();
-  return { image, missingTiles: tiles.length - images.length };
-};
-
-const escapeMarkup = (text: string): string =>
-  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-
-/** A name as an image. The server has no fonts installed, so an SVG text would stay empty. */
-const drawText = async (
-  text: string,
-  color: string,
-): Promise<{ png: Buffer; width: number; height: number }> => {
-  const short =
-    text.length > MAX_LABEL_LENGTH ? `${text.slice(0, MAX_LABEL_LENGTH - 1).trimEnd()}…` : text;
-  const { data, info } = await sharp({
-    text: {
-      text: `<span foreground="${color}">${escapeMarkup(short)}</span>`,
-      font: `Montserrat ExtraBold ${LABEL_FONT_SIZE}`,
-      fontfile: path.join(process.cwd(), 'public', 'fonts', 'Montserrat-ExtraBold.ttf'),
-      dpi: 72,
-      rgba: true,
-    },
-  })
-    .png()
-    .toBuffer({ resolveWithObject: true });
-  return { png: data, width: info.width, height: info.height };
-};
-
-const isInside = ({ x, y }: Point): boolean => x >= 0 && y >= 0 && x <= WIDTH && y <= HEIGHT;
-
-const labelOf = (place: MapPlace): string => {
-  const house = houseOfArea(place);
-  return place.quartier !== undefined && house !== undefined
-    ? quartierMapLabel(place.quartier, house)
-    : place.title;
-};
-
-const areaSvg = (place: MapPlace, corners: readonly Point[]): string => {
-  const color = areaColorOf(place) ?? '#78909c';
-  const points = corners.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const strength = houseOfArea(place) === undefined ? 0.2 : 0.3;
-  const dashes = place.isProposed ? ' stroke-dasharray="8 5"' : '';
-  // a white line under the dashes stands out on a meadow as well as on the map
-  const casing = place.isProposed
-    ? `<polygon points="${points}" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/>`
-    : '';
-  return (
-    `${casing}<polygon points="${points}" fill="${color}" fill-opacity="${strength}" ` +
-    `stroke="${getMarkerLabelColor(color, 110)}" stroke-width="${place.isProposed ? 3 : 1.5}" ` +
-    `stroke-linejoin="round"${dashes}/>`
-  );
-};
-
-const pinSvg = (
-  place: MapPlace,
-  { x, y }: Point,
-  { color, diameter }: { color: string; diameter: number },
-): string => {
-  const radius = diameter / 2;
-  const iconSize = diameter * 0.56;
-  const mark = place.isProposed
-    ? `<circle cx="${x}" cy="${y}" r="${radius + 5}" fill="#ffffff"/>` +
-      `<circle cx="${x}" cy="${y}" r="${radius + 5}" fill="none" stroke="${TEXT_COLOR}" stroke-width="2.5" stroke-dasharray="6 4"/>`
-    : '';
-  return (
-    `${mark}<circle cx="${x}" cy="${y}" r="${radius}" fill="#ffffff" stroke="#141e18" stroke-opacity="0.25"/>` +
-    `<circle cx="${x}" cy="${y}" r="${radius - 2.2}" fill="${color}"/>` +
-    `<svg x="${x - iconSize / 2}" y="${y - iconSize / 2}" width="${iconSize}" height="${iconSize}" ` +
-    `viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" ` +
-    `stroke-linejoin="round">${annotationIconSvg(place.icon)}</svg>`
-  );
-};
-
-/** The places and their names, as an SVG over the background. */
-const drawPlaces = async (
+/** The layers of the app with these places in them. */
+const drawingOf = (
   places: readonly MapPlace[],
-  { centre, zoom }: View,
-  { background, isFocused }: { background: MapBackground; isFocused: (place: MapPlace) => boolean },
-): Promise<{ svg: string; drawn: DrawnPlace[] }> => {
-  const middle = toWorld(centre, zoom);
-  const toPixel = (position: Position): Point => {
-    const { x, y } = toWorld(position, zoom);
-    return { x: x - middle.x + WIDTH / 2, y: y - middle.y + HEIGHT / 2 };
-  };
-  const areas = places
-    .filter(({ isArea }) => isArea)
-    .map(({ positions, quartier }) => ({ geometry: { coordinates: positions }, quartier }));
+  {
+    allAreas,
+    images,
+    isMuted,
+    isAlwaysShown,
+  }: {
+    allAreas: readonly AreaToDraw[];
+    /** gets the badges of the places */
+    images: Map<string, MapImage>;
+    isMuted: boolean;
+    /** draws them at every zoom level, like what somebody looked for in the app */
+    isAlwaysShown: boolean;
+  },
+): PlaceDrawing => {
+  const toColor = isMuted ? mute : (color: string): string => color;
+  const areas = places.filter(({ isArea }) => isArea).map((place) => toArea(place));
 
-  const shapes = places.flatMap((place) => {
-    const corners = place.positions.map((position) => toPixel(position));
-    const [first] = corners;
-    if (first === undefined) return [];
-    if (place.isArea) {
-      const at = toPixel(centreOfArea(place.positions));
-      const isVisible = isInside(at) || corners.some((corner) => isInside(corner));
-      return isVisible ? [{ place, at, rank: 4, svg: areaSvg(place, corners) }] : [];
-    }
-    if (!isInside(first)) return [];
-    const [coordinates = [0, 0]] = place.positions;
+  const outlines = buildAreaCollection(areas).features.map((feature) => {
+    const { color, outlineColor } = feature.properties as Record<string, string | undefined>;
+    return {
+      ...feature,
+      properties: {
+        ...feature.properties,
+        color: toColor(color ?? DEFAULT_COLOR),
+        outlineColor: toColor(outlineColor ?? DEFAULT_COLOR),
+      },
+    };
+  });
+
+  const pins = places.flatMap((place): Source[number][] => {
+    const [coordinates] = place.positions;
+    if (place.isArea || coordinates === undefined) return [];
     const { tier, color } = pinOf(
       {
         icon: place.icon as CampMapAnnotationPoint['icon'],
@@ -403,72 +271,119 @@ const drawPlaces = async (
         color: place.color,
         geometry: { coordinates },
       },
-      areas,
+      allAreas,
     );
-    const svg = pinSvg(place, first, { color, diameter: PIN_DIAMETER[tier] });
-    return [{ place, at: first, rank: PIN_RANK[tier], svg }];
-  });
-
-  const named = await Promise.all(
-    shapes
-      .filter(({ place }) => place.hasLabel && labelOf(place) !== '')
-      .toSorted(
-        (one, other) =>
-          Number(isFocused(other.place)) - Number(isFocused(one.place)) || one.rank - other.rank,
-      )
-      .map(async ({ place, at }) => ({
-        id: place.id,
-        point: at,
-        ...(await drawText(labelOf(place), TEXT_COLOR)),
-      })),
-  );
-  const offsets = placeLabels(named, { width: WIDTH, height: HEIGHT });
-  const labels = named.flatMap(({ id, point, png, width, height }) => {
-    const offset = offsets.get(id);
-    if (offset === undefined) return [];
+    const look = { tier, color: toColor(color) };
+    const badge = `${place.icon ?? ''}:${tier}:${look.color}`;
+    images.set(badge, pinBadge(place.icon, look));
     return [
-      `<image x="${Math.round(point.x + offset.x)}" y="${Math.round(point.y + offset.y)}" ` +
-        `width="${width}" height="${height}" filter="url(#halo)" ` +
-        `href="data:image/png;base64,${png.toString('base64')}"/>`,
+      {
+        type: 'Feature',
+        properties: {
+          id: place.id,
+          label: place.hasLabel ? place.title : '',
+          badge,
+          groupBadge: badge,
+          tier,
+          rank: PIN_RANK[tier],
+          isBehindAnother: false,
+        },
+        geometry: { type: 'Point', coordinates },
+      },
     ];
   });
 
-  const areaShapes = shapes.filter(({ place }) => place.isArea);
-  // the most important pin lies on top
-  const pinShapes = shapes
-    .filter(({ place }) => !place.isArea)
-    .toSorted((one, other) => other.rank - one.rank);
-  const svg = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}">`,
-    '<defs><filter id="halo" x="-20%" y="-50%" width="140%" height="200%">',
-    '<feMorphology in="SourceAlpha" operator="dilate" radius="2" result="wide"/>',
-    '<feFlood flood-color="#ffffff"/><feComposite in2="wide" operator="in" result="white"/>',
-    '<feMerge><feMergeNode in="white"/><feMergeNode in="SourceGraphic"/></feMerge>',
-    '</filter></defs>',
-    // the national map is full of names and lines of its own
-    ...(background === 'map'
-      ? ['<rect width="100%" height="100%" fill="#ffffff" fill-opacity="0.4"/>']
-      : []),
-    ...[...areaShapes, ...pinShapes].map((shape) => shape.svg),
-    ...labels,
-    '</svg>',
-  ].join('');
+  const quartiere = quartierLabelsOf(areas).map(({ quartier, house, position }): Source[number] => {
+    const color = toColor(house.color);
+    const badge = `${house.rufname}:${color}`;
+    images.set(badge, houseBadge(house, color));
+    return {
+      type: 'Feature',
+      properties: {
+        house: badge,
+        label: quartierMapLabel(quartier, house),
+        color: toColor(quartierNameColor(house)),
+      },
+      geometry: { type: 'Point', coordinates: position },
+    };
+  });
 
+  const layers = [
+    ...areaLayers(isAlwaysShown),
+    ...pinLayers(isAlwaysShown),
+    quartierLabelLayer,
+  ].toSorted((one, other) => CAMP_LAYER_ORDER.indexOf(one.id) - CAMP_LAYER_ORDER.indexOf(other.id));
   return {
-    svg,
-    drawn: shapes.map(({ place, at }) => ({
-      id: place.id,
-      title: place.title,
-      isArea: place.isArea,
-      isProposed: place.isProposed,
-      at: { x: Math.round(at.x), y: Math.round(at.y) },
-    })),
+    layers: layers.map((layer) => {
+      const textColor = layer.type === 'symbol' ? layer.paint?.['text-color'] : undefined;
+      if (typeof textColor !== 'string') return layer;
+      const paint = { ...layer.paint, 'text-color': toColor(textColor) };
+      return { ...layer, paint } as LayerSpecification;
+    }),
+    sources: {
+      [AREAS_SOURCE_ID]: outlines,
+      [AREA_LABELS_SOURCE_ID]: buildAreaLabelCollection(areas).features,
+      [POINTS_SOURCE_ID]: pins,
+      [QUARTIER_LABELS_SOURCE_ID]: quartiere,
+    },
   };
 };
 
 /**
- * Draws the camp map as a picture: every place at every zoom level, with proposed changes marked
- * by a dashed line.
+ * Puts several drawings on one map: the shapes of all of them under all names and pins, and the
+ * last drawing on top, whose names also choose their room first.
+ */
+const combine = (drawings: readonly PlaceDrawing[]): PlaceDrawing => {
+  const layers = drawings.flatMap((drawing, index) =>
+    drawing.layers.map((layer) => ({
+      ...layer,
+      id: `${layer.id}-${index}`,
+      ...('source' in layer && { source: `${String(layer.source)}-${index}` }),
+    })),
+  ) as LayerSpecification[];
+  return {
+    layers: [
+      ...layers.filter(({ type }) => type !== 'symbol'),
+      ...layers.filter(({ type }) => type === 'symbol'),
+    ],
+    sources: Object.fromEntries(
+      drawings.flatMap(({ sources }, index) =>
+        Object.entries(sources).map(([id, source]) => [`${id}-${index}`, source]),
+      ),
+    ),
+  };
+};
+
+/** The app's own style of the ground, and its tiles in the picture. */
+const loadGround = async (
+  zoom: number,
+  projection: Projection,
+): Promise<{
+  style: StyleSpecification;
+  sources: Record<string, SourcePart[]>;
+  missing: number;
+}> => {
+  const file = path.join(process.cwd(), 'public', 'vector-map', 'camp_style.json');
+  const style = JSON.parse(await readFile(file, 'utf8')) as StyleSpecification;
+  const loaded = await Promise.all(
+    Object.entries(style.sources).map(async ([id, source]) => {
+      const url = 'url' in source ? (source.url ?? '') : '';
+      return { id, ...(await loadVectorSource(url, zoom, projection)) };
+    }),
+  );
+  return {
+    style,
+    sources: Object.fromEntries(loaded.map(({ id, parts }) => [id, parts])),
+    missing: loaded.reduce((sum, { missing }) => sum + missing, 0),
+  };
+};
+
+const isInside = ({ x, y }: Point): boolean => x >= 0 && y >= 0 && x <= WIDTH && y <= HEIGHT;
+
+/**
+ * Draws the camp map as a picture that looks like the map in the app. The places it is about, the
+ * proposed ones and those in `placeIds`, are drawn at every zoom level and in their own colours,
+ * all others with less colour.
  *
  * Reads the places like the app does for everybody, so the caller checks who is asking.
  *
@@ -476,7 +391,7 @@ const drawPlaces = async (
  */
 export const renderCampMap = async (
   payload: Payload,
-  { locale, background, placeIds, proposed, centre, zoom }: CampMapPictureOptions,
+  { locale, placeIds, proposed, centre, zoom }: CampMapPictureOptions,
 ): Promise<CampMapPicture> => {
   const { campMapAnnotationPoints, campMapAnnotationPolygons } = await loadMapAnnotations(
     payload,
@@ -492,22 +407,72 @@ export const renderCampMap = async (
 
   const isFocused = ({ id, isProposed }: MapPlace): boolean => isProposed || placeIds.includes(id);
   const shown = places.filter((place) => !place.isHidden || isFocused(place));
+  const focused = shown.filter((place) => isFocused(place));
+  const others = shown.filter((place) => !isFocused(place));
 
+  const opening = openingView();
   const fitted =
-    fitView(shown.filter((place) => isFocused(place)).flatMap(({ positions }) => positions)) ??
-    openingView();
-  const view: View =
-    centre === undefined
-      ? { ...fitted, zoom: zoom ?? fitted.zoom }
-      : { centre, zoom: zoom ?? PLACE_ZOOM };
+    fitView(
+      focused.flatMap(({ positions }) => positions),
+      {
+        bearing: opening.bearing,
+        room: { width: WIDTH - 2 * FIT_PADDING, height: HEIGHT - 2 * FIT_PADDING },
+        minZoom: MIN_ZOOM,
+        maxZoom: PLACE_ZOOM,
+      },
+    ) ?? opening;
+  const view: View = {
+    ...fitted,
+    ...(centre === undefined ? {} : { centre, zoom: PLACE_ZOOM }),
+    ...(zoom === undefined ? {} : { zoom }),
+  };
 
-  const [{ image, missingTiles }, { svg, drawn }] = await Promise.all([
-    drawBackground(view, background),
-    drawPlaces(shown, view, { background, isFocused }),
+  const size = { width: WIDTH, height: HEIGHT };
+  const projection = createProjection(view, size);
+  const images = new Map<string, MapImage>();
+  const allAreas = shown.filter(({ isArea }) => isArea).map((place) => toArea(place));
+  const drawing = combine([
+    drawingOf(others, {
+      allAreas,
+      images,
+      isMuted: focused.length > 0,
+      isAlwaysShown: false,
+    }),
+    drawingOf(focused, { allAreas, images, isMuted: false, isAlwaysShown: true }),
   ]);
-  const jpeg = await sharp(image)
-    .composite([{ input: Buffer.from(svg) }])
-    .jpeg({ quality: 82 })
-    .toBuffer();
-  return { jpeg, width: WIDTH, height: HEIGHT, ...view, places: drawn, missingTiles };
+
+  const ground = await loadGround(view.zoom, projection);
+  const sources = Object.entries(drawing.sources).map(([id, features]) => [
+    id,
+    [toSourcePart(features, projection)],
+  ]);
+  const { jpeg, drawnIds, missing } = await drawLayers({
+    layers: [...ground.style.layers, ...drawing.layers],
+    sources: {
+      ...ground.sources,
+      ...(Object.fromEntries(sources) as Record<string, SourcePart[]>),
+    },
+    images,
+    glyphs: String(ground.style.glyphs),
+    definitions: BADGE_DEFINITIONS,
+    zoom: view.zoom,
+    size,
+  });
+
+  const inPicture = shown.flatMap((place): DrawnPlace[] => {
+    const corners = place.positions.map((position) => projection.toPixel(position));
+    const [at] = place.isArea ? [projection.toPixel(centreOfArea(place.positions))] : corners;
+    if (at === undefined || ![at, ...corners].some((point) => isInside(point))) return [];
+    return [
+      {
+        id: place.id,
+        title: place.title,
+        isArea: place.isArea,
+        isProposed: place.isProposed,
+        isDrawn: drawnIds.has(place.id),
+        at: { x: Math.round(at.x), y: Math.round(at.y) },
+      },
+    ];
+  });
+  return { jpeg, ...size, ...view, places: inPicture, missingFiles: ground.missing + missing };
 };

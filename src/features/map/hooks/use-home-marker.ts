@@ -4,7 +4,6 @@ import {
   addHomeSignImages,
   HOME_NAME_IMAGE_ID,
   HOME_SIGN_IMAGE_ID,
-  SMOOTH_ICON_SIZE,
 } from '@/features/map/utils/camp-map-images';
 import {
   addCampLayer,
@@ -12,6 +11,7 @@ import {
   HOME_LABEL_LAYER_ID,
   HOME_NAME_LAYER_ID,
   HOME_OUTLINE_LAYER_ID,
+  SMOOTH_ICON_SIZE,
   whenStyleIsReady,
 } from '@/features/map/utils/camp-map-layers';
 import {
