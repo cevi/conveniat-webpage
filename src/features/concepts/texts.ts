@@ -101,9 +101,9 @@ export const conceptTexts = {
   },
   undoChange: { de: 'Rückgängig machen', en: 'Undo', fr: 'Annuler la modification' },
   processing: {
-    de: 'Antworten und Namen werden mit Claude, einer KI, verarbeitet.',
-    en: 'Answers and names are processed with Claude, an AI.',
-    fr: 'Les réponses et les noms sont traités avec Claude, une IA.',
+    de: 'Antworten werden mit Claude, einer KI, verarbeitet.',
+    en: 'Answers are processed with Claude, an AI.',
+    fr: 'Les réponses sont traitées avec Claude, une IA.',
   },
   tasks: { de: 'Aufgaben für euch', en: 'Tasks for you', fr: 'Tâches pour vous' },
   taskDoneBy: {
