@@ -1,7 +1,7 @@
 'use client';
+import { SubpageHeader } from '@/components/header/subpage-header';
 import { textInputClassName } from '@/components/ui/field';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
-import { ForumSubpageHeader } from '@/features/chat/components/forum/forum-subpage-header';
 import { forumKindExplain, forumText } from '@/features/chat/components/forum/forum-texts';
 import { prepareChatImage } from '@/features/chat/utils/prepare-chat-image';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
@@ -320,7 +320,7 @@ export const ForumComposer: React.FC = () => {
 
   return (
     <div className="bg-page min-h-app-content pb-10">
-      <ForumSubpageHeader
+      <SubpageHeader
         title={forumText.newPost[locale]}
         locale={locale}
         fallbackHref={

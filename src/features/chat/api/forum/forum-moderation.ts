@@ -283,6 +283,7 @@ const afterRemoval = (
       postTitle: message.post.title,
       text: removedText(details.kind, details.reason, details.note, details.locale),
       recipientId: message.senderId,
+      isDuty: false,
     });
   }
   // a deleted post or comment goes out like an edit: on the topic's channel only while its
@@ -571,6 +572,7 @@ export const restoreForumMessage = trpcBaseProcedure
           postTitle: message.post.title,
           text: restoredText[ctx.locale],
           recipientId: message.senderId,
+          isDuty: false,
         });
       }
       announceChange(poolPrisma, message, user.uuid).catch((error: unknown) => {

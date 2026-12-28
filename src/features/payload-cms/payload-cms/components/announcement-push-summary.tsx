@@ -30,9 +30,9 @@ const sentTo = (count: number): StaticTranslationString => ({
   fr: `Envoyée à ${String(count)} ${count === 1 ? 'personne' : 'personnes'}`,
 });
 const explanation: StaticTranslationString = {
-  en: 'Counted per person across all of their devices. Only people who allowed notifications get a push; chat reads include everyone. The iPhone and Android apps confirm a push only while they are open.',
-  de: 'Pro Person über alle ihre Geräte gezählt. Nur wer Benachrichtigungen erlaubt hat, erhält einen Push; im Chat gelesen zählt alle. Die Apps für iPhone und Android bestätigen einen Push nur, solange sie geöffnet sind.',
-  fr: "Compté par personne sur tous ses appareils. Seules les personnes ayant autorisé les notifications reçoivent un push ; les lectures dans le chat comptent tout le monde. Les applications iPhone et Android ne confirment un push que lorsqu'elles sont ouvertes.",
+  en: 'Counted per person across all of their devices. Only people who allowed notifications get a push, and only a warning reaches those who turned announcements off; chat reads include everyone. The iPhone and Android apps confirm a push only while they are open.',
+  de: 'Pro Person über alle ihre Geräte gezählt. Nur wer Benachrichtigungen erlaubt hat, erhält einen Push, und wer Ankündigungen ausgeschaltet hat, nur eine Warnung; im Chat gelesen zählt alle. Die Apps für iPhone und Android bestätigen einen Push nur, solange sie geöffnet sind.',
+  fr: "Compté par personne sur tous ses appareils. Seules les personnes ayant autorisé les notifications reçoivent un push, et celles qui ont désactivé les annonces ne reçoivent que les avertissements ; les lectures dans le chat comptent tout le monde. Les applications iPhone et Android ne confirment un push que lorsqu'elles sont ouvertes.",
 };
 const inProgressLabel: StaticTranslationString = {
   en: 'Still being delivered. The numbers are as of when this page was opened.',

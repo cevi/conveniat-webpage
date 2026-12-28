@@ -258,6 +258,7 @@ export const sendScheduleReminders = async (
       const text = reminderText(first, description, locale);
       await enqueuePushNotification({
         kind: PushNotificationKind.REMINDER,
+        offSwitch: 'reminders',
         recipientUserIds: group.map(({ userId }) => userId),
         title: appName,
         body: text,

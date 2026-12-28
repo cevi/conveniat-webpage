@@ -1,4 +1,5 @@
 'use client';
+import { SubpageHeader } from '@/components/header/subpage-header';
 import { OfflineBanner } from '@/components/offline-banner';
 import { Button } from '@/components/ui/buttons/button';
 import { Card } from '@/components/ui/card';
@@ -6,7 +7,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { IconTile } from '@/components/ui/icon-tile';
 import { SectionLabel } from '@/components/ui/section-label';
 import type { ForumProtocolEntry } from '@/features/chat/api/forum/forum-protocol';
-import { ForumSubpageHeader } from '@/features/chat/components/forum/forum-subpage-header';
 import { forumText } from '@/features/chat/components/forum/forum-texts';
 import {
   forumProtocolVerb,
@@ -279,7 +279,7 @@ export const ForumProtocolView: React.FC = () => {
 
   return (
     <div className="bg-page min-h-app-content pb-28">
-      <ForumSubpageHeader
+      <SubpageHeader
         title={forumTodoText.protocol[locale]}
         locale={locale}
         fallbackHref={`/app/forum?topic=${topicId}`}

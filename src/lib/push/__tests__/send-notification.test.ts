@@ -50,12 +50,14 @@ describe('sendNotification', () => {
   it('queues a chat message titled with the chat and signed by its sender', async () => {
     await sendNotification('Wer hat die Blachen?', ['anna', 'ben'], 'chat-1', 'message-1', {
       kind: 'CHAT',
+      offSwitch: 'chats',
       chatName: 'Cevi Uster',
       senderName: 'Luca',
     });
 
     expect(lastQueuedPush()).toMatchObject({
       kind: 'CHAT',
+      offSwitch: 'chats',
       recipientUserIds: ['anna', 'ben'],
       title: 'Cevi Uster',
       body: 'Luca: Wer hat die Blachen?',
@@ -68,7 +70,10 @@ describe('sendNotification', () => {
   // The admin panel shows every push a person got; a chat message's text there would make
   // it a second copy of everybody's chats.
   it('logs where a chat message is instead of its text', async () => {
-    await sendNotification('Privat', ['anna'], 'chat-1', 'message-1', { kind: 'CHAT' });
+    await sendNotification('Privat', ['anna'], 'chat-1', 'message-1', {
+      kind: 'CHAT',
+      offSwitch: 'chats',
+    });
 
     expect(JSON.parse(lastQueuedPush()['logContent'] as string)).toEqual({
       type: 'chat_message',
@@ -78,7 +83,10 @@ describe('sendNotification', () => {
   });
 
   it("falls back to this deployment's app name as the title", async () => {
-    await sendNotification('Hallo', ['anna'], 'chat-1', undefined, { kind: 'SUPPORT' });
+    await sendNotification('Hallo', ['anna'], 'chat-1', undefined, {
+      kind: 'SUPPORT',
+      offSwitch: 'none',
+    });
 
     expect(lastQueuedPush()['title']).toBe('conveniat27');
   });
@@ -86,6 +94,7 @@ describe('sendNotification', () => {
   it('passes the siren channel on for an emergency', async () => {
     await sendNotification('Notfall', ['anna'], 'chat-1', undefined, {
       kind: 'EMERGENCY',
+      offSwitch: 'none',
       notificationType: 'emergency',
     });
 
@@ -96,7 +105,10 @@ describe('sendNotification', () => {
     mockEnqueue.mockRejectedValueOnce(new Error('connection refused'));
 
     await expect(
-      sendNotification('Hallo', ['anna'], 'chat-1', undefined, { kind: 'CHAT' }),
+      sendNotification('Hallo', ['anna'], 'chat-1', undefined, {
+        kind: 'CHAT',
+        offSwitch: 'chats',
+      }),
     ).resolves.toEqual({ success: false, error: 'Failed to send notification' });
   });
 
@@ -106,9 +118,25 @@ describe('sendNotification', () => {
 
     await sendNotification('Znacht ist parat', ['anna', 'ben'], 'chat-1', 'message-1', {
       kind: 'CHAT',
+      offSwitch: 'chats',
     });
 
     expect(lastQueuedPush()['recipientUserIds']).toEqual(['anna']);
+  });
+
+  it('gets a warning past a muted channel and past every switch', async () => {
+    mutedMembers.set('chat-1', ['ben']);
+
+    await sendNotification('Sturmwarnung', ['anna', 'ben'], 'chat-1', 'message-1', {
+      kind: 'ANNOUNCEMENT',
+      offSwitch: 'none',
+      ignoreMute: true,
+    });
+
+    expect(lastQueuedPush()).toMatchObject({
+      recipientUserIds: ['anna', 'ben'],
+      offSwitch: 'none',
+    });
   });
 
   it('reaches those who muted the chat when the caller says it has to', async () => {
@@ -116,6 +144,7 @@ describe('sendNotification', () => {
 
     await sendNotification('Wir sind unterwegs', ['anna', 'ben'], 'chat-1', 'message-1', {
       kind: 'CHAT',
+      offSwitch: 'chats',
       ignoreMute: true,
     });
 
@@ -127,6 +156,7 @@ describe('sendNotification', () => {
 
     await sendNotification('Znacht ist parat', ['anna', 'ben'], 'chat-1', 'message-1', {
       kind: 'ANNOUNCEMENT',
+      offSwitch: 'announcements',
     });
 
     expect(mockEnqueue).not.toHaveBeenCalled();
@@ -137,6 +167,7 @@ describe('sendNotification', () => {
 
     await sendNotification('Notfall', ['anna', 'ben'], 'chat-1', 'message-1', {
       kind: 'EMERGENCY',
+      offSwitch: 'none',
       notificationType: 'emergency',
     });
 

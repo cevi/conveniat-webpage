@@ -15,6 +15,11 @@ export const reminderLabels = {
     en: 'Push notifications are off, so the reminder will not arrive.',
     fr: "Les notifications push sont désactivées, le rappel n'arrivera pas.",
   },
+  remindersOff: {
+    de: 'Erinnerungen sind in den Einstellungen aus, diese kommt so nicht an.',
+    en: 'Reminders are off in the settings, so this one will not arrive.',
+    fr: "Les rappels sont désactivés dans les réglages, celui-ci n'arrivera pas.",
+  },
   pushOffLink: {
     de: 'Einschalten',
     en: 'Turn on',

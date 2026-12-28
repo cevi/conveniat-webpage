@@ -363,6 +363,7 @@ export const emergencyRouter = createTRPCRouter({
             const title = resolveEmergencyChatName(locale, user.name);
             sendNotification(`${title}! (${caseNumber})`, recipientIds, chatUuid, undefined, {
               kind: PushNotificationKind.EMERGENCY,
+              offSwitch: 'none',
               chatName: title,
               // The alert that starts the emergency chat is the one push that has to wake a
               // person up, so it goes out on the siren channel rather than the regular
