@@ -22,6 +22,7 @@ import {
   isOfflineSupportEnabled,
   prefetchOfflinePages,
 } from '@/features/service-worker/offline-support/prefetch';
+import { pruneUnusedStaticFiles } from '@/features/service-worker/offline-support/static-file-pruning';
 import {
   notificationClickHandler,
   notificationCloseHandler,
@@ -194,7 +195,10 @@ self.addEventListener('message', (event) => {
 
   // a page that started after the worker told the pages asks for it
   if (data?.type === ServiceWorkerMessages.BUILD_STATUS && event.source instanceof Client) {
-    event.waitUntil(answerBuildStatus(event.source));
+    const { payload } = data as { payload?: { build?: unknown } };
+    const build = typeof payload?.build === 'string' ? payload.build : undefined;
+    // a page that has just started is the moment the last page of the old build may be gone
+    event.waitUntil(answerBuildStatus(event.source, build).then(pruneUnusedStaticFiles));
   }
 
   if (data?.type === ServiceWorkerMessages.CHECK_OFFLINE_READY && event.source instanceof Client) {
