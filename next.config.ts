@@ -120,9 +120,8 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: '110mb',
     serverActions: {
       // The admin panel sends its form state through a server action, below 1 MB even for the longest
-      // pages. The largest bodies are photos: "edit all" in a bulk upload whose first save was refused
-      // sends each file whole, and a body over the limit fails there without telling the editor.
-      bodySizeLimit: '30mb',
+      // pages. Files stay out of it, see payload-cms/components/form-state-without-files.tsx.
+      bodySizeLimit: '4mb',
     },
     authInterrupts: true,
 
