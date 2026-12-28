@@ -83,6 +83,13 @@ SELECTABLE_GROUPS = [
         "description": "Plans the Schichteinsätze, their Schichtleitung and the quota of each Hof.",
     },
     {
+        "id": get_env_int("CEVIDB_GROUP_EMERGENCY_CENTER", 113),
+        "group_name": "Notfallzentrale",
+        "role_name": "Notfallzentrale",
+        "role_class": "editor",
+        "description": "Is alerted about an emergency while nobody is on emergency piket.",
+    },
+    {
         "id": 120,
         "group_name": "Regionsverantwortliche Zürich",
         "role_name": "Mitglied",

@@ -11,7 +11,12 @@ jest.mock('@/features/payload-cms/api/cached-globals', () => ({
   getAlertSettingsCached: jest.fn(),
 }));
 jest.mock('@/utils/auth', () => ({ auth: jest.fn() }));
-jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
+jest.mock('@/config/environment-variables', () => ({
+  environmentVariables: {
+    CEVIDB_GROUP_FULL_ADMIN: [541],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [113],
+  },
+}));
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
 // The push and the realtime events are what the piket notices, so they are what gets observed.
 const mockPublish = jest.fn((): Promise<void> => Promise.resolve());
@@ -60,6 +65,14 @@ interface StoredChat {
   createdAt: Date;
 }
 
+/** The parts of the insert that say who is in the chat and what it says. */
+interface CreatedChat {
+  name: string;
+  caseNumber: string;
+  chatMemberships: { create: { user: { connect: { uuid: string } } }[] };
+  messages: { create: { contentVersions: { create: { payload: unknown } } }[] };
+}
+
 /** The parts of a Prisma `where` on chats that a count of the day's cases can reasonably use. */
 interface ChatFilter {
   caseNumber?: { startsWith?: string };
@@ -79,6 +92,7 @@ const matches = (chat: StoredChat, where: ChatFilter): boolean =>
 const createDatabase = (): {
   chats: StoredChat[];
   statements: string[];
+  createdWith: CreatedChat | undefined;
   failCommit: boolean;
   failReadBack: boolean;
   prisma: unknown;
@@ -86,6 +100,7 @@ const createDatabase = (): {
   const database = {
     chats: [] as StoredChat[],
     statements: [] as string[],
+    createdWith: undefined as CreatedChat | undefined,
     failCommit: false,
     failReadBack: false,
     prisma: undefined as unknown,
@@ -102,7 +117,8 @@ const createDatabase = (): {
         database.statements.push('count');
         return Promise.resolve(database.chats.filter((chat) => matches(chat, where)).length);
       }),
-      create: jest.fn(({ data }: { data: { name: string; caseNumber: string } }) => {
+      create: jest.fn(({ data }: { data: CreatedChat }) => {
+        database.createdWith = data;
         database.statements.push('insert chat');
         const chat = {
           uuid: `chat-${database.chats.length + 1}`,
@@ -147,12 +163,41 @@ const createDatabase = (): {
 
 let database: ReturnType<typeof createDatabase>;
 
+/** The people in the `users` collection, each with the Cevi.DB groups they are in. */
+let people: { id: string; fullName: string; groupIds: number[] }[];
+let failUserLookup: boolean;
+
+const findUsers = ({
+  where,
+}: {
+  where: { 'groups.id': { in: number[] } };
+}): Promise<{ docs: { id: string; fullName: string }[] }> => {
+  if (failUserLookup) return Promise.reject(new Error('connection reset'));
+  const wanted = where['groups.id'].in;
+  return Promise.resolve({
+    docs: people.filter((person) => person.groupIds.some((id) => wanted.includes(id))),
+  });
+};
+
 const raiseAlert = async (): Promise<{ chatId: string }> =>
   await createCaller({
     user: reporter,
     locale: 'de',
     prisma: database.prisma,
   } as unknown as Context).newAlert({});
+
+const chatMemberIds = (): string[] =>
+  database.createdWith?.chatMemberships.create.map(({ user }) => user.connect.uuid) ?? [];
+
+/** The lines of the chat that are plain text, which are those about who was alerted. */
+const chatLines = (): unknown[] =>
+  database.createdWith?.messages.create
+    .map((message) => message.contentVersions.create.payload)
+    .filter((payload) => typeof payload === 'string') ?? [];
+
+/** Everyone a push went to. */
+const pushedIds = (): unknown[] =>
+  mockSendNotification.mock.calls.flatMap((call) => (call as unknown[])[1]);
 
 const caseNumbers = (): string[] => database.chats.map((chat) => chat.caseNumber);
 
@@ -165,7 +210,15 @@ describe('emergencyRouter.newAlert', () => {
     database = createDatabase();
     (getPayload as jest.Mock).mockResolvedValue({
       findGlobal: jest.fn().mockResolvedValue({ questions: [] }),
+      find: jest.fn(findUsers),
     });
+    people = [
+      { id: 'center-1', fullName: 'Zentrale Eins', groupIds: [113] },
+      { id: 'center-2', fullName: 'Zentrale Zwei', groupIds: [113, 7] },
+      { id: 'admin-1', fullName: 'Admin Eins', groupIds: [541] },
+      { id: 'participant-1', fullName: 'Kind Eins', groupIds: [7] },
+    ];
+    failUserLookup = false;
     mockGetActivePiketMembers.mockResolvedValue([{ id: 'piket-1', name: 'Erika Beispiel' }]);
   });
 
@@ -267,6 +320,73 @@ describe('emergencyRouter.newAlert', () => {
       expect(database.statements).toContain('insert chat');
       expect(mockSendNotification).not.toHaveBeenCalled();
       expect(mockPublish).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with nobody on emergency piket', () => {
+    it('leaves the Notfallzentrale alone while somebody is on piket', async () => {
+      await raiseAlert();
+
+      expect(pushedIds()).toEqual(['piket-1']);
+      expect(chatMemberIds()).toEqual(['reporter-1', 'piket-1']);
+      expect(chatLines()).toEqual(['Erika Beispiel wurde automatisch hinzugefügt (Piket-Dienst)']);
+    });
+
+    it('alerts the whole Notfallzentrale and says so in one line', async () => {
+      mockGetActivePiketMembers.mockResolvedValue([]);
+
+      await raiseAlert();
+
+      expect(pushedIds()).toEqual(['center-1', 'center-2']);
+      expect(mockSendNotification).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.anything(),
+        'chat-1',
+        undefined,
+        expect.objectContaining({ notificationType: 'emergency' }),
+      );
+      expect(chatMemberIds()).toEqual(['reporter-1', 'center-1', 'center-2']);
+      expect(chatLines()).toEqual(['Die Notfallzentrale wurde alarmiert (2 Personen)']);
+    });
+
+    it('alerts the Notfallzentrale when the reporter is the only one on piket', async () => {
+      mockGetActivePiketMembers.mockResolvedValue([{ id: 'reporter-1', name: 'Anna Muster' }]);
+
+      await raiseAlert();
+
+      expect(pushedIds()).toEqual(['center-1', 'center-2']);
+    });
+
+    it('alerts the Notfallzentrale when the piket cannot be read', async () => {
+      mockGetActivePiketMembers.mockRejectedValue(new Error('connection reset'));
+
+      await raiseAlert();
+
+      expect(pushedIds()).toEqual(['center-1', 'center-2']);
+    });
+
+    it('alerts the full admins when nobody is in the Notfallzentrale but the reporter', async () => {
+      mockGetActivePiketMembers.mockResolvedValue([]);
+      people = [
+        { id: 'reporter-1', fullName: 'Anna Muster', groupIds: [113] },
+        { id: 'admin-1', fullName: 'Admin Eins', groupIds: [541] },
+      ];
+
+      await raiseAlert();
+
+      expect(pushedIds()).toEqual(['admin-1']);
+      expect(chatLines()).toEqual(['Das Admin-Team wurde alarmiert (1 Person)']);
+    });
+
+    it('still opens the chat when nobody at all can be looked up', async () => {
+      mockGetActivePiketMembers.mockRejectedValue(new Error('connection reset'));
+      failUserLookup = true;
+
+      await raiseAlert();
+
+      expect(database.chats).toHaveLength(1);
+      expect(chatMemberIds()).toEqual(['reporter-1']);
+      expect(mockSendNotification).not.toHaveBeenCalled();
     });
   });
 });
