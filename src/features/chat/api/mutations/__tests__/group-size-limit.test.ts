@@ -163,7 +163,7 @@ describe('addParticipants', () => {
   });
 
   it('leaves chats that are not participant groups unlimited', async () => {
-    chatType = ChatType.SUPPORT_GROUP;
+    chatType = ChatType.EMERGENCY;
 
     await add([people[1] ?? '', people[2] ?? '', people[3] ?? '']);
 

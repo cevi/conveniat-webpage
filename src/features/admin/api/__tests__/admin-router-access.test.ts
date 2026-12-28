@@ -57,14 +57,12 @@ jest.mock('superjson', () => ({
 
 import { adminRouter } from '@/features/admin/api/admin-router';
 
-const SUPPORT_CHAT_ID = '0190a5b2-0000-7000-8000-000000000001';
 const ALERT_CHAT_ID = '0190a5b2-0000-7000-8000-000000000002';
 const PRIVATE_CHAT_ID = '0190a5b2-0000-7000-8000-000000000003';
 const GROUP_CHAT_ID = '0190a5b2-0000-7000-8000-000000000004';
 const FORUM_TOPIC_ID = '0190a5b2-0000-7000-8000-000000000005';
 
 const CHAT_TYPES: Record<string, string> = {
-  [SUPPORT_CHAT_ID]: 'SUPPORT_GROUP',
   [ALERT_CHAT_ID]: 'EMERGENCY',
   [PRIVATE_CHAT_ID]: 'ONE_TO_ONE',
   [GROUP_CHAT_ID]: 'GROUP',
@@ -211,7 +209,7 @@ describe('reading the emergency alerts', () => {
     await expect(caller.getChatMessages({ chatId: ALERT_CHAT_ID })).resolves.toMatchObject({
       messages: [],
     });
-    for (const chatId of [PRIVATE_CHAT_ID, GROUP_CHAT_ID, SUPPORT_CHAT_ID]) {
+    for (const chatId of [PRIVATE_CHAT_ID, GROUP_CHAT_ID]) {
       await expect(caller.getChatMessages({ chatId })).rejects.toMatchObject(forbidden);
     }
   });
@@ -281,7 +279,7 @@ describe('handling an emergency alert', () => {
 
   it.each([
     ['a private chat', PRIVATE_CHAT_ID],
-    ['an old support chat', SUPPORT_CHAT_ID],
+    ['a group', GROUP_CHAT_ID],
   ])('gives the Notfallzentrale no right over %s', async (_, chatId) => {
     for (const write of everyWrite(emergencyCenter, chatId)) {
       await expect(write).rejects.toMatchObject(forbidden);
@@ -303,11 +301,11 @@ describe('the chat oversight of the full admins', () => {
     mockMessageFindMany.mockResolvedValue([]);
   });
 
-  it('offers to open a private chat of others, an old support chat included, not an own one', async () => {
+  it('offers to open a private chat of others, not an own one', async () => {
     mockChatFindMany.mockResolvedValue([
       listedChat('a', 'ONE_TO_ONE', 'participant-1'),
       listedChat('b', 'ONE_TO_ONE', 'admin-1'),
-      listedChat('c', 'SUPPORT_GROUP', 'participant-1'),
+      listedChat('c', 'GROUP', 'participant-1'),
     ]);
 
     const { chats } = await callerAs(fullAdmin).getChatList();

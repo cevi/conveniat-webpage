@@ -25,8 +25,7 @@ interface SendNotificationOptions {
 
 /**
  * Drops the people who muted the chat. An emergency is never muted: its pushes have to wake
- * people up, and `muteChat` refuses an emergency chat for the same reason. A support chat muted
- * before `muteChat` refused it too still gets its messages through `ignoreMute`.
+ * people up, and `muteChat` refuses an emergency chat for the same reason.
  */
 const withoutMutedMembers = async (
   recipientUserIds: string[],

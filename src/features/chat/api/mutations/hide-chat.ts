@@ -22,9 +22,6 @@ const hideRefusal = (chatType: ChatType): TRPCError => {
     case ChatType.ANNOUNCEMENT: {
       return chatError('BAD_REQUEST', 'cannotHideAnnouncement');
     }
-    case ChatType.SUPPORT_GROUP: {
-      return chatError('BAD_REQUEST', 'cannotHideOpenSupport');
-    }
     default: {
       return chatError('BAD_REQUEST', 'cannotHideOpenEmergency');
     }

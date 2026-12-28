@@ -50,8 +50,8 @@ const findSuccessor = async (
  * Removes the calling user from a group chat and tells the others with a system message.
  *
  * Only plain group chats can be left: a 1:1 chat has nobody to stay behind, course chats
- * follow the enrolment, and announcement, emergency and support chats are managed for
- * the user. When the last owner leaves, ownership passes on so the chat stays managed.
+ * follow the enrolment, and announcement and emergency chats are managed for the
+ * user. When the last owner leaves, ownership passes on so the chat stays managed.
  *
  * The membership row is deleted, not flagged, so the user can be added again later.
  */

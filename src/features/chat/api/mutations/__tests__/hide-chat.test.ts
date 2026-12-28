@@ -159,44 +159,37 @@ describe('hiding a chat from the own list', () => {
 });
 
 describe('chats where somebody waits for help', () => {
-  const helpChats = [ChatType.EMERGENCY, ChatType.SUPPORT_GROUP];
+  const refusal = { code: 'BAD_REQUEST', reason: 'cannotHideOpenEmergency' };
 
-  const openHelpChats = [
-    [ChatType.EMERGENCY, 'cannotHideOpenEmergency'],
-    [ChatType.SUPPORT_GROUP, 'cannotHideOpenSupport'],
-  ] as const;
+  it('keeps an open emergency chat in the list', async () => {
+    chat.type = ChatType.EMERGENCY;
 
-  it.each(openHelpChats)('keeps an open %s chat in the list', async (type, reason) => {
-    chat.type = type;
-
-    await expect(setHidden(true)).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      reason,
-    });
+    await expect(setHidden(true)).rejects.toMatchObject(refusal);
     expect(isHidden(ANNA)).toBe(false);
   });
 
-  it.each(openHelpChats)(
-    'keeps a %s chat that is reopened while it is being hidden',
-    async (type, reason) => {
-      chat = { type, status: ChatStatus.OPEN, archivedAt: null };
-      staleRead = { ...chat, status: ChatStatus.CLOSED };
+  it('keeps an emergency chat that is reopened while it is being hidden', async () => {
+    chat = { type: ChatType.EMERGENCY, status: ChatStatus.OPEN, archivedAt: null };
+    staleRead = { ...chat, status: ChatStatus.CLOSED };
 
-      await expect(setHidden(true)).rejects.toMatchObject({ code: 'BAD_REQUEST', reason });
-      expect(isHidden(ANNA)).toBe(false);
-      expect(publish).not.toHaveBeenCalled();
-    },
-  );
+    await expect(setHidden(true)).rejects.toMatchObject(refusal);
+    expect(isHidden(ANNA)).toBe(false);
+    expect(publish).not.toHaveBeenCalled();
+  });
 
-  it.each(helpChats)('hides a %s chat once it is closed', async (type) => {
-    chat = { type, status: ChatStatus.CLOSED, archivedAt: null };
+  it('hides an emergency chat once it is closed', async () => {
+    chat = { type: ChatType.EMERGENCY, status: ChatStatus.CLOSED, archivedAt: null };
     await setHidden(true);
     expect(isHidden(ANNA)).toBe(true);
     expect(publish).toHaveBeenCalledTimes(1);
   });
 
-  it.each(helpChats)('hides a %s chat once it is archived', async (type) => {
-    chat = { type, status: ChatStatus.OPEN, archivedAt: new Date(Date.now() - 60_000) };
+  it('hides an emergency chat once it is archived', async () => {
+    chat = {
+      type: ChatType.EMERGENCY,
+      status: ChatStatus.OPEN,
+      archivedAt: new Date(Date.now() - 60_000),
+    };
     await setHidden(true);
     expect(isHidden(ANNA)).toBe(true);
   });
