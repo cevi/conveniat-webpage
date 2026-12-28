@@ -9,6 +9,7 @@ import { legacyTimeConflict, scheduleError } from '@/features/schedule/api/sched
 import { assertUnenrollmentIsOpen } from '@/features/schedule/api/shift-withdrawal-guard';
 import { isOrganiserOf } from '@/features/schedule/utils/organiser-check';
 import { isOverlapping } from '@/features/schedule/utils/time-utils';
+import { isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import { publishMembershipRevoked } from '@/lib/db/publish-membership-revoked';
 import {
   ChatMembershipPermission,
@@ -335,6 +336,10 @@ export const scheduleRouter = createTRPCRouter({
         throw scheduleError('BAD_REQUEST', 'workshopEnrolmentClosed');
       }
 
+      if (isShiftOver(course.timeslot)) {
+        throw scheduleError('BAD_REQUEST', 'workshopOver');
+      }
+
       // Acquire advisory lock to prevent race condition when checking/updating capacity
       // This ensures only one enrollment can be processed at a time for this course
       await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${courseId}))`;
@@ -541,6 +546,10 @@ export const scheduleRouter = createTRPCRouter({
       // Verify enrollment is enabled for the target course
       if (toCourse.enable_enrolment === false) {
         throw scheduleError('BAD_REQUEST', 'workshopEnrolmentClosed');
+      }
+
+      if (isShiftOver(toCourse.timeslot)) {
+        throw scheduleError('BAD_REQUEST', 'workshopOver');
       }
 
       // Acquire advisory lock to prevent race condition when checking/updating capacity

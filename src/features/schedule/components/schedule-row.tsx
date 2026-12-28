@@ -214,7 +214,7 @@ export const ScheduleRow: React.FC<ScheduleRowProperties> = ({
 
         {primary.enable_enrolment === true && (
           <div className="border-line border-t px-3.5 py-2.5">
-            <EnrollmentAction courseId={primary.id} />
+            <EnrollmentAction courseId={primary.id} timeslot={primary.timeslot} />
           </div>
         )}
       </div>
