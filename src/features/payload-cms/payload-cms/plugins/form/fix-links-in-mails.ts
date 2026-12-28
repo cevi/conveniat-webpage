@@ -7,7 +7,10 @@ import {
 import { getFormFieldNames } from '@/features/payload-cms/payload-cms/plugins/form/form-block-names';
 import { isUploadedBySender } from '@/features/payload-cms/payload-cms/plugins/form/form-file-uploader';
 import { getMailDisplayValues } from '@/features/payload-cms/payload-cms/plugins/form/mail-display-values';
-import { sendFormEmail } from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import {
+  createFormEmailRecord,
+  sendFormEmail,
+} from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import {
   type CustomAutoLinkNode,
   escapeHTML,
@@ -506,29 +509,13 @@ export const beforeEmailChangeHook: BeforeEmail = async (
     throw new Error('formSubmissionId is required to send emails but was not provided.');
   }
 
-  // 1. Create the outgoing-emails records synchronously first, so they are saved to the DB immediately
+  // 1. Write the outgoing-emails records before answering, so a send that is cut off later
+  // leaves a row the mail queue can send from.
   const emailsWithIds: { email: FormattedEmail; outgoingEmailId: string | undefined }[] = [];
   for (const email of finalEmails) {
     try {
-      const emailOptions = email as { to?: unknown; subject?: string; html?: string };
-      let to = 'unknown';
-      if (typeof emailOptions.to === 'string') {
-        to = emailOptions.to;
-      } else if (Array.isArray(emailOptions.to)) {
-        to = (emailOptions.to as unknown[]).map(String).join(', ');
-      }
-
-      const outgoingEmailDocument = await payload.create({
-        collection: 'outgoing-emails',
-        data: {
-          to,
-          subject: emailOptions.subject ?? 'No Subject',
-          formSubmission: formSubmissionId,
-          deliveryStatus: 'pending',
-          ...(emailOptions.html === undefined ? {} : { html: emailOptions.html }),
-        },
-      });
-      emailsWithIds.push({ email, outgoingEmailId: outgoingEmailDocument.id });
+      const outgoingEmailId = await createFormEmailRecord(payload, email, formSubmissionId);
+      emailsWithIds.push({ email, outgoingEmailId });
     } catch (error: unknown) {
       payload.logger.error({
         'form_submission.id': formSubmissionId,

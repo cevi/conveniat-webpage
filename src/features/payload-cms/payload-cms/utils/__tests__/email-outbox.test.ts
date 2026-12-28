@@ -36,6 +36,7 @@ jest.mock('@/features/payload-cms/payload-cms/utils/send-tracked-email', () => (
 
 import {
   countQueuedAhead,
+  createFormEmailRecord,
   discardQueuedEmailsFor,
   drainEmailOutbox,
   queueBackgroundEmail,
@@ -44,6 +45,23 @@ import {
 import type { Payload } from 'payload';
 
 type Row = Record<string, unknown> & { id: string };
+
+interface Rule {
+  equals?: unknown;
+  exists?: boolean;
+  less_than?: string;
+  greater_than?: string;
+}
+
+const matches = (row: Row, where: { and: Record<string, Rule>[] }): boolean =>
+  where.and.every((condition) =>
+    Object.entries(condition).every(([field, rule]) => {
+      if (rule.less_than !== undefined) return String(row[field]) < rule.less_than;
+      if (rule.greater_than !== undefined) return String(row[field]) > rule.greater_than;
+      if (rule.exists !== undefined) return (row[field] !== undefined) === rule.exists;
+      return row[field] === rule.equals;
+    }),
+  );
 
 /** The `outgoing-emails` collection, reduced to the queries the outbox makes. */
 const payloadDouble = (rows: Row[] = []): { payload: Payload; rows: Row[] } => {
@@ -54,45 +72,30 @@ const payloadDouble = (rows: Row[] = []): { payload: Payload; rows: Row[] } => {
       rows.push(row);
       return Promise.resolve(row);
     },
-    update: ({ id, data }: { id: string; data: Record<string, unknown> }) => {
+    update: ({
+      id,
+      where,
+      data,
+    }: {
+      id?: string;
+      where?: { and: Record<string, Rule>[] };
+      data: Record<string, unknown>;
+    }) => {
+      if (where !== undefined) {
+        const matching = rows.filter((row) => matches(row, where));
+        for (const row of matching) Object.assign(row, data);
+        return Promise.resolve({ docs: matching, errors: [] });
+      }
       const row = rows.find((candidate) => candidate.id === id);
       Object.assign(row ?? {}, data);
       return Promise.resolve(row);
     },
-    find: ({
-      where,
-      limit,
-    }: {
-      where: { and: Record<string, { equals?: unknown; exists?: boolean }>[] };
-      limit: number;
-    }) => {
-      const matching = rows.filter((row) =>
-        where.and.every((condition) =>
-          Object.entries(condition).every(([field, rule]) =>
-            rule.exists === undefined
-              ? row[field] === rule.equals
-              : (row[field] !== undefined) === rule.exists,
-          ),
-        ),
-      );
-      return Promise.resolve({ docs: matching.slice(0, limit) });
-    },
-    count: ({
-      where,
-    }: {
-      where: { and: Record<string, { equals?: unknown; exists?: boolean; less_than?: string }>[] };
-    }) =>
-      Promise.resolve({
-        totalDocs: rows.filter((row) =>
-          where.and.every((condition) =>
-            Object.entries(condition).every(([field, rule]) => {
-              if (rule.less_than !== undefined) return String(row[field]) < rule.less_than;
-              if (rule.exists !== undefined) return (row[field] !== undefined) === rule.exists;
-              return row[field] === rule.equals;
-            }),
-          ),
-        ).length,
-      }),
+    findByID: ({ id }: { id: string }) =>
+      Promise.resolve(rows.find((candidate) => candidate.id === id)),
+    find: ({ where, limit }: { where: { and: Record<string, Rule>[] }; limit: number }) =>
+      Promise.resolve({ docs: rows.filter((row) => matches(row, where)).slice(0, limit) }),
+    count: ({ where }: { where: { and: Record<string, Rule>[] } }) =>
+      Promise.resolve({ totalDocs: rows.filter((row) => matches(row, where)).length }),
   } as unknown as Payload;
   return { payload, rows };
 };
@@ -106,6 +109,9 @@ const queuedRow = (id: string, overrides: Record<string, unknown> = {}): Row => 
   queuedAttachments: [],
   ...overrides,
 });
+
+const minutesAgo = (minutes: number): string =>
+  new Date(Date.now() - minutes * 60 * 1000).toISOString();
 
 const s3Calls = (kind: string): string[] =>
   (mockS3Send.mock.calls as [{ kind: string; input: { Key: string } }][])
@@ -193,6 +199,10 @@ describe('drainEmailOutbox', () => {
   it('sends the mail with the attachments it was queued with, then deletes them', async () => {
     const attachment = { filename: 'rechnung.pdf', key: 'folder/rechnung.pdf' };
     const { payload, rows } = payloadDouble([queuedRow('a', { queuedAttachments: [attachment] })]);
+    mockSendTrackedEmail.mockImplementation(() => {
+      Object.assign(rows[0] ?? {}, { deliveryStatus: 'success' });
+      return Promise.resolve({ success: true, outgoingEmailId: 'a' });
+    });
 
     await drainEmailOutbox(payload, 50);
 
@@ -205,6 +215,17 @@ describe('drainEmailOutbox', () => {
     expect(existingId).toBe('a');
     expect(s3Calls('delete')).toEqual(['folder/rechnung.pdf']);
     expect(rows[0]?.['queuedAttachments']).toEqual([]);
+  });
+
+  it('keeps the attachments of a sent mail whose result could not be recorded', async () => {
+    const attachment = { filename: 'rechnung.pdf', key: 'folder/rechnung.pdf' };
+    const { payload, rows } = payloadDouble([queuedRow('a', { queuedAttachments: [attachment] })]);
+
+    // the server took it, but the row still says pending
+    await drainEmailOutbox(payload, 50);
+
+    expect(s3Calls('delete')).toEqual([]);
+    expect(rows[0]?.['queuedAttachments']).toEqual([attachment]);
   });
 
   it('keeps the attachments of a mail the server refused, so it can be resent', async () => {
@@ -326,6 +347,33 @@ describe('drainEmailOutbox', () => {
     expect(JSON.stringify(rows[0]?.['smtpResults'])).toContain('removed');
   });
 
+  it('queues a form mail again whose send was cut off, and sends it first', async () => {
+    const cutOff = { deliveryStatus: 'pending', formSubmission: 's1', queuedHeaders: {} };
+    const { payload, rows } = payloadDouble([
+      queuedRow('bill', { billParticipant: 'p1' }),
+      queuedRow('abandoned', { ...cutOff, updatedAt: minutesAgo(45) }),
+      queuedRow('sending', { ...cutOff, updatedAt: minutesAgo(2) }),
+      queuedRow('last-week', { ...cutOff, updatedAt: minutesAgo(7 * 24 * 60) }),
+      queuedRow('pending-bill', {
+        deliveryStatus: 'pending',
+        billParticipant: 'p2',
+        updatedAt: minutesAgo(45),
+      }),
+    ]);
+
+    const summary = await drainEmailOutbox(payload, 10);
+
+    expect(summary).toMatchObject({ requeued: 1, sent: 2 });
+    const sentTo = (mockSendTrackedEmail.mock.calls as [unknown, { to: string }][]).map(
+      ([, email]) => email.to,
+    );
+    expect(sentTo).toEqual(['abandoned@example.com', 'bill@example.com']);
+    // still on its way, too old to be useful, and a bill that must not go twice
+    for (const id of ['sending', 'last-week', 'pending-bill']) {
+      expect(rows.find((row) => row.id === id)?.['deliveryStatus']).toBe('pending');
+    }
+  });
+
   it('does nothing while the other replica is draining', async () => {
     const { payload, rows } = payloadDouble([queuedRow('a')]);
     mockRedis.set.mockResolvedValue(null);
@@ -350,7 +398,7 @@ describe('sendFormEmail', () => {
   };
 
   it('sends the mail right away', async () => {
-    const { payload } = payloadDouble();
+    const { payload } = payloadDouble([queuedRow('mail-1', { deliveryStatus: 'pending' })]);
 
     const result = await sendFormEmail(payload, confirmation, 'submission-1', 'mail-1');
 
@@ -358,6 +406,78 @@ describe('sendFormEmail', () => {
     const call = mockSendTrackedEmail.mock.calls[0] as unknown[];
     expect(call.slice(1, 5)).toEqual([confirmation, 'submission-1', undefined, 'mail-1']);
     expect(mockRedis.set).not.toHaveBeenCalled();
+  });
+
+  it('writes the row with what the queue needs to send it, before the mail goes out', async () => {
+    const { payload, rows } = payloadDouble();
+
+    const id = await createFormEmailRecord(payload, confirmation, 'submission-1');
+
+    expect(rows).toEqual([
+      expect.objectContaining({
+        id,
+        to: 'eltern@example.com',
+        subject: 'Bestätigung',
+        html: '<p>Danke</p>',
+        formSubmission: 'submission-1',
+        deliveryStatus: 'pending',
+        queuedHeaders: { replyTo: 'kernteam@example.com' },
+        queuedAttachments: [expect.objectContaining({ filename: 'plan.pdf' })],
+      }),
+    ]);
+    expect(s3Calls('put')).toEqual([expect.stringMatching(/\/plan\.pdf$/)]);
+    expect(mockSendTrackedEmail).not.toHaveBeenCalled();
+  });
+
+  it('deletes the set-aside attachments once the mail of such a row has left', async () => {
+    const { payload, rows } = payloadDouble();
+    const id = await createFormEmailRecord(payload, confirmation, 'submission-1');
+    mockSendTrackedEmail.mockImplementation(() => {
+      Object.assign(rows[0] ?? {}, { deliveryStatus: 'success' });
+      return Promise.resolve({ success: true, outgoingEmailId: id });
+    });
+
+    await sendFormEmail(payload, confirmation, 'submission-1', id);
+
+    // the row already holds what the queue needs, so a refusal only queues it
+    expect((mockSendTrackedEmail.mock.calls[0] as unknown[])[5]).toBe(true);
+    expect(s3Calls('delete')).toEqual(s3Calls('put'));
+    expect(rows[0]?.['queuedAttachments']).toEqual([]);
+  });
+
+  it('keeps the attachments while the row does not say the mail has left', async () => {
+    const { payload, rows } = payloadDouble();
+    const id = await createFormEmailRecord(payload, confirmation, 'submission-1');
+
+    // sent, but the result could not be written onto the row
+    await sendFormEmail(payload, confirmation, 'submission-1', id);
+
+    expect(s3Calls('delete')).toEqual([]);
+    expect(rows[0]?.['queuedAttachments']).toHaveLength(1);
+  });
+
+  it('leaves a mail the queue already took back to the queue', async () => {
+    const { payload } = payloadDouble([queuedRow('mail-1', { formSubmission: 'submission-1' })]);
+
+    const result = await sendFormEmail(payload, confirmation, 'submission-1', 'mail-1');
+
+    expect(result.success).toBe(true);
+    expect(mockSendTrackedEmail).not.toHaveBeenCalled();
+  });
+
+  it('sets two attachments of the same name aside as two files', async () => {
+    const { payload } = payloadDouble();
+    const twoScans = {
+      ...confirmation,
+      attachments: [
+        { filename: 'scan.pdf', content: Buffer.from([1]) },
+        { filename: 'scan.pdf', content: Buffer.from([2]) },
+      ],
+    };
+
+    await createFormEmailRecord(payload, twoScans, 'submission-1');
+
+    expect(new Set(s3Calls('put')).size).toBe(2);
   });
 
   it('keeps what a refused mail needs to be sent from the queue, and holds the queue', async () => {
@@ -369,7 +489,8 @@ describe('sendFormEmail', () => {
       rateLimited: true,
     });
 
-    await sendFormEmail(payload, confirmation, 'submission-1', 'mail-1');
+    // without a row written beforehand
+    await sendFormEmail(payload, confirmation, 'submission-1');
 
     // what the queue needs is written with the refusal, in the same update
     const keep = (mockSendTrackedEmail.mock.calls[0] as unknown[])[5] as () => Promise<unknown>;
