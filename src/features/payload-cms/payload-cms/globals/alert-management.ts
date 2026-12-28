@@ -22,7 +22,8 @@ export const AlertManagement: GlobalConfig = {
     components: {
       views: {
         edit: {
-          default: {
+          // `root`, so that the page brings its own title and no tabs of a document
+          root: {
             Component: '@/features/payload-cms/payload-cms/views/alert-management',
           },
         },

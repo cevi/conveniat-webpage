@@ -8,6 +8,13 @@ import type {
 } from '@/features/payload-cms/payload-cms/views/access-overview-data';
 import type { Locale } from '@/types/types';
 
+/** A role a full admin may give, as the form lists it. */
+export interface GrantableRole {
+  value: string;
+  label: string;
+  description: string;
+}
+
 /** What every tab of the access overview needs. */
 export interface OverviewPageData {
   locale: Locale;
@@ -23,5 +30,5 @@ export interface OverviewPageData {
   /** The same groups as the browser gets them. */
   groups: OverviewGroup[];
   /** The roles a full admin may give a group. */
-  grantableRoles: { value: string; label: string }[];
+  grantableRoles: GrantableRole[];
 }

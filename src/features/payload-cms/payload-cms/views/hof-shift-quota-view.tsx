@@ -49,9 +49,9 @@ export default async function HofShiftQuotaView({
       visibleEntities={visibleEntities}
     >
       <SetStepNav nav={[{ label: title[locale] }]} />
-      <Gutter className="flex flex-col pt-8 pb-16">
+      <Gutter className="pt-8 pb-16">
         <h1 className="mb-1 text-3xl font-bold">{title[locale]}</h1>
-        <p className="mb-6 max-w-3xl opacity-70">{intro[locale]}</p>
+        <p className="mb-6 max-w-3xl text-(--theme-elevation-600)">{intro[locale]}</p>
         <HofShiftQuotaGrid initialGrid={grid} locale={locale} />
       </Gutter>
     </DefaultTemplate>

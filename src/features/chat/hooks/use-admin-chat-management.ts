@@ -46,7 +46,12 @@ export const useAdminChatManagement = ({
   debouncedSearch,
   locale,
 }: UseAdminChatManagementOptions): {
+  /** The open chats, those with the latest message first. */
   chats: ChatWithMessagePreview[];
+  /** The closed ones, `undefined` until `showClosed` asked for them. */
+  closedChats: ChatWithMessagePreview[] | undefined;
+  /** The selected chat, whether or not the search finds it. */
+  selectedChat: ChatWithMessagePreview | undefined;
   messages: ChatMessage[];
   currentUserId: string | undefined;
   loadingChats: boolean;
@@ -68,16 +73,17 @@ export const useAdminChatManagement = ({
   const trpc = useTRPC();
   const queryClient = useQueryClient();
 
+  const search = debouncedSearch || undefined;
   const {
-    data: chats = [],
+    data: openAndSelectedChats = [],
     isLoading: loadingChats,
     refetch: refetchChats,
   } = useQuery(
     trpc.admin.listSupportChats.queryOptions(
       {
         type: chatType,
-        status: showClosed ? undefined : ChatStatus.OPEN,
-        search: debouncedSearch || undefined,
+        status: ChatStatus.OPEN,
+        search,
         includeId: selectedChatId ?? undefined,
       },
       {
@@ -89,6 +95,22 @@ export const useAdminChatManagement = ({
         staleTime: 0,
       },
     ),
+  );
+
+  const {
+    data: closedChats,
+    isLoading: loadingClosedChats,
+    refetch: refetchClosedChats,
+  } = useQuery(
+    trpc.admin.listSupportChats.queryOptions(
+      { type: chatType, status: ChatStatus.CLOSED, search },
+      { enabled: showClosed, placeholderData: (previousData) => previousData, staleTime: 0 },
+    ),
+  );
+
+  const chats = openAndSelectedChats.filter((chat) => chat.status === ChatStatus.OPEN);
+  const selectedChat = [...openAndSelectedChats, ...(closedChats ?? [])].find(
+    (chat) => chat.id === selectedChatId,
   );
 
   const { data: messagesData, isLoading: loadingMessages } = useQuery(
@@ -107,13 +129,8 @@ export const useAdminChatManagement = ({
     trpc.admin.markChatAsRead.mutationOptions({
       networkMode: 'online', // a receipt holds offline, see `useMessageReadStatus`
       onMutate({ chatId }) {
-        queryClient.setQueryData(
-          trpc.admin.listSupportChats.queryKey({
-            type: chatType,
-            status: showClosed ? undefined : ChatStatus.OPEN,
-            search: debouncedSearch || undefined,
-            includeId: selectedChatId ?? undefined,
-          }),
+        queryClient.setQueriesData(
+          trpc.admin.listSupportChats.queryFilter(),
           (oldChats?: ChatWithMessagePreview[]) => {
             if (!oldChats) return oldChats;
             return oldChats.map((chat) =>
@@ -130,7 +147,6 @@ export const useAdminChatManagement = ({
     }),
   );
 
-  const selectedChat = chats.find((c) => c.id === selectedChatId);
   const hasUnread = selectedChat ? selectedChat.unreadCount > 0 : false;
 
   useEffect(() => {
@@ -346,9 +362,11 @@ export const useAdminChatManagement = ({
 
   return {
     chats,
+    closedChats,
+    selectedChat,
     messages: messagesData?.messages ?? [], // Ensure type compatibility if needed
     currentUserId: messagesData?.currentUserId,
-    loadingChats,
+    loadingChats: loadingChats || loadingClosedChats,
     loadingMessages,
     sending: sendMessageMutation.isPending,
     isClosing: closeChatMutation.isPending,
@@ -360,7 +378,7 @@ export const useAdminChatManagement = ({
       handleRealtimeResync();
     },
     fetchChats: async (): Promise<void> => {
-      await refetchChats();
+      await Promise.all([refetchChats(), ...(showClosed ? [refetchClosedChats()] : [])]);
     },
     sendMessage: async (content: string, type?: MessageType): Promise<void> => {
       if (!selectedChatId) return;

@@ -31,3 +31,62 @@ export const ROLE_LABELS: Record<Roles, StaticTranslationString> = {
   [Roles.ForumZentrale]: { de: 'Forum-Zentrale', en: 'Forum Zentrale', fr: 'Zentrale du forum' },
   [Roles.HelperPool]: { de: 'Helferpool', en: 'Helper pool', fr: 'Pool de helpers' },
 };
+
+/** What each role opens, in one sentence, for whoever picks one to give. */
+export const ROLE_DESCRIPTIONS: Record<Roles, StaticTranslationString> = {
+  [Roles.FullAdmin]: {
+    de: 'Alles ausser den Rechnungen',
+    en: 'Everything except the billing',
+    fr: 'Tout sauf la facturation',
+  },
+  [Roles.WebCoreTeam]: {
+    de: 'Inhalte der Webseite und der App verwalten, Support und Forum betreuen',
+    en: 'Manage the content of the website and the app, look after support and forum',
+    fr: 'Gérer les contenus du site et de l’app, s’occuper du support et du forum',
+  },
+  [Roles.TranslationTeam]: {
+    de: 'Seiten, Formulare, Helfende Jobs und Story bearbeiten, aber nicht löschen',
+    en: 'Edit pages, forms, helper jobs and the story, but not delete them',
+    fr: 'Modifier pages, formulaires, jobs de helpers et histoire, sans les supprimer',
+  },
+  [Roles.ProgramTeam]: {
+    de: 'Zugeteilte Seiten bearbeiten, Story verwalten, Lagerplatz und Programm ansehen',
+    en: 'Edit assigned pages, manage the story, view the campsite and the programme',
+    fr: 'Modifier les pages attribuées, gérer l’histoire, voir le terrain et le programme',
+  },
+  [Roles.BillingTeam]: {
+    de: 'Rechnungen und Zahlungen, dazu Höfe und ihre Regionen bearbeiten',
+    en: 'Bills and payments, and edit the Höfe and their regions',
+    fr: 'Factures et paiements, et modifier les Hofs et leurs régions',
+  },
+  [Roles.MaterialTeam]: {
+    de: 'Materialdepot in der App führen und einrichten',
+    en: 'Run and set up the material depot in the app',
+    fr: 'Gérer et configurer le dépôt de matériel dans l’app',
+  },
+  [Roles.HofDashboardReviewer]: {
+    de: 'Eingaben der Höfe im Hof-Dashboard prüfen, ohne Adminpanel',
+    en: 'Review what the Höfe hand in on the Hof dashboard, without the admin panel',
+    fr: 'Vérifier les données des Hofs dans leur tableau de bord, sans panneau d’administration',
+  },
+  [Roles.RegionManager]: {
+    de: 'Stand der Höfe der eigenen Region sehen',
+    en: 'See where the Höfe of their region stand',
+    fr: 'Voir où en sont les Hofs de leur région',
+  },
+  [Roles.SafetyTeam]: {
+    de: 'NFC-Armbänder in der App lesen und sehen, wem sie gehören',
+    en: 'Read NFC wristbands in the app and see whose they are',
+    fr: 'Lire les bracelets NFC dans l’app et voir à qui ils appartiennent',
+  },
+  [Roles.ForumZentrale]: {
+    de: 'Alle Themen im Forum der App moderieren',
+    en: 'Moderate every topic of the forum in the app',
+    fr: 'Modérer tous les thèmes du forum dans l’app',
+  },
+  [Roles.HelperPool]: {
+    de: 'Schichteinsätze planen und Helfende exportieren',
+    en: 'Plan the shifts and export the helpers',
+    fr: 'Planifier les engagements et exporter les helpers',
+  },
+};

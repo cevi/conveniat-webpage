@@ -84,6 +84,8 @@ export const accessOverviewTexts = {
     fr: "Droits dans le panneau d'administration",
   },
 
+  rights: { de: 'Rechte', en: 'Rights', fr: 'Droits' },
+
   reason: { de: 'Warum', en: 'Why', fr: 'Pourquoi' },
   group: { de: 'Gruppe', en: 'Group', fr: 'Groupe' },
   ceviDatabaseGroup: { de: 'Cevi.DB Gruppe', en: 'Cevi.DB group', fr: 'Groupe Cevi.DB' },
@@ -125,6 +127,11 @@ export const accessOverviewTexts = {
     en: 'In no group with rights: no access to the admin panel.',
     fr: "Dans aucun groupe avec des droits : pas d'accès au panneau d'administration.",
   },
+  otherGroup: {
+    de: 'weitere Gruppe ohne Rechte',
+    en: 'more group without rights',
+    fr: 'autre groupe sans droits',
+  },
   otherGroups: {
     de: 'weitere Gruppen ohne Rechte',
     en: 'more groups without rights',
@@ -161,10 +168,54 @@ export const accessOverviewTexts = {
   apiOnly: { de: 'nur über die API', en: 'API only', fr: 'API uniquement' },
 } as const satisfies Record<string, StaticTranslationString>;
 
+/** The texts of the rights in the forum that come from no role. */
+export const forumRightsTexts = {
+  title: { de: 'App · Forum', en: 'App · Forum', fr: 'App · Forum' },
+  explanation: {
+    de: 'Im Forum kommen Rechte nicht nur aus Rollen: Wer Kernteam eines Themas ist oder gerade Piket hat, moderiert. Wer einen Auftrag hat, sieht den Beitrag, antwortet und ändert seinen Status. Jede solche Änderung steht im Forum-Protokoll.',
+    en: 'In the forum, rights do not only come from roles: whoever is core team of a topic or on piket duty moderates. Whoever a post was forwarded to sees it, replies and changes its status. Every such change is in the forum protocol.',
+    fr: 'Dans le forum, les droits ne viennent pas seulement des rôles : l’équipe centrale d’un thème et le piquet de service modèrent. Qui a une mission voit la publication, y répond et change son statut. Chaque modification de ce type figure dans le protocole du forum.',
+  },
+  target: { de: 'Thema oder Beitrag', en: 'Topic or post', fr: 'Thème ou publication' },
+  allTopics: { de: 'Alle Themen', en: 'All topics', fr: 'Tous les thèmes' },
+  moderate: { de: 'Moderieren', en: 'Moderate', fr: 'Modérer' },
+  topic: { de: 'Thema', en: 'topic', fr: 'thème' },
+  topics: { de: 'Themen', en: 'topics', fr: 'thèmes' },
+  assignment: { de: 'Auftrag', en: 'Assignment', fr: 'Mission' },
+  post: { de: 'Beitrag', en: 'post', fr: 'publication' },
+  posts: { de: 'Beiträge', en: 'posts', fr: 'publications' },
+  kernteam: { de: 'Kernteam', en: 'Core team', fr: 'Équipe centrale' },
+  topicCreator: {
+    de: 'hat das Thema erstellt',
+    en: 'created the topic',
+    fr: 'a créé le thème',
+  },
+  piketUntil: { de: 'Piket bis', en: 'Piket until', fr: 'Piquet jusqu’au' },
+  assignmentFrom: { de: 'Auftrag von', en: 'Assignment from', fr: 'Mission de' },
+  changeKernteam: {
+    de: 'Kernteam ändern',
+    en: 'Change core team',
+    fr: 'Modifier l’équipe',
+  },
+  changePiket: { de: 'Piket ändern', en: 'Change piket', fr: 'Modifier le piquet' },
+  openPost: { de: 'Im Forum', en: 'In the forum', fr: 'Dans le forum' },
+  none: {
+    de: 'Diese Person hat keine Rechte im Forum. Das Kernteam wird beim Thema gewählt, das Piket im Zeitplan:',
+    en: 'This person has no rights in the forum. The core team is chosen on the topic, the piket in the schedule:',
+    fr: 'Cette personne n’a aucun droit dans le forum. L’équipe centrale se choisit dans le thème, le piquet dans l’horaire :',
+  },
+  topicList: { de: 'Forum-Themen', en: 'Forum topics', fr: 'Thèmes du forum' },
+  piketList: { de: 'Piket-Zeitpläne', en: 'Piket schedules', fr: 'Horaires de permanence' },
+} as const satisfies Record<string, StaticTranslationString>;
+
 /** The texts of giving a group rights and taking them away. */
 export const accessGrantTexts = {
   heading: { de: 'Hier vergebene Rechte', en: 'Rights given here', fr: 'Droits attribués ici' },
-  give: { de: 'Rechte vergeben', en: 'Give rights', fr: 'Attribuer des droits' },
+  give: {
+    de: 'Weitere Rechte geben',
+    en: 'Give more rights',
+    fr: 'Donner d’autres droits',
+  },
   giveOther: {
     de: 'Andere Gruppe berechtigen',
     en: 'Give another group rights',
@@ -186,9 +237,9 @@ export const accessGrantTexts = {
     fr: 'Le nombre dans l’adresse du groupe : db.cevi.ch/groups/4800',
   },
   entries: {
-    de: 'Einträge im Adminpanel',
-    en: 'Entries in the admin panel',
-    fr: 'Entrées du panneau d’administration',
+    de: 'Einzelne Einträge oder Bereiche',
+    en: 'Single entries or areas',
+    fr: 'Entrées ou domaines particuliers',
   },
   entriesPlaceholder: {
     de: 'Einträge oder ganzen Bereich wählen',
@@ -196,12 +247,12 @@ export const accessGrantTexts = {
     fr: 'Choisir des entrées ou un domaine entier',
   },
   all: { de: 'Alle Einträge', en: 'All entries', fr: 'Toutes les entrées' },
-  roles: { de: 'Rollen', en: 'Roles', fr: 'Rôles' },
+  roles: { de: 'Oder eine ganze Rolle', en: 'Or a whole role', fr: 'Ou un rôle entier' },
   rolesPlaceholder: { de: 'Rolle wählen', en: 'Choose a role', fr: 'Choisir un rôle' },
   rolesHint: {
-    de: 'Eine Rolle gibt der Gruppe alles, was die Rolle darf, auch in der App. Was das ist, zeigt eine Gruppe, die sie schon hat.',
-    en: 'A role gives the group everything the role may do, in the app as well. A group that already has it shows what that is.',
-    fr: 'Un rôle donne au groupe tout ce que le rôle permet, aussi dans l’app. Un groupe qui l’a déjà montre ce que c’est.',
+    de: 'Eine Rolle gibt der Gruppe alles, was die Rolle darf, auch in der App.',
+    en: 'A role gives the group everything the role may do, in the app as well.',
+    fr: 'Un rôle donne au groupe tout ce que le rôle permet, aussi dans l’app.',
   },
   next: { de: 'Weiter', en: 'Continue', fr: 'Continuer' },
   back: { de: 'Zurück', en: 'Back', fr: 'Retour' },
@@ -231,14 +282,32 @@ export const accessGrantTexts = {
   removed: { de: 'Recht entfernt.', en: 'Right removed.', fr: 'Droit retiré.' },
   givenBy: { de: 'vergeben von', en: 'given by', fr: 'attribué par' },
   change: { de: 'Ändern', en: 'Change', fr: 'Modifier' },
+  extend: { de: 'Erweitern', en: 'Extend', fr: 'Étendre' },
+  giveEntry: { de: 'Recht geben', en: 'Give right', fr: 'Donner un droit' },
   changed: { de: 'Recht geändert.', en: 'Right changed.', fr: 'Droit modifié.' },
   save: { de: 'Speichern', en: 'Save', fr: 'Enregistrer' },
   changeHint: {
-    de: 'Bereich aufklappen und beim Eintrag «Ändern» wählen. Was fest aus einer Rolle kommt, lässt sich hier erweitern, aber nicht wegnehmen.',
-    en: 'Open an area and choose “Change” next to an entry. What comes with a role can be extended here, but not taken away.',
-    fr: 'Ouvrir un domaine et choisir « Modifier » à côté d’une entrée. Ce qui vient d’un rôle peut être étendu ici, mais pas retiré.',
+    de: 'Bereich aufklappen, um einzelne Rechte zu geben oder zu ändern.',
+    en: 'Open an area to give or change single rights.',
+    fr: 'Ouvrir un domaine pour donner ou modifier des droits particuliers.',
   },
-  fromRole: { de: 'fest durch die Rolle', en: 'fixed by the role', fr: 'fixé par le rôle' },
+  lockedHint: {
+    de: 'Kommt aus der Rolle und bleibt. Du kannst weitere Rechte dazugeben und diese wieder ändern.',
+    en: 'Comes with the role and stays. You can add more rights and change those again.',
+    fr: 'Vient du rôle et reste. Tu peux ajouter d’autres droits et les modifier ensuite.',
+  },
+  roleFixed: {
+    de: 'auf dem Server festgelegt, hier nicht änderbar',
+    en: 'set on the server, cannot be changed here',
+    fr: 'défini sur le serveur, non modifiable ici',
+  },
+  givenHere: { de: 'Hier vergeben', en: 'Given here', fr: 'Attribué ici' },
+  fromOneRole: {
+    de: 'Aus einer der Rollen',
+    en: 'From one of the roles',
+    fr: 'D’un des rôles',
+  },
+  origin: { de: 'Woher', en: 'From', fr: 'Origine' },
   notGrantable: {
     de: 'hier nicht vergebbar',
     en: 'cannot be given here',

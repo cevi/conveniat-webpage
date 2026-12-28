@@ -1,8 +1,8 @@
 import type React from 'react';
 
-/** What is known of a group or a person in one panel: a label on the left, its value on the right. */
-export const AccessFacts: React.FC<{
-  /** The bar on top, for a subject that is not named elsewhere. */
+/** What is known of one thing in the admin panel: a label on the left, its value on the right. */
+export const FactsPanel: React.FC<{
+  /** The bar on top: the name of the thing, and the main action on it. */
   header?: React.ReactNode;
   children: React.ReactNode;
 }> = ({ header, children }) => (
@@ -17,12 +17,17 @@ export const AccessFacts: React.FC<{
 );
 
 /** One row of the panel. */
-export const AccessFact: React.FC<{ label: string; children: React.ReactNode }> = ({
-  label,
-  children,
-}) => (
-  <div className="grid gap-x-6 gap-y-1 border-0 border-b border-solid border-(--theme-elevation-100) py-3 last:border-b-0 sm:grid-cols-[10rem_1fr]">
-    <dt className="text-(--theme-elevation-600)">{label}</dt>
+export const FactRow: React.FC<{
+  label: string;
+  /** An `InfoHint` next to the label. */
+  hint?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ label, hint, children }) => (
+  <div className="grid gap-x-6 gap-y-1 border-0 border-b border-solid border-(--theme-elevation-100) py-3 last:border-b-0 sm:grid-cols-[12rem_1fr]">
+    <dt className="flex items-center gap-1.5 self-start text-(--theme-elevation-600)">
+      {label}
+      {hint}
+    </dt>
     <dd className="m-0 min-w-0">{children}</dd>
   </div>
 );

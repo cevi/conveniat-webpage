@@ -119,7 +119,7 @@ export const AlertQuestionMessage: React.FC<AlertQuestionMessageProperties> = ({
               key={`${item.id ?? ''}-${item.option}`}
               onClick={() => handleSelectOption(item)}
               disabled={!isSelectable && !isSelected}
-              // the app's choice rows; the admin's chat view shows the same, as the user decided
+              // the app's choice rows; the admin's chat view shows only the answer, see AlertLogLine
               className={cn(
                 'group flex min-h-[44px] items-center gap-3 rounded-[12px] border px-3.5 py-2.5 text-left text-green-900 transition-colors',
                 isSelected ? 'border-conveniat-green bg-tint' : 'border-line bg-white',

@@ -42,7 +42,12 @@ export const LevelPill: React.FC<{
     </Pill>
   );
 
-const toColumn = (accessor: string, heading: string, renderedCells: React.ReactNode[]): Column => ({
+/** One column of the table an area opens. */
+export const toColumn = (
+  accessor: string,
+  heading: string,
+  renderedCells: React.ReactNode[],
+): Column => ({
   accessor,
   active: true,
   field: { name: accessor, type: 'text' },
@@ -50,12 +55,36 @@ const toColumn = (accessor: string, heading: string, renderedCells: React.ReactN
   renderedCells,
 });
 
+/** One area as a bar with what the subject may do in it, which opens the details. */
+export const AreaCollapsible: React.FC<{
+  title: React.ReactNode;
+  summary: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ title, summary, children }) => (
+  <Collapsible
+    initCollapsed
+    header={
+      <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pr-2">
+        <span className="font-semibold">{title}</span>
+        <span className="flex flex-wrap items-center gap-1.5">{summary}</span>
+      </span>
+    }
+  >
+    {/* Payload's cells are at least 150px wide, which pushes the last one off a phone */}
+    <div className="[&_td]:min-w-0! max-sm:[&_td]:px-1.5! [&_th]:min-w-0! max-sm:[&_th]:px-1.5!">
+      {children}
+    </div>
+  </Collapsible>
+);
+
 /** One row of an area: an entry, and what the subject may do with it. */
 export interface AreaRow {
   rights: EntryRights;
   ceiling: AccessLevel | undefined;
-  /** What stands at the end of the row: where the right comes from, or the way to change it. */
-  aside: React.ReactNode;
+  /** Where the right comes from. */
+  origin: React.ReactNode;
+  /** The way to change it, if there is one. */
+  action?: React.ReactNode;
 }
 
 /** One area of a subject: its levels, which open the exact rights on each entry. */
@@ -63,13 +92,13 @@ export const AccessAreaRights: React.FC<{
   area: OverviewArea;
   /** One per entry of the area, in their order. */
   rows: AreaRow[];
-  asideLabel: string;
+  originLabel: string;
   /** Lists the entries the subject does not reach as well. */
   showsUnreached?: boolean;
   /** What to show next to the area, such as the groups the rights come from. */
   reason?: React.ReactNode;
   locale: Locale;
-}> = ({ area, rows, asideLabel, showsUnreached = false, reason, locale }) => {
+}> = ({ area, rows, originLabel, showsUnreached = false, reason, locale }) => {
   const shares = summariseArea(
     rows.map((row) => row.rights.level),
     rows.map((row) => row.ceiling),
@@ -82,68 +111,69 @@ export const AccessAreaRights: React.FC<{
   });
 
   return (
-    <Collapsible
-      initCollapsed
-      header={
-        <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pr-2">
-          <span className="font-semibold">
-            {area.section} · {area.name}
-          </span>
-          <span className="flex flex-wrap items-center gap-1.5">
-            {/* the header is one large button, so a link in it has to rise above that */}
-            {reason !== undefined && (
-              <span className="pointer-events-auto relative z-10">{reason}</span>
-            )}
-            {shares.length === 0 && <LevelPill level={undefined} locale={locale} />}
-            {shares.map((share) => (
-              <LevelPill
-                key={share.level}
-                level={share.level}
-                note={describeShare(share, labels, locale)}
-                locale={locale}
-              />
-            ))}
-          </span>
-        </span>
+    <AreaCollapsible
+      title={`${area.section} · ${area.name}`}
+      summary={
+        <>
+          {/* the header is one large button, so a link in it has to rise above that */}
+          {reason !== undefined && (
+            <span className="pointer-events-auto relative z-10">{reason}</span>
+          )}
+          {shares.length === 0 && <LevelPill level={undefined} locale={locale} />}
+          {shares.map((share) => (
+            <LevelPill
+              key={share.level}
+              level={share.level}
+              note={describeShare(share, labels, locale)}
+              locale={locale}
+            />
+          ))}
+        </>
       }
     >
-      {/* Payload's cells are at least 150px wide, which pushes the last one off a phone */}
-      <div className="[&_td]:min-w-0! [&_th]:min-w-0!">
-        <Table
-          data={shown.map(({ entry }) => ({ id: entry.key }))}
-          columns={[
-            toColumn(
-              'entry',
-              texts.entry[locale],
-              shown.map(({ entry }) => (
-                <Link key={entry.key} href={entry.href}>
-                  {entry.label}
-                </Link>
-              )),
-            ),
-            toColumn(
-              'access',
-              texts.title[locale],
-              shown.map(({ entry, rights }) => (
-                <div key={entry.key} className="flex flex-col items-start gap-1">
-                  <LevelPill level={rights.level} locale={locale} />
-                  {rights.rights !== '' && (
-                    <span className="text-xs text-(--theme-elevation-600)">
-                      {rights.rights}
-                      {rights.apiOnly && ` · ${texts.apiOnly[locale]}`}
-                    </span>
-                  )}
-                </div>
-              )),
-            ),
-            toColumn(
-              'aside',
-              asideLabel,
-              shown.map(({ aside }) => aside),
-            ),
-          ]}
-        />
-      </div>
-    </Collapsible>
+      <Table
+        data={shown.map(({ entry }) => ({ id: entry.key }))}
+        columns={[
+          toColumn(
+            'entry',
+            texts.entry[locale],
+            shown.map(({ entry }) => (
+              <Link key={entry.key} href={entry.href}>
+                {entry.label}
+              </Link>
+            )),
+          ),
+          toColumn(
+            'access',
+            texts.title[locale],
+            shown.map(({ entry, rights }) => (
+              <div key={entry.key} className="flex flex-col items-start gap-1">
+                <LevelPill level={rights.level} locale={locale} />
+                {rights.rights !== '' && (
+                  <span className="text-xs text-(--theme-elevation-600)">
+                    {rights.rights}
+                    {rights.apiOnly && ` · ${texts.apiOnly[locale]}`}
+                  </span>
+                )}
+              </div>
+            )),
+          ),
+          toColumn(
+            'origin',
+            originLabel,
+            shown.map(({ origin }) => origin),
+          ),
+          ...(shown.some(({ action }) => action !== undefined)
+            ? [
+                toColumn(
+                  'action',
+                  '',
+                  shown.map(({ action }) => action),
+                ),
+              ]
+            : []),
+        ]}
+      />
+    </AreaCollapsible>
   );
 };

@@ -89,7 +89,11 @@ export const MapLibreRenderer = ({
   enableSearch,
   unavailableFallback,
   mapStyle,
-}: MapLibreRendererProperties): React.JSX.Element => {
+  children,
+}: MapLibreRendererProperties & {
+  /** What a page draws on its map; it reaches the map with `useMap`. */
+  children?: React.ReactNode;
+}): React.JSX.Element => {
   const reference = useRef<HTMLDivElement>(null);
   const isVisible = useIntersectionObserver(reference);
 
@@ -116,7 +120,9 @@ export const MapLibreRenderer = ({
             {...(enableSearch !== undefined && { enableSearch })}
             {...(unavailableFallback !== undefined && { unavailableFallback })}
             {...(mapStyle !== undefined && { mapStyle })}
-          />
+          >
+            {children}
+          </LazyMapLibreRenderer>
         </Suspense>
       ) : (
         <MapLoadingFallback />

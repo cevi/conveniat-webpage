@@ -1,10 +1,11 @@
 import { AccessAreaRights } from '@/features/payload-cms/payload-cms/components/access-overview/access-area-rights';
-import {
-  AccessFact,
-  AccessFacts,
-} from '@/features/payload-cms/payload-cms/components/access-overview/access-facts';
 import { AccessOverviewGroupLink } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-group-link';
 import { AccessOverviewUserPicker } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-user-picker';
+import {
+  FactRow,
+  FactsPanel,
+} from '@/features/payload-cms/payload-cms/components/shared/facts-panel';
+import { InfoHint } from '@/features/payload-cms/payload-cms/components/shared/info-hint';
 import { highestLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type {
   AccessOperation,
@@ -74,13 +75,26 @@ const PersonGroups: React.FC<{
             ))}
         </span>
       )}
-      <p className="mt-1 mb-0 text-xs text-(--theme-elevation-600)">
-        {withoutRole > 0 && `+ ${withoutRole} ${texts.otherGroups[locale]}. `}
-        {texts.lastSync[locale]}
-      </p>
+      {withoutRole > 0 && (
+        <p className="mt-1 mb-0 text-xs text-(--theme-elevation-600)">
+          + {withoutRole} {withoutRole === 1 ? texts.otherGroup[locale] : texts.otherGroups[locale]}
+        </p>
+      )}
     </>
   );
 };
+
+/** The groups of the person that grant a general right; none when everyone has it. */
+const findCapabilityGroupIds = (
+  capability: Capability,
+  data: OverviewPageData,
+  memberColumns: GroupColumn[],
+): number[] =>
+  data.everyone.capabilities[capability]
+    ? []
+    : memberColumns
+        .filter((column) => column.access.capabilities[capability])
+        .map((column) => column.groupId);
 
 /** The general rights as a checklist, each with the group it comes from. */
 const GeneralRights: React.FC<{
@@ -88,13 +102,7 @@ const GeneralRights: React.FC<{
   person: Person;
   memberColumns: GroupColumn[];
 }> = ({ data, person, memberColumns }) => {
-  const { capabilities, everyone, locale } = data;
-  const reasonOf = (capability: Capability): number[] =>
-    everyone.capabilities[capability]
-      ? []
-      : memberColumns
-          .filter((column) => column.access.capabilities[capability])
-          .map((column) => column.groupId);
+  const { capabilities, locale } = data;
   return (
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {capabilities.map((capability) => {
@@ -109,7 +117,12 @@ const GeneralRights: React.FC<{
             <span className={cn({ 'text-(--theme-elevation-600)': !isGranted })}>
               {capabilityLabels[capability][locale]}
             </span>
-            {isGranted && <Reason data={data} groupIds={reasonOf(capability)} />}
+            {isGranted && (
+              <Reason
+                data={data}
+                groupIds={findCapabilityGroupIds(capability, data, memberColumns)}
+              />
+            )}
           </li>
         );
       })}
@@ -125,7 +138,7 @@ export const AccessOverviewPerson: React.FC<{
   apiRoute: string;
   req: PayloadRequest;
 }> = ({ data, person, isSelf, apiRoute, req }) => {
-  const { areas, columns, entities, everyone, locale } = data;
+  const { adminRoute, areas, columns, entities, everyone, locale } = data;
   const memberColumns = columns.filter((column) =>
     person.groups.some((group) => group.id === column.groupId),
   );
@@ -176,23 +189,25 @@ export const AccessOverviewPerson: React.FC<{
         />
       </div>
       <div className="mt-6">
-        <AccessFacts>
-          <AccessFact label={texts.groupsWithRole[locale]}>
+        <FactsPanel>
+          <FactRow
+            label={texts.groupsWithRole[locale]}
+            hint={<InfoHint locale={locale}>{texts.lastSync[locale]}</InfoHint>}
+          >
             <PersonGroups data={data} person={person} memberColumns={memberColumns} />
-          </AccessFact>
+          </FactRow>
           {person.hofDashboardHoefe.length > 0 && (
-            <AccessFact label={texts.hofDashboardOf[locale]}>
+            <FactRow label={texts.hofDashboardOf[locale]}>
               {person.hofDashboardHoefe.join(', ')}
-            </AccessFact>
+            </FactRow>
           )}
-          <AccessFact label={texts.generalRights[locale]}>
+          <FactRow label={texts.generalRights[locale]}>
             <GeneralRights data={data} person={person} memberColumns={memberColumns} />
-          </AccessFact>
-        </AccessFacts>
+          </FactRow>
+        </FactsPanel>
       </div>
 
-      <h2 className="mt-7 mb-2 text-base font-semibold">{texts.collectionRights[locale]}</h2>
-      {withoutAccess.length === areas.length && <p className="m-0">{texts.noAccess[locale]}</p>}
+      <h2 className="mt-7 mb-2 text-base font-semibold">{texts.rights[locale]}</h2>
       <div className="flex flex-col gap-2">
         {reached
           .filter(({ isReached }) => isReached)
@@ -203,15 +218,29 @@ export const AccessOverviewPerson: React.FC<{
               rows={entries.map((entry, position) => ({
                 rights: entry.rights,
                 ceiling: entry.ceiling,
-                aside: (
+                origin: (
                   <Reason key={area.entries[position]?.key} data={data} groupIds={entry.groupIds} />
                 ),
               }))}
-              asideLabel={texts.reason[locale]}
+              originLabel={texts.reason[locale]}
               reason={<Reason data={data} groupIds={entries.flatMap((entry) => entry.groupIds)} />}
               locale={locale}
             />
           ))}
+        <AccessOverviewAppRights
+          personId={person.id}
+          zentraleReason={
+            person.access.capabilities.forumZentrale ? (
+              <Reason
+                data={data}
+                groupIds={findCapabilityGroupIds('forumZentrale', data, memberColumns)}
+              />
+            ) : undefined
+          }
+          adminRoute={adminRoute}
+          locale={locale}
+          req={req}
+        />
       </div>
       <AreasWithoutAccess areas={withoutAccess} locale={locale} />
 
@@ -228,7 +257,6 @@ export const AccessOverviewPerson: React.FC<{
           ))}
         </ul>
       </details>
-      <AccessOverviewAppRights personId={person.id} locale={locale} req={req} />
     </>
   );
 };

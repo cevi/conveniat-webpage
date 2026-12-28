@@ -21,6 +21,16 @@ export interface PreviewMessage {
   status: MessageEventType;
 }
 
+/** What the admin panel shows of an emergency alert before its chat is open. */
+export interface AlertSummary {
+  raisedAt: Date;
+  raisedBy: string | undefined;
+  /** The answer to the first question of the alert, missing until it is given. */
+  answer: string | undefined;
+  /** Missing when the phone gave no position. */
+  location: { latitude: number; longitude: number } | undefined;
+}
+
 export interface ChatWithMessagePreview {
   id: string;
   /**
@@ -67,4 +77,9 @@ export interface ChatWithMessagePreview {
    * caches from before.
    */
   partner?: { userId: string; pictureUrl?: string | undefined } | undefined;
+  /**
+   * Set for an emergency alert in the admin panel; missing in other chats and in chat lists
+   * persisted before this field existed.
+   */
+  alert?: AlertSummary | undefined;
 }

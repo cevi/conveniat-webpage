@@ -1,80 +1,167 @@
+import { AddMemberDrawer } from '@/features/chat/components/admin/add-member-drawer';
+import {
+  iconButtonClasses,
+  outlineButtonClasses,
+} from '@/features/chat/components/admin/admin-chat-styles';
+import { alertKindOf, alertNameOf } from '@/features/chat/components/admin/alert-texts';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
-
-import { ChatStatus, ChatType } from '@/lib/prisma/enums';
+import { ChatStatus } from '@/lib/prisma/enums';
+import type { Locale, StaticTranslationString } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
+import { ArrowLeft, Check, MapPinOff, Maximize2, Minimize2 } from 'lucide-react';
 import type React from 'react';
 
+const backText: StaticTranslationString = {
+  de: 'Zurück zur Liste',
+  en: 'Back to the list',
+  fr: 'Retour à la liste',
+};
+const enlargeText: StaticTranslationString = {
+  de: 'Chat vergrössern',
+  en: 'Enlarge the chat',
+  fr: 'Agrandir le chat',
+};
+const shrinkText: StaticTranslationString = {
+  de: 'Chat verkleinern',
+  en: 'Shrink the chat',
+  fr: 'Réduire le chat',
+};
+const otherNewsText: StaticTranslationString = {
+  de: 'andere mit neuen Meldungen',
+  en: 'others with new messages',
+  fr: 'autres avec de nouveaux messages',
+};
+const closeText: StaticTranslationString = { de: 'Abschliessen', en: 'Complete', fr: 'Clore' };
+const reopenText: StaticTranslationString = {
+  de: 'Notfallmeldung wiederöffnen',
+  en: 'Reopen Emergency Alert',
+  fr: "Rouvrir l'alerte d'urgence",
+};
+const raisedAtText: StaticTranslationString = {
+  de: 'Gemeldet: {time}',
+  en: 'Reported: {time}',
+  fr: 'Signalée : {time}',
+};
+const caseText: StaticTranslationString = { de: 'Fall', en: 'Case', fr: 'Cas' };
+const noLocationText: StaticTranslationString = {
+  de: 'Ohne Standort gemeldet',
+  en: 'Reported without a location',
+  fr: 'Signalée sans position',
+};
+
+/** The time, with the day in front unless it is today. */
+const formatRaisedAt = (raisedAt: Date, locale: Locale): string => {
+  const isToday = raisedAt.toDateString() === new Date().toDateString();
+  return raisedAt.toLocaleString(locale, {
+    ...(!isToday && { day: '2-digit', month: '2-digit' }),
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
 interface ChatManagementHeaderProperties {
+  className?: string;
   selectedChat: ChatWithMessagePreview;
-  chatType: ChatType;
-  locale: string;
+  /** How many other alerts have something new, for a phone, where the chat covers the list. */
+  otherNewsCount: number;
+  locale: Locale;
+  /** Whether the chat has the room of the map as well. */
+  isMaximized: boolean;
+  onToggleMaximize: () => void;
+  onBack: () => void;
   onCloseChat: () => void;
   onReopenChat: () => void;
-  onAddMember?: () => void;
 }
 
-const getCloseButtonText = (type: ChatType, locale: string): string => {
-  if (type === ChatType.EMERGENCY) {
-    return locale === 'de' ? 'Notfallmeldung abschliessen' : 'Complete Emergency Alert';
-  }
-  return locale === 'de' ? 'Problem abschliessen' : 'Mark as Resolved';
-};
-
-const getReopenButtonText = (type: ChatType, locale: string): string => {
-  if (type === ChatType.EMERGENCY) {
-    return locale === 'de' ? 'Notfallmeldung wiederöffnen' : 'Reopen Emergency Alert';
-  }
-  return locale === 'de' ? 'Ticket wiederöffnen' : 'Reopen Ticket';
-};
-
+/** What is known of the open alert, and what to do with it as a whole. */
 export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
+  className,
   selectedChat,
-  chatType,
+  otherNewsCount,
   locale,
+  isMaximized,
+  onToggleMaximize,
+  onBack,
   onCloseChat,
   onReopenChat,
-  onAddMember,
 }) => {
+  const { alert, caseNumber, description } = selectedChat;
+  const facts = [
+    alert &&
+      raisedAtText[locale].replace('{time}', formatRaisedAt(new Date(alert.raisedAt), locale)),
+    caseNumber !== undefined && `${caseText[locale]} ${caseNumber}`,
+  ].filter(Boolean);
+  const backLabel =
+    otherNewsCount > 0
+      ? `${backText[locale]}, ${otherNewsCount} ${otherNewsText[locale]}`
+      : backText[locale];
+
+  const SizeIcon = isMaximized ? Minimize2 : Maximize2;
+  const sizeLabel = (isMaximized ? shrinkText : enlargeText)[locale];
+
   return (
-    <div className="flex items-center justify-between border-b border-(--theme-border-color) bg-(--theme-elevation-50) px-6 py-4">
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <h2 className="truncate text-lg font-semibold text-(--theme-elevation-900)">
-            {selectedChat.name}
-          </h2>
-          {selectedChat.caseNumber != undefined && selectedChat.caseNumber !== '' && (
-            <span className="shrink-0 rounded bg-red-100 px-2 py-0.5 font-mono text-xs font-bold text-red-700">
-              {selectedChat.caseNumber}
+    <div
+      className={cn(
+        'border-0 border-b border-solid border-(--theme-elevation-150) px-[20px] pt-[18px] pb-[16px] text-[14px] leading-[20px] @max-[960px]:px-[14px] @max-[960px]:pt-[6px] @max-[960px]:pb-[12px]',
+        className,
+      )}
+    >
+      <div className="flex items-center">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label={backLabel}
+          title={backLabel}
+          className={cn(iconButtonClasses, 'relative mr-[4px] -ml-[12px] @min-[960px]:hidden')}
+        >
+          <ArrowLeft className="size-[20px]" aria-hidden />
+          {otherNewsCount > 0 && (
+            <span className="bg-danger absolute top-[2px] right-[-2px] min-w-[18px] rounded-full px-[4px] text-center text-[11px] leading-[18px] font-semibold text-white">
+              {otherNewsCount}
             </span>
           )}
-        </div>
-        {selectedChat.description != undefined && (
-          <div className="mt-0.5 truncate text-sm text-(--theme-elevation-500)">
-            {selectedChat.description}
-          </div>
-        )}
+        </button>
+        <h2 className="m-0 min-w-0 text-[18px] leading-[26px] font-semibold wrap-anywhere">
+          {alertNameOf(selectedChat)}
+        </h2>
+        <button
+          type="button"
+          onClick={onToggleMaximize}
+          aria-label={sizeLabel}
+          title={sizeLabel}
+          className={cn(iconButtonClasses, '-my-[6px] -mr-[10px] ml-auto', {
+            // without a map above the chat, a phone has no more room to give
+            '@max-[960px]:hidden': alert?.location === undefined,
+          })}
+        >
+          <SizeIcon className="size-[18px]" aria-hidden />
+        </button>
       </div>
-      <div className="ml-4 flex shrink-0 gap-2">
-        {selectedChat.status === ChatStatus.OPEN && onAddMember && (
-          <button
-            onClick={onAddMember}
-            className="cursor-pointer rounded border border-(--theme-border-color) bg-(--theme-elevation-100) px-4 py-2 text-sm font-medium text-(--theme-elevation-800) shadow-sm transition-colors hover:bg-(--theme-elevation-200)"
-          >
-            {locale === 'de' ? 'Mitglied hinzufügen' : 'Add Member'}
-          </button>
+      <div className="mt-[4px] flex flex-wrap gap-x-[6px] @min-[960px]:block">
+        {alert && (
+          <strong className="block font-semibold">{alertKindOf(selectedChat, locale)}</strong>
         )}
+        {typeof description === 'string' && description !== '' && <span>{description}</span>}
+      </div>
+      <div className="text-(--theme-elevation-600) tabular-nums">{facts.join(', ')}</div>
+      {alert && alert.location === undefined && (
+        <div className="mt-[4px] flex items-center gap-[6px] font-medium">
+          <MapPinOff className="size-[16px]" aria-hidden />
+          {noLocationText[locale]}
+        </div>
+      )}
+      <div className="mt-[12px] flex flex-wrap gap-[8px] @max-[960px]:*:flex-1">
         {selectedChat.status === ChatStatus.OPEN ? (
-          <button
-            onClick={onCloseChat}
-            className="cursor-pointer rounded border border-(--theme-error-500) bg-(--theme-error-500) px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-(--theme-error-600)"
-          >
-            {getCloseButtonText(chatType, locale)}
-          </button>
+          <>
+            <AddMemberDrawer chatId={selectedChat.id} locale={locale} />
+            <button type="button" onClick={onCloseChat} className={outlineButtonClasses}>
+              <Check className="size-[16px]" aria-hidden />
+              {closeText[locale]}
+            </button>
+          </>
         ) : (
-          <button
-            onClick={onReopenChat}
-            className="cursor-pointer rounded border border-(--theme-success-500) bg-transparent px-4 py-2 text-sm font-medium text-[var(--theme-success-500)] shadow-sm transition-colors hover:bg-[var(--theme-success-500)] hover:text-white"
-          >
-            {getReopenButtonText(chatType, locale)}
+          <button type="button" onClick={onReopenChat} className={outlineButtonClasses}>
+            {reopenText[locale]}
           </button>
         )}
       </div>

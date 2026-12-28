@@ -10,8 +10,19 @@ import {
   type SetupResult,
 } from '@/features/material/payload-cms/material-setup-messages';
 import type { Locale, StaticTranslationString } from '@/types/types';
-import { Banner, Button } from '@payloadcms/ui';
+import {
+  Banner,
+  Button,
+  ConfirmationModal,
+  Drawer,
+  Table,
+  TextareaInput,
+  TextInput,
+  toast,
+  useModal,
+} from '@payloadcms/ui';
 import { useRouter } from 'next/navigation';
+import type { Column } from 'payload';
 import type React from 'react';
 import { useState, useTransition } from 'react';
 
@@ -24,11 +35,18 @@ export interface SetupCategory {
 
 const text = {
   categories: { de: 'Kategorien', en: 'Categories', fr: 'Catégories' },
+  noCategories: {
+    de: 'Noch keine Kategorien. Füge eine hinzu oder importiere den Katalog.',
+    en: 'No categories yet. Add one or import the catalogue.',
+    fr: 'Pas encore de catégories. Ajoute-en une ou importe le catalogue.',
+  },
   catalogue: { de: 'Katalog importieren', en: 'Import catalogue', fr: 'Importer le catalogue' },
   name: { de: 'Name', en: 'Name', fr: 'Nom' },
   order: { de: 'Reihenfolge', en: 'Order', fr: 'Ordre' },
   items: { de: 'Artikel', en: 'Items', fr: 'Articles' },
-  add: { de: 'Hinzufügen', en: 'Add', fr: 'Ajouter' },
+  add: { de: 'Kategorie hinzufügen', en: 'Add category', fr: 'Ajouter une catégorie' },
+  edit: { de: 'Ändern', en: 'Edit', fr: 'Modifier' },
+  editTitle: { de: 'Kategorie ändern', en: 'Edit category', fr: 'Modifier la catégorie' },
   save: { de: 'Speichern', en: 'Save', fr: 'Enregistrer' },
   remove: { de: 'Löschen', en: 'Delete', fr: 'Supprimer' },
   confirmRemove: {
@@ -36,13 +54,49 @@ const text = {
     en: 'Really delete “{name}”?',
     fr: 'Vraiment supprimer « {name} » ?',
   },
+  removeIsFinal: {
+    de: 'Das lässt sich nicht rückgängig machen.',
+    en: 'This cannot be undone.',
+    fr: 'Cette action est irréversible.',
+  },
+  rows: { de: 'Zeilen', en: 'Rows', fr: 'Lignes' },
   importHint: {
-    de: 'Zeilen aus einer Tabelle einfügen, getrennt durch Tabulator oder Semikolon. Spalten: code; name; category; total; max; unit; consumable (ja/nein); reservable (ja/nein); description; returnInstructions; imageUrl; step (Bestellschritt, z. B. 10). Ein bestehender Code wird aktualisiert, Schäden und Reparaturen bleiben erhalten. Fehlende Kategorien werden angelegt.',
-    en: 'Paste rows from a spreadsheet, separated by tabs or semicolons. Columns: code; name; category; total; max; unit; consumable (yes/no); reservable (yes/no); description; returnInstructions; imageUrl; step (order step, e.g. 10). An existing code is updated, damage and repairs are kept. Missing categories are created.',
-    fr: 'Colle des lignes d’un tableur, séparées par tabulation ou point-virgule. Colonnes : code; name; category; total; max; unit; consumable (oui/non); reservable (oui/non); description; returnInstructions; imageUrl; step (pas de commande, p. ex. 10). Un code existant est mis à jour, dégâts et réparations sont conservés. Les catégories manquantes sont créées.',
+    de: 'Zeilen aus einer Tabelle einfügen, getrennt durch Tabulator oder Semikolon. Ein bestehender Code wird aktualisiert, Schäden und Reparaturen bleiben erhalten. Fehlende Kategorien werden angelegt.',
+    en: 'Paste rows from a spreadsheet, separated by tabs or semicolons. An existing code is updated, damage and repairs are kept. Missing categories are created.',
+    fr: 'Colle des lignes d’un tableur, séparées par tabulation ou point-virgule. Un code existant est mis à jour, dégâts et réparations sont conservés. Les catégories manquantes sont créées.',
+  },
+  columns: {
+    de: 'Spalten, in dieser Reihenfolge',
+    en: 'Columns, in this order',
+    fr: 'Colonnes, dans cet ordre',
   },
   runImport: { de: 'Importieren', en: 'Import', fr: 'Importer' },
 } satisfies Record<string, StaticTranslationString>;
+
+const yesOrNo: StaticTranslationString = { de: 'ja/nein', en: 'yes/no', fr: 'oui/non' };
+
+/** The columns of a pasted row, in the order the import reads them. */
+const importColumns: { name: string; note?: StaticTranslationString }[] = [
+  { name: 'code' },
+  { name: 'name' },
+  { name: 'category' },
+  { name: 'total' },
+  { name: 'max' },
+  { name: 'unit' },
+  { name: 'consumable', note: yesOrNo },
+  { name: 'reservable', note: yesOrNo },
+  { name: 'description' },
+  { name: 'returnInstructions' },
+  { name: 'imageUrl' },
+  {
+    name: 'step',
+    note: {
+      de: 'Bestellschritt, z. B. 10',
+      en: 'order step, e.g. 10',
+      fr: 'pas de commande, p. ex. 10',
+    },
+  },
+];
 
 const fill = (template: string, values: Record<string, string | number> = {}): string =>
   Object.entries(values).reduce(
@@ -50,148 +104,254 @@ const fill = (template: string, values: Record<string, string | number> = {}): s
     template,
   );
 
-const inputClass =
-  'w-full rounded border border-[var(--theme-elevation-150)] bg-[var(--theme-input-bg)] px-2 py-1.5 text-sm';
-
 /**
- * Runs a setup action, shows its outcome and reloads the server-rendered lists. The lists
- * come in as props of this admin view, so a refresh of the route is enough to show them.
+ * Runs a setup action and reloads the server-rendered lists, which come in as props of this
+ * admin view. A plain success is a toast; an error, and an import that skipped rows, stay on
+ * the page as a banner.
  */
 const useSetupAction = (
   locale: Locale,
 ): {
-  run: (action: () => Promise<SetupResult>) => void;
+  run: (action: () => Promise<SetupResult>, onSuccess?: () => void) => void;
   pending: boolean;
   banner: React.ReactNode;
 } => {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<SetupResult | undefined>();
+  const describe = ({ message, values }: SetupResult): string =>
+    fill(setupMessages[message][locale], values);
 
-  const run = (action: () => Promise<SetupResult>): void => {
+  const run = (action: () => Promise<SetupResult>, onSuccess?: () => void): void => {
     startTransition(async () => {
       const outcome = await action();
-      setResult(outcome);
-      if (outcome.ok) router.refresh();
+      const isPlainSuccess = outcome.ok && outcome.message !== 'importPartial';
+      setResult(isPlainSuccess ? undefined : outcome);
+      if (isPlainSuccess) toast.success(describe(outcome));
+      if (!outcome.ok) return;
+      onSuccess?.();
+      router.refresh();
     });
   };
 
   const banner =
     result === undefined ? undefined : (
-      <Banner type={result.ok ? 'success' : 'error'}>
-        {fill(setupMessages[result.message][locale], result.values)}
-      </Banner>
+      <Banner type={result.ok ? 'warning' : 'error'}>{describe(result)}</Banner>
     );
   return { run, pending, banner };
 };
 
-const CategoryRow: React.FC<{
+/** A panel of the page: a bar with its title and main action, and the content under it. */
+const SetupPanel: React.FC<{
+  title: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ title, action, children }) => (
+  <section className="mt-6 overflow-hidden rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) shadow-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-0 border-b border-solid border-(--theme-elevation-150) bg-(--theme-elevation-50) px-5 py-3">
+      <h2 className="m-0 text-xl font-semibold">{title}</h2>
+      {action}
+    </div>
+    <div className="px-5 py-4">{children}</div>
+  </section>
+);
+
+const CategoryForm: React.FC<{
+  /** The category to change; undefined to add one at the end. */
+  category: SetupCategory | undefined;
+  nextSortOrder: number;
+  locale: Locale;
+  onDone: () => void;
+}> = ({ category, nextSortOrder, locale, onDone }) => {
+  const { run, pending, banner } = useSetupAction(locale);
+  const [name, setName] = useState(category?.name ?? '');
+  const [sortOrder, setSortOrder] = useState(String(category?.sortOrder ?? nextSortOrder));
+  const path = `material-category-${category?.id ?? 'new'}`;
+  return (
+    <form
+      className="flex max-w-2xl flex-col gap-6 pb-16"
+      onSubmit={(event) => {
+        event.preventDefault();
+        run(
+          () =>
+            saveMaterialCategory({
+              ...(category === undefined ? {} : { id: category.id }),
+              name,
+              sortOrder: Number(sortOrder),
+            }),
+          onDone,
+        );
+      }}
+    >
+      <TextInput
+        path={`${path}-name`}
+        label={text.name[locale]}
+        value={name}
+        onChange={(event: React.ChangeEvent<HTMLInputElement>) => setName(event.target.value)}
+      />
+      {category !== undefined && (
+        <TextInput
+          path={`${path}-order`}
+          label={text.order[locale]}
+          value={sortOrder}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+            setSortOrder(event.target.value.replaceAll(/\D/g, ''))
+          }
+        />
+      )}
+      {banner}
+      <div>
+        <Button type="submit" margin={false} disabled={pending || name.trim() === ''}>
+          {text.save[locale]}
+        </Button>
+      </div>
+    </form>
+  );
+};
+
+/** The button that opens the form for one category, or for a new one. */
+const CategoryDrawer: React.FC<{
+  category?: SetupCategory;
+  nextSortOrder: number;
+  locale: Locale;
+}> = ({ category, nextSortOrder, locale }) => {
+  const { closeModal, openModal } = useModal();
+  // a fresh form for every opening
+  const [opening, setOpening] = useState(0);
+  const slug = `material-category-${category?.id ?? 'new'}`;
+  return (
+    <>
+      <Button
+        margin={false}
+        buttonStyle="icon-label"
+        iconPosition="left"
+        {...(category === undefined
+          ? { icon: 'plus' as const, iconStyle: 'with-border' as const }
+          : {
+              icon: 'edit' as const,
+              'aria-label': `${text.edit[locale]}: ${category.name}`,
+            })}
+        onClick={() => {
+          setOpening((count) => count + 1);
+          openModal(slug);
+        }}
+      >
+        {category === undefined ? text.add[locale] : text.edit[locale]}
+      </Button>
+      <Drawer
+        slug={slug}
+        title={category === undefined ? text.add[locale] : text.editTitle[locale]}
+      >
+        <CategoryForm
+          key={opening}
+          category={category}
+          nextSortOrder={nextSortOrder}
+          locale={locale}
+          onDone={() => closeModal(slug)}
+        />
+      </Drawer>
+    </>
+  );
+};
+
+const DeleteCategoryButton: React.FC<{
   category: SetupCategory;
   locale: Locale;
   run: (action: () => Promise<SetupResult>) => void;
   pending: boolean;
 }> = ({ category, locale, run, pending }) => {
-  const [name, setName] = useState(category.name);
-  const [sortOrder, setSortOrder] = useState(String(category.sortOrder));
+  const { openModal } = useModal();
+  const slug = `material-category-remove-${category.id}`;
   return (
-    <tr className="border-b border-[var(--theme-elevation-100)]">
-      <td className="py-1 pr-2">
-        <input
-          className={inputClass}
-          aria-label={text.name[locale]}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </td>
-      <td className="w-24 py-1 pr-2">
-        <input
-          className={inputClass}
-          aria-label={text.order[locale]}
-          inputMode="numeric"
-          value={sortOrder}
-          onChange={(event) => setSortOrder(event.target.value.replaceAll(/\D/g, ''))}
-        />
-      </td>
-      <td className="py-1 pr-2 text-right tabular-nums">{category.itemCount}</td>
-      <td className="flex justify-end gap-2 py-1">
-        <Button
-          size="small"
-          buttonStyle="secondary"
-          disabled={pending}
-          onClick={() =>
-            run(() => saveMaterialCategory({ id: category.id, name, sortOrder: Number(sortOrder) }))
-          }
-        >
-          {text.save[locale]}
-        </Button>
-        <Button
-          size="small"
-          buttonStyle="error"
-          disabled={pending || category.itemCount > 0}
-          onClick={() => {
-            if (globalThis.confirm(fill(text.confirmRemove[locale], { name: category.name }))) {
-              run(() => deleteMaterialCategory(category.id));
-            }
-          }}
-        >
-          {text.remove[locale]}
-        </Button>
-      </td>
-    </tr>
+    <>
+      <Button
+        margin={false}
+        size="small"
+        buttonStyle="pill"
+        aria-label={`${text.remove[locale]}: ${category.name}`}
+        disabled={pending || category.itemCount > 0}
+        onClick={() => openModal(slug)}
+      >
+        {text.remove[locale]}
+      </Button>
+      <ConfirmationModal
+        modalSlug={slug}
+        heading={fill(text.confirmRemove[locale], { name: category.name })}
+        body={text.removeIsFinal[locale]}
+        confirmLabel={text.remove[locale]}
+        onConfirm={() => run(() => deleteMaterialCategory(category.id))}
+      />
+    </>
   );
 };
+
+const toColumn = (accessor: string, heading: string, renderedCells: React.ReactNode[]): Column => ({
+  accessor,
+  active: true,
+  field: { name: accessor, type: 'text' },
+  Heading: heading,
+  renderedCells,
+});
 
 const CategorySection: React.FC<{ categories: SetupCategory[]; locale: Locale }> = ({
   categories,
   locale,
 }) => {
   const { run, pending, banner } = useSetupAction(locale);
-  const [name, setName] = useState('');
   return (
-    <section className="mb-10">
-      <h2 className="mb-2 text-xl font-bold">{text.categories[locale]}</h2>
+    <SetupPanel title={text.categories[locale]}>
       {banner}
-      <table className="w-full max-w-3xl border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-[var(--theme-elevation-150)] text-left">
-            <th className="py-2 pr-2 font-semibold">{text.name[locale]}</th>
-            <th className="py-2 pr-2 font-semibold">{text.order[locale]}</th>
-            <th className="py-2 pr-2 text-right font-semibold">{text.items[locale]}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {categories.map((category) => (
-            <CategoryRow
-              key={`${category.id}-${category.name}-${category.sortOrder}`}
-              category={category}
-              locale={locale}
-              run={run}
-              pending={pending}
-            />
-          ))}
-        </tbody>
-      </table>
-      <div className="mt-3 flex max-w-3xl items-center gap-2">
-        <input
-          className={inputClass}
-          aria-label={text.name[locale]}
-          placeholder={text.name[locale]}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <Button
-          size="small"
-          disabled={pending || name.trim() === ''}
-          onClick={() => {
-            run(() => saveMaterialCategory({ name, sortOrder: categories.length }));
-            setName('');
-          }}
-        >
-          {text.add[locale]}
-        </Button>
-      </div>
-    </section>
+      {categories.length === 0 ? (
+        <p className="mt-0 mb-4 text-(--theme-elevation-600)">{text.noCategories[locale]}</p>
+      ) : (
+        // Payload's cells are at least 150px wide, which pushes the last one off a phone
+        <div className="mb-4 overflow-x-auto [&_.table]:mb-0! [&_td]:min-w-0! [&_td]:align-middle max-sm:[&_td]:px-1.5! [&_th]:min-w-0! max-sm:[&_th]:px-1.5!">
+          <Table
+            data={categories.map(({ id }) => ({ id }))}
+            columns={[
+              toColumn(
+                'name',
+                text.name[locale],
+                categories.map(({ name }) => name),
+              ),
+              toColumn(
+                'order',
+                text.order[locale],
+                categories.map(({ sortOrder }) => sortOrder),
+              ),
+              toColumn(
+                'items',
+                text.items[locale],
+                categories.map(({ itemCount }) => itemCount),
+              ),
+              toColumn(
+                'actions',
+                '',
+                categories.map((category) => (
+                  <div
+                    key={category.id}
+                    className="flex flex-col items-end gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4"
+                  >
+                    <CategoryDrawer
+                      category={category}
+                      nextSortOrder={categories.length}
+                      locale={locale}
+                    />
+                    <DeleteCategoryButton
+                      category={category}
+                      locale={locale}
+                      run={run}
+                      pending={pending}
+                    />
+                  </div>
+                )),
+              ),
+            ]}
+          />
+        </div>
+      )}
+      <CategoryDrawer nextSortOrder={categories.length} locale={locale} />
+    </SetupPanel>
   );
 };
 
@@ -199,24 +359,45 @@ const CatalogueImport: React.FC<{ locale: Locale }> = ({ locale }) => {
   const { run, pending, banner } = useSetupAction(locale);
   const [rows, setRows] = useState('');
   return (
-    <section className="mb-10 max-w-4xl">
-      <h2 className="mb-1 text-xl font-bold">{text.catalogue[locale]}</h2>
-      <p className="mb-2 text-sm opacity-70">{text.importHint[locale]}</p>
+    <SetupPanel
+      title={text.catalogue[locale]}
+      action={
+        <Button
+          margin={false}
+          size="small"
+          disabled={pending || rows.trim() === ''}
+          onClick={() => run(() => importMaterialCatalogue(rows))}
+        >
+          {text.runImport[locale]}
+        </Button>
+      }
+    >
       {banner}
-      <textarea
-        className={`${inputClass} h-48 font-mono`}
-        aria-label={text.catalogue[locale]}
+      <p className="mt-0 mb-4 max-w-3xl text-(--theme-elevation-600)">{text.importHint[locale]}</p>
+      <h3 className="mt-0 mb-2 text-sm font-semibold">{text.columns[locale]}</h3>
+      <ol className="mt-0 mb-5 flex list-none flex-wrap gap-1.5 p-0 text-xs">
+        {importColumns.map(({ name, note }) => (
+          <li
+            key={name}
+            className="rounded-sm border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-50) px-2 py-0.5"
+          >
+            <span className="font-mono">{name}</span>
+            {note !== undefined && (
+              <span className="ml-1.5 text-(--theme-elevation-600)">{note[locale]}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+      <TextareaInput
+        path="material-catalogue"
+        label={text.rows[locale]}
+        className="[&_textarea]:font-mono"
         placeholder="JS-WOLL;Wolldecke;J+S-Material;300;80;Stück;nein;ja;…"
+        rows={8}
         value={rows}
-        onChange={(event) => setRows(event.target.value)}
+        onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setRows(event.target.value)}
       />
-      <Button
-        disabled={pending || rows.trim() === ''}
-        onClick={() => run(() => importMaterialCatalogue(rows))}
-      >
-        {text.runImport[locale]}
-      </Button>
-    </section>
+    </SetupPanel>
   );
 };
 

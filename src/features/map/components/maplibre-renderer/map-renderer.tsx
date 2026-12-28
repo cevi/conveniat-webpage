@@ -70,6 +70,7 @@ export const MapLibreRenderer = ({
   enableSearch = false,
   unavailableFallback,
   mapStyle,
+  children,
 }: {
   initialMapPose: InitialMapPose;
   ceviLogoMarkers: CeviLogoMarker[];
@@ -87,6 +88,8 @@ export const MapLibreRenderer = ({
   unavailableFallback?: React.ReactNode;
   /** URL of the MapLibre style; the swisstopo base map when omitted. */
   mapStyle?: string;
+  /** What a page draws on its map; it reaches the map with `useMap`. */
+  children?: React.ReactNode;
 }): React.JSX.Element => {
   const trpc = useTRPC();
   const [mapContainer, setMapContainer] = useState<HTMLDivElement | undefined>();
@@ -275,6 +278,7 @@ export const MapLibreRenderer = ({
         }}
         disableFlyTo={disableFlyTo}
       />
+      {children}
     </MapContextProvider>
   );
 };
