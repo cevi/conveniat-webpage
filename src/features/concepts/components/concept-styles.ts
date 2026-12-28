@@ -7,7 +7,8 @@ quiet; only the one primary button is a full colour.
 Pink is what the readers wrote, answers, comments and ticks, and it is used for nothing else. So
 nobody takes the opinion of a reader for a part of the concept, or the other way round. The same on a
 picture: a blue square is a step the page explains, a pink bubble a comment, and in the text a
-passage with a pink ground has one. `render-concept-pdf.ts` draws the same, and `CONCEPT_FORMAT` tells the authors.
+passage with a pink ground has one. What is settled is hollow and nearly grey.
+`render-concept-pdf.ts` draws the same, and `CONCEPT_FORMAT` tells the authors.
 */
 
 /** The frame of a box in the text, by what is in it. */
@@ -65,8 +66,11 @@ export const stepNumberClassName =
 /** The number of a comment on a picture, a bubble whose tip is at the bottom left. */
 export const pinClassName =
   'grid h-[26px] min-w-[26px] shrink-0 place-items-center rounded-[13px_13px_13px_2px] border-[1.5px] border-[#cf6fa3] px-[3px] text-[13px] leading-none font-bold';
-/** A settled comment is hollow, so it steps back without a second colour. */
+/**
+ * A settled comment is hollow and nearly grey. Its line has a contrast of 3:1 on white, so it is
+ * still found on a light picture.
+ */
 export const pinColorClassNames = {
   open: 'bg-[#f9dcea] text-[#7d1f55]',
-  closed: 'border-[#bba9b2] bg-white text-[#6b5a63]',
+  closed: 'border-[#a08c96] bg-white text-[#6b5a63]',
 } as const;

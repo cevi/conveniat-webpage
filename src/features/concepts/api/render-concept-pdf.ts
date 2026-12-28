@@ -85,7 +85,7 @@ const PINK = {
 const SETTLED = {
   text: '#6B5A63',
   fill: '#FFFFFF',
-  stroke: '#BBA9B2',
+  stroke: '#A08C96',
   card: '#FFFFFF',
   cardStroke: '#DDD5D9',
 } as const;
