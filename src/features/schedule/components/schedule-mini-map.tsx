@@ -1,4 +1,5 @@
 'use client';
+import { useCampMapBearing } from '@/context/camp-map-bearing-context';
 // eslint-disable-next-line import/no-restricted-paths -- schedule feature needs to display maps for locations
 import { MiniMapLibreRenderer } from '@/features/map/components/map-renderer-wrapper';
 // eslint-disable-next-line import/no-restricted-paths -- schedule feature needs types from map
@@ -62,8 +63,9 @@ export const mapCenterOf = (location: CampMapAnnotation): [number, number] | und
 };
 
 /**
- * The strip of map at the top of a block's or a shift's page: its place, marker or polygon, and
- * the other polygons around it with reduced opacity.
+ * The strip of map at the top of a block's or a shift's page: its place, marked with a
+ * pin and its name, and the areas around it with reduced opacity and without a name. It has the
+ * style and the orientation of the Karte.
  *
  * It states where the place is and does not answer taps: a map that answers can be panned away
  * from the place, or open a neighbouring one, and then no longer says what the page is about.
@@ -71,6 +73,7 @@ export const mapCenterOf = (location: CampMapAnnotation): [number, number] | und
  */
 export const ScheduleMiniMap: React.FC<{ location: CampMapAnnotation }> = ({ location }) => {
   const trpc = useTRPC();
+  const bearing = useCampMapBearing();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   // Fetch all polygon annotations for context
   const { data: allAnnotations } = useQuery(
@@ -107,7 +110,7 @@ export const ScheduleMiniMap: React.FC<{ location: CampMapAnnotation }> = ({ loc
   if (location.annotationType === 'polygon' && currentPolygonCoords.length > 0) {
     polygonAnnotations.push({
       id: location.id,
-      title: location.title,
+      title: '', // the pin on the area carries its name
       images: validImages,
       geometry: { coordinates: currentPolygonCoords },
       icon: location.icon,
@@ -128,7 +131,7 @@ export const ScheduleMiniMap: React.FC<{ location: CampMapAnnotation }> = ({ loc
 
       polygonAnnotations.push({
         id: polygon.id,
-        title: polygon.title,
+        title: '', // a neighbour's name would cover the pin's
         images: [],
         geometry: { coordinates: polygon.coordinates },
         icon: 'Tent',
@@ -149,27 +152,26 @@ export const ScheduleMiniMap: React.FC<{ location: CampMapAnnotation }> = ({ loc
           initialMapPose={{
             initialMapCenter: [longitude, latitude],
             zoom: 16,
+            bearing,
           }}
+          mapStyle="/vector-map/camp_style.json"
           ceviLogoMarkers={[]}
-          campMapAnnotationPoints={
-            location.annotationType === 'marker' && location.geometry
-              ? [
-                  {
-                    id: location.id,
-                    title: location.title,
-                    description: location.description,
-                    openingHours: location.openingHours,
-                    images: validImages,
-                    geometry: { coordinates: location.geometry },
-                    // the colour and the pin glyph come from being the selected annotation,
-                    // which this marker always is - see `selectedAnnotationId` below
-                    icon: location.icon,
-                    color: location.color ?? '#f64955',
-                    importance: 'high',
-                  },
-                ]
-              : []
-          }
+          // an area gets the pin as well: a few metres of outline are hard to find on their own
+          campMapAnnotationPoints={[
+            {
+              id: location.id,
+              title: location.title,
+              description: location.description,
+              openingHours: location.openingHours,
+              images: validImages,
+              geometry: { coordinates: mapCenter },
+              // the colour and the pin glyph come from being the selected annotation,
+              // which this marker always is - see `selectedAnnotationId` below
+              icon: location.icon,
+              color: location.color ?? '#f64955',
+              importance: 'high',
+            },
+          ]}
           campMapAnnotationPolygons={polygonAnnotations}
           limitUsage={false}
           mapControlOptions={{

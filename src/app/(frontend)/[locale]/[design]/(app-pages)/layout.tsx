@@ -1,4 +1,6 @@
 import { AppWebViewNavigation } from '@/components/app-webview-navigation';
+import { CampMapBearingProvider } from '@/context/camp-map-bearing-context';
+import { getCampMapBearing } from '@/features/map/utils/camp-map-bearing';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { DesignCodes } from '@/utils/design-codes';
@@ -29,7 +31,7 @@ const AppLayout: React.FC<LayoutProperties> = ({ children, modal }) => {
           controls down by --app-logo-overhang. */}
       <div className="max-xl:site:[--app-content-top:calc(90px+var(--app-top-inset))] max-xl:site:[--app-logo-overhang:28px] mb-(--app-tab-bar-height) [--app-logo-overhang:0px]">
         <div aria-hidden="true" className="h-(--app-logo-overhang) bg-white" />
-        {children}
+        <CampMapBearingProvider bearing={getCampMapBearing()}>{children}</CampMapBearingProvider>
       </div>
       <Suspense fallback={undefined}>{modal}</Suspense>
       <AppWebViewNavigation />

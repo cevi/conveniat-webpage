@@ -334,8 +334,10 @@ export const DesktopNav: React.FC<{
             />
           </button>
 
+          {/* above the opened menu panel (z-50), which drops in right below the bar and would
+              otherwise paint over the dropdown: https://github.com/cevi/conveniat-webpage/issues/3071 */}
           {isLangOpen && (
-            <div className="absolute top-full right-0 z-50 w-32 pt-2">
+            <div className="absolute top-full right-0 z-[60] w-32 pt-2">
               <div className="animate-in fade-in-0 slide-in-from-top-1 rounded-xl border border-gray-200/80 bg-white/95 p-1.5 backdrop-blur-xl duration-150">
                 {languageOptions.map(({ value, label }) => (
                   <button
