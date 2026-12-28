@@ -4,6 +4,10 @@ export const ServiceWorkerMessages = {
    * sets the "download done" flag itself, once both are there.
    */
   START_OFFLINE_DOWNLOAD: 'START_OFFLINE_DOWNLOAD',
+  /**
+   * Worker to page: `{ total, current, givesSignsOfLife }`. An earlier worker speaks
+   * up only when a whole page is done.
+   */
   OFFLINE_DOWNLOAD_PROGRESS: 'OFFLINE_DOWNLOAD_PROGRESS',
   /** Worker to page: `{ saved }`, false when it failed. A worker from before that sends none. */
   OFFLINE_DOWNLOAD_COMPLETE: 'OFFLINE_DOWNLOAD_COMPLETE',

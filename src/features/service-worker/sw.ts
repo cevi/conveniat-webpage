@@ -148,7 +148,7 @@ self.addEventListener('message', (event) => {
         const onProgress = (total: number, current: number): void => {
           client.postMessage({
             type: ServiceWorkerMessages.OFFLINE_DOWNLOAD_PROGRESS,
-            payload: { total, current },
+            payload: { total, current, givesSignsOfLife: true },
           });
         };
         const saved = await prefetchOfflinePages(

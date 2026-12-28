@@ -150,6 +150,18 @@ describe('whether the offline download succeeded', () => {
     expect(await download()).toBe(false);
   });
 
+  it('fails, and keeps the working page, when the script of a new release is not there', async () => {
+    await download();
+
+    server = (path, init): Promise<Response> =>
+      path === '/_next/static/chunks/v2.js'
+        ? Promise.resolve(new Response('', { status: 404 }))
+        : release('v2')(path, init);
+
+    expect(await download()).toBe(false);
+    expect(page('/app/schedule')).toContain('v1');
+  });
+
   it('succeeds without a map tile and without a page the deployment does not have', async () => {
     server = (path, init): Promise<Response> => {
       if (path === MAP_TILE) return noNetwork(path, init);

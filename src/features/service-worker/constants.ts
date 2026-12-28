@@ -27,6 +27,13 @@ export const CACHE_NAMES = {
  */
 export const OFFLINE_ENABLED_FLAG = '/offline-enabled';
 
+/**
+ * Key in the `OFFLINE_STATUS` cache that says the essential pages are saved, for a page that still
+ * saves the data. A logout deletes it with the pages, so a download that another tab logged out
+ * meanwhile is not recorded as done.
+ */
+export const OFFLINE_PAGES_SAVED_FLAG = '/offline-pages-saved';
+
 export const TIMEOUTS = {
   DEFAULT_FETCH: 10_000, // 10 seconds
   RSC_FETCH: 3000, // 3 seconds

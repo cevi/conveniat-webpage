@@ -113,14 +113,17 @@ describe('the downloaded status on the settings page', () => {
 describe('a download that did not work', () => {
   const original = { caches: globalThis.caches, Response: globalThis.Response };
   const DONE = 'offline-status-cache-v1 /offline-enabled';
+  const PAGES_SAVED = 'offline-status-cache-v1 /offline-pages-saved';
   let stored: Set<string>;
   /** What the worker does with a request to download; `say` sends the page a message. */
   let onDownload: (say: (message: object) => void) => void;
 
   const completes =
     (payload?: { saved: boolean }): typeof onDownload =>
-    (say) =>
+    (say) => {
+      if (payload?.saved === true) stored.add(PAGES_SAVED);
       say({ type: 'OFFLINE_DOWNLOAD_COMPLETE', payload });
+    };
 
   beforeEach(() => {
     stored = new Set();
@@ -210,7 +213,12 @@ describe('a download that did not work', () => {
 
     for (let count = 0; count < 12; count++) {
       await act(() => jest.advanceTimersByTimeAsync(10_000));
-      act(() => say?.({ type: 'OFFLINE_DOWNLOAD_PROGRESS', payload: { total: 9, current: 1 } }));
+      act(() =>
+        say?.({
+          type: 'OFFLINE_DOWNLOAD_PROGRESS',
+          payload: { total: 9, current: 1, givesSignsOfLife: true },
+        }),
+      );
     }
     expect(result.current.status).toBe('downloading');
 
@@ -219,11 +227,43 @@ describe('a download that did not work', () => {
   });
 
   it('understands a worker of the release before, which only says that it is done', async () => {
-    onDownload = completes();
+    onDownload = (say): void => {
+      stored.add(DONE);
+      completes()(say);
+    };
     const { result } = renderHook(() => useOfflineDownload());
 
     act(() => result.current.startDownload());
 
     await waitFor(() => expect(result.current.status).toBe('success'));
+  });
+
+  it('gives a worker of the release before time for a slow page, but not forever', async () => {
+    jest.useFakeTimers();
+    onDownload = (say): void =>
+      say({ type: 'OFFLINE_DOWNLOAD_PROGRESS', payload: { total: 9, current: 1 } });
+    const { result } = renderHook(() => useOfflineDownload());
+    act(() => result.current.startDownload());
+
+    await act(() => jest.advanceTimersByTimeAsync(160_000));
+    expect(result.current.status).toBe('downloading');
+
+    await act(() => jest.advanceTimersByTimeAsync(60_000));
+    expect(result.current.status).toBe('error');
+  });
+
+  it('is not recorded as done when a logout deleted the pages meanwhile', async () => {
+    onDownload = completes({ saved: true });
+    let finishData: (() => void) | undefined;
+    const { result } = renderHook(() =>
+      useOfflineDownload({ dataSyncFn: () => new Promise((resolve) => (finishData = resolve)) }),
+    );
+    act(() => result.current.startDownload());
+
+    stored.clear();
+    act(() => finishData?.());
+
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(stored).not.toContain(DONE);
   });
 });

@@ -1,4 +1,9 @@
-import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
+import {
+  CACHE_NAMES,
+  OFFLINE_ENABLED_FLAG,
+  OFFLINE_PAGES_SAVED_FLAG,
+  TIMEOUTS,
+} from '@/features/service-worker/constants';
 import {
   asEnabledLocale,
   offlinePageLocale,
@@ -176,9 +181,12 @@ export async function isOfflineSupportEnabled(): Promise<boolean> {
 
 export async function setOfflineSupportEnabled(enabled: boolean): Promise<void> {
   const cache = await caches.open(OFFLINE_STATUS_CACHE);
-  await (enabled
-    ? cache.put(OFFLINE_ENABLED_FLAG, new Response('true'))
-    : cache.delete(OFFLINE_ENABLED_FLAG));
+  if (enabled) {
+    await cache.put(OFFLINE_ENABLED_FLAG, new Response('true'));
+    return;
+  }
+  await cache.delete(OFFLINE_PAGES_SAVED_FLAG);
+  await cache.delete(OFFLINE_ENABLED_FLAG);
 }
 
 /**
@@ -201,7 +209,7 @@ export function cancelRunningDownload(): void {
 
 const inFlightAssetRequests = new Map<string, Promise<boolean>>();
 
-/** Keeps a file for offline use. Resolves to false when it exists but could not be had. */
+/** Keeps a file for offline use. Resolves to whether it is there. */
 async function cacheAsset(url: string): Promise<boolean> {
   // 1. Deduplicate concurrent identical requests
   const inFlight = inFlightAssetRequests.get(url);
@@ -244,11 +252,10 @@ async function cacheAsset(url: string): Promise<boolean> {
       isMapTile,
     );
 
-    if (response === undefined) {
+    if (response === undefined || response.status === 404) {
       console.warn(`[SW] Skipping cache for failed asset: ${url}`);
       return false;
     }
-    if (response.status === 404) return true;
 
     const safeHeaders = cleanHeaders(response.headers);
     const safeResponse = new Response(await response.blob(), {
@@ -509,7 +516,7 @@ export async function cachePageAndScrape(pageUrl: string): Promise<boolean> {
  * @param savedLocale the language the reader chose, as the page read it from the locale cookie:
  *   a worker sees that cookie only where the browser has the Cookie Store API
  * @param setsFlag whether to record a success as "download done"; a page that also saves data
- *   records it itself once both are there
+ *   records it itself once both are there, and finds `OFFLINE_PAGES_SAVED_FLAG` until then
  * @returns whether the download succeeded
  */
 export async function prefetchOfflinePages(
@@ -599,7 +606,12 @@ export async function prefetchOfflinePages(
     return false;
   }
 
-  if (setsFlag) await setOfflineSupportEnabled(true);
+  if (setsFlag) {
+    await setOfflineSupportEnabled(true);
+  } else {
+    const statusCache = await caches.open(OFFLINE_STATUS_CACHE);
+    await statusCache.put(OFFLINE_PAGES_SAVED_FLAG, new Response('true'));
+  }
 
   console.log('[SW] Prefetching complete.');
   return true;

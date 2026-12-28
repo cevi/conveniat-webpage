@@ -1,13 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-// eslint-disable-next-line import/no-restricted-paths
-import { CACHE_NAMES, OFFLINE_ENABLED_FLAG } from '@/features/service-worker/constants';
+import {
+  CACHE_NAMES,
+  OFFLINE_ENABLED_FLAG,
+  OFFLINE_PAGES_SAVED_FLAG,
+} from '@/features/service-worker/constants'; // eslint-disable-line import/no-restricted-paths
 import { useServiceWorkerMessage } from '@/hooks/use-service-worker-message';
 import { useServiceWorkerStatus } from '@/hooks/use-service-worker-status';
 import { Cookie } from '@/types/types';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 import Cookies from 'js-cookie';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type OfflineDownloadStatus =
   'idle' | 'checking' | 'downloading' | 'success' | 'error' | 'sw-error' | 'has-content';
@@ -56,6 +59,12 @@ export interface UseOfflineDownloadResult {
 const WORKER_SILENCE_MS = 30_000;
 
 /**
+ * The same for a worker of an earlier release, which speaks up only when a page is done with all
+ * its files. With every retry of both, one page takes it up to about 160 s.
+ */
+const EARLIER_WORKER_SILENCE_MS = 180_000;
+
+/**
  * The service worker's "download done" flag, the same signal onboarding uses. Counting cached
  * pages called a user who only browsed a few pages "downloaded", and turned a deleted download
  * back on after a handful of page loads.
@@ -77,6 +86,7 @@ const savePages = (
 ): Promise<boolean> =>
   new Promise((resolve) => {
     let silence: ReturnType<typeof setTimeout> | undefined;
+    let silenceLimit = EARLIER_WORKER_SILENCE_MS;
     const finish = (saved: boolean): void => {
       clearTimeout(silence);
       navigator.serviceWorker.removeEventListener('message', handleMessage);
@@ -84,13 +94,17 @@ const savePages = (
     };
     const expectWord = (): void => {
       clearTimeout(silence);
-      silence = setTimeout(() => finish(false), WORKER_SILENCE_MS);
+      silence = setTimeout(() => finish(false), silenceLimit);
     };
     const handleMessage = (event: MessageEvent): void => {
       const data = event.data as { type?: string; payload?: unknown } | null;
       if (data?.type === ServiceWorkerMessages.OFFLINE_DOWNLOAD_PROGRESS) {
+        const { total, current, givesSignsOfLife } = data.payload as OfflineDownloadProgress & {
+          givesSignsOfLife?: boolean;
+        };
+        if (givesSignsOfLife === true) silenceLimit = WORKER_SILENCE_MS;
         expectWord();
-        onProgress(data.payload as OfflineDownloadProgress);
+        onProgress({ total, current });
       } else if (data?.type === ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE) {
         // a worker from before `saved` sends no payload
         finish((data.payload as { saved?: boolean } | undefined)?.saved !== false);
@@ -129,6 +143,12 @@ const download = async (
   if (!pagesSaved || !dataSaved) return false;
   try {
     const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
+    // a logout in another tab deletes the pages while the data is still loading; an earlier worker
+    // sets the "download done" flag itself instead of this one
+    const hasPages =
+      (await statusCache.match(OFFLINE_PAGES_SAVED_FLAG)) ??
+      (await statusCache.match(OFFLINE_ENABLED_FLAG));
+    if (hasPages === undefined) return false;
     await statusCache.put(OFFLINE_ENABLED_FLAG, new Response('true'));
     return true;
   } catch (error) {
