@@ -45,10 +45,13 @@ export const mutedClassName = 'text-[13.5px] text-[#53655b]';
 export const textButtonClassName =
   'inline-flex min-h-[44px] items-center text-[14px] font-semibold underline underline-offset-2 disabled:opacity-50 sm:min-h-[30px]';
 
-/** The frame of what readers wrote; a settled one is hollow, like its number. */
+/**
+ * The frame of what readers wrote. A settled one is hollow and in a pink that is nearly grey, like
+ * its number. Its colours are paler instead of see-through, so its text keeps a contrast of 4.5:1.
+ */
 export const readerCardClassNames = {
   open: 'border-[#efc9dc] bg-[#fdf3f8]',
-  closed: 'border-[#efc9dc] bg-white',
+  closed: 'border-[#ddd5d9] bg-white/50 text-[#6b5a63]',
 } as const;
 
 /** A word about the readers in the middle of the concept, like how many answered. */
@@ -65,5 +68,5 @@ export const pinClassName =
 /** A settled comment is hollow, so it steps back without a second colour. */
 export const pinColorClassNames = {
   open: 'bg-[#f9dcea] text-[#7d1f55]',
-  closed: 'bg-white text-[#7d1f55]',
+  closed: 'border-[#bba9b2] bg-white text-[#6b5a63]',
 } as const;
