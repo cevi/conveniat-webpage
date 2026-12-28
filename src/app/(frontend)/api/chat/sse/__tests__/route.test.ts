@@ -444,8 +444,11 @@ describe('GET /api/chat/sse', () => {
     await reader?.cancel();
   });
 
-  it('hands the support desk only the events of its own chats on the "all" channel', async () => {
-    signInWithRoles('support-desk');
+  it.each([
+    ['the support desk', ['support-desk']],
+    ['a full admin', ['support-desk', 'chat-oversight']],
+  ])('hands %s only the support chats on the "all" channel', async (_, roles) => {
+    signInWithRoles(...roles);
 
     const frames = await readAllChannel(
       [
@@ -474,24 +477,9 @@ describe('GET /api/chat/sse', () => {
     expect(frames).not.toContain('a new emergency alert');
   });
 
-  it('hands the chat oversight every event on the "all" channel', async () => {
-    signInWithRoles('support-desk', 'chat-oversight');
-
-    const frames = await readAllChannel(
-      [
-        newMessage('private-chat-2', 'between two participants'),
-        newMessage('support-chat-2', 'sent to the support'),
-      ],
-      'sent to the support',
-    );
-
-    expect(frames).toContain('between two participants');
-    expect(frames).toContain('sent to the support');
-  });
-
-  it('does not subscribe the support desk to a private chat it is not a member of', async () => {
+  it('does not subscribe a full admin to a private chat they are not a member of', async () => {
     const privateChatId = '550e8400-e29b-41d4-a716-446655440000';
-    signInWithRoles('support-desk');
+    signInWithRoles('support-desk', 'chat-oversight');
     (prisma.chatMembership.findMany as unknown as jest.Mock).mockResolvedValue([]);
 
     const response = await GET(
