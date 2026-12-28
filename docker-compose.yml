@@ -5,6 +5,8 @@ services:
     build:
       context: .
       dockerfile: dev.Dockerfile
+    # A shell as process 1 ignores the stop signal, and Docker would kill the container after 10 seconds.
+    init: true
     # Only 3000 here and the fake login on 3001 listen on every interface: the Android emulator
     # container reaches them through host.docker.internal, which arrives on the docker0 bridge,
     # not on loopback. Every other port is bound to 127.0.0.1 and stays off the LAN.
@@ -19,7 +21,7 @@ services:
       - ./firebase-service-account.json:/app/firebase-service-account.json:ro
     working_dir: /home/node/app/
     command: >
-      sh -c "rm -rf .next/* /nodecache/* && corepack enable pnpm && pnpm i --frozen-lockfile && npx prisma generate --no-hints && (npx prisma migrate deploy || { echo 'prisma migrate deploy failed. P3005 means this Postgres volume was created by the old db push setup: run docker compose down, then docker volume rm <project>_postgress-data, see README.md.'; exit 1; }) && (npx prisma studio --browser none &) && sh /home/node/app/create_build_info.sh && pnpm dev-next"
+      sh -c "corepack enable pnpm && pnpm i --frozen-lockfile && npx prisma generate --no-hints && (npx prisma migrate deploy || { echo 'prisma migrate deploy failed. P3005 means this Postgres volume was created by the old db push setup: run docker compose down, then docker volume rm <project>_postgress-data, see README.md.'; exit 1; }) && (npx prisma studio --browser none &) && sh /home/node/app/create_build_info.sh && pnpm dev-next"
     dns:
       - 8.8.8.8
       - 1.1.1.1
