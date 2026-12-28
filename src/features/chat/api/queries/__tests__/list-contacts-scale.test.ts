@@ -112,7 +112,7 @@ describe('the contact list at camp scale', () => {
 
   it('names a contact beyond the first 1000 users without a Ceviname plainly', async () => {
     const oddId = cmsUserId(1201);
-    (prisma.user.findMany).mockResolvedValue([
+    prisma.user.findMany.mockResolvedValue([
       {
         uuid: oddId,
         name: `cevidb-${oddId}`,
