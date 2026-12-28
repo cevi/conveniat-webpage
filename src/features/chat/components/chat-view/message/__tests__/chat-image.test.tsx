@@ -3,10 +3,12 @@
  */
 import { ChatImage } from '@/features/chat/components/chat-view/message/chat-image';
 import { ChatIdProvider } from '@/features/chat/context/chat-id-context';
+import type { ChatImageDetails } from '@/lib/chat-images';
 import type { ProcedureHandler } from '@/trpc/test-trpc';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { rgbaToThumbHash } from 'thumbhash';
 
 jest.mock(
   '@/trpc/client',
@@ -37,7 +39,7 @@ afterEach(() => {
 
 const renderImage = (
   sign: ProcedureHandler = () => ({ url: 'https://bucket/zeltplatz.jpg?signed=1' }),
-  details?: { width: number; height: number },
+  details?: ChatImageDetails,
 ): void => {
   const { wrapper: Trpc } = createTestTrpc({ 'chat.getDownloadUrl': sign });
   render(
@@ -76,6 +78,16 @@ describe('ChatImage', () => {
     fireEvent.load(photo);
 
     expect(openButton()).toHaveStyle({ aspectRatio: '900 / 1600' });
+  });
+
+  it('shows the preview of the message only until the photo is there', async () => {
+    const preview = btoa(String.fromCodePoint(...rgbaToThumbHash(1, 1, [200, 120, 60, 255])));
+    renderImage(undefined, { width: 1200, height: 1600, preview });
+    expect(openButton().style.backgroundImage).toContain('data:image/png');
+
+    fireEvent.load(await screen.findByRole('img'));
+
+    expect(openButton().style.backgroundImage).toBe('');
   });
 
   it('loads a failed photo again when the user asks for it', async () => {

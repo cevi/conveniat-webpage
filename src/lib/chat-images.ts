@@ -76,6 +76,8 @@ export const chatImageUploadInputSchema = z.object({
 export const chatImageDetailsSchema = z.object({
   width: z.number().int().positive().max(100_000),
   height: z.number().int().positive().max(100_000),
+  /** A ThumbHash in base64: the image in some 25 bytes, drawn blurred until it has loaded. */
+  preview: z.base64().max(64).optional(),
 });
 
 export type ChatImageDetails = z.infer<typeof chatImageDetailsSchema>;

@@ -9,9 +9,10 @@ import { useImageLoad } from '@/hooks/use-image-load';
 import type { ChatImageDetails } from '@/lib/chat-images';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { previewBackground } from '@/utils/chat-image-preview';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 const imageText: StaticTranslationString = {
   de: 'Bild',
@@ -66,6 +67,7 @@ export const ChatImage: React.FC<ChatImageProperties> = ({ url, alt, caption, de
 
   const altText = alt === undefined || alt === '' ? imageText[locale] : alt;
   const size = details ?? loadedSize ?? UNKNOWN_SIZE;
+  const preview = useMemo(() => previewBackground(details?.preview), [details?.preview]);
   const frameStyle: React.CSSProperties = { aspectRatio: `${size.width} / ${size.height}` };
 
   return (
@@ -82,9 +84,15 @@ export const ChatImage: React.FC<ChatImageProperties> = ({ url, alt, caption, de
           aria-label={openImageText[locale]}
           className={cn(
             'block w-full cursor-zoom-in',
-            image.status === 'loading' && 'bg-quiet motion-safe:animate-pulse',
+            image.status === 'loading' &&
+              preview === undefined &&
+              'bg-quiet motion-safe:animate-pulse',
           )}
-          style={frameStyle}
+          style={
+            image.status === 'loading' && preview !== undefined
+              ? { ...frameStyle, backgroundImage: preview, backgroundSize: '100% 100%' }
+              : frameStyle
+          }
           disabled={displayUrl === undefined}
           onClick={(event) => {
             // the bubble would otherwise toggle its time

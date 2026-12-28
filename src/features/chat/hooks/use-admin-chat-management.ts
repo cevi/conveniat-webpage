@@ -8,8 +8,8 @@ import {
   unlockNotificationSounds,
 } from '@/features/chat/utils/notification-sounds';
 import type { RealtimeConnectionStatus } from '@/features/chat/utils/realtime-connection';
-import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT, SYSTEM_SENDER_ID } from '@/lib/chat-shared';
 import type { ChatImageDetails } from '@/lib/chat-images';
+import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT, SYSTEM_SENDER_ID } from '@/lib/chat-shared';
 import type { ChatRealtimeEvent } from '@/lib/db/chat-pubsub';
 import { ChatStatus, MessageEventType, MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
