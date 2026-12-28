@@ -5,8 +5,8 @@
 const MAX_IMAGES_AT_ONCE = 2;
 
 /**
- * How long a request waits for its turn. Together with the few seconds of work that follow, the
- * answer is there before 30 seconds, when Firefox ends a service worker and its open requests.
+ * How long a request waits for its turn. The browser asks again after a refusal, so a long queue
+ * does not keep a single request open for minutes.
  */
 export const MAX_WAIT_MS = 15_000;
 
