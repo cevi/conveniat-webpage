@@ -473,7 +473,7 @@ describe('as the Helferpool', () => {
     await startChat(HELPER);
     await add(HELPER);
 
-    expect(writes).toEqual(['chat.create', 'chatMembership.createMany(1)']);
+    expect(writes).toEqual(['chat.create', 'chatMembership.createMany(1)', 'chat.update']);
   });
 
   it.each([
