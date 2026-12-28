@@ -731,6 +731,9 @@ export function useNativePush(): {
         case 'notification': {
           const rawUrl = extractTargetUrl(payload);
           const targetChatId = rawUrl === undefined ? undefined : chatIdOfTarget(rawUrl);
+          // The id of the message the push announces, read from the push's data payload:
+          // the top-level `messageId` of a normalised Firebase message is Firebase's own.
+          const chatMessageId = extractMessageIdentifier(payload);
 
           console.log(
             `[Chat][FCM] Foreground push message received (chat: ${targetChatId ?? 'unknown'}).`,
@@ -743,8 +746,8 @@ export function useNativePush(): {
             markDelivered({ id: receivedLogId });
           }
 
-          // Refresh query cache in background
-          refreshChatOfPush(trpcQueries, targetChatId);
+          // Refresh query cache in background, unless the stream already cached the message.
+          refreshChatOfPush(trpcQueries, targetChatId, chatMessageId);
 
           const { title: notificationTitle, body: notificationBody } =
             extractNotificationTitleAndBody(payload);
@@ -764,7 +767,7 @@ export function useNativePush(): {
           // de-duplicates against the same message arriving over SSE.
           notifyForegroundMessage({
             chatId: targetChatId,
-            messageId: extractMessageIdentifier(payload),
+            messageId: chatMessageId,
             title: notificationTitle,
             body: notificationBody,
             targetPath,
