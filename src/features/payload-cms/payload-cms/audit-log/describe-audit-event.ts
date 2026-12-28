@@ -110,6 +110,7 @@ const listDetails = (action: string, details: AuditDetails, locale: Locale): str
       details.reason === undefined ? undefined : [reasonName(details.reason, locale)],
     ],
     [texts.note[locale], details.note === undefined ? undefined : [details.note]],
+    [texts.mcpKey[locale], details.mcpKey === undefined ? undefined : [details.mcpKey]],
   ];
   return lines.flatMap(([label, values]) =>
     values === undefined || values.length === 0 ? [] : [`${label}: ${values.join(', ')}`],
@@ -126,7 +127,10 @@ const hrefOf = (
   const isKnown = entities.some(({ type, slug }) => `${type}/${slug}` === entity);
   if (!isKnown || action === 'deleted') return undefined;
   if (entity.startsWith('globals/')) return `${adminRoute}/${entity}`;
-  return targetId === null ? undefined : `${adminRoute}/${entity}/${targetId}`;
+  if (targetId === null) return undefined;
+  return action === 'trashed'
+    ? `${adminRoute}/${entity}/trash/${targetId}`
+    : `${adminRoute}/${entity}/${targetId}`;
 };
 
 /** Puts an entry into words. Values it does not know, from another version, are shown as stored. */

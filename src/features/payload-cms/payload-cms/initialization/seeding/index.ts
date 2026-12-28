@@ -23,6 +23,7 @@ import {
   generateScheduleEntries,
 } from '@/features/payload-cms/payload-cms/initialization/seeding/schedule-entries';
 import { seedAlertSettings } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-alert-settings';
+import { seedEmergencyCards } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-emergency-cards';
 import { seedForumIntro } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-forum-intro';
 import { seedFunktionen } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-funktionen';
 import {
@@ -562,6 +563,9 @@ export const seedDatabase = async (payload: Payload): Promise<void> => {
     }
   }
 
+  await seedAlertSettings(payload);
+  await seedEmergencyCards(payload);
+
   const mainMenu = generateMainMenu(contactPageId, aboutUsPageId, internalPageId, faqPageId);
   await payload.updateGlobal({
     slug: 'header',
@@ -574,7 +578,6 @@ export const seedDatabase = async (payload: Payload): Promise<void> => {
     context: { disableRevalidation: true },
   });
 
-  await seedAlertSettings(payload);
   await seedImageSubmission(payload);
   await seedForumIntro(payload);
 

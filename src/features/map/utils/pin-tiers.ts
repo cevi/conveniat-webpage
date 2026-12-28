@@ -40,7 +40,7 @@ const TIER_OF_IMPORTANCE: Record<CampMapAnnotationPoint['importance'], PinTier> 
  */
 export const pinOf = (
   annotation: Pick<CampMapAnnotationPoint, 'icon' | 'importance' | 'color' | 'geometry'>,
-  areas: readonly CampMapAnnotationPolygon[],
+  areas: readonly Pick<CampMapAnnotationPolygon, 'geometry' | 'quartier'>[],
 ): { tier: PinTier; color: string } => {
   if (annotation.icon === 'BriefcaseMedical') {
     return {

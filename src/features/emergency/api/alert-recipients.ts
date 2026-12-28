@@ -37,7 +37,7 @@ const findRoleHolders = async (payload: Payload, role: Roles): Promise<PiketMemb
 
 /**
  * Finds the people an alert has to wake up. With nobody on emergency piket, which includes the
- * reporter being the only one, the whole Notfallzentrale stands in, and without anybody there
+ * reporter being the only one, the whole Einsatzzentrale stands in, and without anybody there
  * the full admins do. A failed lookup counts as nobody found: it must not stop the alert.
  */
 export const findAlertRecipients = async (

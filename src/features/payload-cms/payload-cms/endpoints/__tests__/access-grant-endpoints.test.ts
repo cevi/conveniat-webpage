@@ -108,6 +108,7 @@ const requestFrom = (
 ): PayloadRequest =>
   ({
     payload,
+    context: {},
     headers: new Headers(headers),
     i18n: { language: 'de' },
     user: { id: 'u1', collection: 'users', fullName: 'Admin', groups: [{ id: groupId }] },

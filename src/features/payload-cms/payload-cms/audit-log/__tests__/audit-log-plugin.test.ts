@@ -44,6 +44,11 @@ const page = collection({
   admin: { useAsTitle: 'title' },
   versions: { drafts: true },
 });
+const places = collection({
+  slug: 'camp-map-annotations',
+  admin: { useAsTitle: 'title' },
+  versions: { maxPerDoc: 100 },
+});
 const participants = collection({ slug: 'bill-participants', admin: { useAsTitle: 'fullName' } });
 const pdfs = collection({ slug: 'bill-pdfs', upload: { mimeTypes: ['application/pdf'] } });
 const settings = { slug: 'bill-settings', fields: [] } as GlobalConfig;
@@ -90,7 +95,7 @@ const entries = (): Record<string, unknown>[] =>
 
 beforeAll(async () => {
   await auditLogPlugin({
-    collections: [page, participants, pdfs],
+    collections: [page, places, participants, pdfs],
     globals: [settings],
   } as unknown as Config);
 });
@@ -170,6 +175,51 @@ describe('saving in the admin panel', () => {
       req: requestOf(541, { payloadAPI: 'MCP' }),
     });
     expect(entries()[0]).toMatchObject({ action: 'created', channel: 'mcp' });
+  });
+
+  describe('a place on the camp map', () => {
+    const place = { id: 'm1', title: 'Hauptbühne', color: '1e88e5' };
+    // what `rememberKeyAccessSettings` leaves for the tools that write through the local API
+    const byKey = requestOf(541, {
+      payloadAPI: 'local',
+      context: { mcpKeyAccessSettings: { id: 'key-1' } },
+    });
+
+    it('is named, together with the key that changed it', async () => {
+      await save(places, {
+        data: { color: 'f64955' },
+        doc: { ...place, color: 'f64955' },
+        previousDoc: place,
+        req: byKey,
+      });
+      expect(entries()[0]).toMatchObject({
+        action: 'updated',
+        channel: 'mcp',
+        targetName: 'Hauptbühne',
+        details: { fields: ['color'], mcpKey: 'key-1' },
+      });
+    });
+
+    it('says that it went to the trash and came back', async () => {
+      const trashed = { ...place, deletedAt: '2027-07-24T10:00:00.000Z' };
+      await save(places, { data: trashed, doc: trashed, previousDoc: place, req: byKey });
+      const restored = { ...place, deletedAt: null };
+      await save(places, { data: restored, doc: restored, previousDoc: trashed });
+      expect(entries().map(({ action, channel }) => [action, channel])).toStrictEqual([
+        ['trashed', 'mcp'],
+        ['untrashed', 'admin'],
+      ]);
+    });
+
+    it('says that an older version was restored', async () => {
+      await save(places, {
+        data: place,
+        doc: place,
+        previousDoc: { ...place, title: { de: 'Hauptbühne' } },
+        req: requestOf(541, { context: { isRestoringVersion: true } }),
+      });
+      expect(entries()[0]).toMatchObject({ action: 'version-restored', details: {} });
+    });
   });
 
   it('lets the save go through when the log is not available', async () => {

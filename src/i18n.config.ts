@@ -20,6 +20,9 @@ export const i18nExcludedRoutes: string[] = [
   'entrypoint',
   'login',
 
+  // concept pages, in German with an interface in the language of the cookie
+  'konzepte',
+
   // Internal Paths (API, Admin Panel of Payload CMS)
   '_next',
   'api',

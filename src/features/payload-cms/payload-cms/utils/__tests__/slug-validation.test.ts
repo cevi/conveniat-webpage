@@ -86,4 +86,14 @@ describe('slugValidation', () => {
 
     expect(find).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['konzepte', false],
+    ['konzepte/material', false],
+    ['konzepte-archiv', true],
+    ['lager/konzepte', true],
+  ])('keeps the address of the concept pages free: %s', async (slug, isFree) => {
+    const find = jest.fn().mockResolvedValue({ totalDocs: 0, docs: [] });
+    expect((await validate(slug, find, fromASave)) === true).toBe(isFree);
+  });
 });

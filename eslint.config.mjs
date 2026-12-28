@@ -75,6 +75,7 @@ const features_folder = [
   'visit-day',
   'wristbands',
   'story',
+  'concepts',
 ];
 
 const featuresDirectory = path.join(__dirname, 'src', 'features');
@@ -513,6 +514,9 @@ const config = defineConfig([
     'public/maplibre-gl-worker*.js',
     'public/heic-to-*.js',
     'serwist.config.js',
+
+    // release script, installed apart from the app
+    '.github/release-please/**',
   ]),
 ]);
 

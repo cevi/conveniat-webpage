@@ -52,6 +52,7 @@ export const auditLogTexts = {
   chat: { de: 'Chat', en: 'Chat', fr: 'Chat' },
   reason: { de: 'Grund', en: 'Reason', fr: 'Motif' },
   note: { de: 'Begründung', en: 'Explanation', fr: 'Explication' },
+  mcpKey: { de: 'MCP-Schlüssel', en: 'MCP key', fr: 'Clé MCP' },
   history: { de: 'Verlauf der Rechte', en: 'History of the rights', fr: 'Historique des droits' },
   wholeHistory: { de: 'Ganzer Verlauf', en: 'Whole history', fr: 'Tout l’historique' },
 } as const satisfies Record<string, StaticTranslationString>;
@@ -89,10 +90,35 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
   updated: { de: 'Gespeichert', en: 'Saved', fr: 'Enregistré' },
   published: { de: 'Veröffentlicht', en: 'Published', fr: 'Publié' },
   deleted: { de: 'Gelöscht', en: 'Deleted', fr: 'Supprimé' },
+  trashed: {
+    de: 'In den Papierkorb gelegt',
+    en: 'Moved to the trash',
+    fr: 'Mis à la corbeille',
+  },
+  untrashed: {
+    de: 'Aus dem Papierkorb geholt',
+    en: 'Taken out of the trash',
+    fr: 'Sorti de la corbeille',
+  },
+  'version-restored': {
+    de: 'Ältere Version wiederhergestellt',
+    en: 'Older version restored',
+    fr: 'Ancienne version restaurée',
+  },
   'private-chat-opened': {
     de: 'Privater Chat geöffnet',
     en: 'Private chat opened',
     fr: 'Chat privé ouvert',
+  },
+  'guest-link-created': {
+    de: 'Gast-Link erstellt',
+    en: 'Guest link created',
+    fr: 'Lien invité créé',
+  },
+  'guest-link-revoked': {
+    de: 'Gast-Link widerrufen',
+    en: 'Guest link revoked',
+    fr: 'Lien invité révoqué',
   },
 };
 

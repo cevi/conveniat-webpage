@@ -61,7 +61,7 @@ describe('what a role reads of another user', () => {
     ['program team', PROGRAM_TEAM, [...NAMES, 'funktionen']],
     ['web core team', WEB_CORE_TEAM, [...NAMES, 'funktionen', 'hoefe']],
     ['Helferpool', HELPER_POOL, [...NAMES, 'funktionen', 'hoefe', 'presentAtCamp']],
-    ['Notfallzentrale', EMERGENCY_CENTER, NAMES],
+    ['Einsatzzentrale', EMERGENCY_CENTER, NAMES],
     ['LVZ', LVZ, NAMES],
     ['Ressort Sicherheit', SAFETY_TEAM, NAMES],
   ])('gives the %s these fields and no other', (_role, groupId, expected) => {

@@ -2,6 +2,7 @@ import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
 import { CHAT_PAGE_SIZE } from '@/lib/chat-shared';
 import { scheduleEntryFingerprint } from '@/lib/schedule-entry-fingerprint';
 import type { TrpcQueries } from '@/trpc/client';
+import { asOfflineFile } from '@/utils/offline-file';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 import { onlineManager } from '@tanstack/react-query';
 import { isTRPCClientError } from '@trpc/client';
@@ -124,7 +125,8 @@ export const syncEmergencyOffline = async ({ trpc, queryClient }: TrpcQueries): 
       await Promise.all(
         [...assetUrls].map(async (url) => {
           try {
-            await fetch(url, { mode: 'cors' });
+            // the service worker keeps the answer
+            await fetch(asOfflineFile(url), { mode: 'cors' });
           } catch (error) {
             console.warn(`[Offline Sync] Failed to pre-fetch asset ${url}:`, error);
           }
@@ -368,7 +370,8 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
     // eslint-disable-next-line unicorn/no-useless-undefined
     safePrefetch(queryClient.query(trpc.schedule.getMyEnrollments.queryOptions(undefined))),
     // what the Programm and a block need to look the same offline: the own Quartier for the
-    // view, whether "Für Leitende" is offered, and the reminders with their settings
+    // view, whether "Für Leitende" is offered, the reminders with their settings, and whether they
+    // are on at all
     // eslint-disable-next-line unicorn/no-useless-undefined
     safePrefetch(queryClient.query(trpc.schedule.getMyQuartiere.queryOptions(undefined))),
     // eslint-disable-next-line unicorn/no-useless-undefined
@@ -377,6 +380,7 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
     safePrefetch(queryClient.query(trpc.schedule.reminders.getReminders.queryOptions())),
 
     safePrefetch(queryClient.query(trpc.schedule.reminders.getReminderSettings.queryOptions())),
+    safePrefetch(queryClient.query(trpc.pushSwitches.getPushSwitches.queryOptions())),
     // eslint-disable-next-line unicorn/no-useless-undefined
     safePrefetch(queryClient.query(trpc.shifts.getMyShiftEnrollments.queryOptions(undefined))),
     // eslint-disable-next-line unicorn/no-useless-undefined

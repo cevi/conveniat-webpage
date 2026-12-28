@@ -4,6 +4,7 @@ import type { EmergencyCardDto } from '@/features/emergency/api/emergency-card-d
 import { toEmergencyCardDto } from '@/features/emergency/api/emergency-card-dto';
 import { getAlertSettingsCached } from '@/features/payload-cms/api/cached-globals';
 import { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
 import type { AlertSetting } from '@/features/payload-cms/payload-types';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT } from '@/lib/chat-shared';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
@@ -69,9 +70,9 @@ const resolveEmergencyChatName = (locale: Locale, name: string): string =>
 
 const STAND_IN_ALERTED: Record<Exclude<AlertedTeam, 'piket'>, StaticTranslationString> = {
   [Roles.EmergencyCenter]: {
-    de: 'Die Notfallzentrale wurde alarmiert',
-    en: 'The emergency centre was alerted',
-    fr: 'La centrale d’urgence a été alertée',
+    de: 'Die Einsatzzentrale wurde alarmiert',
+    en: 'The operations centre was alerted',
+    fr: 'La centrale d’intervention a été alertée',
   },
   [Roles.FullAdmin]: {
     de: 'Das Admin-Team wurde alarmiert',
@@ -113,8 +114,11 @@ export const emergencyRouter = createTRPCRouter({
       limit: 100,
       depth: 1, // populates the documents and images, which is all the card renders
       locale: ctx.locale,
-      fallbackLocale: false,
+      // for the PDFs and the names of the numbers, which a language may lack; a card published in
+      // a language has its texts in it
+      fallbackLocale: LOCALE.DE,
       draft: false,
+      sort: '-createdAt',
       // Documents carry their own permissions. Without this the local API populates every
       // linked document, and a restricted one would show up on the card for everybody.
       overrideAccess: false,
@@ -124,7 +128,11 @@ export const emergencyRouter = createTRPCRouter({
         },
       },
     });
-    return response.docs.map((card) => toEmergencyCardDto(card));
+    // Sorted here and not in the query: Payload fills in the default order of a card that has none
+    // stored, while MongoDB would put that card before all others. Ties stay newest first.
+    return response.docs
+      .toSorted((first, second) => first.order - second.order)
+      .map((card) => toEmergencyCardDto(card));
   }),
 
   newAlert: trpcBaseProcedure
@@ -355,6 +363,7 @@ export const emergencyRouter = createTRPCRouter({
             const title = resolveEmergencyChatName(locale, user.name);
             sendNotification(`${title}! (${caseNumber})`, recipientIds, chatUuid, undefined, {
               kind: PushNotificationKind.EMERGENCY,
+              offSwitch: 'none',
               chatName: title,
               // The alert that starts the emergency chat is the one push that has to wake a
               // person up, so it goes out on the siren channel rather than the regular

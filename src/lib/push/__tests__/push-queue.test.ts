@@ -50,6 +50,8 @@ const mockLogUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
 const mockPendingGroups = jest.fn().mockResolvedValue([]);
 /** The chat messages a batch finds deleted; none unless a test says so. */
 const mockDeletedMessages = jest.fn().mockResolvedValue([]);
+/** What people turned off: the user's column, by their id. Nobody turned anything off by default. */
+const switchedOff = new Map<string, string>();
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {
@@ -72,6 +74,18 @@ jest.mock('@/lib/db/prisma', () => ({
           chatId: 'chat-1',
           messageId: undefined,
         }),
+    },
+    user: {
+      findMany: ({
+        where,
+      }: {
+        where: { uuid: { in: string[] } } & Record<string, unknown>;
+      }): Promise<{ uuid: string }[]> =>
+        Promise.resolve(
+          where.uuid.in
+            .filter((uuid) => where[switchedOff.get(uuid) ?? ''] === false)
+            .map((uuid) => ({ uuid })),
+        ),
     },
     message: {
       findMany: (...args: unknown[]): unknown => mockDeletedMessages(...args),
@@ -154,6 +168,7 @@ const writesOf = (): { where: { id: { in: string[] } }; data: Record<string, unk
 beforeEach(() => {
   jest.clearAllMocks();
   claimBatches.length = 0;
+  switchedOff.clear();
   mockNotificationFindMany.mockResolvedValue([notification()]);
   mockDeletedMessages.mockResolvedValue([]);
   mockSendPushToDevice.mockResolvedValue({ outcome: 'accepted' });
@@ -162,6 +177,7 @@ beforeEach(() => {
 describe('enqueuePushNotification', () => {
   const push = {
     kind: 'EMERGENCY' as const,
+    offSwitch: 'none' as const,
     recipientUserIds: ['anna', 'ben', 'cleo'],
     title: 'Piket',
     body: '*Notfall* beim Hof Züri 11',
@@ -242,6 +258,55 @@ describe('enqueuePushNotification', () => {
       'Push queued',
       expect.objectContaining({ 'push.subscriptions_notifications_off': 2 }),
     );
+  });
+
+  describe('with switches off in Einstellungen', () => {
+    const turnedOff = {
+      announcer: 'pushAnnouncements',
+      chatter: 'pushChats',
+      poster: 'pushForum',
+      planner: 'pushReminders',
+    };
+    const everybody = [...Object.keys(turnedOff), 'untouched'];
+
+    /** who a push gets a delivery for */
+    const reached = async (
+      overrides: Partial<Parameters<typeof enqueuePushNotification>[0]>,
+    ): Promise<unknown[]> => {
+      await enqueuePushNotification({ ...push, recipientUserIds: everybody, ...overrides });
+      const [call] = mockLogCreateMany.mock.calls as [{ data: { userId: string }[] }][];
+      return call?.[0].data.map((row) => row.userId) ?? [];
+    };
+
+    beforeEach(() => {
+      for (const [user, column] of Object.entries(turnedOff)) switchedOff.set(user, column);
+      mockFind.mockImplementation(({ where }: { where: { user: { in: string[] } } }) =>
+        Promise.resolve({
+          docs: where.user.in.map((user) => ({ id: `sub-${user}`, user, platform: 'web' })),
+        }),
+      );
+    });
+
+    it.each([
+      ['announcements', 'ANNOUNCEMENT', 'announcer'],
+      ['chats', 'CHAT', 'chatter'],
+      ['forum', 'CHAT', 'poster'],
+      // a post by the Kernteam goes out as an announcement, and is still the forum's
+      ['forum', 'ANNOUNCEMENT', 'poster'],
+      ['reminders', 'REMINDER', 'planner'],
+    ] as const)('a push of %s (%s) skips only who turned it off', async (offSwitch, kind, user) => {
+      expect(await reached({ offSwitch, kind })).toEqual(everybody.filter((id) => id !== user));
+      expect(recordPushRecipients).toHaveBeenCalledWith(kind, everybody.length - 1, 0);
+    });
+
+    it.each([
+      ['a warning', { offSwitch: 'none', kind: 'ANNOUNCEMENT' }],
+      ['a forum push to somebody on duty', { offSwitch: 'none', kind: 'CHAT' }],
+      ['an emergency', { offSwitch: 'chats', kind: 'EMERGENCY' }],
+      ['a report to the piket', { offSwitch: 'forum', kind: 'SUPPORT' }],
+    ] as const)('%s reaches everybody', async (_, overrides) => {
+      expect(await reached(overrides)).toEqual(everybody);
+    });
   });
 
   it('stores nothing when none of the recipients has a device', async () => {

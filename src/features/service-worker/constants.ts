@@ -12,6 +12,8 @@ export const CACHE_NAMES = {
 
   // Offline Features
   OFFLINE_ASSETS: 'offline-assets-cache-v1',
+  // The PDFs and images of the emergency cards, see `offline-files.ts`.
+  OFFLINE_FILES: 'offline-files-cache-v1',
   // The camp map of the offline download. Nothing in it expires.
   MAP_TILES: 'map-tiles-cache-v1',
   // Everything else someone looked at on the map, limited in number and age.

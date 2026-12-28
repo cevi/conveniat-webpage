@@ -43,6 +43,7 @@ const createServer = (): {
     'schedule.getLeaderAccess': jest.fn().mockResolvedValue(false),
     'schedule.reminders.getReminders': jest.fn().mockResolvedValue([]),
     'schedule.reminders.getReminderSettings': jest.fn().mockResolvedValue({}),
+    'pushSwitches.getPushSwitches': jest.fn().mockResolvedValue({}),
     'schedule.getHelperShifts': jest.fn().mockResolvedValue([]),
     'shifts.getMyShiftEnrollments': jest.fn().mockResolvedValue([]),
     'shifts.getMyOrganisedShifts': jest.fn().mockResolvedValue([]),
@@ -86,10 +87,10 @@ describe('Offline Sync Helpers', () => {
 
     expect(handlers['emergency.getAlertSettings']).toHaveBeenCalled();
     expect(handlers['emergency.getEmergencyCards']).toHaveBeenCalled();
-    expect(mockFetch).toHaveBeenCalledWith('https://example.com/doc1.pdf', {
+    expect(mockFetch).toHaveBeenCalledWith('https://example.com/doc1.pdf?offline-file=1', {
       mode: 'cors',
     });
-    expect(mockFetch).toHaveBeenCalledWith('https://example.com/img1.jpg', {
+    expect(mockFetch).toHaveBeenCalledWith('https://example.com/img1.jpg?offline-file=1', {
       mode: 'cors',
     });
   });
@@ -117,6 +118,7 @@ describe('Offline Sync Helpers', () => {
     expect(handlers['schedule.getLeaderAccess']).toHaveBeenCalled();
     expect(handlers['schedule.reminders.getReminders']).toHaveBeenCalled();
     expect(handlers['schedule.reminders.getReminderSettings']).toHaveBeenCalled();
+    expect(handlers['pushSwitches.getPushSwitches']).toHaveBeenCalled();
   });
 });
 

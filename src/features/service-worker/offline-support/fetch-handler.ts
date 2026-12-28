@@ -22,6 +22,7 @@ import {
   offlinePageLocale,
   reconnectingPageHtml,
 } from '@/features/service-worker/offline-support/offline-fallback-page';
+import { offlineFiles } from '@/features/service-worker/offline-support/offline-files';
 import {
   findReplayableSiblingKey,
   getCleanAppPath,
@@ -38,6 +39,7 @@ import {
 } from '@/features/service-worker/offline-support/saved-start';
 import { DesignModeTriggers } from '@/utils/design-codes';
 import { isDraftMode } from '@/utils/draft-mode';
+import { isOfflineFile } from '@/utils/offline-file';
 import {
   ANSWERED_BY_SERVICE_WORKER_HEADER,
   ServiceWorkerMessages,
@@ -900,6 +902,8 @@ export const handleFetchEvent =
     // so the raw path would slip past the API bypass and into the runtime caches.
     const routedPath = url.pathname.replaceAll(/\/{2,}/g, '/');
     const isAdminPanel = routedPath.startsWith('/admin');
+    // what stands there is for one person or guest and ends when their access does
+    const isConceptPage = /^\/konzepte(?:\/|$)/.test(routedPath);
     const isAuthRequest = routedPath.startsWith('/api/auth/');
     const isIngestRequest = routedPath.startsWith('/ingest');
     const isTrpcRequest = routedPath.startsWith('/api/trpc/');
@@ -914,8 +918,18 @@ export const handleFetchEvent =
     const isApiWithoutOfflineStrategy =
       isSubmittedImage || (routedPath.startsWith('/api/') && !isAuthRequest && !isTrpcRequest);
 
-    // avoid the service worker for admin panel, ingest and plain API requests
-    if (isAdminPanel || isIngestRequest || isApiWithoutOfflineStrategy) {
+    // The exception to the rule above: these are small, and people need them without a connection.
+    if (event.request.method === 'GET' && isOfflineFile(url)) {
+      event.respondWith(
+        offlineFiles
+          .handle({ event, request: event.request })
+          .catch(() => offlineFallback(event.request, url, true)),
+      );
+      return;
+    }
+
+    // avoid the service worker for admin panel, concept pages, ingest and plain API requests
+    if (isAdminPanel || isConceptPage || isIngestRequest || isApiWithoutOfflineStrategy) {
       return;
     }
 

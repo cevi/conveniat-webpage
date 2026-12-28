@@ -1,6 +1,11 @@
+import { setConceptPublished } from '@/features/concepts/mcp/publish-concept';
 import type { LocaleCode } from '@/features/payload-cms/payload-cms/locales';
 import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
-import type { MCPAccessSettings, MCPPluginConfig } from '@payloadcms/plugin-mcp';
+import {
+  keyContextOf,
+  keyMay,
+  keyMayUseTool,
+} from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import type { CollectionSlug, PayloadRequest } from 'payload';
 // The MCP plugin is still built on zod 3 and hands a tool's parameters to the MCP SDK next
 // to its own zod 3 schemas, so they come from the same zod 3 the plugin resolves.
@@ -28,33 +33,14 @@ export const PUBLISHING_TOOL_NAME = 'setPublishingStatus';
 
 const reply = (text: string): ToolResponse => ({ content: [{ type: 'text', text }] });
 
-const KEY_ACCESS_CONTEXT = 'mcpKeyAccessSettings';
-
 /**
- * Keeps the calling key's settings on the request, for {@link createPublishingTool}.
- *
- * The plugin checks a key's per-collection toggles only when it registers its own tools, and
- * hands a custom tool nothing but the request. Without this, a key limited to `generic-page`
- * could still publish `helper-jobs` as long as its owner may.
+ * Whether the key may change documents of the collection. The concept pages have none of the
+ * plugin's own toggles, so there it is the checkbox of the tool that writes them.
  */
-export const rememberKeyAccessSettings: NonNullable<MCPPluginConfig['overrideAuth']> = async (
-  request,
-  getDefaultMcpAccessSettings,
-) => {
-  const settings = await getDefaultMcpAccessSettings();
-  request.context[KEY_ACCESS_CONTEXT] = settings;
-  return settings;
-};
-
-/** The group name the plugin gives a collection's toggles on the key, e.g. `helperJobs`. */
-const toKeyGroupName = (slug: string): string =>
-  slug.replaceAll(/-(.)/g, (_match, character: string) => character.toUpperCase());
-
-const keyMayUpdate = (request: PayloadRequest, collection: CollectionSlug): boolean => {
-  const settings = request.context[KEY_ACCESS_CONTEXT] as MCPAccessSettings | undefined;
-  const group = settings?.[toKeyGroupName(collection)] as { update?: boolean } | undefined;
-  return group?.update === true;
-};
+const keyMayPublish = (request: PayloadRequest, collection: CollectionSlug): boolean =>
+  collection === 'concept-pages'
+    ? keyMayUseTool(request, 'updateConceptSection')
+    : keyMay(request, 'update', collection);
 
 /**
  * Builds the MCP tool that publishes or unpublishes one document in one locale.
@@ -69,7 +55,9 @@ const keyMayUpdate = (request: PayloadRequest, collection: CollectionSlug): bool
  * key's user with `overrideAccess: false`, so the key can never publish what its owner could
  * not publish in the admin panel.
  *
- * @param collections - slugs of the draft-enabled, localized collections the tool may touch
+ * The concept pages are the one collection without languages, see `setConceptPublished`.
+ *
+ * @param collections - slugs of the draft-enabled collections the tool may touch
  * @returns the tool definition for `mcpPlugin({ mcp: { tools } })`
  */
 export const createPublishingTool = (
@@ -110,13 +98,21 @@ export const createPublishingTool = (
       const { collection, id, locale, published } = parsed.data;
       const { payload, user } = request;
 
-      if (!keyMayUpdate(request, collection)) {
+      if (!keyMayPublish(request, collection)) {
         return reply(`Error: this key may not update ${collection}.`);
+      }
+      if (collection === 'concept-pages') {
+        const answer = await setConceptPublished(request, { id, locale, published });
+        payload.logger.info(
+          { collection, id, published, refused: answer.startsWith('Error:'), userId: user?.id },
+          '[mcp] publishing of a concept page',
+        );
+        return reply(answer);
       }
 
       // A fresh local request on purpose: `mcpWritesDraftsOnly` forces every write carrying
       // the MCP request into a draft, and this tool is the one write that must not be.
-      const asKeyUser = { user, overrideAccess: false } as const;
+      const asKeyUser = { user, overrideAccess: false, context: keyContextOf(request) } as const;
 
       let snapshot: PublishingSnapshot;
       try {

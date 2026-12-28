@@ -76,6 +76,18 @@ const checkForbiddenRegexes = (
     }
   }
 
+  // the concept pages have this address; a word that only starts alike is free
+  if (value === 'konzepte' || value.startsWith('konzepte/')) {
+    return {
+      error: true,
+      message: getValidationMessage(locale, {
+        en: 'The address "konzepte" is taken by the concept pages',
+        de: 'Die Adresse "konzepte" gehört den Konzept-Seiten',
+        fr: 'L’adresse "konzepte" est réservée aux pages de concept',
+      }),
+    };
+  }
+
   // if no errors, return a success object
   return { error: false, message: '' };
 };

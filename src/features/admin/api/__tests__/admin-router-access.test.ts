@@ -138,10 +138,10 @@ const translationTeam = { uuid: 'translator-1', group_ids: [543] };
 
 const webCoreTeam = { uuid: 'web-1', group_ids: [542] };
 
-/** The Notfallzentrale, which handles the alerts. */
+/** The Einsatzzentrale, which handles the alerts. */
 const emergencyCenter = { uuid: 'emergency-1', name: 'Dora Dienst', group_ids: [545] };
 
-/** The two teams that read the alerts and leave them to the Notfallzentrale. */
+/** The two teams that read the alerts and leave them to the Einsatzzentrale. */
 const lvz = { uuid: 'lvz-1', group_ids: [546] };
 const safetyTeam = { uuid: 'safety-1', group_ids: [547] };
 
@@ -193,7 +193,7 @@ describe('reading the emergency alerts', () => {
   });
 
   it.each([
-    ['the Notfallzentrale', emergencyCenter],
+    ['the Einsatzzentrale', emergencyCenter],
     ['the LVZ', lvz],
     ['the Ressort Sicherheit', safetyTeam],
     ['the full admins', fullAdmin],
@@ -257,7 +257,7 @@ describe('handling an emergency alert', () => {
     expect(mockChatUpdate).not.toHaveBeenCalled();
   });
 
-  it('lets the Notfallzentrale close an alert', async () => {
+  it('lets the Einsatzzentrale close an alert', async () => {
     await callerAs(emergencyCenter).closeChat({ chatId: ALERT_CHAT_ID });
 
     expect(mockChatUpdate).toHaveBeenCalledWith({
@@ -280,7 +280,7 @@ describe('handling an emergency alert', () => {
   it.each([
     ['a private chat', PRIVATE_CHAT_ID],
     ['a group', GROUP_CHAT_ID],
-  ])('gives the Notfallzentrale no right over %s', async (_, chatId) => {
+  ])('gives the Einsatzzentrale no right over %s', async (_, chatId) => {
     for (const write of everyWrite(emergencyCenter, chatId)) {
       await expect(write).rejects.toMatchObject(forbidden);
     }
@@ -288,7 +288,7 @@ describe('handling an emergency alert', () => {
     expect(mockChatUpdate).not.toHaveBeenCalled();
   });
 
-  it('gives the Notfallzentrale no list of every chat and its members', async () => {
+  it('gives the Einsatzzentrale no list of every chat and its members', async () => {
     await expect(callerAs(emergencyCenter).getChatList()).rejects.toMatchObject(forbidden);
   });
 });

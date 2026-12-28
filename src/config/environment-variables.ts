@@ -124,7 +124,7 @@ export const environmentVariables = createEnv({
       .transform(parseRegionGroups),
 
     /**
-     * optional: Cevi.DB groups of the Notfallzentrale, who answer and close the alerts, plan the
+     * optional: Cevi.DB groups of the Einsatzzentrale, who answer and close the alerts, plan the
      * emergency piket and are alerted while nobody is on it. Without it, the full admins do.
      */
     CEVIDB_GROUP_EMERGENCY_CENTER: optionalGroupIds,
@@ -193,6 +193,11 @@ export const environmentVariables = createEnv({
       .default(false),
     /** the story for Leitende and the Challenges in the app, see `src/features/story` */
     FEATURE_ENABLE_STORY: z
+      .string()
+      .transform((value) => value === 'true')
+      .default(false),
+    /** the concept pages of the Ressorts at `/konzepte`, see `src/features/concepts` */
+    FEATURE_ENABLE_CONCEPT_PAGES: z
       .string()
       .transform((value) => value === 'true')
       .default(false),

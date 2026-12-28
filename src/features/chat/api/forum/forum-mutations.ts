@@ -925,6 +925,7 @@ export const createForumPostAssignment = trpcBaseProcedure
           postTitle: post.title,
           text: input.note === undefined ? headline : `${headline}: ${input.note}`,
           recipientId: assignee.uuid,
+          isDuty: true,
         });
       }
     });
@@ -1006,6 +1007,7 @@ export const endForumPostAssignment = trpcBaseProcedure
           postTitle: post.title,
           text: assignmentEndedText(user.name)[ctx.locale],
           recipientId: sibling.assigneeId,
+          isDuty: true,
         });
       }
     });
@@ -1136,6 +1138,7 @@ export const moveForumPost = trpcBaseProcedure
           postTitle: post.title,
           text: movedText(post.topicName, target.name)[ctx.locale],
           recipientId: post.senderId,
+          isDuty: false,
         });
       }
     });

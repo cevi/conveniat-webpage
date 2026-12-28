@@ -14,6 +14,8 @@ import {
   recordPushSend,
   registerPushQueueGauges,
 } from '@/lib/push-metrics';
+import type { PushOffSwitch } from '@/lib/push-switches';
+import { PUSH_SWITCH_COLUMN } from '@/lib/push-switches';
 import { notificationGroupingOf } from '@/lib/push/notification-grouping';
 import {
   isUrgentKind,
@@ -93,6 +95,8 @@ const MIN_PRIORITY: Record<PushQueueLane, number> = { urgent: URGENT_PRIORITY, a
 /** A push to queue, before it is split into one delivery per device. */
 export interface QueuedPush {
   kind: PushNotificationKind;
+  /** The switch in Einstellungen its recipients turn it off with. */
+  offSwitch: PushOffSwitch;
   recipientUserIds: readonly string[];
   /** Markdown is stripped and the text cut to fit, see `composePushText`. */
   title: string;
@@ -128,7 +132,24 @@ const recipientIdOf = (
   typeof subscription.user === 'object' ? subscription.user?.id : (subscription.user ?? undefined);
 
 /**
- * Queues a push for every device of the given people and starts working on it.
+ * Who of the given people turned this push off in Einstellungen. An emergency and a report to
+ * whoever is on duty get past every switch, whatever their caller names.
+ */
+const findSwitchedOffIds = async (
+  { kind, offSwitch }: Pick<QueuedPush, 'kind' | 'offSwitch'>,
+  userIds: ReadonlySet<string>,
+): Promise<Set<string>> => {
+  if (offSwitch === 'none' || isUrgentKind(kind) || userIds.size === 0) return new Set();
+  const users = await prisma.user.findMany({
+    where: { uuid: { in: [...userIds] }, [PUSH_SWITCH_COLUMN[offSwitch]]: false },
+    select: { uuid: true },
+  });
+  return new Set(users.map((user) => user.uuid));
+};
+
+/**
+ * Queues a push for every device of the given people, except those who turned pushes of its
+ * kind off, and starts working on it.
  *
  * Returns once the deliveries are stored, not once they are sent. From then on they survive
  * a restart of this replica.
@@ -138,7 +159,9 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
     'push.enqueue',
     async (span) => {
       const payload = await getPayload({ config });
-      const recipients = new Set(push.recipientUserIds);
+      const addressed = new Set(push.recipientUserIds);
+      const switchedOff = await findSwitchedOffIds(push, addressed);
+      const recipients = new Set([...addressed].filter((id) => !switchedOff.has(id)));
       const { docs: found } = await payload.find({
         collection: 'push-notification-subscriptions',
         where: { user: { in: [...recipients] } },
@@ -167,6 +190,7 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
         'push.kind': push.kind,
         'push.recipients': recipients.size,
         'push.recipients_without_device': withoutDevice,
+        'push.recipients_switched_off': switchedOff.size,
         'push.subscriptions': subscriptions.length,
         'push.subscriptions_notifications_off': notificationsOff,
         'chat.id': push.chatId,

@@ -91,8 +91,8 @@ SELECTABLE_GROUPS = [
     },
     {
         "id": get_env_int("CEVIDB_GROUP_EMERGENCY_CENTER", 113),
-        "group_name": "Notfallzentrale",
-        "role_name": "Notfallzentrale",
+        "group_name": "Einsatzzentrale",
+        "role_name": "Einsatzzentrale",
         "role_class": "editor",
         "description": "Handles the emergency alerts and plans the emergency piket.",
     },

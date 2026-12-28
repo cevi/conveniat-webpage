@@ -132,6 +132,16 @@ const prisma = {
       hiddenFor = hiddenFor.filter((id) => !returned.includes(id));
       return Promise.resolve(returned.map((userId) => ({ userId })));
     },
+    findMany: ({
+      where,
+    }: {
+      where: { chatId: string; chatPermission: { in: string[] } };
+    }): Promise<{ userId: string }[]> =>
+      Promise.resolve(
+        memberships.filter(
+          (m) => m.chatId === where.chatId && where.chatPermission.in.includes(m.chatPermission),
+        ),
+      ),
     findUnique: ({
       where,
     }: {

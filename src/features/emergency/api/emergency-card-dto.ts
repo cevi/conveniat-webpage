@@ -7,6 +7,11 @@ export interface EmergencyCardDocument {
   url: string | undefined;
 }
 
+export interface EmergencyPhoneNumber {
+  label: string | undefined;
+  number: string;
+}
+
 export interface EmergencyCardImage {
   id: string;
   url: string | undefined;
@@ -22,10 +27,9 @@ export interface EmergencyCardImage {
 /** An emergency card as the app receives it: what the card renders, and nothing else. */
 export interface EmergencyCardDto extends Pick<
   EmergencyCard,
-  'id' | 'title' | 'description' | 'procedure'
+  'id' | 'title' | 'description' | 'procedure' | 'section' | 'icon'
 > {
-  isExpandedByDefault: boolean;
-  isNonMinifiable: boolean;
+  phoneNumbers: EmergencyPhoneNumber[];
   documents: EmergencyCardDocument[];
   images: EmergencyCardImage[];
 }
@@ -47,8 +51,12 @@ export const toEmergencyCardDto = (card: EmergencyCard): EmergencyCardDto => ({
   title: card.title,
   description: card.description,
   procedure: card.procedure,
-  isExpandedByDefault: card.isExpandedByDefault === true,
-  isNonMinifiable: card.isNonMinifiable === true,
+  section: card.section,
+  icon: card.icon,
+  phoneNumbers: (card.phoneNumbers ?? []).map(({ label, number }) => ({
+    label: label ?? undefined,
+    number,
+  })),
   documents: (card.documents ?? [])
     .filter((document_) => isPopulated(document_))
     .map((document_) => ({

@@ -33,6 +33,8 @@ interface PublishAnnouncementArguments {
   messageUuid: string;
   channelId: string;
   localizedPayload: Record<string, AnnouncementLocalePayload>;
+  /** Reaches the whole channel, whatever its members turned off or muted. */
+  isWarning: boolean;
   authorUuid: string;
   publishedAt: Date;
   request: PayloadRequest;
@@ -43,6 +45,7 @@ const publishAnnouncementToPostgres = async ({
   messageUuid,
   channelId,
   localizedPayload,
+  isWarning,
   authorUuid,
   publishedAt,
   request,
@@ -136,6 +139,8 @@ const publishAnnouncementToPostgres = async ({
   if (recipientUserIds.length > 0 && defaultText !== '') {
     sendNotification(defaultText, recipientUserIds, chatUuid, createdMessage.uuid, {
       kind: PushNotificationKind.ANNOUNCEMENT,
+      offSwitch: isWarning ? 'none' : 'announcements',
+      ignoreMute: isWarning,
     }).catch((error: unknown) => {
       request.payload.logger.error(
         { error, 'chat.id': chatUuid, 'message.id': createdMessage.uuid },
@@ -333,6 +338,7 @@ const afterAnnouncementChange: CollectionAfterChangeHook<Announcement> = async (
       messageUuid: chatMessageUuid,
       channelId: relationId(doc.channel) ?? '',
       localizedPayload,
+      isWarning: doc.isWarning === true,
       authorUuid: relationId(doc.author) ?? request.user?.id ?? '',
       publishedAt: new Date(doc.publishedAt ?? Date.now()),
       request,
@@ -541,6 +547,23 @@ export const AnnouncementsCollection: CollectionConfig = {
       type: 'relationship',
       relationTo: 'announcement-channels',
       required: true,
+    },
+    {
+      name: 'isWarning',
+      label: {
+        en: 'Warning',
+        de: 'Warnung',
+        fr: 'Avertissement',
+      },
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description: {
+          en: 'Only for real warnings, like a storm, a blocked area or undrinkable water. The push then also reaches those who turned announcements off or muted the channel. Set it before publishing: a change afterwards sends no new push.',
+          de: 'Nur für echte Warnungen, zum Beispiel vor einem Gewitter, einem gesperrten Gelände oder ungeniessbarem Wasser. Der Push erreicht dann auch alle, die Ankündigungen ausgeschaltet oder den Kanal stumm geschaltet haben. Vor dem Veröffentlichen setzen: Eine Änderung danach löst keinen neuen Push aus.',
+          fr: "Uniquement pour de vrais avertissements, comme un orage, un terrain fermé ou de l'eau non potable. La notification push atteint alors aussi les personnes qui ont désactivé les annonces ou mis le canal en sourdine. À cocher avant la publication : une modification ultérieure n'envoie pas de nouvelle notification.",
+        },
+      },
     },
     {
       name: 'status',
