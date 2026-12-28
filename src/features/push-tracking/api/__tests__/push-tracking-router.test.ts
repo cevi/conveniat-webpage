@@ -311,7 +311,7 @@ describe('pushTrackingRouter push devices of a person', () => {
     mockPayloadFind.mockResolvedValue({ docs: [lenasPhone] });
 
     await expect(callerAs(fullAdmin).getPushDeviceList({ userId: 'user-lena' })).resolves.toEqual([
-      lenasPhone,
+      { ...lenasPhone, notificationsEnabled: true },
     ]);
     expect(mockPayloadFind).toHaveBeenCalledWith(
       expect.objectContaining({ where: { user: { equals: 'user-lena' } } }),

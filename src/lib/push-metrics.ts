@@ -92,6 +92,17 @@ const droppedCounter = defineCounter<{ kind: PushNotificationKind; reason: PushD
   description: 'Deliveries the queue gave up on, by why',
 });
 
+/** Why a device of a recipient got no delivery at all. */
+export type PushSkipReason =
+  /** Notifications for the app are off in the phone's settings, see `notificationsEnabled`. */
+  'notifications_off';
+
+const skippedCounter = defineCounter<{ kind: PushNotificationKind; reason: PushSkipReason }>({
+  scope: SCOPE,
+  name: 'push_deliveries_skipped_total',
+  description: 'Devices of a recipient that got no delivery, by why',
+});
+
 const completionDuration = defineHistogram<{ kind: PushNotificationKind }>({
   scope: SCOPE,
   name: 'push_notification_completion_seconds',
@@ -128,6 +139,14 @@ export const recordPushTrackingEvent = (
 
 export const recordPushDeliveriesEnqueued = (kind: PushNotificationKind, count: number): void => {
   enqueuedCounter.add(count, { kind });
+};
+
+export const recordPushDeliveriesSkipped = (
+  kind: PushNotificationKind,
+  reason: PushSkipReason,
+  count: number,
+): void => {
+  if (count > 0) skippedCounter.add(count, { kind, reason });
 };
 
 export const recordPushDeliveriesDropped = (

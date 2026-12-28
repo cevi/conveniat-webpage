@@ -433,6 +433,12 @@ export function useNativePush(): {
    */
   const registeredTokenReference = useRef<string | undefined>(undefined);
   const registrationInFlightReference = useRef<string | undefined>(undefined);
+  /**
+   * Whether the system showed notifications at the last registration of
+   * `registeredTokenReference`. A change, turned off or on in the phone's settings, is new
+   * information about the same token and is registered again.
+   */
+  const registeredNotificationsEnabledReference = useRef<boolean | undefined>(undefined);
   /** Token already removed from the backend because it arrived while push is opted out. */
   const optedOutTokenReference = useRef<string | undefined>(undefined);
   /** What the latest token event without a session still has to tell the backend after a login. */
@@ -486,11 +492,15 @@ export function useNativePush(): {
       token: string,
       platform: 'ios' | 'android',
       rendersChatNotifications: boolean,
+      notificationsEnabled: boolean,
     ): Promise<void> => {
       // A repeat emission for a token that is already registered, or one whose call is
       // still open, carries no new information - it only adds a competitor for the same
       // row. A failed attempt clears both, so a genuine retry still gets through.
-      if (registeredTokenReference.current === token) {
+      if (
+        registeredTokenReference.current === token &&
+        registeredNotificationsEnabledReference.current === notificationsEnabled
+      ) {
         console.log('[NativePush:PWA] registerDevice: token already registered, skipping');
         return;
       }
@@ -502,16 +512,34 @@ export function useNativePush(): {
       setHasRegistrationFailed(false);
 
       try {
-        console.log('[NativePush:PWA] calling registerDevice: platform =', platform);
-        addLog(`Calling registerDevice: platform=${platform}`);
+        console.log(
+          '[NativePush:PWA] calling registerDevice: platform =',
+          platform,
+          '| notificationsEnabled =',
+          notificationsEnabled,
+        );
+        addLog(
+          `Calling registerDevice: platform=${platform}, notificationsEnabled=${String(notificationsEnabled)}`,
+        );
         const { getOrCreateDeviceId } = await import('@/utils/device-id');
         const deviceId = getOrCreateDeviceId();
-        await registerDevice({ token, platform, deviceId, rendersChatNotifications });
+        const result = await registerDevice({
+          token,
+          platform,
+          deviceId,
+          rendersChatNotifications,
+          notificationsEnabled,
+        });
+        // A replica still on the previous release answers without `isStored`; it stored the row.
+        const isStored = (result as { isStored?: boolean }).isStored !== false;
         registeredTokenReference.current = token;
-        writePreference('native-push-registered-token', token);
-        console.log('[NativePush:PWA] registerDevice: success');
-        addLog(`registerDevice: success`);
-        setIsRegisteredOnBackend(true);
+        registeredNotificationsEnabledReference.current = notificationsEnabled;
+        // A phone with notifications off and no subscription yet gets none; it registers
+        // once they are on.
+        if (isStored) writePreference('native-push-registered-token', token);
+        console.log('[NativePush:PWA] registerDevice: success, stored =', isStored);
+        addLog(`registerDevice: success, stored=${String(isStored)}`);
+        setIsRegisteredOnBackend(isStored);
         setIsUnauthenticated(false);
         setLastError(undefined);
       } catch (error: unknown) {
@@ -671,6 +699,9 @@ export function useNativePush(): {
           // Android builds that draw a chat's notification themselves say so with the token;
           // the server then sends them chat messages as data, see `push-transport`.
           const rendersChatNotifications = payload['rendersChatNotifications'] === true;
+          // Whether the phone's settings let the app's notifications through. App builds that
+          // read the token only while they did leave it out.
+          const notificationsEnabled = payload['notificationsEnabled'] !== false;
           console.log('[NativePush:PWA] token received: platform =', platform);
           if (typeof token === 'string' && typeof platform === 'string') {
             // The native shell has Firebase issue a new token right after deleting one and
@@ -678,21 +709,39 @@ export function useNativePush(): {
             // push. While they opted out it is not registered, and removed from the backend
             // once in case an earlier build or a failed delete left it there.
             updateSubscription(() => {
-              if (!readPreference('native-push-opted-out')) {
-                optedOutTokenReference.current = undefined;
-                void handleRegisterDevice(
-                  token,
-                  platform as 'ios' | 'android',
-                  rendersChatNotifications,
-                );
-              } else if (optedOutTokenReference.current !== token) {
-                optedOutTokenReference.current = token;
-                void handleUnregisterDevice(token, platform as 'ios' | 'android');
+              if (readPreference('native-push-opted-out')) {
+                if (optedOutTokenReference.current !== token) {
+                  optedOutTokenReference.current = token;
+                  void handleUnregisterDevice(token, platform as 'ios' | 'android');
+                }
+                return;
               }
+              optedOutTokenReference.current = undefined;
+              // Notifications off and no subscription of this token to update: Android hands out
+              // a token before the user was ever asked, and a subscription nothing is sent to
+              // helps nobody. It registers once they are on.
+              if (
+                !notificationsEnabled &&
+                readPreference('native-push-registered-token') !== token
+              ) {
+                console.log(
+                  '[NativePush:PWA] notifications off for an unregistered token, skipping',
+                );
+                return;
+              }
+              void handleRegisterDevice(
+                token,
+                platform as 'ios' | 'android',
+                rendersChatNotifications,
+                notificationsEnabled,
+              );
             });
             // A token does not say that push is allowed: Android issues one without permission. The
             // status the app sends along does.
-            setStatus((previous) => (previous === 'unknown' ? 'granted' : previous));
+            setStatus((previous) => {
+              if (previous !== 'unknown') return previous;
+              return notificationsEnabled ? 'granted' : 'denied';
+            });
             setHasToken(true);
             setLastError(undefined);
           }
