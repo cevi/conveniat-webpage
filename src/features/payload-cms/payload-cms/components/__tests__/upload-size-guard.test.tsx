@@ -17,6 +17,15 @@ jest.mock('@payloadcms/ui', () => ({
       mockToastError(message);
     },
   },
+  useConfig: (): unknown => ({
+    config: {
+      collections: [
+        { slug: 'documents', upload: {} },
+        { slug: 'form_collection', upload: {} },
+        { slug: 'generic-page' },
+      ],
+    },
+  }),
   useTranslation: (): unknown => ({ i18n: { language: mockLanguage } }),
 }));
 
@@ -43,6 +52,7 @@ describe('UploadSizeGuard', () => {
   beforeEach(() => {
     mockToastError.mockReset();
     mockLanguage = 'de';
+    globalThis.history.replaceState({}, '', '/admin');
   });
 
   it('lets a file within the limit through to the upload field', () => {
@@ -82,6 +92,41 @@ describe('UploadSizeGuard', () => {
     expect(onFile).not.toHaveBeenCalled();
     expect(mockToastError).toHaveBeenCalledWith(
       '«lagerfoto.png» ist 200\u00A0MB gross. Erlaubt sind höchstens 100\u00A0MB pro Datei.',
+    );
+  });
+
+  it.each([
+    ['/admin/collections/documents', undefined, true],
+    ['/admin/collections/form_collection', undefined, false],
+    ['/admin/collections/form_collection/create', 'form_collection', false],
+    // a page has fields for documents, and opens them in a drawer
+    ['/admin/collections/generic-page/1', 'generic-page', true],
+    ['/admin/collections/form_collection/1', 'documents', true],
+    ['/admin/collections/documents/1', 'form_collection', false],
+  ])('on %s, in the edit view of %s, takes a PDF of 200 MB: %s', (path, editView, taken) => {
+    globalThis.history.replaceState({}, '', path);
+    const onFile = jest.fn();
+    render(
+      <UploadSizeGuard>
+        <main className={editView === undefined ? '' : `collection-edit--${editView}`}>
+          <input type="file" aria-label="upload" onChange={onFile} />
+        </main>
+      </UploadSizeGuard>,
+    );
+
+    fireEvent.change(screen.getByLabelText('upload'), {
+      target: { files: [fileOfSize('lagerplan.pdf', MAX_UPLOAD_FILE_BYTES * 2)] },
+    });
+
+    expect(onFile).toHaveBeenCalledTimes(taken ? 1 : 0);
+    expect(mockToastError.mock.calls).toEqual(
+      taken
+        ? []
+        : [
+            [
+              '«lagerplan.pdf» ist 200\u00A0MB gross. Erlaubt sind höchstens 100\u00A0MB pro Datei.',
+            ],
+          ],
     );
   });
 

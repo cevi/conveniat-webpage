@@ -40,29 +40,30 @@ const formatBytes = (bytes: number, locale: Locale): string => {
 };
 
 /**
- * How large a file an editor may pick. Node has to read an image to make its smaller versions,
- * and an SVG or XML file to check it for scripts, so those keep the limit of what passes through
- * the server. Everything else can only be meant for the documents.
+ * How large a document may be. Node has to read an image to make its smaller versions, and an SVG
+ * or XML file to check it for scripts, so those keep the limit of what passes through the server.
  *
- * @param file - the MIME type of the picked file, as the browser names it
+ * @param file - the MIME type of the document, as the browser names it
  * @returns the limit in bytes
  */
-export const maxFileBytesFor = ({ type }: { type: string }): number =>
+export const maxDocumentBytesFor = ({ type }: { type: string }): number =>
   /^image\/|[+/]xml$/.test(type) ? MAX_UPLOAD_FILE_BYTES : MAX_DOCUMENT_FILE_BYTES;
 
 /**
  * Names the file and its size, for the admin panel, which refuses the file before sending it.
  *
- * @param file - the name, byte size and MIME type of the refused file
+ * @param file - the name and byte size of the refused file
+ * @param maxBytes - the limit the file is above
  * @param locale - the admin panel's language
  * @returns the message to show the editor
  */
 export const fileTooLargeMessageFor = (
-  { name, size, type }: { name: string; size: number; type: string },
+  { name, size }: { name: string; size: number },
+  maxBytes: number,
   locale: Locale,
 ): string => {
   const actual = formatBytes(size, locale);
-  const limit = formatBytes(maxFileBytesFor({ type }), locale);
+  const limit = formatBytes(maxBytes, locale);
   switch (locale) {
     case 'en': {
       return `“${name}” is ${actual}. Files can be at most ${limit}.`;

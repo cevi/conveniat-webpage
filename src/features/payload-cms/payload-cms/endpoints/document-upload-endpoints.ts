@@ -1,10 +1,11 @@
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import {
   fileTooLargeMessageFor,
-  maxFileBytesFor,
+  maxDocumentBytesFor,
 } from '@/features/payload-cms/payload-cms/utils/upload-size-limit';
 import { startPresignedMultipartUpload } from '@/lib/presigned-urls';
 import { S3_BUCKET_NAME, s3Client } from '@/lib/s3';
+import type { ListMultipartUploadsCommandOutput, MultipartUpload } from '@aws-sdk/client-s3';
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -80,9 +81,19 @@ const readUpload = async (
  * no listing of the bucket shows them. Running with every new upload saves a scheduled task.
  */
 const abortAbandonedUploads = async (): Promise<void> => {
-  const { Uploads: uploads = [] } = await s3Client.send(
-    new ListMultipartUploadsCommand({ Bucket: S3_BUCKET_NAME }),
-  );
+  const uploads: MultipartUpload[] = [];
+  let page: ListMultipartUploadsCommandOutput | undefined;
+  do {
+    page = await s3Client.send(
+      new ListMultipartUploadsCommand({
+        Bucket: S3_BUCKET_NAME,
+        KeyMarker: page?.NextKeyMarker,
+        UploadIdMarker: page?.NextUploadIdMarker,
+      }),
+    );
+    uploads.push(...(page.Uploads ?? []));
+  } while (page.IsTruncated === true && page.NextKeyMarker !== undefined);
+
   const abandoned = uploads.filter(
     ({ Initiated: startedAt }) =>
       startedAt !== undefined && Date.now() - startedAt.getTime() > ABANDONED_AFTER_MS,
@@ -112,10 +123,11 @@ export const startDocumentUploadHandler: PayloadHandler = async (request) => {
     mimeType: contentType,
   });
 
-  const maxBytes = maxFileBytesFor({ type: contentType });
+  const maxBytes = maxDocumentBytesFor({ type: contentType });
   if (size > maxBytes) {
     const message = fileTooLargeMessageFor(
-      { name: originalName, size, type: contentType },
+      { name: originalName, size },
+      maxBytes,
       getAdminLocale(request.i18n),
     );
     return Response.json({ errors: [{ message }] }, { status: 413 });

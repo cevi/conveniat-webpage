@@ -45,8 +45,6 @@ const failedText = (name: string, locale: Locale): string => {
   }
 };
 
-const askBeforeLeaving = (event: BeforeUnloadEvent): void => event.preventDefault();
-
 /** Uploads the file of a document and shows how far it is. */
 const uploadWithProgress = async (
   file: File,
@@ -74,7 +72,11 @@ const uploadWithProgress = async (
     });
   };
 
-  window.addEventListener('beforeunload', askBeforeLeaving);
+  // a listener of its own, so that one finished upload does not end the warning of the others
+  const over = new AbortController();
+  window.addEventListener('beforeunload', (event) => event.preventDefault(), {
+    signal: over.signal,
+  });
   showProgress(0);
   try {
     return await uploadDocument(file, { onProgress: showProgress, signal: cancel.signal });
@@ -85,7 +87,7 @@ const uploadWithProgress = async (
     }
     return undefined;
   } finally {
-    window.removeEventListener('beforeunload', askBeforeLeaving);
+    over.abort();
     toast.dismiss(toastId);
   }
 };

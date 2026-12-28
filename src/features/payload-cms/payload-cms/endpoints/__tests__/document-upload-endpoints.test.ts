@@ -117,6 +117,31 @@ describe('starting the upload of a document', () => {
     expect(mockStart).not.toHaveBeenCalled();
   });
 
+  it('looks for abandoned uploads on every page of the listing', async () => {
+    mockSend.mockImplementation((command: unknown) => {
+      if (!(command instanceof ListMultipartUploadsCommand)) return Promise.resolve({});
+      return Promise.resolve(
+        command.input.KeyMarker === 'running' && command.input.UploadIdMarker === 'running-id'
+          ? { Uploads: [{ Key: 'old', UploadId: 'old-id', Initiated: hoursAgo(25) }] }
+          : {
+              Uploads: [{ Key: 'running', UploadId: 'running-id', Initiated: hoursAgo(5) }],
+              IsTruncated: true,
+              NextKeyMarker: 'running',
+              NextUploadIdMarker: 'running-id',
+            },
+      );
+    });
+
+    await startDocumentUploadHandler(
+      request({ filename: 'lagerfilm.mp4', mimeType: 'video/mp4', size: 10 }),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(sent(AbortMultipartUploadCommand)).toEqual([
+      { Bucket: 'test-bucket', Key: 'old', UploadId: 'old-id' },
+    ]);
+  });
+
   it('drops uploads nobody finished within a day, and only those', async () => {
     mockSend.mockImplementation((command: unknown) =>
       Promise.resolve(
