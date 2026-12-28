@@ -28,6 +28,7 @@ import { TopicCard, TopicSettingsSheet } from '@/features/chat/components/forum/
 import { ZentraleLink } from '@/features/chat/components/forum/zentrale-link';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useIntroSeen } from '@/hooks/use-intro-seen';
+import { toastForumError } from '@/lib/forum-error-toast';
 import { FORUM_POST_KINDS, forumKindLabel, type ForumPostKindValue } from '@/lib/forum-shared';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
@@ -81,6 +82,7 @@ const TopicSubscriptionButton: React.FC<{
   const queryClient = useQueryClient();
   const { mutate, isPending } = useMutation(
     trpc.forum.updateForumTopicSubscription.mutationOptions({
+      onError: (error) => toastForumError(error, locale),
       onSettled: () =>
         void queryClient.invalidateQueries(trpc.forum.getForumTopicList.pathFilter()),
     }),

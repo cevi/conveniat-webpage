@@ -1,6 +1,7 @@
 /**
  * @jest-environment jsdom
  */
+import { Toaster } from '@/components/ui/toast';
 import type { ForumConversationSummary } from '@/features/chat/api/forum/forum-conversations';
 import type { ForumIntroTexts } from '@/features/chat/api/forum/forum-intro';
 import type { ForumTopic } from '@/features/chat/api/forum/forum-queries';
@@ -124,7 +125,13 @@ const renderForum = (): { calls: { path: string; input: unknown }[] } => {
   if (failing === 'forum.getForumPostList') {
     queryClient.removeQueries({ queryKey: trpc.forum.getForumPostList.pathKey() });
   }
-  render(<ForumOverview />, { wrapper });
+  render(
+    <>
+      <ForumOverview />
+      <Toaster locale="de" />
+    </>,
+    { wrapper },
+  );
   return { calls };
 };
 
@@ -411,6 +418,36 @@ describe('the feed of a topic', () => {
       'Zur Freigabe',
       'Gemeldet oder ausgeblendet',
     ]);
+  });
+
+  it('says so when the bell of the topic could not be changed', async () => {
+    failing = 'forum.updateForumTopicSubscription';
+    renderForum();
+
+    fireEvent.click(screen.getByRole('button', { name: /abonnieren/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Das hat nicht geklappt. Versuche es nochmals.');
+  });
+
+  it.each([
+    ['forum.updateForumTopicSubscription', 0],
+    ['forum.updateForumTopicConversationPush', 1],
+  ])('says inside the settings that %s failed, until they are closed', async (path, index) => {
+    topics = [topic({ isAdmin: true, allowsPrivateConversations: true })];
+    failing = path;
+    renderForum();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen des Themas' }));
+    fireEvent.click(screen.getAllByRole('switch')[index] as HTMLElement);
+
+    // the sheet lies over the page and its toasts, so the message belongs into it
+    const alert = await within(screen.getByRole('dialog')).findByRole('alert');
+    expect(alert.textContent).toBe('Das hat nicht geklappt. Versuche es nochmals.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Schliessen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen des Themas' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).toBeNull();
   });
 
   it('offers its Kernteam the flagged posts and the settings of the topic instead of the bell', () => {

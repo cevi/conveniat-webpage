@@ -35,6 +35,7 @@ import { useChatSSE } from '@/features/chat/hooks/use-chat-sse';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useToggleForumLike } from '@/hooks/use-toggle-forum-like';
 import { forumErrorTexts } from '@/lib/forum-error-texts';
+import { toastForumError } from '@/lib/forum-error-toast';
 import {
   FORUM_LIKE_EMOJI,
   forumCapacityLabel,
@@ -372,8 +373,10 @@ const PostHeader: React.FC<{
   const statusFailure = useForumStatusFailure(post.id);
 
   const like = useToggleForumLike();
+  const fail = (error: unknown): void => toastForumError(error, locale);
   const subscribe = useMutation(
     trpc.forum.updateForumPostSubscription.mutationOptions({
+      onError: fail,
       onSettled: () =>
         void queryClient.invalidateQueries(
           trpc.forum.getForumPost.queryFilter({ postId: post.id }),
@@ -382,6 +385,7 @@ const PostHeader: React.FC<{
   );
   const withdraw = useMutation(
     trpc.forum.endForumPostAssignment.mutationOptions({
+      onError: fail,
       onSettled: () =>
         void queryClient.invalidateQueries(
           trpc.forum.getForumPost.queryFilter({ postId: post.id }),
@@ -900,6 +904,7 @@ const ForumPostLoaded: React.FC<{ post: ForumPostDetail; locale: Locale }> = ({ 
   const { data: currentUserId } = useQuery(trpc.chat.user.queryOptions({}));
   const restore = useMutation(
     trpc.forum.restoreForumMessage.mutationOptions({
+      onError: (error) => toastForumError(error, locale),
       onSettled: () => void queryClient.invalidateQueries(trpc.chat.infiniteMessages.pathFilter()),
     }),
   );

@@ -7,12 +7,15 @@ import { Switch } from '@/components/ui/switch';
 import type { ForumTopic } from '@/features/chat/api/forum/forum-queries';
 import { forumText } from '@/features/chat/components/forum/forum-texts';
 import { ForumTopicIconView } from '@/features/chat/components/forum/forum-topic-icon';
+import { forumErrorTexts } from '@/lib/forum-error-texts';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
+import { userErrorMessage } from '@/utils/user-error-message';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, History, Lock } from 'lucide-react';
 import type React from 'react';
 import type { RefObject } from 'react';
+import { useState } from 'react';
 
 /**
  * The head of a topic's feed: what it is for, who answers there, and the way to write its
@@ -76,18 +79,26 @@ export const TopicSettingsSheet: React.FC<{
   const queryClient = useQueryClient();
   const refresh = (): void =>
     void queryClient.invalidateQueries(trpc.forum.getForumTopicList.pathFilter());
-  const posts = useMutation(
-    trpc.forum.updateForumTopicSubscription.mutationOptions({ onSettled: refresh }),
-  );
+  const [error, setError] = useState<string | undefined>();
+  const callbacks = {
+    onMutate: (): void => setError(undefined),
+    onError: (caught: unknown): void =>
+      setError(userErrorMessage(caught, locale, forumErrorTexts, forumText.changeFailed)),
+    onSettled: refresh,
+  };
+  const posts = useMutation(trpc.forum.updateForumTopicSubscription.mutationOptions(callbacks));
   const conversations = useMutation(
-    trpc.forum.updateForumTopicConversationPush.mutationOptions({ onSettled: refresh }),
+    trpc.forum.updateForumTopicConversationPush.mutationOptions(callbacks),
   );
   const conversationPush = topic.conversationPushOff !== true;
 
   return (
     <BottomSheet
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(isOpen) => {
+        setError(undefined);
+        onOpenChange(isOpen);
+      }}
       title={forumText.topicSettings[locale]}
       anchor={anchor}
     >
@@ -127,6 +138,14 @@ export const TopicSettingsSheet: React.FC<{
             </li>
           )}
         </Card>
+        {error !== undefined && (
+          <p
+            role="alert"
+            className="bg-danger-soft text-danger-text rounded-xl px-3 py-2 text-[13px] font-medium"
+          >
+            {error}
+          </p>
+        )}
         <Card as="ul" divided>
           <li>
             <ListRow href={`/app/forum/topic/${topic.id}/protocol`}>
