@@ -1,9 +1,10 @@
 'use client';
 import { Button } from '@/components/ui/buttons/button';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useLogin } from '@/hooks/use-login';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { handleLogin } from '@/utils/login-handler';
 import { LogIn } from 'lucide-react';
 import type React from 'react';
 
@@ -15,16 +16,19 @@ const loginText: StaticTranslationString = {
 
 export const LoginButton: React.FC = () => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
+  const { login, isConnecting } = useLogin();
 
   return (
     <Button
       variant="primary"
       size="touch"
       className="w-full"
-      onClick={() => handleLogin('/entrypoint')}
+      disabled={isConnecting}
+      onClick={() => login('/entrypoint')}
     >
-      <LogIn aria-hidden="true" />
-      {loginText[locale]}
+      <LoginButtonContent isConnecting={isConnecting} locale={locale} icon={LogIn}>
+        {loginText[locale]}
+      </LoginButtonContent>
     </Button>
   );
 };

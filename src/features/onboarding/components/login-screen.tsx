@@ -1,12 +1,11 @@
 'use client';
 
 import { Button } from '@/components/ui/buttons/button';
-import { useNativeAppLoginEvents } from '@/features/onboarding/hooks/use-native-app-login-events';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
+import { useLogin } from '@/hooks/use-login';
 import type { StaticTranslationString } from '@/types/types';
-import { handleLogin } from '@/utils/login-handler';
-import { Loader2 } from 'lucide-react';
 import type React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 const loginText: StaticTranslationString = {
   en: 'Some app functionality require authentication, please log in.',
@@ -18,12 +17,6 @@ const loginButtonText: StaticTranslationString = {
   en: 'Login with Cevi.DB',
   de: 'Anmelden mit Cevi.DB',
   fr: 'Se connecter avec Cevi.DB',
-};
-
-const loadingText: StaticTranslationString = {
-  en: 'Connecting...',
-  de: 'Verbinde...',
-  fr: 'Connexion...',
 };
 
 const errorText: StaticTranslationString = {
@@ -50,52 +43,14 @@ const entrypointWithTarget = (): string => {
   return parameters.size === 0 ? '/entrypoint' : `/entrypoint?${parameters.toString()}`;
 };
 
-/** Timeout for the redirect to hitobito (not the full OAuth flow) */
-const REDIRECT_TIMEOUT_MS = 15_000;
-
 export const LoginScreen: React.FC<{ locale: 'de' | 'fr' | 'en' }> = ({ locale }) => {
-  const [isLoading, setIsLoading] = useState(false);
+  const { login, isConnecting } = useLogin();
   const [hasError, setHasError] = useState(false);
-  const timeoutReference = useRef<NodeJS.Timeout | null>(null);
 
-  // Clean up timeout on unmount (in case component unmounts during redirect)
-  useEffect(() => {
-    return (): void => {
-      if (timeoutReference.current) {
-        clearTimeout(timeoutReference.current);
-      }
-    };
-  }, []);
-
-  const clearRedirectTimeout = useCallback((): void => {
-    if (timeoutReference.current) clearTimeout(timeoutReference.current);
-  }, []);
-
-  const handleLoginClick = useCallback(() => {
-    // Reset error state and start loading
+  const handleLoginClick = (): void => {
     setHasError(false);
-    setIsLoading(true);
-
-    const showError = (): void => {
-      clearRedirectTimeout();
-      setIsLoading(false);
-      setHasError(true);
-    };
-    // if the redirect succeeded, this component would be unmounted
-    timeoutReference.current = setTimeout(showError, REDIRECT_TIMEOUT_MS);
-
-    // Trigger the OAuth redirect
-    handleLogin(entrypointWithTarget(), showError);
-  }, [clearRedirectTimeout]);
-
-  const stopWaiting = useCallback((): void => {
-    clearRedirectTimeout();
-    setIsLoading(false);
-  }, [clearRedirectTimeout]);
-
-  // In the native app the login opens in the system browser and this page stays: the redirect
-  // succeeded, so the timeout must not report it as failed, and closing the browser ends the wait.
-  useNativeAppLoginEvents({ onOpened: clearRedirectTimeout, onCancelled: stopWaiting });
+    login(entrypointWithTarget(), () => setHasError(true));
+  };
 
   return (
     <>
@@ -107,16 +62,11 @@ export const LoginScreen: React.FC<{ locale: 'de' | 'fr' | 'en' }> = ({ locale }
         size="touch"
         className="w-full"
         onClick={handleLoginClick}
-        disabled={isLoading}
+        disabled={isConnecting}
       >
-        {isLoading ? (
-          <>
-            <Loader2 className="h-5 w-5 animate-spin" />
-            <span>{loadingText[locale]}</span>
-          </>
-        ) : (
-          loginButtonText[locale]
-        )}
+        <LoginButtonContent isConnecting={isConnecting} locale={locale}>
+          {loginButtonText[locale]}
+        </LoginButtonContent>
       </Button>
       {hasError && (
         <p className="text-danger-text mt-4 text-center text-[15px] text-balance" role="alert">

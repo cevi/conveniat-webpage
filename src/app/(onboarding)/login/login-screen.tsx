@@ -1,8 +1,9 @@
 'use client';
 import { Button } from '@/components/ui/buttons/button';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { CenteredConveniatLogo } from '@/features/onboarding/components/centered-conveniat-logo';
+import { useLogin } from '@/hooks/use-login';
 import type { Locale, StaticTranslationString } from '@/types/types';
-import { handleLogin } from '@/utils/login-handler';
 import { loginFailedTranslation } from '@/utils/shared-translations';
 import Link from 'next/link';
 import type React from 'react';
@@ -42,10 +43,11 @@ export const LoginScreen: React.FC<{
   hasFailed: boolean;
 }> = ({ locale, returnPath, hasFailed }) => {
   const [couldNotStart, setCouldNotStart] = useState(false);
+  const { login, isConnecting } = useLogin();
 
   const handleLoginClick = (): void => {
     setCouldNotStart(false);
-    handleLogin(returnPath ?? '/entrypoint', () => setCouldNotStart(true));
+    login(returnPath ?? '/entrypoint', () => setCouldNotStart(true));
   };
 
   return (
@@ -63,8 +65,10 @@ export const LoginScreen: React.FC<{
           </p>
         )}
         <div className="flex flex-col gap-2">
-          <Button variant="primary" size="touch" onClick={handleLoginClick}>
-            {loginButtonText[locale]}
+          <Button variant="primary" size="touch" onClick={handleLoginClick} disabled={isConnecting}>
+            <LoginButtonContent isConnecting={isConnecting} locale={locale}>
+              {loginButtonText[locale]}
+            </LoginButtonContent>
           </Button>
           {/* a file has no page to go back to, it would only ask for the login again */}
           {hasFailed && returnPath !== undefined && !returnPath.startsWith('/api/') && (

@@ -1,19 +1,20 @@
 'use client';
+import { connectingText } from '@/components/ui/buttons/login-button-content';
 import { IconTile } from '@/components/ui/icon-tile';
 import { SectionLabel } from '@/components/ui/section-label';
 import { forumMapText } from '@/features/map/components/forum/forum-map-texts';
 import { composerHrefFor } from '@/features/map/utils/nearest-annotation';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useLogin } from '@/hooks/use-login';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { useToggleForumLike } from '@/hooks/use-toggle-forum-like';
 import { FORUM_LIKE_EMOJI, forumStatusLabel } from '@/lib/forum-shared';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { handleLogin } from '@/utils/login-handler';
 import { cn } from '@/utils/tailwindcss-override';
-import { ChevronRight, Lock, LogIn, Plus, ThumbsUp, WifiOff } from 'lucide-react';
+import { ChevronRight, Loader2, Lock, LogIn, Plus, ThumbsUp, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
 
@@ -63,9 +64,10 @@ const ActionRowContent: React.FC<{
   icon: React.ComponentProps<typeof IconTile>['icon'];
   title: string;
   description: string;
-}> = ({ icon, title, description }) => (
+  spins?: boolean;
+}> = ({ icon, title, description, spins = false }) => (
   <>
-    <IconTile icon={icon} />
+    <IconTile icon={icon} className={cn(spins && '[&_svg]:animate-spin')} />
     <span className="min-w-0 flex-1">
       <span className="block text-[15px] leading-5 font-semibold text-green-900">{title}</span>
       <span className="block text-[13px] leading-[18px] text-balance text-green-700">
@@ -147,6 +149,7 @@ export const AnnotationForumAndReportSection: React.FC<{
   // A report needs a login. A guest who sent one got a 401, which signs the client out and
   // sends it back to `/entrypoint`, out of the map they were using.
   const sessionStatus = useAuthStatus();
+  const { login, isConnecting } = useLogin();
   const isGuest = sessionStatus === 'unauthenticated';
   const isSignedIn = sessionStatus === 'authenticated';
   const { data: dashboard } = useQuery(
@@ -163,15 +166,24 @@ export const AnnotationForumAndReportSection: React.FC<{
     !isOnline || isGuest || sessionStatus === 'loading' ? (
       <button
         type="button"
-        onClick={() => handleLogin('/entrypoint')}
-        disabled={!isOnline || sessionStatus === 'loading'}
+        onClick={() => login('/entrypoint')}
+        disabled={!isOnline || sessionStatus === 'loading' || isConnecting}
         className={rowClassName}
       >
-        <ActionRowContent
-          icon={isOnline ? LogIn : WifiOff}
-          title={isOnline ? loginToReportText[locale] : offlineText[locale]}
-          description={isOnline ? loginToReportDescription[locale] : offlineDescription[locale]}
-        />
+        {isConnecting ? (
+          <ActionRowContent
+            icon={Loader2}
+            spins
+            title={connectingText[locale]}
+            description={loginToReportDescription[locale]}
+          />
+        ) : (
+          <ActionRowContent
+            icon={isOnline ? LogIn : WifiOff}
+            title={isOnline ? loginToReportText[locale] : offlineText[locale]}
+            description={isOnline ? loginToReportDescription[locale] : offlineDescription[locale]}
+          />
+        )}
       </button>
     ) : (
       <>

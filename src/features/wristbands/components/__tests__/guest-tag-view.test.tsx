@@ -32,7 +32,7 @@ describe('a band tapped by a guest', () => {
   it('offers the login and the stores on the website', () => {
     render(<GuestTagView inAppDesign={false} callbackUrl="/tag/0462415A7E2490" />);
     fireEvent.click(screen.getByRole('button', { name: 'Anmelden mit Cevi.DB' }));
-    expect(handleLogin).toHaveBeenCalledWith('/tag/0462415A7E2490');
+    expect(handleLogin).toHaveBeenCalledWith('/tag/0462415A7E2490', expect.any(Function));
     expect(storeLinks().map((link) => link.textContent)).toEqual([
       'Im App Store laden',
       'Bei Google Play laden',
