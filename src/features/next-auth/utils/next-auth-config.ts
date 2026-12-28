@@ -76,12 +76,13 @@ const CEVI_DB_CLIENT_SECRET = environmentVariables.CEVI_DB_CLIENT_SECRET;
 
 /**
  * How long a session lives after its last token refresh, in seconds. Hitobito keeps a refresh
- * token for `oidc.refresh_token_expires_in`, 7 days, counted from the refresh that issued it, and
+ * token for the days set on the OAuth application, counted from the refresh that issued it, and
  * its cleanup job deletes it after that. A session cookie that outlived it would only be refused
  * at its next refresh. The cookie is issued anew with every refresh, so with the same lifetime it
  * always ends first, and the user is simply signed out instead.
  */
-const CEVI_DB_REFRESH_TOKEN_LIFETIME = 7 * 24 * 60 * 60;
+const CEVI_DB_REFRESH_TOKEN_LIFETIME =
+  environmentVariables.CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS * 24 * 60 * 60;
 
 type UserGroup = NonNullable<User['groups']>[number];
 
@@ -433,9 +434,9 @@ const refreshedSession = (
 
 /**
  * Which session failed to refresh and how old its refresh token was. Cevi.DB keeps a refresh
- * token for 7 days, and the session cookie lives exactly as long, so a refusal of a younger one
- * means the token was used up elsewhere, not that it ran out. Both are missing on a session that
- * has not been refreshed since they were introduced.
+ * token for `CEVI_DB_REFRESH_TOKEN_LIFETIME`, and the session cookie lives exactly as long, so a
+ * refusal of a younger one means the token was used up elsewhere, not that it ran out. Both are
+ * missing on a session that has not been refreshed since they were introduced.
  */
 const sessionAgeAttributes = (token: JWT): Record<string, string | number> => ({
   ...(token.session_id === undefined ? {} : { 'auth.session_id': token.session_id }),
