@@ -23,6 +23,7 @@ import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { quartierRufnameOf, shortQuartierName } from '@/utils/quartier-names';
 import { reactToDomElement } from '@/utils/react-to-dom-element';
+import { cn } from '@/utils/tailwindcss-override';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useSearchParams } from 'next/navigation';
 import type React from 'react';
@@ -179,6 +180,8 @@ export const MapLibreRenderer = ({
   // address keeps the picker's parameters instead of naming a place.
   const searchParameters = useSearchParams();
   const isPickingForumSpot = enableSearch && searchParameters.get('pickForum') === '1';
+  const showDetails = !hideDrawer && !isPickingForumSpot;
+  const isPlaceOpen = showDetails && openAnnotation !== undefined;
   const noAnnotation = useCallback((): void => {}, []);
 
   useMapUrlSync(
@@ -245,7 +248,7 @@ export const MapLibreRenderer = ({
 
   return (
     <MapContextProvider map={map}>
-      {openAnnotation && !hideDrawer && !isPickingForumSpot && (
+      {isPlaceOpen && (
         <AnnotationDetailsDrawer
           closeDrawer={closeDrawer}
           annotation={openAnnotation}
@@ -255,7 +258,10 @@ export const MapLibreRenderer = ({
       <div className="h-full w-full" ref={(element) => setMapContainer(element ?? undefined)} />
       {/* the picker brings its own bar, with the way back and the locate button */}
       {enableSearch && !isPickingForumSpot && (
-        <MapSearchRow value={searchTerm} onSearch={handleSearch} results={searchResults} />
+        // on a desktop the search moves beside the panel of the place that is open
+        <div className={cn('absolute top-0 right-0 left-0', isPlaceOpen && 'xl:left-[380px]')}>
+          <MapSearchRow value={searchTerm} onSearch={handleSearch} results={searchResults} />
+        </div>
       )}
       {/* the forum belongs to the camp map, not to the small maps of a block or a message */}
       {enableSearch && (

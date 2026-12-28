@@ -12,6 +12,12 @@ const shareLabel: StaticTranslationString = {
   fr: 'Partager le lien',
 };
 
+const shareActionLabel: StaticTranslationString = {
+  en: 'Share',
+  de: 'Teilen',
+  fr: 'Partager',
+};
+
 const copiedLabel: StaticTranslationString = {
   en: 'Link copied',
   de: 'Link kopiert',
@@ -37,7 +43,7 @@ export const ShareLinkButton: React.FC<{
   locale: Locale;
   /** a round button on its own, as over the map of a detail page: no "Link kopiert" text */
   compact?: boolean;
-  /** says "Link teilen" next to the icon, for a row of labelled actions */
+  /** says "Teilen" next to the icon, for a row of labelled actions */
   withLabel?: boolean;
   className?: string;
 }> = ({ url, title, locale, compact = false, withLabel = false, className }) => {
@@ -89,7 +95,7 @@ export const ShareLinkButton: React.FC<{
       {feedback === undefined ? (
         <>
           <Share2 className="h-5 w-5" aria-hidden="true" />
-          {withLabel && <span>{shareLabel[locale]}</span>}
+          {withLabel && <span>{shareActionLabel[locale]}</span>}
         </>
       ) : (
         <>
