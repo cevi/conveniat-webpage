@@ -202,6 +202,7 @@ export const useOfflineDownload = (
     const cacheNamesToDelete = [
       CACHE_NAMES.PAGES,
       CACHE_NAMES.MAP_TILES,
+      CACHE_NAMES.MAP_TILES_BROWSED,
       CACHE_NAMES.OFFLINE_ASSETS,
       CACHE_NAMES.RSC,
       // Holds the "download done" flag. Left behind, the app still reported the content as
