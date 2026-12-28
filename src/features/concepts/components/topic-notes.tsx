@@ -155,13 +155,14 @@ export const TopicNotes: React.FC<{
       ref={column}
       data-notes
       className={cn(
-        'py-[18px] sm:pt-(--space) sm:pb-[10px]',
+        // the notes of the topic above may reach into the free space, and stay within reach there
+        'pointer-events-none py-[18px] sm:pt-(--space) sm:pb-[10px]',
         !isFree && 'sm:absolute sm:inset-x-0 sm:top-0 sm:z-1',
       )}
       style={{ '--space': `${first}px` } as React.CSSProperties}
       hidden={notes.length === 0}
     >
-      <aside aria-label={conceptText('fromReaders', locale)}>
+      <aside aria-label={conceptText('fromReaders', locale)} className="pointer-events-auto">
         <p
           className={cn(labelClassNames.reader, 'mb-[6px] text-[12.5px] leading-[22px] font-bold')}
         >
