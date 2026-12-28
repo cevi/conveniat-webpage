@@ -905,6 +905,9 @@ export const handleFetchEvent =
     // what stands there is for one person or guest and ends when their access does
     const isConceptPage = /^\/konzepte(?:\/|$)/.test(routedPath);
     const isAuthRequest = routedPath.startsWith('/api/auth/');
+    // The callback of a login in the native app redirects to the app's own URL scheme. Brave refuses
+    // that to a worker's fetch (ERR_UNSAFE_REDIRECT) and follows it only for the page itself.
+    const isLoginCallback = routedPath.startsWith('/api/auth/callback/');
     const isIngestRequest = routedPath.startsWith('/ingest');
     const isTrpcRequest = routedPath.startsWith('/api/trpc/');
     // Auth and tRPC are the only API routes with an offline answer below. For every other
@@ -928,8 +931,15 @@ export const handleFetchEvent =
       return;
     }
 
-    // avoid the service worker for admin panel, concept pages, ingest and plain API requests
-    if (isAdminPanel || isConceptPage || isIngestRequest || isApiWithoutOfflineStrategy) {
+    // avoid the service worker for admin panel, concept pages, ingest, login callbacks and plain
+    // API requests
+    if (
+      isAdminPanel ||
+      isConceptPage ||
+      isIngestRequest ||
+      isLoginCallback ||
+      isApiWithoutOfflineStrategy
+    ) {
       return;
     }
 
