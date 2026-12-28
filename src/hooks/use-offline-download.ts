@@ -88,7 +88,6 @@ const savePages = (
         case ServiceWorkerMessages.OFFLINE_DOWNLOAD_PROGRESS: {
           expectWord();
           onProgress(data.payload as OfflineDownloadProgress);
-
           break;
         }
         case ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE: {
@@ -96,12 +95,10 @@ const savePages = (
           break;
         }
         case ServiceWorkerMessages.OFFLINE_DOWNLOAD_FAILED: {
-          {
-            finish(false);
-            // No default
-          }
+          finish(false);
           break;
         }
+        // No default
       }
     };
     navigator.serviceWorker.addEventListener('message', handleMessage);
@@ -136,8 +133,10 @@ const download = async (
   // both to their end, so a retry never runs beside the rest of a failed download
   const [pagesSaved, dataSaved] = await Promise.all([savePages(worker, onProgress), saveData()]);
   if (!dataSaved && !hadDownload) {
-    const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
-    await statusCache.delete(OFFLINE_ENABLED_FLAG);
+    await caches
+      .open(CACHE_NAMES.OFFLINE_STATUS)
+      .then((statusCache) => statusCache.delete(OFFLINE_ENABLED_FLAG))
+      .catch(console.warn);
   }
   return pagesSaved && dataSaved;
 };
