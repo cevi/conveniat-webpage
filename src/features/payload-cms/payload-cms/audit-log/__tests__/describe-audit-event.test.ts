@@ -30,6 +30,15 @@ const event = (more: Partial<AuditEvent>): AuditEvent => ({
   ...more,
 });
 
+const mcpRequest = (operation: string, about: string): AuditEvent =>
+  event({
+    area: 'mcp',
+    action: 'mcp-request',
+    channel: 'mcp',
+    entity: about,
+    details: { operation, mcpKey: 'k1', mcpRequest: 'r1' },
+  });
+
 describe('an entry in words', () => {
   it('says which right changed from what to what, and links to the group', () => {
     const details = { right: 'collections/camp-map-annotations', from: 'view', to: 'manage' };
@@ -75,6 +84,20 @@ describe('an entry in words', () => {
       details: ['Grund: Meldung eines Mitglieds', 'Begründung: Beleidigung gemeldet'],
     });
     expect(described.href).toBeUndefined();
+  });
+
+  it.each([
+    ['de', 'MCP-Anfrage', 'Werkzeuge aufgelistet', 'MCP-Server', 'MCP-Schlüssel: k1'],
+    ['en', 'MCP request', 'Tools listed', 'MCP server', 'MCP key: k1'],
+    ['fr', 'Requête MCP', 'Outils listés', 'Serveur MCP', 'Clé MCP: k1'],
+  ] as const)('says in %s what an MCP client asked for', (locale, action, summary, entity, key) => {
+    const listed = describeAuditEvent(mcpRequest('tools/list', 'mcp'), { ...context, locale });
+    expect(listed).toMatchObject({ action, summary, entity, details: [key, `${action}: r1`] });
+    const found = mcpRequest('findCampMapAnnotations', 'collections/camp-map-annotations');
+    expect(describeAuditEvent(found, { ...context, locale })).toMatchObject({
+      summary: 'findCampMapAnnotations',
+      entity: 'Lagerplatzkarte',
+    });
   });
 
   it('shows what it does not know as it is stored', () => {

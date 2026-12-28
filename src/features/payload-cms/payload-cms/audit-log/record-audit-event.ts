@@ -45,7 +45,9 @@ export class AuditLogUnavailableError extends Error {
   override name = 'AuditLogUnavailableError';
 }
 
-const write = async (event: NewAuditEvent, outcome: 'done' | 'failed'): Promise<void> => {
+type AuditOutcome = 'done' | 'failed';
+
+const write = async (event: NewAuditEvent, outcome: AuditOutcome): Promise<void> => {
   const { details, ...rest } = event;
   try {
     await prisma.auditEvent.create({ data: { ...rest, outcome, details: { ...details } } });
@@ -64,11 +66,19 @@ const write = async (event: NewAuditEvent, outcome: 'done' | 'failed'): Promise<
 };
 
 /** Writes an entry and throws if it cannot: for what must not happen unrecorded. */
-export const recordAuditEvent = async (event: NewAuditEvent): Promise<void> => write(event, 'done');
+export const recordAuditEvent = async (
+  event: NewAuditEvent,
+  outcome: AuditOutcome = 'done',
+): Promise<void> => write(event, outcome);
 
 /** Writes an entry, or logs that it could not: for what has happened already, and for reads. */
 export const recordAuditEventIfPossible = async (event: NewAuditEvent): Promise<void> => {
   await write(event, 'done').catch(() => {});
+};
+
+/** Says that what an earlier entry announced failed, or logs that it could not. */
+export const recordFailedAuditEvent = async (event: NewAuditEvent): Promise<void> => {
+  await write(event, 'failed').catch(() => {});
 };
 
 /**
@@ -84,10 +94,10 @@ export const withAuditEvent = async <T>(
   await recordAuditEvent(event);
   try {
     const result = await change();
-    if (hasFailed(result)) await write(event, 'failed').catch(() => {});
+    if (hasFailed(result)) await recordFailedAuditEvent(event);
     return result;
   } catch (error: unknown) {
-    await write(event, 'failed').catch(() => {});
+    await recordFailedAuditEvent(event);
     throw error;
   }
 };

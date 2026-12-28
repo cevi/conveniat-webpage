@@ -3,6 +3,10 @@ import { CONCEPT_INSTRUCTIONS } from '@/features/concepts/mcp/concept-format';
 import { conceptTools } from '@/features/concepts/mcp/concept-tools';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { awaitMcpResponse } from '@/features/payload-cms/payload-cms/plugins/mcp/await-mcp-response';
+import {
+  announceMcpRequest,
+  mcpRecordsFailures,
+} from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-audit-log';
 import { campMapDescription } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-camp-map-description';
 import {
   DELETE_PLACE_TOOL_NAME,
@@ -367,10 +371,13 @@ const configuredMcpPlugin = mcpPlugin({
       },
     },
   },
-  overrideAuth: (request, getDefaultMcpAccessSettings) =>
-    rememberKeyAccessSettings(request, async (overrideApiKey) =>
+  overrideAuth: async (request, getDefaultMcpAccessSettings) => {
+    const settings = await rememberKeyAccessSettings(request, async (overrideApiKey) =>
       withFullKeyUser(request, await getDefaultMcpAccessSettings(overrideApiKey)),
-    ),
+    );
+    await announceMcpRequest(request, settings.user);
+    return settings;
+  },
   mcp: {
     tools: [
       createPublishingTool(['generic-page', 'forms', 'helper-jobs', 'concept-pages']),
@@ -455,10 +462,11 @@ const configuredMcpPlugin = mcpPlugin({
 
 /**
  * The configured plugin, with its endpoint made to wait for the tool call so cache
- * revalidation from content hooks is applied (see `awaitMcpResponse`), with every write to a
+ * revalidation from content hooks is applied (see `awaitMcpResponse`), with what failed in the
+ * audit log (see `mcpRecordsFailures`), with every write to a
  * collection with drafts saved as one (see `mcpWritesDraftsOnly`), and without the updates that
  * trash a document or change a whole live collection (see `mcpRefusesIrreversibleWrites`).
  */
 export const mcpPluginConfiguration: Plugin = mcpRefusesIrreversibleWrites(
-  mcpWritesDraftsOnly(awaitMcpResponse(configuredMcpPlugin)),
+  mcpWritesDraftsOnly(mcpRecordsFailures(awaitMcpResponse(configuredMcpPlugin))),
 );

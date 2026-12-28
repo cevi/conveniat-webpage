@@ -1,7 +1,7 @@
-/// Who changed a right, opened or exported billing data, or saved something in the admin panel,
-/// see `src/features/payload-cms/payload-cms/audit-log`. A trigger refuses every update, and a
-/// delete of anything younger than two years. No foreign keys and copies of the names, so an
-/// entry outlives the person, the group and the document it is about.
+/// Who changed a right, opened or exported billing data, saved something in the admin panel, or
+/// used an MCP key, see `src/features/payload-cms/payload-cms/audit-log`. A trigger refuses every
+/// update, and a delete of anything younger than two years. No foreign keys and copies of the
+/// names, so an entry outlives the person, the group and the document it is about.
 model AuditEvent {
   id        String   @id @default(uuid(7))
   createdAt DateTime @default(now())
@@ -20,7 +20,7 @@ model AuditEvent {
   /// `admin`, `mcp` or `login`
   channel    String
 
-  /// `collections/<slug>`, `globals/<slug>`, `chats` or `audit-log`
+  /// `collections/<slug>`, `globals/<slug>`, `chats`, `mcp` or `audit-log`
   entity     String
   targetId   String?
   targetName String?

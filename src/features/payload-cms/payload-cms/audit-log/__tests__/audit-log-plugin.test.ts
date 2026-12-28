@@ -42,7 +42,7 @@ const collection = (config: Partial<CollectionConfig> & { slug: string }): Colle
 const page = collection({
   slug: 'generic-page',
   admin: { useAsTitle: 'title' },
-  versions: { drafts: true },
+  versions: { drafts: { autosave: { interval: 300 } } },
 });
 const places = collection({
   slug: 'camp-map-annotations',
@@ -52,6 +52,11 @@ const places = collection({
 const participants = collection({ slug: 'bill-participants', admin: { useAsTitle: 'fullName' } });
 const pdfs = collection({ slug: 'bill-pdfs', upload: { mimeTypes: ['application/pdf'] } });
 const settings = { slug: 'bill-settings', fields: [] } as GlobalConfig;
+const footer = {
+  slug: 'footer',
+  fields: [],
+  versions: { drafts: { autosave: true } },
+} as GlobalConfig;
 
 const requestOf = (groupId?: number, more: object = {}): PayloadRequest =>
   ({
@@ -67,6 +72,14 @@ const requestOf = (groupId?: number, more: object = {}): PayloadRequest =>
   }) as unknown as PayloadRequest;
 
 const editor = requestOf(541);
+
+/** The request the admin panel sends on its own while an editor types. */
+const autosaveOf = (more: object = {}): PayloadRequest =>
+  requestOf(541, {
+    query: { autosave: 'true', draft: 'true' },
+    routeParams: { id: 'p1' },
+    ...more,
+  });
 
 const runAll = async (hooks: unknown[] | undefined, input: object): Promise<void> => {
   for (const hook of hooks ?? []) await (hook as Hook)(input);
@@ -96,7 +109,7 @@ const entries = (): Record<string, unknown>[] =>
 beforeAll(async () => {
   await auditLogPlugin({
     collections: [page, places, participants, pdfs],
-    globals: [settings],
+    globals: [settings, footer],
   } as unknown as Config);
 });
 
@@ -148,10 +161,39 @@ describe('saving in the admin panel', () => {
     ['the billing code', { req: requestOf(541, { context: { internal: true } }) }],
     ['a participant', { req: requestOf(1) }],
     ['a visitor', { req: requestOf() }],
-    ['an automatic draft save', { req: requestOf(541, { query: { autosave: 'true' } }) }],
   ])('leaves out %s', async (_who, input) => {
     await save(page, { data: { title: 'B' }, doc: stored, previousDoc: stored, ...input });
     expect(create).not.toHaveBeenCalled();
+  });
+
+  describe('with `autosave` in the address', () => {
+    const draft = { data: { title: 'B', _status: 'draft' }, doc: stored, previousDoc: stored };
+
+    it('leaves out the drafts the admin panel stores on its own', async () => {
+      await save(page, { ...draft, req: autosaveOf() });
+      await runAll(footer.hooks?.afterChange, {
+        global: footer,
+        data: { claim: 'x', _status: 'draft' },
+        previousDoc: { claim: 'y', _status: 'draft' },
+        overrideAccess: false,
+        req: autosaveOf({ routeParams: { global: 'footer' } }),
+      });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, CollectionConfig, object]>([
+      ['an MCP client', page, { req: autosaveOf({ payloadAPI: 'MCP' }) }],
+      ['a collection without drafts', places, {}],
+      ['a publishing', page, { data: { title: 'B', _status: 'published' } }],
+      ['an unpublishing', page, { req: autosaveOf({ query: { autosave: 'true' } }) }],
+      ['a change of many documents', page, { req: autosaveOf({ routeParams: {} }) }],
+      ['a new document', page, { operation: 'create' }],
+      ['the trash', page, { data: { ...draft.data, deletedAt: '2027-07-24T10:00:00.000Z' } }],
+      ['an older version', page, { req: autosaveOf({ context: { isRestoringVersion: true } }) }],
+    ])('still records %s', async (_what, config, input) => {
+      await save(config, { ...draft, req: autosaveOf(), ...input });
+      expect(create).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('leaves out a save that changed nothing', async () => {

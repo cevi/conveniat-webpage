@@ -49,7 +49,10 @@ import {
   auditActorOf,
   withAuditEvent,
 } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
-import { keyContextOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
+import {
+  keyContextOf,
+  mcpOriginOf,
+} from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import type {
   ConceptFeedbackEntry,
   ConceptItem,
@@ -716,7 +719,7 @@ const auditedItem = (
   action,
   entity: action === 'created' ? 'collections/concept-feedback' : 'collections/concept-items',
   targetId: itemId,
-  details: { ids: [page.id] },
+  details: { ids: [page.id], ...mcpOriginOf(request) },
 });
 
 const createConceptReply = tool(
