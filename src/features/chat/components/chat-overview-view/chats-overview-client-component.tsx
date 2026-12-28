@@ -260,7 +260,7 @@ export const ChatsOverviewClientComponent: React.FC<{
   );
 
   const handleRefresh = async (): Promise<void> => {
-    await queryClient.invalidateQueries(trpc.chat.chats.pathFilter());
+    await queryClient.invalidateQueries(trpc.chat.chats.pathFilter(), { throwOnError: true });
   };
 
   const [searchQuery, setSearchQuery] = useSearchClearedOnLeave();

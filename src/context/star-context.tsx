@@ -47,7 +47,7 @@ export const StarProvider: React.FC<StarProviderProperties> = ({ children }) => 
     }
   }, []);
 
-  useStarSync(starItems);
+  const syncStars = useStarSync(starItems);
 
   const toggleStar = useCallback((id: string) => {
     const row = starsCollection.get(id);
@@ -61,8 +61,9 @@ export const StarProvider: React.FC<StarProviderProperties> = ({ children }) => 
       isStarred,
       toggleStar,
       starredEntries,
+      syncStars,
     }),
-    [isStarred, toggleStar, starredEntries],
+    [isStarred, toggleStar, starredEntries, syncStars],
   );
 
   return <StarContext.Provider value={contextValue}>{children}</StarContext.Provider>;
