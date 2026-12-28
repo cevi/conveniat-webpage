@@ -16,6 +16,7 @@ import {
   MessageType,
   PushNotificationKind,
 } from '@/lib/prisma/enums';
+import { groupRecipientsByPushLocale } from '@/lib/push/recipient-locale';
 import { sendNotification } from '@/lib/push/send-notification';
 import { createTRPCRouter, publicProcedure, trpcBaseProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
@@ -56,15 +57,15 @@ const campDateFormatter = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
-const resolveEmergencyChatName = (locale: string, nickname: string): string => {
-  if (locale === 'de') {
-    return `Notfall von ${nickname}`;
-  }
-  if (locale === 'fr') {
-    return `Urgence de ${nickname}`;
-  }
-  return `Emergency from ${nickname}`;
+const emergencyFromText: StaticTranslationString = {
+  de: 'Notfall von',
+  en: 'Emergency from',
+  fr: 'Urgence de',
 };
+
+/** The name of the emergency chat, and the title of the push that alerts the piket. */
+const resolveEmergencyChatName = (locale: Locale, name: string): string =>
+  `${emergencyFromText[locale]} ${name}`;
 
 const STAND_IN_ALERTED: Record<Exclude<AlertedTeam, 'piket'>, StaticTranslationString> = {
   [Roles.EmergencyCenter]: {
@@ -328,7 +329,6 @@ export const emergencyRouter = createTRPCRouter({
       // before it, a rollback would leave people woken up for a chat that never existed, and
       // someone tapping the push fast enough would open a chat that is not visible yet.
       const chatUuid = chat.uuid;
-      const chatName = chat.name;
 
       // Logged once the alert exists, so a rolled back one leaves no trace of a missing piket.
       ctx.afterTransactionCommit(() => {
@@ -343,31 +343,32 @@ export const emergencyRouter = createTRPCRouter({
         }
       });
 
-      // Wake up everyone who is alerted
+      // Wake up everyone who is alerted, each in their own language rather than the reporter's
       if (alertedMembers.length > 0) {
-        const recipientIds = alertedMembers.map((m) => m.id);
-
-        let localizedAlertMessage = `Emergency from ${user.name}! (${caseNumber})`;
-        if (ctx.locale === 'de') {
-          localizedAlertMessage = `Notfall von ${user.name}! (${caseNumber})`;
-        } else if (ctx.locale === 'fr') {
-          localizedAlertMessage = `Urgence de ${user.name}! (${caseNumber})`;
-        }
+        const recipientsByLocale = await groupRecipientsByPushLocale(
+          prisma,
+          alertedMembers.map((m) => m.id),
+        );
 
         ctx.afterTransactionCommit(() => {
-          sendNotification(localizedAlertMessage, recipientIds, chatUuid, undefined, {
-            kind: PushNotificationKind.EMERGENCY,
-            chatName,
-            // The alert that starts the emergency chat is the one push that has to wake a
-            // person up, so it goes out on the siren channel rather than the regular
-            // chat channel.
-            notificationType: 'emergency',
-          }).catch((error: unknown) => {
-            logger.error('Failed to send the emergency push notification', {
-              error,
-              'notification.recipient.count': recipientIds.length,
+          for (const [locale, recipientIds] of recipientsByLocale) {
+            const title = resolveEmergencyChatName(locale, user.name);
+            sendNotification(`${title}! (${caseNumber})`, recipientIds, chatUuid, undefined, {
+              kind: PushNotificationKind.EMERGENCY,
+              chatName: title,
+              // The alert that starts the emergency chat is the one push that has to wake a
+              // person up, so it goes out on the siren channel rather than the regular
+              // chat channel.
+              notificationType: 'emergency',
+            }).catch((error: unknown) => {
+              logger.error('Failed to send the emergency push notification', {
+                error,
+                'chat.id': chatUuid,
+                'notification.locale': locale,
+                'notification.recipient.count': recipientIds.length,
+              });
             });
-          });
+          }
         });
       }
 

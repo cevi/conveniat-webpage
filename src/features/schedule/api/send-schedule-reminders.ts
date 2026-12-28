@@ -1,5 +1,4 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
 import { reminderLabels } from '@/features/schedule/constants/reminder-labels';
 import type {
   DueReminder,
@@ -16,6 +15,7 @@ import { dayKeyOf } from '@/features/schedule/utils/time-utils';
 import prisma from '@/lib/db/prisma';
 import { CourseType, PushNotificationKind } from '@/lib/prisma/enums';
 import { enqueuePushNotification } from '@/lib/push/push-queue';
+import { pushLocaleOf } from '@/lib/push/recipient-locale';
 import type { Locale } from '@/types/types';
 import { getAppShortName } from '@/utils/get-app-short-name';
 import { createLogger } from '@/utils/server-logger';
@@ -71,9 +71,6 @@ const findCandidates = async (now: Date): Promise<RemindableEntry[]> => {
   }
   return candidates;
 };
-
-const localeOf = (stored: string | null | undefined): Locale =>
-  enabledLocales.find((locale) => locale === stored) ?? 'de';
 
 /** The title and place of the entries a push is about, in one language. */
 const describeEntries = async (
@@ -215,7 +212,7 @@ export const sendScheduleReminders = async (
   const timings = new Map<string, ReminderTiming>(
     users.map((user) => [user.uuid, reminderTimingOf(user)]),
   );
-  const localeOfUser = new Map(users.map((user) => [user.uuid, localeOf(user.reminderLocale)]));
+  const localeOfUser = new Map(users.map((user) => [user.uuid, pushLocaleOf(user.reminderLocale)]));
 
   const due = resolveDueReminders({ entries: candidates, reminders, enrollments, timings, now });
   summary.due = due.length;
