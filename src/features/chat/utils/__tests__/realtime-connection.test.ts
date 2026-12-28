@@ -10,7 +10,7 @@ const EVENT_SOURCE_OPEN = 1;
 const EVENT_SOURCE_CLOSED = 2;
 
 /** Upper bound of the jitter the engine spreads post-gap refetches over. */
-const RESYNC_JITTER_MS = 3000;
+const RESYNC_JITTER_MS = 30_000;
 
 class FakeEventSource {
   public static instances: FakeEventSource[] = [];
@@ -216,6 +216,37 @@ describe('createRealtimeConnection', () => {
     latestSource().emit('error');
     latestSource().open();
     latestSource().emit('resync');
+
+    jest.advanceTimersByTime(RESYNC_JITTER_MS);
+
+    expect(onResync).toHaveBeenCalledTimes(1);
+  });
+
+  it('refetches at once when the tab wakes on a live stream', () => {
+    connection.setUrl('/api/chat/sse?chatIds=a');
+    latestSource().open();
+
+    // The stream proved alive moments ago, so it carries everything up to the
+    // wake: only the data behind it may have moved on, and the user is looking
+    // at the screen now - no jitter wait, no reconnect.
+    document.dispatchEvent(new Event('visibilitychange'));
+    jest.advanceTimersByTime(0);
+
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(onResync).toHaveBeenCalledTimes(1);
+  });
+
+  it('promotes a queued post-gap refetch when the tab wakes', () => {
+    connection.setUrl('/api/chat/sse?chatIds=a');
+    latestSource().open();
+    latestSource().emit('resync');
+
+    // The user comes back while the refetch still waits out its jitter: it
+    // happens now, and not a second time when the jitter would have ended.
+    document.dispatchEvent(new Event('visibilitychange'));
+    jest.advanceTimersByTime(0);
+
+    expect(onResync).toHaveBeenCalledTimes(1);
 
     jest.advanceTimersByTime(RESYNC_JITTER_MS);
 
