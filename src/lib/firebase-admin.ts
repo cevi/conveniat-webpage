@@ -193,6 +193,16 @@ export async function sendFcmNotification(
     };
 
     if (payload.conversation !== undefined) {
+      // No page runs while the app draws a chat in the background, so the app reports the
+      // delivery itself, to the deployment that sent the push: the app may be switched to
+      // another environment since, and this one holds the log row.
+      const deliveryReportUrl =
+        payload.data.notificationId === undefined || payload.data.notificationId === ''
+          ? undefined
+          : new URL(
+              '/api/trpc/pushTracking.markDelivered?batch=1',
+              environmentVariables.NEXT_PUBLIC_APP_HOST_URL,
+            ).toString();
       // High priority, as for every chat message: FCM keeps it only for data that ends in a
       // notification the person sees, and the app draws one for every message.
       await fcm.send({
@@ -207,6 +217,7 @@ export async function sendFcmNotification(
             ...(payload.conversation.senderName !== undefined && {
               senderName: payload.conversation.senderName,
             }),
+            ...(deliveryReportUrl !== undefined && { deliveryReportUrl }),
           },
         },
       });
