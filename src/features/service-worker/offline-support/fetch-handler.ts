@@ -82,8 +82,11 @@ async function matchCachedPage(originalUrl: string): Promise<Response | undefine
   const urlObject = new URL(originalUrl);
   const cleanPath = getCleanAppPath(urlObject.pathname);
 
-  // 1. Exact Match
-  let match = await pagesCache.match(originalUrl, { ignoreVary: true, ignoreSearch: true });
+  // 1. Exact Match, then the same path with any query. The query can decide what the page shows:
+  // `/app/schedule` is the list and `/app/schedule?id=…` a block.
+  let match =
+    (await pagesCache.match(originalUrl, { ignoreVary: true })) ??
+    (await pagesCache.match(originalUrl, { ignoreVary: true, ignoreSearch: true }));
   if (match) return match;
 
   // 2. Clean Path Match

@@ -2,6 +2,7 @@ import {
   describeMessagePreview,
   getMessagePreviewText,
 } from '@/features/chat/api/utils/get-message-preview-text';
+import { getChatClosedMessagePayload } from '@/features/chat/api/utils/system-message-helpers';
 import type { StaticTranslationString } from '@/types/types';
 
 const previewOf = (payload: unknown): string | StaticTranslationString =>
@@ -114,5 +115,20 @@ describe('describeMessagePreview of a message without text', () => {
         deletedAt: new Date(),
       }).messagePreviewIcon,
     ).toBeUndefined();
+  });
+});
+
+describe('the preview of a chat closed for everyone', () => {
+  it('says who closed it in all three locales', () => {
+    expect(previewOf(getChatClosedMessagePayload('Nina'))).toEqual({
+      de: 'Dieser Chat wurde von Nina geschlossen.',
+      en: 'This chat was closed by Nina.',
+      fr: 'Ce chat a été fermé par Nina.',
+    });
+  });
+
+  it('still shows the English line stored before the message was translated', () => {
+    const stored = 'This chat has been archived by the owner or an admin.';
+    expect(previewOf(stored)).toBe(stored);
   });
 });

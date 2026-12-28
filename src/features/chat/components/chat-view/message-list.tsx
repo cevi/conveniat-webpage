@@ -1,5 +1,6 @@
 'use client';
 import { EmptyState } from '@/components/ui/empty-state';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import { MessagesSkeleton } from '@/features/chat/components/chat-view/chat-skeleton';
 import { MessageComponent } from '@/features/chat/components/chat-view/message';
@@ -11,6 +12,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isUnavailable, queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowDown, Loader2, MessagesSquare } from 'lucide-react';
 import React from 'react';
@@ -37,6 +39,12 @@ const jumpToLatestText: StaticTranslationString = {
   de: 'Zur neusten Nachricht',
   en: 'Jump to latest message',
   fr: 'Aller au dernier message',
+};
+
+const messagesErrorTitleText: StaticTranslationString = {
+  de: 'Die Nachrichten konnten nicht geladen werden',
+  en: 'The messages could not be loaded',
+  fr: 'Les messages n’ont pas pu être chargés',
 };
 
 const emptyChatTitleText: StaticTranslationString = {
@@ -97,17 +105,13 @@ export const MessageList: React.FC<{
     [chatDetails?.participants],
   );
 
-  const {
-    sortedMessages,
-    isLoading: isLoadingMessages,
-    isFetchingNextPage,
-    topSentinelReference,
-  } = useMessageInfiniteScroll({
-    chatId,
-    parentId: parentId ?? undefined,
-    parentMessage: undefined,
-    currentUser,
-  });
+  const { sortedMessages, messagesQuery, isFetchingNextPage, topSentinelReference } =
+    useMessageInfiniteScroll({
+      chatId,
+      parentId: parentId ?? undefined,
+      parentMessage: undefined,
+      currentUser,
+    });
 
   // Where the reader stopped, from the server's read state, asked once when the chat opens and
   // never kept: an answer from the cache would put the line where it was days ago.
@@ -190,6 +194,9 @@ export const MessageList: React.FC<{
   }
 
   const messageDays = groupMessagesByDay(sortedMessages);
+  const messagesAvailability = queryAvailability(messagesQuery);
+  // a message waiting in the outbox shows either way, as it is all the phone has of the chat
+  const isMissingMessages = sortedMessages.length === 0 && isUnavailable(messagesAvailability);
 
   // Dots sit inside the last day, exactly where the typist's message will be inserted, so
   // the message replaces them without moving anything.
@@ -227,7 +234,7 @@ export const MessageList: React.FC<{
         className="bg-page flex h-full flex-col overflow-x-hidden overflow-y-auto"
       >
         {threadHeader}
-        {isThread && (
+        {isThread && !isMissingMessages && (
           <div className="flex items-center gap-3 px-4 pt-4 pb-1">
             <SectionLabel as="h3">{repliesDividerText(sortedMessages.length, locale)}</SectionLabel>
             <div className="bg-line h-px flex-1" aria-hidden="true" />
@@ -245,15 +252,23 @@ export const MessageList: React.FC<{
           )}
 
           {/* a chat whose details are cached but not its messages is not an empty chat */}
-          {!isThread && sortedMessages.length === 0 && isLoadingMessages && (
+          {!isThread && sortedMessages.length === 0 && messagesAvailability === 'loading' && (
             <MessagesSkeleton className="-mx-2 -my-4" />
           )}
-          {!isThread && sortedMessages.length === 0 && !isLoadingMessages && (
+          {!isThread && sortedMessages.length === 0 && messagesAvailability === 'ready' && (
             <EmptyState
               icon={MessagesSquare}
               title={emptyChatTitleText[locale]}
               description={emptyChatHintText[locale]}
               className="mx-2 my-6"
+            />
+          )}
+
+          {isMissingMessages && (
+            <QueryUnavailable
+              query={messagesQuery}
+              errorTitle={messagesErrorTitleText[locale]}
+              locale={locale}
             />
           )}
 

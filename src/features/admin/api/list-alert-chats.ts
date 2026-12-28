@@ -11,6 +11,7 @@ import { resolveChatName } from '@/features/chat/api/utils/resolve-chat-name';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
 import {
   getStatusFromMessageEvents,
+  isChatArchived,
   SYSTEM_SENDER_ID,
   USER_RELEVANT_MESSAGE_EVENTS,
 } from '@/lib/chat-shared';
@@ -143,6 +144,7 @@ export const listAlertChats = alertReaderProcedure
           ),
           description: chat.description,
           status: chat.status,
+          isArchived: isChatArchived(chat),
           chatType: chat.type,
           caseNumber: formatCaseNumber(chat.caseNumber),
           lastUpdate: chat.lastUpdate,
@@ -182,6 +184,7 @@ export const listAlertChats = alertReaderProcedure
         ),
         description: chat.description,
         status: chat.status,
+        isArchived: isChatArchived(chat),
         chatType: chat.type,
         caseNumber: formatCaseNumber(chat.caseNumber),
         id: chat.uuid,

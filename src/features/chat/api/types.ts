@@ -91,4 +91,6 @@ export interface ChatDetails {
   participants: ChatParticipant[];
   capabilities: string[];
   description?: string | null;
+  /** The user hid the chat from their own list, see `hideChat`; missing in older caches. */
+  isHidden?: boolean;
 }

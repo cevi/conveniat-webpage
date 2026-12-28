@@ -24,6 +24,7 @@ const createServer = (): {
     'chat.contacts': jest.fn().mockResolvedValue([]),
     'chat.checkCapability': jest.fn().mockResolvedValue(true),
     'chat.chats': jest.fn().mockResolvedValue([{ id: 'chat-1' }]),
+    'chat.hiddenChats': jest.fn().mockResolvedValue([]),
     'chat.chatDetails': jest.fn().mockResolvedValue({}),
     'chat.infiniteMessages': jest.fn().mockResolvedValue({ items: [], nextCursor: undefined }),
     'chat.getFeatureFlags': jest.fn().mockResolvedValue({}),
@@ -99,6 +100,7 @@ describe('Offline Sync Helpers', () => {
     await syncAllOfflineData(server);
 
     expect(handlers['chat.chats']).toHaveBeenCalled();
+    expect(handlers['chat.hiddenChats']).toHaveBeenCalled();
     expect(handlers['emergency.getAlertSettings']).toHaveBeenCalled();
     expect(handlers['schedule.getScheduleEntries']).toHaveBeenCalled();
     expect(handlers['map.getMapAnnotations']).toHaveBeenCalledWith({ locale: 'de' });

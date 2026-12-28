@@ -8,16 +8,12 @@ import { MessageList } from '@/features/chat/components/chat-view/message-list';
 import { PhonePushHint } from '@/features/chat/components/chat-view/phone-push-hint';
 import { ThreadView } from '@/features/chat/components/chat-view/thread-view';
 import { RealtimeSyncBanner } from '@/features/chat/components/realtime-sync-banner';
-import {
-  chatErrorTitleText,
-  chatOfflineDescriptionText,
-  QueryUnavailable,
-} from '@/features/chat/components/ui/query-unavailable';
+import { ChatQueryUnavailable } from '@/features/chat/components/ui/chat-query-unavailable';
 import { ChatActionsProvider, useChatActions } from '@/features/chat/context/chat-actions-context';
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useChatSSE } from '@/features/chat/hooks/use-chat-sse';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
-import { queryAvailability } from '@/features/chat/utils/query-availability';
+import { chatAvailability } from '@/features/chat/utils/chat-availability';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
@@ -50,7 +46,7 @@ const ChatClientContent: React.FC = () => {
   const chatId = useChatId();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const chatDetailQuery = useChatDetail(chatId);
-  const availability = queryAvailability(chatDetailQuery);
+  const availability = chatAvailability(chatDetailQuery);
   const { activeThreadId, closeThread } = useChatActions();
 
   const { status: realtimeStatus, reconnect: reconnectRealtime } = useChatSSE(
@@ -61,14 +57,7 @@ const ChatClientContent: React.FC = () => {
   if (availability !== 'ready') {
     return (
       <ChatUnavailable>
-        <QueryUnavailable
-          availability={availability}
-          offlineDescription={chatOfflineDescriptionText[locale]}
-          errorTitle={chatErrorTitleText[locale]}
-          onRetry={() => void chatDetailQuery.refetch()}
-          isRetrying={chatDetailQuery.isFetching}
-          locale={locale}
-        />
+        <ChatQueryUnavailable query={chatDetailQuery} locale={locale} />
       </ChatUnavailable>
     );
   }

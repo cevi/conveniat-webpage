@@ -95,6 +95,8 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
   onReopenChat,
 }) => {
   const { alert, caseNumber, description } = selectedChat;
+  // archiving leaves the status open, but nobody writes in the chat until it is reopened
+  const isClosed = selectedChat.status === ChatStatus.CLOSED || selectedChat.isArchived === true;
   const facts = [
     alert &&
       raisedAtText[locale].replace('{time}', formatRaisedAt(new Date(alert.raisedAt), locale)),
@@ -168,7 +170,11 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
       )}
       {canHandle && (
         <div className="mt-[12px] flex flex-wrap gap-[8px] @max-[960px]:*:flex-1">
-          {selectedChat.status === ChatStatus.OPEN ? (
+          {isClosed ? (
+            <button type="button" onClick={onReopenChat} className={outlineButtonClasses}>
+              {reopenText[locale]}
+            </button>
+          ) : (
             <>
               <AddMemberDrawer chatId={selectedChat.id} locale={locale} />
               <button type="button" onClick={onCloseChat} className={outlineButtonClasses}>
@@ -176,10 +182,6 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
                 {closeText[locale]}
               </button>
             </>
-          ) : (
-            <button type="button" onClick={onReopenChat} className={outlineButtonClasses}>
-              {reopenText[locale]}
-            </button>
           )}
         </div>
       )}

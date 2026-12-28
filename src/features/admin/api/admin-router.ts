@@ -9,6 +9,7 @@ import { openPrivateChat } from '@/features/admin/api/open-private-chat';
 import { imageSentText } from '@/lib/chat-images';
 import {
   getStatusFromMessageEvents,
+  isChatArchived,
   SYSTEM_SENDER_ID,
   USER_RELEVANT_MESSAGE_EVENTS,
 } from '@/lib/chat-shared';
@@ -25,6 +26,10 @@ import { PRIVATE_CHAT_TYPES } from '@/lib/chat-admin-access';
 import { createChatImageUploadUrl } from '@/lib/chat-image-upload';
 import { chatImageUploadInputSchema } from '@/lib/chat-images';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
+import {
+  unhideAllMemberships,
+  unhideMembershipsOnNewMessage,
+} from '@/lib/db/unhide-chat-memberships';
 import type { Prisma } from '@/lib/prisma/client';
 import {
   ChatCapability,
@@ -123,6 +128,7 @@ export const adminRouter = createTRPCRouter({
           name: chat.name,
           description: chat.description,
           status: chat.status,
+          isArchived: isChatArchived(chat),
           type: chat.type,
           caseNumber: formatCaseNumber(chat.caseNumber),
           capabilities: chat.capabilities,
@@ -399,22 +405,21 @@ export const adminRouter = createTRPCRouter({
         .filter((membership) => membership.userId !== user.uuid)
         .map((membership) => membership.userId);
 
-      // A member who deleted the chat never sees it in their list again, so a push for it
-      // would lead nowhere.
-      const pushRecipientUserIds = chat.chatMemberships
-        .filter((membership) => membership.userId !== user.uuid && !membership.hasDeleted)
-        .map((membership) => membership.userId);
+      await unhideMembershipsOnNewMessage({
+        prisma,
+        chatId: input.chatId,
+        chatType: chat.type,
+        senderId: user.uuid,
+      });
 
       // the same push text as `createMessage`: an image's content is its storage key
       const isImage = input.type === MessageType.IMAGE_MSG;
       const pushText = isImage ? imageSentText(user.name)[ctx.locale] : input.content;
 
-      sendNotification(pushText, pushRecipientUserIds, input.chatId, message.uuid, {
-        kind:
-          chat.type === ChatType.EMERGENCY
-            ? PushNotificationKind.EMERGENCY
-            : PushNotificationKind.CHAT,
+      sendNotification(pushText, recipientUserIds, input.chatId, message.uuid, {
+        kind: PushNotificationKind.EMERGENCY,
         chatName: chat.name,
+        ignoreMute: true,
         ...(isImage ? {} : { senderName: user.name }),
         // No notificationType, like the in-app send in `create-message`: a reply from the
         // CMS Alert Management view rings like any chat message. Only the alert that
@@ -688,6 +693,7 @@ export const adminRouter = createTRPCRouter({
           lastUpdate: new Date(),
         },
       });
+      await unhideAllMemberships({ prisma, chatId: input.chatId, actorId: SYSTEM_SENDER_ID });
 
       // Publish real-time system message event via PostgreSQL NOTIFY
       chatPubSub
@@ -725,6 +731,7 @@ export const adminRouter = createTRPCRouter({
           chat: {
             status: ChatStatus.OPEN,
             capabilities: chat.capabilities,
+            archivedAt: null,
           },
         })
         .catch((error: unknown) => {
@@ -862,7 +869,8 @@ export const adminRouter = createTRPCRouter({
           chatId,
           chatPermission: ChatMembershipPermission.MEMBER,
         },
-        update: {},
+        // already a member who hid the chat: it returns with the new_chat event below
+        update: { hasDeleted: false },
       });
 
       // Create a SYSTEM_MSG so it gets stored in history and displayed in the UI

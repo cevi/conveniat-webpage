@@ -12,6 +12,7 @@ import {
   s3FormFileStore,
 } from '@/features/payload-cms/payload-cms/initialization/migrate-form-files';
 import { refreshAdminPanelAccess } from '@/features/payload-cms/payload-cms/initialization/refresh-admin-panel-access';
+import { refreshUserDisplayNames } from '@/features/payload-cms/payload-cms/initialization/refresh-user-display-names';
 import { seedDatabase } from '@/features/payload-cms/payload-cms/initialization/seeding';
 import {
   announceRunningJobsWith,
@@ -196,6 +197,16 @@ export const onPayloadInit = async (payload: Payload): Promise<void> => {
           { err: error },
           'Refreshing the admin panel access of the users failed',
         );
+      });
+
+      // Awaited, so nobody reads an email in the title of a user from before this deployment.
+      await withSpan('payload.init.refreshUserDisplayNames', async () => {
+        const changed = await refreshUserDisplayNames(payload);
+        if (changed > 0) {
+          payload.logger.info({ changed }, 'Took the email out of the display names of the users');
+        }
+      }).catch((error: unknown) => {
+        payload.logger.error({ err: error }, 'Refreshing the display names of the users failed');
       });
 
       // Run in the background so index generation doesn't block the first request

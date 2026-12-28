@@ -6,6 +6,7 @@ import { createMessage } from '@/features/chat/api/mutations/create-message';
 import { deleteMessage } from '@/features/chat/api/mutations/delete-message';
 import { editMessage } from '@/features/chat/api/mutations/edit-message';
 import { getUploadUrl } from '@/features/chat/api/mutations/get-upload-url';
+import { hideChat } from '@/features/chat/api/mutations/hide-chat';
 import { leaveChat } from '@/features/chat/api/mutations/leave-chat';
 import { markChatAsRead } from '@/features/chat/api/mutations/mark-chat-as-read';
 import { markChatUnread } from '@/features/chat/api/mutations/mark-chat-unread';
@@ -31,7 +32,7 @@ import { getMessage } from '@/features/chat/api/queries/get-message';
 import { getPendingCall } from '@/features/chat/api/queries/get-pending-call';
 import { getUnreadMarker } from '@/features/chat/api/queries/get-unread-marker';
 import { getUser } from '@/features/chat/api/queries/get-user';
-import { getChatList } from '@/features/chat/api/queries/list-chats';
+import { getChatList, getHiddenChatList } from '@/features/chat/api/queries/list-chats';
 import { listContacts } from '@/features/chat/api/queries/list-contacts';
 import { checkCapability } from '@/lib/capabilities';
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
@@ -40,6 +41,7 @@ import { z } from 'zod';
 
 export const chatRouter = createTRPCRouter({
   archiveChat,
+  hideChat,
   leaveChat,
   markChatAsRead,
   markThreadAsRead,
@@ -56,6 +58,7 @@ export const chatRouter = createTRPCRouter({
   signalTyping,
   renameChat,
   chats: getChatList,
+  hiddenChats: getHiddenChatList,
   chatDetails: getChat,
   sendMessage: createMessage,
   toggleReaction,

@@ -13,11 +13,10 @@ import {
   Segmented,
 } from '@/features/material/components/counter-ui';
 import { format, formatDay, labels } from '@/features/material/components/material-labels';
-import { MaterialQueryError } from '@/features/material/components/material-query-error';
+import { MaterialQueryPlaceholder } from '@/features/material/components/material-query-placeholder';
 import {
   EmptyState,
   inputClass,
-  LoadingState,
   MaterialButton,
   Panel,
 } from '@/features/material/components/material-ui';
@@ -396,11 +395,10 @@ const PreparedPickups: React.FC<{
       { ...materialQueryOptions, refetchInterval: MATERIAL_POLL_INTERVAL_MS },
     ),
   );
-  if (queue.isLoading) return <LoadingState text={labels.loading[locale]} />;
   if (!queue.data) {
     return (
       <>
-        <MaterialQueryError error={queue.error} />
+        <MaterialQueryPlaceholder query={queue} />
         {children}
       </>
     );
@@ -497,8 +495,10 @@ const HofChoice: React.FC<{ onPick: (start: BasketStart) => void }> = ({ onPick 
     <div className="space-y-2">
       <SearchField value={query} onChange={setQuery} placeholder={text.searchHof[locale]} />
       <Panel>
-        {holders.isLoading && <LoadingState text={labels.loading[locale]} />}
-        {!holders.isLoading && hoefe.length === 0 && <EmptyState text={labels.empty[locale]} />}
+        {holders.data === undefined && <MaterialQueryPlaceholder query={holders} />}
+        {holders.data !== undefined && hoefe.length === 0 && (
+          <EmptyState text={labels.empty[locale]} />
+        )}
         {[...letters].map(([letter, group]) => (
           <section
             key={letter}
@@ -550,7 +550,9 @@ const PersonChoice: React.FC<{ onPick: (start: BasketStart) => void }> = ({ onPi
       <SearchField value={query} onChange={setQuery} placeholder={text.searchPerson[locale]} />
       <Panel>
         {debounced === '' && <EmptyState text={text.typeName[locale]} />}
-        {debounced !== '' && people.isLoading && <LoadingState text={labels.loading[locale]} />}
+        {debounced !== '' && people.data === undefined && (
+          <MaterialQueryPlaceholder query={people} />
+        )}
         {debounced !== '' && people.data?.length === 0 && (
           <EmptyState text={labels.empty[locale]} />
         )}

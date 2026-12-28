@@ -30,6 +30,7 @@ import { ChatType } from '@/lib/prisma/enums';
 
 const GROUP_CHAT = '0192f3a4-0000-7000-8000-000000000011';
 const EMERGENCY_CHAT = '0192f3a4-0000-7000-8000-000000000012';
+const SUPPORT_CHAT = '0192f3a4-0000-7000-8000-000000000014';
 const OTHER_CHAT = '0192f3a4-0000-7000-8000-000000000013';
 const ANNA = 'anna';
 const BEN = 'ben';
@@ -45,6 +46,7 @@ interface Membership {
 const chatTypes = new Map<string, ChatType>([
   [GROUP_CHAT, ChatType.GROUP],
   [EMERGENCY_CHAT, ChatType.EMERGENCY],
+  [SUPPORT_CHAT, ChatType.SUPPORT_GROUP],
   [OTHER_CHAT, ChatType.GROUP],
 ]);
 
@@ -104,6 +106,7 @@ beforeEach(() => {
     membership(BEN, GROUP_CHAT),
     membership(ANNA, OTHER_CHAT),
     membership(ANNA, EMERGENCY_CHAT),
+    membership(ANNA, SUPPORT_CHAT),
   ];
 });
 
@@ -183,12 +186,15 @@ describe('settings a person keeps for a chat of their own', () => {
     expect(mockPublish).not.toHaveBeenCalled();
   });
 
-  it('refuses to mute an emergency chat', async () => {
-    const result = callerAs(ANNA).muteChat({ chatId: EMERGENCY_CHAT, muted: true });
+  it.each([
+    ['an emergency', EMERGENCY_CHAT],
+    ['a support', SUPPORT_CHAT],
+  ])('refuses to mute %s chat', async (_, chatId) => {
+    const result = callerAs(ANNA).muteChat({ chatId, muted: true });
 
     await expect(result).rejects.toBeInstanceOf(TRPCError);
     await expect(result).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    expect(find({ userId: ANNA, chatId: EMERGENCY_CHAT })?.mutedAt).toBeNull();
+    expect(find({ userId: ANNA, chatId })?.mutedAt).toBeNull();
   });
 
   it('still pins an emergency chat', async () => {

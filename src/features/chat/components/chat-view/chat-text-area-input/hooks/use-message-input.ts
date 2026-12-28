@@ -4,7 +4,7 @@ import { getChatDraftKey, useChatDraft } from '@/features/chat/hooks/use-chat-dr
 import { useMessageSend } from '@/features/chat/hooks/use-message-send';
 import { useTypingSignal } from '@/features/chat/hooks/use-typing';
 import { generateMessageId } from '@/features/chat/utils';
-import { isRateLimitError } from '@/features/chat/utils/send-errors';
+import { isChatClosedError, isRateLimitError } from '@/features/chat/utils/send-errors';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { chatErrorTexts } from '@/lib/chat-error-texts';
 import { featureFlags as flagDefinitions } from '@/lib/feature-flags';
@@ -22,6 +22,14 @@ interface MessageInputProperties {
   disabled?: boolean;
 }
 
+/** Why the server refused a send. */
+export interface SendRefusal {
+  /** whether the chat was closed meanwhile */
+  isChatClosed: boolean;
+  /** what to tell the user, in their language */
+  text: string;
+}
+
 interface UseMessageInputLogicResult {
   textareaProps: MessageInputProperties;
   handleSendMessage: () => void;
@@ -33,7 +41,7 @@ interface UseMessageInputLogicResult {
   isSendButtonDisabled: boolean;
   messageLength: number;
   isGlobalMessagingDisabled: boolean;
-  sendError: string | undefined;
+  sendError: SendRefusal | undefined;
   reportSendRefusal: (error: unknown) => void;
 }
 
@@ -64,7 +72,7 @@ export const useMessageInput = (): UseMessageInputLogicResult => {
     const parts = [shareTitle, shareText, shareUrl].filter(Boolean);
     return parts.length > 0 ? parts.join('\n') : '';
   });
-  const [sendError, setSendError] = useState<string>();
+  const [sendError, setSendError] = useState<SendRefusal>();
   const chatId = useChatId();
   const sendMessageMutation = useMessageSend();
   const { textareaRef: messageInputReference, resize: resizeTextarea } =
@@ -104,14 +112,17 @@ export const useMessageInput = (): UseMessageInputLogicResult => {
       // the server knew before the cached flags or capabilities did: update the composer
       if (reason === 'messagingDisabled') {
         queryClient.invalidateQueries(trpc.chat.getFeatureFlags.pathFilter()).catch(console.error);
-      } else if (reason === 'imagesDisabled') {
+      } else if (reason === 'imagesDisabled' || isChatClosedError(error)) {
         queryClient
           .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId }))
           .catch(console.error);
       } else if (reason !== 'threadGone' && !isRateLimitError(error)) {
         return;
       }
-      setSendError(userErrorMessage(error, locale, chatErrorTexts));
+      setSendError({
+        isChatClosed: isChatClosedError(error),
+        text: userErrorMessage(error, locale, chatErrorTexts),
+      });
     },
     [chatId, locale, queryClient, trpc],
   );

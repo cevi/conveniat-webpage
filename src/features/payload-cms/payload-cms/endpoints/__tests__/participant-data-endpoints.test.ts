@@ -152,6 +152,23 @@ const sectionWith = (blockType: string): unknown => ({
   },
 });
 
+/** What the export answers a full admin for a course with one enrolled person. */
+const readEnrolled = async (format: string): Promise<string> => {
+  const { request, find } = createRequest({
+    groupId: FULL_ADMIN,
+    url: `http://localhost/api/helper-shifts/c1/participants-export?format=${format}`,
+    id: 'c1',
+  });
+  find.mockImplementation(({ collection }: { collection: string }) => ({
+    docs:
+      collection === 'users'
+        ? [{ id: 'u2', fullName: 'Anna Muster', email: 'anna@example.com' }]
+        : [],
+  }));
+  const response = await courseParticipantsExportHandler(request);
+  return response.text();
+};
+
 describe('the endpoints that hand out participant data', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -221,6 +238,14 @@ describe('the endpoints that hand out participant data', () => {
     expect(response.status).toBe(200);
     expect(mockEnrollment.findMany).toHaveBeenCalled();
     expect(find).toHaveBeenCalledWith(expect.objectContaining({ collection: 'users' }));
+  });
+
+  it('gives the email of a participant in the files, not in the list on the screen', async () => {
+    mockEnrollment.findMany.mockResolvedValue([{ userId: 'u2', user: { name: 'Anna Muster' } }]);
+    const list = await readEnrolled('json');
+    expect(list).toContain('Anna Muster');
+    expect(list).not.toContain('anna@example.com');
+    expect(await readEnrolled('csv')).toContain('anna@example.com');
   });
 
   it('lets the Helferpool remove a participant of a Schichteinsatz', async () => {

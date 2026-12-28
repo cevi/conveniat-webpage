@@ -2,19 +2,10 @@
  * @jest-environment jsdom
  */
 
-import { queryAvailability } from '@/features/chat/utils/query-availability';
+import { queryAvailability } from '@/utils/query-availability';
 import { onlineManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type React from 'react';
-
-/** A failure the way tRPC reports it, with the code in `data`. */
-class TrpcLikeError extends Error {
-  readonly data: { code: string };
-  constructor(code: string) {
-    super(code);
-    this.data = { code };
-  }
-}
 
 /** Runs a real query with `load` and reads its availability, with a cache seeded by `cached`. */
 const renderAvailability = (
@@ -72,18 +63,5 @@ describe('queryAvailability', () => {
     await waitFor(() => expect(result.current).toBe('ready'));
     act(() => onlineManager.setOnline(false));
     expect(result.current).toBe('ready');
-  });
-
-  it('knows a cached chat the server no longer shows the user', async () => {
-    const { result } = renderAvailability(
-      () => Promise.reject(new TrpcLikeError('NOT_FOUND')),
-      ['Züri 11'],
-    );
-    await waitFor(() => expect(result.current).toBe('notMember'));
-  });
-
-  it('does not call a chat that never was cached one the user left', async () => {
-    const { result } = renderAvailability(() => Promise.reject(new TrpcLikeError('NOT_FOUND')));
-    await waitFor(() => expect(result.current).toBe('error'));
   });
 });
