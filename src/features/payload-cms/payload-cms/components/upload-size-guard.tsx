@@ -3,7 +3,7 @@
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import {
   fileTooLargeMessageFor,
-  MAX_UPLOAD_FILE_BYTES,
+  maxFileBytesFor,
 } from '@/features/payload-cms/payload-cms/utils/upload-size-limit';
 import { toast, useTranslation } from '@payloadcms/ui';
 import type React from 'react';
@@ -20,7 +20,7 @@ const filesOf = (event: Event): FileList | undefined => {
 
 /**
  * Refuses a file above the upload limit as soon as an editor picks, drops or pastes it, instead of
- * after the browser has sent the first 100 MB of it. Payload's upload fields have no hook for
+ * after the browser has sent much of it. Payload's upload fields have no hook for
  * this, so the listeners sit on the document in the capture phase, which runs before both React's
  * handlers on the root and Payload's dropzone listeners. The server refuses such a file as well.
  */
@@ -32,7 +32,7 @@ const useRefuseOversizedUploads = (): void => {
     const refuseOversized = (event: Event): void => {
       const files = filesOf(event);
       if (files === undefined) return;
-      const oversized = [...files].filter((file) => file.size > MAX_UPLOAD_FILE_BYTES);
+      const oversized = [...files].filter((file) => file.size > maxFileBytesFor(file));
       if (oversized.length === 0) return;
 
       event.preventDefault();
