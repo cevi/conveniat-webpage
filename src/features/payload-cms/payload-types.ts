@@ -4906,6 +4906,10 @@ export interface PushNotificationSubscription {
    * Reported by the Android app when it registers. Chat messages then reach it as data, and the app lists them per chat.
    */
   rendersChatNotifications?: boolean | null;
+  /**
+   * Reported by the app on every start. While they are off, nothing is sent to this device; the subscription stays and is used again as soon as they are turned back on. Empty on devices that registered before the app reported it: those count as on.
+   */
+  notificationsEnabled?: boolean | null;
   deviceId?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -8036,6 +8040,7 @@ export interface PushNotificationSubscriptionsSelect<T extends boolean = true> {
   lastUsedAt?: T;
   registrationSource?: T;
   rendersChatNotifications?: T;
+  notificationsEnabled?: T;
   deviceId?: T;
   updatedAt?: T;
   createdAt?: T;

@@ -59,6 +59,11 @@ const columnLabels: Record<'device' | 'channel' | 'source' | 'lastUsed', StaticT
 const webPushLabel: StaticTranslationString = { de: 'Web-Push', fr: 'Web push', en: 'Web push' };
 const nativeAppLabel: StaticTranslationString = { de: 'App', fr: 'App', en: 'App' };
 const inactiveLabel: StaticTranslationString = { de: 'inaktiv', fr: 'inactif', en: 'inactive' };
+const notificationsOffLabel: StaticTranslationString = {
+  de: 'Benachrichtigungen aus',
+  fr: 'Notifications désactivées',
+  en: 'Notifications off',
+};
 const detailsLabel: StaticTranslationString = { de: 'Details', fr: 'Détails', en: 'Details' };
 const removeLabel: StaticTranslationString = {
   de: 'Gerät abmelden',
@@ -172,6 +177,11 @@ const PushDeviceRow: React.FC<{
         <Pill pillStyle="light-gray" size="small">
           {device.platform === 'web' ? webPushLabel[locale] : nativeAppLabel[locale]}
         </Pill>
+        {!device.notificationsEnabled && (
+          <Pill className="ml-2" pillStyle="warning" size="small">
+            {notificationsOffLabel[locale]}
+          </Pill>
+        )}
       </td>
       <td className={CELL}>{sourceLabel}</td>
       <td className={cn(CELL, 'whitespace-nowrap')}>

@@ -193,6 +193,25 @@ export const PushNotificationSubscriptions: CollectionConfig = {
       },
     },
     {
+      type: 'checkbox',
+      name: 'notificationsEnabled',
+      label: {
+        en: 'Notifications on in the phone settings',
+        de: 'Benachrichtigungen in den Handy-Einstellungen an',
+        fr: 'Notifications activées dans les réglages du téléphone',
+      },
+      defaultValue: true,
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: {
+          en: 'Reported by the app on every start. While they are off, nothing is sent to this device; the subscription stays and is used again as soon as they are turned back on. Empty on devices that registered before the app reported it: those count as on.',
+          de: 'Meldet die App bei jedem Start. Solange sie aus sind, wird an dieses Gerät nichts gesendet; das Abonnement bleibt und gilt wieder, sobald sie eingeschaltet werden. Leer bei Geräten, die sich angemeldet haben, bevor die App es meldete: Diese gelten als eingeschaltet.',
+          fr: "Signalé par l'app à chaque démarrage. Tant qu'elles sont désactivées, rien n'est envoyé à cet appareil ; l'abonnement reste et sert à nouveau dès qu'elles sont réactivées. Vide pour les appareils enregistrés avant que l'app ne le signale : ils comptent comme activés.",
+        },
+      },
+    },
+    {
       type: 'text',
       name: 'deviceId',
       label: { en: 'Device ID', de: 'Geräte-ID', fr: "ID de l'appareil" },

@@ -28,6 +28,7 @@ jest.mock('@/lib/push-metrics', () => ({
   recordPushRecipients: jest.fn(),
   recordPushDeliveriesEnqueued: jest.fn(),
   recordPushDeliveriesDropped: jest.fn(),
+  recordPushDeliveriesSkipped: jest.fn(),
   recordPushNotificationCompleted: jest.fn(),
   registerPushQueueGauges: jest.fn(),
 }));
@@ -83,7 +84,11 @@ jest.mock('@/lib/db/prisma', () => ({
   },
 }));
 
-import { recordPushDeliveriesDropped, recordPushRecipients } from '@/lib/push-metrics';
+import {
+  recordPushDeliveriesDropped,
+  recordPushDeliveriesSkipped,
+  recordPushRecipients,
+} from '@/lib/push-metrics';
 import { drainPushQueue, enqueuePushNotification } from '@/lib/push/push-queue';
 
 interface MockLogger {
@@ -211,6 +216,32 @@ describe('enqueuePushNotification', () => {
     };
     expect(query.pagination).toBe(false);
     expect(query.limit).toBeUndefined();
+  });
+
+  it('skips a phone with notifications off and counts it instead of logging it as sent', async () => {
+    mockFind.mockResolvedValue({
+      docs: [
+        { id: 'sub-anna-phone', user: 'anna', platform: 'android', notificationsEnabled: false },
+        { id: 'sub-anna-laptop', user: 'anna', platform: 'web' },
+        { id: 'sub-ben-phone', user: 'ben', platform: 'android', notificationsEnabled: false },
+        { id: 'sub-cleo-phone', user: 'cleo', platform: 'ios', notificationsEnabled: true },
+      ],
+    });
+
+    const result = await enqueuePushNotification(push);
+
+    expect(result).toEqual({ notificationId: 'notification-1', deliveries: 2 });
+    const rows = (
+      (mockLogCreateMany.mock.calls as unknown[][])[0]?.[0] as { data: Record<string, unknown>[] }
+    ).data;
+    expect(rows.map((row) => row['subscriptionId'])).toEqual(['sub-anna-laptop', 'sub-cleo-phone']);
+    expect(recordPushDeliveriesSkipped).toHaveBeenCalledWith('EMERGENCY', 'notifications_off', 2);
+    // Ben's only phone has notifications off, so nothing reaches him.
+    expect(recordPushRecipients).toHaveBeenCalledWith('EMERGENCY', 2, 1);
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      'Push queued',
+      expect.objectContaining({ 'push.subscriptions_notifications_off': 2 }),
+    );
   });
 
   it('stores nothing when none of the recipients has a device', async () => {
