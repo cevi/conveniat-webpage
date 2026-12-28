@@ -13,7 +13,19 @@ const NEVER = new Promise<never>(() => {});
 /** Answers a request of the download by its path; rejects or hangs to fail it. */
 type Server = (path: string, init: RequestInit) => Promise<Response>;
 
-const noNetwork: Server = () => Promise.reject(new TypeError('Failed to fetch'));
+const noNetwork = (): Promise<never> => Promise.reject(new TypeError('Failed to fetch'));
+
+/** Every page of a release and its script; anything else is a file. */
+const release =
+  (version: string) =>
+  (path: string): Promise<Response> =>
+    Promise.resolve(
+      new Response(
+        path.startsWith('/_next/') || path.startsWith('https:')
+          ? 'file'
+          : `${version} <script src="/_next/static/chunks/${version}.js"></script>`,
+      ),
+    );
 
 /** Runs a download on a fake clock. Returns whether it succeeded. */
 const download = async (): Promise<boolean> => {
@@ -63,18 +75,6 @@ describe('whether the offline download succeeded', () => {
     stored.get(`${CACHE_NAMES.PAGES} ${ORIGIN}${path}`);
   const isMarkedDone = (): boolean =>
     stored.has(`${CACHE_NAMES.OFFLINE_STATUS} ${ORIGIN}${OFFLINE_ENABLED_FLAG}`);
-
-  /** Every page of a release and its script; anything else is a file. */
-  const release =
-    (version: string): Server =>
-    (path) =>
-      Promise.resolve(
-        new Response(
-          path.startsWith('/_next/') || path.startsWith('https:')
-            ? 'file'
-            : `${version} <script src="/_next/static/chunks/${version}.js"></script>`,
-        ),
-      );
 
   beforeAll(() => {
     offlineRegistry.register('test-map', { precacheAssets: [MAP_TILE] });
@@ -136,16 +136,15 @@ describe('whether the offline download succeeded', () => {
   });
 
   it.each(['/app/schedule', '/app/emergency'])('fails without %s', async (missing) => {
-    server = (path, init): Promise<Response> =>
-      path === missing ? noNetwork(path, init) : release('v1')(path, init);
+    server = (path): Promise<Response> => (path === missing ? noNetwork() : release('v1')(path));
 
     expect(await download()).toBe(false);
     expect(isMarkedDone()).toBe(false);
   });
 
   it('fails when a page is there but its script is not', async () => {
-    server = (path, init): Promise<Response> =>
-      path.startsWith('/_next/') ? noNetwork(path, init) : release('v1')(path, init);
+    server = (path): Promise<Response> =>
+      path.startsWith('/_next/') ? noNetwork() : release('v1')(path);
 
     expect(await download()).toBe(false);
   });
@@ -153,20 +152,20 @@ describe('whether the offline download succeeded', () => {
   it('fails, and keeps the working page, when the script of a new release is not there', async () => {
     await download();
 
-    server = (path, init): Promise<Response> =>
+    server = (path): Promise<Response> =>
       path === '/_next/static/chunks/v2.js'
         ? Promise.resolve(new Response('', { status: 404 }))
-        : release('v2')(path, init);
+        : release('v2')(path);
 
     expect(await download()).toBe(false);
     expect(page('/app/schedule')).toContain('v1');
   });
 
   it('succeeds without a map tile and without a page the deployment does not have', async () => {
-    server = (path, init): Promise<Response> => {
-      if (path === MAP_TILE) return noNetwork(path, init);
+    server = (path): Promise<Response> => {
+      if (path === MAP_TILE) return noNetwork();
       if (path === '/app/story') return Promise.resolve(new Response('', { status: 404 }));
-      return release('v1')(path, init);
+      return release('v1')(path);
     };
 
     expect(await download()).toBe(true);
@@ -186,8 +185,8 @@ describe('whether the offline download succeeded', () => {
   it('keeps a working page rather than one of a new release without its script', async () => {
     await download();
 
-    server = (path, init): Promise<Response> =>
-      path === '/_next/static/chunks/v2.js' ? noNetwork(path, init) : release('v2')(path, init);
+    server = (path): Promise<Response> =>
+      path === '/_next/static/chunks/v2.js' ? noNetwork() : release('v2')(path);
     expect(await download()).toBe(false);
 
     expect(page('/app/schedule')).toContain('v1');
