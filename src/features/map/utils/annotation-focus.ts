@@ -25,11 +25,28 @@ export interface EdgeMargins {
   left: number;
 }
 
+/** How much of the map canvas is covered, from its left, its bottom and its top edge. */
+export interface Obstruction {
+  left: number;
+  bottom: number;
+  /** what the search and its chips take on a phone; on a desktop they stand to the left */
+  top?: number;
+}
+
 /**
- * Marks the annotation drawer in the DOM so that the fly-to logic can measure how much of the map
- * canvas it covers.
+ * Marks the details of a place or of a forum spot in the DOM, the sheet on a phone and the panel on
+ * a desktop, so that the fly-to logic can measure how much of the map canvas they cover.
  */
 export const ANNOTATION_DRAWER_ATTRIBUTE = 'data-annotation-drawer';
+
+/** Marks the search and its chips over the map, for the same measurement. */
+export const MAP_SEARCH_ATTRIBUTE = 'data-map-search';
+
+/**
+ * Where the map is free below the search, its chips and what they say, in CSS. `MapSearchRow` sets
+ * the variable while it is on the map.
+ */
+export const BELOW_MAP_SEARCH = 'calc(var(--map-search-bottom, 108px) + 8px)';
 
 /**
  * Space that has to stay free around an annotation for it to count as "comfortably visible".
@@ -73,20 +90,39 @@ export const getObstructedBottomHeight = (
 };
 
 /**
- * The part of the map canvas that is not covered by a bottom sheet.
+ * How much of the map canvas an element over it hides, and from which edge. A panel docked to the
+ * left takes the full height and leaves the map to its right; anything else is a bottom sheet, see
+ * {@link getObstructedBottomHeight}.
+ *
+ * @param canvas bounding rectangle of the map canvas
+ * @param obstacle bounding rectangle of the overlapping element
+ */
+export const getObstruction = (canvas: ScreenRectangle, obstacle: ScreenRectangle): Obstruction => {
+  const isLeftPanel =
+    obstacle.top <= canvas.top &&
+    obstacle.bottom >= canvas.bottom &&
+    obstacle.left <= canvas.left &&
+    obstacle.right < canvas.right;
+  return isLeftPanel
+    ? { left: Math.max(0, obstacle.right - canvas.left), bottom: 0 }
+    : { left: 0, bottom: getObstructedBottomHeight(canvas, obstacle) };
+};
+
+/**
+ * The part of the map canvas that the place details do not cover.
  *
  * @param canvasSize size of the map canvas in CSS pixels
- * @param obstructedBottomHeight height covered by the bottom sheet, see {@link getObstructedBottomHeight}
+ * @param obstruction what they cover, see {@link getObstruction}
  * @returns the unobstructed region, in canvas coordinates
  */
 export const getUnobstructedRegion = (
   canvasSize: { width: number; height: number },
-  obstructedBottomHeight: number,
+  obstruction: Obstruction,
 ): ScreenRectangle => ({
-  top: 0,
+  top: Math.min(canvasSize.height, Math.max(0, obstruction.top ?? 0)),
   right: canvasSize.width,
-  bottom: Math.max(0, canvasSize.height - Math.max(0, obstructedBottomHeight)),
-  left: 0,
+  bottom: Math.max(0, canvasSize.height - Math.max(0, obstruction.bottom)),
+  left: Math.min(canvasSize.width, Math.max(0, obstruction.left)),
 });
 
 /**
