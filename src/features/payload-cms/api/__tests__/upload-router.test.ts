@@ -192,6 +192,95 @@ describe('completing an upload', () => {
 
     await expect(as(ANNA).completeUserUpload(completeInput(key))).rejects.toMatchObject({
       code: 'BAD_REQUEST',
+      reason: 'imageTooSmall',
+    });
+
+    expect(create).not.toHaveBeenCalled();
+    expect(deletedKeys()).toEqual([key]);
+  });
+
+  it('takes a portrait photo, which the browser lets through as well (#3078)', async () => {
+    // 1080 × 1920, like a phone screenshot: the short side is 1080, the long side 1920
+    storeUpload(await photo(1080, 1920));
+
+    await expect(
+      as(ANNA).completeUserUpload(completeInput(`temp/${ANNA}/0190a5b2.jpg`)),
+    ).resolves.toEqual({ success: true });
+  });
+
+  it('refuses a file whose extension is not an image format with its own reason', async () => {
+    storeUpload(await photo(1920, 1080));
+    const key = `temp/${ANNA}/0190a5b2.tiff`;
+
+    await expect(
+      as(ANNA).completeUserUpload({ ...completeInput(key), originalFilename: 'foto.tiff' }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST', reason: 'wrongFileType' });
+
+    expect(create).not.toHaveBeenCalled();
+    expect(deletedKeys()).toEqual([key]);
+  });
+
+  it('refuses a file over 50 MB with its own reason', async () => {
+    send.mockImplementation((command) =>
+      Promise.resolve(
+        command.constructor.name === 'GetObjectCommand'
+          ? {
+              ContentLength: 50 * 1024 * 1024 + 1,
+              ContentType: 'image/jpeg',
+              Body: {
+                transformToByteArray: (): Promise<Uint8Array> => Promise.resolve(new Uint8Array(4)),
+              },
+            }
+          : {},
+      ),
+    );
+    const key = `temp/${ANNA}/0190a5b2.jpg`;
+
+    await expect(as(ANNA).completeUserUpload(completeInput(key))).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      reason: 'fileTooLarge',
+    });
+
+    expect(create).not.toHaveBeenCalled();
+    expect(deletedKeys()).toEqual([key]);
+  });
+
+  it('refuses an image sharp cannot read as corrupted, not as something else', async () => {
+    storeUpload(Buffer.from('this is not an image at all'));
+    const key = `temp/${ANNA}/0190a5b2.jpg`;
+
+    await expect(as(ANNA).completeUserUpload(completeInput(key))).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      reason: 'corruptedImage',
+    });
+
+    expect(create).not.toHaveBeenCalled();
+    expect(deletedKeys()).toEqual([key]);
+  });
+
+  it('refuses an SVG hidden behind an allowed extension, which sharp reads but the camp does not take', async () => {
+    storeUpload(
+      Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000"/>'),
+    );
+    const key = `temp/${ANNA}/0190a5b2.jpg`;
+
+    await expect(as(ANNA).completeUserUpload(completeInput(key))).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      reason: 'corruptedImage',
+    });
+
+    expect(create).not.toHaveBeenCalled();
+    expect(deletedKeys()).toEqual([key]);
+  });
+
+  it('refuses an image that is already in, with a reason of its own', async () => {
+    storeUpload(await photo(1920, 1080));
+    find.mockResolvedValue({ totalDocs: 1 });
+    const key = `temp/${ANNA}/0190a5b2.jpg`;
+
+    await expect(as(ANNA).completeUserUpload(completeInput(key))).rejects.toMatchObject({
+      code: 'CONFLICT',
+      reason: 'alreadyUploaded',
     });
 
     expect(create).not.toHaveBeenCalled();
