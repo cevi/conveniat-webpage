@@ -36,6 +36,15 @@ jest.mock('@/features/chat/api/utils/piket-service', () => ({
 jest.mock('@/utils/get-locale-from-cookies', () => ({
   getLocaleFromCookies: jest.fn().mockResolvedValue('de'),
 }));
+// conveniat27 serves all three languages, konekta only German and French.
+const mockEnabledLocales = ['de', 'fr', 'en'];
+jest.mock('@/features/payload-cms/payload-cms/locales', () => ({
+  ...jest.requireActual<object>('@/features/payload-cms/payload-cms/locales'),
+  // read when called: the mock factory runs before the constant above is initialised
+  get enabledLocales(): string[] {
+    return mockEnabledLocales;
+  },
+}));
 
 // `superjson` ships untranspiled ESM and is only the wire transformer; a direct caller never
 // serializes anything, so a stub keeps this suite out of the ESM transform allowlist.
@@ -113,7 +122,16 @@ const createDatabase = (): {
       database.statements.push(`${strings.join('?')} [${values.join(', ')}]`);
       return Promise.resolve(1);
     }),
-    user: { upsert: jest.fn().mockResolvedValue({}) },
+    user: {
+      upsert: jest.fn().mockResolvedValue({}),
+      findMany: jest.fn(({ where }: { where: { uuid: { in: string[] } } }) =>
+        Promise.resolve(
+          where.uuid.in.flatMap((uuid) =>
+            uuid in reminderLocales ? [{ uuid, reminderLocale: reminderLocales[uuid] }] : [],
+          ),
+        ),
+      ),
+    },
     chat: {
       count: jest.fn(({ where }: { where: ChatFilter }) => {
         database.statements.push('count');
@@ -168,6 +186,8 @@ let database: ReturnType<typeof createDatabase>;
 /** The people in the `users` collection, each with the Cevi.DB groups they are in. */
 let people: { id: string; fullName: string; groupIds: number[] }[];
 let failUserLookup: boolean;
+/** The language each person last chose a reminder in; someone missing has no user row. */
+let reminderLocales: Record<string, string | null>;
 
 const findUsers = ({
   where,
@@ -181,10 +201,10 @@ const findUsers = ({
   });
 };
 
-const raiseAlert = async (): Promise<{ chatId: string }> =>
+const raiseAlert = async (locale = 'de'): Promise<{ chatId: string }> =>
   await createCaller({
     user: reporter,
-    locale: 'de',
+    locale,
     prisma: database.prisma,
   } as unknown as Context).newAlert({});
 
@@ -221,6 +241,8 @@ describe('emergencyRouter.newAlert', () => {
       { id: 'participant-1', fullName: 'Kind Eins', groupIds: [7] },
     ];
     failUserLookup = false;
+    reminderLocales = { 'piket-1': 'de' };
+    mockEnabledLocales.splice(0, mockEnabledLocales.length, 'de', 'fr', 'en');
     mockGetActivePiketMembers.mockResolvedValue([{ id: 'piket-1', name: 'Erika Beispiel' }]);
   });
 
@@ -301,6 +323,60 @@ describe('emergencyRouter.newAlert', () => {
       expect(mockPublish).toHaveBeenCalledWith(
         'piket-1',
         expect.objectContaining({ type: 'new_chat', chatId }),
+      );
+    });
+
+    it('pushes to each piket member in their own language, not the reporter’s', async () => {
+      mockGetActivePiketMembers.mockResolvedValue([
+        { id: 'piket-de', name: 'Erika Beispiel' },
+        { id: 'piket-en', name: 'Max Muster' },
+        { id: 'piket-unset', name: 'Lea Test' },
+        { id: 'piket-new', name: 'Tim Neu' },
+      ]);
+      reminderLocales = { 'piket-de': 'de', 'piket-en': 'en', 'piket-unset': null };
+
+      const { chatId } = await raiseAlert('fr');
+
+      expect(mockSendNotification).toHaveBeenCalledTimes(2);
+      expect(mockSendNotification).toHaveBeenCalledWith(
+        'Notfall von Anna Muster! (2026-07-28-001)',
+        ['piket-de', 'piket-unset', 'piket-new'],
+        chatId,
+        undefined,
+        expect.objectContaining({ chatName: 'Notfall von Anna Muster' }),
+      );
+      expect(mockSendNotification).toHaveBeenCalledWith(
+        'Emergency from Anna Muster! (2026-07-28-001)',
+        ['piket-en'],
+        chatId,
+        undefined,
+        expect.objectContaining({ chatName: 'Emergency from Anna Muster' }),
+      );
+    });
+
+    it('pushes German to someone who chose English where English is not served', async () => {
+      mockEnabledLocales.splice(0, mockEnabledLocales.length, 'de', 'fr');
+      mockGetActivePiketMembers.mockResolvedValue([
+        { id: 'piket-en', name: 'Max Muster' },
+        { id: 'piket-fr', name: 'Luc Exemple' },
+      ]);
+      reminderLocales = { 'piket-en': 'en', 'piket-fr': 'fr' };
+
+      await raiseAlert();
+
+      expect(mockSendNotification).toHaveBeenCalledWith(
+        'Notfall von Anna Muster! (2026-07-28-001)',
+        ['piket-en'],
+        expect.any(String),
+        undefined,
+        expect.objectContaining({ notificationType: 'emergency' }),
+      );
+      expect(mockSendNotification).toHaveBeenCalledWith(
+        'Urgence de Anna Muster! (2026-07-28-001)',
+        ['piket-fr'],
+        expect.any(String),
+        undefined,
+        expect.objectContaining({ notificationType: 'emergency' }),
       );
     });
 
