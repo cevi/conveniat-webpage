@@ -4,7 +4,7 @@ import { DashboardStatCard } from '@/features/payload-cms/payload-cms/widgets/da
 import { TRPCProvider } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { useLocale } from '@payloadcms/ui';
-import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 
 const title: StaticTranslationString = {
   en: 'Emergency Alerts',
@@ -36,7 +36,14 @@ function OpenAlertCount(): React.ReactElement {
       title={title[locale as Locale]}
       stats={[{ value: chats.length, isAlert: hasOpenAlerts }]}
       isAlert={hasOpenAlerts}
-      footer={<Link href="/admin/globals/alert-management">{actionButton[locale as Locale]}</Link>}
+      href="/admin/globals/alert-management"
+      footer={
+        // The whole card is the link now; the label stays as the hint of where it leads.
+        <span className="inline-flex items-center gap-1 text-(--theme-elevation-600)">
+          {actionButton[locale as Locale]}
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </span>
+      }
     />
   );
 }
