@@ -21,7 +21,7 @@ jest.mock('@/features/payload-cms/payload-cms/plugins/lexical-editor', () => ({
 }));
 
 import { EmergencyCardsCollection } from '@/features/payload-cms/payload-cms/collections/emergency-cards';
-import type { PayloadRequest } from 'payload';
+import type { ArrayField, PayloadRequest, RelationshipField, RowField, TextField } from 'payload';
 
 const read = (user?: PayloadRequest['user']): unknown =>
   EmergencyCardsCollection.access?.read?.({ req: { user } as PayloadRequest });
@@ -44,5 +44,47 @@ describe('EmergencyCardsCollection read access', () => {
   it('shows the web core team only the published cards', () => {
     const webCoreTeam = { id: 'u3', groups: [{ id: 105 }] } as unknown as PayloadRequest['user'];
     expect(read(webCoreTeam)).toEqual({ _localized_status: { equals: { published: true } } });
+  });
+});
+
+describe('EmergencyCardsCollection PDFs', () => {
+  const documents = EmergencyCardsCollection.fields.find(
+    (field) => 'name' in field && field.name === 'documents',
+  ) as RelationshipField;
+  const save = (value: unknown): unknown =>
+    documents.hooks?.beforeChange?.reduce<unknown>(
+      (current, hook) => hook({ value: current } as Parameters<typeof hook>[0]),
+      value,
+    );
+
+  it('saves an emptied list as no value, so that the language falls back to German', () => {
+    expect(save([])).toBeNull();
+  });
+
+  it('keeps the PDFs of a language that has its own', () => {
+    expect(save(['pdf-fr'])).toEqual(['pdf-fr']);
+  });
+});
+
+describe('EmergencyCardsCollection phone numbers', () => {
+  const phoneNumbers = EmergencyCardsCollection.fields.find(
+    (field) => 'name' in field && field.name === 'phoneNumbers',
+  ) as ArrayField;
+  const label = (phoneNumbers.fields[0] as RowField).fields[0] as TextField;
+  const validateLabel = (value: string | undefined, count: number): unknown => {
+    const validate = label.validate as (value: unknown, options: unknown) => unknown;
+    return validate(value, {
+      data: { phoneNumbers: Array.from({ length: count }, () => ({})) },
+      req: { i18n: { language: 'de' } },
+    });
+  };
+
+  it('accepts a single number without a name', () => {
+    expect(validateLabel(undefined, 1)).toBe(true);
+  });
+
+  it('asks for a name as soon as there are several numbers', () => {
+    expect(validateLabel(' ', 2)).toBe('Bei mehreren Nummern braucht jede eine Bezeichnung.');
+    expect(validateLabel('Feuerwehr', 2)).toBe(true);
   });
 });

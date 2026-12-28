@@ -5,7 +5,7 @@ import { EmergencyComponent } from '@/features/emergency/components/emergency-co
 import type { ProcedureHandler } from '@/trpc/test-trpc';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { onlineManager } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 let isOnline = true;
 
@@ -26,7 +26,16 @@ jest.mock('@/hooks/use-online-status', () => ({
   recheckNetwork: jest.fn(),
 }));
 
-const card = { id: 'card', title: 'Verletzte Person', isNonMinifiable: false };
+const card = {
+  id: 'card',
+  title: 'Verletzte Person',
+  description: 'Ansprechen und Hilfe holen',
+  section: 'guide',
+  icon: 'BriefcaseMedical',
+  phoneNumbers: [],
+  documents: [],
+  images: [],
+};
 const fail: ProcedureHandler = () => {
   throw testTrpcError('INTERNAL_SERVER_ERROR');
 };
@@ -34,10 +43,11 @@ const fail: ProcedureHandler = () => {
 const renderEmergency = (
   getEmergencyCards: ProcedureHandler,
   saved?: object[],
+  getAlertSettings: ProcedureHandler = fail,
 ): ReturnType<typeof createTestTrpc> => {
   const testTrpc = createTestTrpc({
     'emergency.getEmergencyCards': getEmergencyCards,
-    'emergency.getAlertSettings': fail,
+    'emergency.getAlertSettings': getAlertSettings,
   });
   if (saved !== undefined) {
     testTrpc.queryClient.setQueryData(
@@ -74,7 +84,14 @@ describe('EmergencyComponent', () => {
 
     expect(screen.getByText('Du bist offline')).toBeInTheDocument();
     expect(screen.queryByText('Keine Notfallkarten gefunden')).toBeNull();
-    expect(screen.getByRole('link', { name: /112/ })).toHaveAttribute('href', 'tel:112');
+    expect(screen.getByRole('link', { name: 'Notruf, 112: Anrufen' })).toHaveAttribute(
+      'href',
+      'tel:112',
+    );
+    expect(screen.getByRole('link', { name: 'Notfall anrufen' })).toHaveAttribute(
+      'href',
+      'tel:112',
+    );
   });
 
   it('says that there are no cards only when the server said so', async () => {
@@ -95,5 +112,135 @@ describe('EmergencyComponent', () => {
     expect(calls.map((call) => call.path)).toContain('emergency.getEmergencyCards');
     expect(screen.getByText('Verletzte Person')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+  });
+
+  it('names the number of the Einsatzzentrale once it knows it', async () => {
+    renderEmergency(
+      () => [card],
+      undefined,
+      () => ({ emergencyPhoneNumber: '+41 44 000 00 00' }),
+    );
+
+    expect(
+      await screen.findByRole('link', { name: 'Einsatzzentrale, +41 44 000 00 00: Anrufen' }),
+    ).toHaveAttribute('href', 'tel:+41440000000');
+  });
+
+  it('shows the cards by section, in the order the server sent them', async () => {
+    renderEmergency(() => [
+      { ...card, id: '1', title: 'Lagerregeln', section: 'info' },
+      { ...card, id: '2', title: 'Unwetter', section: 'guide' },
+      { ...card, id: '3', title: 'Externe Notrufe', section: 'call' },
+      { ...card, id: '4', title: 'Brand', section: 'guide' },
+    ]);
+    await screen.findByText('Unwetter');
+
+    const texts = [
+      'Anrufen',
+      'Notruf',
+      'Externe Notrufe',
+      'Was tun?',
+      'Unwetter',
+      'Brand',
+      'Infos und Lagerregeln',
+      'Lagerregeln',
+    ];
+    const shown = screen.getAllByText((text) => texts.includes(text));
+    expect(shown.map((element) => element.textContent)).toEqual(texts);
+  });
+
+  it('leaves out the heading of a section without cards', async () => {
+    renderEmergency(() => [card]);
+
+    expect(await screen.findByText('Was tun?')).toBeInTheDocument();
+    expect(screen.queryByText('Infos und Lagerregeln')).toBeNull();
+  });
+
+  it('puts a card without a section under the infos', async () => {
+    renderEmergency(() => [{ ...card, section: null }]);
+
+    expect(await screen.findByText('Infos und Lagerregeln')).toBeInTheDocument();
+    expect(screen.getByText('Verletzte Person')).toBeInTheDocument();
+    expect(screen.queryByText('Was tun?')).toBeNull();
+  });
+
+  it('dials a card with one number from its row', async () => {
+    renderEmergency(() => [
+      {
+        ...card,
+        title: 'Seelsorge',
+        section: 'call',
+        icon: 'HeartHandshake',
+        phoneNumbers: [{ label: undefined, number: '044 111 22 33' }],
+      },
+    ]);
+
+    expect(
+      await screen.findByRole('link', { name: 'Seelsorge, 044 111 22 33: Anrufen' }),
+    ).toHaveAttribute('href', 'tel:0441112233');
+    expect(screen.getByText('044 111 22 33')).toBeInTheDocument();
+  });
+
+  it('opens a card with several numbers, and dials each from there', async () => {
+    renderEmergency(() => [
+      {
+        ...card,
+        title: 'Externe Notrufe',
+        section: 'call',
+        icon: 'Phone',
+        phoneNumbers: [
+          { label: 'Sanität', number: '144' },
+          { label: 'Feuerwehr', number: '118' },
+        ],
+      },
+    ]);
+    const row = await screen.findByRole('button', { name: /Externe Notrufe/ });
+    expect(screen.queryByRole('link', { name: /144/ })).toBeNull();
+
+    fireEvent.click(row);
+
+    expect(await screen.findByRole('link', { name: 'Sanität, 144: Anrufen' })).toHaveAttribute(
+      'href',
+      'tel:144',
+    );
+    expect(screen.getByRole('link', { name: 'Feuerwehr, 118: Anrufen' })).toHaveAttribute(
+      'href',
+      'tel:118',
+    );
+  });
+
+  it('opens the PDF of a card in the language of the app', async () => {
+    renderEmergency(() => [
+      {
+        ...card,
+        documents: [{ id: 'pdf', title: 'Plan', filename: 'plan.pdf', url: '/api/documents/plan' }],
+      },
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: /Verletzte Person.*PDF/ }));
+
+    expect(await screen.findByRole('link', { name: 'PDF öffnen' })).toHaveAttribute(
+      'href',
+      '/api/documents/plan?locale=de',
+    );
+  });
+
+  it('renders a card that was saved before cards had sections and numbers', () => {
+    isOnline = false;
+    act(() => onlineManager.setOnline(false));
+    renderEmergency(fail, [
+      {
+        id: 'old',
+        title: 'Hitzschlag',
+        description: 'In den Schatten',
+        isExpandedByDefault: false,
+        isNonMinifiable: true,
+        documents: [],
+        images: [],
+      },
+    ]);
+
+    expect(screen.getByText('Infos und Lagerregeln')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Hitzschlag/ }));
+    expect(screen.getByRole('dialog', { name: 'Hitzschlag' })).toBeInTheDocument();
   });
 });

@@ -87,7 +87,7 @@ const tabs: Record<string, TabContract> = {
     content: (page) =>
       page
         .getByText('Keine Notfallkarten gefunden')
-        .or(page.locator('main [data-state] button[aria-controls]'))
+        .or(page.locator('main li button[aria-haspopup="dialog"]'))
         .first(),
   },
   Home: {

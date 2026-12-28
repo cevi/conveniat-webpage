@@ -4507,6 +4507,8 @@ export interface Announcement {
   _status?: ('draft' | 'published') | null;
 }
 /**
+ * The rows of the page "Emergency" in the app. The operations centre always comes first; its number is in the alert settings.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "emergency-cards".
  */
@@ -4534,7 +4536,29 @@ export interface EmergencyCard {
   _disable_unpublishing?: boolean | null;
   _locale: string;
   title: string;
+  /**
+   * A few words under the title, e.g. "Packing and meeting points". If the card has exactly one phone number, the number is shown there and this text moves into the opened card.
+   */
   description: string;
+  /**
+   * One number: people call it straight from the list. Several numbers: the opened card shows them below each other. Leave empty if there is nothing to call.
+   */
+  phoneNumbers?:
+    | {
+        /**
+         * Who answers, e.g. "Fire brigade". Not needed for a single number.
+         */
+        label?: string | null;
+        /**
+         * As it should be read, e.g. 044 123 45 67 or 118. The same in every language.
+         */
+        number: string;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * What people read when they tap the row. The most important thing first, in short sentences.
+   */
   procedure: {
     root: {
       type: string;
@@ -4550,16 +4574,38 @@ export interface EmergencyCard {
     };
     [k: string]: unknown;
   };
+  /**
+   * Opens from the card with a button. Choose the PDF for each language separately; where a language has none, the app opens the German one.
+   */
   documents?: (string | Document)[] | null;
+  /**
+   * Shown below the text, the same in every language.
+   */
   images?: (string | Image)[] | null;
   /**
-   * If enabled, this card will be expanded by default when viewing the emergency page.
+   * The heading under which the row stands on the emergency page.
    */
-  isExpandedByDefault?: boolean | null;
+  section: 'call' | 'guide' | 'info';
   /**
-   * If enabled, this card will always remain expanded and cannot be collapsed by users.
+   * Within the section, the smaller number comes first. Steps of ten, like 10, 20, 30, leave room for a new card in between.
    */
-  isNonMinifiable?: boolean | null;
+  order: number;
+  /**
+   * Stands in front of the title. The heart with hands also turns the row violet and is meant for psychological help.
+   */
+  icon:
+    | 'Info'
+    | 'Phone'
+    | 'HeartHandshake'
+    | 'BriefcaseMedical'
+    | 'Luggage'
+    | 'TriangleAlert'
+    | 'ScrollText'
+    | 'Flame'
+    | 'Ruler'
+    | 'Wine'
+    | 'Scale'
+    | 'Car';
   lastEditedByUser?: (string | null) | User;
   updatedAt: string;
   createdAt: string;
@@ -7667,11 +7713,19 @@ export interface EmergencyCardsSelect<T extends boolean = true> {
   _locale?: T;
   title?: T;
   description?: T;
+  phoneNumbers?:
+    | T
+    | {
+        label?: T;
+        number?: T;
+        id?: T;
+      };
   procedure?: T;
   documents?: T;
   images?: T;
-  isExpandedByDefault?: T;
-  isNonMinifiable?: T;
+  section?: T;
+  order?: T;
+  icon?: T;
   lastEditedByUser?: T;
   updatedAt?: T;
   createdAt?: T;

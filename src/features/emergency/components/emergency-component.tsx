@@ -1,15 +1,20 @@
 'use client';
-import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/accordion';
-import { AppSearchBar } from '@/components/ui/app-search-bar';
+import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
-import type { EmergencyCardDto } from '@/features/emergency/api/emergency-card-dto';
+import { EmergencyCardRow } from '@/features/emergency/components/emergency-card-row';
 import { EmergencyCardsSkeleton } from '@/features/emergency/components/emergency-cards-skeleton';
+import {
+  CallButton,
+  EMERGENCY_ROW_CLASS,
+  EmergencyRowBody,
+} from '@/features/emergency/components/emergency-row';
 import { ConfirmationSlider } from '@/features/emergency/components/slide-to-confirm';
-import { LexicalRichTextSection } from '@/features/payload-cms/components/content-blocks/lexical-rich-text-section';
-import { withLocaleParameter } from '@/features/payload-cms/payload-cms/utils/document-download-name';
-import type { EmergencyCard } from '@/features/payload-cms/payload-types';
+import type { CachedEmergencyCard } from '@/features/emergency/utils/emergency-sections';
+import { sectionOf } from '@/features/emergency/utils/emergency-sections';
+import { EMERGENCY_CARD_SECTIONS } from '@/features/payload-cms/payload-cms/collections/emergency-card-sections';
+import { phoneNumberToTelHref } from '@/features/payload-cms/utils/phone-number';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useOnlineStatus } from '@/hooks/use-online-status';
@@ -25,49 +30,31 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
-import { Accordion } from '@radix-ui/react-accordion';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BriefcaseMedical, Download, FileText, ImageIcon, SearchX } from 'lucide-react';
+import { BriefcaseMedical, Phone } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import type { ChangeEvent } from 'react';
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-const tapForDetailsText: StaticTranslationString = {
-  de: 'Tippe für Details',
-  en: 'Tap for details',
-  fr: 'Appuyez pour plus de détails',
+const operationsCentreText: StaticTranslationString = {
+  de: 'Einsatzzentrale',
+  en: 'Operations centre',
+  fr: 'Centrale d’intervention',
 };
 
-const searchPlaceholder: StaticTranslationString = {
-  de: 'Alarmtypen suchen',
-  en: 'Search alert types',
-  fr: "Rechercher types d'alerte",
+/** Names 112 while the number of the Einsatzzentrale is not known. */
+const emergencyCallText: StaticTranslationString = {
+  de: 'Notruf',
+  en: 'Emergency call',
+  fr: 'Appel d’urgence',
 };
 
-const descriptionLabel: StaticTranslationString = {
-  de: 'Beschreibung',
-  en: 'Description',
-  fr: 'Description',
-};
-
-const procedureLabel: StaticTranslationString = {
-  de: 'Vorgehen',
-  en: 'Procedure',
-  fr: 'Procédure',
-};
-
-const documentsHeading: StaticTranslationString = {
-  de: 'Dokumente',
-  en: 'Documents',
-  fr: 'Documents',
-};
-
-const imagesHeading: StaticTranslationString = {
-  de: 'Bilder',
-  en: 'Images',
-  fr: 'Images',
+const callText: StaticTranslationString = {
+  de: 'Anrufen',
+  en: 'Call',
+  fr: 'Appeler',
 };
 
 const noAlertsFound: StaticTranslationString = {
@@ -138,7 +125,6 @@ const errorStatusText: StaticTranslationString = {
 
 export const EmergencyComponent: React.FC = () => {
   const trpc = useTRPC();
-  const [searchTerm, setSearchTerm] = useState('');
   // set when the alarm could not be sent; offline and logged out are read from their own state,
   // so the screen does not start with the call button and an error it then takes back
   const [showFallback, setShowFallback] = useState(false);
@@ -176,16 +162,15 @@ export const EmergencyComponent: React.FC = () => {
     }),
   );
 
-  const { data: emergencyCards } = cardsQuery;
-
   const directAlertSettings = queryClient.getQueryData(trpc.emergency.getAlertSettings.queryKey());
-  const directEmergencyCards = queryClient.getQueryData(
-    trpc.emergency.getEmergencyCards.queryKey(),
-  );
 
-  // Emergency phone number with robust fallback for offline mode
-  const emergencyPhoneNumber =
-    alertSettings?.emergencyPhoneNumber ?? directAlertSettings?.emergencyPhoneNumber ?? '112';
+  const operationsCentreNumber =
+    alertSettings?.emergencyPhoneNumber ?? directAlertSettings?.emergencyPhoneNumber;
+  const emergencyPhoneNumber = operationsCentreNumber ?? '112';
+  const emergencyPhoneHref = phoneNumberToTelHref(emergencyPhoneNumber);
+  const emergencyPhoneName = (
+    operationsCentreNumber === undefined ? emergencyCallText : operationsCentreText
+  )[locale];
 
   // Track online/offline status and auth status
   useEffect(() => {
@@ -207,48 +192,7 @@ export const EmergencyComponent: React.FC = () => {
     };
   }, [status]);
 
-  // A browser may restore a query cache persisted before the procedure returned DTOs, which
-  // still holds the raw Payload card, unpopulated ids included.
-  const cards: (EmergencyCardDto | EmergencyCard)[] = React.useMemo(
-    () => emergencyCards ?? directEmergencyCards ?? [],
-    [emergencyCards, directEmergencyCards],
-  );
-
-  const [userToggles, setUserToggles] = useState<Record<string, boolean>>({});
-
-  const expandedValues = React.useMemo(() => {
-    return cards
-      .filter((card) => {
-        if (card.isNonMinifiable) return true;
-        const cardId = `item-${card.id}`;
-        if (cardId in userToggles) {
-          return userToggles[cardId];
-        }
-        return Boolean(card.isExpandedByDefault);
-      })
-      .map((card) => `item-${card.id}`);
-  }, [cards, userToggles]);
-
-  const handleAccordionValueChange = (newValues: string[]): void => {
-    const newOpenSet = new Set(newValues);
-    setUserToggles((previousToggles) => {
-      const nextToggles = { ...previousToggles };
-      for (const card of cards) {
-        if (card.isNonMinifiable) continue;
-        const cardId = `item-${card.id}`;
-        nextToggles[cardId] = newOpenSet.has(cardId);
-      }
-      return nextToggles;
-    });
-  };
-
-  const filteredAlerts = cards.filter((card) =>
-    card.title.toLowerCase().includes(searchTerm.toLowerCase()),
-  );
-
-  const clearSearch = (): void => {
-    setSearchTerm('');
-  };
+  const cards: CachedEmergencyCard[] = cardsQuery.data ?? [];
 
   const handleAlarmTrigger = async (): Promise<void> => {
     const online = typeof navigator === 'undefined' ? true : navigator.onLine;
@@ -361,7 +305,7 @@ export const EmergencyComponent: React.FC = () => {
     fallbackMessage = errorStatusText[locale];
   }
 
-  const renderAccordionContent = (): React.ReactNode => {
+  const renderCards = (): React.ReactNode => {
     const availability = queryAvailability(cardsQuery);
     if (availability === 'loading') return <EmergencyCardsSkeleton />;
     if (availability !== 'ready') {
@@ -377,10 +321,10 @@ export const EmergencyComponent: React.FC = () => {
       );
     }
 
-    if (filteredAlerts.length === 0) {
+    if (cards.length === 0) {
       return (
         <EmptyState
-          icon={searchTerm === '' ? BriefcaseMedical : SearchX}
+          icon={BriefcaseMedical}
           title={noAlertsFound[locale]}
           // the cards are only a guide; the alarm below works without them
           description={alarmStillWorks[locale]}
@@ -388,247 +332,102 @@ export const EmergencyComponent: React.FC = () => {
       );
     }
 
-    return filteredAlerts.map((alert) => {
-      const isNonMinifiable = Boolean(alert.isNonMinifiable);
-
+    return EMERGENCY_CARD_SECTIONS.map(({ value, label }) => {
+      const sectionCards = cards.filter((card) => sectionOf(card) === value);
+      if (sectionCards.length === 0) return;
       return (
-        <AccordionItem
-          value={`item-${alert.id}`}
-          key={alert.id}
-          disabled={isNonMinifiable}
-          className="border-line overflow-hidden rounded-[14px] border bg-white px-3.5"
-        >
-          <AccordionTrigger
-            disabled={isNonMinifiable}
-            className={cn(
-              'min-h-[60px] py-2.5 hover:no-underline [&>svg]:h-5 [&>svg]:w-5 [&>svg]:text-green-500',
-              isNonMinifiable && 'cursor-default [&>svg:last-child]:hidden',
-            )}
-          >
-            <div className="flex w-full items-center gap-3 pr-3 text-left">
-              {/* red is the emergency colour, and this is the emergency screen */}
-              <div className="bg-danger-soft text-danger flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[10px]">
-                <BriefcaseMedical className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="flex flex-1 flex-col">
-                <span className="font-heading text-heading text-base leading-5 font-bold">
-                  {alert.title}
-                </span>
-                {!isNonMinifiable && (
-                  <span className="mt-px text-[13px] font-normal text-green-700">
-                    {tapForDetailsText[locale]}
-                  </span>
-                )}
-              </div>
-            </div>
-          </AccordionTrigger>
-          <AccordionContent className="space-y-4 pt-1 pb-4 text-[15px] text-green-900">
-            <div>
-              <SectionLabel as="h3" className="mb-1">
-                {descriptionLabel[locale]}
-              </SectionLabel>
-              <p className="leading-relaxed break-words">{alert.description}</p>
-            </div>
-
-            {/* eslint-disable-next-line @typescript-eslint/no-unnecessary-condition */}
-            {alert.procedure?.root?.children && alert.procedure.root.children.length > 0 && (
-              <div>
-                <SectionLabel as="h3" className="mb-1">
-                  {procedureLabel[locale]}
-                </SectionLabel>
-                <div className="prose prose-sm prose-p:text-green-900 prose-li:text-green-900 max-w-none text-[15px] leading-relaxed text-green-900">
-                  <LexicalRichTextSection richTextSection={alert.procedure} locale={locale} />
-                </div>
-              </div>
-            )}
-
-            {alert.documents && alert.documents.length > 0 && (
-              <div className="border-line border-t pt-3">
-                <SectionLabel as="h3" className="mb-2 flex items-center gap-1">
-                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                  {documentsHeading[locale]}
-                </SectionLabel>
-                <div className="flex flex-wrap gap-2">
-                  {alert.documents.map((documentOrId) => {
-                    if (typeof documentOrId === 'string') return;
-                    const title = (documentOrId.title ?? '').trim();
-                    const displayName = title === '' ? documentOrId.filename || 'Document' : title;
-                    return (
-                      <a
-                        key={documentOrId.id}
-                        href={
-                          typeof documentOrId.url === 'string'
-                            ? withLocaleParameter(documentOrId.url, locale)
-                            : undefined
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="focus-visible:focus-surface border-rail hover:bg-quiet inline-flex min-h-11 items-center gap-2 rounded-full border bg-white px-3.5 py-2 text-sm font-semibold text-green-900 transition-colors"
-                      >
-                        <Download className="h-4 w-4 text-green-700" aria-hidden="true" />
-                        <span>{displayName}</span>
-                      </a>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {alert.images && alert.images.length > 0 && (
-              <div className="border-line border-t pt-3">
-                <SectionLabel as="h3" className="mb-2 flex items-center gap-1">
-                  <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                  {imagesHeading[locale]}
-                </SectionLabel>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {alert.images.map((imgOrId) => {
-                    if (typeof imgOrId === 'string') return;
-
-                    let altText = imgOrId.filename || 'Image';
-                    switch (locale) {
-                      case 'de': {
-                        altText = imgOrId.alt_de;
-
-                        break;
-                      }
-                      case 'en': {
-                        altText = imgOrId.alt_en;
-
-                        break;
-                      }
-                      case 'fr': {
-                        altText = imgOrId.alt_fr;
-
-                        break;
-                      }
-                      // No default
-                    }
-
-                    let captionText: string | undefined;
-                    switch (locale) {
-                      case 'de': {
-                        captionText = imgOrId.imageCaption_de ?? undefined;
-
-                        break;
-                      }
-                      case 'en': {
-                        captionText = imgOrId.imageCaption_en ?? undefined;
-
-                        break;
-                      }
-                      case 'fr': {
-                        captionText = imgOrId.imageCaption_fr ?? undefined;
-
-                        break;
-                      }
-                      // No default
-                    }
-
-                    return (
-                      <div
-                        key={imgOrId.id}
-                        className="group border-line bg-quiet relative overflow-hidden rounded-xl border"
-                      >
-                        <a
-                          href={imgOrId.url ?? undefined}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="block overflow-hidden"
-                        >
-                          <img
-                            src={imgOrId.url ?? undefined}
-                            alt={altText}
-                            className="h-28 w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
-                        </a>
-                        {captionText && (
-                          <div className="border-line truncate border-t bg-white p-1.5 text-center text-xs text-green-700">
-                            {captionText}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </AccordionContent>
-        </AccordionItem>
+        <section key={value} className={cn(value !== 'call' && 'mt-6')}>
+          {/* the number at the top of the page already stands under this heading */}
+          {value !== 'call' && <SectionLabel className="mb-2">{label[locale]}</SectionLabel>}
+          <Card as="ul">
+            {sectionCards.map((card) => (
+              <EmergencyCardRow key={card.id} card={card} locale={locale} />
+            ))}
+          </Card>
+        </section>
       );
     });
   };
 
   return (
-    <article className="mx-auto w-full max-w-2xl px-4 pt-4 pb-6">
-      <div className="space-y-4">
-        {cards.length > 3 && (
-          <div>
-            <div>
-              <AppSearchBar
-                placeholder={searchPlaceholder[locale]}
-                value={searchTerm}
-                onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                  setSearchTerm(event.target.value)
-                }
-                onClear={clearSearch}
-                onPage
+    // the room at the end is for what stands fixed at the bottom
+    <article className="mx-auto w-full max-w-2xl px-4 pt-4 pb-36">
+      <SectionLabel className="relative z-21">
+        {EMERGENCY_CARD_SECTIONS[0].label[locale]}
+      </SectionLabel>
+      {/* stays under the header at every scroll position, on a strip the rows disappear behind; the
+          strip reaches up by as much as the website's logo hangs out of the header, over the label */}
+      <div className="bg-page sticky top-[calc(var(--app-header-height)+var(--page-bar-height,0px)+var(--offline-banner-height,0px))] z-20 -mx-4 mt-[calc(var(--app-logo-overhang,0px)*-1)] px-4 pt-[calc(var(--app-logo-overhang,0px)+8px)] pb-2">
+        <Card>
+          <div className={EMERGENCY_ROW_CLASS}>
+            <div className="flex min-h-[62px] min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5">
+              <EmergencyRowBody
+                icon={Phone}
+                tone="danger"
+                title={emergencyPhoneName}
+                sub={emergencyPhoneNumber}
               />
             </div>
+            <CallButton
+              href={emergencyPhoneHref}
+              label={`${emergencyPhoneName}, ${emergencyPhoneNumber}: ${callText[locale]}`}
+              tone="danger"
+            />
           </div>
+        </Card>
+      </div>
+
+      {renderCards()}
+
+      <div
+        className={cn(
+          'fixed bottom-(--app-tab-bar-height) left-0 z-20 w-full select-none xl:left-(--app-content-left) xl:w-[calc(100%-var(--app-content-left))]',
+          // the slider stands on the page, a line of text needs a ground of its own
+          isFallbackActive && 'bg-page border-line border-t',
         )}
-
-        <Accordion
-          type="multiple"
-          value={expandedValues}
-          onValueChange={handleAccordionValueChange}
-          className="mb-28 flex flex-col gap-2.5"
-        >
-          {renderAccordionContent()}
-        </Accordion>
-
-        <div className="fixed bottom-(--app-tab-bar-height) left-0 w-full select-none xl:left-(--app-content-left) xl:w-[calc(100%-var(--app-content-left))]">
-          <AnimatePresence mode="popLayout">
-            {isFallbackActive ? (
-              <motion.div
-                key="fallback"
-                layout
-                layoutId="emergency-toggle"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-                className="mx-auto w-full max-w-md space-y-2 p-4"
+      >
+        <AnimatePresence mode="popLayout">
+          {isFallbackActive ? (
+            <motion.div
+              key="fallback"
+              layout
+              layoutId="emergency-toggle"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
+              className="mx-auto w-full max-w-md space-y-2 p-4"
+            >
+              <p className="text-center text-[15px] font-semibold text-green-900">
+                {fallbackMessage}
+              </p>
+              <a
+                href={emergencyPhoneHref}
+                className="flex h-16 w-full items-center justify-center rounded-full bg-red-600 text-lg font-bold text-white hover:bg-red-700"
               >
-                <p className="text-center text-[15px] font-semibold text-green-900">
-                  {fallbackMessage}
-                </p>
-                <a
-                  href={`tel:${emergencyPhoneNumber}`}
-                  className="flex h-16 w-full items-center justify-center rounded-full bg-red-600 text-lg font-bold text-white hover:bg-red-700"
-                >
-                  {offlineCallText[locale]}: {emergencyPhoneNumber}
-                </a>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="slider"
-                layout
-                layoutId="emergency-toggle"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-              >
-                <ConfirmationSlider
-                  onConfirm={handleAlarmTrigger}
-                  text={alarmText[locale]}
-                  confirmedText={alarmConfirmedText[locale]}
-                  pendingText={alarmPendingText[locale]}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+                {/* the number itself stands at the top, whatever the scroll position */}
+                {offlineCallText[locale]}
+              </a>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="slider"
+              layout
+              layoutId="emergency-toggle"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
+            >
+              <ConfirmationSlider
+                onConfirm={handleAlarmTrigger}
+                text={alarmText[locale]}
+                confirmedText={alarmConfirmedText[locale]}
+                pendingText={alarmPendingText[locale]}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </article>
   );
