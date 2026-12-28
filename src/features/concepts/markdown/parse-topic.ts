@@ -35,7 +35,8 @@ const MAX_KEY_LENGTH = 60;
 export const isConceptKey = (key: string): boolean => key.length <= MAX_KEY_LENGTH && KEY.test(key);
 
 const PICTURE_SCHEME = 'bild:';
-const ALLOWED_LINK = /^(?:https?:\/\/|mailto:|#|\/(?!\/))/i;
+// a phone link holds a number and nothing else: codes like *21* forward the calls of whoever taps them
+const ALLOWED_LINK = /^(?:https?:\/\/|mailto:|#|\/(?!\/)|tel:\+?\d{3,15}$)/i;
 
 const BLOCK_START = /^:::\s*([\p{L}\d_-]+)\s*(?:\{([^}]*)\})?\s*$/u;
 const BLOCK_END = /^:::\s*$/;

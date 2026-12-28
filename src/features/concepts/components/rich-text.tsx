@@ -40,13 +40,14 @@ export const InlineText: React.FC<{ nodes: ConceptInline[] }> = ({ nodes }) =>
         );
       }
       case 'link': {
-        const isOnThisPage = node.href.startsWith('#');
+        // a phone link in a new tab leaves an empty tab behind the call
+        const opensInPlace = node.href.startsWith('#') || /^tel:/i.test(node.href);
         return (
           <a
             key={key}
             href={node.href}
             className="text-[#35598f] underline underline-offset-2"
-            {...(isOnThisPage ? {} : { target: '_blank', rel: 'noreferrer' })}
+            {...(opensInPlace ? {} : { target: '_blank', rel: 'noreferrer' })}
           >
             <InlineText nodes={node.children} />
           </a>

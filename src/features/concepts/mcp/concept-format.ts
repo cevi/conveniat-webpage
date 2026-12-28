@@ -47,6 +47,8 @@ Concept and readers:
 - Readers change the text on the page themselves, several at once, and it is live at once. Before you change a topic read it again with getConcept, build on their words, and never put an older text back over them.
 - A comment on a passage keeps the words it is about. Change them only when you mean to, because the page then shows the comment as about an earlier text.
 
+A phone number is a link people can tap, with the country code: "[+41 27 000 00 00](tel:+41270000000)".
+
 Links to another part of the page are "#thema-<key>" and "#frage-<key>". A question that already had a number elsewhere keeps it with ":::frage{#key nr=3}" when it is first published.`;
 
 /** The part of the server's instructions about the concept pages. */
