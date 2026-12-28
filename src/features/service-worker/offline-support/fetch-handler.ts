@@ -82,8 +82,11 @@ async function matchCachedPage(originalUrl: string): Promise<Response | undefine
   const urlObject = new URL(originalUrl);
   const cleanPath = getCleanAppPath(urlObject.pathname);
 
-  // 1. Exact Match
-  let match = await pagesCache.match(originalUrl, { ignoreVary: true, ignoreSearch: true });
+  // 1. Exact Match, then the same path with any query. The query can decide what the page shows:
+  // `/app/schedule` is the list and `/app/schedule?id=…` a block.
+  let match =
+    (await pagesCache.match(originalUrl, { ignoreVary: true })) ??
+    (await pagesCache.match(originalUrl, { ignoreVary: true, ignoreSearch: true }));
   if (match) return match;
 
   // 2. Clean Path Match
@@ -217,6 +220,9 @@ async function isRequestForCurrentPage(
   return getCleanAppPath(new URL(pageUrl).pathname) === getCleanAppPath(url.pathname);
 }
 
+/** The proxy in front of the app answers these while the app itself is down. */
+const isGatewayError = (response: Response): boolean => [502, 503, 504].includes(response.status);
+
 async function offlineFallback(
   request: Request,
   url: URL,
@@ -297,12 +303,14 @@ async function offlineFallback(
   // Before the App Mode check below: MapLibre fetches its tiles from a web worker, whose client
   // is never in App Mode, and a tile looks the same in either design anyway.
   if (url.host.includes('geo.admin.ch')) {
-    const tileCache = await caches.open(CACHE_NAMES.MAP_TILES);
     const normalizedUrl = normalizeTileUrl(url.toString());
-    const cachedTile = await tileCache.match(normalizedUrl, { ignoreVary: true });
-    if (cachedTile) {
-      console.log(`[SW] Serving cached map tile/asset for: ${url.toString()}`);
-      return cachedTile;
+    for (const cacheName of [CACHE_NAMES.MAP_TILES, CACHE_NAMES.MAP_TILES_BROWSED]) {
+      const tileCache = await caches.open(cacheName);
+      const cachedTile = await tileCache.match(normalizedUrl, { ignoreVary: true });
+      if (cachedTile) {
+        console.log(`[SW] Serving cached map tile/asset for: ${url.toString()}`);
+        return cachedTile;
+      }
     }
   }
 
@@ -359,10 +367,13 @@ async function offlineFallback(
       (await caches.match('/manifest.webmanifest', { ignoreSearch: true, ignoreVary: true }));
     if (cachedManifest) return cachedManifest;
 
+    // The worker cannot read the PWA settings the real manifest is built from, so this stands
+    // in for it with the name of this deployment. The konekta build renames that name in every
+    // source file, this one included.
     return new Response(
       JSON.stringify({
-        name: 'conveniat',
-        short_name: 'conveniat',
+        name: 'conveniat27',
+        short_name: 'conveniat27',
         start_url: '/app/dashboard',
         display: 'standalone',
         background_color: '#090d16',
@@ -613,6 +624,10 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
       const fromNetwork = fetch(requestToHandle).then(
         (networkResponse) => {
           event.waitUntil(markNetworkReachable());
+          // the cached page or our offline page, both of which lead on, not the proxy's error page
+          if (isDocument && isGatewayError(networkResponse)) {
+            throw new Error(`The server is down: HTTP ${networkResponse.status}`);
+          }
           if (isRsc) {
             event.waitUntil(
               reportSkewRefusal(event.request, networkResponse, event.clientId, url.pathname),
@@ -843,8 +858,11 @@ export const handleFetchEvent =
     // harmful: Firefox terminates a worker 30 s after its last event and cuts the body it is
     // still relaying, which surfaced as "Error in input stream" on the NDJSON admin endpoints
     // and drops the chat EventSource every 30 s.
+    // The same goes for the one tRPC call that is slow by design: the server lets a submitted
+    // image wait for its turn, longer than the timeout below allows.
+    const isSubmittedImage = isTrpcRequest && routedPath.includes('upload.completeUserUpload');
     const isApiWithoutOfflineStrategy =
-      routedPath.startsWith('/api/') && !isAuthRequest && !isTrpcRequest;
+      isSubmittedImage || (routedPath.startsWith('/api/') && !isAuthRequest && !isTrpcRequest);
 
     // avoid the service worker for admin panel, ingest and plain API requests
     if (isAdminPanel || isIngestRequest || isApiWithoutOfflineStrategy) {
@@ -881,6 +899,10 @@ export const handleFetchEvent =
           const fromNetwork = fetch(event.request).then(
             async (networkResponse) => {
               event.waitUntil(markNetworkReachable());
+              // says nothing about the session, so the cached one answers
+              if (networkResponse.status >= 500) {
+                throw new Error(`No session answer: HTTP ${networkResponse.status}`);
+              }
               await rememberSession(event.request, networkResponse, generation);
               return networkResponse;
             },

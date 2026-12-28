@@ -36,16 +36,55 @@
       }
     },
     {
+      "id": "contour-10m",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "contour_line",
+      "minzoom": 15.5,
+      "filter": [
+        "all",
+        ["!", ["has", "lake_depth"]],
+        ["!=", ["%", ["to-number", ["get", "ele"], 0], 20], 0]
+      ],
+      "paint": {
+        "line-color": "#A88B5A",
+        "line-opacity": 0.45,
+        "line-width": 0.6
+      }
+    },
+    {
+      "id": "contour-20m",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "contour_line",
+      "minzoom": 14,
+      "filter": [
+        "all",
+        ["!", ["has", "lake_depth"]],
+        ["==", ["%", ["to-number", ["get", "ele"], 0], 20], 0],
+        ["!=", ["%", ["to-number", ["get", "ele"], 0], 100], 0]
+      ],
+      "paint": {
+        "line-color": "#A88B5A",
+        "line-opacity": 0.55,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.6, 17, 1]
+      }
+    },
+    {
       "id": "contour",
       "type": "line",
       "source": "base_v1.0.0",
       "source-layer": "contour_line",
       "minzoom": 13,
-      "filter": ["!", ["has", "lake_depth"]],
+      "filter": [
+        "all",
+        ["!", ["has", "lake_depth"]],
+        ["==", ["%", ["to-number", ["get", "ele"], 0], 100], 0]
+      ],
       "paint": {
-        "line-color": "#CDBFA3",
-        "line-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0.5, 17, 0.8],
-        "line-width": ["match", ["%", ["to-number", ["get", "ele"], 0], 50], 0, 1.1, 0.5]
+        "line-color": "#A88B5A",
+        "line-opacity": 0.8,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 13, 1.1, 15, 1.5, 17, 2]
       }
     },
     {
@@ -173,6 +212,29 @@
       }
     },
     {
+      "id": "contour-label",
+      "type": "symbol",
+      "source": "base_v1.0.0",
+      "source-layer": "contour_line_pt",
+      "minzoom": 13,
+      "filter": [
+        "all",
+        ["!", ["has", "lake_depth"]],
+        ["==", ["%", ["to-number", ["get", "ele"], 0], 100], 0]
+      ],
+      "layout": {
+        "text-field": ["to-string", ["get", "ele"]],
+        "text-font": ["Frutiger Neue Condensed Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 13, 10.5, 16, 12.5],
+        "text-padding": 4
+      },
+      "paint": {
+        "text-color": "#7A633C",
+        "text-halo-color": "#F6F7F2",
+        "text-halo-width": 1.8
+      }
+    },
+    {
       "id": "road-name",
       "type": "symbol",
       "source": "base_v1.0.0",
@@ -241,87 +303,8 @@
           14,
           ["match", ["get", "class"], "town", 0.7, 0.65]
         ],
-        "text-font": ["Frutiger Neue Italic"],
-        "text-size": [
-          "interpolate",
-          ["exponential", 1.25],
-          ["zoom"],
-          7,
-          [
-            "match",
-            ["get", "class"],
-            "town",
-            [
-              "case",
-              ["has", "population"],
-              ["case", ["<=", 30000, ["get", "population"]], 15, 14],
-              14
-            ],
-            [
-              "case",
-              ["has", "population"],
-              [
-                "case",
-                ["<=", 2000, ["get", "population"]],
-                13,
-                ["<=", 1000, ["get", "population"]],
-                12,
-                11
-              ],
-              11
-            ]
-          ],
-          13,
-          [
-            "match",
-            ["get", "class"],
-            "town",
-            [
-              "case",
-              ["has", "population"],
-              ["case", ["<=", 30000, ["get", "population"]], 26, 22],
-              22
-            ],
-            [
-              "case",
-              ["has", "population"],
-              [
-                "case",
-                ["<=", 2000, ["get", "population"]],
-                19,
-                ["<=", 1000, ["get", "population"]],
-                18,
-                17
-              ],
-              17
-            ]
-          ],
-          18,
-          [
-            "match",
-            ["get", "class"],
-            "town",
-            [
-              "case",
-              ["has", "population"],
-              ["case", ["<=", 30000, ["get", "population"]], 40, 30],
-              30
-            ],
-            [
-              "case",
-              ["has", "population"],
-              [
-                "case",
-                ["<=", 2000, ["get", "population"]],
-                26,
-                ["<=", 1000, ["get", "population"]],
-                24,
-                22
-              ],
-              22
-            ]
-          ]
-        ],
+        "text-font": ["Frutiger Neue Condensed Medium"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 12, 12, 16, 16],
         "text-field": ["get", "name:latin"],
         "visibility": "visible",
         "text-offset": [0, 0],
@@ -331,19 +314,19 @@
         "text-optional": false,
         "symbol-z-order": ["literal", "auto"],
         "text-max-width": 8,
-        "text-transform": "none",
+        "text-transform": "uppercase",
         "symbol-sort-key": ["to-number", ["get", "rank"]],
         "text-radial-offset": 0.2,
-        "text-letter-spacing": ["match", ["get", "class"], "town", 0.025, 0.01],
+        "text-letter-spacing": 0.12,
         "text-variable-anchor": [
           "literal",
           ["bottom-left", "top-left", "bottom-right", "top-right", "left", "right", "bottom", "top"]
         ]
       },
       "paint": {
-        "text-color": "#2F3B33",
+        "text-color": "#5D6F63",
         "text-halo-color": "#F6F7F2",
-        "text-halo-width": 1.5
+        "text-halo-width": 2
       },
       "filter": ["in", "class", "town", "village"]
     }

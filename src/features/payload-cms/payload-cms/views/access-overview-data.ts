@@ -8,6 +8,8 @@ import {
   ADMIN_PANEL_ROLES,
   canOpenAdminPanel,
   EDITOR_ROLES,
+  EMERGENCY_HANDLER_ROLES,
+  EMERGENCY_READER_ROLES,
   FORUM_ZENTRALE_ROLES,
   getUserGroups,
   hasAccessToThisUser,
@@ -29,6 +31,7 @@ import {
   isHiddenInAdmin,
 } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import { fetchCeviDatabaseGroupName } from '@/features/payload-cms/payload-cms/utils/cevidb-group';
+import { toNameWithEmail } from '@/features/payload-cms/payload-cms/utils/user-display-name';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type { PayloadRequest, TypedUser } from 'payload';
 import { createLocalReq } from 'payload';
@@ -46,13 +49,21 @@ export const CAPABILITIES = {
   wristbandReader: WRISTBAND_READER_ROLES,
   wristbandAdmin: WRISTBAND_ADMIN_ROLES,
   forumZentrale: FORUM_ZENTRALE_ROLES,
+  alertReader: EMERGENCY_READER_ROLES,
+  alertHandler: EMERGENCY_HANDLER_ROLES,
 } as const satisfies Record<string, Roles[]>;
 
 export type Capability = keyof typeof CAPABILITIES;
 
 /** The capabilities this deployment has, in display order. */
 export const listCapabilities = (): Capability[] => {
-  const capabilities: Capability[] = ['adminPanel', 'editor', 'forumZentrale'];
+  const capabilities: Capability[] = [
+    'adminPanel',
+    'editor',
+    'forumZentrale',
+    'alertReader',
+    'alertHandler',
+  ];
   if (environmentVariables.FEATURE_ENABLE_MATERIAL_MANAGEMENT) capabilities.push('materialDepot');
   if (environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD) {
     capabilities.push('hofDashboard', 'regionOverview');
@@ -274,7 +285,7 @@ export const loadPerson = async (
   return {
     id: user.id,
     name: personName(user),
-    label: user.displayName ?? personName(user),
+    label: toNameWithEmail(user),
     groups: groups.map((group) => ({ id: group.id, name: group.name ?? undefined })),
     hofDashboardHoefe: hoefe.map((hof) => hof.name),
     access,

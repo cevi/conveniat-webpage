@@ -9,7 +9,7 @@ import {
   answerBuildStatus,
   reportBuildStatus,
 } from '@/features/service-worker/offline-support/build-skew-reporting';
-import { serwist } from '@/features/service-worker/offline-support/caching';
+import { createSerwist } from '@/features/service-worker/offline-support/caching';
 import {
   forgetCachedSession,
   handleFetchEvent,
@@ -31,8 +31,9 @@ import {
 } from '@/features/service-worker/push-notifications';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 
-// Register map offline support
+// Features register first: Serwist takes over their caching rules when it is created.
 registerMapOfflineSupport();
+const serwist = createSerwist();
 
 const logToPostHog = (event: string, properties?: Record<string, unknown>): void => {
   void self.clients.matchAll().then((clients) => {
@@ -152,13 +153,20 @@ self.addEventListener('message', (event) => {
             payload: { total, current },
           });
         };
-        await prefetchOfflinePages(
+        const isComplete = await prefetchOfflinePages(
           clientId,
           onProgress,
           typeof locale === 'string' ? locale : undefined,
-        );
+        ).catch((error: unknown) => {
+          console.error('[SW] Offline download failed:', error);
+          return false;
+        });
 
-        client.postMessage({ type: ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE });
+        client.postMessage({
+          type: isComplete
+            ? ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE
+            : ServiceWorkerMessages.OFFLINE_DOWNLOAD_FAILED,
+        });
       })(),
     );
   }

@@ -1,6 +1,6 @@
 'use client';
 import type { ChatMessage } from '@/features/chat/api/types';
-import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
+import { invalidateChatLists, patchCachedChat } from '@/features/chat/utils/cached-chat-lists';
 import { SYSTEM_SENDER_ID } from '@/lib/chat-shared';
 import { MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
@@ -75,6 +75,14 @@ export const useMessageReadStatus = ({
     lastMarkedReadIdReference.current = confirmedReadWatermarks.get(chatId);
   }, [chatId]);
 
+  /** The chat overview shows the chat read at once, also among the hidden chats. */
+  const markReadInLists = (): void =>
+    patchCachedChat({ trpc, queryClient }, chatId, (chat) => ({
+      ...chat,
+      unreadCount: 0,
+      isMarkedUnread: false,
+    }));
+
   // the callbacks are handed to useMutation itself, so the compiler sees they run after render
   const { mutate: markChatAsRead } = useMutation({
     ...trpc.chat.markChatAsRead.mutationOptions<void>(),
@@ -87,24 +95,7 @@ export const useMessageReadStatus = ({
       // the chat's notification rather than start a fresh one.
       void closeChatNotifications(chatId);
 
-      // Optimistically update the chat overview
-      queryClient.setQueryData(
-        trpc.chat.chats.queryKey({}),
-        (oldChats: ChatWithMessagePreview[] | undefined) => {
-          // nothing cached (a chat opened by link): an empty list here would stay until it is stale
-          if (!oldChats) return oldChats;
-          return oldChats.map((chat: ChatWithMessagePreview) => {
-            if (chat.id === chatId) {
-              return {
-                ...chat,
-                unreadCount: 0,
-                isMarkedUnread: false,
-              };
-            }
-            return chat;
-          });
-        },
-      );
+      markReadInLists();
     },
     onSuccess: (_data, variables) => {
       confirmedReadWatermarks.set(variables.chatId, variables.lastMessageId);
@@ -113,7 +104,7 @@ export const useMessageReadStatus = ({
     // Only a failure needs the server's count back; on success the optimistic zero is the
     // answer, and refetching here doubled the list queries of every message read live.
     onError: () => {
-      queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+      invalidateChatLists({ trpc, queryClient });
     },
   });
 
@@ -125,23 +116,20 @@ export const useMessageReadStatus = ({
       networkMode: 'online', // held offline, like the read receipt above
       retry: false,
       onMutate: () => {
-        queryClient.setQueryData(
-          trpc.chat.chats.queryKey({}),
-          (oldChats: ChatWithMessagePreview[] | undefined) =>
-            oldChats?.map((chat) =>
-              chat.id === chatId ? { ...chat, isMarkedUnread: false, unreadCount: 0 } : chat,
-            ),
-        );
+        markReadInLists();
       },
       onError: () => {
-        queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+        invalidateChatLists({ trpc, queryClient });
       },
     }),
   );
-  const isMarkedUnread =
-    useQuery(trpc.chat.chats.queryOptions({}, { enabled: false })).data?.find(
-      (chat) => chat.id === chatId,
-    )?.isMarkedUnread === true;
+  const isMarked = (chats: { id: string; isMarkedUnread?: boolean }[] | undefined): boolean =>
+    chats?.find((chat) => chat.id === chatId)?.isMarkedUnread === true;
+  const { data: chats } = useQuery(trpc.chat.chats.queryOptions({}, { enabled: false }));
+  const { data: hiddenChats } = useQuery(
+    trpc.chat.hiddenChats.queryOptions({}, { enabled: false }),
+  );
+  const isMarkedUnread = isMarked(chats) || isMarked(hiddenChats);
 
   useEffect(() => {
     if (!isVisible || !isAtBottom || !isMarkedUnread) return;

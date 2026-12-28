@@ -1,9 +1,9 @@
 'use client';
 import { GreetingSkeleton } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/components/dashboard-skeleton';
 import { QuartierDot } from '@/components/quartier/quartier-badge';
-import { useNow } from '@/features/schedule/hooks/use-now';
 import { displayNamesOf } from '@/features/settings/utils/display-names';
 import { useAuthStatus } from '@/hooks/use-auth-status';
+import { useNow } from '@/hooks/use-now';
 import { useTRPC } from '@/trpc/client';
 import { HitobitoNextAuthUserSchema } from '@/types/hitobito-next-auth-user';
 import type { Locale, StaticTranslationString } from '@/types/types';

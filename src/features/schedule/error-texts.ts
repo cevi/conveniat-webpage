@@ -12,6 +12,11 @@ export const scheduleErrorTexts = {
     en: 'Enrolment is not open for this workshop.',
     fr: 'Les inscriptions ne sont pas ouvertes pour cet atelier.',
   },
+  workshopOver: {
+    de: 'Dieser Workshop ist vorbei.',
+    en: 'This workshop is over.',
+    fr: 'Cet atelier est terminé.',
+  },
   workshopFull: {
     de: 'Dieser Workshop ist bereits ausgebucht.',
     en: 'This workshop is already fully booked.',
@@ -21,6 +26,11 @@ export const scheduleErrorTexts = {
     de: 'Für diesen Schichteinsatz ist die Einschreibung nicht offen.',
     en: 'Enrolment is not open for this shift.',
     fr: 'Les inscriptions ne sont pas ouvertes pour ce service.',
+  },
+  shiftOver: {
+    de: 'Dieser Schichteinsatz ist vorbei.',
+    en: 'This shift is over.',
+    fr: 'Ce service est terminé.',
   },
   shiftFull: {
     de: 'Dieser Schichteinsatz ist bereits ausgebucht.',

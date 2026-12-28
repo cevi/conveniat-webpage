@@ -1,10 +1,13 @@
 'use client';
+import { Button } from '@/components/ui/buttons/button';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { CenteredConveniatLogo } from '@/features/onboarding/components/centered-conveniat-logo';
+import { useLogin } from '@/hooks/use-login';
 import type { Locale, StaticTranslationString } from '@/types/types';
-import { handleLogin } from '@/utils/login-handler';
-import { useSearchParams } from 'next/navigation';
+import { loginFailedTranslation } from '@/utils/shared-translations';
+import Link from 'next/link';
 import type React from 'react';
-import { Suspense } from 'react';
+import { useState } from 'react';
 
 const loginText: StaticTranslationString = {
   en: 'Some app functionality require authentication, please log in.',
@@ -25,41 +28,57 @@ const loginButtonText: StaticTranslationString = {
   fr: 'Connexion avec Cevi.DB',
 };
 
-/**
- * Where a link that needed a login, like a protected file under `/api`, wants to return to. It is
- * read only when the button is pressed and goes to Auth.js unchanged, which follows it only on our
- * own origin.
- */
-const readCallbackUrl = (): string | undefined =>
-  new URLSearchParams(globalThis.location.search).get('callbackUrl') ?? undefined;
-
-/**
- * Says why the visitor has to log in. Reads the search params, so it sits below a Suspense
- * boundary with the general text as its fallback.
- */
-const LoginReason: React.FC<{ locale: Locale }> = ({ locale }) => {
-  const fromProtectedContent = useSearchParams().has('callbackUrl');
-  return (fromProtectedContent ? protectedContentText : loginText)[locale];
+const backText: StaticTranslationString = {
+  en: 'Back',
+  de: 'Zurück',
+  fr: 'Retour',
 };
 
-/** The text and the button of the login page. */
-export const LoginScreen: React.FC<{ locale: Locale }> = ({ locale }) => {
+/** The text and the button of the login page, and after a failed login what went wrong. */
+export const LoginScreen: React.FC<{
+  locale: Locale;
+  /** the page that asked for the login; without one it ends at the start of the app */
+  returnPath: string | undefined;
+  /** whether the visitor arrives here from a login that failed */
+  hasFailed: boolean;
+}> = ({ locale, returnPath, hasFailed }) => {
+  const [couldNotStart, setCouldNotStart] = useState(false);
+  const { login, isConnecting } = useLogin();
+
+  const handleLoginClick = (): void => {
+    setCouldNotStart(false);
+    login(returnPath ?? '/entrypoint', () => setCouldNotStart(true));
+  };
+
   return (
     <article className="mx-4 flex h-full items-center justify-center">
-      <div className="flex flex-col rounded-lg p-8 text-center">
+      <div className="flex w-full max-w-sm flex-col p-8 text-center">
         <CenteredConveniatLogo />
 
-        <p className="mb-4 text-balance text-gray-700">
-          <Suspense fallback={loginText[locale]}>
-            <LoginReason locale={locale} />
-          </Suspense>
-        </p>
-        <button
-          onClick={() => handleLogin(readCallbackUrl())}
-          className="font-heading cursor-pointer rounded-[8px] bg-red-700 px-8 py-3 text-center text-lg leading-normal font-bold text-red-100 duration-100 hover:bg-red-800"
-        >
-          {loginButtonText[locale]}
-        </button>
+        {hasFailed || couldNotStart ? (
+          <p role="alert" className="text-danger-text mb-8 text-[15px] leading-normal text-balance">
+            {loginFailedTranslation[locale]}
+          </p>
+        ) : (
+          <p className="mb-8 text-[15px] leading-normal text-balance text-green-700">
+            {(returnPath === undefined ? loginText : protectedContentText)[locale]}
+          </p>
+        )}
+        <div className="flex flex-col gap-2">
+          <Button variant="primary" size="touch" onClick={handleLoginClick} disabled={isConnecting}>
+            <LoginButtonContent isConnecting={isConnecting} locale={locale}>
+              {loginButtonText[locale]}
+            </LoginButtonContent>
+          </Button>
+          {/* a file has no page to go back to, it would only ask for the login again */}
+          {hasFailed && returnPath !== undefined && !returnPath.startsWith('/api/') && (
+            <Button asChild variant="quiet" size="touch">
+              <Link href={returnPath} prefetch={false}>
+                {backText[locale]}
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
     </article>
   );

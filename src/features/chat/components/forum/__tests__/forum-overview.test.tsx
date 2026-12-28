@@ -1,13 +1,15 @@
 /**
  * @jest-environment jsdom
  */
+import { Toaster } from '@/components/ui/toast';
 import type { ForumConversationSummary } from '@/features/chat/api/forum/forum-conversations';
 import type { ForumIntroTexts } from '@/features/chat/api/forum/forum-intro';
 import type { ForumTopic } from '@/features/chat/api/forum/forum-queries';
 import { DEFAULT_FORUM_FILTERS } from '@/features/chat/components/forum/forum-filter-sheet';
 import { ForumOverview } from '@/features/chat/components/forum/forum-overview';
 import type { ForumPostSummary } from '@/lib/forum-shared';
-import { createTestTrpc } from '@/trpc/test-trpc';
+import type { ProcedureHandler } from '@/trpc/test-trpc';
+import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { onlineManager } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type React from 'react';
@@ -19,6 +21,8 @@ let pinnedPosts: ForumPostSummary[];
 let feedPosts: ForumPostSummary[];
 let intro: ForumIntroTexts;
 let address = '';
+/** a procedure whose answer fails, with nothing of it saved on the phone */
+let failing: string | undefined;
 
 jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
 // the header's buttons render in place, as if the page had a header of its own
@@ -75,7 +79,7 @@ const post = (overrides: Partial<ForumPostSummary>): ForumPostSummary => ({
  */
 const renderForum = (): { calls: { path: string; input: unknown }[] } => {
   const feedPage = { items: feedPosts, nextCursor: null };
-  const { trpc, queryClient, wrapper, calls } = createTestTrpc({
+  const handlers: Record<string, ProcedureHandler> = {
     // topics that are not loaded yet stay on their way
     'forum.getForumTopicList': () => topics ?? new Promise(() => {}),
     'forum.getForumSettings': () => settings,
@@ -93,7 +97,13 @@ const renderForum = (): { calls: { path: string; input: unknown }[] } => {
             nextCursor: null,
           },
     'forum.getForumPostSuggestionList': () => [],
-  });
+  };
+  if (failing !== undefined) {
+    handlers[failing] = (): never => {
+      throw testTrpcError('INTERNAL_SERVER_ERROR');
+    };
+  }
+  const { trpc, queryClient, wrapper, calls } = createTestTrpc(handlers);
   if (topics !== undefined) {
     queryClient.setQueryData(trpc.forum.getForumTopicList.queryKey({}), topics);
   }
@@ -112,7 +122,16 @@ const renderForum = (): { calls: { path: string; input: unknown }[] } => {
       { pages: [feedPage], pageParams: [null] },
     );
   }
-  render(<ForumOverview />, { wrapper });
+  if (failing === 'forum.getForumPostList') {
+    queryClient.removeQueries({ queryKey: trpc.forum.getForumPostList.pathKey() });
+  }
+  render(
+    <>
+      <ForumOverview />
+      <Toaster locale="de" />
+    </>,
+    { wrapper },
+  );
   return { calls };
 };
 
@@ -138,6 +157,7 @@ const filters = (): string[] => {
 
 beforeEach(() => {
   localStorage.clear();
+  failing = undefined;
   intro = { title: '', text: '', points: [] };
   address = '';
   topics = [topic()];
@@ -280,6 +300,26 @@ describe('the start page of the forum', () => {
     }
   });
 
+  it('does not say that there is no forum when the topics could not be loaded', async () => {
+    topics = undefined;
+    failing = 'forum.getForumTopicList';
+    renderForum();
+
+    expect(await screen.findByText('Das Forum konnte nicht geladen werden')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy();
+    expect(screen.queryByText('Noch kein Forum für dich')).toBeNull();
+  });
+
+  it('does not say so either when someone in no topic misses their conversations', async () => {
+    topics = [];
+    conversations = undefined;
+    failing = 'forum.getForumConversationList';
+    renderForum();
+
+    expect(await screen.findByText('Das Forum konnte nicht geladen werden')).toBeTruthy();
+    expect(screen.queryByText('Noch kein Forum für dich')).toBeNull();
+  });
+
   it('offers a new post once the topics are there', () => {
     renderForum();
 
@@ -380,6 +420,36 @@ describe('the feed of a topic', () => {
     ]);
   });
 
+  it('says so when the bell of the topic could not be changed', async () => {
+    failing = 'forum.updateForumTopicSubscription';
+    renderForum();
+
+    fireEvent.click(screen.getByRole('button', { name: /abonnieren/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Das hat nicht geklappt. Versuche es nochmals.');
+  });
+
+  it.each([
+    ['forum.updateForumTopicSubscription', 0],
+    ['forum.updateForumTopicConversationPush', 1],
+  ])('says inside the settings that %s failed, until they are closed', async (path, index) => {
+    topics = [topic({ isAdmin: true, allowsPrivateConversations: true })];
+    failing = path;
+    renderForum();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen des Themas' }));
+    fireEvent.click(screen.getAllByRole('switch')[index] as HTMLElement);
+
+    // the sheet lies over the page and its toasts, so the message belongs into it
+    const alert = await within(screen.getByRole('dialog')).findByRole('alert');
+    expect(alert.textContent).toBe('Das hat nicht geklappt. Versuche es nochmals.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Schliessen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen des Themas' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).toBeNull();
+  });
+
   it('offers its Kernteam the flagged posts and the settings of the topic instead of the bell', () => {
     topics = [topic({ isAdmin: true })];
     renderForum();
@@ -426,6 +496,15 @@ describe('the feed of a topic', () => {
     // one quiet line, not the empty state of an empty forum
     expect(screen.queryByRole('heading', { name: 'Noch keine weiteren Beiträge' })).toBeNull();
     expect(screen.queryByText(/Hier erscheinen Fragen/)).toBeNull();
+  });
+
+  it('does not call a topic empty whose posts could not be loaded', async () => {
+    failing = 'forum.getForumPostList';
+    renderForum();
+
+    expect(await screen.findByText('Das Forum konnte nicht geladen werden')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy();
+    expect(screen.queryByText('Noch keine Beiträge')).toBeNull();
   });
 
   it('shows an empty topic its full empty state', () => {

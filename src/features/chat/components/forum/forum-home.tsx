@@ -7,12 +7,14 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { IconTile } from '@/components/ui/icon-tile';
 import { ListRow } from '@/components/ui/list-row';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import {
   ForumHomeSkeleton,
   useSkeletonDelayPassed,
 } from '@/features/chat/components/forum/forum-home-skeleton';
 import { ForumPostRow } from '@/features/chat/components/forum/forum-post-row';
+import { ForumSearchUnavailable } from '@/features/chat/components/forum/forum-search-unavailable';
 import { forumText, relativeTimeText } from '@/features/chat/components/forum/forum-texts';
 import { ForumTopicIconView } from '@/features/chat/components/forum/forum-topic-icon';
 import { ZentraleLink } from '@/features/chat/components/forum/zentrale-link';
@@ -21,16 +23,13 @@ import { forumPostPath, forumStatusLabel } from '@/lib/forum-shared';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Info, Loader2, Lock, MessageCircleQuestion, Pin, Plus } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
 import { useState } from 'react';
-
-/** Still on its way: pending, and not waiting offline for a network that may not come. */
-const isAwaited = (query: { isPending: boolean; fetchStatus: string }): boolean =>
-  query.isPending && query.fetchStatus !== 'paused';
 
 /**
  * The forum's start page, topics first: the user's own private conversations on top, then the
@@ -60,7 +59,7 @@ export const ForumHome: React.FC<{
   // Pending, not loading: while the persisted cache is restored the queries wait without
   // fetching. A short wait shows nothing, a longer one the skeleton of the topics. A list that
   // waits for the network offline will not come, so what is cached shows without it.
-  if (isAwaited(topics) || isAwaited(conversations)) {
+  if ([topics, conversations].some((query) => queryAvailability(query) === 'loading')) {
     return (
       <div className="bg-page min-h-app-content pb-28">
         <SetHeaderActions />
@@ -71,7 +70,7 @@ export const ForumHome: React.FC<{
   }
 
   // someone in no topic can still have written a private conversation of one
-  if (topics.data?.length === 0 && (conversations.data?.length ?? 0) === 0) {
+  if (topics.data?.length === 0 && conversations.data?.length === 0) {
     return (
       <div className="bg-page min-h-app-content pb-28">
         <SetHeaderActions />
@@ -83,6 +82,9 @@ export const ForumHome: React.FC<{
     );
   }
 
+  // for someone in no topic their conversations are the forum, so those count as missing then
+  const missingList =
+    topics.data?.length === 0 && conversations.data === undefined ? conversations : topics;
   const ownConversations = conversations.data ?? [];
   const pinnedPosts = pinned.data ?? [];
 
@@ -120,6 +122,7 @@ export const ForumHome: React.FC<{
                 <Loader2 className="h-5 w-5 animate-spin text-green-700" aria-hidden="true" />
               </li>
             )}
+            <ForumSearchUnavailable query={results} locale={locale} />
             {results.data?.length === 0 && (
               <li className="px-4 py-4 text-[15px] text-green-800">
                 {forumText.searchNoResult[locale].replace('{query}', search.trim())}
@@ -162,6 +165,12 @@ export const ForumHome: React.FC<{
                 </Card>
               </section>
             )}
+
+            <QueryUnavailable
+              query={missingList}
+              errorTitle={forumText.loadFailed[locale]}
+              locale={locale}
+            />
 
             {/* without a topic, only the conversations above, and no empty card */}
             {(topics.data?.length ?? 0) > 0 && (

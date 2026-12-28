@@ -69,4 +69,32 @@ test.describe('Offline Schedule Details', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
   });
+
+  test('should open the list offline when only the page of a block was saved', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/app/dashboard');
+    await waitForServiceWorker(page);
+    await page.goto(`/app/schedule?id=${scheduleEntry.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
+    await page.goto('/app/dashboard');
+    await waitForPersisted(page, 'schedule.getScheduleEntries');
+    const savedPages = await page.evaluate(async () => {
+      const pages = await caches.open('pages-cache-v1');
+      const saved = await pages.keys();
+      return saved.map(({ url }) => new URL(url)).map(({ pathname, search }) => pathname + search);
+    });
+    expect(savedPages).toContain(`/app/schedule?id=${scheduleEntry.id}`);
+    expect(savedPages).not.toContain('/app/schedule');
+
+    await context.setOffline(true);
+    await cutTrpc(context);
+
+    // hydrating the list from the page of the block once froze the app
+    await page.goto('/app/schedule');
+    await expect(scheduleListEntry(page)).toBeVisible();
+    await scheduleListEntry(page).click();
+    await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
+  });
 });

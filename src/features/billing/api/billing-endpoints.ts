@@ -19,9 +19,11 @@ import {
   billingSyncStatusHandler,
   billingWeeklyReportPdfHandler,
 } from '@/features/billing/api/bill-admin-api';
+import { canAccessBilling } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { auditedBillingEndpoints } from '@/features/payload-cms/payload-cms/audit-log/audited-endpoint';
 import type { Endpoint } from 'payload';
 
-export const billingEndpoints: Endpoint[] = [
+const endpoints: Endpoint[] = [
   {
     path: '/confidential/billing/sync',
     method: 'post',
@@ -118,3 +120,11 @@ export const billingEndpoints: Endpoint[] = [
     handler: billingPopulateSubeventsHandler,
   },
 ];
+
+export const billingEndpoints: Endpoint[] = auditedBillingEndpoints(endpoints, {
+  entity: 'collections/bill-participants',
+  access: canAccessBilling,
+  // asked every few seconds while a job runs, and holds its progress alone
+  silent: ['/confidential/billing/sync-status'],
+  samples: ['/confidential/billing/preview-pdf'],
+});

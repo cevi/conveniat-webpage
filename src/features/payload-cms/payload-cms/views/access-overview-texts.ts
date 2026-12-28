@@ -391,6 +391,16 @@ export const capabilityLabels: Record<Capability, StaticTranslationString> = {
     en: 'Forum Zentrale: moderate every topic',
     fr: 'Zentrale du forum : modérer chaque thème',
   },
+  alertReader: {
+    de: 'Notfall-Alarme mitlesen',
+    en: 'Read along on emergency alerts',
+    fr: 'Suivre les alertes d’urgence',
+  },
+  alertHandler: {
+    de: 'Notfall-Alarme beantworten und abschliessen',
+    en: 'Answer and close emergency alerts',
+    fr: 'Répondre aux alertes d’urgence et les clore',
+  },
   hofDashboard: {
     de: 'Hof-Dashboard prüfen',
     en: 'Review the Hof dashboard',

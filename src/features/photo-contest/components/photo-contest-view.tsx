@@ -1,12 +1,16 @@
 'use client';
 import { Button } from '@/components/ui/buttons/button';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { EmptyState } from '@/components/ui/empty-state';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
 import { toast } from '@/components/ui/toast';
 import { photoContestErrorTexts } from '@/features/photo-contest/error-texts';
 import { useAuthStatus } from '@/hooks/use-auth-status';
+import { useLogin } from '@/hooks/use-login';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { isUnavailable, queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { userErrorMessage } from '@/utils/user-error-message';
 import {
@@ -22,7 +26,6 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import Image from 'next/image';
 import { useParams } from 'next/navigation';
 import type React from 'react';
@@ -166,6 +169,11 @@ const translations = {
     en: 'No contest running',
     fr: 'Aucun concours en cours',
   },
+  loadFailedTitle: {
+    de: 'Der Wettbewerb konnte nicht geladen werden',
+    en: 'The contest could not be loaded',
+    fr: 'Le concours n’a pas pu être chargé',
+  },
   noContestsBody: {
     de: 'Zurzeit läuft kein Foto-Wettbewerb. Schau später nochmals vorbei!',
     en: 'There is no photo contest running right now. Check back later!',
@@ -229,6 +237,7 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
   );
 
   const authStatus = useAuthStatus();
+  const { login, isConnecting } = useLogin();
   const isAuthenticated = authStatus === 'authenticated';
 
   const [selectedSlug, setSelectedSlug] = useState<string | undefined>(initialContestSlug);
@@ -297,10 +306,6 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
     return false;
   }, [savedVotes, localVotes]);
 
-  const handleLogin = useCallback((): void => {
-    void signIn('cevi-db', { callbackUrl: globalThis.location.href });
-  }, []);
-
   const contestId = contest?.id;
 
   // Every tap writes through. The short delay coalesces a burst of taps into one request
@@ -362,7 +367,7 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
   const handleAddPoint = (imageId: string): void => {
     if (!isAuthenticated) {
       toast.error(t('loginRequiredToast'));
-      handleLogin();
+      login();
       return;
     }
 
@@ -407,6 +412,13 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
   const isSaving = hasUnsavedChanges || castVotesMutation.isPending;
 
   const showStickyBar = isVotingOpen && isAuthenticated && contest !== undefined;
+  // the list first, as without it there is no contest to ask for
+  const missingQuery = [contestsQuery, currentContestQuery].find(
+    (query) =>
+      isUnavailable(queryAvailability(query)) &&
+      // the newest contest may have been hidden or deleted since the list was cached
+      query.error?.data?.code !== 'NOT_FOUND',
+  );
   // isFetching, not just isPending: a persisted empty result would otherwise flash the
   // "no contest" card while the revalidation that finds the live contest is still in flight.
   const isEverythingLoaded =
@@ -500,8 +512,16 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
                 <LogIn className="text-conveniat-green size-4 shrink-0" />
                 <span>{t('loginHint')}</span>
               </div>
-              <Button type="button" variant="primary" size="touch" onClick={handleLogin}>
-                {t('login')}
+              <Button
+                type="button"
+                variant="primary"
+                size="touch"
+                disabled={isConnecting}
+                onClick={() => login()}
+              >
+                <LoginButtonContent isConnecting={isConnecting} locale={locale}>
+                  {t('login')}
+                </LoginButtonContent>
               </Button>
             </div>
           )}
@@ -663,7 +683,11 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
         />
       )}
 
-      {isEverythingLoaded && contest === undefined && (
+      {missingQuery !== undefined && (
+        <QueryUnavailable query={missingQuery} errorTitle={t('loadFailedTitle')} locale={locale} />
+      )}
+
+      {isEverythingLoaded && missingQuery === undefined && contest === undefined && (
         <EmptyState icon={Trophy} title={t('noContestsTitle')} description={t('noContestsBody')} />
       )}
 

@@ -62,12 +62,6 @@ const selectedImages: StaticTranslationString = {
   fr: 'Images sélectionnées',
 };
 
-const duplicateImageError: StaticTranslationString = {
-  en: 'This image has already been uploaded.',
-  de: 'Dieses Bild wurde bereits hochgeladen.',
-  fr: 'Cette image a déjà été téléchargée.',
-};
-
 const goodPhotos: StaticTranslationString = {
   en: 'Good photos',
   de: 'Gute Fotos',
@@ -250,11 +244,8 @@ export const UploadForm: React.FC<{
               (f) => f.file === item.file && !f.response.isRetryable,
             );
             if (failure) {
-              let uploadFailureMessage = failure.response.message;
-              if (uploadFailureMessage === 'This image has already been uploaded.') {
-                uploadFailureMessage = duplicateImageError[locale];
-              }
-              return { ...item, error: uploadFailureMessage };
+              // the hook translated the refusal into the page's language already (#3078)
+              return { ...item, error: failure.response.message };
             }
             return item;
           }),

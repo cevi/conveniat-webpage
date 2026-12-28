@@ -2,6 +2,7 @@ import { createNewChat } from '@/features/chat/api/database-interactions/create-
 import { findChatWithMembers } from '@/features/chat/api/database-interactions/find-chat-with-members';
 import { checkCapability } from '@/lib/capabilities';
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
+import { unhideMembershipForUser } from '@/lib/db/unhide-chat-memberships';
 import type { HitobitoNextAuthUser } from '@/types/hitobito-next-auth-user';
 import type { Locale, PrismaClientOrTransaction } from '@/types/types';
 import { createLogger } from '@/utils/server-logger';
@@ -41,6 +42,13 @@ export const findOrCreatePrivateChat = async ({
   const existingChat = await findChatWithMembers(memberUuids, prisma, false);
   if (existingChat?.chatMemberships.length === 2) {
     logger.debug('Reusing the existing private chat', { 'chat.id': existingChat.uuid });
+    await unhideMembershipForUser({
+      prisma,
+      chatId: existingChat.uuid,
+      userId: user.uuid,
+      actorId: user.uuid,
+      afterCommit,
+    });
     return existingChat.uuid;
   }
 

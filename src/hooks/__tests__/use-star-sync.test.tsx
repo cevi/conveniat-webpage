@@ -31,7 +31,7 @@ jest.mock(
 );
 
 let server: TestTrpc;
-const renderStarSync = (): RenderHookResult<void, unknown> =>
+const renderStarSync = (): RenderHookResult<() => Promise<void>, unknown> =>
   renderHook(() => useStarSync(rows()), { wrapper: server.wrapper });
 
 const rows = (): StarRecord[] => [...starsCollection.state.values()];
@@ -107,5 +107,69 @@ describe('useStarSync', () => {
     expect(shownStars()).toEqual(['theater']);
     expect(rows()[0]?.synced).toBe(false);
     warn.mockRestore();
+  });
+
+  it('fetches remote stars on explicit syncStars and rejects on failure', async () => {
+    const { result } = renderStarSync();
+    await settle();
+
+    database.add('nightgame');
+    await act(async () => {
+      await result.current();
+    });
+    expect(shownStars()).toEqual(['nightgame']);
+
+    updateStars.mockRejectedValueOnce(new Error('offline boom'));
+    await expect(
+      act(async () => {
+        await result.current();
+      }),
+    ).rejects.toThrow('offline boom');
+  });
+
+  it('is a no-op when syncStars is called offline', async () => {
+    const { result, rerender } = renderStarSync();
+    await settle();
+    updateStars.mockClear();
+
+    online = false;
+    rerender();
+    await act(async () => {
+      await result.current();
+    });
+    expect(updateStars).not.toHaveBeenCalled();
+  });
+
+  it('waits for an in-flight sync and then runs a fresh pass', async () => {
+    let resolveFirst!: (ids: string[]) => void;
+    updateStars.mockImplementationOnce(
+      () =>
+        new Promise<string[]>((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+
+    const { result } = renderStarSync();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(updateStars).toHaveBeenCalledTimes(1);
+
+    let explicitDone = false;
+    const explicitPromise = result.current().then(() => {
+      explicitDone = true;
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(explicitDone).toBe(false);
+
+    database.add('campfire');
+    await act(async () => {
+      resolveFirst([]);
+      await explicitPromise;
+    });
+    expect(updateStars).toHaveBeenCalledTimes(2);
+    expect(shownStars()).toEqual(['campfire']);
   });
 });

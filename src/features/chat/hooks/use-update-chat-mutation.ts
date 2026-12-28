@@ -19,8 +19,12 @@ export const useUpdateChatMutation = (): UseUpdateChatMutation => {
 
   return useMutation(
     trpc.chat.renameChat.mutationOptions({
-      onSuccess: (_, { chatUuid }) => {
-        console.log(`Chat ${chatUuid} renamed successfully, invalidating chat detail query.`);
+      onSuccess: (_, { chatUuid, newName }) => {
+        // shown at once, as the refetch below can take seconds on a slow network
+        queryClient.setQueryData(
+          trpc.chat.chatDetails.queryKey({ chatId: chatUuid }),
+          (details) => details && { ...details, name: newName },
+        );
         queryClient
           .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: chatUuid }))
           .catch(console.error);

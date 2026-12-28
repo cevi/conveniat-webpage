@@ -11,6 +11,7 @@ const dummyContext: StarContextType = {
     console.warn('StarContext not found: toggleStar is disabled outside of StarProvider');
   },
   starredEntries: emptySet,
+  syncStars: () => Promise.resolve(),
 };
 
 /**

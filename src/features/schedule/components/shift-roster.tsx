@@ -10,8 +10,8 @@ import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segme
 import { toast } from '@/components/ui/toast';
 import type { ShiftRoster as Roster, RosterEntry } from '@/features/schedule/api/shift-roster';
 import { scheduleErrorTexts } from '@/features/schedule/error-texts';
-import { useNow } from '@/features/schedule/hooks/use-now';
 import { useShiftStatus } from '@/features/schedule/hooks/use-shift-status';
+import { useNow } from '@/hooks/use-now';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';

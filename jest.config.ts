@@ -19,7 +19,7 @@ const config: Config = {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
 
   transform: {
-    '^.+\\.(t|j)sx?$': [
+    '^.+\\.m?(t|j)sx?$': [
       '@swc/jest',
       {
         jsc: {
@@ -34,9 +34,9 @@ const config: Config = {
   },
 
   // `fractional-indexing` (pulled in by @tanstack/db), `file-type` with the tokenizers it
-  // reads files through, and `superjson` with `copy-anything` ship untranspiled ESM
+  // reads files through, `superjson` with `copy-anything`, and `serwist` ship untranspiled ESM
   transformIgnorePatterns: [
-    String.raw`/node_modules/(?!(\.pnpm|@t3-oss|fractional-indexing|file-type|strtok3|token-types|uint8array-extras|@tokenizer|@borewit|superjson|copy-anything)/)`,
+    String.raw`/node_modules/(?!(\.pnpm|@t3-oss|fractional-indexing|file-type|strtok3|token-types|uint8array-extras|@tokenizer|@borewit|superjson|copy-anything|serwist|@serwist)/)`,
   ],
 
   testPathIgnorePatterns: [

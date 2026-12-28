@@ -3,6 +3,14 @@ import { createCallerFactory, createTRPCRouter } from '@/trpc/init';
 
 jest.mock('@/utils/auth', () => ({ auth: jest.fn() }));
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
+jest.mock('@/lib/db/redis', () => ({
+  // every rate limit counter at its first call
+  redis: { eval: (): Promise<number> => Promise.resolve(1) },
+}));
+const publish = jest.fn<Promise<void>, unknown[]>(() => Promise.resolve());
+jest.mock('@/lib/db/chat-pubsub', () => ({
+  chatPubSub: { publish: (...arguments_: unknown[]): unknown => publish(...arguments_) },
+}));
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
 jest.mock('@/utils/get-locale-from-cookies', () => ({
   getLocaleFromCookies: jest.fn().mockResolvedValue('de'),
@@ -17,109 +25,199 @@ jest.mock('superjson', () => ({
 }));
 
 import { archiveChat } from '@/features/chat/api/mutations/archive-chat';
+import { formatMessageContent } from '@/features/chat/components/chat-view/message/utils/format-message-content';
 import { isChatArchived } from '@/lib/chat-shared';
-import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
+import { ChatCapability, ChatMembershipPermission, ChatStatus, ChatType } from '@/lib/prisma/enums';
+import type { StaticTranslationString } from '@/types/types';
 
 const CHAT_ID = 'chat-1';
 
-interface Membership {
-  userId: string;
-  chatPermission: ChatMembershipPermission;
-  hasDeleted: boolean;
+interface StoredChat {
+  uuid: string;
+  type: ChatType;
+  status: ChatStatus;
+  capabilities: ChatCapability[];
+  archivedAt: Date | null;
+  lastUpdate: Date;
 }
 
-let chat: { uuid: string; type: ChatType; archivedAt: Date | null };
-let memberships: Membership[];
-let systemMessages: number;
+let chat: StoredChat;
+/** What a second admin read before the first one closed the chat. */
+let crossedRead: StoredChat | undefined;
+let systemMessages: StaticTranslationString[];
 
 /** The chat tables, with just enough of Prisma's behaviour for this procedure. */
 const prisma = {
-  $transaction: <T>(callback: (tx: unknown) => Promise<T>): Promise<T> => callback(prisma),
+  $transaction: async <T>(callback: (tx: unknown) => Promise<T>): Promise<T> => {
+    const result = await callback(prisma);
+    // nothing may be announced before the commit
+    expect(publish).not.toHaveBeenCalled();
+    return result;
+  },
   chat: {
     findUniqueOrThrow: (): Promise<unknown> =>
-      Promise.resolve({ ...chat, chatMemberships: memberships.map((m) => ({ ...m })) }),
-    update: ({ data }: { data: { archivedAt: Date } }): Promise<void> => {
-      chat.archivedAt = data.archivedAt;
-      return Promise.resolve();
-    },
-  },
-  chatMembership: {
-    update: ({
+      Promise.resolve({
+        ...(crossedRead ?? chat),
+        chatMemberships: [
+          { userId: 'owner', chatPermission: ChatMembershipPermission.OWNER },
+          { userId: 'admin', chatPermission: ChatMembershipPermission.ADMIN },
+          { userId: 'anna', chatPermission: ChatMembershipPermission.MEMBER },
+          { userId: 'guest', chatPermission: ChatMembershipPermission.GUEST },
+        ].map((m) => ({ ...m, chatId: CHAT_ID, hasDeleted: false })),
+      }),
+    updateMany: ({
       where,
       data,
     }: {
-      where: { userId_chatId: { userId: string } };
-      data: { hasDeleted: boolean };
-    }): Promise<void> => {
-      const membership = memberships.find((m) => m.userId === where.userId_chatId.userId);
-      if (membership === undefined) throw new Error('Record to update not found.');
-      membership.hasDeleted = data.hasDeleted;
-      return Promise.resolve();
+      where: { archivedAt: Date | null };
+      data: { archivedAt: Date; lastUpdate: Date };
+    }): Promise<{ count: number }> => {
+      if (chat.archivedAt !== where.archivedAt) return Promise.resolve({ count: 0 });
+      chat = { ...chat, ...data };
+      return Promise.resolve({ count: 1 });
     },
   },
   message: {
-    create: (): Promise<void> => {
-      systemMessages++;
-      return Promise.resolve();
+    create: ({
+      data,
+    }: {
+      data: { contentVersions: { create: { payload: StaticTranslationString }[] } };
+    }): Promise<unknown> => {
+      systemMessages.push(...data.contentVersions.create.map(({ payload }) => payload));
+      return Promise.resolve({ uuid: 'system-message', createdAt: new Date() });
     },
   },
 };
 
 const createCaller = createCallerFactory(createTRPCRouter({ archiveChat }));
-const deleteAs = (uuid: string): Promise<unknown> =>
+const closeAs = (uuid: string): Promise<unknown> =>
   createCaller({
     user: { uuid, group_ids: [], name: `Name of ${uuid}` },
     prisma,
     locale: 'de',
   } as unknown as Context).archiveChat({ chatUuid: CHAT_ID });
 
-const member = (userId: string, chatPermission: ChatMembershipPermission): Membership => ({
-  userId,
-  chatPermission,
-  hasDeleted: false,
-});
-
-const whoDeleted = (): string[] => memberships.filter((m) => m.hasDeleted).map((m) => m.userId);
-
 beforeEach(() => {
-  systemMessages = 0;
+  publish.mockClear();
+  systemMessages = [];
+  crossedRead = undefined;
+  chat = {
+    uuid: CHAT_ID,
+    type: ChatType.GROUP,
+    status: ChatStatus.OPEN,
+    capabilities: [ChatCapability.CAN_SEND_MESSAGES],
+    archivedAt: null,
+    lastUpdate: new Date(0),
+  };
 });
 
-describe('deleting an emergency chat', () => {
-  beforeEach(() => {
-    chat = { uuid: CHAT_ID, type: ChatType.EMERGENCY, archivedAt: null };
-    memberships = [
-      member('reporter', ChatMembershipPermission.MEMBER),
-      member('piket-1', ChatMembershipPermission.MEMBER),
-      member('piket-2', ChatMembershipPermission.MEMBER),
-    ];
-  });
+const expectUntouched = (): void => {
+  expect(isChatArchived(chat)).toBe(false);
+  expect(systemMessages).toEqual([]);
+  expect(publish).not.toHaveBeenCalled();
+};
 
-  it.each(['reporter', 'piket-1'])('hides it for %s alone and keeps the case open', async (who) => {
-    await deleteAs(who);
-
-    expect(whoDeleted()).toEqual([who]);
-    expect(isChatArchived(chat)).toBe(false);
-    expect(systemMessages).toBe(0);
-  });
-
-  it('is refused to somebody who is not a member', async () => {
-    await expect(deleteAs('stranger')).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(whoDeleted()).toEqual([]);
-  });
-});
-
-describe('deleting a group chat', () => {
-  it('archives it for everyone', async () => {
-    chat = { uuid: CHAT_ID, type: ChatType.GROUP, archivedAt: null };
-    memberships = [
-      member('owner', ChatMembershipPermission.OWNER),
-      member('anna', ChatMembershipPermission.MEMBER),
-    ];
-
-    await deleteAs('owner');
+describe('closing a group for everyone', () => {
+  it.each(['owner', 'admin'])('closes it for its %s and moves it up in the lists', async (who) => {
+    await closeAs(who);
 
     expect(isChatArchived(chat)).toBe(true);
-    expect(whoDeleted()).toEqual(['owner']);
+    expect(chat.lastUpdate).toEqual(chat.archivedAt);
   });
+
+  it('says who closed it in all three locales', async () => {
+    await closeAs('owner');
+
+    expect(systemMessages).toHaveLength(1);
+    const payload = systemMessages[0] as StaticTranslationString;
+    expect(formatMessageContent(payload, 'de')).toEqual([
+      'Dieser Chat wurde von Name of owner geschlossen.',
+    ]);
+    expect(formatMessageContent(payload, 'en')).toEqual(['This chat was closed by Name of owner.']);
+    expect(formatMessageContent(payload, 'fr')).toEqual(['Ce chat a été fermé par Name of owner.']);
+  });
+
+  it('tells open clients about the message and that the chat is archived', async () => {
+    await closeAs('owner');
+
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'new_message', chatId: CHAT_ID, senderId: 'system' }),
+    );
+    expect(publish).toHaveBeenCalledWith({
+      type: 'chat_updated',
+      chatId: CHAT_ID,
+      senderId: 'system',
+      chat: {
+        status: ChatStatus.OPEN,
+        capabilities: [ChatCapability.CAN_SEND_MESSAGES],
+        archivedAt: chat.archivedAt?.toISOString(),
+      },
+    });
+  });
+
+  it.each(['anna', 'guest', 'stranger'])('is refused to %s', async (who) => {
+    await expect(closeAs(who)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      reason: 'cannotCloseChat',
+    });
+    expectUntouched();
+  });
+
+  it('is refused once the group is closed', async () => {
+    chat.archivedAt = new Date(Date.now() - 60_000);
+
+    await expect(closeAs('owner')).rejects.toMatchObject({ reason: 'chatAlreadyClosed' });
+    expect(systemMessages).toEqual([]);
+  });
+
+  it('is refused once the group was closed from the admin panel', async () => {
+    chat.status = ChatStatus.CLOSED;
+
+    await expect(closeAs('owner')).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      reason: 'chatAlreadyClosed',
+    });
+    expectUntouched();
+  });
+
+  it('leaves one message when two admins close it at the same moment', async () => {
+    const read = { ...chat };
+    await closeAs('owner');
+    publish.mockClear();
+    crossedRead = read;
+
+    await expect(closeAs('admin')).rejects.toMatchObject({ reason: 'chatAlreadyClosed' });
+    expect(systemMessages).toHaveLength(1);
+  });
+});
+
+describe('chats nobody closes for the others', () => {
+  it.each([
+    ChatType.ONE_TO_ONE,
+    ChatType.COURSE_GROUP,
+    ChatType.EMERGENCY,
+    ChatType.SUPPORT_GROUP,
+    ChatType.FORUM_CONVERSATION,
+  ])('refuses the owner of a %s chat with a reason', async (type) => {
+    chat.type = type;
+
+    await expect(closeAs('owner')).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      reason: 'cannotCloseChat',
+    });
+    expectUntouched();
+  });
+
+  it.each([ChatType.ANNOUNCEMENT, ChatType.FORUM])(
+    'refuses a %s chat, which our client never asks for',
+    async (type) => {
+      chat.type = type;
+
+      const refusal = await closeAs('owner').catch((error: unknown) => error);
+
+      expect(refusal).toMatchObject({ code: 'FORBIDDEN' });
+      expect(refusal).not.toHaveProperty('reason');
+      expectUntouched();
+    },
+  );
 });

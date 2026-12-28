@@ -97,6 +97,11 @@ export const labels = {
     en: 'That did not work.',
     fr: 'Cela n’a pas fonctionné.',
   },
+  loadFailed: {
+    de: 'Das konnte nicht geladen werden',
+    en: 'This could not be loaded',
+    fr: 'Le contenu n’a pas pu être chargé',
+  },
   save: { de: 'Speichern', en: 'Save', fr: 'Enregistrer' },
   edit: { de: 'Bearbeiten', en: 'Edit', fr: 'Modifier' },
   reportDamage: { de: 'Schaden melden', en: 'Report damage', fr: 'Signaler un dégât' },

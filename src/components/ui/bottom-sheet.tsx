@@ -1,5 +1,7 @@
 'use client';
 
+import type { PeekSheetProperties } from '@/components/ui/peek-sheet';
+import { PeekSheet } from '@/components/ui/peek-sheet';
 import { useAnchoredPosition } from '@/hooks/use-anchored-position';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
@@ -30,24 +32,10 @@ const motionDuration = (popup: boolean): number => (popup ? 0.12 : 0.24);
 const CLOSE_OFFSET = 96;
 const CLOSE_VELOCITY = 500;
 
-/**
- * A sheet that slides up from the bottom, for a choice or a set of filters that belongs to the
- * page underneath: the page stays in sight, dimmed. It closes with its ✕, a tap on the dimmed
- * page, Escape, or by pulling it down at its grabber. Focus stays inside while it is open and
- * returns to what opened it.
- *
- * Given an `anchor`, the same sheet opens on a desktop as a popup under that element, the
- * button that opened it, with the same title, content and footer; on a phone it stays a sheet.
- * The one component for both, so a choice reads alike on every screen.
- */
-export const BottomSheet: React.FC<{
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+interface SheetTitleProperties {
   title: string;
   /** a ✕ beside the title; a sheet that ends in its own "Abbrechen" can leave it out */
-  showClose?: boolean;
-  /** stays at the foot of the sheet while its content scrolls, e.g. the action it ends in */
-  footer?: React.ReactNode;
+  showClose?: boolean | undefined;
   /** before the title, e.g. the avatar of the chat a sheet of actions is about */
   leading?: React.ReactNode;
   /**
@@ -56,7 +44,54 @@ export const BottomSheet: React.FC<{
    */
   trailing?: React.ReactNode;
   /** a smaller line under the title, e.g. "Gruppe · stummgeschaltet" */
-  description?: string;
+  description?: string | undefined;
+}
+
+const SheetTitleRow: React.FC<SheetTitleProperties> = ({
+  title,
+  showClose = true,
+  leading,
+  trailing,
+  description,
+}) => {
+  const locale = useCurrentLocale(i18nConfig) as Locale;
+  return (
+    <div className="flex min-h-11 items-center gap-3 px-5 pt-1 pb-2">
+      {leading}
+      <div className="min-w-0 flex-1">
+        <DialogPrimitive.Title
+          className={
+            description === undefined && leading === undefined
+              ? 'font-heading text-heading text-[22px] leading-7 font-extrabold'
+              : 'font-heading text-heading truncate text-[17px] leading-6 font-bold'
+          }
+        >
+          {title}
+        </DialogPrimitive.Title>
+        {description !== undefined && (
+          <DialogPrimitive.Description className="truncate text-[13px] text-green-700">
+            {description}
+          </DialogPrimitive.Description>
+        )}
+      </div>
+      {trailing}
+      {showClose && (
+        <DialogPrimitive.Close
+          aria-label={closeLabel[locale]}
+          className="focus-visible:focus-surface bg-quiet hover:bg-chip flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-green-900 transition-colors"
+        >
+          <X className="h-5 w-5" aria-hidden="true" />
+        </DialogPrimitive.Close>
+      )}
+    </div>
+  );
+};
+
+interface ModalSheetProperties extends SheetTitleProperties {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** stays at the foot of the sheet while its content scrolls, e.g. the action it ends in */
+  footer?: React.ReactNode;
   /**
    * names the sheet for screen readers only, where its content says what it is about, e.g. the
    * message a sheet of message actions shows at its top
@@ -70,11 +105,13 @@ export const BottomSheet: React.FC<{
    */
   fullHeight?: boolean;
   children: React.ReactNode;
-}> = ({
+}
+
+const ModalSheet: React.FC<ModalSheetProperties> = ({
   open,
   onOpenChange,
   title,
-  showClose = true,
+  showClose,
   footer,
   leading,
   trailing,
@@ -84,7 +121,6 @@ export const BottomSheet: React.FC<{
   fullHeight = false,
   children,
 }) => {
-  const locale = useCurrentLocale(i18nConfig) as Locale;
   const isDesktop = useIsDesktop();
   const popup = anchor !== undefined && isDesktop;
   const position = useAnchoredPosition(popup ? anchor : undefined, open);
@@ -146,7 +182,8 @@ export const BottomSheet: React.FC<{
             className={cn(
               'fixed z-[201] flex flex-col bg-white focus:outline-none',
               popup
-                ? 'border-line w-[min(30rem,calc(100vw-1rem))] rounded-[14px] border pt-3 shadow-xl'
+                ? // as wide as `POPUP_WIDTH_REM` in `useAnchoredPosition` says
+                  'border-line w-[min(30rem,calc(100vw-1rem))] rounded-[14px] border pt-3 shadow-xl'
                 : 'inset-x-0 bottom-[var(--visual-viewport-bottom,0px)] mx-auto max-h-[calc(var(--visual-viewport-height,100dvh)*0.9)] w-full max-w-xl rounded-t-[24px] pb-[env(safe-area-inset-bottom)]',
               !popup && fullHeight && 'h-[calc(var(--visual-viewport-height,100dvh)*0.9)]',
               // measured once it is open: unseen until it knows where its button is
@@ -191,34 +228,13 @@ export const BottomSheet: React.FC<{
               {hideTitle ? (
                 <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
               ) : (
-                <div className="flex min-h-11 items-center gap-3 px-5 pt-1 pb-2">
-                  {leading}
-                  <div className="min-w-0 flex-1">
-                    <DialogPrimitive.Title
-                      className={
-                        description === undefined && leading === undefined
-                          ? 'font-heading text-heading text-[22px] leading-7 font-extrabold'
-                          : 'font-heading text-heading truncate text-[17px] leading-6 font-bold'
-                      }
-                    >
-                      {title}
-                    </DialogPrimitive.Title>
-                    {description !== undefined && (
-                      <DialogPrimitive.Description className="truncate text-[13px] text-green-700">
-                        {description}
-                      </DialogPrimitive.Description>
-                    )}
-                  </div>
-                  {trailing}
-                  {showClose && (
-                    <DialogPrimitive.Close
-                      aria-label={closeLabel[locale]}
-                      className="focus-visible:focus-surface bg-quiet hover:bg-chip flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-green-900 transition-colors"
-                    >
-                      <X className="h-5 w-5" aria-hidden="true" />
-                    </DialogPrimitive.Close>
-                  )}
-                </div>
+                <SheetTitleRow
+                  title={title}
+                  description={description}
+                  leading={leading}
+                  trailing={trailing}
+                  showClose={showClose}
+                />
               )}
             </div>
 
@@ -234,4 +250,33 @@ export const BottomSheet: React.FC<{
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
+};
+
+type ModalProperties = ModalSheetProperties & { modal?: true };
+type NonModalProperties = Omit<PeekSheetProperties, 'header'> & { modal: false; title: string };
+
+const isNonModal = (
+  properties: ModalProperties | NonModalProperties,
+): properties is NonModalProperties => properties.modal === false;
+
+/**
+ * A sheet that slides up from the bottom, for a choice or a set of filters that belongs to the
+ * page underneath: the page stays in sight, dimmed. It closes with its ✕, a tap on the dimmed
+ * page, Escape, or by pulling it down at its grabber. Focus stays inside while it is open and
+ * returns to what opened it.
+ *
+ * Given an `anchor`, the same sheet opens on a desktop as a popup under that element, the
+ * button that opened it, with the same title, content and footer; on a phone it stays a sheet.
+ * The one component for both, so a choice reads alike on every screen.
+ *
+ * With `modal={false}` it is about something on a page that stays in use, like a place on the map:
+ * nothing is dimmed, and the page above it takes every touch. It opens at its peek, which ends with
+ * the part of the content marked by `SHEET_PEEK_ATTRIBUTE`. It is pulled up to half and full height
+ * as far as there is more to show, and closes with its ✕, Escape or by pulling it down. From
+ * Tailwind's `xl` up it is a panel docked to the left of the page's positioned container.
+ */
+export const BottomSheet: React.FC<ModalProperties | NonModalProperties> = (properties) => {
+  if (!isNonModal(properties)) return <ModalSheet {...properties} />;
+  const { title, ...sheet } = properties;
+  return <PeekSheet {...sheet} header={<SheetTitleRow title={title} />} />;
 };

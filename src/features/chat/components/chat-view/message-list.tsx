@@ -1,7 +1,13 @@
 'use client';
 import { EmptyState } from '@/components/ui/empty-state';
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
-import { MessagesSkeleton } from '@/features/chat/components/chat-view/chat-skeleton';
+import type { ChatMessage } from '@/features/chat/api/types';
+import {
+  MessagesSkeleton,
+  RepliesSkeleton,
+} from '@/features/chat/components/chat-view/chat-skeleton';
 import { MessageComponent } from '@/features/chat/components/chat-view/message';
 import { TypingIndicator } from '@/features/chat/components/chat-view/typing-indicator';
 import { useChatId } from '@/features/chat/context/chat-id-context';
@@ -11,15 +17,13 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isUnavailable, queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowDown, Loader2, MessagesSquare } from 'lucide-react';
 import React from 'react';
 
-const loadingMessagesText: StaticTranslationString = {
-  de: 'Nachrichten werden geladen...',
-  en: 'Loading messages...',
-  fr: 'Chargement des messages...',
-};
+/** One array for every render, as the hooks below compare the messages by identity. */
+const NO_MESSAGES: ChatMessage[] = [];
 
 const repliesDividerText = (count: number, locale: Locale): string => {
   if (locale === 'de') return count === 1 ? '1 Antwort' : `${count} Antworten`;
@@ -37,6 +41,12 @@ const jumpToLatestText: StaticTranslationString = {
   de: 'Zur neusten Nachricht',
   en: 'Jump to latest message',
   fr: 'Aller au dernier message',
+};
+
+const messagesErrorTitleText: StaticTranslationString = {
+  de: 'Die Nachrichten konnten nicht geladen werden',
+  en: 'The messages could not be loaded',
+  fr: 'Les messages n’ont pas pu être chargés',
 };
 
 const emptyChatTitleText: StaticTranslationString = {
@@ -74,8 +84,10 @@ export const MessageList: React.FC<{
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const chatId = useChatId();
-  const { data: chatDetails, isLoading } = useChatDetail(chatId);
-  const { data: currentUser } = useQuery(trpc.chat.user.queryOptions({}));
+  const chatDetailQuery = useChatDetail(chatId);
+  const { data: chatDetails } = chatDetailQuery;
+  const userQuery = useQuery(trpc.chat.user.queryOptions({}));
+  const { data: currentUser } = userQuery;
   // The messages name their sender only; the functions come with the cached contacts, which
   // the chat sync keeps fresh. Never refetched from here: that is the whole contact list.
   const { data: contacts } = useQuery(trpc.chat.contacts.queryOptions({}, { staleTime: Infinity }));
@@ -86,20 +98,10 @@ export const MessageList: React.FC<{
       ),
     [contacts],
   );
-  const pictureBySender = React.useMemo(
-    () =>
-      new Map(
-        (chatDetails?.participants ?? []).map((participant) => [
-          participant.id,
-          participant.pictureUrl,
-        ]),
-      ),
-    [chatDetails?.participants],
-  );
 
   const {
-    sortedMessages,
-    isLoading: isLoadingMessages,
+    sortedMessages: loadedMessages,
+    messagesQuery,
     isFetchingNextPage,
     topSentinelReference,
   } = useMessageInfiniteScroll({
@@ -108,6 +110,10 @@ export const MessageList: React.FC<{
     parentMessage: undefined,
     currentUser,
   });
+  // A bubble needs the chat's type and whose it is. Until both are known no message shows, so
+  // none is scrolled to or marked as read either.
+  const sortedMessages =
+    chatDetails === undefined || currentUser === undefined ? NO_MESSAGES : loadedMessages;
 
   // Where the reader stopped, from the server's read state, asked once when the chat opens and
   // never kept: an answer from the cache would put the line where it was days ago.
@@ -154,6 +160,18 @@ export const MessageList: React.FC<{
     [sortedMessages],
   );
 
+  // A typist's picture comes from the messages they have already sent into the loaded pages;
+  // someone without one shows their initials, like everyone without a picture does.
+  const pictureByTypist = React.useMemo(() => {
+    const bySender = new Map<string, string>();
+    for (const message of sortedMessages) {
+      if (message.senderId !== undefined && message.senderPictureUrl !== undefined) {
+        bySender.set(message.senderId, message.senderPictureUrl);
+      }
+    }
+    return bySender;
+  }, [sortedMessages]);
+
   const typists = useTypists(chatId, parentId);
 
   const {
@@ -181,15 +199,16 @@ export const MessageList: React.FC<{
     isAtBottom: isAtBottom && firstUnread !== undefined,
   });
 
-  if (isLoading || currentUser === undefined || chatDetails === undefined) {
-    return (
-      <div className="bg-page flex h-full flex-row items-center justify-center">
-        <div className="text-[15px] text-green-700">{loadingMessagesText[locale]}</div>
-      </div>
-    );
-  }
-
   const messageDays = groupMessagesByDay(sortedMessages);
+  const missingQueries: UnavailableQuery[] = [chatDetailQuery, userQuery, messagesQuery].filter(
+    (query) => query.data === undefined,
+  );
+  // a message waiting in the outbox shows either way, as it is all the phone has of the chat
+  const isMissingMessages = sortedMessages.length === 0 && missingQueries.length > 0;
+  const failedQuery = isMissingMessages
+    ? missingQueries.find((query) => isUnavailable(queryAvailability(query)))
+    : undefined;
+  const isLoadingMessages = isMissingMessages && failedQuery === undefined;
 
   // Dots sit inside the last day, exactly where the typist's message will be inserted, so
   // the message replaces them without moving anything.
@@ -200,7 +219,9 @@ export const MessageList: React.FC<{
     typist.since - new Date(lastMessage.createdAt).getTime() < MESSAGE_GROUP_WINDOW_MS;
   // ...and take over the block's end (time, tail, avatar) now rather than when they land
   const isLastMessageContinued = typists.some((typist) => continuesBlock(typist));
-  const isGroupChat = chatDetails.type === 'GROUP';
+  // empty only as long as no message shows
+  const chatType = chatDetails?.type ?? '';
+  const isGroupChat = chatType === 'GROUP';
 
   const typingIndicators = typists.map((typist) => {
     return (
@@ -209,7 +230,7 @@ export const MessageList: React.FC<{
           typist={typist}
           showName={isGroupChat && !continuesBlock(typist)}
           showAvatar={isGroupChat}
-          pictureUrl={pictureBySender.get(typist.userId)}
+          pictureUrl={pictureByTypist.get(typist.userId)}
           locale={locale}
         />
       </div>
@@ -227,7 +248,7 @@ export const MessageList: React.FC<{
         className="bg-page flex h-full flex-col overflow-x-hidden overflow-y-auto"
       >
         {threadHeader}
-        {isThread && (
+        {isThread && !isMissingMessages && (
           <div className="flex items-center gap-3 px-4 pt-4 pb-1">
             <SectionLabel as="h3">{repliesDividerText(sortedMessages.length, locale)}</SectionLabel>
             <div className="bg-line h-px flex-1" aria-hidden="true" />
@@ -245,15 +266,27 @@ export const MessageList: React.FC<{
           )}
 
           {/* a chat whose details are cached but not its messages is not an empty chat */}
-          {!isThread && sortedMessages.length === 0 && isLoadingMessages && (
-            <MessagesSkeleton className="-mx-2 -my-4" />
-          )}
-          {!isThread && sortedMessages.length === 0 && !isLoadingMessages && (
+          {isLoadingMessages &&
+            (isThread ? <RepliesSkeleton /> : <MessagesSkeleton className="-mx-2 -my-4" />)}
+          {!isThread && sortedMessages.length === 0 && !isMissingMessages && (
             <EmptyState
               icon={MessagesSquare}
               title={emptyChatTitleText[locale]}
               description={emptyChatHintText[locale]}
               className="mx-2 my-6"
+            />
+          )}
+
+          {failedQuery !== undefined && (
+            <QueryUnavailable
+              query={failedQuery}
+              errorTitle={messagesErrorTitleText[locale]}
+              onRetry={() => {
+                for (const query of missingQueries) {
+                  if (query !== failedQuery) void query.refetch();
+                }
+              }}
+              locale={locale}
             />
           )}
 
@@ -287,8 +320,8 @@ export const MessageList: React.FC<{
                       message={message}
                       isCurrentUser={message.senderId === currentUser}
                       senderFunktionen={funktionenBySender.get(message.senderId ?? '') ?? ''}
-                      senderPictureUrl={pictureBySender.get(message.senderId ?? '')}
-                      chatType={chatDetails.type}
+                      senderPictureUrl={message.senderPictureUrl}
+                      chatType={chatType}
                       hideReplyCount={hideReplyCount}
                       quotedMessage={
                         quotedId === undefined ? undefined : messagesById.get(quotedId)

@@ -1,6 +1,7 @@
 import { environmentVariables } from '@/config/environment-variables';
 import {
   hasAdminOrWebAccess,
+  isFullAdminUser,
   shouldHideInAdminPanel,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
@@ -42,6 +43,8 @@ export const CampsitePresenceGlobal: GlobalConfig = {
       name: 'openPeopleList',
       type: 'ui',
       admin: {
+        // it opens the users filtered by who is present, which the web core team may not read
+        condition: (_data, _siblingData, { user }): boolean => isFullAdminUser(user),
         components: {
           Field: '@/features/presence/payload-cms/components/open-people-list-field',
         },

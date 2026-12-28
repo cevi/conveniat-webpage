@@ -1,6 +1,7 @@
 import {
-  hasAdminOrWebAccess,
-  shouldHideInAdminPanel,
+  canEditEmergencyInfo,
+  EMERGENCY_INFO_ROLES,
+  hiddenUnlessRole,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { minimalEditorFeatures } from '@/features/payload-cms/payload-cms/plugins/lexical-editor';
@@ -14,7 +15,7 @@ export const EmergencyCardsCollection: CollectionConfig = asLocalizedCollection(
   admin: {
     useAsTitle: 'title',
     group: AdminPanelDashboardGroups.AppContent.label,
-    hidden: shouldHideInAdminPanel,
+    hidden: hiddenUnlessRole(EMERGENCY_INFO_ROLES),
     defaultColumns: ['title', 'publishingStatus', 'updatedAt'],
   },
   labels: {
@@ -33,10 +34,11 @@ export const EmergencyCardsCollection: CollectionConfig = asLocalizedCollection(
     // Anyone may read the emergency procedures, but only once they are published in the locale
     // read. A card that was never published is still a document, and the REST API would list it.
     read: ({ req }) =>
-      hasAdminOrWebAccess({ req }) || { _localized_status: { equals: { published: true } } },
-    create: hasAdminOrWebAccess,
-    update: hasAdminOrWebAccess,
-    delete: hasAdminOrWebAccess,
+      canEditEmergencyInfo({ req }) || { _localized_status: { equals: { published: true } } },
+    create: canEditEmergencyInfo,
+    update: canEditEmergencyInfo,
+    delete: canEditEmergencyInfo,
+    readVersions: canEditEmergencyInfo,
   },
   fields: [
     {

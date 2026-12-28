@@ -3,6 +3,7 @@ import { createCallerFactory, createTRPCRouter } from '@/trpc/init';
 
 const ADMIN_GROUP_ID = 4242;
 const WEB_CORE_TEAM_GROUP_ID = 4243;
+const LVZ_GROUP_ID = 4244;
 
 jest.mock('@/utils/auth', () => ({ auth: jest.fn() }));
 jest.mock('@/config/environment-variables', () => ({
@@ -11,6 +12,9 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_WEB_CORE_TEAM: [4243],
     CEVIDB_GROUP_TRANSLATION_TEAM: [],
     CEVIDB_GROUP_PROGRAM_TEAM: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_LVZ: [4244],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
     CEVIDB_GROUP_MATERIAL_TEAM: [],
@@ -56,7 +60,7 @@ jest.mock('@/lib/s3', () => {
 
 const CHAT_ID = '0190a5b2-0000-7000-8000-000000000001';
 const OTHER_CHAT_ID = '0190a5b2-0000-7000-8000-000000000002';
-const SUPPORT_CHAT_ID = '0190a5b2-0000-7000-8000-000000000003';
+const ALERT_CHAT_ID = '0190a5b2-0000-7000-8000-000000000003';
 
 let chatCapabilities: string[];
 
@@ -84,7 +88,7 @@ const prisma = {
     findUnique: jest.fn(({ where }: { where: { uuid: string } }) =>
       Promise.resolve({
         capabilities: chatCapabilities,
-        type: where.uuid === SUPPORT_CHAT_ID ? 'SUPPORT_GROUP' : 'ONE_TO_ONE',
+        type: where.uuid === ALERT_CHAT_ID ? 'EMERGENCY' : 'ONE_TO_ONE',
       }),
     ),
   },
@@ -167,6 +171,8 @@ const webCoreTeam = {
   email: 'l@example.test',
 };
 
+const lvz = { ...webCoreTeam, uuid: 'lvz-1', group_ids: [LVZ_GROUP_ID] };
+
 const createCaller = createCallerFactory(createTRPCRouter({ getUploadUrl, getDownloadUrl }));
 
 const callerAs = (user: unknown): ReturnType<typeof createCaller> =>
@@ -197,24 +203,26 @@ describe('chat image downloads', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it('lets an admin see the images of a chat they are not in', async () => {
+  it('answers not found to an admin for a private chat they are not in', async () => {
     await expect(
       callerAs(admin).getDownloadUrl({ chatId: CHAT_ID, key: ownImage }),
-    ).resolves.toHaveProperty('url');
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it('lets the web core team see the images of a support chat it is not in', async () => {
-    await expect(
-      callerAs(webCoreTeam).getDownloadUrl({
-        chatId: SUPPORT_CHAT_ID,
-        key: `chat-images/${SUPPORT_CHAT_ID}/1700000000000-abc123.jpg`,
-      }),
-    ).resolves.toHaveProperty('url');
+  it('lets whoever only reads the alerts see their images, and not the web core team', async () => {
+    const image = {
+      chatId: ALERT_CHAT_ID,
+      key: `chat-images/${ALERT_CHAT_ID}/1700000000000-abc123.jpg`,
+    };
+    await expect(callerAs(lvz).getDownloadUrl(image)).resolves.toHaveProperty('url');
+    await expect(callerAs(webCoreTeam).getDownloadUrl(image)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
   });
 
-  it('answers not found to the web core team for a private chat it is not in', async () => {
+  it('answers not found to a reader of the alerts for a private chat they are not in', async () => {
     await expect(
-      callerAs(webCoreTeam).getDownloadUrl({ chatId: CHAT_ID, key: ownImage }),
+      callerAs(lvz).getDownloadUrl({ chatId: CHAT_ID, key: ownImage }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
@@ -268,7 +276,7 @@ describe('chat image downloads', () => {
 
   it('refuses an admin a key outside the chat as well', async () => {
     await expect(
-      callerAs(admin).getDownloadUrl({ chatId: CHAT_ID, key: 'exports/participants.csv' }),
+      callerAs(admin).getDownloadUrl({ chatId: ALERT_CHAT_ID, key: 'exports/participants.csv' }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

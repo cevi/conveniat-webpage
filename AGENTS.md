@@ -336,8 +336,10 @@ the full admins give a Cevi.DB group a role, or a level (Ansehen, Bearbeiten, Ve
 single collection or global, in `/admin/access-overview`. Those rights are documents in
 `access-grants`, only ever add to what the rules allow, and never open what no role opens.
 `applyAccessGrants` puts them in front of every rule, so a collection needs nothing for it. What
-holds a credential, like the MCP keys, the Cevi.DB session and the links in the sent mails, goes on
-`NEVER_GRANTED` there, and the role of the full admins stays in the environment. A hook or a component that checks a role to
+holds a credential, like the MCP keys, the Cevi.DB session and the links in the sent mails, or the
+data of users under another name, like the stored exports, goes on `NEVER_GRANTED` there, next to
+the page of the emergency alerts, whose data follows the roles alone, and the role of the full
+admins stays in the environment. A hook or a component that checks a role to
 decide what an editor gets has to ask `getGrantedLevel` as well: `hideLeaderNotes` shows why, a
 field that a hook takes away is emptied by the next save. Roles add up: a rule must
 not require two roles at once, because nobody can then tell from a person's groups what they may
@@ -348,13 +350,25 @@ read in full, those in the layer of "conveniat27" (4331), so put a new group wit
 `/admin/access-overview` renders every Cevi.DB group and any person against the real rules, so
 open it after you change one and check the group you meant to change, and no other.
 
+Who changed a right, opened or exported billing data, opened a private chat, or saved something in
+the admin panel is in the audit log, `payload-cms/audit-log`, read at `/admin/audit-log`.
+`auditLogPlugin` covers every collection and global, so a new one needs nothing. What goes around
+Payload's own operations does: an endpoint that hands out billing data goes through
+`auditedBillingEndpoints`, and a change of rights through `withAuditEvent`, which writes the entry
+first and refuses the change when it cannot. A private chat reaches somebody who is not a member of
+it through `openPrivateChat` alone, which takes a reason, writes the entry and only then answers
+with the messages: nothing else, the live stream included, may hand a private chat to an admin. An
+entry holds ids and the names of fields, never a value, an address or a search text; the
+explanation typed for a private chat is the one free text. The table refuses updates, and deletes
+before two years; a new kind of entry is a new literal in `audit-events.ts`, not a migration.
+
 Inside the app, chat membership is the other source of rights: what someone may do in a chat
 comes from their membership of it, not from a role. The forum adds two more of the same kind,
 deliberately: the piket schedule, whose entries for forum chats let whoever is on duty change
 posts for the length of the shift, and a forward, which lets whoever a post was forwarded to, a
 person or the holders of a function, see it, reply and change its status until it is done or
 handed back. All three are decided in `resolveForumModerator`, next to the one role among them,
-the Forum-Zentrale in `roles.ts`; every change they allow is written to the forum protocol, and
+the LVZ in `roles.ts`; every change they allow is written to the forum protocol, and
 `/admin/access-overview` lists them as their own rows. The Kernteam of a forum topic is its
 admins, and editors do not name them: they pick functions from "Funktionen und Adressbuch" on
 the topic, and whoever holds one is made admin by `forum-kernteam.ts`, so the Kernteam follows
@@ -362,7 +376,9 @@ Cevi.DB. A private question to a topic's Kernteam is a chat of its own (`FORUM_C
 so who reads it is who is a member of it. Do not hide content inside a chat others belong to:
 the posts of a topic that wait for approval or that a moderator hid are the one exception, and
 every procedure that reads, counts, pushes or publishes them asks `forum-visibility.ts`. A new
-right outside the app is still a role in `roles.ts`.
+right outside the app is still a role in `roles.ts`. Whom someone may start a chat with is
+`getContactFilter`, where one role adds people: the Helferpool reaches everyone enrolled in a
+Schichteinsatz.
 
 `admin.hidden` is not access control. It keeps an entry out of the sidebar and nothing more, so give
 the entry a real rule as well and keep the two saying the same thing.
@@ -433,13 +449,17 @@ by its role once a second screen needs it, not before.
 - **Phones.** Lists scroll natively and snap; content follows the finger and is there before it
   is released. A choice or a set of filters that belongs to the page opens in the shared
   `BottomSheet`, over the dimmed page, and so does a menu of actions on one item, like the long
-  press on a message, a chat or a member in the chat. The one floating button is a screen's main action where its list scrolls under it, like
+  press on a message, a chat or a member in the chat. What is about something on a page that stays
+  in use, a place on the map, opens in the same `BottomSheet` with `modal={false}`: at its peek,
+  without dimming, so the map and the selected pin stay in sight and take every touch, and pulled
+  up for the rest. The one floating button is a screen's main action where its list scrolls under it, like
   "Neuer Chat"; nothing else floats over content the user needs, except a map's controls.
 - **Desktops.** The same choice may open as a popup under the button that opened it: pass that
   button to the shared `BottomSheet` as its `anchor`, and it is a popup from Tailwind's `xl` up
   and a sheet below. There is one component for both, never a popover or dropdown of its own,
   and nothing floats on a phone. A menu of actions on one item may expand in place there instead
-  of floating.
+  of floating. The sheet with `modal={false}` is a 380px panel there, docked to the left of the
+  map, so the map beside it stays open.
 
 ## The admin panel's design language
 

@@ -157,7 +157,8 @@ const configuredMcpPlugin = mcpPlugin({
       description:
         'Forms built with the Payload form builder (registration, feedback and contact ' +
         'forms of the conveniat27 website), including their fields, confirmation ' +
-        'settings and emails. Does not expose the submitted answers.',
+        'settings and emails. The title is an internal name, one for all languages: writing it ' +
+        'in any locale changes it for every locale. Does not expose the submitted answers.',
       enabled: {
         create: true,
         delete: false,

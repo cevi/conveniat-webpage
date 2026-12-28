@@ -258,6 +258,7 @@ export const OutgoingEmails: CollectionConfig = {
       type: 'relationship',
       relationTo: 'form-submissions',
       hasMany: false,
+      index: true,
       label: { en: 'Form submission', de: 'Formularantwort', fr: 'Soumission de formulaire' },
       admin: {
         readOnly: true,

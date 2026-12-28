@@ -174,7 +174,7 @@ enum ForumActorCapacity {
   PIKET
   /// a helper with an open assignment for this post
   DELEGATE
-  /// the Forum-Zentrale role, which moderates every topic all year
+  /// a role that runs the forum, which moderates every topic all year
   ZENTRALE
   /// nobody: the forum itself, e.g. hiding what enough participants flagged
   AUTOMATIC

@@ -9,7 +9,8 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_MATERIAL_TEAM: [108],
     CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [109],
     CEVIDB_GROUP_SAFETY_TEAM: [110],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [111],
+    CEVIDB_GROUP_LVZ: [111],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [113],
     CEVIDB_GROUP_HELPER_POOL: [112],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -17,6 +18,8 @@ jest.mock('@/config/environment-variables', () => ({
 
 import {
   canAccessBilling,
+  canEditEmergencyInfo,
+  canManageForum,
   canManageHelperShifts,
   canOpenAdminPanel,
   canReadCampReferences,
@@ -24,7 +27,12 @@ import {
   canReadHoefe,
   canReadOutgoingEmail,
   canReadUser,
+  canUploadMedia,
+  canUseWritingAids,
+  EMERGENCY_HANDLER_ROLES,
+  EMERGENCY_READER_ROLES,
   getRolesOfGroups,
+  hasAccessToThisHelper,
   hasAdminOrWebAccess,
   hasBillingOrAdminOrWebAccess,
   hasEditorialAccess,
@@ -34,6 +42,7 @@ import {
   listRoleGroups,
   ProgramTeamAccessForGenericPage,
   Roles,
+  WRISTBAND_READER_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { PayloadRequest } from 'payload';
 
@@ -45,8 +54,9 @@ const BILLING = 900;
 const MATERIAL_TEAM = 108;
 const HOF_DASHBOARD_REVIEWER = 109;
 const SAFETY_TEAM = 110;
-const FORUM_ZENTRALE = 111;
+const LVZ = 111;
 const HELPER_POOL = 112;
+const EMERGENCY_CENTER = 113;
 /** A camp participant: logged in through Cevi.DB, in no group that reaches the admin panel. */
 const PARTICIPANT = 4242;
 
@@ -96,8 +106,9 @@ describe('the roles of a Cevi.DB group', () => {
       { groupId: BILLING, roles: [Roles.BillingTeam] },
       { groupId: MATERIAL_TEAM, roles: [Roles.MaterialTeam] },
       { groupId: HOF_DASHBOARD_REVIEWER, roles: [Roles.HofDashboardReviewer] },
+      { groupId: EMERGENCY_CENTER, roles: [Roles.EmergencyCenter] },
       { groupId: SAFETY_TEAM, roles: [Roles.SafetyTeam] },
-      { groupId: FORUM_ZENTRALE, roles: [Roles.ForumZentrale] },
+      { groupId: LVZ, roles: [Roles.LVZ] },
       { groupId: HELPER_POOL, roles: [Roles.HelperPool] },
     ]);
   });
@@ -120,7 +131,7 @@ describe('isRole', () => {
 });
 
 describe('opening the admin panel', () => {
-  it('is open to the editors, the billing team and the material team', () => {
+  it('is open to the editors and to every team that comes for one thing', () => {
     for (const groupId of [
       FULL_ADMIN,
       WEB_CORE_TEAM,
@@ -128,6 +139,9 @@ describe('opening the admin panel', () => {
       PROGRAM_TEAM,
       BILLING,
       MATERIAL_TEAM,
+      EMERGENCY_CENTER,
+      LVZ,
+      SAFETY_TEAM,
     ]) {
       expect(canOpenAdminPanel({ req: requestFor(groupId) })).toBe(true);
     }
@@ -150,6 +164,9 @@ describe('isEditor', () => {
       MATERIAL_TEAM,
       HOF_DASHBOARD_REVIEWER,
       HELPER_POOL,
+      EMERGENCY_CENTER,
+      LVZ,
+      SAFETY_TEAM,
       PARTICIPANT,
     ]) {
       expect(isEditor({ req: requestFor(groupId) })).toBe(false);
@@ -218,14 +235,14 @@ const readsHoefe = (groupId: number): unknown =>
   canReadHoefe({ req: requestFor(groupId) } as never);
 
 describe('canReadUser', () => {
-  it('lets the admins, the web core team and the Helferpool read every user', () => {
-    expect(canReadUser({ req: requestFor(FULL_ADMIN) })).toBe(true);
-    expect(canReadUser({ req: requestFor(WEB_CORE_TEAM) })).toBe(true);
-    expect(canReadUser({ req: requestFor(HELPER_POOL) })).toBe(true);
+  it('lets the editors and the Helferpool read every user', () => {
+    for (const group of [FULL_ADMIN, WEB_CORE_TEAM, TRANSLATION_TEAM, PROGRAM_TEAM, HELPER_POOL]) {
+      expect(canReadUser({ req: requestFor(group) })).toBe(true);
+    }
   });
 
   it('narrows everyone else to their own user document', () => {
-    for (const group of [BILLING, MATERIAL_TEAM, PROGRAM_TEAM, TRANSLATION_TEAM, PARTICIPANT]) {
+    for (const group of [BILLING, MATERIAL_TEAM, PARTICIPANT]) {
       expect(canReadUser({ req: requestFor(group) })).toEqual({ id: { equals: 'u1' } });
     }
   });
@@ -248,11 +265,11 @@ describe('canReadHelperJobs', () => {
 });
 
 describe('canManageHelperShifts', () => {
-  it('lets the admins, the web core team and the Helferpool plan the Schichteinsätze', () => {
-    for (const groupId of [FULL_ADMIN, WEB_CORE_TEAM, HELPER_POOL]) {
+  it('lets the full admins and the Helferpool plan the Schichteinsätze', () => {
+    for (const groupId of [FULL_ADMIN, HELPER_POOL]) {
       expect(canManageHelperShifts({ req: requestFor(groupId) })).toBe(true);
     }
-    for (const groupId of [TRANSLATION_TEAM, PROGRAM_TEAM, BILLING, PARTICIPANT]) {
+    for (const groupId of [WEB_CORE_TEAM, TRANSLATION_TEAM, PROGRAM_TEAM, BILLING, PARTICIPANT]) {
       expect(canManageHelperShifts({ req: requestFor(groupId) })).toBe(false);
     }
     expect(canManageHelperShifts({ req: anonymous })).toBe(false);
@@ -284,6 +301,53 @@ describe('canManageHelperShifts', () => {
     for (const groupId of [BILLING, MATERIAL_TEAM, PARTICIPANT]) {
       expect(canReadCampReferences({ req: requestFor(groupId) })).toBe(false);
     }
+  });
+});
+
+/** The groups a rule lets through. */
+const holders = (rule: (args: { req: PayloadRequest }) => boolean): number[] =>
+  [
+    FULL_ADMIN,
+    WEB_CORE_TEAM,
+    TRANSLATION_TEAM,
+    SAFETY_TEAM,
+    LVZ,
+    EMERGENCY_CENTER,
+    PARTICIPANT,
+  ].filter((groupId) => rule({ req: requestFor(groupId) }));
+
+const holdersOf = (requiredRoles: Roles[]): number[] =>
+  holders(hasAccessToThisHelper({ requiredRoles }));
+
+describe('who does what in an emergency and in the forum', () => {
+  it('lets four teams read the alerts, and only two of them handle one', () => {
+    expect(holdersOf(EMERGENCY_READER_ROLES)).toEqual([
+      FULL_ADMIN,
+      SAFETY_TEAM,
+      LVZ,
+      EMERGENCY_CENTER,
+    ]);
+    expect(holdersOf(EMERGENCY_HANDLER_ROLES)).toEqual([FULL_ADMIN, EMERGENCY_CENTER]);
+  });
+
+  it('lets the Ressort Sicherheit add files for its cards, and change none', () => {
+    expect(holders(canUploadMedia)).toEqual([FULL_ADMIN, WEB_CORE_TEAM, SAFETY_TEAM]);
+    expect(holders(hasAdminOrWebAccess)).toEqual([FULL_ADMIN, WEB_CORE_TEAM]);
+  });
+
+  it('lets the Ressort Sicherheit write the emergency cards, and have them translated', () => {
+    expect(holders(canEditEmergencyInfo)).toEqual([FULL_ADMIN, SAFETY_TEAM]);
+    expect(holders(canUseWritingAids)).toEqual([
+      FULL_ADMIN,
+      WEB_CORE_TEAM,
+      TRANSLATION_TEAM,
+      SAFETY_TEAM,
+    ]);
+  });
+
+  it('leaves the forum to the LVZ and the wristbands to the other two', () => {
+    expect(holders(canManageForum)).toEqual([FULL_ADMIN, LVZ]);
+    expect(holdersOf(WRISTBAND_READER_ROLES)).toEqual([FULL_ADMIN, SAFETY_TEAM, EMERGENCY_CENTER]);
   });
 });
 

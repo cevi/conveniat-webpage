@@ -15,8 +15,34 @@ const turnHomeLabel: StaticTranslationString = {
   fr: 'Remettre la carte dans son orientation de base',
 };
 
-/** below this many degrees off north, the map counts as pointing north */
-const NORTH_TOLERANCE_DEGREES = 0.5;
+/** below this many degrees off a direction, the map counts as pointing there */
+const BEARING_TOLERANCE_DEGREES = 0.5;
+
+const pointsTo = (map: maplibregl.Map, bearing: number): boolean => {
+  const turn = (((map.getBearing() - bearing) % 360) + 360) % 360;
+  return Math.min(turn, 360 - turn) < BEARING_TOLERANCE_DEGREES;
+};
+
+/**
+ * Shows the compass only while the map is turned away from its default orientation, where it has
+ * something to say and to do. The fade is in `style-overrides.css`.
+ */
+const hideCompassAtHome = (
+  map: maplibregl.Map,
+  compassContainer: HTMLElement,
+  homeBearing: number,
+): (() => void) => {
+  const update = (): void => {
+    const isHome = pointsTo(map, homeBearing);
+    compassContainer.style.visibility = isHome ? 'hidden' : 'visible';
+    compassContainer.style.opacity = isHome ? '0' : '1';
+  };
+  map.on('rotate', update);
+  update();
+  return (): void => {
+    map.off('rotate', update);
+  };
+};
 
 /**
  * MapLibre's compass only turns the map north, and does nothing once it points there. On a map
@@ -30,7 +56,7 @@ const turnHomeFromNorth = (
   homeLabel: string,
 ): (() => void) => {
   const northLabel = compass.title;
-  const pointsNorth = (): boolean => Math.abs(map.getBearing()) < NORTH_TOLERANCE_DEGREES;
+  const pointsNorth = (): boolean => pointsTo(map, 0);
 
   const updateLabel = (): void => {
     const label = pointsNorth() ? homeLabel : northLabel;
@@ -79,11 +105,22 @@ export const useMapControls = (options: MapControlOptions = {}): void => {
       // Inline search is handled by SearchBar in map-renderer
     }
 
+    if (showGeolocate) {
+      const geoControl = new GeolocateControl({
+        positionOptions: { enableHighAccuracy: true },
+        trackUserLocation: true,
+      });
+      map.addControl(geoControl, 'top-right');
+      controls.push(geoControl);
+    }
+
+    // below the locate button, so the hidden compass leaves no gap above it
     if (showNavigation) {
       const navControl = new NavigationControl({ showZoom: false });
       map.addControl(navControl, 'top-right');
       controls.push(navControl);
-      if (Math.abs(homeBearing) >= NORTH_TOLERANCE_DEGREES) {
+      cleanups.push(hideCompassAtHome(map, navControl._container, homeBearing));
+      if (Math.abs(homeBearing) >= BEARING_TOLERANCE_DEGREES) {
         cleanups.push(turnHomeFromNorth(map, navControl._compass, homeBearing, homeLabel));
       }
     }
@@ -92,15 +129,6 @@ export const useMapControls = (options: MapControlOptions = {}): void => {
       const scaleControl = new ScaleControl({ maxWidth: 120, unit: 'metric' });
       map.addControl(scaleControl, 'bottom-right');
       controls.push(scaleControl);
-    }
-
-    if (showGeolocate) {
-      const geoControl = new GeolocateControl({
-        positionOptions: { enableHighAccuracy: true },
-        trackUserLocation: true,
-      });
-      map.addControl(geoControl, 'top-right');
-      controls.push(geoControl);
     }
 
     return (): void => {

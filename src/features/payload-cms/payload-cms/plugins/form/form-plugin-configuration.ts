@@ -36,6 +36,7 @@ import { linkHofSubmission } from '@/features/payload-cms/payload-cms/plugins/fo
 import { linkJobSubmission } from '@/features/payload-cms/payload-cms/plugins/form/hooks/link-job-submission';
 import { nameMaterialLines } from '@/features/payload-cms/payload-cms/plugins/form/hooks/name-material-lines';
 import { validateFormSubmission } from '@/features/payload-cms/payload-cms/plugins/form/hooks/validate-form-submission';
+import { readOneFormTitle } from '@/features/payload-cms/payload-cms/plugins/form/one-form-title';
 import { approvalEmailTab } from '@/features/payload-cms/payload-cms/plugins/form/tabs/approval-email-tab';
 import { confirmationSettingsTab } from '@/features/payload-cms/payload-cms/plugins/form/tabs/confirmation-settings-tab';
 import { formFieldsTab } from '@/features/payload-cms/payload-cms/plugins/form/tabs/form-fields-tab';
@@ -56,13 +57,13 @@ import { sendApprovalEmail } from '@/features/payload-cms/payload-cms/plugins/fo
 import { resolveVisitDay } from '@/features/visit-day/payload-cms/visit-day-submission-hooks';
 
 /**
- * Field for the internal form title.
+ * Field for the internal form title, one name for all languages.
  */
 const formTitleField: Field = {
   name: 'title',
   type: 'text',
   required: true,
-  localized: true,
+  hooks: { afterRead: [readOneFormTitle] },
   label: {
     en: 'Internal Form Title',
     de: 'Interner Formular Titel',

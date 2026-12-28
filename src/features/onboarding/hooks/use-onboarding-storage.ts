@@ -2,9 +2,7 @@
 
 // eslint-disable-next-line import/no-restricted-paths
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG } from '@/features/service-worker/constants';
-import { Cookie } from '@/types/types';
-import Cookies from 'js-cookie';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
  * Whether the page the entrypoint hands over to is cached, so the app can start without a
@@ -21,77 +19,33 @@ export const hasCachedAppShell = async (pagesCache: Pick<Cache, 'keys'>): Promis
 };
 
 interface UseOnboardingStorageResult {
-  offlineContentHandled: boolean;
   hasCachedContent: boolean;
   hasDownloadedContent: boolean;
-  handleOfflineContent: (accepted: boolean) => void;
 }
 
+/** What the caches of the service worker hold, read once. */
 export const useOnboardingStorage = (): UseOnboardingStorageResult => {
-  const [offlineContentHandled, setOfflineContentHandled] = useState(false);
-  const [hasCachedContent, setHasCachedContent] = useState(false);
-  const [hasDownloadedContent, setHasDownloadedContent] = useState(false);
-  const isMounted = useRef(true);
+  const [content, setContent] = useState<UseOnboardingStorageResult>({
+    hasCachedContent: false,
+    hasDownloadedContent: false,
+  });
 
   useEffect(() => {
+    if (typeof caches === 'undefined') return;
+
+    let isCancelled = false;
+    const readCaches = async (): Promise<void> => {
+      const hasCachedContent = await hasCachedAppShell(await caches.open(CACHE_NAMES.PAGES));
+      const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
+      const hasDownloadedContent = (await statusCache.match(OFFLINE_ENABLED_FLAG)) !== undefined;
+      if (!isCancelled) setContent({ hasCachedContent, hasDownloadedContent });
+    };
+    readCaches().catch((error: unknown) => console.warn('Failed to check cache', error));
+
     return (): void => {
-      isMounted.current = false;
+      isCancelled = true;
     };
   }, []);
 
-  useEffect(() => {
-    const checkStorage = async (): Promise<void> => {
-      // 1. Offline Content (DB Check)
-      let isHandled = false;
-      try {
-        const { readPreference } = await import('@/lib/preferences');
-        isHandled = readPreference('offline-content-handled');
-      } catch (error) {
-        console.warn('Failed to check offline preferences', error);
-      }
-
-      // 2. Cache Content
-      let hasCache = false;
-      let hasDownload = false;
-      if (typeof caches !== 'undefined') {
-        try {
-          hasCache = await hasCachedAppShell(await caches.open(CACHE_NAMES.PAGES));
-          const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
-          hasDownload = (await statusCache.match(OFFLINE_ENABLED_FLAG)) !== undefined;
-        } catch (error) {
-          console.warn('Failed to check cache', error);
-        }
-      }
-
-      if (isMounted.current) {
-        setOfflineContentHandled(isHandled);
-        setHasCachedContent(hasCache);
-        setHasDownloadedContent(hasDownload);
-      }
-    };
-
-    void checkStorage();
-  }, []);
-
-  const handleOfflineContent = useCallback((accepted: boolean) => {
-    void import('@/lib/preferences')
-      .then(({ writePreference }) => {
-        writePreference('offline-content-handled', true);
-        writePreference('offline-content-accepted', accepted);
-      })
-      .catch((error: unknown) => console.warn('Failed to store offline preferences', error));
-
-    // Store skip preference in cookies as well for a fast secondary check
-    Cookies.set(Cookie.OFFLINE_CONTENT_HANDLED, 'true', { expires: 730 });
-
-    // Optimistic update
-    setOfflineContentHandled(true);
-  }, []);
-
-  return {
-    offlineContentHandled,
-    hasCachedContent,
-    hasDownloadedContent,
-    handleOfflineContent,
-  };
+  return content;
 };

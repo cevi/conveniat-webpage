@@ -13,6 +13,14 @@ import {
   isFullAdmin,
   Roles,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import type {
+  AuditDetails,
+  NewAuditEvent,
+} from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import {
+  auditActorOf,
+  withAuditEvent,
+} from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
 import { refreshAdminPanelAccess } from '@/features/payload-cms/payload-cms/initialization/refresh-admin-panel-access';
 import type { AccessLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import { ACCESS_LEVELS } from '@/features/payload-cms/payload-cms/utils/access-levels';
@@ -197,6 +205,22 @@ const applyChange = async (
   await refreshAdminPanelAccess(payload);
 };
 
+/** The entry of the audit log about one right of a group. */
+const auditedRight = (
+  request: PayloadRequest,
+  action: 'right-given' | 'right-removed',
+  group: { groupId: number; name: string },
+  details: AuditDetails,
+): NewAuditEvent => ({
+  ...auditActorOf(request),
+  area: 'access',
+  action,
+  entity: 'collections/access-grants',
+  targetId: String(group.groupId),
+  targetName: group.name,
+  details,
+});
+
 /** `GET /api/access-grants/group/:groupId`: the group an admin is about to give a right. */
 export const findGrantGroupHandler: PayloadHandler = async (request) => {
   if (!isFullAdmin({ req: request })) return refuse('forbidden', 403);
@@ -238,7 +262,8 @@ export const giveAccessGrantsHandler: PayloadHandler = async (request) => {
   try {
     for (const { target, level } of changes) {
       const current = existing.find((grant) => grant.target === target);
-      if (current !== undefined && (current.level ?? undefined) === level) continue;
+      const previousLevel = current?.level ?? undefined;
+      if (current !== undefined && previousLevel === level) continue;
       const data = {
         groupId,
         groupName: group.name,
@@ -246,9 +271,17 @@ export const giveAccessGrantsHandler: PayloadHandler = async (request) => {
         ...(level === undefined ? {} : { level }),
         grantedBy: String(user.id),
       };
-      await (current === undefined
-        ? payload.create({ collection: 'access-grants', data })
-        : payload.update({ collection: 'access-grants', id: current.id, data }));
+      await withAuditEvent(
+        auditedRight(request, 'right-given', group, {
+          right: target,
+          ...(previousLevel === undefined ? {} : { from: previousLevel }),
+          ...(level === undefined ? {} : { to: level }),
+        }),
+        async () =>
+          current === undefined
+            ? payload.create({ collection: 'access-grants', data })
+            : payload.update({ collection: 'access-grants', id: current.id, data }),
+      );
       changed.push({ target, level });
     }
   } finally {
@@ -266,24 +299,40 @@ export const removeAccessGrantHandler: PayloadHandler = async (request) => {
   const id = request.routeParams?.['id'];
   if (typeof id !== 'string') return refuse('invalid', 400);
 
-  const { docs, errors } = await payload.delete({
+  const { docs: found } = await payload.find({
     collection: 'access-grants',
     where: { id: { equals: id } },
     depth: 0,
+    limit: 1,
   });
-  // a delete by query reports what it could not delete instead of throwing
-  const [failure] = errors;
-  if (failure !== undefined) {
-    throw new Error('Could not take an access right away', { cause: failure });
-  }
-  const [removed] = docs;
+  const [stored] = found;
   // somebody else took it away first, which leaves nothing to do
-  if (removed === undefined) return Response.json({ changed: 0 });
+  if (stored === undefined) return Response.json({ changed: 0 });
 
-  const grant = parseAccessGrant(removed);
+  const grant = parseAccessGrant(stored);
   const level = grant?.kind === 'entry' ? grant.level : undefined;
-  await applyChange(request, 'removed', { groupId: removed.groupId, name: removed.groupName }, [
-    { target: removed.target, level },
-  ]);
+  const group = { groupId: stored.groupId, name: stored.groupName };
+  const { docs: removed } = await withAuditEvent(
+    auditedRight(request, 'right-removed', group, {
+      right: stored.target,
+      ...(level === undefined ? {} : { from: level }),
+    }),
+    async () => {
+      const result = await payload.delete({
+        collection: 'access-grants',
+        where: { id: { equals: id } },
+        depth: 0,
+      });
+      // a delete by query reports what it could not delete instead of throwing
+      const [failure] = result.errors;
+      if (failure !== undefined) {
+        throw new Error('Could not take an access right away', { cause: failure });
+      }
+      return result;
+    },
+    ({ docs }) => docs.length === 0,
+  );
+  if (removed.length === 0) return Response.json({ changed: 0 });
+  await applyChange(request, 'removed', group, [{ target: stored.target, level }]);
   return Response.json({ changed: 1 });
 };

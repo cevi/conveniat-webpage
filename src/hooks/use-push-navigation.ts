@@ -1,6 +1,6 @@
 'use client';
 
-import { assignLocation } from '@/utils/assign-location';
+import { assignLocation, replaceLocation } from '@/utils/assign-location';
 import { chatIdOfTarget, isOtherOriginTarget, resolvePushTarget } from '@/utils/push-target';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useTransition } from 'react';
@@ -64,11 +64,18 @@ const isAtTarget = (target: string): boolean => {
 export function usePushNavigation(): {
   navigateToPushTarget: (rawTarget: string) => void;
   resumePendingPushNavigation: () => void;
+  leaveForPushTarget: (rawTarget: string) => void;
 } {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   /** The navigation started here and not settled yet, with the page it started from. */
   const inFlight = useRef<{ target: string; from: string } | undefined>(undefined);
+  /**
+   * Whether the transition has rendered as pending since it last ended. Only its end, a pending
+   * render followed by a settled one, says the router is done: StrictMode in development runs
+   * the effect below a second time on mount, before the transition has rendered at all.
+   */
+  const sawPending = useRef(false);
 
   const softNavigate = useCallback(
     (target: string): void => {
@@ -88,7 +95,12 @@ export function usePushNavigation(): {
   );
 
   useEffect(() => {
-    if (isPending) return;
+    if (isPending) {
+      sawPending.current = true;
+      return;
+    }
+    if (!sawPending.current) return;
+    sawPending.current = false;
     const navigation = inFlight.current;
     if (navigation === undefined) return;
     inFlight.current = undefined;
@@ -139,5 +151,15 @@ export function usePushNavigation(): {
     softNavigate(target);
   }, [softNavigate]);
 
-  return { navigateToPushTarget, resumePendingPushNavigation };
+  /**
+   * Opens a target from a page with a root layout of its own, where every navigation is a full
+   * page load. Nothing runs after that load to forget the target, so it is forgotten first, or
+   * every later start would open it again. The page is replaced: back must not return to it.
+   */
+  const leaveForPushTarget = useCallback((rawTarget: string): void => {
+    forgetPendingTarget();
+    replaceLocation(resolvePushTarget(rawTarget.trim()));
+  }, []);
+
+  return { navigateToPushTarget, resumePendingPushNavigation, leaveForPushTarget };
 }

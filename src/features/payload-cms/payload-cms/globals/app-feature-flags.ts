@@ -42,9 +42,9 @@ const flagFieldTexts: Record<FeatureFlagName, FlagFieldText> = {
       fr: 'Restreindre la liste de contacts du chat',
     },
     description: {
-      en: 'When on, the contact list for new chats shows only the people in the own address book, that is whose chat QR code or wristband was scanned (or who scanned one’s own), and the groups switched on below. Nobody is removed from an existing chat. When off, it shows everyone.',
-      de: 'Wenn aktiv, zeigt die Kontaktliste für neue Chats nur die Personen im eigenen Adressbuch, also deren Chat-QR-Code oder Armband gescannt wurde (oder die den eigenen gescannt haben), sowie die unten eingeschalteten Gruppen. Aus bestehenden Chats wird niemand entfernt. Wenn inaktiv, zeigt sie alle.',
-      fr: "Si activé, la liste de contacts pour les nouvelles discussions ne montre que les personnes du carnet d'adresses, dont le code QR de chat ou le bracelet a été scanné (ou qui ont scanné le vôtre), ainsi que les groupes activés ci-dessous. Personne n'est retiré d'une discussion existante. Si désactivé, elle montre tout le monde.",
+      en: 'When on, the contact list for new chats shows only the people in the own address book, that is whose chat QR code or wristband was scanned (or who scanned one’s own), and the groups switched on below. The helper pool also sees everyone enrolled in a shift. Nobody is removed from an existing chat. When off, it shows everyone.',
+      de: 'Wenn aktiv, zeigt die Kontaktliste für neue Chats nur die Personen im eigenen Adressbuch, also deren Chat-QR-Code oder Armband gescannt wurde (oder die den eigenen gescannt haben), sowie die unten eingeschalteten Gruppen. Der Helferpool sieht zusätzlich alle, die für einen Schichteinsatz angemeldet sind. Aus bestehenden Chats wird niemand entfernt. Wenn inaktiv, zeigt sie alle.',
+      fr: "Si activé, la liste de contacts pour les nouvelles discussions ne montre que les personnes du carnet d'adresses, dont le code QR de chat ou le bracelet a été scanné (ou qui ont scanné le vôtre), ainsi que les groupes activés ci-dessous. Le pool de helpers voit aussi toutes les personnes inscrites à un service. Personne n'est retiré d'une discussion existante. Si désactivé, elle montre tout le monde.",
     },
   },
   contactListIncludesHof: {

@@ -3,7 +3,10 @@
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import { alertKindOf, alertShortNameOf } from '@/features/chat/components/admin/alert-texts';
 import { ChatManagementHeader } from '@/features/chat/components/admin/chat-management-header';
-import { ChatManagementInput } from '@/features/chat/components/admin/chat-management-input';
+import {
+  ChatManagementInput,
+  ChatManagementNotice,
+} from '@/features/chat/components/admin/chat-management-input';
 import { ChatManagementMessages } from '@/features/chat/components/admin/chat-management-messages';
 import { ChatManagementSidebar } from '@/features/chat/components/admin/chat-management-sidebar';
 import { RealtimeWarning } from '@/features/chat/components/admin/realtime-warning';
@@ -18,7 +21,7 @@ import { ChatStatus, ChatType } from '@/lib/prisma/enums';
 import { TRPCProvider } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { SetStepNav, useLocale } from '@payloadcms/ui';
+import { SetStepNav, useAuth, useLocale } from '@payloadcms/ui';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 
@@ -31,6 +34,12 @@ const introText: StaticTranslationString = {
   de: 'Wer in der App einen Notfall meldet, erscheint hier sofort.',
   en: 'Whoever reports an emergency in the app appears here at once.',
   fr: "Toute personne qui signale une urgence dans l'app apparaît ici aussitôt.",
+};
+
+const readOnlyText: StaticTranslationString = {
+  de: 'Nur die Notfallzentrale beantwortet und schliesst Alarme.',
+  en: 'Only the Notfallzentrale answers and closes alerts.',
+  fr: 'Seule la Notfallzentrale répond aux alertes et les clôt.',
 };
 
 const closeTitle: StaticTranslationString = {
@@ -68,6 +77,8 @@ const reopeningText: StaticTranslationString = {
 
 const AlertManagementContent: React.FC = () => {
   const { code: locale } = useLocale() as { code: Locale };
+  const { permissions } = useAuth();
+  const canHandle = permissions?.globals?.['alert-management']?.update === true;
   const [selectedChatId, setSelectedChatId] = useState<string | undefined>(() => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition, @typescript-eslint/strict-boolean-expressions
     if (typeof globalThis !== 'undefined' && globalThis.location) {
@@ -128,7 +139,7 @@ const AlertManagementContent: React.FC = () => {
     closeChat,
     reopenChat,
   } = useAdminChatManagement({
-    chatType: ChatType.EMERGENCY,
+    canHandle,
     selectedChatId,
     showClosed,
     debouncedSearch,
@@ -266,6 +277,7 @@ const AlertManagementContent: React.FC = () => {
                   .length
               }
               locale={locale}
+              canHandle={canHandle}
               isMaximized={isChatMaximized}
               onToggleMaximize={() => setIsChatMaximized((isMaximized) => !isMaximized)}
               onBack={leaveChat}
@@ -321,14 +333,18 @@ const AlertManagementContent: React.FC = () => {
                   locale={locale}
                   chatType={ChatType.EMERGENCY}
                 />
-                <ChatManagementInput
-                  chatId={selectedChat.id}
-                  recipient={alertShortNameOf(selectedChat)}
-                  onSendMessage={sendMessage}
-                  sending={sending}
-                  disabled={selectedChat.status !== ChatStatus.OPEN}
-                  locale={locale}
-                />
+                {canHandle ? (
+                  <ChatManagementInput
+                    chatId={selectedChat.id}
+                    recipient={alertShortNameOf(selectedChat)}
+                    onSendMessage={sendMessage}
+                    sending={sending}
+                    disabled={selectedChat.status !== ChatStatus.OPEN}
+                    locale={locale}
+                  />
+                ) : (
+                  <ChatManagementNotice>{readOnlyText[locale]}</ChatManagementNotice>
+                )}
               </div>
             </ChatIdProvider>
           )}

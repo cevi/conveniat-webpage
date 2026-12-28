@@ -157,34 +157,37 @@ const pageCaching: RuntimeCaching = {
   }),
 };
 
-const runtimeCaching: RuntimeCaching[] = [
-  immutableStaticAssetsCaching,
-  cssCaching,
-  jsCaching,
-  rscCaching,
-  fontCaching,
-  nextFontCaching,
-  imageCaching,
-  nextImageCaching,
-  pageCaching,
-  ...offlineRegistry.getRuntimeCaching(),
-  ...defaultCache,
-];
-
-export const serwist = new Serwist({
-  precacheEntries: self.__SW_MANIFEST ?? [],
-  skipWaiting: true,
-  clientsClaim: true,
-  navigationPreload: false,
-  runtimeCaching,
-  fallbacks: {
-    entries: [
-      {
-        url: '/~offline',
-        matcher({ request }): boolean {
-          return request.destination === 'document';
-        },
-      },
+/**
+ * Builds the Serwist instance of the worker. It takes over the caching rules of the features as they
+ * are at this moment, so call it after every feature registered with the `offlineRegistry`.
+ */
+export const createSerwist = (): Serwist =>
+  new Serwist({
+    precacheEntries: self.__SW_MANIFEST ?? [],
+    skipWaiting: true,
+    clientsClaim: true,
+    navigationPreload: false,
+    runtimeCaching: [
+      immutableStaticAssetsCaching,
+      cssCaching,
+      jsCaching,
+      rscCaching,
+      fontCaching,
+      nextFontCaching,
+      imageCaching,
+      nextImageCaching,
+      pageCaching,
+      ...offlineRegistry.getRuntimeCaching(),
+      ...defaultCache,
     ],
-  },
-});
+    fallbacks: {
+      entries: [
+        {
+          url: '/~offline',
+          matcher({ request }): boolean {
+            return request.destination === 'document';
+          },
+        },
+      ],
+    },
+  });

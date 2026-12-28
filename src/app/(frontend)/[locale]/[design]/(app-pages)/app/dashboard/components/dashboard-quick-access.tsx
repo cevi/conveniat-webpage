@@ -10,18 +10,21 @@ import {
   tileOf,
 } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/utils/quick-access-tiles';
 import { Button } from '@/components/ui/buttons/button';
+import { connectingText } from '@/components/ui/buttons/login-button-content';
 import { IconTile } from '@/components/ui/icon-tile';
 import { SectionLabel } from '@/components/ui/section-label';
 import type { QuickAccessTileId } from '@/features/settings/quick-access';
 import { supportMailLink } from '@/features/settings/utils/support-mail';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useLeaderAccess } from '@/hooks/use-leader-access';
+import { useLogin } from '@/hooks/use-login';
 import { useWristbandAccess } from '@/hooks/use-wristband-access';
 import { HitobitoNextAuthUserSchema } from '@/types/hitobito-next-auth-user';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
 import type { LucideIcon } from 'lucide-react';
-import { LogIn, SlidersHorizontal } from 'lucide-react';
-import { signIn, useSession } from 'next-auth/react';
+import { Loader2, LogIn, SlidersHorizontal } from 'lucide-react';
+import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import type React from 'react';
 import { useRef, useState } from 'react';
@@ -45,9 +48,13 @@ const signInLabel: StaticTranslationString = { de: 'Anmelden', en: 'Log in', fr:
 const tileClassName =
   'focus-visible:focus-surface border-line hover:bg-quiet flex h-full min-h-[96px] w-full cursor-pointer flex-col items-center justify-start gap-2 rounded-[14px] border bg-white px-1.5 py-3 text-center text-[13px] leading-[17px] font-semibold text-green-900';
 
-const TileContent: React.FC<{ icon: LucideIcon; label: string }> = ({ icon, label }) => (
+const TileContent: React.FC<{ icon: LucideIcon; label: string; spins?: boolean }> = ({
+  icon,
+  label,
+  spins = false,
+}) => (
   <>
-    <IconTile icon={icon} />
+    <IconTile icon={icon} className={cn(spins && '[&_svg]:animate-spin')} />
     {/* balanced, so "Mein QR-Code" breaks before the word and not at its hyphen; a word of ten
         letters or more may be hyphenated, so "Schichteinsätze" fits a third of a phone and
         "Bilder" stays whole */}
@@ -75,6 +82,7 @@ export const DashboardQuickAccess: React.FC<{
 }> = ({ locale, flags, defaultTiles, supportEmail, isPreview = false }) => {
   const { data: session } = useSession();
   const status = useAuthStatus();
+  const { login, isConnecting } = useLogin();
   const parsedUser = HitobitoNextAuthUserSchema.safeParse(session?.user);
   const user = parsedUser.success ? parsedUser.data : undefined;
   const isGuest = user === undefined;
@@ -132,10 +140,15 @@ export const DashboardQuickAccess: React.FC<{
             <li>
               <button
                 type="button"
-                className={tileClassName}
-                onClick={() => void signIn('cevi-db', { callbackUrl: '/entrypoint' })}
+                className={cn(tileClassName, 'disabled:pointer-events-none disabled:opacity-50')}
+                disabled={isConnecting}
+                onClick={() => login('/entrypoint')}
               >
-                <TileContent icon={LogIn} label={signInLabel[locale]} />
+                <TileContent
+                  icon={isConnecting ? Loader2 : LogIn}
+                  label={(isConnecting ? connectingText : signInLabel)[locale]}
+                  spins={isConnecting}
+                />
               </button>
             </li>
           )}

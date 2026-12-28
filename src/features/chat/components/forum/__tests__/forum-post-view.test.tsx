@@ -1,9 +1,13 @@
 /**
  * @jest-environment jsdom
  */
+import { toast, Toaster } from '@/components/ui/toast';
 import type { ForumPostDetail } from '@/features/chat/api/forum/forum-queries';
+import type { ChatMessage } from '@/features/chat/api/types';
 import { ForumPostView } from '@/features/chat/components/forum/forum-post-view';
-import { createTestTrpc } from '@/trpc/test-trpc';
+import { useChatActions } from '@/features/chat/context/chat-actions-context';
+import type { ProcedureHandler } from '@/trpc/test-trpc';
+import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 
@@ -15,10 +19,31 @@ jest.mock('@/components/offline-banner', () => ({ OfflineBanner: (): null => nul
 jest.mock('@/components/footer/hide-footer-context', () => ({
   AppFooterController: (): null => null,
 }));
-// the comments are the chat's thread, tested with the chat; the post stands above them
+// a comment of someone else that a moderator hid
+const mockHiddenComment = {
+  id: 'comment',
+  senderId: 'author',
+  forumRemoval: { kind: 'HIDDEN' },
+} as unknown as ChatMessage;
+
+// the comments are the chat's thread, tested with the chat; the post stands above them, and what
+// the post adds to a comment's long press is listed below
+const MockMessageList: React.FC<{ threadHeader?: React.ReactNode }> = ({ threadHeader }) => (
+  <>
+    {threadHeader}
+    {useChatActions()
+      .extraMessageActions(mockHiddenComment)
+      .map((action) => (
+        <button key={action.key} type="button" onClick={action.onSelect}>
+          {action.label}
+        </button>
+      ))}
+  </>
+);
 jest.mock('@/features/chat/components/chat-view/message-list', () => ({
-  MessageList: ({ threadHeader }: { threadHeader?: React.ReactNode }): React.ReactNode =>
-    threadHeader,
+  MessageList: (properties: { threadHeader?: React.ReactNode }): React.ReactNode => (
+    <MockMessageList {...properties} />
+  ),
 }));
 jest.mock('@/features/chat/components/chat-view/chat-client-component', () => ({
   ChatComposerBar: (): null => null,
@@ -99,15 +124,26 @@ const hidden: ForumPostDetail['removal'] = {
   reviewRequested: false,
 };
 
-const renderPost = (detail: ForumPostDetail): { calls: { path: string; input: unknown }[] } => {
+const renderPost = (
+  detail: ForumPostDetail,
+  handlers: Record<string, ProcedureHandler> = {},
+): { calls: { path: string; input: unknown }[] } => {
   const { trpc, queryClient, wrapper, calls } = createTestTrpc({
     'forum.getForumPost': () => detail,
     'chat.user': () => 'viewer',
+    'chat.chatDetails': () => ({ id: 'topic' }),
     'forum.requestForumReview': () => ({ success: true }),
+    ...handlers,
   });
   queryClient.setQueryData(trpc.forum.getForumPost.queryKey({ postId: POST_ID }), detail);
   queryClient.setQueryData(trpc.chat.user.queryKey({}), 'viewer');
-  render(<ForumPostView />, { wrapper });
+  render(
+    <>
+      <ForumPostView />
+      <Toaster locale="de" />
+    </>,
+    { wrapper },
+  );
   return { calls };
 };
 
@@ -172,5 +208,56 @@ describe('flagging a post', () => {
 
     expect(screen.queryByRole('button', { name: 'Beitrag melden' })).toBeNull();
     expect(screen.getByText(/Persönliche Daten/)).toBeTruthy();
+  });
+});
+
+const loseConnection = (): never => {
+  throw new TypeError('Failed to fetch');
+};
+
+describe('an action on a post that fails', () => {
+  const NO_CONNECTION = 'Keine Verbindung. Versuche es erneut, sobald du wieder Empfang hast.';
+  const forward = { id: 'forward', byName: 'Lea', ressort: null, note: null };
+
+  beforeEach(() => {
+    toast.dismiss();
+  });
+
+  it.each([
+    ['the bell', 'forum.updateForumPostSubscription', /abonnieren/i, post()],
+    ['"Betrifft mich auch"', 'chat.toggleReaction', / · 0$/, post()],
+    [
+      'showing a hidden comment again',
+      'forum.restoreForumMessage',
+      'Wieder einblenden',
+      post({}, { canModerate: true }),
+    ],
+    [
+      'giving a forward back',
+      'forum.endForumPostAssignment',
+      'Zurückgeben',
+      post({ myForward: forward as unknown as NonNullable<ForumPostDetail['myForward']> }),
+    ],
+  ])('says so for %s', async (_action, path, name, detail) => {
+    const { calls } = renderPost(detail, { [path]: loseConnection });
+
+    fireEvent.click(screen.getByRole('button', { name }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(NO_CONNECTION);
+    expect(calls.map((call) => call.path)).toContain(path);
+  });
+
+  it('says why when the server refuses it', async () => {
+    renderPost(post(), {
+      'forum.updateForumPostSubscription': () => {
+        throw testTrpcError('NOT_FOUND', { reason: 'postGone', params: {} });
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /abonnieren/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Diesen Beitrag gibt es nicht mehr.');
   });
 });

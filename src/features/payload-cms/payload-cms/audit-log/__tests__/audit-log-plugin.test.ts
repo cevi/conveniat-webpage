@@ -1,0 +1,270 @@
+jest.mock('@/config/environment-variables', () => ({
+  environmentVariables: {
+    CEVIDB_GROUP_FULL_ADMIN: [541],
+    CEVIDB_GROUP_WEB_CORE_TEAM: [],
+    CEVIDB_GROUP_TRANSLATION_TEAM: [],
+    CEVIDB_GROUP_PROGRAM_TEAM: [],
+    CEVIDB_GROUP_HELPER_POOL: [],
+    CEVIDB_GROUP_REGION_MANAGERS: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
+    CEVIDB_GROUP_LVZ: [],
+    BILLING_ADMIN_GROUP_ID: [540],
+    CEVIDB_GROUP_MATERIAL_TEAM: [],
+    CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [],
+  },
+}));
+const create = jest.fn();
+jest.mock('@/lib/db/prisma', () => ({
+  __esModule: true,
+  default: {
+    auditEvent: { create: (...input: unknown[]): unknown => create(...input) as unknown },
+  },
+}));
+const setInRedis = jest.fn();
+jest.mock('@/lib/db/redis', () => ({
+  redis: { set: (...input: unknown[]): unknown => setInRedis(...input) as unknown },
+}));
+jest.mock('@/utils/server-logger', () => ({
+  createLogger: (): object => ({ error: jest.fn() }),
+}));
+
+import { auditLogPlugin } from '@/features/payload-cms/payload-cms/audit-log/audit-log-plugin';
+import type { CollectionConfig, Config, GlobalConfig, PayloadRequest } from 'payload';
+
+type Hook = (input: object) => Promise<unknown>;
+
+const collection = (config: Partial<CollectionConfig> & { slug: string }): CollectionConfig => ({
+  fields: [],
+  ...config,
+});
+
+const page = collection({
+  slug: 'generic-page',
+  admin: { useAsTitle: 'title' },
+  versions: { drafts: true },
+});
+const participants = collection({ slug: 'bill-participants', admin: { useAsTitle: 'fullName' } });
+const pdfs = collection({ slug: 'bill-pdfs', upload: { mimeTypes: ['application/pdf'] } });
+const settings = { slug: 'bill-settings', fields: [] } as GlobalConfig;
+
+const requestOf = (groupId?: number, more: object = {}): PayloadRequest =>
+  ({
+    user:
+      groupId === undefined
+        ? undefined
+        : { id: 'u1', fullName: 'Lea Muster', nickname: 'Funke', groups: [{ id: groupId }] },
+    payloadAPI: 'REST',
+    query: {},
+    context: {},
+    headers: new Headers(),
+    ...more,
+  }) as unknown as PayloadRequest;
+
+const editor = requestOf(541);
+
+const runAll = async (hooks: unknown[] | undefined, input: object): Promise<void> => {
+  for (const hook of hooks ?? []) await (hook as Hook)(input);
+};
+
+const save = (config: CollectionConfig, input: object): Promise<void> =>
+  runAll(config.hooks?.afterChange, {
+    collection: config,
+    operation: 'update',
+    overrideAccess: false,
+    req: editor,
+    ...input,
+  });
+
+const operate = (config: CollectionConfig, input: object): Promise<void> =>
+  runAll(config.hooks?.afterOperation, {
+    args: {},
+    collection: config,
+    overrideAccess: false,
+    req: editor,
+    ...input,
+  });
+
+const entries = (): Record<string, unknown>[] =>
+  create.mock.calls.map(([{ data }]: [{ data: Record<string, unknown> }]) => data);
+
+beforeAll(async () => {
+  await auditLogPlugin({
+    collections: [page, participants, pdfs],
+    globals: [settings],
+  } as unknown as Config);
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  create.mockResolvedValue({});
+  setInRedis.mockResolvedValue('OK');
+});
+
+describe('saving in the admin panel', () => {
+  const stored = { id: 'p1', title: 'Packliste', blocks: [{ a: 1, b: null }], hint: undefined };
+
+  it('names who changed which fields, and never a value', async () => {
+    await save(page, {
+      data: { title: 'Neue Packliste', blocks: [{ b: '', a: 1 }], hint: '' },
+      doc: { ...stored, title: 'Neue Packliste' },
+      previousDoc: stored,
+    });
+    expect(entries()).toEqual([
+      {
+        actorId: 'u1',
+        actorName: 'Lea Muster v/o Funke',
+        actorRoles: ['full-admin'],
+        channel: 'admin',
+        area: 'content',
+        action: 'updated',
+        outcome: 'done',
+        entity: 'collections/generic-page',
+        targetId: 'p1',
+        targetName: 'Neue Packliste',
+        details: { fields: ['title'] },
+      },
+    ]);
+  });
+
+  it('keeps the name of a person out of an entry about their bill', async () => {
+    const bill = { id: 'b1', fullName: 'Kim Beispiel', note: 'x' };
+    await save(participants, {
+      data: { note: 'x' },
+      doc: bill,
+      previousDoc: { ...bill, note: '' },
+    });
+    expect(entries()[0]).toMatchObject({ area: 'billing', targetId: 'b1' });
+    expect(JSON.stringify(entries())).not.toContain('Kim');
+  });
+
+  it.each([
+    ['our own code', { overrideAccess: true }],
+    ['the billing code', { req: requestOf(541, { context: { internal: true } }) }],
+    ['a participant', { req: requestOf(1) }],
+    ['a visitor', { req: requestOf() }],
+    ['an automatic draft save', { req: requestOf(541, { query: { autosave: 'true' } }) }],
+  ])('leaves out %s', async (_who, input) => {
+    await save(page, { data: { title: 'B' }, doc: stored, previousDoc: stored, ...input });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('leaves out a save that changed nothing', async () => {
+    await save(page, { data: { ...stored }, doc: stored, previousDoc: { ...stored } });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('names the publishing of a page whose edits were stored as drafts before', async () => {
+    const draft = { ...stored, _status: 'draft' };
+    const published = { ...stored, _status: 'published', _locale: 'de' };
+    await save(page, { data: published, doc: published, previousDoc: draft });
+    expect(entries()[0]).toMatchObject({ action: 'published', details: { fields: [] } });
+  });
+
+  it('says that an MCP key was used', async () => {
+    await save(page, {
+      operation: 'create',
+      data: stored,
+      doc: stored,
+      previousDoc: {},
+      req: requestOf(541, { payloadAPI: 'MCP' }),
+    });
+    expect(entries()[0]).toMatchObject({ action: 'created', channel: 'mcp' });
+  });
+
+  it('lets the save go through when the log is not available', async () => {
+    create.mockRejectedValue(new Error('no database'));
+    await expect(
+      save(page, { data: { title: 'B' }, doc: stored, previousDoc: stored }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('records a global', async () => {
+    await runAll(settings.hooks?.afterChange, {
+      global: settings,
+      data: { iban: 'CH00' },
+      previousDoc: { iban: 'CH11' },
+      overrideAccess: false,
+      req: editor,
+    });
+    expect(entries()[0]).toMatchObject({
+      area: 'billing',
+      entity: 'globals/bill-settings',
+      details: { fields: ['iban'] },
+    });
+  });
+});
+
+describe('deleting', () => {
+  it('records one entry for a bulk deletion', async () => {
+    await operate(page, { operation: 'delete', result: { docs: [{ id: 'a' }, { id: 'b' }] } });
+    expect(entries()).toHaveLength(1);
+    expect(entries()[0]).toMatchObject({
+      action: 'deleted',
+      details: { count: 2, ids: ['a', 'b'] },
+    });
+  });
+
+  it('keeps the title of what is gone', async () => {
+    await operate(page, { operation: 'deleteByID', result: { id: 'a', title: 'Packliste' } });
+    expect(entries()[0]).toMatchObject({ targetId: 'a', targetName: 'Packliste' });
+  });
+});
+
+const openBill = (input: object = {}): Promise<void> =>
+  operate(participants, { operation: 'findByID', result: { id: 'b1' }, ...input });
+
+describe('reading', () => {
+  it('records an opened bill', async () => {
+    await openBill();
+    expect(entries()[0]).toMatchObject({ area: 'billing', action: 'opened', targetId: 'b1' });
+  });
+
+  it('records it once an hour, and always when Redis is down', async () => {
+    setInRedis.mockResolvedValue(null);
+    await openBill();
+    expect(create).not.toHaveBeenCalled();
+    setInRedis.mockRejectedValue(new Error('no Redis'));
+    await openBill();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a list by the fields it was filtered by, not by what was searched', async () => {
+    await operate(participants, {
+      operation: 'find',
+      args: { where: { and: [{ or: [{ fullName: { like: 'Kim' } }] }, { status: {} }] } },
+      result: { docs: [{ id: 'b1' }, { id: 'b2' }] },
+    });
+    expect(entries()[0]).toMatchObject({
+      action: 'listed',
+      details: { count: 2, ids: ['b1', 'b2'], fields: ['fullName', 'status'] },
+    });
+    expect(JSON.stringify([entries(), setInRedis.mock.calls])).not.toContain('Kim');
+  });
+
+  it.each([
+    ['our own code', { overrideAccess: true }],
+    [
+      'a page loaded ahead',
+      { req: requestOf(541, { headers: new Headers({ 'next-router-prefetch': '1' }) }) },
+    ],
+    ['a document read along with another', { args: { currentDepth: 1 } }],
+  ])('leaves out %s', async (_what, input) => {
+    await openBill(input);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('does not record that content was read', async () => {
+    await operate(page, { operation: 'findByID', result: { id: 'p1' } });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('sends a bill PDF only once it is recorded', async () => {
+    const { handlers } = pdfs.upload as { handlers: ((...input: unknown[]) => Promise<unknown>)[] };
+    const open = (): Promise<unknown> | undefined => handlers[0]?.(editor, { doc: { id: 'f1' } });
+    await expect(open()).resolves.toBeUndefined();
+    expect(entries()[0]).toMatchObject({ action: 'opened', targetId: 'f1' });
+    create.mockRejectedValue(new Error('no database'));
+    await expect(open()).resolves.toMatchObject({ status: 503 });
+  });
+});

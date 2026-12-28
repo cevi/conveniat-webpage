@@ -1,5 +1,6 @@
 'use client';
 
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { SubheadingH3 } from '@/components/ui/typography/subheading-h3';
 import {
   changeUserText,
@@ -8,11 +9,12 @@ import {
 } from '@/features/payload-cms/components/form/static-form-texts';
 import { getFormStorageKey } from '@/features/payload-cms/components/form/utils/get-form-storage-key';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useLogin } from '@/hooks/use-login';
 import { useSignOut } from '@/hooks/use-sign-out';
 import type { StaticTranslationString } from '@/types/types';
 import { i18nConfig, type Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { signIn, useSession } from 'next-auth/react';
+import { useSession } from 'next-auth/react';
 import type React from 'react';
 import { useEffect } from 'react';
 import type { FieldError, FieldErrorsImpl, FieldValues, Merge } from 'react-hook-form';
@@ -50,8 +52,9 @@ export const CeviDatabaseLogin: React.FC<CeviDatabaseLoginProperties> = ({
   const currentLocale = useCurrentLocale(i18nConfig);
   const locale = (currentLocale ?? 'en') as Locale;
   const signOutAndForget = useSignOut();
+  const { login, isConnecting } = useLogin();
 
-  const handleLogin = (): void => {
+  const handleLoginClick = (): void => {
     const values = getValues();
     if (typeof formId === 'string' && formId !== '') {
       sessionStorage.setItem(getFormStorageKey(formId, 'state'), JSON.stringify(values));
@@ -64,12 +67,7 @@ export const CeviDatabaseLogin: React.FC<CeviDatabaseLoginProperties> = ({
     if (typeof globalThis !== 'undefined' && globalThis.history) {
       globalThis.history.replaceState(undefined, '', globalThis.location.href);
     }
-    const callbackUrl = typeof globalThis === 'undefined' ? undefined : globalThis.location.href;
-    const signInOptions: { callbackUrl?: string } = {};
-    if (typeof callbackUrl === 'string' && callbackUrl !== '') {
-      signInOptions.callbackUrl = callbackUrl;
-    }
-    void signIn('cevi-db', signInOptions);
+    login();
   };
 
   const handleChangeUser = (): void => {
@@ -80,16 +78,11 @@ export const CeviDatabaseLogin: React.FC<CeviDatabaseLoginProperties> = ({
         sessionStorage.setItem(getFormStorageKey(formId, 'step'), String(currentStepIndex));
       }
     }
-    const callbackUrl = typeof globalThis === 'undefined' ? undefined : globalThis.location.href;
-    const signInOptions: { callbackUrl?: string } = {};
-    if (typeof callbackUrl === 'string' && callbackUrl !== '') {
-      signInOptions.callbackUrl = callbackUrl;
-    }
     // Switching to another person has to drop what was cached for this one, like a logout does:
     // without it the next account saw the previous user's chats, emergency cards and shifts,
     // and the pages the service worker cached for them.
     void signOutAndForget()
-      .then(() => signIn('cevi-db', signInOptions))
+      .then(() => login())
       .catch((switchError: unknown) => {
         console.warn('Switching the Cevi.DB login failed', switchError);
       });
@@ -227,13 +220,16 @@ export const CeviDatabaseLogin: React.FC<CeviDatabaseLoginProperties> = ({
           <div className="flex justify-center">
             <button
               type="button"
-              onClick={handleLogin}
+              onClick={handleLoginClick}
+              disabled={isConnecting}
               className={cn(
-                'font-body relative flex cursor-pointer items-center justify-center rounded-lg border-2 border-gray-300 bg-white px-4 py-3 text-sm font-medium text-gray-700 transition-all duration-200 hover:border-gray-400 hover:bg-gray-50 focus:ring-2 focus:ring-green-600 focus:ring-offset-2 focus:outline-none',
+                'font-body relative flex cursor-pointer items-center justify-center rounded-lg border-2 border-gray-300 bg-white px-4 py-3 text-sm font-medium text-gray-700 transition-all duration-200 hover:border-gray-400 hover:bg-gray-50 focus:ring-2 focus:ring-green-600 focus:ring-offset-2 focus:outline-none disabled:pointer-events-none disabled:opacity-50',
               )}
             >
-              <span className="font-body text-center text-sm font-medium text-gray-500">
-                {loginWithCeviDatabaseText[locale]}
+              <span className="font-body flex items-center gap-2 text-center text-sm font-medium text-gray-500">
+                <LoginButtonContent isConnecting={isConnecting} locale={locale}>
+                  {loginWithCeviDatabaseText[locale]}
+                </LoginButtonContent>
               </span>
             </button>
           </div>

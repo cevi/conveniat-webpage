@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/buttons/button';
 import { floatingButtonClassName } from '@/components/ui/buttons/floating-button';
 import { ShareLinkButton } from '@/components/ui/buttons/share-link-button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { environmentVariables } from '@/config/environment-variables';
 import { useScheduleEntries } from '@/context/schedule-entries-context';
 import type { CampScheduleEntry } from '@/features/payload-cms/payload-types';
@@ -23,6 +24,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { AlertTriangle, ArrowLeft, CalendarDays, CalendarX } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -39,6 +41,11 @@ const labels = {
     de: 'Beim Laden des Zeitplaneintrags ist ein Fehler aufgetreten.',
     en: 'Something went wrong loading the schedule entry.',
     fr: "Une erreur est survenue lors du chargement de l'entrée du planning.",
+  },
+  loadFailed: {
+    de: 'Der Programmpunkt konnte nicht geladen werden',
+    en: 'The programme block could not be loaded',
+    fr: 'Le bloc du programme n’a pas pu être chargé',
   },
 } as const;
 
@@ -129,12 +136,8 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
 
   // 3. Check direct tRPC cache for getById or run query
   const directGetById = queryClient.getQueryData(trpc.schedule.getById.queryKey({ id }));
-  const {
-    data: fetchedEntry,
-    isLoading,
-    error,
-    isFetched,
-  } = useQuery(trpc.schedule.getById.queryOptions({ id }));
+  const entryQuery = useQuery(trpc.schedule.getById.queryOptions({ id }));
+  const { data: fetchedEntry } = entryQuery;
 
   // Prefer fetched/cached entry
   const entry =
@@ -267,7 +270,8 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
   );
 
   // Loading state (only when fetching and no cache)
-  if (isLoading && !entry) {
+  const availability = queryAvailability(entryQuery);
+  if (availability === 'loading' && !entry) {
     return (
       <>
         <SetHideHeader value />
@@ -281,36 +285,32 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
     );
   }
 
-  // Error state (only after fetch attempted and no cache)
-  if ((isFetched || error) && !entry) {
-    return (
-      <>
-        <SetHideHeader value />
-        <div className={cn(containerClassName, 'items-center justify-center')}>
-          <EmptyState
-            icon={CalendarX}
-            title={labels.notFound[locale]}
-            action={
-              <Button variant="quiet" size="touch" onClick={goBack}>
-                {labels.back[locale]}
-              </Button>
-            }
-          />
-        </div>
-      </>
-    );
-  }
-
-  // Fallback loading (shouldn't happen but safety net)
+  // No cache, and either no answer or one that says there is no such block
   if (!entry) {
     return (
       <>
         <SetHideHeader value />
-        <div className={containerClassName}>
-          <div className="absolute inset-x-0 top-0 z-20 flex p-3">{backButton}</div>
-          <div className="flex-1 overflow-y-auto">
-            <ScheduleDetailSkeleton />
-          </div>
+        <div className={cn(containerClassName, 'items-center justify-center')}>
+          {availability === 'ready' ? (
+            <EmptyState
+              icon={CalendarX}
+              title={labels.notFound[locale]}
+              action={
+                <Button variant="quiet" size="touch" onClick={goBack}>
+                  {labels.back[locale]}
+                </Button>
+              }
+            />
+          ) : (
+            <>
+              <div className="absolute inset-x-0 top-0 z-20 flex p-3">{backButton}</div>
+              <QueryUnavailable
+                query={entryQuery}
+                errorTitle={labels.loadFailed[locale]}
+                locale={locale}
+              />
+            </>
+          )}
         </div>
       </>
     );

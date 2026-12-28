@@ -1,17 +1,21 @@
 import { Button } from '@/components/ui/buttons/button';
 import { fieldInputClassName, formFieldClassName } from '@/components/ui/field';
+import { useUpdateChatMutation } from '@/features/chat/hooks/use-update-chat-mutation';
 import {
   CHAT_NAME_MAX_LENGTH,
   CHAT_NAME_MIN_LENGTH,
   chatNameProblem,
 } from '@/features/chat/limits';
+import { chatErrorTexts } from '@/lib/chat-error-texts';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { Pencil } from 'lucide-react';
+import { userErrorMessage } from '@/utils/user-error-message';
+import { Loader2, Pencil } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
 
 interface ChatNameSectionProperties {
+  chatId: string;
   /** The group's icon or the other person's avatar, above the name. */
   avatar: React.ReactNode;
   currentName: string;
@@ -20,8 +24,6 @@ interface ChatNameSectionProperties {
   description?: string | null | undefined;
   /** Whether the pencil is shown, see `ChatDetails`. */
   canRename: boolean;
-  onSaveName: (newName: string) => void;
-  isSaving: boolean;
   locale: Locale;
 }
 
@@ -47,6 +49,18 @@ const saveText: StaticTranslationString = {
   de: 'Speichern',
   en: 'Save',
   fr: 'Enregistrer',
+};
+
+const savingText: StaticTranslationString = {
+  de: 'Wird gespeichert …',
+  en: 'Saving …',
+  fr: 'Enregistrement …',
+};
+
+const renameFailedText: StaticTranslationString = {
+  de: 'Der Name konnte nicht gespeichert werden. Versuche es nochmals.',
+  en: 'The name could not be saved. Please try again.',
+  fr: 'Le nom n’a pas pu être enregistré. Réessaie.',
 };
 
 const cancelText: StaticTranslationString = {
@@ -81,22 +95,24 @@ const validateChatName = (name: string, locale: Locale): string => {
 
 /**
  * The head of the chat details: who or what the chat is, its name with the pencil to rename
- * it in place, what kind of chat it is and who made it, and its description.
+ * it in place, what kind of chat it is and who made it, and its description. The rename stays
+ * open with the typed name until the server has it, so a failed save loses nothing.
  */
 export const ChatNameSection: React.FC<ChatNameSectionProperties> = ({
+  chatId,
   avatar,
   currentName,
   meta,
   description,
   canRename,
-  onSaveName,
-  isSaving,
   locale,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(currentName);
   // the rule is only shown once a save broke it, or once the name runs too long
   const [hasTriedToSave, setHasTriedToSave] = useState(false);
+  const rename = useUpdateChatMutation();
+  const isSaving = rename.isPending;
 
   const validationError = validateChatName(name, locale);
   const isTooLong = chatNameProblem(name) === 'tooLong';
@@ -106,6 +122,7 @@ export const ChatNameSection: React.FC<ChatNameSectionProperties> = ({
     setName(currentName);
     setIsEditing(false);
     setHasTriedToSave(false);
+    rename.reset();
   };
 
   const handleSave = (): void => {
@@ -113,9 +130,11 @@ export const ChatNameSection: React.FC<ChatNameSectionProperties> = ({
       setHasTriedToSave(true);
       return;
     }
-    if (name.trim() !== currentName) onSaveName(name.trim());
-    setIsEditing(false);
-    setHasTriedToSave(false);
+    if (name.trim() === currentName) {
+      stopEditing();
+      return;
+    }
+    rename.mutate({ chatUuid: chatId, newName: name.trim() }, { onSuccess: stopEditing });
   };
 
   return (
@@ -153,9 +172,15 @@ export const ChatNameSection: React.FC<ChatNameSectionProperties> = ({
               {name.trim().length}/{CHAT_NAME_MAX_LENGTH}
             </span>
           </p>
+          {rename.isError && (
+            <p role="alert" className="text-danger-text text-[13px] font-semibold">
+              {userErrorMessage(rename.error, locale, chatErrorTexts, renameFailedText)}
+            </p>
+          )}
           <div className="flex justify-center gap-2 pt-1">
             <Button variant="primary" size="touch" onClick={handleSave} disabled={isSaving}>
-              {saveText[locale]}
+              {isSaving && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {(isSaving ? savingText : saveText)[locale]}
             </Button>
             <Button variant="quiet" size="touch" onClick={stopEditing} disabled={isSaving}>
               {cancelText[locale]}

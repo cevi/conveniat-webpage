@@ -74,10 +74,12 @@ interface Membership {
   userId: string;
   chatId: string;
   hasDeleted: boolean;
+  mutedAt: Date | null;
   chatPermission: ChatMembershipPermission;
 }
 
 let archivedAt: Date | null;
+let status: ChatStatus;
 let memberships: Membership[];
 /** The chat owner every call runs as, fresh per test so the typing rate limit never kicks in. */
 let owner: string;
@@ -93,7 +95,7 @@ const chatRow = (where: { uuid: string }, membershipWhere?: { userId: string }):
         uuid: CHAT_ID,
         name: 'Cevi Uster',
         type: ChatType.GROUP,
-        status: ChatStatus.OPEN,
+        status,
         capabilities: [ChatCapability.CAN_SEND_MESSAGES, ChatCapability.EMOJI_REACTIONS],
         archivedAt,
         createdAt: new Date(0),
@@ -151,6 +153,12 @@ const mockPrisma = {
       );
     },
     createMany: record('chatMembership.createMany'),
+    // the chat comes back to those who hid it without muting it
+    updateManyAndReturn: (): Promise<{ userId: string }[]> => {
+      const returned = memberships.filter((m) => m.hasDeleted && m.mutedAt === null);
+      for (const membership of returned) membership.hasDeleted = false;
+      return Promise.resolve(returned.map(({ userId }) => ({ userId })));
+    },
   },
   message: {
     findUnique: (): Promise<unknown> =>
@@ -205,11 +213,13 @@ const as = (uuid: string): Caller =>
     locale: 'de',
   } as unknown as Context);
 
-const member = (
-  userId: string,
-  chatPermission: ChatMembershipPermission,
-  hasDeleted = false,
-): Membership => ({ userId, chatId: CHAT_ID, hasDeleted, chatPermission });
+const member = (userId: string, chatPermission: ChatMembershipPermission): Membership => ({
+  userId,
+  chatId: CHAT_ID,
+  hasDeleted: false,
+  mutedAt: null,
+  chatPermission,
+});
 
 type WriteCall = (caller: Caller) => Promise<unknown>;
 
@@ -244,6 +254,7 @@ const writeProcedures: [string, WriteCall][] = [
 beforeEach(() => {
   jest.clearAllMocks();
   archivedAt = null;
+  status = ChatStatus.OPEN;
   writes = [];
   membershipListReads = 0;
   owner = `owner-${++ownerCount}`;
@@ -282,9 +293,28 @@ describe('createMessage refused in an archived chat', () => {
   });
 });
 
+const sendTo = (): Promise<unknown> =>
+  as(owner).createMessage({ chatId: CHAT_ID, content: 'Hoi', timestamp: new Date() });
+
+describe('why a message is refused', () => {
+  it('says that an archived chat is closed', async () => {
+    archivedAt = new Date(Date.now() - 60_000);
+    await expect(sendTo()).rejects.toMatchObject({ code: 'FORBIDDEN', reason: 'chatArchived' });
+  });
+
+  it('says that a chat closed by an admin was closed', async () => {
+    status = ChatStatus.CLOSED;
+    await expect(sendTo()).rejects.toMatchObject({ code: 'FORBIDDEN', reason: 'chatClosed' });
+  });
+});
+
 describe('push fan-out', () => {
-  it('skips members who deleted the chat', async () => {
-    memberships.push(member('dario', ChatMembershipPermission.MEMBER, true));
+  it('skips members who muted and hid the chat', async () => {
+    memberships.push({
+      ...member('dario', ChatMembershipPermission.MEMBER),
+      hasDeleted: true,
+      mutedAt: new Date(0),
+    });
 
     await as(owner).createMessage({ chatId: CHAT_ID, content: 'Hoi', timestamp: new Date() });
     // the recipients are read after the commit, ahead of the push

@@ -82,6 +82,8 @@ module.exports = {
       // single place stays where it is used.
       /** the background of an app page */
       page: '#F8FAFC',
+      // the ground of the camp map, the background of `camp_style.json`
+      'map-ground': '#F6F7F2',
       /** the border of cards and the line between rows */
       line: '#E1E6E2',
       /** a heading in Montserrat, a shade darker than the text */

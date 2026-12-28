@@ -4,9 +4,8 @@
  * The entrypoint reads it in an inline script, before any JavaScript bundle runs, and goes
  * straight to the dashboard (see `EntrypointFastPath`). Leaving the entrypoint is a full page
  * load because it has a root layout of its own, so booting it only to find that nothing is left
- * to do cost a second page load on every app start. The checks it used to run on every start,
- * the session and push, run in the background of the app instead (`useOnboardingRecheck`), and
- * whatever they find removes the key, so the next start shows the onboarding step again.
+ * to do costs a second page load. The session and push are checked in the background of the app
+ * instead (`useOnboardingRecheck`), and an expired session removes the key.
  */
 export const ONBOARDING_COMPLETE_KEY = 'onboarding-complete';
 

@@ -24,10 +24,24 @@ export const connectionLostDescriptionTranslation: StaticTranslationString = {
   fr: "La page n'a pas pu être chargée entièrement. Vérifie ta connexion Internet et réessaie.",
 };
 
+/** The short form of trying again, for the button of a toast. */
+export const tryAgainTranslation: StaticTranslationString = {
+  de: 'Nochmals',
+  en: 'Try again',
+  fr: 'Réessayer',
+};
+
 export const retryButtonTranslation: StaticTranslationString = {
   de: 'Erneut versuchen',
   en: 'Try Again',
   fr: 'Réessayer',
+};
+
+/** A login that could not start, or that came back from Cevi.DB with an error. */
+export const loginFailedTranslation: StaticTranslationString = {
+  de: 'Die Anmeldung mit Cevi.DB hat nicht geklappt. Versuch es bitte noch einmal.',
+  en: 'Signing in with Cevi.DB did not work. Please try again.',
+  fr: 'La connexion avec Cevi.DB n’a pas abouti. Réessaie s’il te plaît.',
 };
 
 export const offlineLongTextTranslation: StaticTranslationString = {

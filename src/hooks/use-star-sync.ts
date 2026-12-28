@@ -51,14 +51,16 @@ const isSignedOutError = (error: unknown): boolean => {
  * or signed out wait in the collection until one of those happens.
  *
  * @param rows - The stored star rows, live.
+ * @returns An explicit sync trigger that waits for any in-flight run, runs a fresh pass when
+ *   signed in and online, and rejects on network or server errors (ignoring signed-out errors).
  */
-export const useStarSync = (rows: StarRecord[]): void => {
+export const useStarSync = (rows: StarRecord[]): (() => Promise<void>) => {
   const trpc = useTRPC();
   const status = useAuthStatus();
   const isOnline = useOnlineStatus();
   const canSync = status === 'authenticated' && isOnline;
   const canSyncReference = useRef(canSync);
-  const isSyncing = useRef(false);
+  const inFlightReference = useRef<Promise<void> | undefined>(undefined);
   /** Counts the calls, so a run can tell whether one came in while its request was out. */
   const requests = useRef(0);
   const { mutateAsync: updateStars } = useMutation(
@@ -69,32 +71,63 @@ export const useStarSync = (rows: StarRecord[]): void => {
     canSyncReference.current = canSync;
   }, [canSync]);
 
+  const runSyncPass = useCallback(async (): Promise<void> => {
+    const stored = await starsCollection.stateWhenReady();
+    const { changes, sentAt } = pendingStarChanges([...stored.values()]);
+    const remoteIds = await updateStars({ changes });
+    applyStarWrites(
+      reconcileStars([...starsCollection.state.values()], sentAt, remoteIds, Date.now()),
+    );
+  }, [updateStars]);
+
   // One request at a time: an older answer arriving last would undo a newer one.
   const sync = useCallback(async (): Promise<void> => {
     requests.current += 1;
-    if (isSyncing.current) return;
-    isSyncing.current = true;
-    try {
+    if (inFlightReference.current !== undefined) return;
+    const loop = (async (): Promise<void> => {
       // again while changes wait: made meanwhile, or more than one request carries
       do {
         const requestsBefore = requests.current;
         try {
-          const stored = await starsCollection.stateWhenReady();
-          const { changes, sentAt } = pendingStarChanges([...stored.values()]);
-          const remoteIds = await updateStars({ changes });
-          applyStarWrites(
-            reconcileStars([...starsCollection.state.values()], sentAt, remoteIds, Date.now()),
-          );
+          await runSyncPass();
         } catch (error) {
           // every change stays; the next foreground, reconnect or change retries it
           if (!isSignedOutError(error)) console.warn('Star sync failed:', error);
           if (requests.current === requestsBefore) break;
         }
       } while (canSyncReference.current && hasPendingRows());
+    })();
+    inFlightReference.current = loop;
+    try {
+      await loop;
     } finally {
-      isSyncing.current = false;
+      if (inFlightReference.current === loop) {
+        inFlightReference.current = undefined;
+      }
     }
-  }, [updateStars]);
+  }, [runSyncPass]);
+
+  const syncStars = useCallback(async (): Promise<void> => {
+    const isCanSync = (): boolean => canSyncReference.current;
+    if (!isCanSync()) return;
+    // Wait for any background sync to settle first so this run fetches fresh state afterwards.
+    if (inFlightReference.current !== undefined) {
+      await inFlightReference.current.catch(() => {});
+    }
+    if (!isCanSync()) return;
+    const pass = runSyncPass();
+    inFlightReference.current = pass;
+    try {
+      await pass;
+    } catch (error) {
+      if (isSignedOutError(error)) return;
+      throw error;
+    } finally {
+      if (inFlightReference.current === pass) {
+        inFlightReference.current = undefined;
+      }
+    }
+  }, [runSyncPass]);
 
   // signed in, back online, or a new session
   useEffect(() => {
@@ -122,4 +155,6 @@ export const useStarSync = (rows: StarRecord[]): void => {
     }, CHANGE_DEBOUNCE_MS);
     return (): void => clearTimeout(timer);
   }, [canSync, pendingKey, sync]);
+
+  return syncStars;
 };

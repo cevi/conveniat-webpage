@@ -202,6 +202,15 @@ describe('static files of the offline download across releases', () => {
       expect(offlineAssets()).toEqual([]);
     });
 
+    it('does not count such a login page in another cache as the file', async () => {
+      staticFile = (): Response =>
+        new Response('<html>Login</html>', { headers: { 'content-type': 'text/html' } });
+      await store(CACHE_NAMES.JS, SHARED, '<html>Login</html>', 'text/html');
+      await storeFile(NEW_ONLY);
+
+      await expect(cachePageAndScrape('/app/dashboard')).resolves.toBe(false);
+    });
+
     it('replaces such a page that is stored already', async () => {
       const storedAs = `${SHARED}?dpl=${OLD_BUILD}`;
       await store(CACHE_NAMES.OFFLINE_ASSETS, storedAs, '<html>Login</html>', 'text/html');

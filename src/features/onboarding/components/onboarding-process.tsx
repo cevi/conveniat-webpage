@@ -5,21 +5,20 @@ import { AcceptCookieEntrypointComponent } from '@/features/onboarding/component
 import { FancyLoadingScreen } from '@/features/onboarding/components/fancy-loading-screen';
 import { LanguageSwitcher } from '@/features/onboarding/components/language-switcher';
 import { LoginScreen, loginDismissText } from '@/features/onboarding/components/login-screen';
-import { NoInternetComponent } from '@/features/onboarding/components/no-internet-component';
+import {
+  NoInternetComponent,
+  ServerUnreachableComponent,
+} from '@/features/onboarding/components/no-internet-component';
 import { OfflineContentEntrypointComponent } from '@/features/onboarding/components/offline-content-component';
 import { OnboardingLayout } from '@/features/onboarding/components/onboarding-layout';
 import { OnboardingProgress } from '@/features/onboarding/components/onboarding-progress';
-import {
-  PushNotificationManagerEntrypointComponent,
-  skipPushNotificationText,
-} from '@/features/onboarding/components/push-notification-manager';
+import { PushNotificationSubscriptionManager } from '@/features/onboarding/components/push-notification-subscription-manager';
+import { continueWithoutPushText } from '@/features/onboarding/components/push-step-texts';
 import { useOnboarding } from '@/features/onboarding/hooks/use-onboarding';
 import { OnboardingStep } from '@/features/onboarding/types';
 
 import { writePreference } from '@/lib/preferences';
-import { Cookie } from '@/types/types';
 import { motion } from 'framer-motion';
-import Cookies from 'js-cookie';
 import type React from 'react';
 
 export const OnboardingProcessContent: React.FC = () => {
@@ -32,6 +31,8 @@ export const OnboardingProcessContent: React.FC = () => {
     handleOfflineContent,
     setOnboardingStep,
     handleSkipLogin,
+    isAskingServer,
+    askServerAgain,
   } = useOnboarding();
 
   // Define footer content based on step
@@ -50,15 +51,13 @@ export const OnboardingProcessContent: React.FC = () => {
         size="touch"
         className="text-green-500"
         onClick={() => {
-          Cookies.set(Cookie.SKIP_PUSH_NOTIFICATION, 'true', { expires: 7 });
-          // The cookie only keeps the step away for a week. The choice itself outlives it, or
-          // the start-up restore would subscribe a browser that still holds the permission of
-          // an earlier user. Turning push on in the settings clears it.
+          // Outlives a logout, or the start-up restore would subscribe a browser that still
+          // holds the permission of an earlier user. Turning push on in the settings clears it.
           writePreference('web-push-opted-out', true);
           handlePushNotification();
         }}
       >
-        {skipPushNotificationText[locale]}
+        {continueWithoutPushText[locale]}
       </Button>
     );
   }
@@ -77,9 +76,10 @@ export const OnboardingProcessContent: React.FC = () => {
     }
     case OnboardingStep.PushNotifications: {
       screen = (
-        <PushNotificationManagerEntrypointComponent
+        <PushNotificationSubscriptionManager
           callback={handlePushNotification}
           locale={locale}
+          registrationSource="/entrypoint"
         />
       );
       break;
@@ -94,13 +94,23 @@ export const OnboardingProcessContent: React.FC = () => {
       screen = <NoInternetComponent locale={locale} />;
       break;
     }
+    case OnboardingStep.ServerUnreachable: {
+      screen = (
+        <ServerUnreachableComponent
+          locale={locale}
+          isAsking={isAskingServer}
+          onAskAgain={askServerAgain}
+        />
+      );
+      break;
+    }
     default: {
       break;
     }
   }
 
   return (
-    <div className="relative mx-auto flex h-svh max-w-96 flex-col items-center justify-center p-4">
+    <div className="relative mx-auto flex min-h-svh max-w-96 flex-col items-center justify-center p-4">
       <LanguageSwitcher onLanguageChange={handleLanguageChange} currentLocale={locale} />
 
       <div className="flex w-full flex-grow items-center justify-center">
