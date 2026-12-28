@@ -140,7 +140,6 @@ export const seedDatabase = async (payload: Payload): Promise<void> => {
 
   // Localize Contact Form for EN
   const contactFormEN = structuredClone(contactForm);
-  contactFormEN.title = 'Contact Form';
   contactFormEN.submitButtonLabel = 'Submit';
 
   // @ts-expect-error - confirmationMessage structure is complex and hard to type correctly here
@@ -185,7 +184,6 @@ export const seedDatabase = async (payload: Payload): Promise<void> => {
 
   // Localize Contact Form for FR
   const contactFormFR = structuredClone(contactForm);
-  contactFormFR.title = 'Formulaire de contact';
   contactFormFR.submitButtonLabel = 'Envoyer';
   // @ts-expect-error - confirmationMessage structure is complex and hard to type correctly here
   // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
