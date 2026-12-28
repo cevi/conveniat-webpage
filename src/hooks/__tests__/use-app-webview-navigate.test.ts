@@ -64,22 +64,18 @@ describe('links the native app hands to the page', () => {
     expect(sheet).toHaveBeenCalledTimes(1);
   });
 
-  it('does nothing for the band that is already on screen, so it is not loaded a second time', () => {
+  it('does nothing for the band whose page is open but whose sheet takes no links yet', () => {
     renderHook(() => useAppWebViewNavigate());
     const navigate = globalThis.AppWebViewNavigate;
-    const sheet = jest.fn(() => true);
-    const release = claimAppLinks(sheet);
     globalThis.history.replaceState({}, '', '/tag/0462415A7E2490');
 
     expect(navigate?.(`${globalThis.location.origin}/tag/0462415A7E2490`)).toBe(true);
     // the same band, however the link spells it
     expect(navigate?.(`${globalThis.location.origin}/de/tag/0462415a7e2490`)).toBe(true);
-    expect(sheet).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
 
-    // another band is still handed on
+    // another band is still opened
     expect(navigate?.(`${globalThis.location.origin}/tag/042159C2211991`)).toBe(true);
-    expect(sheet).toHaveBeenCalledTimes(1);
-    release();
+    expect(push).toHaveBeenCalledWith('/tag/042159C2211991');
   });
 });
