@@ -25,6 +25,7 @@ import {
 } from '@/features/concepts/texts';
 import type {
   ConceptBlock,
+  ConceptClosing,
   ConceptEntry,
   ConceptFeedback,
   ConceptInline,
@@ -475,6 +476,17 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
   const minimum = input.qrCode === undefined ? 0 : qrSize + 16;
   flow.add({ rows: [...headRows, gap(Math.max(8, minimum - headHeight))] });
 
+  /** Who ticked a task and when; a guest may only be told when. */
+  const doneText = ({ at, by, isViaClaude }: ConceptClosing): string => {
+    const date = formatConceptTime(at, locale);
+    return by === undefined
+      ? conceptText('taskDone', locale, { date })
+      : conceptText('taskDoneBy', locale, {
+          name: entryAuthor({ by, isViaClaude }, locale),
+          date,
+        });
+  };
+
   // ── Tasks and the state of every question ──────────────────────────────────
   const tasks = parsed.tasks.filter(({ archived }) => !archived);
   if (tasks.length > 0) {
@@ -484,19 +496,10 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
         ...label(conceptText('tasks', locale), BROWN.text),
         ...tasks.flatMap((task) => {
           const done = feedback?.tasks.find(({ key }) => key === task.key)?.done;
-          const doneText =
-            done === undefined
-              ? undefined
-              : done.by === undefined
-                ? conceptText('taskDone', locale, { date: formatConceptTime(done.at, locale) })
-                : conceptText('taskDoneBy', locale, {
-                    name: entryAuthor({ by: done.by, isViaClaude: done.isViaClaude }, locale),
-                    date: formatConceptTime(done.at, locale),
-                  });
           const rows = [
             ...rich([{ type: 'strong', children: task.title }], innerWidth - 20),
             ...blockRows(task.children, innerWidth - 20),
-            ...(doneText === undefined ? [] : plain(doneText, innerWidth - 20, SMALL)),
+            ...(done === undefined ? [] : plain(doneText(done), innerWidth - 20, SMALL)),
           ];
           return [
             gap(5),
@@ -550,6 +553,16 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
     });
   }
 
+  /** Title, text and pictures up to the next box go on one page, the comments right below. */
+  const addPart = (rows: PdfRow[], pictures: readonly string[]): void => {
+    flow.add({ rows });
+    const pins = feedback?.pins.filter(({ picture }) => pictures.includes(picture)) ?? [];
+    for (const section of pinSections(pins)) {
+      flow.space(4);
+      flow.add(section);
+    }
+  };
+
   // ── The topics ─────────────────────────────────────────────────────────────
   for (const topic of topics) {
     flow.space(14);
@@ -568,20 +581,11 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
       gap(5),
     ];
     let pictures: string[] = [];
-    /** Title, text and pictures up to the next box go on one page, the comments right below. */
-    const flush = (): void => {
-      flow.add({ rows });
-      const pins = feedback?.pins.filter(({ picture }) => pictures.includes(picture)) ?? [];
-      for (const section of pinSections(pins)) {
-        flow.space(4);
-        flow.add(section);
-      }
-      rows = [];
-      pictures = [];
-    };
     for (const block of topic.blocks) {
       if (block.type === 'question' || block.type === 'appTeam') {
-        flush();
+        addPart(rows, pictures);
+        rows = [];
+        pictures = [];
         flow.space(7);
         flow.add(
           block.type === 'question'
@@ -602,7 +606,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
       if (block.type === 'steps') pictures.push(block.picture.key);
       rows.push(...blockRows([block], PAGE.width));
     }
-    flush();
+    addPart(rows, pictures);
   }
 
   const shown = new Set(parsed.pictures.map(({ key }) => key));
@@ -625,6 +629,15 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
   // ── Footer on every page ───────────────────────────────────────────────────
   const { start, count } = document_.bufferedPageRange();
   const footerTop = mm(283);
+  const fitsFooter = (text: string): boolean => document_.widthOfString(text) <= PAGE.width * 0.5;
+  /** The title with the version behind it. A long title is cut, the version never. */
+  const footerTitle = (): string => {
+    const rest = `, ${version}`;
+    let title = printable(input.title);
+    if (fitsFooter(`${title}${rest}`)) return `${title}${rest}`;
+    while (title !== '' && !fitsFooter(`${title}…${rest}`)) title = title.slice(0, -1);
+    return `${title.trimEnd()}…${rest}`;
+  };
   const exported = conceptText('pdfExported', locale, {
     date: formatConceptDateTime(input.exportedAt, locale),
   });
@@ -633,16 +646,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
     document_.moveTo(PAGE.left, footerTop - 6).lineTo(PAGE.right, footerTop - 6);
     document_.lineWidth(0.6).strokeColor(RULE).stroke();
     document_.font('Helvetica').fontSize(7.5).fillColor(MUTED);
-    // a long title is cut, the version behind it never
-    const rest = `, ${version}`;
-    let title = printable(input.title);
-    const fits = (text: string): boolean =>
-      document_.widthOfString(`${text}${rest}`) <= PAGE.width * 0.5;
-    if (!fits(title)) {
-      while (title !== '' && !fits(`${title}…`)) title = title.slice(0, -1);
-      title = `${title.trimEnd()}…`;
-    }
-    document_.text(`${title}${rest}`, PAGE.left, footerTop, { lineBreak: false });
+    document_.text(footerTitle(), PAGE.left, footerTop, { lineBreak: false });
     document_.text(exported, PAGE.left + PAGE.width * 0.52, footerTop, { lineBreak: false });
     const page = conceptText('pdfPage', locale, { n: index - start + 1, total: count });
     document_.text(page, PAGE.right - document_.widthOfString(page), footerTop, {

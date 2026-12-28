@@ -9,7 +9,6 @@ import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/rol
 import { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
-import type { Locale } from '@/types/types';
 import type {
   ArrayFieldValidation,
   CollectionAfterChangeHook,
@@ -41,8 +40,7 @@ const validateTopics: ArrayFieldValidation = async (value, { id, data, req }) =>
     ((data as { topics?: unknown }).topics ?? value) as StoredTopic[],
   );
   if (problems.length === 0) return true;
-  const language = req.i18n.language as Locale;
-  return problems.map(({ message }) => message[language] ?? message.de).join(' ');
+  return problems.map(({ message }) => getValidationMessage(req.i18n.language, message)).join(' ');
 };
 
 /** The date a page shows as its version is when its text was last published. */

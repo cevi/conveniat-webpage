@@ -1,0 +1,74 @@
+'use client';
+
+import { questionFeedback, useConcept } from '@/features/concepts/components/concept-context';
+import {
+  boxClassName,
+  boxClassNames,
+  boxTitleClassName,
+  labelClassName,
+  labelClassNames,
+  textButtonClassName,
+} from '@/features/concepts/components/concept-styles';
+import { Blocks } from '@/features/concepts/components/rich-text';
+import { SettleButton } from '@/features/concepts/components/settle-button';
+import { questionAnchor } from '@/features/concepts/markdown/visible-topics';
+import { conceptText } from '@/features/concepts/texts';
+import type { ConceptQuestion } from '@/features/concepts/types';
+import { questionDraft } from '@/features/concepts/utils/draft-store';
+import { cn } from '@/utils/tailwindcss-override';
+import type React from 'react';
+
+/** A question to the readers. Once it is "geklärt" it shrinks to its title. */
+export const QuestionBox: React.FC<{ question: ConceptQuestion; topicKey: string }> = ({
+  question,
+  topicKey,
+}) => {
+  const context = useConcept();
+  const { page, drafts } = context;
+  const { locale } = page;
+  const { number, state, entries } = questionFeedback(context, question.key);
+  const draftKey = questionDraft(question.key);
+  const label = conceptText('question', locale, { n: number });
+  const tone = state === 'closed' ? 'closed' : 'question';
+
+  return (
+    <section
+      id={questionAnchor(question.key)}
+      className={cn(boxClassName, boxClassNames[tone], 'my-[14px] scroll-mt-[20px]')}
+    >
+      <p className={cn(labelClassName, labelClassNames[tone])}>
+        {state === 'open' ? label : `${label}, ${conceptText(state, locale)}`}
+      </p>
+      <h3 className={boxTitleClassName}>{question.title}</h3>
+      {state === 'closed' ? (
+        <>
+          <details>
+            <summary
+              className={cn(
+                labelClassNames.closed,
+                'min-h-[44px] cursor-pointer py-[4px] text-[14px] leading-[36px] font-semibold sm:min-h-0 sm:leading-normal',
+              )}
+            >
+              {conceptText('showQuestion', locale)}
+            </summary>
+            <Blocks blocks={question.children} topicKey={topicKey} />
+          </details>
+          <SettleButton target={{ kind: 'question', key: question.key }} isClosed />
+        </>
+      ) : (
+        <>
+          <Blocks blocks={question.children} topicKey={topicKey} />
+          {entries.length === 0 && !page.isPreview && drafts.texts[draftKey] === undefined && (
+            <button
+              type="button"
+              className={cn(textButtonClassName, labelClassNames.question)}
+              onClick={() => drafts.open(draftKey)}
+            >
+              {conceptText('answer', locale)}
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+};

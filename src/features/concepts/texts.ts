@@ -52,6 +52,7 @@ export const conceptTexts = {
     fr: 'Écrire un commentaire',
   },
   send: { de: 'Senden', en: 'Send', fr: 'Envoyer' },
+  next: { de: 'Weiter', en: 'Continue', fr: 'Continuer' },
   save: { de: 'Speichern', en: 'Save', fr: 'Enregistrer' },
   cancel: { de: 'Abbrechen', en: 'Cancel', fr: 'Annuler' },
   discard: { de: 'Verwerfen', en: 'Discard', fr: 'Abandonner' },
@@ -163,6 +164,24 @@ export const conceptTexts = {
     de: 'Dieser Gast-Link ist abgelaufen oder wurde widerrufen. Bitte die Person, die ihn dir geschickt hat, um einen neuen.',
     en: 'This guest link has expired or was revoked. Ask whoever sent it to you for a new one.',
     fr: 'Ce lien invité a expiré ou a été révoqué. Demande un nouveau lien à la personne qui te l’a envoyé.',
+  },
+  toLogin: {
+    de: 'Mit Cevi.DB anmelden',
+    en: 'Log in with Cevi.DB',
+    fr: 'Se connecter avec Cevi.DB',
+  },
+  pin: { de: 'Kommentar {n}', en: 'Comment {n}', fr: 'Commentaire {n}' },
+  newPin: { de: 'Neuer Kommentar', en: 'New comment', fr: 'Nouveau commentaire' },
+  unsentTitle: { de: 'Nicht gesendeter Text', en: 'Unsent text', fr: 'Texte non envoyé' },
+  unsentHint: {
+    de: 'Was du kommentieren wolltest, gibt es auf der Seite nicht mehr. Kopiere den Text, wenn du ihn noch brauchst.',
+    en: 'What you were writing on is no longer on the page. Copy the text if you still need it.',
+    fr: 'Ce que tu voulais commenter n’est plus sur la page. Copie le texte si tu en as encore besoin.',
+  },
+  missingPicture: {
+    de: 'Dieses Bild fehlt noch: {key}',
+    en: 'This picture is still missing: {key}',
+    fr: 'Cette image manque encore : {key}',
   },
   linkOpening: {
     de: 'Seite wird geöffnet …',

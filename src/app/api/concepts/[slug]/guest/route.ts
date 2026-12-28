@@ -18,6 +18,9 @@ const answer = (status: number): Response =>
  * Swaps the secret of a guest link for a cookie scripts cannot read, so that it stands in no
  * address, history or log. The cookie holds the secret itself: every request looks its link up
  * again, which is what makes revoking it work at once.
+ *
+ * Answers 201 with a new cookie, 204 when there is nothing to change and 404 for a link that does
+ * not work, whatever the reason.
  */
 export async function POST(
   request: Request,
@@ -44,14 +47,13 @@ export async function POST(
   const name = guestCookieName(page.id);
   const current = parseGuestCookie(cookieStore.get(name)?.value);
   // opening the link again keeps the guest's own entries theirs
-  if (current?.token !== token) {
-    cookieStore.set(name, createGuestCookie(token), {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: environmentVariables.APP_HOST_URL.startsWith('https:'),
-      path: '/',
-      expires: new Date(link.expiresAt),
-    });
-  }
-  return answer(204);
+  if (current?.token === token) return answer(204);
+  cookieStore.set(name, createGuestCookie(token), {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: environmentVariables.APP_HOST_URL.startsWith('https:'),
+    path: '/',
+    expires: new Date(link.expiresAt),
+  });
+  return answer(201);
 }

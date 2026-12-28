@@ -33,21 +33,28 @@ export interface ConceptOverviewPage {
   lastEntryAt: string | undefined;
 }
 
+/** A page that was never published may lack anything but its id. */
+type StoredConcept = Partial<ConceptPage> & Pick<ConceptPage, 'id'>;
+
 /** The numbers of the overview count what stands on the published page, as its readers see it. */
 export const loadConceptOverview = async (
   payload: BasePayload,
   locale: Locale,
 ): Promise<{ pages: ConceptOverviewPage[]; newest: ConceptOverviewEntry[] }> => {
-  const all = { depth: 0, pagination: false } as const;
   const [pages, items, entries] = await Promise.all([
-    payload.find({ collection: 'concept-pages', ...all, sort: 'title' }),
-    payload.find({ collection: 'concept-items', ...all }),
-    payload.find({ collection: 'concept-feedback', ...all, sort: 'createdAt' }),
+    payload.find({ collection: 'concept-pages', depth: 0, pagination: false, sort: 'title' }),
+    payload.find({ collection: 'concept-items', depth: 0, pagination: false }),
+    payload.find({
+      collection: 'concept-feedback',
+      depth: 0,
+      pagination: false,
+      sort: 'createdAt',
+    }),
   ]);
   // only names and states are read from what this viewer gets, so it need not be a person
   const viewer: ConceptViewer = { kind: 'user', userId: '', name: '', isFullAdmin: true };
 
-  const perPage = pages.docs.map((page: ConceptPage) => {
+  const perPage = pages.docs.map((page: StoredConcept) => {
     const parsed = parseConcept(page.topics);
     const feedback = buildConceptFeedback({
       page,

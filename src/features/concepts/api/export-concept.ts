@@ -2,6 +2,7 @@ import { environmentVariables } from '@/config/environment-variables';
 import { loadConceptFeedback } from '@/features/concepts/api/concept-feedback';
 import { loadConceptItems, questionNumbers } from '@/features/concepts/api/concept-items';
 import { pictureFilename, readPictureFile } from '@/features/concepts/api/concept-pictures';
+import { qrCodeToPng, toPdfPicture } from '@/features/concepts/api/convert-picture';
 import type { PdfPicture } from '@/features/concepts/api/render-concept-pdf';
 import { renderConceptPdf } from '@/features/concepts/api/render-concept-pdf';
 import { CONCEPT_PATH } from '@/features/concepts/constants';
@@ -16,31 +17,24 @@ import { createLogger } from '@/utils/server-logger';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { randomUUID } from 'node:crypto';
 import type { BasePayload } from 'payload';
-import sharp from 'sharp';
 
 const logger = createLogger('concepts');
 
 /** Somebody waits for the PDF, and it is as good without the code. */
 const QR_CODE_TIMEOUT_MS = 4000;
 
-/** Wide enough for 150 mm at 200 dpi. */
-const PICTURE_WIDTH = 1200;
-
 const createQrCode = async (url: string): Promise<Buffer | undefined> => {
   try {
-    const svg = await fetchCeviQrCodeSvg(url, AbortSignal.timeout(QR_CODE_TIMEOUT_MS));
-    return await sharp(Buffer.from(svg), { density: 300 })
-      .resize({ width: 600 })
-      .flatten({ background: '#ffffff' })
-      .png()
-      .toBuffer();
+    return await qrCodeToPng(
+      await fetchCeviQrCodeSvg(url, AbortSignal.timeout(QR_CODE_TIMEOUT_MS)),
+    );
   } catch (error: unknown) {
     logger.warn('No QR code for the PDF of a concept page, it prints the link instead', { error });
     return undefined;
   }
 };
 
-/** The pictures of a page as JPEG, one of the two formats pdfkit draws. */
+/** The pictures of a page, by name. */
 const loadPictures = async (
   payload: BasePayload,
   pageId: string,
@@ -59,12 +53,8 @@ const loadPictures = async (
       if (filename === undefined) return undefined;
       try {
         const { body } = await readPictureFile(filename);
-        const { data, info } = await sharp(Buffer.from(await new Response(body).arrayBuffer()))
-          .resize({ width: PICTURE_WIDTH, withoutEnlargement: true })
-          .flatten({ background: '#ffffff' })
-          .jpeg({ quality: 85 })
-          .toBuffer({ resolveWithObject: true });
-        return [image.key, { data, width: info.width, height: info.height }];
+        const file = Buffer.from(await new Response(body).arrayBuffer());
+        return [image.key, await toPdfPicture(file)];
       } catch (error: unknown) {
         logger.error('A picture is missing in the PDF of a concept page', {
           error,
@@ -76,8 +66,6 @@ const loadPictures = async (
   );
   return new Map(pictures.filter((entry) => entry !== undefined));
 };
-
-const createFilename = (page: ConceptPage): string => `${page.slug ?? 'konzept'}.pdf`;
 
 /**
  * The PDF of a published page for one viewer, who gets the answers they see on the page and no
@@ -92,7 +80,7 @@ export const exportConceptPdf = async (
     locale = 'de',
   }: { viewer: ConceptViewer; withAnswers: boolean; locale?: Locale },
 ): Promise<{ data: Buffer; filename: string }> => {
-  const url = `${environmentVariables.APP_HOST_URL}${CONCEPT_PATH}/${page.slug ?? ''}`;
+  const url = `${environmentVariables.APP_HOST_URL}${CONCEPT_PATH}/${page.slug}`;
   const parsed = parseConcept(page.topics);
   // first the feedback, which numbers the questions of a page that was never opened
   const feedback = await loadConceptFeedback(payload, page, viewer);
@@ -106,7 +94,7 @@ export const exportConceptPdf = async (
     createQrCode(url),
   ]);
   const data = await renderConceptPdf({
-    title: page.title ?? '',
+    title: page.title,
     url,
     publishedAt: page.publishedAt ?? undefined,
     parsed,
@@ -117,7 +105,7 @@ export const exportConceptPdf = async (
     exportedAt: new Date(),
     locale,
   });
-  return { data, filename: createFilename(page) };
+  return { data, filename: `${page.slug}.pdf` };
 };
 
 /** Puts the PDF into the storage for an hour's download, for a client without a login. */

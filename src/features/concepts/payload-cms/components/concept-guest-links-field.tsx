@@ -52,6 +52,8 @@ const useGuestLinks = (pageId: string | undefined, locale: Locale): GuestLinks =
     }
   }, [pageId, locale]);
   useEffect(() => {
+    // the list comes from the server, and the state is set once it answered
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
   return { links, error, reload: () => void load() };

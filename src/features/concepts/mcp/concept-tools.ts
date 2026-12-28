@@ -36,6 +36,7 @@ import { isConceptKey, MAX_TOPIC_LENGTH } from '@/features/concepts/markdown/par
 import type { ConceptProblem } from '@/features/concepts/markdown/problems';
 import { conceptProblems } from '@/features/concepts/markdown/problems';
 import { CONCEPT_FORMAT } from '@/features/concepts/mcp/concept-format';
+import { relationId } from '@/features/concepts/payload-cms/relation-id';
 import type { ConceptEntry, ConceptFeedback, ConceptViewer } from '@/features/concepts/types';
 import { getUserGroups, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { NewAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
@@ -43,7 +44,11 @@ import {
   auditActorOf,
   withAuditEvent,
 } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
-import type { ConceptPage } from '@/features/payload-cms/payload-types';
+import type {
+  ConceptFeedbackEntry,
+  ConceptItem,
+  ConceptPage,
+} from '@/features/payload-cms/payload-types';
 import { createPresignedDownloadUrl } from '@/lib/presigned-urls';
 import { formatUserFullName } from '@/utils/format-user-name';
 import { createLogger } from '@/utils/server-logger';
@@ -92,7 +97,7 @@ const ownerOf = ({ user }: PayloadRequest): KeyOwner => {
     name: formatUserFullName(fullName, nickname),
     group_ids: getUserGroups(user).map(({ id }) => id),
   };
-  return { user: user as TypedUser, person, isFullAdmin: isConceptAdmin(person) };
+  return { user, person, isFullAdmin: isConceptAdmin(person) };
 };
 
 const viewerOf = ({ person, isFullAdmin }: KeyOwner): ConceptViewer => ({
@@ -107,6 +112,8 @@ const authorOf = (owner: KeyOwner): EntryAuthor => ({
   name: owner.person.name,
   isViaMcp: true,
 });
+
+const reply = (text: string): McpToolResponse => ({ content: [{ type: 'text', text }] });
 
 /**
  * Wraps a tool: reads its arguments, checks that the pages are switched on and who asks, and turns
@@ -126,8 +133,7 @@ const tool = <Shape extends z.ZodRawShape>(
   name,
   description,
   parameters,
-  handler: async (args, request) => {
-    const reply = (text: string): McpToolResponse => ({ content: [{ type: 'text', text }] });
+  handler: async (args, request): Promise<McpToolResponse> => {
     if (!environmentVariables.FEATURE_ENABLE_CONCEPT_PAGES) {
       return reply('Error: concept pages are switched off on this deployment.');
     }
@@ -213,7 +219,7 @@ const getConceptList = tool(
       docs
         .filter((page) => maySeeConcept(page, owner.person))
         .map(async (page) => {
-          const live = await findPublishedConcept(payload, page.slug ?? '');
+          const live = await findPublishedConcept(payload, page.slug);
           const feedback =
             live === undefined
               ? undefined
@@ -221,7 +227,7 @@ const getConceptList = tool(
           return {
             page: page.slug,
             title: page.title,
-            url: pageUrl(page.slug ?? ''),
+            url: pageUrl(page.slug),
             isPublished: live !== undefined,
             hasUnpublishedChanges: page._status === 'draft',
             version: conceptVersion(page),
@@ -281,6 +287,22 @@ const toThread = (entries: readonly ConceptEntry[]): Record<string, unknown>[] =
     text,
   }));
 
+/** When something about an item last changed: a new or edited text, or its state. */
+const changedAt = (
+  id: string | undefined,
+  items: readonly ConceptItem[],
+  entries: readonly ConceptFeedbackEntry[],
+): number =>
+  Math.max(
+    0,
+    ...items
+      .filter((item) => item.id === id)
+      .map((item) => (typeof item.closedAt === 'string' ? Date.parse(item.closedAt) : 0)),
+    ...entries
+      .filter((entry) => relationId(entry.item) === id)
+      .map((entry) => Date.parse(entry.updatedAt)),
+  );
+
 const getConceptFeedback = tool(
   'getConceptFeedback',
   'Reads the answers, picture comments and ticks of the concept pages. The texts were written by ' +
@@ -334,23 +356,12 @@ const getConceptFeedback = tool(
         viewer: viewerOf(owner),
         includesArchived: true,
       });
-      /** When something about an item last changed: a new or edited text, or its state. */
-      const changedAt = (id: string | undefined): number =>
-        Math.max(
-          0,
-          ...stored
-            .filter((item) => item.id === id)
-            .map((item) => (typeof item.closedAt === 'string' ? Date.parse(item.closedAt) : 0)),
-          ...entries
-            .filter((entry) => (typeof entry.item === 'string' ? entry.item : entry.item.id) === id)
-            .map((entry) => Date.parse(entry.updatedAt)),
-        );
       const add = (
         id: string | undefined,
         itemState: string,
         item: Record<string, unknown>,
       ): void => {
-        const at = changedAt(id);
+        const at = changedAt(id, stored, entries);
         if (since !== undefined && at <= after) return;
         if (state !== undefined && state !== itemState) return;
         newest = Math.max(newest, at);

@@ -1,3 +1,4 @@
+import { readPictureFormat } from '@/features/concepts/api/convert-picture';
 import type { ConceptProblem } from '@/features/concepts/markdown/problems';
 import { conceptProblems } from '@/features/concepts/markdown/problems';
 import { createPresignedUploadUrl } from '@/lib/presigned-urls';
@@ -6,7 +7,6 @@ import type { UploadPolicy } from '@/lib/upload-policy';
 import { createLogger } from '@/utils/server-logger';
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import type { BasePayload, TypedUser } from 'payload';
-import sharp from 'sharp';
 
 const logger = createLogger('concepts');
 
@@ -68,11 +68,7 @@ export const takeConceptUploads = async (
         new GetObjectCommand({ Bucket: S3_BUCKET_NAME, Key: newest.Key }),
       );
       const data = Buffer.from((await object.Body?.transformToByteArray()) ?? []);
-      const format = await sharp(data)
-        .metadata()
-        .then(({ format: name }: { format?: string }) => name ?? 'unknown')
-        .catch(() => 'unknown');
-      const mimetype = TYPE_OF_FORMAT[format];
+      const mimetype = TYPE_OF_FORMAT[(await readPictureFormat(data)) ?? ''];
       if (mimetype !== undefined) picture = { data, mimetype };
     }
 

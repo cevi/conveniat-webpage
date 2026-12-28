@@ -53,7 +53,7 @@ const splitIntoSegments = (markdown: string, report: Report): Segment[] => {
     const current = segments.at(-1) ?? text();
     const mark = CODE_FENCE.exec(line)?.[1];
     if (fence !== undefined) {
-      if (mark !== undefined && mark.startsWith(fence)) fence = undefined;
+      if (mark?.startsWith(fence) === true) fence = undefined;
       current.lines.push(line);
       continue;
     }
@@ -78,6 +78,11 @@ const splitIntoSegments = (markdown: string, report: Report): Segment[] => {
   if (last?.block !== undefined) report(conceptProblems.notClosed(last.block));
   return segments;
 };
+
+const withPictures = (block: ConceptBlock[], pictures: ConceptPicture[]): ConceptBlock[] =>
+  pictures.length === 0 ? block : [...block, { type: 'pictures', pictures }];
+
+const isBlank = (children: ConceptInline[]): boolean => inlineToText(children).trim() === '';
 
 /** Turns the Markdown inside one segment into our own blocks, which hold nothing we do not draw. */
 const createConverter = (
@@ -125,15 +130,10 @@ const createConverter = (
           return [];
         }
         default: {
-          return 'children' in node ? toInline(node.children as PhrasingContent[], pictures) : [];
+          return 'children' in node ? toInline(node.children, pictures) : [];
         }
       }
     });
-
-  const withPictures = (block: ConceptBlock[], pictures: ConceptPicture[]): ConceptBlock[] =>
-    pictures.length === 0 ? block : [...block, { type: 'pictures', pictures }];
-
-  const isBlank = (children: ConceptInline[]): boolean => inlineToText(children).trim() === '';
 
   const toBlock = (node: RootContent, depth: number): ConceptBlock[] => {
     const nested = (
@@ -202,7 +202,7 @@ const createConverter = (
 };
 
 const parseMark = (numbers: string): ConceptMark | undefined => {
-  const values = numbers.split(',').map((part) => (part.trim() === '' ? NaN : Number(part)));
+  const values = numbers.split(',').map((part) => (part.trim() === '' ? Number.NaN : Number(part)));
   const [x, y, width, height] = values;
   const isPercent = values.every((value) => value >= 0 && value <= 100);
   if (x === undefined || y === undefined || !isPercent) return undefined;

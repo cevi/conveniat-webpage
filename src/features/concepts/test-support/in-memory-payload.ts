@@ -1,0 +1,144 @@
+import type { BasePayload } from 'payload';
+
+/*
+Payload and Redis as far as the concept pages use them, in memory. Payload itself cannot be loaded
+in Jest. The unique indexes are checked, as the numbers of questions and comments rely on them.
+*/
+
+type Row = Record<string, unknown> & { id: string };
+interface Stored {
+  row: Row;
+  /** the newest draft, where it differs from what is live */
+  draft?: Row | undefined;
+}
+interface Arguments {
+  collection: string;
+  id?: string;
+  where?: Where;
+  data?: Record<string, unknown>;
+  draft?: boolean;
+  sort?: string;
+  limit?: number;
+}
+interface Where {
+  and?: Where[];
+  [field: string]: unknown;
+}
+
+/** What Payload throws for the duplicate key of a unique index. */
+export class DuplicateKeyError extends Error {}
+
+const UNIQUE: Record<string, string[]> = { 'concept-items': ['uid', 'numberUid'] };
+
+const matches = (row: Row, where: Where = {}): boolean =>
+  Object.entries(where).every(([field, condition]) => {
+    if (field === 'and') return (condition as Where[]).every((part) => matches(row, part));
+    const { equals, in: list } = condition as { equals?: unknown; in?: unknown[] };
+    return list === undefined ? row[field] === equals : list.includes(row[field]);
+  });
+
+/** A request to the database takes a moment, which lets two callers get in each other's way. */
+const moment = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+export interface InMemoryPayload {
+  payload: BasePayload;
+  add: (collection: string, row: Record<string, unknown>) => Row;
+  rows: (collection: string) => Row[];
+  clear: () => void;
+}
+
+export const createInMemoryPayload = (): InMemoryPayload => {
+  const collections = new Map<string, Stored[]>();
+  let lastId = 0;
+  const all = (collection: string): Stored[] => {
+    const stored = collections.get(collection) ?? [];
+    collections.set(collection, stored);
+    return stored;
+  };
+  const insert = (collection: string, data: Record<string, unknown>): Row => {
+    const isTaken = (UNIQUE[collection] ?? []).some((field) =>
+      all(collection).some(({ row }) => row[field] === data[field]),
+    );
+    if (isTaken) throw new DuplicateKeyError();
+    lastId += 1;
+    const now = new Date(1_700_000_000_000 + lastId * 1000).toISOString();
+    const id = lastId.toString(16).padStart(24, '0');
+    const row = { id, createdAt: now, updatedAt: now, ...data };
+    all(collection).push({ row });
+    return row;
+  };
+
+  const find = async ({
+    collection,
+    where,
+    draft,
+    sort,
+    limit,
+  }: Arguments): Promise<{ docs: Row[]; totalDocs: number }> => {
+    await moment();
+    const found = all(collection)
+      .map((stored) => (draft === true ? (stored.draft ?? stored.row) : stored.row))
+      .filter((row) => matches(row, where));
+    if (sort === '-number') found.sort((a, b) => Number(b['number']) - Number(a['number']));
+    return {
+      docs: structuredClone(limit === undefined ? found : found.slice(0, limit)),
+      totalDocs: found.length,
+    };
+  };
+
+  const payload = {
+    find,
+    count: find,
+    create: async ({ collection, data = {} }: Arguments): Promise<Row> => {
+      await moment();
+      return structuredClone(insert(collection, data));
+    },
+    update: async ({ collection, id, data = {}, draft }: Arguments): Promise<Row> => {
+      await moment();
+      const stored = all(collection).find(({ row }) => row.id === id);
+      if (stored === undefined) throw new Error('There is no such document');
+      const updated = { ...(stored.draft ?? stored.row), ...data };
+      if (draft === true) stored.draft = updated;
+      else Object.assign(stored, { row: updated, draft: undefined });
+      return structuredClone(updated);
+    },
+    delete: async ({ collection, id }: Arguments): Promise<void> => {
+      await moment();
+      collections.set(
+        collection,
+        all(collection).filter(({ row }) => row.id !== id),
+      );
+    },
+  };
+  return {
+    payload: payload as unknown as BasePayload,
+    add: insert,
+    rows: (collection) => all(collection).map(({ row }) => row),
+    clear: () => collections.clear(),
+  };
+};
+
+/** The two scripts and the one command the concept pages send to Redis. */
+export const createInMemoryRedis = (): {
+  set: (key: string, value: string) => Promise<string | null>;
+  eval: (script: string, count: number, key: string, value: string) => Promise<number>;
+  clear: () => void;
+} => {
+  const values = new Map<string, string>();
+  return {
+    set: (key, value): Promise<string | null> => {
+      if (values.has(key)) return Promise.resolve(null);
+      values.set(key, value);
+      return Promise.resolve('OK');
+    },
+    eval: (script, _count, key, value): Promise<number> => {
+      if (script.includes('INCR')) {
+        const calls = Number(values.get(key) ?? 0) + 1;
+        values.set(key, String(calls));
+        return Promise.resolve(calls);
+      }
+      return Promise.resolve(values.get(key) === value && values.delete(key) ? 1 : 0);
+    },
+    clear: () => values.clear(),
+  };
+};

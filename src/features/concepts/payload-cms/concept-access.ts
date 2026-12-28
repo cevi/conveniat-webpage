@@ -14,8 +14,7 @@ export const canEditConcepts = ({ req }: { req: PayloadRequest }): boolean =>
 
 /** Keeps the collections out of the sidebar of everyone `canEditConcepts` refuses. */
 export const hideConcepts = (args: { user: ClientUser | TypedUser | null }): boolean =>
-  !environmentVariables.FEATURE_ENABLE_CONCEPT_PAGES ||
-  shouldHideInAdminPanelIfNotAdmin(args as Parameters<typeof shouldHideInAdminPanelIfNotAdmin>[0]);
+  !environmentVariables.FEATURE_ENABLE_CONCEPT_PAGES || shouldHideInAdminPanelIfNotAdmin(args);
 
 /** What only our own code reads and writes. */
 export const noAccess = {

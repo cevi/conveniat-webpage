@@ -11,12 +11,14 @@ Pictures by the name given to createConceptImage; the first is shown large, the 
 ### Wie sollen die Warnstufen gelten?
 - Stimmt Stufe 2 bis 60 km/h?
 :::
-A question people answer. The first line is the question. The key never changes, because the answers hang on it; the server gives the number when the page is published. Add " archiviert" behind the key to take a question off the page; one with answers cannot be deleted.
+A question people answer. The first paragraph is the question, more text follows after an empty line. The key never changes, because the answers hang on it; the server gives the number when the page is published. Add " archiviert" behind the key to take a question off the page; one with answers cannot be deleted.
 
 :::aufgabe{#name}
 Überall den gleichen Namen schreiben
+
+In zwei Listen steht noch der alte.
 :::
-A task for the readers, shown in a list at the top of the page to tick.
+A task for the readers: its first paragraph is the task, more text follows after an empty line. It is shown in a list at the top of the page to tick.
 
 :::schritte
 ![Das Adminpanel](bild:admin)

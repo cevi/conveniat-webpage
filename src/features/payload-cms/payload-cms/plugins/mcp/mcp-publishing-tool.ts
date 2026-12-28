@@ -58,7 +58,7 @@ const toKeyGroupName = (slug: string): string =>
 const keyMayUpdate = (request: PayloadRequest, collection: CollectionSlug): boolean => {
   const settings = request.context[KEY_ACCESS_CONTEXT] as MCPAccessSettings | undefined;
   if (collection === 'concept-pages') {
-    const tools = settings?.['payload-mcp-tool'] as Record<string, boolean> | undefined;
+    const tools = settings?.['payload-mcp-tool'];
     return tools?.['updateConceptSection'] === true;
   }
   const group = settings?.[toKeyGroupName(collection)] as { update?: boolean } | undefined;

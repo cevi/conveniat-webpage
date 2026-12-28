@@ -191,19 +191,17 @@ export const textRows = (
     height,
     draw: (left, top): void => {
       for (const run of runs) {
-        const target = run.href?.startsWith('#') === true;
         document_
           .font(run.font)
           .fontSize(style.size)
           .fillColor(run.color)
-          .text(run.text, left + run.x, top + (height - style.size) / 2, {
-            lineBreak: false,
-            ...(run.href === undefined
-              ? {}
-              : target
-                ? { goTo: run.href.slice(1) }
-                : { link: run.href }),
-          });
+          .text(run.text, left + run.x, top + (height - style.size) / 2, { lineBreak: false });
+        // `text` has a link option, but it only knows how wide a text is that it wrapped itself
+        if (run.href?.startsWith('#') === true) {
+          document_.goTo(left + run.x, top, run.width, height, run.href.slice(1));
+        } else if (run.href !== undefined) {
+          document_.link(left + run.x, top, run.width, height, run.href);
+        }
       }
     },
   }));

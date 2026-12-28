@@ -4,7 +4,7 @@ import { withConceptLock } from '@/features/concepts/api/concept-version';
 import { CONCEPT_PATH } from '@/features/concepts/constants';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import { canEditConcepts } from '@/features/concepts/payload-cms/concept-access';
-import type { PayloadRequest, TypedUser } from 'payload';
+import type { PayloadRequest } from 'payload';
 
 /**
  * Publishes the newest draft of a concept page or takes the page offline, for the
@@ -23,12 +23,22 @@ export const setConceptPublished = async (
     return 'Error: only a full admin may publish concept pages.';
   }
   const where = { id: { equals: id } };
-  const [draft] = (
-    await payload.find({ collection: 'concept-pages', where, depth: 0, limit: 1, draft: true })
-  ).docs;
+  const newest = await payload.find({
+    collection: 'concept-pages',
+    where,
+    depth: 0,
+    limit: 1,
+    draft: true,
+  });
+  const [draft] = newest.docs;
   if (draft === undefined) return `Error: no document ${id} in concept-pages.`;
-  const [live] = (await payload.find({ collection: 'concept-pages', where, depth: 0, limit: 1 }))
-    .docs;
+  const { docs: stored } = await payload.find({
+    collection: 'concept-pages',
+    where,
+    depth: 0,
+    limit: 1,
+  });
+  const [live] = stored;
   const isLive = live?._status === 'published';
 
   if (published && isLive && draft._status === 'published') {
@@ -39,7 +49,7 @@ export const setConceptPublished = async (
   // A fresh local request, like every publishing of this tool: a write that carries the MCP
   // request is always saved as a draft.
   const write = { collection: 'concept-pages', id, depth: 0, user, overrideAccess: false } as const;
-  const outcome = await withConceptLock(draft.slug ?? id, async () => {
+  const outcome = await withConceptLock(draft.slug, async () => {
     if (!published) {
       // the text of the draft goes with it, which nobody but a full admin sees offline
       await payload.update({ ...write, draft: false, data: { _status: 'draft' } });
@@ -50,14 +60,14 @@ export const setConceptPublished = async (
       .pictures.map(({ key }) => key)
       .filter((key) => !uploaded.has(key));
     const problems = [
-      ...(await takeConceptUploads(payload, user as TypedUser, id, missing)),
+      ...(await takeConceptUploads(payload, user, id, missing)),
       ...(await checkConceptText(payload, id, draft.topics ?? [])),
     ];
     if (problems.length > 0) {
       return `Error: not published. ${problems.map(({ message }) => message.en).join(' ')}`;
     }
     await payload.update({ ...write, draft: false, data: { _status: 'published' } });
-    return `Published concept-pages/${id} at ${CONCEPT_PATH}/${draft.slug ?? ''}.`;
+    return `Published concept-pages/${id} at ${CONCEPT_PATH}/${draft.slug}.`;
   });
   return outcome ?? 'Error: somebody else is changing this page right now. Try again in a moment.';
 };

@@ -63,6 +63,7 @@ export const GuestLinkForm: React.FC<{
 }> = ({ pageId, locale, onCreated, onDone }) => {
   const [label, setLabel] = useState('');
   const [day, setDay] = useState(() => new Date(Date.now() + 30 * DAY_MS));
+  const [lastDay] = useState(() => new Date(Date.now() + (MAX_GUEST_LINK_DAYS - 1) * DAY_MS));
   const [showAnswers, setShowAnswers] = useState<boolean>(GUESTS_SEE_ANSWERS_BY_DEFAULT);
   const [url, setUrl] = useState<string>();
   const [error, setError] = useState<string>();
@@ -104,7 +105,7 @@ export const GuestLinkForm: React.FC<{
           displayFormat="dd.MM.yyyy"
           value={day}
           minDate={new Date()}
-          maxDate={new Date(Date.now() + (MAX_GUEST_LINK_DAYS - 1) * DAY_MS)}
+          maxDate={lastDay}
           onChange={(date: Date | null) => {
             if (date !== null) setDay(date);
           }}
