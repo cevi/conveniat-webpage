@@ -5,6 +5,7 @@ import type {
   ConceptPageData,
 } from '@/features/concepts/components/concept-context';
 import { ConceptProvider } from '@/features/concepts/components/concept-context';
+import { WithContents } from '@/features/concepts/components/contents';
 import { EditButton } from '@/features/concepts/components/edit-bar';
 import { Intro } from '@/features/concepts/components/intro';
 import { Leftovers } from '@/features/concepts/components/leftovers';
@@ -18,6 +19,7 @@ import { TopicNotes } from '@/features/concepts/components/topic-notes';
 import { TopicSection } from '@/features/concepts/components/topic-section';
 import { useConceptFeedback, useConceptText } from '@/features/concepts/hooks/use-concept-feedback';
 import { useDrafts } from '@/features/concepts/hooks/use-drafts';
+import { useRenamedSections } from '@/features/concepts/hooks/use-section-link';
 import { useTextEditor } from '@/features/concepts/hooks/use-text-editor';
 import { TASKS_PLACE } from '@/features/concepts/markdown/place-text';
 import { conceptText, formatConceptDate } from '@/features/concepts/texts';
@@ -98,28 +100,31 @@ export const ConceptPageView: React.FC<{ page: ConceptPageData }> = ({ page: ini
   const editor = useTextEditor(slug, text, { isOn: isEditing, setIsOn: setIsEditing });
   const drafts = useDrafts(slug);
   const opened = useOpened();
+  useRenamedSections();
   // while a piece is open the page is shown as its field knows it, so the two never disagree
   const page = { ...initial, ...text, ...editor.field?.page };
 
   return (
     <ConceptProvider value={{ page, feedback, drafts, editor, ...opened }}>
-      <div className="min-h-svh bg-[#e4eae6] sm:py-[24px]">
-        <main className="mx-auto max-w-[1240px] text-[15px] leading-[1.55] text-[#22322a] sm:px-[20px] sm:text-[15.5px]">
-          <PageNotices hasLostAccess={hasLostAccess} />
-          <SheetRow edge="top" notes={<TopicNotes place={TASKS_PLACE} />}>
-            <div className="pt-[14px] sm:pt-[26px]">
-              <PageHead page={page} />
-              <TaskList />
-              <QuestionLinks />
-            </div>
-          </SheetRow>
-          {page.topics.map((topic) => (
-            <TopicSection key={topic.key} topic={topic} />
-          ))}
-          <SheetRow edge="bottom" />
-          <Leftovers />
-          <Passages />
-        </main>
+      <div className="min-h-svh bg-[#e4eae6]">
+        <WithContents>
+          <main className="min-w-0 text-[15px] leading-[1.55] text-[#22322a] sm:px-[20px] sm:text-[15.5px]">
+            <PageNotices hasLostAccess={hasLostAccess} />
+            <SheetRow edge="top" notes={<TopicNotes place={TASKS_PLACE} />}>
+              <div className="pt-[14px] sm:pt-[26px]">
+                <PageHead page={page} />
+                <TaskList />
+                <QuestionLinks />
+              </div>
+            </SheetRow>
+            {page.topics.map((topic) => (
+              <TopicSection key={topic.key} topic={topic} />
+            ))}
+            <SheetRow edge="bottom" />
+            <Leftovers />
+            <Passages />
+          </main>
+        </WithContents>
       </div>
     </ConceptProvider>
   );

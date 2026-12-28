@@ -11,14 +11,11 @@ import {
   textRows,
   withMarker,
 } from '@/features/concepts/api/pdf-flow';
+import { questionAnchor, topicAnchor, topicAnchorOf } from '@/features/concepts/markdown/anchors';
 import type { ParsedConcept } from '@/features/concepts/markdown/parse-page';
 import { pictureKeysIn } from '@/features/concepts/markdown/parse-page';
 import { TASKS_PLACE } from '@/features/concepts/markdown/place-text';
-import {
-  questionAnchor,
-  topicAnchor,
-  visibleTopics,
-} from '@/features/concepts/markdown/visible-topics';
+import { visibleTopics } from '@/features/concepts/markdown/visible-topics';
 import {
   conceptText,
   entryAuthor,
@@ -129,7 +126,11 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
     ...parsed.questions.filter(({ archived }) => !archived).map(({ key }) => questionAnchor(key)),
   ]);
   const resolveLink = (href: string): string | undefined => {
-    if (href.startsWith('#')) return anchors.has(href.slice(1)) ? href : undefined;
+    if (href.startsWith('#')) {
+      // a link to a subheading leads to the topic it is in
+      const anchor = topicAnchorOf(href.slice(1)) ?? href.slice(1);
+      return anchors.has(anchor) ? `#${anchor}` : undefined;
+    }
     return href.startsWith('/') ? new URL(href, input.url).href : href;
   };
   const rich = (

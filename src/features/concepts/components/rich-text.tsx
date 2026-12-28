@@ -4,7 +4,9 @@ import { useConcept } from '@/features/concepts/components/concept-context';
 import { referenceClassName } from '@/features/concepts/components/concept-styles';
 import { EditableText, isInField } from '@/features/concepts/components/editable-text';
 import { PictureRow } from '@/features/concepts/components/picture-row';
+import { SectionHeading } from '@/features/concepts/components/section-heading';
 import { StepsBlock } from '@/features/concepts/components/steps-block';
+import { inlineToText } from '@/features/concepts/markdown/inline-text';
 import { conceptText } from '@/features/concepts/texts';
 import type {
   ConceptBlock,
@@ -157,11 +159,17 @@ const Block: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, top
       );
     }
     case 'heading': {
-      const Heading = block.level === 3 ? 'h3' : 'h4';
       return (
-        <Heading className="text-heading font-body mt-[16px] mb-[6px] text-[17px] leading-[1.3] font-bold first:mt-0">
+        <SectionHeading
+          as={block.level === 3 ? 'h3' : 'h4'}
+          anchor={block.anchor}
+          title={inlineToText(block.children)}
+          className="text-heading font-body text-[17px] leading-[1.3] font-bold"
+          isTarget
+          wrapperClassName="mt-[16px] mb-[6px] first:mt-0"
+        >
           <InlineText nodes={block.children} />
-        </Heading>
+        </SectionHeading>
       );
     }
     case 'list': {
