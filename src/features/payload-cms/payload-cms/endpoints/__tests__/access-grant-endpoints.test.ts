@@ -60,10 +60,11 @@ const payload = {
     globals: [],
   },
   db: { collections: {} as Record<string, unknown> },
+  jobs: { queue: jest.fn() },
   logger: { info: jest.fn(), error: jest.fn() },
   find: jest.fn(({ collection }: { collection: string }) =>
     Promise.resolve({
-      docs: collection === 'users' ? [{ email: 'admin@example.org' }] : stored,
+      docs: collection === 'users' ? [{ id: 'u2', email: 'admin@example.org' }] : stored,
     }),
   ),
   create: jest.fn(({ data }: { data: Omit<Stored, 'id'> }) => {
@@ -198,5 +199,26 @@ describe('taking a right away', () => {
     await removeAccessGrantHandler(requestFrom(541, undefined, id));
     expect(getAccessGrants()).toEqual([]);
     expect(queueBackgroundEmail).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the chats of a group', () => {
+  const chatSync = { task: 'syncNewUserAnnouncementChats', input: { userId: 'u2' } };
+
+  it('are synced for its people when it gets a role, and when it loses it', async () => {
+    const body = { groupId: 4087, rights: [{ role: 'program-team' }] };
+    await giveAccessGrantsHandler(requestFrom(541, body));
+    expect(payload.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { 'groups.id': { equals: 4087 } } }),
+    );
+    expect(payload.jobs.queue.mock.calls).toEqual([[chatSync]]);
+
+    await removeAccessGrantHandler(requestFrom(541, undefined, stored[0]?.id));
+    expect(payload.jobs.queue.mock.calls).toEqual([[chatSync], [chatSync]]);
+  });
+
+  it('stay as they are for a right on an entry, which no chat is for', async () => {
+    await giveAccessGrantsHandler(requestFrom(541, mapRight('manage')));
+    expect(payload.jobs.queue).not.toHaveBeenCalled();
   });
 });

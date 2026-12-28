@@ -28,6 +28,9 @@ const ROLE_TARGET_PREFIX = 'role/';
 /** How a role is written in the `target` of a stored right. */
 export const toRoleTarget = (role: string): string => `${ROLE_TARGET_PREFIX}${role}`;
 
+/** Whether the `target` of a stored right is a role, and not an entry. */
+export const isRoleTarget = (target: string): boolean => target.startsWith(ROLE_TARGET_PREFIX);
+
 const isAccessLevel = (value: unknown): value is AccessLevel =>
   ACCESS_LEVELS.includes(value as AccessLevel);
 
@@ -38,7 +41,7 @@ export const parseAccessGrant = (stored: {
   level?: string | null;
 }): AccessGrant | undefined => {
   const { groupId, target, level } = stored;
-  if (target.startsWith(ROLE_TARGET_PREFIX)) {
+  if (isRoleTarget(target)) {
     return { kind: 'role', groupId, role: target.slice(ROLE_TARGET_PREFIX.length) };
   }
   return isAccessLevel(level) ? { kind: 'entry', groupId, entry: target, level } : undefined;

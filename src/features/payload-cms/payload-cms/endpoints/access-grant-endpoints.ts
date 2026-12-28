@@ -1,5 +1,6 @@
 import { environmentVariables } from '@/config/environment-variables';
 import {
+  isRoleTarget,
   parseAccessGrant,
   toRoleTarget,
 } from '@/features/payload-cms/payload-cms/access-rules/access-grants';
@@ -123,6 +124,33 @@ const tellFullAdmins = async (
   }
 };
 
+/**
+ * Brings the chats of the people in a group in line with a role the group got or lost: announcement
+ * channels and forum topics can be for a role, and who is in them is stored per person.
+ */
+const syncChatsOfGroup = async ({ payload }: PayloadRequest, groupId: number): Promise<void> => {
+  try {
+    const { docs } = await payload.find({
+      collection: 'users',
+      where: { 'groups.id': { equals: groupId } },
+      depth: 0,
+      pagination: false,
+      select: { cevi_db_uuid: true },
+    });
+    for (const { id } of docs) {
+      await payload.jobs.queue({
+        task: 'syncNewUserAnnouncementChats',
+        input: { userId: id },
+      });
+    }
+  } catch (error: unknown) {
+    payload.logger.error(
+      { err: error, 'cevidb.group_id': groupId },
+      'Could not queue the chat sync of a group whose role changed',
+    );
+  }
+};
+
 /** Puts a change into force, and on record. */
 const applyChange = async (
   request: PayloadRequest,
@@ -146,6 +174,9 @@ const applyChange = async (
   await refreshAccessGrants(payload);
   // before the write to the users, which can fail while the right already works
   await tellFullAdmins(request, action, group, changes);
+  if (changes.some(({ target }) => isRoleTarget(target))) {
+    await syncChatsOfGroup(request, group.groupId);
+  }
   await refreshAdminPanelAccess(payload);
 };
 

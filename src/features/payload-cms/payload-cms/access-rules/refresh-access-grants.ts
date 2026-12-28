@@ -13,8 +13,10 @@ let hasFailed = false;
 /**
  * Loads the rights given in the admin panel. When the database does not answer, nobody holds any:
  * the roles from the environment count alone until the next refresh.
+ *
+ * @returns whether the rights could be loaded
  */
-export const refreshAccessGrants = async (payload: BasePayload): Promise<void> => {
+export const refreshAccessGrants = async (payload: BasePayload): Promise<boolean> => {
   try {
     const { docs } = await payload.find({
       collection: 'access-grants',
@@ -26,6 +28,7 @@ export const refreshAccessGrants = async (payload: BasePayload): Promise<void> =
       docs.flatMap((stored): AccessGrant | AccessGrant[] => parseAccessGrant(stored) ?? []),
     );
     hasFailed = false;
+    return true;
   } catch (error: unknown) {
     setAccessGrants([]);
     // once per outage, not every fifteen seconds of it
@@ -33,6 +36,7 @@ export const refreshAccessGrants = async (payload: BasePayload): Promise<void> =
       payload.logger.error({ err: error }, 'Could not load the rights given in the admin panel');
     }
     hasFailed = true;
+    return false;
   }
 };
 
