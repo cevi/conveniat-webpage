@@ -32,7 +32,6 @@ import { useChatMemberList } from '@/features/chat/hooks/use-chat-member-list';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useCreateChat } from '@/features/chat/hooks/use-create-chat';
 import { useRemoveParticipants } from '@/features/chat/hooks/use-remove-participant';
-import { useUpdateChatMutation } from '@/features/chat/hooks/use-update-chat-mutation';
 import { useUserCanArchiveChat } from '@/features/chat/hooks/use-user-can-archive';
 import { findCachedChat } from '@/features/chat/utils/cached-chat-lists';
 import {
@@ -206,7 +205,6 @@ export const ChatDetails: React.FC = () => {
   const [selectedContactsToAdd, setSelectedContactsToAdd] = useState<Contact[]>([]);
   const contactsQuery = useQuery(trpc.chat.contacts.queryOptions({}));
   const { data: allContacts } = contactsQuery;
-  const updateChatMutation = useUpdateChatMutation();
   const addParticipantsMutation = useAddParticipants();
   const removeParticipantMutation = useRemoveParticipants();
   const { data: currentUser } = useQuery(trpc.chat.user.queryOptions({}));
@@ -375,16 +373,13 @@ export const ChatDetails: React.FC = () => {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-10">
         <div className="mx-auto flex max-w-2xl flex-col gap-6">
           <ChatNameSection
+            chatId={chatDetails.id}
             avatar={<ChatHeroAvatar chat={chatDetails} currentUser={currentUser} locale={locale} />}
             currentName={chatDetails.name}
             meta={meta}
             description={chatDetails.description}
             canRename={isGroupChat}
-            isSaving={updateChatMutation.isPending}
             locale={locale}
-            onSaveName={(newName) => {
-              updateChatMutation.mutate({ chatUuid: chatDetails.id, newName });
-            }}
           />
 
           {isCourseGroup &&

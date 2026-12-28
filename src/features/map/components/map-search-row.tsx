@@ -1,11 +1,19 @@
 'use client';
 
 import { AppSearchBar } from '@/components/ui/app-search-bar';
-import { Button } from '@/components/ui/buttons/button';
 import type { UnavailableQuery } from '@/components/ui/query-unavailable';
+import { MapCornerButtons } from '@/features/map/components/map-corner-buttons';
+import { MapFilterChip } from '@/features/map/components/map-filter-chip';
+import { MapLocateNotice } from '@/features/map/components/map-locate-notice';
 import { useFitToSearchResults } from '@/features/map/hooks/use-fit-to-search-results';
-import { useLocateControl, useLocateOnArrival } from '@/features/map/hooks/use-locate-control';
+import {
+  type LocateState,
+  useLocateControl,
+  useLocateOnArrival,
+} from '@/features/map/hooks/use-locate-control';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
+import { MAP_SEARCH_ATTRIBUTE } from '@/features/map/utils/annotation-focus';
+import type { MapFilter, MapFilterId } from '@/features/map/utils/map-filters';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { recheckNetwork } from '@/hooks/use-online-status';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -13,8 +21,8 @@ import { i18nConfig } from '@/types/types';
 import { isUnavailable, queryAvailability } from '@/utils/query-availability';
 import { retryButtonTranslation } from '@/utils/shared-translations';
 import { cn } from '@/utils/tailwindcss-override';
-import { Loader2, LocateFixed, LocateOff, RefreshCw } from 'lucide-react';
 import type React from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 const searchLabel: StaticTranslationString = {
   de: 'Ort oder Quartier suchen',
@@ -22,10 +30,34 @@ const searchLabel: StaticTranslationString = {
   fr: 'Chercher un lieu ou un Quartier',
 };
 
-const locateLabel: StaticTranslationString = {
-  de: 'Mein Standort',
-  en: 'My location',
-  fr: 'Ma position',
+const filtersLabel: StaticTranslationString = {
+  de: 'Orte filtern',
+  en: 'Filter places',
+  fr: 'Filtrer les lieux',
+};
+
+const onePlaceLabel: StaticTranslationString = {
+  de: '1 Ort',
+  en: '1 place',
+  fr: '1 lieu',
+};
+
+const placesLabel: StaticTranslationString = {
+  de: '{{count}} Orte',
+  en: '{{count}} places',
+  fr: '{{count}} lieux',
+};
+
+const resetLabel: StaticTranslationString = {
+  de: 'Zurücksetzen',
+  en: 'Reset',
+  fr: 'Réinitialiser',
+};
+
+const clearSearchLabel: StaticTranslationString = {
+  de: 'Suche löschen',
+  en: 'Clear search',
+  fr: 'Effacer la recherche',
 };
 
 const noResultsLabel: StaticTranslationString = {
@@ -46,25 +78,82 @@ const placesOfflineLabel: StaticTranslationString = {
   fr: 'Hors ligne : lieux non chargés.',
 };
 
-const locateDeniedLabel: StaticTranslationString = {
-  de: 'Der Standortzugriff ist blockiert. Erlaube ihn in den Einstellungen.',
-  en: 'Location access is blocked. Allow it in the settings.',
-  fr: "L'accès à la position est bloqué. Autorise-le dans les réglages.",
-};
-
-const locateUnavailableLabel: StaticTranslationString = {
-  de: 'Dein Standort ist gerade nicht verfügbar.',
-  en: 'Your location is not available right now.',
-  fr: "Ta position n'est pas disponible pour le moment.",
-};
-
 const floatingClassName = 'bg-white shadow-[0_2px_10px_rgba(0,0,0,0.15)]';
 
+interface StatusAction {
+  label: string;
+  onClick: () => void;
+  /** it is at work already */
+  isBusy?: boolean;
+}
+
 /**
- * Over the top of the map: the search for a place or a Quartier, and the way to find oneself.
- * The map moves to what the search finds; a search that finds nothing, and a position that cannot
- * be found, say so under the row. So do places that could not be loaded: the map stays usable,
- * but a map without them would look like a camp without any.
+ * A line floating under the chips, with the way out next to it. The status stays in the page
+ * without a message, so a screen reader hears the next one.
+ */
+const FloatingStatus: React.FC<{
+  message: string | undefined;
+  action?: StatusAction | undefined;
+}> = ({ message, action }) => (
+  <div
+    className={cn(
+      'pointer-events-auto mx-[16px] mt-[4px] flex min-h-[36px] w-fit max-w-[calc(100%-32px)] items-center gap-[8px] rounded-[18px] px-[14px] text-[13px] font-semibold text-green-900',
+      floatingClassName,
+      message === undefined && 'sr-only',
+    )}
+  >
+    <p role="status" className="min-w-0 py-[8px] leading-[20px] [overflow-wrap:anywhere]">
+      {message}
+    </p>
+    {message !== undefined && action !== undefined && (
+      <>
+        <span aria-hidden="true" className="text-green-300">
+          ·
+        </span>
+        <button
+          type="button"
+          onClick={action.onClick}
+          disabled={action.isBusy}
+          className="text-conveniat-green focus-visible:focus-text relative shrink-0 cursor-pointer underline underline-offset-[3px] before:absolute before:-inset-x-[6px] before:-inset-y-[12px] disabled:cursor-default disabled:opacity-50"
+        >
+          {action.label}
+        </button>
+      </>
+    )}
+  </div>
+);
+
+/**
+ * Says on the map's box how far down the controls at its top reach, for what stands below them:
+ * they grow with the count of a filter and with a notice.
+ */
+const useSearchBottomVariable = (): React.RefObject<HTMLDivElement | null> => {
+  const reference = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = reference.current;
+    const box = element?.parentElement;
+    if (element === null || box === null || box === undefined) return;
+    const publish = (): void =>
+      box.style.setProperty(
+        '--map-search-bottom',
+        `calc(12px + var(--app-logo-overhang, 0px) + ${element.offsetHeight}px)`,
+      );
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(element);
+    return (): void => {
+      observer.disconnect();
+      box.style.removeProperty('--map-search-bottom');
+    };
+  }, []);
+  return reference;
+};
+
+/**
+ * Over the map: the search for a place or a Quartier, the filters under it, and the buttons in
+ * the corner. The map moves to what the search or a filter finds. A filter says how many places
+ * it found, a search that finds nothing says so, and both offer the way back. Places that could
+ * not be loaded are said as well: a map without them would look like a camp without any.
  */
 export const MapSearchRow: React.FC<{
   value: string;
@@ -72,27 +161,85 @@ export const MapSearchRow: React.FC<{
   results: readonly (CampMapAnnotationPoint | CampMapAnnotationPolygon)[];
   /** the query of the places on the map, all of which the search looks through */
   placesQuery: UnavailableQuery;
-}> = ({ value, onSearch, results, placesQuery }) => {
+  filters: readonly MapFilter[];
+  activeFilter: MapFilterId | undefined;
+  onFilter: (filterId?: MapFilterId) => void;
+  /** the map stays here when the user is far away */
+  campCenter: [number, number];
+  /** on a desktop the panel of a place is open under the search, which then stands on it */
+  isOnPanel?: boolean;
+  /** more chips at the end of the row, for what is not a kind of place */
+  extraChips?: React.ReactNode;
+}> = ({
+  value,
+  onSearch,
+  results,
+  placesQuery,
+  filters,
+  activeFilter,
+  onFilter,
+  campCenter,
+  isOnPanel = false,
+  extraChips,
+}) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
-  const { locate, tryLocate, state: locateState } = useLocateControl();
+  const { locate, tryLocate, state: locateState, distanceKm } = useLocateControl(campCenter);
+  const [dismissedState, setDismissedState] = useState<LocateState | undefined>();
+  // "Weg anzeigen" looks for the position with the same control, and its answer is new as well
+  if (locateState === 'searching' && dismissedState !== undefined) setDismissedState(undefined);
+  const reference = useSearchBottomVariable();
   useLocateOnArrival(tryLocate);
-  useFitToSearchResults(value, results);
+  useFitToSearchResults(value, results, activeFilter);
 
-  let message: string | undefined;
-  if (locateState === 'denied') message = locateDeniedLabel[locale];
-  if (locateState === 'unavailable') message = locateUnavailableLabel[locale];
+  const term = value.trim();
   const placesAvailability = queryAvailability(placesQuery);
-  if (placesAvailability === 'ready' && value.trim() !== '' && results.length === 0) {
-    message = noResultsLabel[locale].replace('{{term}}', value.trim());
+  const resetFilter: StatusAction = { label: resetLabel[locale], onClick: (): void => onFilter() };
+  let message: string | undefined;
+  let action = resetFilter;
+  if (isUnavailable(placesAvailability)) {
+    const isOffline = placesAvailability === 'offline';
+    message = (isOffline ? placesOfflineLabel : placesLoadFailedLabel)[locale];
+    action = {
+      label: retryButtonTranslation[locale],
+      onClick: (): void => {
+        if (isOffline) recheckNetwork();
+        void placesQuery.refetch();
+      },
+      isBusy: placesQuery.isFetching,
+    };
+  } else if (placesAvailability === 'ready' && term !== '' && results.length === 0) {
+    message = noResultsLabel[locale].replace('{{term}}', () => term);
+    action =
+      activeFilter === undefined
+        ? { label: clearSearchLabel[locale], onClick: (): void => onSearch('') }
+        : {
+            label: resetLabel[locale],
+            onClick: (): void => {
+              onSearch('');
+              onFilter();
+            },
+          };
+  } else if (activeFilter !== undefined) {
+    message =
+      results.length === 1
+        ? onePlaceLabel[locale]
+        : placesLabel[locale].replace('{{count}}', String(results.length));
   }
 
-  let LocateIcon = LocateFixed;
-  if (locateState === 'searching') LocateIcon = Loader2;
-  if (locateState === 'denied' || locateState === 'unavailable') LocateIcon = LocateOff;
-
   return (
-    <div className="absolute top-[calc(0.75rem+var(--app-logo-overhang,0px))] right-4 left-4 z-50">
-      <div className="flex items-center gap-2">
+    <>
+      {/* the map fades out behind the search and the chips, which would be lost on it */}
+      <div
+        aria-hidden="true"
+        className="from-map-ground pointer-events-none absolute inset-x-0 top-0 z-30 h-[calc(108px+var(--app-logo-overhang,0px))] bg-linear-to-b from-80% to-transparent xl:hidden"
+      />
+      {/* Only the controls take a tap: between them it goes to the map. On a desktop they lie above
+          the panel of a place (z-110), on a phone a sheet pulled up covers them. */}
+      <div
+        ref={reference}
+        {...{ [MAP_SEARCH_ATTRIBUTE]: '' }}
+        className="pointer-events-none absolute top-[calc(12px+var(--app-logo-overhang,0px))] right-0 left-0 z-50 xl:right-auto xl:z-[111] xl:w-[380px]"
+      >
         {/* the app's search, white with a line as on the grey page, floating over the map */}
         <AppSearchBar
           onPage
@@ -100,69 +247,49 @@ export const MapSearchRow: React.FC<{
           value={value}
           onChange={(event) => onSearch(event.target.value)}
           onClear={() => onSearch('')}
-          className={cn('flex-1', floatingClassName)}
+          className={cn(
+            'pointer-events-auto mx-[16px]',
+            floatingClassName,
+            isOnPanel && 'xl:bg-quiet xl:border-transparent xl:shadow-none',
+          )}
         />
-        <button
-          type="button"
-          onClick={locate}
-          aria-label={locateLabel[locale]}
-          aria-pressed={locateState === 'active'}
-          aria-busy={locateState === 'searching'}
-          className={cn(
-            'flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors',
-            floatingClassName,
-            locateState === 'active'
-              ? 'bg-conveniat-green focus-visible:focus-surface-filled text-white hover:bg-green-700'
-              : 'hover:bg-quiet focus-visible:focus-surface text-green-900',
-          )}
-        >
-          <LocateIcon
-            className={cn('h-5 w-5', locateState === 'searching' && 'animate-spin')}
-            aria-hidden="true"
-          />
-        </button>
-      </div>
-      <p
-        role="status"
-        className={cn(
-          'mt-2 w-fit max-w-full rounded-full px-3.5 py-2 text-[13px] font-medium',
-          floatingClassName,
-          locateState === 'denied' || locateState === 'unavailable'
-            ? 'text-danger-text'
-            : 'text-green-900',
-          message === undefined && 'sr-only',
-        )}
-      >
-        {message}
-      </p>
-      {isUnavailable(placesAvailability) && (
         <div
-          role="status"
-          className={cn(
-            // clear of the map's controls on the right
-            'mt-2 flex w-fit max-w-[calc(100%-3.25rem)] items-center rounded-full pl-3.5 text-[13px] font-medium text-green-900',
-            floatingClassName,
-          )}
+          role="group"
+          aria-label={filtersLabel[locale]}
+          // One row to swipe on a phone. A mouse cannot, so on a desktop the row wraps.
+          // The extra chips decide themselves whether they show, so only the row knows it is empty
+          className="pointer-events-auto flex w-fit max-w-full scroll-px-[16px] [scrollbar-width:none] gap-[8px] overflow-x-auto overscroll-x-contain px-[16px] py-[4px] empty:hidden motion-safe:scroll-smooth xl:flex-wrap xl:gap-x-[6px] xl:gap-y-0 xl:overflow-visible [&::-webkit-scrollbar]:hidden"
         >
-          {(placesAvailability === 'offline' ? placesOfflineLabel : placesLoadFailedLabel)[locale]}
-          <Button
-            variant="plain"
-            size="touchIcon"
-            className="rounded-full"
-            onClick={() => {
-              if (placesAvailability === 'offline') recheckNetwork();
-              void placesQuery.refetch();
-            }}
-            disabled={placesQuery.isFetching}
-            aria-label={retryButtonTranslation[locale]}
-          >
-            <RefreshCw
-              className={cn(placesQuery.isFetching && 'animate-spin')}
-              aria-hidden="true"
+          {filters.map(({ id, label, Icon }) => (
+            <MapFilterChip
+              key={id}
+              label={label[locale]}
+              Icon={Icon}
+              chosen={id === activeFilter}
+              onClick={() => onFilter(id === activeFilter ? undefined : id)}
+              {...(id === 'favourites' && { iconClassName: 'fill-amber-500 text-amber-700' })}
             />
-          </Button>
+          ))}
+          {extraChips}
         </div>
-      )}
-    </div>
+        <FloatingStatus message={message} action={action} />
+        <div role="status" className="pointer-events-auto mx-[16px]">
+          {locateState !== dismissedState && (
+            <MapLocateNotice
+              state={locateState}
+              distanceKm={distanceKm}
+              onDismiss={() => setDismissedState(locateState)}
+            />
+          )}
+        </div>
+      </div>
+      <MapCornerButtons
+        locate={() => {
+          setDismissedState(undefined);
+          locate();
+        }}
+        locateState={locateState}
+      />
+    </>
   );
 };

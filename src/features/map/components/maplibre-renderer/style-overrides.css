@@ -5,8 +5,8 @@
   height: 44px !important;
 }
 
-/* The page draws its own locate button next to the search, which takes the top of the map, below
-   the website's logo where it hangs over the map (see the app pages layout). */
+/* The page draws its own locate button, and a bar that takes the top of the map, below the
+   website's logo where it hangs over the map (see the app pages layout). */
 .map-has-own-locate-button .maplibregl-ctrl-group:has(> .maplibregl-ctrl-geolocate) {
   display: none;
 }
@@ -15,13 +15,95 @@
   top: calc(56px + var(--app-logo-overhang, 0px));
 }
 
-/* the compass is round and floats like the locate button above it, on the same right edge; it ends
-   at 108px, where the forum's flag button below it starts counting (forum-map-overlays.tsx) */
+/* the compass is round and floats like the page's own buttons, on the same right edge */
 .map-has-own-locate-button .maplibregl-ctrl-top-right .maplibregl-ctrl-group {
   margin: 8px 16px 0 0;
   overflow: hidden;
   border-radius: 9999px;
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+}
+
+/* The compass stands on top of the buttons in the corner (map-corner-buttons.tsx): the 44px locate
+   button, which starts 44px above the bottom or 16px above a sheet, and from Tailwind's `xl` up the 89px zoom buttons
+   12px below it. */
+.map-has-corner-buttons .maplibregl-ctrl-top-right {
+  top: auto;
+  bottom: max(var(--sheet-height, 0px) + 72px, 100px);
+  transition: bottom 200ms ease-out;
+}
+
+@media (min-width: 80rem) {
+  .map-has-corner-buttons .maplibregl-ctrl-top-right {
+    bottom: 201px;
+  }
+}
+
+/* the compass comes and goes with the map's rotation (use-map-controls.tsx) */
+.maplibregl-ctrl-group:has(> .maplibregl-ctrl-compass) {
+  transition:
+    opacity 150ms,
+    visibility 150ms;
+}
+
+/* The scale and the swisstopo credit are one quiet pill, side by side. A sheet over the map covers
+   it (peek-sheet.tsx): on top of the sheet it would lie on the places next to the open one. The gap
+   to the map's edge is a margin, because a page that covers that edge sets `bottom` itself. */
+.maplibregl-map .maplibregl-ctrl-bottom-right {
+  display: flex;
+  margin: 0 12px 10px 0;
+  overflow: hidden;
+  border-radius: 7px;
+}
+
+.maplibregl-map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl-scale,
+.maplibregl-map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl-attrib {
+  min-height: 0;
+  margin: 0;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 0;
+  background-color: rgb(255 255 255 / 0.85);
+  backdrop-filter: blur(2px);
+  color: #3d4841;
+  font-family: var(--font-inter), Inter, Helvetica, Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+/* MapLibre sets the width of the scale to the distance it names. That width is the line's; the
+   distance stands to the right of it, in the padding. */
+.maplibregl-map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl-scale {
+  display: flex;
+  box-sizing: content-box;
+  align-items: center;
+  gap: 8px;
+  padding-right: 48px;
+}
+
+.maplibregl-map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl-scale + .maplibregl-ctrl-attrib {
+  background-image: linear-gradient(rgb(71 86 76 / 0.2), rgb(71 86 76 / 0.2));
+  background-position: 0 50%;
+  background-size: 1px 12px;
+  background-repeat: no-repeat;
+}
+
+.maplibregl-map .maplibregl-ctrl-scale::before {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  height: 4px;
+  border: 1.5px solid rgb(93 111 99 / 0.4);
+  border-top: 0;
+  content: '';
+}
+
+/* the credit is short enough to be there in full at all times, so nothing folds it away */
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-inner {
+  display: block;
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button {
+  display: none;
 }
 
 /* MapLibre's controls focus with a blue glow and take the outline away; they get the app's focus

@@ -14,7 +14,7 @@ import type * as maplibregl from 'maplibre-gl';
 
 const CANVAS_WIDTH = 400;
 const CANVAS_HEIGHT = 700;
-/** the drawer opens at 50vh and is aligned with the bottom of the map canvas */
+/** a sheet over the lower part of the map canvas, as on a phone */
 const DRAWER_HEIGHT = 400;
 
 interface FakeMapOptions {
@@ -22,20 +22,27 @@ interface FakeMapOptions {
   zoom: number;
   bearing: number;
   drawerHeight?: number;
+  /** the details are a panel of this width docked to the left, as on a desktop */
+  panelWidth?: number;
   /** the page is hidden: the container has no size until the page is shown */
   hidden?: boolean;
   /** the canvas still has another size than its container, MapLibre has not measured it yet */
   staleCanvasHeight?: number;
 }
 
-const stubRectangle = (element: Element, top: number, bottom: number): void => {
+const stubRectangle = (
+  element: Element,
+  top: number,
+  bottom: number,
+  right: number = CANVAS_WIDTH,
+): void => {
   element.getBoundingClientRect = (): DOMRect =>
     ({
       top,
-      right: CANVAS_WIDTH,
+      right,
       bottom,
       left: 0,
-      width: CANVAS_WIDTH,
+      width: right,
       height: bottom - top,
       x: 0,
       y: top,
@@ -54,6 +61,7 @@ const createFakeMap = ({
   zoom,
   bearing,
   drawerHeight = DRAWER_HEIGHT,
+  panelWidth,
   hidden = false,
   staleCanvasHeight,
 }: FakeMapOptions): {
@@ -127,7 +135,11 @@ const createFakeMap = ({
   if (drawerHeight > 0) {
     const drawer = document.createElement('div');
     drawer.setAttribute(ANNOTATION_DRAWER_ATTRIBUTE, '');
-    stubRectangle(drawer, CANVAS_HEIGHT - drawerHeight, CANVAS_HEIGHT);
+    if (panelWidth === undefined) {
+      stubRectangle(drawer, CANVAS_HEIGHT - drawerHeight, CANVAS_HEIGHT);
+    } else {
+      stubRectangle(drawer, 0, CANVAS_HEIGHT, panelWidth);
+    }
     wrapper.append(drawer);
   }
 
@@ -272,6 +284,43 @@ describe('useFlyToAnnotation', () => {
     const expectedY =
       (ANNOTATION_FOCUS_MARGINS.top + (visibleHeight - ANNOTATION_FOCUS_MARGINS.bottom)) / 2;
     expect(projected.y).toBeCloseTo(expectedY, 5);
+  });
+
+  it('centers the annotation beside the panel docked to the left', () => {
+    const { map, flyTo, project, coordinatesAt } = createFakeMap({
+      center: [8.301_211, 46.502_822],
+      zoom: 17,
+      bearing: 53,
+      panelWidth: 180,
+    });
+    const behindPanel = coordinatesAt({ x: 90, y: 300 });
+
+    renderFlyToHook(map, pointAnnotation(behindPanel));
+
+    expect(flyTo).toHaveBeenCalledTimes(1);
+    const projected = project(behindPanel);
+    expect(projected.x).toBeCloseTo(
+      (180 + ANNOTATION_FOCUS_MARGINS.left + CANVAS_WIDTH - ANNOTATION_FOCUS_MARGINS.right) / 2,
+      5,
+    );
+    // the panel leaves the whole height of the map free
+    expect(projected.y).toBeCloseTo(
+      (ANNOTATION_FOCUS_MARGINS.top + CANVAS_HEIGHT - ANNOTATION_FOCUS_MARGINS.bottom) / 2,
+      5,
+    );
+  });
+
+  it('leaves an annotation in the lower part of the map alone beside the panel', () => {
+    const { map, flyTo, coordinatesAt } = createFakeMap({
+      center: [8.301_211, 46.502_822],
+      zoom: 17,
+      bearing: 0,
+      panelWidth: 180,
+    });
+
+    renderFlyToHook(map, pointAnnotation(coordinatesAt({ x: 280, y: 600 })));
+
+    expect(flyTo).not.toHaveBeenCalled();
   });
 
   it('does not move the map when the annotation is already visible', () => {

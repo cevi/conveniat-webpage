@@ -102,7 +102,7 @@ export const AnnotationImagesSection: React.FC<AnnotationImagesSectionProperties
 
   return (
     <section className="pt-1 pb-3">
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
         {images.map((image) => (
           <button
             key={image.id}

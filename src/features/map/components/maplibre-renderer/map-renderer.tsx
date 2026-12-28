@@ -1,11 +1,15 @@
 'use client';
+import { MapUnavailableFallback } from '@/components/map/map-unavailable-fallback';
 import { CeviLogo } from '@/components/svg-logos/cevi-logo';
+import type { ForumSpot } from '@/features/map/components/forum/forum-map-overlays';
 import { ForumMapOverlays } from '@/features/map/components/forum/forum-map-overlays';
+import { ForumReportsChip } from '@/features/map/components/forum/forum-reports-chip';
 import { AnnotationDetailsDrawer } from '@/features/map/components/map-annotations/annotation-details-drawer';
+import { MapOfflineBoundsNotice } from '@/features/map/components/map-offline-bounds-notice';
 import { MapSearchRow } from '@/features/map/components/map-search-row';
-import { MapUnavailableFallback } from '@/features/map/components/map-unavailable-fallback';
 import { MapContextProvider } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import { MaplibreMap } from '@/features/map/components/maplibre-renderer/maplibre-map';
+import { useMapFilter } from '@/features/map/hooks/use-map-filter';
 import { useMapInitialization } from '@/features/map/hooks/use-map-initialization';
 import { useMapSearchTerm } from '@/features/map/hooks/use-map-search-term';
 import { useMapUrlSync } from '@/features/map/hooks/use-map-url-sync';
@@ -15,13 +19,14 @@ import type {
   CeviLogoMarker,
   InitialMapPose,
   MapControlOptions,
-  MapQuartier,
 } from '@/features/map/types/types';
+import type { MapFilterId } from '@/features/map/utils/map-filters';
+import { matchesFilter, matchesSearch } from '@/features/map/utils/map-filters';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useStar } from '@/hooks/use-star';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { quartierRufnameOf, shortQuartierName } from '@/utils/quartier-names';
 import { reactToDomElement } from '@/utils/react-to-dom-element';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useSearchParams } from 'next/navigation';
@@ -35,23 +40,6 @@ import { useQuery } from '@tanstack/react-query';
  * Used by the `useCeviLogoMarkers` hook.
  * @returns a DOM element with the Cevi Logo SVG
  */
-/**
- * Whether a place answers a search: by its own name, or by its Quartier's name, Rufname or
- * short name, "Quartier 5 - Greif", "Greif" or "Q5".
- */
-const matchesSearch = (
-  annotation: { title: string; quartier?: MapQuartier | undefined },
-  searchTerm: string,
-): boolean => {
-  const term = searchTerm.toLowerCase();
-  const { quartier } = annotation;
-  const names =
-    quartier === undefined
-      ? [annotation.title]
-      : [annotation.title, quartier.name, quartierRufnameOf(quartier), shortQuartierName(quartier)];
-  return names.some((name) => name.toLowerCase().includes(term));
-};
-
 export const ceviLogoMarkerElementFactory = (): HTMLElement =>
   reactToDomElement(<CeviLogo className="h-5 w-5" />);
 
@@ -74,8 +62,9 @@ export const MapLibreRenderer = ({
 }: {
   initialMapPose: InitialMapPose;
   ceviLogoMarkers: CeviLogoMarker[];
-  campMapAnnotationPoints: CampMapAnnotationPoint[];
-  campMapAnnotationPolygons: CampMapAnnotationPolygon[];
+  /** The only places to show. The map shows every place of the camp when both lists are omitted. */
+  campMapAnnotationPoints?: CampMapAnnotationPoint[];
+  campMapAnnotationPolygons?: CampMapAnnotationPolygon[];
   limitUsage?: boolean;
   validateStyle?: boolean;
   mapControlOptions?: MapControlOptions | undefined;
@@ -98,47 +87,57 @@ export const MapLibreRenderer = ({
   >(() => {
     // Initialize with selected annotation if provided
     if (selectedAnnotationId !== undefined && selectedAnnotationId !== '') {
-      const selectedPoint = campMapAnnotationPoints.find((a) => a.id === selectedAnnotationId);
+      const selectedPoint = campMapAnnotationPoints?.find((a) => a.id === selectedAnnotationId);
       if (selectedPoint) return selectedPoint;
-      const selectedPolygon = campMapAnnotationPolygons.find((a) => a.id === selectedAnnotationId);
+      const selectedPolygon = campMapAnnotationPolygons?.find((a) => a.id === selectedAnnotationId);
       if (selectedPolygon) return selectedPolygon;
     }
     return;
   });
   const [searchTerm, setSearchTerm] = useMapSearchTerm();
 
+  const [openSpot, setOpenSpot] = useState<ForumSpot | undefined>();
+
   const closeDrawer = useCallback(() => setOpenAnnotation(undefined), []);
+  // A place and a forum spot open in the same part of the page, so one takes the place of the
+  // other. A tap on the bare map closes either.
+  const openPlace: typeof setOpenAnnotation = useCallback((annotation) => {
+    setOpenSpot(undefined);
+    setOpenAnnotation(annotation);
+  }, []);
+  const openForumSpot = useCallback((spot: ForumSpot | undefined): void => {
+    if (spot !== undefined) setOpenAnnotation(undefined);
+    setOpenSpot(spot);
+  }, []);
   const locale = useCurrentLocale(i18nConfig) as Locale;
 
-  // The places come from the query cache: restored from the device at once, offline as well,
-  // and refreshed in the background, see `query-client.ts`. The props only stand in until the
-  // cache holds a copy.
-  const placesQuery = useQuery(trpc.map.getMapAnnotations.queryOptions({ locale }));
+  // A map that names its places shows those and nothing else. Every other map shows the whole
+  // camp, from the query cache: restored from the device at once, offline as well, and refreshed
+  // in the background, see `query-client.ts`.
+  const showsWholeCamp =
+    campMapAnnotationPoints === undefined && campMapAnnotationPolygons === undefined;
+  const placesQuery = useQuery(
+    trpc.map.getMapAnnotations.queryOptions({ locale }, { enabled: showsWholeCamp }),
+  );
   const { data: mapData } = placesQuery;
   // the persisted query cache may hold anything an older version stored under this key
-  const annotationPoints = useMemo(
-    () =>
-      Array.isArray(mapData?.campMapAnnotationPoints)
-        ? mapData.campMapAnnotationPoints
-        : campMapAnnotationPoints,
-    [mapData, campMapAnnotationPoints],
-  );
-  const annotationPolygons = useMemo(
-    () =>
-      Array.isArray(mapData?.campMapAnnotationPolygons)
-        ? mapData.campMapAnnotationPolygons
-        : campMapAnnotationPolygons,
-    [mapData, campMapAnnotationPolygons],
-  );
+  const annotationPoints = useMemo(() => {
+    if (!showsWholeCamp) return campMapAnnotationPoints ?? [];
+    return Array.isArray(mapData?.campMapAnnotationPoints) ? mapData.campMapAnnotationPoints : [];
+  }, [showsWholeCamp, mapData, campMapAnnotationPoints]);
+  const annotationPolygons = useMemo(() => {
+    if (!showsWholeCamp) return campMapAnnotationPolygons ?? [];
+    return Array.isArray(mapData?.campMapAnnotationPolygons)
+      ? mapData.campMapAnnotationPolygons
+      : [];
+  }, [showsWholeCamp, mapData, campMapAnnotationPolygons]);
 
   /*
    * Keep the selected annotation resolved against the annotations actually on the map.
    *
-   * The initial state is read once, from the props - but this component then fetches the whole
-   * annotation set itself and replaces them. A caller that asks for an annotation the passed
-   * arrays did not contain (a mini map handed a polygon, a deep link opened before the data
-   * arrived) therefore had nothing selected, and nothing on the map was marked as the one being
-   * asked about.
+   * The initial state is read once, from the props - but the annotations may arrive later, from
+   * the query cache or from the caller. A place asked for before that (a deep link) would
+   * otherwise never be selected, and nothing on the map would be marked as the one asked about.
    */
   useEffect(() => {
     if (selectedAnnotationId === undefined || selectedAnnotationId === '') return;
@@ -154,18 +153,13 @@ export const MapLibreRenderer = ({
 
   // Sync openAnnotation reference when state updates
   useEffect(() => {
-    if (openAnnotation) {
-      const updatedPoint = annotationPoints.find((a) => a.id === openAnnotation.id);
-      if (updatedPoint && updatedPoint !== openAnnotation) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setOpenAnnotation(updatedPoint);
-        return;
-      }
-      const updatedPolygon = annotationPolygons.find((a) => a.id === openAnnotation.id);
-      if (updatedPolygon && updatedPolygon !== openAnnotation) {
-        setOpenAnnotation(updatedPolygon);
-      }
-    }
+    if (openAnnotation === undefined) return;
+    // the point first, as in the effect above: an area may have a pin with the same id
+    const updated =
+      annotationPoints.find((a) => a.id === openAnnotation.id) ??
+      annotationPolygons.find((a) => a.id === openAnnotation.id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (updated !== undefined && updated !== openAnnotation) setOpenAnnotation(updated);
   }, [annotationPoints, annotationPolygons, openAnnotation]);
 
   const { map, initializationFailed } = useMapInitialization(mapContainer, {
@@ -180,11 +174,13 @@ export const MapLibreRenderer = ({
   // address keeps the picker's parameters instead of naming a place.
   const searchParameters = useSearchParams();
   const isPickingForumSpot = enableSearch && searchParameters.get('pickForum') === '1';
+  const showDetails = !hideDrawer && !isPickingForumSpot;
+  const isPlaceOpen = showDetails && openAnnotation !== undefined;
   const noAnnotation = useCallback((): void => {}, []);
 
   useMapUrlSync(
     openAnnotation,
-    setOpenAnnotation,
+    openPlace,
     closeDrawer,
     annotationPoints,
     annotationPolygons,
@@ -204,39 +200,80 @@ export const MapLibreRenderer = ({
     );
   }, [annotationPolygons, openAnnotation?.id]);
 
-  // Filter annotations based on search term
-  const filteredAnnotationPoints = useMemo(() => {
-    if (searchTerm === '') {
-      return visibleAnnotationPoints;
-    }
-    return visibleAnnotationPoints.filter((annotation) => matchesSearch(annotation, searchTerm));
-  }, [visibleAnnotationPoints, searchTerm]);
+  const { starredEntries } = useStar();
+  const visibleAnnotations = useMemo(
+    () => [...visibleAnnotationPoints, ...visibleAnnotationPolygons],
+    [visibleAnnotationPoints, visibleAnnotationPolygons],
+  );
+  const { filters, activeFilter, setActiveFilter } = useMapFilter(
+    visibleAnnotations,
+    starredEntries,
+  );
+  const isNarrowed = searchTerm.trim() !== '' || activeFilter !== undefined;
 
-  const filteredAnnotationPolygons = useMemo(() => {
-    if (searchTerm === '') {
-      return visibleAnnotationPolygons;
-    }
-    return visibleAnnotationPolygons.filter((annotation) => matchesSearch(annotation, searchTerm));
-  }, [visibleAnnotationPolygons, searchTerm]);
+  // What the search and the filter leave of the places
+  const filteredAnnotationPoints = useMemo(
+    () =>
+      isNarrowed
+        ? visibleAnnotationPoints.filter(
+            (annotation) =>
+              matchesFilter(annotation, activeFilter, starredEntries) &&
+              matchesSearch(annotation, searchTerm),
+          )
+        : visibleAnnotationPoints,
+    [visibleAnnotationPoints, isNarrowed, activeFilter, starredEntries, searchTerm],
+  );
+  const filteredAnnotationPolygons = useMemo(
+    () =>
+      isNarrowed
+        ? visibleAnnotationPolygons.filter(
+            (annotation) =>
+              matchesFilter(annotation, activeFilter, starredEntries) &&
+              matchesSearch(annotation, searchTerm),
+          )
+        : visibleAnnotationPolygons,
+    [visibleAnnotationPolygons, isNarrowed, activeFilter, starredEntries, searchTerm],
+  );
 
   const searchResults = useMemo(
     () => [...filteredAnnotationPoints, ...filteredAnnotationPolygons],
     [filteredAnnotationPoints, filteredAnnotationPolygons],
   );
 
-  const handleSearch = useCallback(
-    (term: string) => {
-      setSearchTerm(term);
+  // A filter that finds markers only keeps every area, faintly, to show where on the Lagerplatz
+  // they are.
+  const dimAreas = activeFilter !== undefined && filteredAnnotationPolygons.length === 0;
+
+  /** Closes the open place when a new search or filter takes it off the map. */
+  const closeUnlessFound = useCallback(
+    (term: string, filterId: MapFilterId | undefined): void => {
       if (
-        openAnnotation &&
-        term !== '' &&
-        !filteredAnnotationPoints.some((a) => a.id === openAnnotation.id) &&
-        !filteredAnnotationPolygons.some((a) => a.id === openAnnotation.id)
+        openAnnotation !== undefined &&
+        !(
+          matchesFilter(openAnnotation, filterId, starredEntries) &&
+          matchesSearch(openAnnotation, term)
+        )
       ) {
         setOpenAnnotation(undefined);
       }
     },
-    [openAnnotation, filteredAnnotationPoints, filteredAnnotationPolygons, setSearchTerm],
+    [openAnnotation, starredEntries],
+  );
+
+  const handleSearch = useCallback(
+    (term: string) => {
+      setSearchTerm(term);
+      closeUnlessFound(term, activeFilter);
+    },
+    [setSearchTerm, closeUnlessFound, activeFilter],
+  );
+
+  const handleFilter = useCallback(
+    (filterId: MapFilterId | undefined) => {
+      setActiveFilter(filterId);
+      closeUnlessFound(searchTerm, filterId);
+    },
+    [setActiveFilter, closeUnlessFound, searchTerm],
   );
 
   // MapLibre could not acquire a WebGL context; degrade instead of crashing the page.
@@ -246,37 +283,56 @@ export const MapLibreRenderer = ({
 
   return (
     <MapContextProvider map={map}>
-      {openAnnotation && !hideDrawer && !isPickingForumSpot && (
+      {isPlaceOpen && (
         <AnnotationDetailsDrawer
           closeDrawer={closeDrawer}
           annotation={openAnnotation}
           locale={locale}
+          enableSearch={enableSearch}
+          campCenter={initialMapPose.initialMapCenter}
         />
       )}
       <div className="h-full w-full" ref={(element) => setMapContainer(element ?? undefined)} />
       {/* the picker brings its own bar, with the way back and the locate button */}
       {enableSearch && !isPickingForumSpot && (
-        <MapSearchRow
-          value={searchTerm}
-          onSearch={handleSearch}
-          results={searchResults}
-          placesQuery={placesQuery}
-        />
+        <>
+          <MapSearchRow
+            value={searchTerm}
+            onSearch={handleSearch}
+            results={searchResults}
+            placesQuery={placesQuery}
+            filters={filters}
+            activeFilter={activeFilter}
+            onFilter={handleFilter}
+            campCenter={initialMapPose.initialMapCenter}
+            isOnPanel={isPlaceOpen || openSpot !== undefined}
+            extraChips={<ForumReportsChip />}
+          />
+          <MapOfflineBoundsNotice initialMapPose={initialMapPose} />
+        </>
       )}
       {/* the forum belongs to the camp map, not to the small maps of a block or a message */}
       {enableSearch && (
         <ForumMapOverlays
           annotationPoints={annotationPoints}
           annotationPolygons={annotationPolygons}
+          openSpot={openSpot}
+          onOpenSpot={openForumSpot}
         />
       )}
       <MaplibreMap
         openAnnotation={openAnnotation}
-        setOpenAnnotation={isPickingForumSpot ? noAnnotation : setOpenAnnotation}
+        setOpenAnnotation={isPickingForumSpot ? noAnnotation : openPlace}
         campMapAnnotationPoints={filteredAnnotationPoints}
-        campMapAnnotationPolygons={filteredAnnotationPolygons}
+        campMapAnnotationPolygons={
+          dimAreas ? visibleAnnotationPolygons : filteredAnnotationPolygons
+        }
+        allAreas={annotationPolygons}
+        isCampMap={enableSearch}
+        isSearching={isNarrowed}
+        dimAreas={dimAreas}
         ceviLogoMarkers={ceviLogoMarkers}
-        // the search row brings its own locate button
+        // the page draws its own locate button
         mapControlOptions={{
           homeBearing: initialMapPose.bearing ?? 0,
           ...mapControlOptions,

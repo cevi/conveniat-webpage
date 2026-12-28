@@ -20,12 +20,6 @@ import type React from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
-const reportIssueText: StaticTranslationString = {
-  en: 'Report an Issue',
-  de: 'Problem melden',
-  fr: 'Signaler un problème',
-};
-
 const loginToReportText: StaticTranslationString = {
   en: 'Log in to report an issue',
   de: 'Anmelden, um ein Problem zu melden',
@@ -48,12 +42,6 @@ const offlineDescription: StaticTranslationString = {
   en: 'Internet connection required to report issues.',
   de: 'Internetverbindung erforderlich, um Probleme zu melden.',
   fr: 'Connexion Internet requise pour signaler des problèmes.',
-};
-
-const privateReportText: StaticTranslationString = {
-  de: 'Kernteam privat schreiben',
-  en: 'Write the core team privately',
-  fr: 'Écrire en privé à l’équipe centrale',
 };
 
 const rowClassName =
@@ -191,7 +179,7 @@ export const AnnotationForumAndReportSection: React.FC<{
         <Link href={composerHrefFor(coordinates, annotation)} className={rowClassName}>
           <ActionRowContent
             icon={Plus}
-            title={reportIssueText[locale]}
+            title={forumMapText.reportIssue[locale]}
             description={forumMapText.newPostHere[locale]}
           />
         </Link>
@@ -202,7 +190,7 @@ export const AnnotationForumAndReportSection: React.FC<{
             className="focus-visible:focus-surface hover:bg-quiet flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl text-[13px] font-semibold text-green-800"
           >
             <Lock className="h-4 w-4" aria-hidden="true" />
-            {privateReportText[locale]}
+            {forumMapText.privateReport[locale]}
           </Link>
         )}
       </>

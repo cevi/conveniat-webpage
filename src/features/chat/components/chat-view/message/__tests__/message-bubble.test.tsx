@@ -14,6 +14,8 @@ jest.mock('@/features/chat/components/chat-view/message/chat-image', () => ({
 jest.mock('@/features/chat/components/chat-view/message/image-message', () => ({
   ImageMessage: (): undefined => undefined,
 }));
+// places read the query cache through tRPC; these messages link to none
+jest.mock('@/trpc/client', () => ({ useTRPC: jest.fn() }));
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
 
 import type { ChatMessage } from '@/features/chat/api/types';

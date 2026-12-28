@@ -6,18 +6,28 @@ export const forumMapText = {
     en: 'Report something here',
     fr: 'Signaler quelque chose ici',
   },
-  closeMenu: { de: 'Schliessen', en: 'Close', fr: 'Fermer' },
-  layerOn: {
-    de: 'Meldungen auf der Karte ausblenden',
-    en: 'Hide reports on the map',
-    fr: 'Masquer les signalements sur la carte',
+  /** the title of a spot's sheet, by the map entry it belongs to */
+  nearPlace: { de: 'Bei {{place}}', en: 'Near {{place}}', fr: 'Près de {{place}}' },
+  /** the chip that shows the forum's reports on the map */
+  reports: { de: 'Meldungen', en: 'Reports', fr: 'Signalements' },
+  oneReportHere: { de: '1 Meldung hier', en: '1 report here', fr: '1 signalement ici' },
+  reportsHere: {
+    de: '{{count}} Meldungen hier',
+    en: '{{count}} reports here',
+    fr: '{{count}} signalements ici',
   },
-  layerOff: {
-    de: 'Meldungen auf der Karte einblenden',
-    en: 'Show reports on the map',
-    fr: 'Afficher les signalements sur la carte',
+  oneAffected: { de: '1 Person betroffen', en: '1 person affected', fr: '1 personne concernée' },
+  affected: {
+    de: '{{count}} Personen betroffen',
+    en: '{{count}} people affected',
+    fr: '{{count}} personnes concernées',
   },
-  reportsHere: { de: 'Meldungen hier', en: 'Reports here', fr: 'Signalements ici' },
+  reportIssue: { de: 'Problem melden', en: 'Report an Issue', fr: 'Signaler un problème' },
+  privateReport: {
+    de: 'Kernteam privat schreiben',
+    en: 'Write the core team privately',
+    fr: 'Écrire en privé à l’équipe centrale',
+  },
   pickTitle: { de: 'Standort wählen', en: 'Choose a location', fr: 'Choisir un emplacement' },
   pickHint: {
     de: 'Tippe auf den Ort, oder verschiebe die Karte, bis der Pin darauf steht.',
@@ -40,11 +50,6 @@ export const forumMapText = {
   cancel: { de: 'Abbrechen', en: 'Cancel', fr: 'Annuler' },
   locate: { de: 'Meinen Standort zeigen', en: 'Show my location', fr: 'Montrer ma position' },
   forum: { de: 'conveniat27 Forum', en: 'conveniat27 Forum', fr: 'Forum conveniat27' },
-  otherProblem: {
-    de: 'Anderes Problem melden',
-    en: 'Report another problem',
-    fr: 'Signaler un autre problème',
-  },
   newPostHere: {
     de: 'Neuer Beitrag mit diesem Ort',
     en: 'New post with this place',

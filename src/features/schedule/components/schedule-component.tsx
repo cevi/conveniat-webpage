@@ -17,7 +17,6 @@ import {
 } from '@/features/schedule/components/search-filter-bar';
 import { programmeLabels } from '@/features/schedule/constants/schedule-labels';
 import { ScheduleStatusProvider } from '@/features/schedule/context/schedule-status-context';
-import { useNow } from '@/features/schedule/hooks/use-now';
 import { useSchedule } from '@/features/schedule/hooks/use-schedule';
 import { useScheduleFilters } from '@/features/schedule/hooks/use-schedule-filter';
 import { useScheduleScope } from '@/features/schedule/hooks/use-schedule-scope';
@@ -30,6 +29,7 @@ import {
 import { dayKeyOf } from '@/features/schedule/utils/time-utils';
 import { buildTimeline } from '@/features/schedule/utils/timeline';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useNow } from '@/hooks/use-now';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { useStar } from '@/hooks/use-star';
 import { useTRPC } from '@/trpc/client';
