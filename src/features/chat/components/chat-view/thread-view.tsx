@@ -1,8 +1,9 @@
 'use client';
 import { OfflineBanner } from '@/components/offline-banner';
-import { EmptyState } from '@/components/ui/empty-state';
 import { PersonAvatar } from '@/components/ui/person-avatar';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import type { ChatMessage } from '@/features/chat/api/types';
+import { ThreadSkeleton } from '@/features/chat/components/chat-view/chat-skeleton';
 import { ChatTextAreaInput } from '@/features/chat/components/chat-view/chat-text-area-input';
 import { MessageList } from '@/features/chat/components/chat-view/message-list';
 import { ChatImage } from '@/features/chat/components/chat-view/message/chat-image';
@@ -20,8 +21,8 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { cn } from '@/utils/tailwindcss-override';
-import { ArrowLeft, Ban, ChevronRight, MessageSquareOff } from 'lucide-react';
+import { queryAvailability } from '@/utils/query-availability';
+import { ArrowLeft, Ban, ChevronRight } from 'lucide-react';
 import type React from 'react';
 import { useEffect } from 'react';
 
@@ -68,35 +69,6 @@ const backButtonLabel: StaticTranslationString = {
   en: 'Back',
   fr: 'Retour',
 };
-
-/** The thread's message while it loads: the avatar, name and time, two lines of text. */
-const ThreadRootSkeleton: React.FC = () => (
-  <div aria-hidden="true">
-    <div className="border-line border-b bg-white px-4 pt-4 pb-3">
-      <div className="flex items-center gap-3">
-        <div className="bg-quiet h-10 w-10 animate-pulse rounded-full" />
-        <div className="flex flex-col gap-1.5">
-          <div className="bg-quiet h-4 w-28 animate-pulse rounded" />
-          <div className="bg-quiet h-3 w-20 animate-pulse rounded" />
-        </div>
-      </div>
-      <div className="bg-quiet mt-4 h-5 w-4/5 animate-pulse rounded" />
-      <div className="bg-quiet mt-2 h-5 w-1/2 animate-pulse rounded" />
-      <div className="bg-quiet mt-4 mb-2 h-4 w-32 animate-pulse rounded" />
-    </div>
-    <div className="px-4 pt-4">
-      <div className="bg-quiet h-3 w-24 animate-pulse rounded" />
-    </div>
-    <div className="flex flex-col gap-3 px-2 py-4">
-      {['w-56', 'w-44'].map((width) => (
-        <div key={width} className="flex items-end gap-2 pl-2">
-          <div className="bg-quiet h-8 w-8 animate-pulse rounded-full" />
-          <div className={cn('bg-quiet h-14 animate-pulse rounded-[16px]', width)} />
-        </div>
-      ))}
-    </div>
-  </div>
-);
 
 /**
  * The message a thread answers, pinned above its replies on white: who wrote it and when, the
@@ -184,11 +156,12 @@ export const ThreadView: React.FC<ThreadViewProperties> = ({ threadId, onClose }
   const queryClient = useQueryClient();
 
   // Fetch parent message directly
-  const { data: parentMessage, isLoading: isLoadingParent } = useQuery(
+  const parentQuery = useQuery(
     trpc.chat.getMessage.queryOptions({
       messageId: threadId,
     }),
   );
+  const { data: parentMessage } = parentQuery;
 
   const { mutate: markThreadAsRead } = useMutation(
     trpc.chat.markThreadAsRead.mutationOptions({
@@ -279,13 +252,14 @@ export const ThreadView: React.FC<ThreadViewProperties> = ({ threadId, onClose }
 
       {/* Message List with Parent */}
       <div className="flex-1 overflow-hidden">
-        {isLoadingParent && <ThreadRootSkeleton />}
-        {!isLoadingParent && !parentMessage && (
-          <div className="flex h-full items-center justify-center">
-            <EmptyState icon={MessageSquareOff} title={threadFailedText[locale]} />
-          </div>
-        )}
-        {!isLoadingParent && parentMessage && (
+        {queryAvailability(parentQuery) === 'loading' && <ThreadSkeleton />}
+        <QueryUnavailable
+          query={parentQuery}
+          errorTitle={threadFailedText[locale]}
+          locale={locale}
+          className="flex h-full items-center justify-center"
+        />
+        {parentMessage && (
           <MessageList
             key={threadId}
             parentId={threadId}
