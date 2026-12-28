@@ -516,6 +516,15 @@ builds nothing. The release then opens a pull request that merges `main` back in
 carries the new version and the next release pull request is not out of date with its base. It
 auto-merges once the checks are green and only wants you when the merge conflicts.
 
+The concept pages and the Anleitungen at `/konzepte` live in the CMS, so no check notices when the
+code moves away from them. Before a release, go through what changed since the last tag and compare
+it with every page that shows or explains a changed screen, in the app or in `/admin`. Read the
+pages with the MCP tools `getConceptList` and `getConcept`. Where a screenshot, a GIF or a step no
+longer fits, take the picture again from the code of the release with invented content, and correct
+the text. Save it as a draft: it goes live when I say so, once the release is on production. Write
+into the description of the release pull request which pages you checked and which wait as a draft,
+or that no page is affected. A release without that line is not ready to merge.
+
 Write conventional commit titles in plain language, like `fix(chat): unread badge clears on
 reopen`.
 
