@@ -70,6 +70,12 @@ export function usePushNavigation(): {
   const [isPending, startTransition] = useTransition();
   /** The navigation started here and not settled yet, with the page it started from. */
   const inFlight = useRef<{ target: string; from: string } | undefined>(undefined);
+  /**
+   * Whether the transition has rendered as pending since it last ended. Only its end, a pending
+   * render followed by a settled one, says the router is done: StrictMode in development runs
+   * the effect below a second time on mount, before the transition has rendered at all.
+   */
+  const sawPending = useRef(false);
 
   const softNavigate = useCallback(
     (target: string): void => {
@@ -89,7 +95,12 @@ export function usePushNavigation(): {
   );
 
   useEffect(() => {
-    if (isPending) return;
+    if (isPending) {
+      sawPending.current = true;
+      return;
+    }
+    if (!sawPending.current) return;
+    sawPending.current = false;
     const navigation = inFlight.current;
     if (navigation === undefined) return;
     inFlight.current = undefined;
