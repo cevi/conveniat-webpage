@@ -225,31 +225,18 @@ const webPushRejectionOf = (
 };
 
 /**
- * FCM reports a dead token as the bare message `NotRegistered`, and a dead APNs token as
- * `APNs device token is disabled.`. Prefer the machine-readable code and keep the message
- * checks as a case-insensitive fallback.
+ * Decided by the Admin SDK's error code alone. The message is no signal: a deleted or revoked
+ * service account answers every send with `app/invalid-credential` and "invalid_grant: Invalid
+ * grant: account not found", and a text match on "not found" would then delete every native
+ * subscription at once.
  */
-const indicatesDeadToken = (message: string): boolean => {
-  const normalized = message.toLowerCase();
-  return (
-    normalized.includes('notregistered') ||
-    normalized.includes('not-registered') ||
-    normalized.includes('invalid-registration-token') ||
-    normalized.includes('registration-token-not-registered') ||
-    normalized.includes('device token is disabled') ||
-    normalized.includes('not a valid fcm registration token') ||
-    normalized.includes('not found') ||
-    normalized.includes('gone')
-  );
-};
-
 const isDeadFcmToken = (errorCode: string | undefined, message: string): boolean =>
   errorCode === 'messaging/registration-token-not-registered' ||
   errorCode === 'messaging/invalid-registration-token' ||
   // `invalid-argument` is also raised for a malformed payload, which is our bug and not the
-  // subscriber's - it only counts when the message names the token, so a bad payload can
-  // never delete healthy subscriptions.
-  indicatesDeadToken(message);
+  // subscriber's: it only counts when the message names the token.
+  (errorCode === 'messaging/invalid-argument' &&
+    message.toLowerCase().includes('registration token'));
 
 const errorMessageOf = (error: unknown): string =>
   error instanceof Error ? error.message : 'Unknown error';
