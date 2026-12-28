@@ -3,11 +3,13 @@
 import { EntryEditor } from '@/features/concepts/components/composer';
 import { useConcept } from '@/features/concepts/components/concept-context';
 import { mutedClassName, textButtonClassName } from '@/features/concepts/components/concept-styles';
+import { InlineText } from '@/features/concepts/components/rich-text';
 import { conceptErrorTexts } from '@/features/concepts/error-texts';
 import { useDeleteEntry } from '@/features/concepts/hooks/use-concept-feedback';
 import { conceptText, entryAuthor, formatConceptTime } from '@/features/concepts/texts';
 import type { ConceptEntry } from '@/features/concepts/types';
 import { entryDraft } from '@/features/concepts/utils/draft-store';
+import { linkedText } from '@/features/concepts/utils/linked-text';
 import { cn } from '@/utils/tailwindcss-override';
 import { userErrorMessage } from '@/utils/user-error-message';
 import type React from 'react';
@@ -93,7 +95,9 @@ export const EntryThread: React.FC<{ entries: ConceptEntry[] }> = ({ entries }) 
         <EntryEditor entry={entry} />
       ) : (
         <>
-          <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">{entry.text}</p>
+          <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">
+            <InlineText nodes={linkedText(entry.text)} />
+          </p>
           {entry.isOwn && !isPreview && <OwnEntryActions entry={entry} />}
         </>
       )}

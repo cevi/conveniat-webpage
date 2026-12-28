@@ -6,6 +6,7 @@ import {
   PAGE,
   PdfFlow,
   plainText,
+  plainTextWithLinks,
   printable,
   textRows,
   withMarker,
@@ -174,7 +175,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
         width,
         { ...SMALL, color: INK },
       ),
-      ...plain(entry.text, width),
+      ...rich(plainTextWithLinks(entry.text), width),
     ]);
 
   const pinsOf = (key: string): ConceptPin[] =>
