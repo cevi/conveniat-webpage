@@ -1,9 +1,9 @@
 'use client';
+import { MapUnavailableFallback } from '@/components/map/map-unavailable-fallback';
 import { CeviLogo } from '@/components/svg-logos/cevi-logo';
 import { ForumMapOverlays } from '@/features/map/components/forum/forum-map-overlays';
 import { AnnotationDetailsDrawer } from '@/features/map/components/map-annotations/annotation-details-drawer';
 import { MapSearchRow } from '@/features/map/components/map-search-row';
-import { MapUnavailableFallback } from '@/features/map/components/map-unavailable-fallback';
 import { MapContextProvider } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import { MaplibreMap } from '@/features/map/components/maplibre-renderer/maplibre-map';
 import { useMapInitialization } from '@/features/map/hooks/use-map-initialization';
