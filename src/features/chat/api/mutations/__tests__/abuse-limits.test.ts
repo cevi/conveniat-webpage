@@ -474,7 +474,11 @@ describe('reactions', () => {
 
     await as(ANNA).toggleReaction({ messageId: THREAD_ID, emoji: '👍' });
 
-    expect(writes.map((write) => write.operation)).toEqual(['messageReaction.deleteMany']);
+    // taking the reaction back is the content change the chat's resync sees
+    expect(writes.map((write) => write.operation)).toEqual([
+      'messageReaction.deleteMany',
+      'chat.update',
+    ]);
   });
 
   it('count every person on their own', async () => {
@@ -597,7 +601,10 @@ describe('adding participants', () => {
 
     await as(ANNA).addParticipants({ chatId: CHAT_ID, participantIds: [CARLA] });
 
-    expect(writes.map((write) => write.operation)).toEqual(['chatMembership.createMany']);
+    expect(writes.map((write) => write.operation)).toEqual([
+      'chatMembership.createMany',
+      'chat.update',
+    ]);
   });
 });
 

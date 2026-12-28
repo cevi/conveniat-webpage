@@ -124,6 +124,8 @@ const prisma = {
         type: ChatType.FORUM,
         archivedAt: null,
       }),
+    // a moved post counts as the content change of both topics, see `Chat.contentChangeSeq`
+    update: (): Promise<void> => Promise.resolve(),
   },
   user: {
     findUnique: ({ where }: { where: { uuid: string } }): Promise<unknown> => {

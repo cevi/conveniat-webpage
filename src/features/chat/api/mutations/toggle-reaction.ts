@@ -1,5 +1,6 @@
 import { chatError } from '@/features/chat/api/chat-errors';
 import { assertChatNotArchived } from '@/features/chat/api/checks/assert-can-write-in-chat';
+import { bumpChatContentChangeSeq } from '@/features/chat/api/utils/bump-chat-content-seq';
 
 import { type ChatRealtimeEvent, chatPubSub } from '@/lib/db/chat-pubsub';
 import poolPrisma from '@/lib/db/prisma';
@@ -148,6 +149,9 @@ export const toggleReaction = trpcBaseProcedure
         data: { messageId, userId: user.uuid, emoji },
       });
     }
+    // a reaction added or taken is a content change the seq of the message does not show,
+    // see `Chat.contentChangeSeq`
+    await bumpChatContentChangeSeq(prisma, message.chatId);
 
     const content = message.contentVersions[0]?.payload ?? {};
     // 5. Publish the real-time event once the reaction is committed, so clients that

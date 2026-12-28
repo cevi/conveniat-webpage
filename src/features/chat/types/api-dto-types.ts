@@ -45,6 +45,15 @@ export interface ChatWithMessagePreview {
   caseNumber?: string | undefined;
   lastMessage?: PreviewMessage | undefined;
   lastUpdate: Date;
+  /**
+   * The `seq` of the chat's last message, and the count of the changes that do not give a
+   * message a new position, see `Chat.lastMessageSeq` and `Chat.contentChangeSeq`. A client
+   * reconnecting after a gap compares both with what its cached list holds, and refetches or
+   * appends the chat's messages only when one of them moved, see #2794. Optional because chat
+   * lists persisted before these fields existed are restored without them.
+   */
+  lastMessageSeq?: number;
+  contentChangeSeq?: number;
   unreadCount: number;
   messageCount: number;
   /**

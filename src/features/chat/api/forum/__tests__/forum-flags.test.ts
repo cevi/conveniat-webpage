@@ -82,7 +82,11 @@ let audit: Record<string, unknown>[];
 const prisma = {
   $transaction: <T>(callback: (tx: unknown) => Promise<T>): Promise<T> => callback(prisma),
   $executeRaw: (): Promise<number> => Promise.resolve(0),
-  chat: { findUnique: (): Promise<unknown> => Promise.resolve({ type: ChatType.FORUM }) },
+  chat: {
+    findUnique: (): Promise<unknown> => Promise.resolve({ type: ChatType.FORUM }),
+    // hiding a post is the content change the chat's resync sees, see `Chat.contentChangeSeq`
+    update: (): Promise<void> => Promise.resolve(),
+  },
   message: {
     findUnique: (): Promise<unknown> =>
       Promise.resolve({

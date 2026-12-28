@@ -46,6 +46,10 @@ let hiddenFor: string[];
 /** The ChatInvite table, with the conditional update behaving like Postgres. */
 const prisma = {
   $transaction: <T>(callback: (tx: unknown) => Promise<T>): Promise<T> => callback(prisma),
+  chat: {
+    // joining counts as the content change it is, see `Chat.contentChangeSeq`
+    update: (): Promise<void> => Promise.resolve(),
+  },
   chatMembership: {
     updateManyAndReturn: ({
       where,

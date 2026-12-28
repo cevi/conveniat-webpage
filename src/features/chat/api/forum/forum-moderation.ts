@@ -25,6 +25,7 @@ import {
   findForumPostVisibility,
   publishForumThreadEvent,
 } from '@/features/chat/api/forum/forum-visibility';
+import { bumpChatContentChangeSeq } from '@/features/chat/api/utils/bump-chat-content-seq';
 import poolPrisma from '@/lib/db/prisma';
 import {
   FORUM_FLAG_REASONS,
@@ -249,6 +250,8 @@ const removeMessage = async (
     after: { reason: details.reason },
     note: details.note,
   });
+  // hiding or deleting changes what the chat shows without giving a message a new position
+  await bumpChatContentChangeSeq(prisma, message.chatId);
 };
 
 /** What happens after a removal commits: the author's push, open pages, the logs. */
@@ -541,6 +544,8 @@ export const restoreForumMessage = trpcBaseProcedure
       where: { messageId: message.uuid, resolvedAt: null },
       data: { resolvedAt: new Date() },
     });
+    // showing a hidden message again changes what the chat shows, see `Chat.contentChangeSeq`
+    await bumpChatContentChangeSeq(prisma, message.chatId);
     await recordForumAuditEvent(prisma, {
       action: 'RESTORED',
       post: {

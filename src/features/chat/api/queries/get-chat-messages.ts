@@ -1,10 +1,6 @@
 import { USER_RELEVANT_MESSAGE_EVENTS } from '@/features/chat/api/definitions';
 import type { ChatMessage } from '@/features/chat/api/types';
-import { findDeletedQuotedMessageIds } from '@/features/chat/api/utils/deleted-messages';
-import { getStatusFromMessageEvents } from '@/features/chat/api/utils/get-status-from-message-events';
-import { findThreadSummaries } from '@/features/chat/api/utils/thread-summaries';
-import { toChatMessage } from '@/features/chat/api/utils/to-chat-message';
-import { findTopicAdminIds } from '@/features/chat/api/utils/topic-admins';
+import { toChatMessages } from '@/features/chat/api/utils/to-chat-messages';
 import { ChatType, MessageEventType } from '@/lib/prisma/enums';
 import { trpcBaseProcedure } from '@/trpc/init';
 import { createLogger } from '@/utils/server-logger';
@@ -125,69 +121,10 @@ export const getChatMessages = trpcBaseProcedure
         'chat.next_cursor': nextCursor,
       });
 
-      const [deletedQuotedIds, threads, topicAdminIds] = await Promise.all([
-        findDeletedQuotedMessageIds(
-          prisma,
-          messages.map((message) => message.contentVersions[0]?.payload),
-        ),
-        findThreadSummaries(
-          prisma,
-          messages.map((message) => message.uuid),
-        ),
-        findTopicAdminIds(
-          prisma,
-          chat,
-          messages.map((message) => message.senderId),
-        ),
-      ]);
-
-      // the function behind each of their badges; loaded only then, as it reads Payload
-      const kernteamLabels =
-        topicAdminIds.size === 0
-          ? undefined
-          : await import('@/features/chat/api/forum/forum-kernteam-labels').then(
-              ({ findKernteamLabelsOfTopic }) =>
-                findKernteamLabelsOfTopic(
-                  prisma,
-                  // a conversation's Kernteam is its topic's
-                  chat.forumTopicId ?? chat.uuid,
-                  topicAdminIds,
-                  ctx.locale,
-                ),
-            );
-
-      // hidden and deleted comments of a forum thread: their placeholders, and their content
-      // only for their writer and the moderators
-      const forumRemovals =
-        chat.type === ChatType.FORUM || chat.type === ChatType.FORUM_CONVERSATION
-          ? await import('@/features/chat/api/forum/forum-visibility').then(
-              ({ describeForumRemovals }) =>
-                describeForumRemovals(prisma, ctx.user, chat.uuid, messages),
-            )
-          : undefined;
-
-      const mappedMessages = messages.map((message) => {
-        const isReadByAdmin = chat.adminReadAt !== null && message.createdAt <= chat.adminReadAt;
-        return toChatMessage(message, {
-          status: isReadByAdmin
-            ? MessageEventType.READ
-            : getStatusFromMessageEvents(message.messageEvents),
-          deletedQuotedIds,
-          threads,
-          topicAdminIds,
-          ...(kernteamLabels === undefined ? {} : { kernteamLabels }),
-          ...(forumRemovals === undefined
-            ? {}
-            : {
-                forumRemovals: forumRemovals.removals,
-                hiddenIds: forumRemovals.hidden,
-                forumFlags: forumRemovals.flags,
-              }),
-        });
-      });
+      const items = await toChatMessages(prisma, ctx.user, ctx.locale, chat, messages);
 
       return {
-        items: mappedMessages,
+        items,
         nextCursor,
       };
     },
