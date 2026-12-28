@@ -1,32 +1,37 @@
 'use client';
-import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { ForumLocationPicker } from '@/features/map/components/forum/forum-location-picker';
-import { forumMapText } from '@/features/map/components/forum/forum-map-texts';
+import { ForumReportsChip } from '@/features/map/components/forum/forum-reports-chip';
+import {
+  ForumSpotSheet,
+  type ForumMapPost,
+} from '@/features/map/components/forum/forum-spot-sheet';
+import {
+  setForumReportsShown,
+  useForumAvailable,
+  useForumReportsShown,
+} from '@/features/map/components/forum/use-forum-reports-layer';
+import { LocationPin } from '@/features/map/components/maplibre-renderer/dynamic-lucid-icon-renderer';
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
-import { composerHrefFor, findNearestAnnotation } from '@/features/map/utils/nearest-annotation';
-import { useAuthStatus } from '@/hooks/use-auth-status';
+import { findNearestAnnotation } from '@/features/map/utils/nearest-annotation';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
-import { distanceInMetres, forumStatusLabel, type ForumPostSummary } from '@/lib/forum-shared';
+import { distanceInMetres, FORUM_NEARBY_RADIUS_METRES } from '@/lib/forum-shared';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { cn } from '@/utils/tailwindcss-override';
-import { ChevronRight, MessageCircleQuestion, X } from 'lucide-react';
+import { reactToDomElement } from '@/utils/react-to-dom-element';
 import {
   Marker,
   type Map as MaplibreMap,
   type MapMouseEvent,
   type MapTouchEvent,
 } from 'maplibre-gl';
-import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
-const LAYER_STORAGE_KEY = 'conveniat:map-forum-layer';
 const LONG_PRESS_MS = 550;
 /** posts closer than this share one marker */
 const CLUSTER_METRES = 15;
@@ -34,10 +39,17 @@ const CLUSTER_METRES = 15;
 interface Cluster {
   key: string;
   coordinates: [number, number];
-  posts: ForumPostSummary[];
+  posts: ForumMapPost[];
 }
 
-const clusterPosts = (posts: readonly ForumPostSummary[]): Cluster[] => {
+/** A spot whose sheet is open: one somebody pressed, or the reports behind a marker. */
+interface OpenSpot {
+  coordinates: [number, number];
+  /** one of the reports behind the marker; missing for a pressed spot, which lists what is near */
+  postId?: string;
+}
+
+const clusterPosts = (posts: readonly ForumMapPost[]): Cluster[] => {
   const clusters: Cluster[] = [];
   for (const post of posts) {
     if (post.location === null) continue;
@@ -58,13 +70,29 @@ const clusterPosts = (posts: readonly ForumPostSummary[]): Cluster[] => {
   return clusters;
 };
 
-/** Whether the forum is on for this deployment and the user can use it: signed in. */
-const useForumAvailable = (locale: Locale): boolean => {
-  const trpc = useTRPC();
-  const status = useAuthStatus();
-  const { data } = useQuery(trpc.appContent.getDashboardConfig.queryOptions({ locale }));
-  return status === 'authenticated' && data?.featureFlags.forumEnabled !== false;
-};
+const findClusterOf = (postId: string, clusters: readonly Cluster[]): Cluster | undefined =>
+  clusters.find(({ posts }) => posts.some((post) => post.id === postId));
+
+/**
+ * The open reports at a pressed spot, the closest first: those within a few steps of it and those
+ * about the map entry it belongs to, which an area can hold further away.
+ */
+const findPostsNear = (
+  spot: [number, number],
+  annotationId: string | undefined,
+  posts: readonly ForumMapPost[],
+): ForumMapPost[] =>
+  posts
+    .flatMap((post) => {
+      if (post.location === null || post.status === 'DONE') return [];
+      const distance = distanceInMetres({ longitude: spot[0], latitude: spot[1] }, post.location);
+      const isHere =
+        distance <= FORUM_NEARBY_RADIUS_METRES ||
+        (annotationId !== undefined && post.location.annotationId === annotationId);
+      return isHere ? [{ post, distance }] : [];
+    })
+    .toSorted((a, b) => a.distance - b.distance)
+    .map(({ post }) => post);
 
 /** The open posts with a place, as count markers; a tap opens the posts of that spot. */
 const useForumMarkers = (
@@ -78,7 +106,7 @@ const useForumMarkers = (
       const element = document.createElement('button');
       element.type = 'button';
       element.className =
-        'flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-full border-2 border-[#47564C] bg-white px-1.5 text-[12px] font-extrabold text-[#47564C] shadow-[0_1px_4px_rgba(0,0,0,0.25)]';
+        'bg-conveniat-green flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white px-1.5 text-[13px] font-extrabold text-white shadow-[0_2px_6px_rgba(0,0,0,0.28)] before:absolute before:-inset-2';
       element.textContent = String(cluster.posts.length);
       element.setAttribute(
         'aria-label',
@@ -96,13 +124,34 @@ const useForumMarkers = (
   }, [map, clusters, onOpen]);
 };
 
+/** A pin at the pressed spot, for as long as its sheet is open, kept clear of the sheet. */
+const usePressedPin = (map: MaplibreMap | undefined, spot: [number, number] | undefined): void => {
+  useEffect(() => {
+    if (map === undefined || spot === undefined) return;
+    const element = reactToDomElement(
+      <div className="text-conveniat-green">
+        <LocationPin color="currentColor" />
+      </div>,
+    );
+    element.className = 'pointer-events-none z-[5]';
+    const marker = new Marker({ element, anchor: 'bottom' }).setLngLat(spot).addTo(map);
+    // the sheet covers the lower half of the map
+    const { y } = map.project(spot);
+    const height = map.getContainer().clientHeight;
+    if (y > height / 2) map.panBy([0, y - height / 3]);
+    return (): void => {
+      marker.remove();
+    };
+  }, [map, spot]);
+};
+
 /**
  * A long press on the map, or a right click on a desktop, hands the spot to `onPress`. A press
  * that moves is a pan, not a press.
  */
 const useLongPress = (
   map: MaplibreMap | undefined,
-  onPress: (spot: [number, number], screen: { x: number; y: number }) => void,
+  onPress: (spot: [number, number]) => void,
 ): void => {
   useEffect(() => {
     if (map === undefined) return;
@@ -114,14 +163,16 @@ const useLongPress = (
     const onTouchStart = (event: MapTouchEvent): void => {
       cancel();
       if (event.points.length !== 1) return;
-      const { lngLat, point } = event;
+      const { lngLat } = event;
       timer = setTimeout(() => {
-        onPress([lngLat.lng, lngLat.lat], { x: point.x, y: point.y });
+        onPress([lngLat.lng, lngLat.lat]);
       }, LONG_PRESS_MS);
     };
     const onContextMenu = (event: MapMouseEvent): void => {
       event.preventDefault();
-      onPress([event.lngLat.lng, event.lngLat.lat], { x: event.point.x, y: event.point.y });
+      // Android sends this for a long press as well, just before the timer would fire
+      cancel();
+      onPress([event.lngLat.lng, event.lngLat.lat]);
     };
     map.on('touchstart', onTouchStart);
     map.on('touchend', cancel);
@@ -141,96 +192,101 @@ const useLongPress = (
   }, [map, onPress]);
 };
 
-/** A layer toggle remembered on the device, on by default. */
-const useLayerToggle = (): [boolean, () => void] => {
-  const [shown, setShown] = useState(true);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the device
-    setShown(localStorage.getItem(LAYER_STORAGE_KEY) !== 'off');
-  }, []);
-  const toggle = (): void => {
-    setShown((previous) => {
-      localStorage.setItem(LAYER_STORAGE_KEY, previous ? 'off' : 'on');
-      return !previous;
-    });
-  };
-  return [shown, toggle];
-};
-
-/** Opens the posts of the spot a link names, `?forumPost=<id>`, once the map is there. */
-const useForumPostDeepLink = (
-  map: MaplibreMap | undefined,
-  clusters: readonly Cluster[],
-  onOpen: (cluster: Cluster) => void,
-): void => {
+/** The post a link names, `?forumPost=<id>`, which the list of open reports may not hold. */
+const useLinkedPost = (): ForumMapPost | undefined => {
   const trpc = useTRPC();
   const postId = useSearchParams().get('forumPost');
-  const [handled, setHandled] = useState<string | undefined>();
   const { data } = useQuery(
     trpc.forum.getForumPost.queryOptions(
       { postId: postId ?? '' },
       { enabled: postId !== null && /^[\da-f-]{36}$/i.test(postId) },
     ),
   );
+  return data;
+};
+
+/** Shows the reports and opens the one a link names, once per visit of the page. */
+const useOpenLinkedPost = (
+  map: MaplibreMap | undefined,
+  linkedPost: ForumMapPost | undefined,
+  clusters: readonly Cluster[],
+  onOpen: (cluster: Cluster) => void,
+): void => {
+  const opened = useRef<string | undefined>(undefined);
+  // Next.js hides a page that is left and keeps its state, so the same link has to work again
+  useEffect(
+    () => (): void => {
+      opened.current = undefined;
+    },
+    [],
+  );
   useEffect(() => {
-    if (map === undefined || data?.location == undefined || handled === data.id) return;
-    const coordinates: [number, number] = [data.location.longitude, data.location.latitude];
-    map.flyTo({ center: coordinates, zoom: Math.max(map.getZoom(), 17) });
-    const cluster = clusters.find((candidate) =>
-      candidate.posts.some((post) => post.id === data.id),
-    ) ?? { key: data.id, coordinates, posts: [data] };
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- once per linked post
-    setHandled(data.id);
+    if (map === undefined || linkedPost === undefined || opened.current === linkedPost.id) return;
+    const cluster = findClusterOf(linkedPost.id, clusters);
+    if (cluster === undefined) return;
+    opened.current = linkedPost.id;
+    setForumReportsShown(true, { remember: false });
+    map.flyTo({ center: cluster.coordinates, zoom: Math.max(map.getZoom(), 17) });
     onOpen(cluster);
-  }, [map, data, clusters, handled, onOpen]);
+  }, [map, linkedPost, clusters, onOpen]);
 };
 
 /**
- * The forum on the camp map: the open reports as a layer, a long press to report a spot, the
- * spot picker of the composer (`?pickForum=1`), and links to a post's spot (`?forumPost=`).
- * Only for a signed-in user where the forum is on; the map itself stays public.
+ * The forum on the camp map: the open reports as a layer behind the chip "Meldungen", a long press
+ * to report a spot, the spot picker of the composer (`?pickForum=1`), and links to a post's spot
+ * (`?forumPost=`). Only for a signed-in user where the forum is on; the map itself stays public.
  */
 export const ForumMapOverlays: React.FC<{
   annotationPoints: readonly CampMapAnnotationPoint[];
   annotationPolygons: readonly CampMapAnnotationPolygon[];
-}> = ({ annotationPoints, annotationPolygons }) => {
+  /** called when a spot opens its sheet, which takes the place of the details of a map entry */
+  onOpenSpot: () => void;
+}> = ({ annotationPoints, annotationPolygons, onOpenSpot }) => {
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const map = useMap();
-  const router = useRouter();
   const parameters = useSearchParams();
   const isPicking = parameters.get('pickForum') === '1';
   const topicId = parameters.get('topic');
   const available = useForumAvailable(locale);
-  const [shown, toggleShown] = useLayerToggle();
-  const [openCluster, setOpenCluster] = useState<Cluster | undefined>();
-  const [pressed, setPressed] = useState<
-    { spot: [number, number]; screen: { x: number; y: number } } | undefined
-  >();
+  const shown = useForumReportsShown();
+  const [openSpot, setOpenSpot] = useState<OpenSpot | undefined>();
 
   const { data } = useQuery(
     trpc.forum.getForumPostMapList.queryOptions({}, { enabled: available }),
   );
-  const clusters = useMemo(
-    () => (shown && !isPicking ? clusterPosts(Array.isArray(data) ? data : []) : []),
-    [data, shown, isPicking],
-  );
-  const open = useMemo(
-    () =>
-      (cluster: Cluster): void =>
-        setOpenCluster(cluster),
-    [],
-  );
-  const press = useMemo(
-    () =>
-      (spot: [number, number], screen: { x: number; y: number }): void =>
-        setPressed({ spot, screen }),
-    [],
+  const linkedPost = useLinkedPost();
+  const posts = useMemo((): ForumMapPost[] => {
+    const open: ForumMapPost[] = Array.isArray(data) ? data : [];
+    return linkedPost === undefined || open.some((post) => post.id === linkedPost.id)
+      ? open
+      : [...open, linkedPost];
+  }, [data, linkedPost]);
+  const clusters = useMemo(() => clusterPosts(posts), [posts]);
+  const visibleClusters = useMemo(
+    () => (shown && !isPicking ? clusters : []),
+    [clusters, shown, isPicking],
   );
 
-  useForumMarkers(available ? map : undefined, clusters, open);
+  const openCluster = useCallback(
+    (cluster: Cluster): void => {
+      onOpenSpot();
+      setOpenSpot({ coordinates: cluster.coordinates, postId: cluster.key });
+    },
+    [onOpenSpot],
+  );
+  const press = useCallback(
+    (coordinates: [number, number]): void => {
+      onOpenSpot();
+      setOpenSpot({ coordinates });
+    },
+    [onOpenSpot],
+  );
+
+  useForumMarkers(available ? map : undefined, visibleClusters, openCluster);
   useLongPress(available && !isPicking ? map : undefined, press);
-  useForumPostDeepLink(available ? map : undefined, clusters, open);
+  usePressedPin(map, openSpot?.postId === undefined ? openSpot?.coordinates : undefined);
+  useOpenLinkedPost(available && !isPicking ? map : undefined, linkedPost, clusters, openCluster);
 
   if (!available) return <></>;
   if (isPicking) {
@@ -243,106 +299,30 @@ export const ForumMapOverlays: React.FC<{
     );
   }
 
-  const pressedAnnotation =
-    pressed === undefined
+  const annotation =
+    openSpot === undefined
       ? undefined
-      : findNearestAnnotation(pressed.spot, annotationPoints, annotationPolygons);
+      : findNearestAnnotation(openSpot.coordinates, annotationPoints, annotationPolygons);
+  let postsHere: ForumMapPost[] = [];
+  if (openSpot?.postId !== undefined) {
+    postsHere = findClusterOf(openSpot.postId, clusters)?.posts ?? [];
+  } else if (openSpot !== undefined) {
+    postsHere = findPostsNear(openSpot.coordinates, annotation?.id, posts);
+  }
 
   return (
     <>
-      {/* under MapLibre's compass, which ends at 108px (see style-overrides.css) */}
-      <button
-        type="button"
-        onClick={toggleShown}
-        aria-pressed={shown}
-        aria-label={shown ? forumMapText.layerOn[locale] : forumMapText.layerOff[locale]}
-        title={shown ? forumMapText.layerOn[locale] : forumMapText.layerOff[locale]}
-        className={cn(
-          'absolute top-[calc(116px+var(--app-logo-overhang,0px))] right-4 z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full shadow-[0_2px_10px_rgba(0,0,0,0.15)]',
-          shown
-            ? 'bg-conveniat-green focus-visible:focus-surface-filled text-white'
-            : 'hover:bg-quiet focus-visible:focus-surface bg-white text-green-900',
-        )}
-      >
-        <MessageCircleQuestion className="h-5 w-5" aria-hidden="true" />
-      </button>
-
-      {pressed !== undefined && (
-        <div
-          className="border-line absolute z-40 flex w-60 -translate-x-1/2 flex-col rounded-[14px] border bg-white p-1 shadow-[0_6px_18px_rgba(0,0,0,0.18)]"
-          style={{ left: pressed.screen.x, top: pressed.screen.y + 12 }}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              router.push(composerHrefFor(pressed.spot, pressedAnnotation, topicId));
-              setPressed(undefined);
-            }}
-            className="focus-visible:focus-surface hover:bg-quiet flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-left text-[14px] font-semibold text-green-900"
-          >
-            <MessageCircleQuestion
-              className="text-conveniat-green h-4 w-4 shrink-0"
-              aria-hidden="true"
-            />
-            <span className="min-w-0">
-              {forumMapText.reportHere[locale]}
-              {pressedAnnotation !== undefined && (
-                <span className="block truncate text-[12px] font-normal text-green-700">
-                  {pressedAnnotation.title}
-                </span>
-              )}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPressed(undefined)}
-            aria-label={forumMapText.closeMenu[locale]}
-            className="focus-visible:focus-surface hover:bg-quiet border-line absolute -top-3 -right-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border bg-white text-green-800"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
-      <BottomSheet
-        open={openCluster !== undefined}
-        onOpenChange={(next) => !next && setOpenCluster(undefined)}
-        title={forumMapText.reportsHere[locale]}
-      >
-        <ul className="border-line divide-line mb-3 divide-y overflow-hidden rounded-[14px] border bg-white">
-          {openCluster?.posts.map((post) => (
-            <li key={post.id}>
-              <Link
-                href={`/app/forum/${post.id}`}
-                className="focus-visible:focus-surface hover:bg-quiet flex min-h-14 items-center gap-3 px-4 py-2.5"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="text-heading block truncate text-[15px] font-semibold">
-                    {post.title}
-                  </span>
-                  <span className="text-[12px] text-green-700">
-                    {forumStatusLabel[post.status][locale]} · {post.likeCount} 👍 ·{' '}
-                    {post.commentCount} 💬
-                  </span>
-                </span>
-                <ChevronRight className="h-5 w-5 text-green-500" aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {openCluster !== undefined && (
-          <Link
-            href={composerHrefFor(
-              openCluster.coordinates,
-              findNearestAnnotation(openCluster.coordinates, annotationPoints, annotationPolygons),
-              topicId,
-            )}
-            className="focus-visible:focus-surface border-rail hover:bg-quiet mb-2 flex h-11 items-center justify-center rounded-xl border bg-white text-[15px] font-semibold text-green-900"
-          >
-            {forumMapText.otherProblem[locale]}
-          </Link>
-        )}
-      </BottomSheet>
+      {/* the corner of the map that MapLibre's controls and the search leave free */}
+      <div className="pointer-events-none absolute bottom-[calc(8px+var(--app-tab-bar-height,0px))] left-[16px] z-40">
+        <ForumReportsChip />
+      </div>
+      <ForumSpotSheet
+        spot={openSpot?.coordinates}
+        annotation={annotation}
+        posts={postsHere}
+        topicId={topicId}
+        onClose={() => setOpenSpot(undefined)}
+      />
     </>
   );
 };
