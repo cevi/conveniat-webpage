@@ -234,6 +234,46 @@ describe('sendPushToDevice native', () => {
     });
   });
 
+  it('reports a token FCM calls invalid as a device that unsubscribed', async () => {
+    mockSendFcmNotification.mockResolvedValueOnce({
+      success: false,
+      error: 'The registration token is not a valid FCM registration token',
+      errorCode: 'messaging/invalid-argument',
+    });
+
+    await expect(sendPushToDevice(nativeDevice, message, options)).resolves.toMatchObject({
+      outcome: 'expired',
+    });
+  });
+
+  // A malformed payload is our bug: it fails for every device and must cost none of them.
+  it('keeps the device when FCM refuses the payload rather than the token', async () => {
+    mockSendFcmNotification.mockResolvedValueOnce({
+      success: false,
+      error: "Invalid value at 'message.data[0].value' (TYPE_STRING), not found",
+      errorCode: 'messaging/invalid-argument',
+    });
+
+    await expect(sendPushToDevice(nativeDevice, message, options)).resolves.toMatchObject({
+      outcome: 'failed',
+    });
+  });
+
+  // What Google answers when the service account was deleted or its key revoked.
+  it('keeps the device when our own Firebase credential is refused', async () => {
+    mockSendFcmNotification.mockResolvedValueOnce({
+      success: false,
+      error:
+        'Credential implementation provided to initializeApp() via the "credential" property failed to fetch a valid Google OAuth2 access token with the following error: "Error fetching access token: invalid_grant (Invalid grant: account not found)".',
+      errorCode: 'app/invalid-credential',
+    });
+
+    await expect(sendPushToDevice(nativeDevice, message, options)).resolves.toMatchObject({
+      outcome: 'failed',
+      fcmErrorCode: 'app/invalid-credential',
+    });
+  });
+
   it('retries while FCM is unavailable', async () => {
     mockSendFcmNotification.mockResolvedValueOnce({
       success: false,
