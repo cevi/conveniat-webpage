@@ -417,6 +417,10 @@ describe('sendFormEmail', () => {
   it('deletes the set-aside attachments once the mail of such a row has left', async () => {
     const { payload, rows } = payloadDouble();
     const id = await createFormEmailRecord(payload, confirmation, 'submission-1');
+    mockSendTrackedEmail.mockImplementation(() => {
+      Object.assign(rows[0] ?? {}, { deliveryStatus: 'success' });
+      return Promise.resolve({ success: true, outgoingEmailId: id });
+    });
 
     await sendFormEmail(payload, confirmation, 'submission-1', id);
 
@@ -424,6 +428,17 @@ describe('sendFormEmail', () => {
     expect((mockSendTrackedEmail.mock.calls[0] as unknown[])[5]).toBe(true);
     expect(s3Calls('delete')).toEqual(s3Calls('put'));
     expect(rows[0]?.['queuedAttachments']).toEqual([]);
+  });
+
+  it('keeps the attachments while the row does not say the mail has left', async () => {
+    const { payload, rows } = payloadDouble();
+    const id = await createFormEmailRecord(payload, confirmation, 'submission-1');
+
+    // sent, but the result could not be written onto the row
+    await sendFormEmail(payload, confirmation, 'submission-1', id);
+
+    expect(s3Calls('delete')).toEqual([]);
+    expect(rows[0]?.['queuedAttachments']).toHaveLength(1);
   });
 
   it('leaves a mail the queue already took back to the queue', async () => {

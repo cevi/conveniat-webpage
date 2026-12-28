@@ -432,12 +432,11 @@ export const sendFormEmail = async (
       : true,
   );
   if (result.rateLimited === true) await holdQueue(payload, result.outgoingEmailId);
-  // Kept after a failed send, so that "resend" on the row still carries them.
+  // Kept after a failed send, so that "resend" on the row still carries them, and while the
+  // row is not recorded as sent, because the queue would then send it again.
   if (result.success && outgoingEmailId !== undefined && attachmentsOf(email).length > 0) {
-    await releaseQueuedAttachments(
-      payload,
-      await payload.findByID({ collection: 'outgoing-emails', id: outgoingEmailId }),
-    );
+    const row = await payload.findByID({ collection: 'outgoing-emails', id: outgoingEmailId });
+    if (row.deliveryStatus === 'success') await releaseQueuedAttachments(payload, row);
   }
   return result;
 };
