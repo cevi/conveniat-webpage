@@ -16,10 +16,16 @@ export const HOME_LABEL_LAYER_ID = 'home-quartier-label-layer';
 export const LANDMARK_PINS_LAYER_ID = 'annotation-points-landmark-layer';
 
 /**
+ * The `icon-size` of the pins and the sign. At exactly 1 MapLibre draws an icon without smoothing,
+ * which leaves a round one with a jagged edge wherever it does not sit on whole pixels.
+ */
+export const SMOOTH_ICON_SIZE = 1.001;
+
+/**
  * What the app draws on the camp map, from the bottom to the top. MapLibre places names and pins
  * from the top down, so a layer further down this list also wins the room it needs.
  */
-const CAMP_LAYER_ORDER: readonly string[] = [
+export const CAMP_LAYER_ORDER: readonly string[] = [
   AREA_FILL_LAYER_ID,
   AREA_OUTLINE_LAYER_ID,
   HOME_CASING_LAYER_ID,

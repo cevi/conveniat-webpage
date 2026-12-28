@@ -802,16 +802,14 @@ export interface CampMapAnnotation {
    */
   geometry?: [number, number] | null;
   /**
-   * Enter the coordinates for the polygon. A closed polygon requires at least 3 points.
+   * The corners of the area in order along its outline, at least 3. The outline closes by itself, so the first corner is not repeated at the end.
    */
   polygonCoordinates?:
     | {
+        longitude: number;
+        latitude: number;
         [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
+      }[]
     | null;
   /**
    * If checked, the title is shown next to the marker as soon as the map is zoomed in far enough.
@@ -5787,7 +5785,7 @@ export interface Go {
   deletedAt?: string | null;
 }
 /**
- * Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. Every capability below is off until you tick it, and the key can never do more than the user it belongs to. Copy the key before saving — it is shown only once.
+ * Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. Every capability below is off until you tick it, and the key can never do more than the user it belongs to. You see and manage your own keys here; full admins see all of them. Copy the key before saving — it is shown only once.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-mcp-api-keys".
@@ -5795,7 +5793,7 @@ export interface Go {
 export interface PayloadMcpApiKey {
   id: string;
   /**
-   * The user this key acts as. Every read and write the MCP client makes is checked against this user's roles, so the key inherits their permissions — and nothing more. Defaults to you.
+   * The user this key acts as. Every read and write the MCP client makes is checked against this user's roles, so the key inherits their permissions — and nothing more. A key always belongs to whoever created it.
    */
   user: string | User;
   /**
@@ -5848,11 +5846,33 @@ export interface PayloadMcpApiKey {
      */
     update?: boolean | null;
   };
+  campMapAnnotations?: {
+    /**
+     * Allow clients to find camp-map-annotations.
+     */
+    find?: boolean | null;
+    /**
+     * The camp map has no drafts: whatever the client writes is on the map in the app at once. An earlier state can be restored under “Versions” of the place.
+     */
+    create?: boolean | null;
+    /**
+     * The camp map has no drafts: whatever the client writes is on the map in the app at once. An earlier state can be restored under “Versions” of the place.
+     */
+    update?: boolean | null;
+  };
   'payload-mcp-tool'?: {
     /**
      * Lets the client put drafts live and take documents offline, one locale at a time. Without it, everything the client writes waits as a draft for an editor.
      */
     setPublishingStatus?: boolean | null;
+    /**
+     * Lets the client delete places one by one. A deleted place leaves the map in the app at once and goes to the trash, where it can be restored.
+     */
+    deleteCampMapPlace?: boolean | null;
+    /**
+     * Lets the client look at the map, also with changes it has not saved yet. Needs “Find” on the camp map as well.
+     */
+    renderCampMap?: boolean | null;
   };
   updatedAt: string;
   createdAt: string;
@@ -9362,10 +9382,19 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         create?: T;
         update?: T;
       };
+  campMapAnnotations?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
+      };
   'payload-mcp-tool'?:
     | T
     | {
         setPublishingStatus?: T;
+        deleteCampMapPlace?: T;
+        renderCampMap?: T;
       };
   updatedAt?: T;
   createdAt?: T;

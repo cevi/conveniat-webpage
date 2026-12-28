@@ -41,6 +41,8 @@ AnnotationPointField.admin = {
 export const CampMapAnnotationsCollection: CollectionConfig = {
   slug: 'camp-map-annotations',
   trash: true,
+  // no drafts: a save is on the map at once, and an older state can be restored
+  versions: { maxPerDoc: 100 },
   hooks: { afterChange: [flushPageCacheOnChange], afterDelete: [flushPageCacheOnDelete] },
 
   labels: {
