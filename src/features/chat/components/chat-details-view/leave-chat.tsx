@@ -14,20 +14,22 @@ import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useLeaveChatMutation } from '@/features/chat/hooks/use-leave-chat-mutation';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { chatErrorTexts } from '@/lib/chat-error-texts';
 import { ChatMembershipPermission } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { userErrorMessage } from '@/utils/user-error-message';
 import { Loader2, LogOut } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
-const localizedLeaveChat: StaticTranslationString = {
-  en: 'Leave chat',
-  de: 'Chat verlassen',
-  fr: 'Quitter la discussion',
+const localizedLeaveGroup: StaticTranslationString = {
+  en: 'Leave group',
+  de: 'Gruppe verlassen',
+  fr: 'Quitter le groupe',
 };
 
 /** The question names the chat, so leaving the wrong one shows before it happens. */
@@ -45,26 +47,20 @@ const localizedLeaveChatWarning: StaticTranslationString = {
     'Du erhältst und siehst die Nachrichten dieses Chats nicht mehr. Die anderen Mitglieder ' +
     'sehen, dass du ihn verlassen hast. Ein Admin kann dich später wieder hinzufügen.',
   fr:
-    'Vous ne recevrez et ne verrez plus les messages de cette discussion. Les autres membres ' +
-    "verront que vous l'avez quittée. Un admin pourra vous y ajouter à nouveau plus tard.",
+    'Tu ne recevras et ne verras plus les messages de ce chat. Les autres membres verront que ' +
+    'tu l’as quitté. Un admin pourra t’y ajouter à nouveau plus tard.',
 };
 
 const localizedHandOverNotice: StaticTranslationString = {
   en: 'As you are its last owner, another member takes over the chat.',
   de: 'Da du den Chat als Letzte:r besitzt, übernimmt ein anderes Mitglied die Leitung.',
-  fr: 'Comme vous en êtes le dernier propriétaire, un autre membre reprend la discussion.',
-};
-
-const localizedNoSuccessor: StaticTranslationString = {
-  en: 'Nobody else in this chat can take it over. Delete the chat instead.',
-  de: 'Niemand sonst in diesem Chat kann ihn übernehmen. Lösche den Chat stattdessen.',
-  fr: 'Personne d’autre dans cette discussion ne peut la reprendre. Supprimez-la plutôt.',
+  fr: 'Comme tu es la dernière personne propriétaire du chat, un autre membre le reprend.',
 };
 
 const localizedLeaveFailed: StaticTranslationString = {
   en: 'Leaving the chat failed. Please try again.',
   de: 'Der Chat konnte nicht verlassen werden. Bitte versuche es erneut.',
-  fr: 'Impossible de quitter la discussion. Veuillez réessayer.',
+  fr: 'Impossible de quitter le chat. Réessaie.',
 };
 
 const localizedCancel: StaticTranslationString = {
@@ -110,13 +106,8 @@ export const LeaveChatDialog: React.FC<{
   const chatName = chatDetails?.name ?? '';
   const title =
     chatName === ''
-      ? localizedLeaveChat[locale]
-      : localizedLeaveNamedChat[locale].replace('{name}', chatName);
-
-  const errorText =
-    leaveChatMutation.error?.data?.code === 'PRECONDITION_FAILED'
-      ? localizedNoSuccessor[locale]
-      : localizedLeaveFailed[locale];
+      ? localizedLeaveGroup[locale]
+      : localizedLeaveNamedChat[locale].replace('{name}', () => chatName);
 
   return (
     <AlertDialog
@@ -136,7 +127,12 @@ export const LeaveChatDialog: React.FC<{
           </AlertDialogDescription>
           {leaveChatMutation.isError && (
             <p className="text-danger-text text-sm font-semibold" role="alert">
-              {errorText}
+              {userErrorMessage(
+                leaveChatMutation.error,
+                locale,
+                chatErrorTexts,
+                localizedLeaveFailed,
+              )}
             </p>
           )}
         </AlertDialogHeader>
@@ -168,8 +164,8 @@ export const LeaveChatDialog: React.FC<{
 };
 
 /**
- * Lets any member of a group chat leave it, whatever their permission: a neutral row, as
- * leaving can be undone by an admin adding them again.
+ * Lets any member of a group chat leave it, whatever their permission: red, as only an admin
+ * can bring them back.
  */
 export const LeaveChat: React.FC = () => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
@@ -177,10 +173,10 @@ export const LeaveChat: React.FC = () => {
 
   return (
     <>
-      <ListRow onClick={() => setIsDialogOpen(true)}>
-        <LogOut className="h-5 w-5 shrink-0 text-green-700" aria-hidden="true" />
-        <span className="text-[15px] font-semibold text-green-900">
-          {localizedLeaveChat[locale]}
+      <ListRow tone="danger" onClick={() => setIsDialogOpen(true)}>
+        <LogOut className="text-danger-text h-5 w-5 shrink-0" aria-hidden="true" />
+        <span className="text-danger-text text-[15px] font-semibold">
+          {localizedLeaveGroup[locale]}
         </span>
       </ListRow>
       <LeaveChatDialog open={isDialogOpen} onOpenChange={setIsDialogOpen} />

@@ -1,7 +1,8 @@
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import { redis } from '@/lib/db/redis';
-import { MessageEventType, MessageType } from '@/lib/prisma/enums';
+import { unhideMembershipsOnNewMessage } from '@/lib/db/unhide-chat-memberships';
+import { ChatType, MessageEventType, MessageType } from '@/lib/prisma/enums';
 import type { PrismaClientOrTransaction, StaticTranslationString } from '@/types/types';
 import { createLogger } from '@/utils/server-logger';
 
@@ -124,6 +125,13 @@ export const recordCallEnded = async (
     },
   });
   await prisma.chat.update({ where: { uuid: chatId }, data: { lastUpdate: new Date() } });
+  // calls exist only in private chats; a missed one must show in the list like a message
+  await unhideMembershipsOnNewMessage({
+    prisma,
+    chatId,
+    chatType: ChatType.ONE_TO_ONE,
+    senderId: endedBy,
+  });
 
   chatPubSub
     .publish({

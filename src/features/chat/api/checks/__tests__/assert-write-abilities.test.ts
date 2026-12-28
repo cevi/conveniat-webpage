@@ -46,4 +46,16 @@ describe('assertWriteAbilities', () => {
 
     expect(findUnique).not.toHaveBeenCalled();
   });
+
+  test('a caller that did not load the chat hears that it is closed as well', async () => {
+    const chat = { ...openChat([ChatCapability.CAN_SEND_MESSAGES]), archivedAt: new Date(0) };
+    const prisma = {
+      chat: { findUnique: (): Promise<CapabilityChat> => Promise.resolve(chat) },
+    } as unknown as PrismaClientOrTransaction;
+
+    await expect(assertWriteAbilities(prisma, CHAT_ID)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      reason: 'chatArchived',
+    });
+  });
 });

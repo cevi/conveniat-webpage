@@ -22,4 +22,5 @@ export function refreshChatOfPush(
   );
   void queryClient.invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: cleanChatId }));
   void queryClient.invalidateQueries(trpc.chat.chats.queryFilter());
+  void queryClient.invalidateQueries(trpc.chat.hiddenChats.queryFilter());
 }

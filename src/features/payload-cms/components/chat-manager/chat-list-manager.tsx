@@ -229,8 +229,11 @@ export const ChatListManager: React.FC = () => {
     });
   };
 
-  const renderStatusBadge = (status: string): React.ReactNode => {
-    const isOpen = status === 'OPEN';
+  // archiving leaves the status open, but nobody writes in the chat until it is reopened
+  const isChatOpen = (chat: (typeof chats)[0]): boolean =>
+    chat.status === 'OPEN' && !chat.isArchived;
+
+  const renderStatusBadge = (isOpen: boolean): React.ReactNode => {
     return (
       <Badge
         variant={isOpen ? 'secondary' : 'outline'}
@@ -338,7 +341,7 @@ export const ChatListManager: React.FC = () => {
             </div>
           </div>
         </TableCell>
-        <TableCell>{renderStatusBadge(chat.status)}</TableCell>
+        <TableCell>{renderStatusBadge(isChatOpen(chat))}</TableCell>
         <TableCell>
           <div className="flex flex-col gap-2">
             {Object.values(ChatCapability)
@@ -369,7 +372,7 @@ export const ChatListManager: React.FC = () => {
   };
 
   const renderActionButtons = (chat: (typeof chats)[0]): React.ReactNode => {
-    if (chat.status === 'OPEN') {
+    if (isChatOpen(chat)) {
       return (
         <Button
           variant="outline"

@@ -1,6 +1,7 @@
 import { useMessageSend } from '@/features/chat/hooks/use-message-send';
 import { generateMessageId } from '@/features/chat/utils';
 import { prepareChatImage } from '@/features/chat/utils/prepare-chat-image';
+import { isChatClosedError } from '@/features/chat/utils/send-errors';
 import type { ChatImageUploadInput } from '@/lib/chat-images';
 import { CHAT_IMAGE_MAX_BYTES, isChatImageContentType } from '@/lib/chat-images';
 import { MessageType } from '@/lib/prisma/enums';
@@ -113,8 +114,8 @@ export const useImageUpload = ({
       } catch (error) {
         const error_ = error instanceof Error ? error : new Error('Unknown upload error');
         console.error('Failed to upload image:', error_);
-        // the chat details on the phone said images were allowed; the attach button follows
-        if (errorReasonOf(error)?.reason === 'imagesDisabled') {
+        // the chat details on the phone said images were allowed; the composer follows
+        if (errorReasonOf(error)?.reason === 'imagesDisabled' || isChatClosedError(error)) {
           queryClient
             .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId }))
             .catch(console.error);

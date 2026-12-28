@@ -67,6 +67,8 @@ export interface ChatRealtimeEvent {
   chat?: {
     status: string;
     capabilities: string[];
+    /** Set when the event archives the chat (ISO date) or takes that back (null). */
+    archivedAt?: string | null;
   };
   /** Set on `typing`: who is typing, and in which thread (none for the main list). */
   typing?: {
