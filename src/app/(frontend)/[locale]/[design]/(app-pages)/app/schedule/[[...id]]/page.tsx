@@ -9,7 +9,10 @@ import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useKeptScrollPosition } from '@/hooks/use-kept-scroll-position';
 import { useParams, useSearchParams } from 'next/navigation';
 import type React from 'react';
-import { Activity } from 'react';
+import { Activity, useSyncExternalStore } from 'react';
+
+const noop = (): void => {};
+const subscribeToNothing = (): (() => void) => noop;
 
 /** Beside the list on a desktop while no block is open: the one that matters most, see ScheduleComponent. */
 const renderSuggestion = (suggestedId: string | undefined): React.ReactNode =>
@@ -42,19 +45,31 @@ const SchedulePage: React.FC = () => {
   const isListHidden = hasId && !isDesktop;
   useKeptScrollPosition(isListHidden);
 
+  // The list's boundary has to be in the server's HTML of a block's page too, so it is hidden only
+  // once hydrated. The service worker may answer the list's address with a block's saved page, and
+  // React sends nothing for a hidden Activity: hydrating a visible one from that HTML retries
+  // without end and freezes the page, instead of rendering it anew like after any other mismatch.
+  const isHydrated = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
+
   return (
     <>
       {/* hidden, not unmounted, under an open block on a phone: its search, its filters and its
           place survive the visit, the way Next.js keeps a page the user left */}
-      <Activity mode={isListHidden ? 'hidden' : 'visible'}>
-        {/* the width is where the block's pane starts, see ScheduleDetailView */}
-        <div className="xl:border-line xl:min-h-app-content xl:w-[400px] xl:border-r">
-          <ScheduleComponent
-            openId={hasId ? scheduleId : undefined}
-            // a phone shows the list alone while no block is open
-            renderBesideList={isDesktop && !hasId ? renderSuggestion : undefined}
-          />
-        </div>
+      <Activity mode={isListHidden && isHydrated ? 'hidden' : 'visible'}>
+        {(!isListHidden || isHydrated) && (
+          // the width is where the block's pane starts, see ScheduleDetailView
+          <div className="xl:border-line xl:min-h-app-content xl:w-[400px] xl:border-r">
+            <ScheduleComponent
+              openId={hasId ? scheduleId : undefined}
+              // a phone shows the list alone while no block is open
+              renderBesideList={isDesktop && !hasId ? renderSuggestion : undefined}
+            />
+          </div>
+        )}
       </Activity>
       {hasId && <ScheduleDetailView id={scheduleId} />}
     </>
