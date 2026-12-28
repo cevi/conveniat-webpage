@@ -1,4 +1,5 @@
 import { getContactFilter } from '@/features/chat/api/checks/assert-contactable';
+import { findCmsUserNames } from '@/features/chat/api/utils/find-cms-user-names';
 import {
   describeFunktionen,
   getFunktionDirectory,
@@ -66,37 +67,27 @@ export const listContacts = trpcBaseProcedure
     let hofDirectory = new Map<string, HofLabel>();
     let funktionDirectory = new Map<string, FunktionLabel>();
 
-    const cmsUsersMap = new Map<
-      string,
-      { fullName?: string; nickname?: string | null | undefined }
-    >();
     try {
       const { getPayload } = await import('payload');
       const { default: config } = await import('@payload-config');
       const payload = await getPayload({ config });
 
-      const cmsUsers = await payload.find({
-        collection: 'users',
-        where: {
-          hidden: { equals: false },
-        },
-        limit: 1000,
-        depth: 0,
-      });
-
       if (!hideHofAndQuartier) hofDirectory = await getHofDirectory(payload);
       funktionDirectory = await getFunktionDirectory(payload, ctx.locale);
-
-      for (const u of cmsUsers.docs) {
-        cmsUsersMap.set(u.id, {
-          fullName: u.fullName,
-          nickname: u.nickname,
-        });
-      }
     } catch (error) {
-      // Fall back to prisma user names, and no Höfe, if payload query fails
-      logger.warn('Falling back to prisma user names, the Payload user query failed', { error });
+      // Fall back to no Höfe and Funktionen, if the payload query fails
+      logger.warn('Falling back to no Höfe and Funktionen, the Payload directory query failed', {
+        error,
+      });
     }
+
+    // Ask Payload for exactly the names of these contacts, so the list stays complete however
+    // many users there are and the query stays as small as the list on screen. The contact
+    // filter already excludes hidden people, so no `hidden` filter is needed here.
+    const cmsUsersMap = await findCmsUserNames(
+      _contacts.map((contact) => contact.uuid),
+      { 'contact.count': _contacts.length },
+    );
 
     return _contacts.map((contact) => {
       const cmsUser = cmsUsersMap.get(contact.uuid);

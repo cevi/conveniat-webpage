@@ -285,6 +285,7 @@ export interface Config {
       writeBackPayments: TaskWriteBackPayments;
       sendVisitDayBill: TaskSendVisitDayBill;
       cleanupTemporaryFormFiles: TaskCleanupTemporaryFormFiles;
+      cleanupAuditLog: TaskCleanupAuditLog;
       refreshUserHoefe: TaskRefreshUserHoefe;
       syncFunktionen: TaskSyncFunktionen;
       syncAccessGroupMembers: TaskSyncAccessGroupMembers;
@@ -5892,6 +5893,7 @@ export interface PayloadJob {
           | 'writeBackPayments'
           | 'sendVisitDayBill'
           | 'cleanupTemporaryFormFiles'
+          | 'cleanupAuditLog'
           | 'refreshUserHoefe'
           | 'syncFunktionen'
           | 'syncAccessGroupMembers'
@@ -5953,6 +5955,7 @@ export interface PayloadJob {
         | 'writeBackPayments'
         | 'sendVisitDayBill'
         | 'cleanupTemporaryFormFiles'
+        | 'cleanupAuditLog'
         | 'refreshUserHoefe'
         | 'syncFunktionen'
         | 'syncAccessGroupMembers'
@@ -11728,6 +11731,14 @@ export interface TaskSendVisitDayBill {
  * via the `definition` "TaskCleanupTemporaryFormFiles".
  */
 export interface TaskCleanupTemporaryFormFiles {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskCleanupAuditLog".
+ */
+export interface TaskCleanupAuditLog {
   input?: unknown;
   output?: unknown;
 }

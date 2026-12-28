@@ -24,6 +24,10 @@ import { getFunktionDirectory } from '@/features/payload-cms/payload-cms/utils/f
 import { isImageKeyOfChat } from '@/lib/chat-images';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import {
+  unhideMembershipForUser,
+  unhideMembershipsOnNewMessage,
+} from '@/lib/db/unhide-chat-memberships';
+import {
   FORUM_NOTE_MAX_LENGTH,
   FORUM_POST_KINDS,
   FORUM_POST_MAX_IMAGES,
@@ -555,6 +559,16 @@ export const updateForumPostStatus = trpcBaseProcedure
         where: { uuid: post.chatId },
         data: { status: input.status === 'DONE' ? 'CLOSED' : 'OPEN' },
       });
+      // open again, it returns to those who hid it, like with a new message
+      if (post.status === 'DONE') {
+        await unhideMembershipsOnNewMessage({
+          prisma,
+          chatId: post.chatId,
+          chatType: ChatType.FORUM_CONVERSATION,
+          senderId: user.uuid,
+          afterCommit: ctx.afterTransactionCommit,
+        });
+      }
     }
 
     ctx.afterTransactionCommit(() => {
@@ -746,6 +760,7 @@ const forwardToPerson = async (
   assigneeId: string,
   by: { uuid: string },
   details: { note: string | undefined; funktionId: string | undefined },
+  afterCommit: (callback: () => void) => void,
 ): Promise<{ id: string; isNew: boolean }> => {
   const open = await prisma.forumPostAssignment.findFirst({
     where: { messageId: post.messageId, assigneeId, endedAt: null, kind: 'HELPER' },
@@ -764,6 +779,16 @@ const forwardToPerson = async (
         chatId: post.chatId,
         chatPermission: ChatMembershipPermission.MEMBER,
       },
+    });
+  }
+  // a private conversation they hid is theirs to look after now
+  if (membership !== null) {
+    await unhideMembershipForUser({
+      prisma,
+      chatId: post.chatId,
+      userId: assigneeId,
+      actorId: by.uuid,
+      afterCommit,
     });
   }
   const assignment = await prisma.forumPostAssignment.create({
@@ -854,10 +879,14 @@ export const createForumPostAssignment = trpcBaseProcedure
 
     const forwarded: { id: string; assignee: { uuid: string; name: string } }[] = [];
     for (const assignee of assignees) {
-      const { id, isNew } = await forwardToPerson(prisma, post, assignee.uuid, user, {
-        note: input.note,
-        funktionId: ressort?.id,
-      });
+      const { id, isNew } = await forwardToPerson(
+        prisma,
+        post,
+        assignee.uuid,
+        user,
+        { note: input.note, funktionId: ressort?.id },
+        ctx.afterTransactionCommit,
+      );
       if (isNew) forwarded.push({ id, assignee });
     }
     // a replay of the same forward: everyone has it already

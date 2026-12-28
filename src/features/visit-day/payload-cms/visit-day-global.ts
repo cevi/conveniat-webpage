@@ -4,6 +4,7 @@ import {
   shouldHideInAdminPanelIfNotAdmin,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
+import { auditedBillingEndpoints } from '@/features/payload-cms/payload-cms/audit-log/audited-endpoint';
 import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
 import { visitDayExportHandler } from '@/features/visit-day/api/visit-day-export-endpoint';
 import type { ArrayFieldValidation, GlobalConfig, NumberFieldSingleValidation } from 'payload';
@@ -87,7 +88,10 @@ export const VisitDayGlobal: GlobalConfig = {
     read: isFullAdmin,
     update: isFullAdmin,
   },
-  endpoints: [{ path: '/export-xlsx', method: 'get', handler: visitDayExportHandler }],
+  endpoints: auditedBillingEndpoints(
+    [{ path: '/export-xlsx', method: 'get', handler: visitDayExportHandler }],
+    { entity: 'globals/visit-day', access: isFullAdmin },
+  ),
   fields: [
     {
       name: 'days',

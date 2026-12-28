@@ -24,6 +24,13 @@ export const connectionLostDescriptionTranslation: StaticTranslationString = {
   fr: "La page n'a pas pu être chargée entièrement. Vérifie ta connexion Internet et réessaie.",
 };
 
+/** The short form of trying again, for the button of a toast. */
+export const tryAgainTranslation: StaticTranslationString = {
+  de: 'Nochmals',
+  en: 'Try again',
+  fr: 'Réessayer',
+};
+
 export const retryButtonTranslation: StaticTranslationString = {
   de: 'Erneut versuchen',
   en: 'Try Again',

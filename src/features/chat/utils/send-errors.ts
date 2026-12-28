@@ -1,5 +1,5 @@
 import type { AppRouter } from '@/trpc/routers/_app';
-import { isTransportError } from '@/utils/user-error-message';
+import { errorReasonOf, isTransportError } from '@/utils/user-error-message';
 import { TRPCClientError } from '@trpc/client';
 
 /** Server answers that may succeed on a later attempt, so a queued item waits for them. */
@@ -25,3 +25,9 @@ export const isRetryableSendError = (error: unknown): boolean => {
 export const isRateLimitError = (error: unknown): error is TRPCClientError<AppRouter> =>
   error instanceof TRPCClientError &&
   (error as TRPCClientError<AppRouter>).data?.code === 'TOO_MANY_REQUESTS';
+
+/** Whether the server refused a send because the chat was closed, for everyone or as a case. */
+export const isChatClosedError = (error: unknown): boolean => {
+  const reason = errorReasonOf(error)?.reason;
+  return reason === 'chatArchived' || reason === 'chatClosed';
+};

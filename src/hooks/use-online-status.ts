@@ -27,6 +27,11 @@ const askWorkerWhenVisible = (): void => {
   if (document.visibilityState === 'visible') askWorker();
 };
 
+/** Has the worker try the network now, for a user who does not want to wait for the interval. */
+export const recheckNetwork = (): void => {
+  if ('serviceWorker' in navigator) askWorker();
+};
+
 const setNetworkReachable = (reachable: boolean): void => {
   networkReachable = reachable;
   if (!reachable && recheckTimer === undefined) {

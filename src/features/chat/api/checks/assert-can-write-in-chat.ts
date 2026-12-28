@@ -2,7 +2,7 @@ import { chatError } from '@/features/chat/api/chat-errors';
 import { Ability } from '@/lib/ability';
 import { CapabilityAction, type CapabilityChat, CapabilitySubject } from '@/lib/capabilities/types';
 import { isChatArchived } from '@/lib/chat-shared';
-import { ChatCapability, ChatMembershipPermission } from '@/lib/prisma/enums';
+import { ChatCapability, ChatMembershipPermission, ChatStatus } from '@/lib/prisma/enums';
 import type { PrismaClientOrTransaction } from '@/types/types';
 import { createLogger } from '@/utils/server-logger';
 import { TRPCError } from '@trpc/server';
@@ -29,6 +29,16 @@ export const assertWriteAbilities = async (
     chat,
   );
   if (!canSend) {
+    // a closed chat stays closed, unlike messaging switched off for a while, so say which it is
+    const refusedChat =
+      chat === undefined
+        ? await prisma.chat.findUnique({
+            where: { uuid: chatId },
+            select: { status: true, archivedAt: true },
+          })
+        : chat;
+    if (refusedChat && isChatArchived(refusedChat)) throw chatError('FORBIDDEN', 'chatArchived');
+    if (refusedChat?.status === ChatStatus.CLOSED) throw chatError('FORBIDDEN', 'chatClosed');
     throw chatError('FORBIDDEN', 'messagingDisabled');
   }
 
