@@ -1,6 +1,6 @@
 import { syncAllOfflineData, syncEmergencyOffline } from '@/lib/chat-sync';
 import type { TestTrpc } from '@/trpc/test-trpc';
-import { createTestTrpc } from '@/trpc/test-trpc';
+import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { onlineManager } from '@tanstack/react-query';
 
 /**
@@ -145,16 +145,97 @@ describe('syncAllOfflineData against a real query cache', () => {
     expect(cachedMap(server)).toEqual({ mapVersion: 'v2' });
   });
 
-  test('offline, finishes at once and keeps what was downloaded before', async () => {
-    const { server, setMapVersion } = createServer();
+  test('offline, fails soon and keeps what was downloaded before', async () => {
+    const { server, handlers } = createServer();
     await syncAllOfflineData(server);
-    const callsWhileOnline = server.calls.length;
 
-    setMapVersion('v2');
     onlineManager.setOnline(false);
-    await syncAllOfflineData(server);
+    for (const handler of Object.values(handlers)) handler.mockRejectedValue(noAnswer());
+    const elapsed = await expectFailure(server);
 
-    expect(server.calls).toHaveLength(callsWhileOnline);
+    expect(elapsed).toBeLessThan(10_000);
     expect(cachedMap(server)).toEqual({ mapVersion: 'v1' });
+  });
+});
+
+/** What a request without an answer fails with. */
+const noAnswer = (): Error => new TypeError('Failed to fetch');
+
+/** Runs a sync that has to fail, on a fake clock. Returns how long it took, in milliseconds. */
+const expectFailure = async (server: TestTrpc): Promise<number> => {
+  jest.useFakeTimers();
+  try {
+    const startedAt = Date.now();
+    let failedAt: number | undefined;
+    void syncAllOfflineData(server).catch(() => {
+      failedAt = Date.now();
+    });
+    for (let second = 0; second < 300 && failedAt === undefined; second++) {
+      await jest.advanceTimersByTimeAsync(1000);
+    }
+    expect(failedAt).toBeDefined();
+    return (failedAt ?? Infinity) - startedAt;
+  } finally {
+    jest.useRealTimers();
+  }
+};
+
+describe('whether the data counts as downloaded', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test.each([
+    'schedule.getScheduleEntries',
+    'emergency.getEmergencyCards',
+    'emergency.getAlertSettings',
+    'map.getMapAnnotations',
+    'chat.chats',
+  ])('fails when %s cannot be loaded', async (procedure) => {
+    const { server, handlers } = createServer();
+    handlers[procedure]?.mockRejectedValue(noAnswer());
+
+    await expectFailure(server);
+  });
+
+  test('ends when the server never answers', async () => {
+    const { server, handlers } = createServer();
+    handlers['schedule.getScheduleEntries']?.mockReturnValue(new Promise(() => {}));
+
+    expect(await expectFailure(server)).toBeLessThanOrEqual(120_000);
+
+    // the next try asks again instead of waiting for the same request
+    handlers['schedule.getScheduleEntries']?.mockResolvedValue([]);
+    await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
+  });
+
+  test('survives a single request that fails', async () => {
+    const { server, handlers } = createServer();
+    handlers['schedule.getScheduleEntries']?.mockRejectedValueOnce(noAnswer());
+
+    await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
+  });
+
+  test('does without the rest', async () => {
+    const { server, handlers } = createServer();
+    handlers['chat.chatDetails']?.mockRejectedValue(noAnswer());
+    handlers['photoContest.getContests']?.mockRejectedValue(noAnswer());
+
+    await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
+  });
+
+  test('takes a refusal for an answer: a guest has no chats to download', async () => {
+    const { server, handlers } = createServer();
+    handlers['chat.user']?.mockRejectedValue(testTrpcError('UNAUTHORIZED'));
+    handlers['chat.chats']?.mockRejectedValue(testTrpcError('UNAUTHORIZED'));
+    handlers['emergency.getEmergencyCards']?.mockRejectedValue(testTrpcError('FORBIDDEN'));
+
+    await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
   });
 });

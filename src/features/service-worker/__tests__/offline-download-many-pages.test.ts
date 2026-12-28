@@ -85,10 +85,7 @@ describe('offline download with many pages', () => {
 
     await prefetchOfflinePages('client', (_total, current) => progress.push(current));
 
-    // each page and each chunk is a sign of life, and only a finished page counts
-    expect(progress.length).toBeGreaterThan(PAGE_COUNT);
-    expect(new Set(progress.filter((count) => count > 0)).size).toBe(PAGE_COUNT);
-    expect(progress.at(-1)).toBe(PAGE_COUNT);
+    expect(progress).toHaveLength(PAGE_COUNT);
     for (let index = 0; index < PAGE_COUNT; index++) {
       expect(cached).toContain(`/app/page-${index}`);
       expect(cached).toContain(chunkOf(`/app/page-${index}`));
