@@ -8,13 +8,23 @@ import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types
 import { ChatStatus } from '@/lib/prisma/enums';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { ArrowLeft, Check, MapPinOff } from 'lucide-react';
+import { ArrowLeft, Check, MapPinOff, Maximize2, Minimize2 } from 'lucide-react';
 import type React from 'react';
 
 const backText: StaticTranslationString = {
   de: 'Zurück zur Liste',
   en: 'Back to the list',
   fr: 'Retour à la liste',
+};
+const enlargeText: StaticTranslationString = {
+  de: 'Chat vergrössern',
+  en: 'Enlarge the chat',
+  fr: 'Agrandir le chat',
+};
+const shrinkText: StaticTranslationString = {
+  de: 'Chat verkleinern',
+  en: 'Shrink the chat',
+  fr: 'Réduire le chat',
 };
 const otherNewsText: StaticTranslationString = {
   de: 'andere mit neuen Meldungen',
@@ -55,6 +65,9 @@ interface ChatManagementHeaderProperties {
   /** How many other alerts have something new, for a phone, where the chat covers the list. */
   otherNewsCount: number;
   locale: Locale;
+  /** Whether the chat has the room of the map as well. */
+  isMaximized: boolean;
+  onToggleMaximize: () => void;
   onBack: () => void;
   onCloseChat: () => void;
   onReopenChat: () => void;
@@ -66,6 +79,8 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
   selectedChat,
   otherNewsCount,
   locale,
+  isMaximized,
+  onToggleMaximize,
   onBack,
   onCloseChat,
   onReopenChat,
@@ -80,6 +95,9 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
     otherNewsCount > 0
       ? `${backText[locale]}, ${otherNewsCount} ${otherNewsText[locale]}`
       : backText[locale];
+
+  const SizeIcon = isMaximized ? Minimize2 : Maximize2;
+  const sizeLabel = (isMaximized ? shrinkText : enlargeText)[locale];
 
   return (
     <div
@@ -106,6 +124,18 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
         <h2 className="m-0 min-w-0 text-[18px] leading-[26px] font-semibold wrap-anywhere">
           {alertNameOf(selectedChat)}
         </h2>
+        <button
+          type="button"
+          onClick={onToggleMaximize}
+          aria-label={sizeLabel}
+          title={sizeLabel}
+          className={cn(iconButtonClasses, '-my-[6px] -mr-[10px] ml-auto', {
+            // without a map above the chat, a phone has no more room to give
+            '@max-[960px]:hidden': alert?.location === undefined,
+          })}
+        >
+          <SizeIcon className="size-[18px]" aria-hidden />
+        </button>
       </div>
       <div className="mt-[4px] flex flex-wrap gap-x-[6px] @min-[960px]:block">
         {alert && (

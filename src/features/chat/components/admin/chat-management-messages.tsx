@@ -59,8 +59,9 @@ export const ChatManagementMessages: React.FC<ChatManagementMessagesProperties> 
   }
 
   return (
-    <div className="admin-chat-log flex min-h-0 flex-1 flex-col overflow-y-auto px-[12px] py-[14px]">
-      <div>
+    // reversed, so that the newest message stays in view when the chat changes its size
+    <div className="admin-chat-log flex min-h-0 flex-1 flex-col-reverse overflow-y-auto px-[12px] py-[14px]">
+      <div className="mb-auto">
         {Object.entries(messagesByDate).map(([date, messagesForDate]) => (
           <div key={date}>
             <div className="mb-[8px] px-[8px]">
