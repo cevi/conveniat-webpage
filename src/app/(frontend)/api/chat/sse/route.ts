@@ -1,4 +1,4 @@
-import { canOverseeAllChats, canRunSupportDesk, isSupportDeskChat } from '@/lib/chat-admin-access';
+import { canRunSupportDesk, isSupportDeskChat } from '@/lib/chat-admin-access';
 import {
   recordSseEventDelivered,
   recordSseStreamClosed,
@@ -74,10 +74,8 @@ export async function GET(request: NextRequest): Promise<Response> {
   // Filter out user.uuid as they automatically subscribe to their own channel
   const requestedChatIds = rawChatIds.filter((id) => id !== user.uuid);
 
-  // The chat oversight skips the membership check and gets everything on the `all` channel.
   // The support desk gets the `all` channel narrowed to its own chats, see below.
-  const overseesAllChats = canOverseeAllChats(user);
-  const isAdmin = overseesAllChats || canRunSupportDesk(user);
+  const isAdmin = canRunSupportDesk(user);
 
   const containsAll = rawChatIds.includes('all');
   if (containsAll && !isAdmin) {
@@ -104,7 +102,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   // would cut every other chat off from realtime as well.
   let chatIds = requestedChatIds;
   const requestedChats = requestedChatIds.filter((id) => id !== 'all');
-  if (!overseesAllChats && requestedChats.length > 0) {
+  if (requestedChats.length > 0) {
     const memberships = await prisma.chatMembership.findMany({
       where: { userId: user.uuid, chatId: { in: requestedChats } },
       select: { chatId: true },
@@ -317,7 +315,7 @@ export async function GET(request: NextRequest): Promise<Response> {
         try {
           const unsubscribe = await chatPubSub.subscribe(
             chatId,
-            chatId === 'all' && !overseesAllChats ? supportDeskListener : listener,
+            chatId === 'all' ? supportDeskListener : listener,
           );
 
           // Guard against race conditions if client aborted during the await
