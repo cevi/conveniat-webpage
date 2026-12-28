@@ -74,9 +74,9 @@ export const conceptProblems = {
   }),
   badLink: (href: string): ConceptProblem => ({
     message: {
-      de: `Der Link ${quoted(href)} ist nicht erlaubt. Möglich sind https://, mailto:, / und #.`,
-      en: `The link ${quoted(href)} is not allowed. It may start with https://, mailto:, / or #.`,
-      fr: `Le lien ${quoted(href)} n’est pas autorisé. Possible : https://, mailto:, / et #.`,
+      de: `Der Link ${quoted(href)} ist nicht erlaubt. Möglich sind https://, mailto:, / und # oder eine Telefonnummer ohne Leerzeichen wie tel:+41270000000.`,
+      en: `The link ${quoted(href)} is not allowed. It may start with https://, mailto:, / or #, or be a phone number without spaces like tel:+41270000000.`,
+      fr: `Le lien ${quoted(href)} n’est pas autorisé. Possible : https://, mailto:, / et #, ou un numéro de téléphone sans espaces comme tel:+41270000000.`,
     },
   }),
   badPicture: (source: string): ConceptProblem => ({

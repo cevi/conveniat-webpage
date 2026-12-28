@@ -93,6 +93,27 @@ Farben anpassen
     expect(page.problems.length).toBeGreaterThan(0);
   });
 
+  it('lets people tap a phone number', () => {
+    const page = parseConcept([
+      { key: 'notfall', markdown: '## Notfall\n\nRuf [+41 27 000 00 00](tel:+41270000000) an.' },
+    ]);
+    expect(page.problems).toEqual([]);
+    expect(JSON.stringify(page.topics)).toContain('"href":"tel:+41270000000"');
+  });
+
+  it.each([
+    'tel:',
+    'tel:*21*0270000000#',
+    'tel:%2A21%2A0270000000%23',
+    'tel:+41270000000;ext=1',
+    'tel:javascript:alert(1)',
+    'sms:+41270000000',
+  ])('refuses %j as a phone link', (href) => {
+    const page = parseConcept([{ key: 'notfall', markdown: `## Notfall\n\n[Anrufen](${href})` }]);
+    expect(page.problems).toHaveLength(1);
+    expect(JSON.stringify(page.topics)).not.toContain('"href"');
+  });
+
   it.each([
     ['## Essen\n\n:::frage{#menu}\nWas esst ihr?', 'not closed'],
     ['## Essen\n\n:::frage\nWas esst ihr?\n:::', 'needs a key'],
