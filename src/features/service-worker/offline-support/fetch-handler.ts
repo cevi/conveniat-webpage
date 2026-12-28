@@ -856,8 +856,11 @@ export const handleFetchEvent =
     // harmful: Firefox terminates a worker 30 s after its last event and cuts the body it is
     // still relaying, which surfaced as "Error in input stream" on the NDJSON admin endpoints
     // and drops the chat EventSource every 30 s.
+    // The same goes for the one tRPC call that is slow by design: the server lets a submitted
+    // image wait for its turn, longer than the timeout below allows.
+    const isSubmittedImage = isTrpcRequest && routedPath.includes('upload.completeUserUpload');
     const isApiWithoutOfflineStrategy =
-      routedPath.startsWith('/api/') && !isAuthRequest && !isTrpcRequest;
+      isSubmittedImage || (routedPath.startsWith('/api/') && !isAuthRequest && !isTrpcRequest);
 
     // avoid the service worker for admin panel, ingest and plain API requests
     if (isAdminPanel || isIngestRequest || isApiWithoutOfflineStrategy) {

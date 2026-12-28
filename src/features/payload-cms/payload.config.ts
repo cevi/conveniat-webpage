@@ -133,6 +133,7 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
     providers: [
       '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
       '@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads',
+      '@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles',
     ],
     views: {
       accessOverview: {
