@@ -9,6 +9,12 @@
 services:
   payload:
     image: registry.cevi.tools/cevi/conveniat27-webpage:latest
+    # The graceful shutdown (SIGTERM -> flush telemetry, then drain the chat SSE
+    # streams over a window; see src/lib/server-shutdown.ts) needs longer than
+    # Docker's 10 s default, or the container is killed mid-drain and the streams
+    # hang until the kill anyway. The real stack lives in cevi-tools-infrastructure
+    # and needs the same change; this file is only the readable copy of it.
+    stop_grace_period: 30s
     build:
       context: .
       dockerfile: Dockerfile
