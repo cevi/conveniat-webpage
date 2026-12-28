@@ -1,3 +1,4 @@
+import { claimHeadingAnchor } from '@/features/concepts/markdown/anchors';
 import { inlineToText } from '@/features/concepts/markdown/inline-text';
 import type { ConceptProblem } from '@/features/concepts/markdown/problems';
 import { conceptProblems } from '@/features/concepts/markdown/problems';
@@ -131,12 +132,14 @@ const placeOf = (
 
 /** Turns the Markdown inside one segment into our own blocks, which hold nothing we do not draw. */
 const createConverter = (
+  topicKey: string,
   report: Report,
 ): {
   toBlocks: ToBlocks;
 } => {
   // where the Markdown that is being read starts in its topic
   let offset = 0;
+  const anchors = new Set<string>();
 
   const pictureOf = ({ url, alt, position }: Image): ConceptPicture | undefined => {
     const key = url.startsWith(PICTURE_SCHEME) ? url.slice(PICTURE_SCHEME.length) : '';
@@ -263,6 +266,7 @@ const createConverter = (
                 {
                   type: 'heading',
                   level: node.depth <= 3 ? 3 : 4,
+                  anchor: claimHeadingAnchor(topicKey, inlineToText(children), anchors),
                   children,
                   source: placeOf(offset, node.children[0], node.children.at(-1)),
                 },
@@ -509,7 +513,7 @@ export const parseTopic = (
       : [lines.slice(first + 1), lineStart + (lines[first] ?? '').length + 1];
   const titleStart = lineStart + marks.length;
 
-  const { toBlocks } = createConverter(report);
+  const { toBlocks } = createConverter(key, report);
   const readTitle = (text: string): string => {
     const plain = toBlocks(text, titleStart)
       .flatMap((block) => ('children' in block && block.type === 'paragraph' ? [block] : []))

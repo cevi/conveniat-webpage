@@ -20,7 +20,7 @@ import {
 } from '@/features/concepts/components/note';
 import type { PlacedNote } from '@/features/concepts/hooks/use-fitting-notes';
 import { useFittingNotes } from '@/features/concepts/hooks/use-fitting-notes';
-import { questionAnchor } from '@/features/concepts/markdown/visible-topics';
+import { questionAnchor } from '@/features/concepts/markdown/anchors';
 import { conceptText } from '@/features/concepts/texts';
 import { PASSAGE_DRAFT, questionDraft, SPOT_DRAFT } from '@/features/concepts/utils/draft-store';
 import { lineOfPassage } from '@/features/concepts/utils/page-text';

@@ -63,7 +63,7 @@ export interface ConceptCell {
 /** A block of a text. One that readers can change on the page knows where it is written. */
 export type ConceptBlock = (
   | { type: 'paragraph'; children: ConceptInline[] }
-  | { type: 'heading'; level: 3 | 4; children: ConceptInline[] }
+  | { type: 'heading'; level: 3 | 4; anchor: string; children: ConceptInline[] }
   | { type: 'list'; ordered: boolean; start: number; items: ConceptBlock[][] }
   | { type: 'table'; header: ConceptCell[]; rows: ConceptCell[][] }
   | { type: 'quote'; children: ConceptBlock[] }

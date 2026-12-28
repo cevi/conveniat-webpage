@@ -22,8 +22,9 @@ export const boxClassNames = {
   appTeam: 'border-line bg-[#f4f6f5]',
 } as const;
 
+/** The link to a section in a box stands outside of it, where those of the topics are. */
 export const boxClassName =
-  'rounded-[12px] border px-[16px] py-[14px] max-sm:p-[13px] [&>:last-child]:mb-0';
+  '[--section-link-left:-53px] rounded-[12px] border px-[16px] py-[14px] max-sm:p-[13px] [&>:last-child]:mb-0';
 
 /** The colour of a label or a link, by the same meanings. */
 export const labelClassNames = {

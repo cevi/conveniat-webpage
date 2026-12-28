@@ -7,6 +7,7 @@ import type {
   HistoryAction,
 } from '@/features/concepts/components/concept-context';
 import { ConceptProvider, useConcept } from '@/features/concepts/components/concept-context';
+import { WithContents } from '@/features/concepts/components/contents';
 import { EditButton } from '@/features/concepts/components/edit-bar';
 import { HistoryDock } from '@/features/concepts/components/history-dock';
 import { Intro } from '@/features/concepts/components/intro';
@@ -24,9 +25,10 @@ import { TopicSection } from '@/features/concepts/components/topic-section';
 import { useConceptFeedback, useConceptText } from '@/features/concepts/hooks/use-concept-feedback';
 import { useHistory, usePastPage } from '@/features/concepts/hooks/use-concept-history';
 import { useDrafts } from '@/features/concepts/hooks/use-drafts';
+import { useRenamedSections } from '@/features/concepts/hooks/use-section-link';
 import { useTextEditor } from '@/features/concepts/hooks/use-text-editor';
+import { questionAnchor, topicAnchor } from '@/features/concepts/markdown/anchors';
 import { TASKS_PLACE } from '@/features/concepts/markdown/place-text';
-import { questionAnchor, topicAnchor } from '@/features/concepts/markdown/visible-topics';
 import { conceptText, formatConceptDate, formatConceptDateTime } from '@/features/concepts/texts';
 import type { ConceptHistoryStop } from '@/features/concepts/types';
 import { NO_DRAFTS } from '@/features/concepts/utils/draft-store';
@@ -158,9 +160,8 @@ const Sheet: React.FC<{ isPreview: boolean }> = ({ isPreview }) => (
   </>
 );
 
-const groundClassName = 'min-h-svh sm:py-[24px]';
 const mainClassName =
-  'mx-auto max-w-[1240px] text-[15px] leading-[1.55] text-[#22322a] sm:px-[20px] sm:text-[15.5px]';
+  'min-w-0 text-[15px] leading-[1.55] text-[#22322a] sm:px-[20px] sm:text-[15.5px]';
 
 /** Goes to what happened at a point of the history, once the page of then is there. */
 const useGoToStop = (
@@ -240,10 +241,12 @@ const PastPage: React.FC<{
         },
       }}
     >
-      <div className={cn(groundClassName, 'bg-[#ebe8e0]')}>
-        <main className={cn(mainClassName, 'pb-[230px] sm:pb-[170px]')}>
-          <Sheet isPreview={false} />
-        </main>
+      <div className="min-h-svh bg-[#ebe8e0]">
+        <WithContents>
+          <main className={cn(mainClassName, 'pb-[230px] sm:pb-[170px]')}>
+            <Sheet isPreview={false} />
+          </main>
+        </WithContents>
         <HistoryDock
           history={history}
           index={index}
@@ -280,6 +283,7 @@ export const ConceptPageView: React.FC<{ page: ConceptPageData }> = ({ page: ini
   const editor = useTextEditor(slug, text, { isOn: isEditing, setIsOn: setIsEditing });
   const drafts = useDrafts(slug);
   const opened = useOpened();
+  useRenamedSections();
   // while a piece is open the page is shown as its field knows it, so the two never disagree
   const page = { ...initial, ...text, ...editor.field?.page };
   const value = {
@@ -310,11 +314,13 @@ export const ConceptPageView: React.FC<{ page: ConceptPageData }> = ({ page: ini
   }
   return (
     <ConceptProvider value={{ ...value, ...opened }}>
-      <div className={cn(groundClassName, 'bg-[#e4eae6]')}>
-        <main className={mainClassName}>
-          <PageNotices hasLostAccess={hasLostAccess} />
-          <Sheet isPreview={isPreview} />
-        </main>
+      <div className="min-h-svh bg-[#e4eae6]">
+        <WithContents>
+          <main className={mainClassName}>
+            <PageNotices hasLostAccess={hasLostAccess} />
+            <Sheet isPreview={isPreview} />
+          </main>
+        </WithContents>
       </div>
     </ConceptProvider>
   );

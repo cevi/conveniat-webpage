@@ -118,10 +118,10 @@ const compareLine = (before: string, after: string): ConceptInline[] | undefined
     ? undefined
     : compareInline([{ type: 'text', value: before }], [{ type: 'text', value: after }]);
 
-/** What a block says, without where it is written. */
+/** What a block says, without where it is written and what a link to it is called. */
 const contentOf = (value: unknown): string =>
   JSON.stringify(value, (key, content: unknown) =>
-    key === 'source' || key === 'titleSource' ? undefined : content,
+    ['source', 'titleSource', 'anchor'].includes(key) ? undefined : content,
   );
 
 const wordsOf = (blocks: readonly ConceptBlock[]): string[] =>
