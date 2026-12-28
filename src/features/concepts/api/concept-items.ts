@@ -12,7 +12,7 @@ const MAX_ATTEMPTS = 8;
 
 type ItemKind = ConceptItem['kind'];
 
-/** Every question, task and picture comment a page has or ever had. */
+/** Every question, task and comment a page has or ever had. */
 export const loadConceptItems = async (
   payload: BasePayload,
   pageId: string,
@@ -92,15 +92,20 @@ export const syncConceptItems = async (
   logger.error('Could not number the questions of a concept page', { 'concept_page.id': page.id });
 };
 
+/** What a new comment is on: a spot of a picture or a passage of the text. */
+export type CommentPlace =
+  | { picture: string; x: number; y: number; topic: string }
+  | { place: string; quote: string; before: string };
+
 /**
- * Puts a numbered comment on a picture. The numbers run over the whole page, so "Kommentar 7" is
+ * Puts a numbered comment on a picture or a passage. The numbers run over the whole page, so "Kommentar 7" is
  * one comment. Two people may do so at the same moment, so the number is
  * taken by the unique index and a loser takes the next one.
  */
 export const createConceptPin = async (
   payload: BasePayload,
   pageId: string,
-  pin: { picture: string; x: number; y: number; topic: string },
+  comment: CommentPlace,
 ): Promise<ConceptItem> => {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const { docs } = await payload.find({
@@ -117,17 +122,21 @@ export const createConceptPin = async (
     const created = await createItem(payload, {
       page: pageId,
       kind: 'pin',
-      key: pin.picture,
       number,
       uid,
       numberUid: uid,
-      x: pin.x,
-      y: pin.y,
-      topic: pin.topic,
+      ...('picture' in comment
+        ? { key: comment.picture, x: comment.x, y: comment.y, topic: comment.topic }
+        : {
+            key: `text:${comment.place}`,
+            topic: comment.place,
+            quote: comment.quote,
+            before: comment.before,
+          }),
     });
     if (created !== undefined) return created;
   }
-  throw new Error('Could not number a comment on a picture');
+  throw new Error('Could not number a comment on a concept page');
 };
 
 /** Deletes what belongs to a page that is being deleted. */

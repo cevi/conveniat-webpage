@@ -4,23 +4,23 @@ import type {
   ConceptContextValue,
   ConceptPageData,
 } from '@/features/concepts/components/concept-context';
-import { ConceptProvider, useConcept } from '@/features/concepts/components/concept-context';
-import { readerChipClassName } from '@/features/concepts/components/concept-styles';
+import { ConceptProvider } from '@/features/concepts/components/concept-context';
 import { EditButton } from '@/features/concepts/components/edit-bar';
 import { Intro } from '@/features/concepts/components/intro';
 import { Leftovers } from '@/features/concepts/components/leftovers';
 import { PageNotices } from '@/features/concepts/components/page-notices';
+import { Passages } from '@/features/concepts/components/passages';
 import { PdfButton, PdfPanel } from '@/features/concepts/components/pdf-export';
 import { QuestionLinks } from '@/features/concepts/components/question-links';
 import { SheetRow } from '@/features/concepts/components/sheet-row';
 import { TaskList } from '@/features/concepts/components/task-list';
+import { TopicNotes } from '@/features/concepts/components/topic-notes';
 import { TopicSection } from '@/features/concepts/components/topic-section';
 import { useConceptFeedback, useConceptText } from '@/features/concepts/hooks/use-concept-feedback';
 import { useDrafts } from '@/features/concepts/hooks/use-drafts';
 import { useTextEditor } from '@/features/concepts/hooks/use-text-editor';
+import { TASKS_PLACE } from '@/features/concepts/markdown/place-text';
 import { conceptText, formatConceptDate } from '@/features/concepts/texts';
-import { cn } from '@/utils/tailwindcss-override';
-import { MessageSquare } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -41,7 +41,8 @@ const useOpened = (): Opened => {
       // it has to be on the page before it can be scrolled to
       flushSync(() => setOpenNote(name));
       const note = document.querySelector<HTMLElement>(`[data-note="${CSS.escape(name)}"]`);
-      note?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      // the whole note, not only its first line
+      note?.parentElement?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       note?.focus({ preventScroll: true });
     },
     shownPicture,
@@ -89,18 +90,6 @@ const PageHead: React.FC<{ page: ConceptPageData }> = ({ page }) => {
   );
 };
 
-/** Says which part of the page is the concept and which is not. */
-const Legend: React.FC = () => {
-  const { locale, isPreview } = useConcept().page;
-  if (isPreview) return;
-  return (
-    <p className={cn(readerChipClassName, 'items-start rounded-[9px] py-[8px] max-sm:my-[14px]')}>
-      <MessageSquare aria-hidden="true" className="mt-[2px] h-[15px] w-[15px] shrink-0" />
-      {conceptText('legend', locale)}
-    </p>
-  );
-};
-
 /** A concept page with everything people wrote on it, which is asked for again as it is read. */
 export const ConceptPageView: React.FC<{ page: ConceptPageData }> = ({ page: initial }) => {
   const { slug, isPreview } = initial;
@@ -123,7 +112,7 @@ export const ConceptPageView: React.FC<{ page: ConceptPageData }> = ({ page: ini
       <div className="min-h-svh bg-[#e4eae6] sm:py-[24px]">
         <main className="mx-auto max-w-[1240px] text-[15px] leading-[1.55] text-[#22322a] sm:px-[20px] sm:text-[15.5px]">
           <PageNotices hasLostAccess={hasLostAccess} />
-          <SheetRow edge="top" notes={<Legend />}>
+          <SheetRow edge="top" notes={<TopicNotes place={TASKS_PLACE} />}>
             <div className="pt-[14px] sm:pt-[26px]">
               <PageHead page={page} />
               <TaskList />
@@ -135,6 +124,7 @@ export const ConceptPageView: React.FC<{ page: ConceptPageData }> = ({ page: ini
           ))}
           <SheetRow edge="bottom" />
           <Leftovers />
+          <Passages />
         </main>
       </div>
     </ConceptProvider>

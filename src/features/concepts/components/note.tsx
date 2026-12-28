@@ -13,8 +13,15 @@ import { EntryThread } from '@/features/concepts/components/entry-thread';
 import { SettleButton } from '@/features/concepts/components/settle-button';
 import type { ConceptTextKey } from '@/features/concepts/texts';
 import { conceptText } from '@/features/concepts/texts';
-import type { ConceptEntry, ConceptPin } from '@/features/concepts/types';
-import { pinDraft, questionDraft, SPOT_DRAFT } from '@/features/concepts/utils/draft-store';
+import type { ConceptEntry, ConceptPassage, ConceptPin } from '@/features/concepts/types';
+import type { DraftPassage } from '@/features/concepts/utils/draft-store';
+import {
+  PASSAGE_DRAFT,
+  pinDraft,
+  questionDraft,
+  SPOT_DRAFT,
+} from '@/features/concepts/utils/draft-store';
+import { scrollToPassage } from '@/features/concepts/utils/page-text';
 import type { RouterInputs } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
@@ -140,35 +147,39 @@ export const AnswersNote: React.FC<{ questionKey: string }> = ({ questionKey }) 
   );
 };
 
-/** A comment on a spot of a picture, with everything that was replied to it. */
-export const PinNote: React.FC<{
-  pin: ConceptPin;
-  /** whether the picture is open next to the note already */
-  isAtPicture?: boolean;
-}> = ({ pin, isAtPicture = false }) => {
-  const { page, drafts, openPicture } = useConcept();
+/** A comment, with what was replied to it. */
+const CommentNote: React.FC<{
+  comment: Omit<ConceptPin, 'picture' | 'x' | 'y' | 'topic'>;
+  /** what the comment is about, above it */
+  about?: React.ReactNode;
+  /** the way to what it is about */
+  goTo?: { label: string; onClick: () => void } | undefined;
+}> = ({ comment, about, goTo }) => {
+  const { page, drafts } = useConcept();
   const { locale } = page;
-  const draftKey = pinDraft(pin.id);
+  const { id, number, entries, closed } = comment;
+  const draftKey = pinDraft(id);
   const isWriting = drafts.texts[draftKey] !== undefined && !page.isPreview;
-  const isClosed = pin.closed !== undefined;
-  const target = { kind: 'pin', id: pin.id } as const;
+  const isClosed = closed !== undefined;
+  const target = { kind: 'pin', id } as const;
   return (
     <Note
-      name={pin.id}
+      name={id}
       sign={
         <span
           aria-hidden="true"
           className={cn(pinClassName, pinColorClassNames[isClosed ? 'closed' : 'open'])}
         >
-          {pin.number}
+          {number}
         </span>
       }
-      title={conceptText('pin', locale, { n: pin.number })}
-      entries={pin.entries}
+      title={conceptText('pin', locale, { n: number })}
+      entries={entries}
       isClosed={isClosed}
       hasDraft={(drafts.texts[draftKey] ?? '') !== ''}
     >
-      <EntryThread entries={pin.entries} />
+      {about}
+      <EntryThread entries={entries} />
       {isWriting && (
         <EntryComposer
           draftKey={draftKey}
@@ -186,13 +197,13 @@ export const PinNote: React.FC<{
             {conceptText('answer', locale)}
           </button>
         )}
-        {!isAtPicture && (
+        {goTo !== undefined && (
           <button
             type="button"
             className={cn(textButtonClassName, labelClassNames.reader)}
-            onClick={() => openPicture(pin.picture)}
+            onClick={goTo.onClick}
           >
-            {conceptText('toPicture', locale)}
+            {goTo.label}
           </button>
         )}
         <SettleButton target={target} isClosed={isClosed} />
@@ -201,26 +212,83 @@ export const PinNote: React.FC<{
   );
 };
 
-/** The comment somebody is writing on a new spot, in the open picture. */
-export const SpotNote: React.FC = () => {
-  const { page, drafts } = useConcept();
-  const { locale } = page;
-  if (drafts.spot === undefined || drafts.texts[SPOT_DRAFT] === undefined) return;
-  const target: RouterInputs['concept']['createEntry']['target'] = {
-    kind: 'spot',
-    ...drafts.spot,
-  };
+/** A comment on a spot of a picture. */
+export const PinNote: React.FC<{
+  pin: ConceptPin;
+  /** whether the picture is open next to the note already */
+  isAtPicture?: boolean;
+}> = ({ pin, isAtPicture = false }) => {
+  const { page, openPicture } = useConcept();
+  return (
+    <CommentNote
+      comment={pin}
+      goTo={
+        isAtPicture
+          ? undefined
+          : {
+              label: conceptText('toPicture', page.locale),
+              onClick: () => openPicture(pin.picture),
+            }
+      }
+    />
+  );
+};
+
+/** The words of the concept a comment is about, in its colours and not in those of the readers. */
+const Quote: React.FC<{ children: string }> = ({ children }) => (
+  <blockquote className="mb-[6px] line-clamp-3 border-l-[3px] border-[#cfd9d3] pl-[9px] text-[13.5px] [overflow-wrap:anywhere] text-[#53655b]">
+    {children}
+  </blockquote>
+);
+
+/** A comment on a passage of the text. It keeps the words it is about when they are changed. */
+export const PassageNote: React.FC<{ passage: ConceptPassage }> = ({ passage }) => {
+  const { locale } = useConcept().page;
+  const { place, quote, isChanged } = passage;
+  return (
+    <CommentNote
+      comment={passage}
+      about={
+        <>
+          <Quote>{quote}</Quote>
+          {isChanged && (
+            <p className="mb-[6px] text-[13px] text-[#7d5068]">
+              {conceptText('passageChanged', locale)}
+            </p>
+          )}
+        </>
+      }
+      goTo={
+        isChanged
+          ? undefined
+          : {
+              label: conceptText('toPassage', locale),
+              onClick: () => scrollToPassage(place, passage),
+            }
+      }
+    />
+  );
+};
+
+/** A new comment while somebody is writing it. */
+const NewCommentNote: React.FC<{
+  draftKey: string;
+  target: RouterInputs['concept']['createEntry']['target'];
+  about?: React.ReactNode;
+}> = ({ draftKey, target, about }) => {
+  const { locale } = useConcept().page;
   return (
     <NoteCard>
-      <div className="px-[10px] py-[8px]">
-        <p className="text-heading flex items-center gap-[8px] font-bold">
+      <div data-new-note className="px-[10px] py-[8px]">
+        <p className="text-heading mb-[6px] flex items-center gap-[8px] font-bold">
           <span className={cn(pinClassName, pinColorClassNames.open)} aria-hidden="true">
             +
           </span>
           {conceptText('newPin', locale)}
         </p>
+        {about}
         <EntryComposer
-          draftKey={SPOT_DRAFT}
+          draftKey={draftKey}
           target={target}
           label={conceptText('writeComment', locale)}
         />
@@ -228,3 +296,19 @@ export const SpotNote: React.FC = () => {
     </NoteCard>
   );
 };
+
+/** The comment on a new spot, in the open picture. */
+export const SpotNote: React.FC = () => {
+  const { spot, texts } = useConcept().drafts;
+  if (spot === undefined || texts[SPOT_DRAFT] === undefined) return;
+  return <NewCommentNote draftKey={SPOT_DRAFT} target={{ kind: 'spot', ...spot }} />;
+};
+
+/** The comment on a passage somebody has marked. */
+export const NewPassageNote: React.FC<{ passage: DraftPassage }> = ({ passage }) => (
+  <NewCommentNote
+    draftKey={PASSAGE_DRAFT}
+    target={{ kind: 'passage', ...passage }}
+    about={<Quote>{passage.quote}</Quote>}
+  />
+);

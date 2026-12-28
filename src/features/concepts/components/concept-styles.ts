@@ -6,7 +6,8 @@ quiet; only the one primary button is a full colour.
 
 Pink is what the readers wrote, answers, comments and ticks, and it is used for nothing else. So
 nobody takes the opinion of a reader for a part of the concept, or the other way round. The same on a
-picture: a blue square is a step the page explains, a pink bubble a comment. `render-concept-pdf.ts` draws the same, and `CONCEPT_FORMAT` tells the authors.
+picture: a blue square is a step the page explains, a pink bubble a comment, and in the text a
+passage with a pink ground has one. `render-concept-pdf.ts` draws the same, and `CONCEPT_FORMAT` tells the authors.
 */
 
 /** The frame of a box in the text, by what is in it. */

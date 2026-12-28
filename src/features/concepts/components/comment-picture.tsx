@@ -136,7 +136,10 @@ const PictureFrame: React.FC<{
 
   if (size === undefined) {
     return (
-      <p className="border-line bg-quiet rounded-[8px] border border-dashed px-[14px] py-[30px] text-center text-[14px]">
+      <p
+        data-label
+        className="border-line bg-quiet rounded-[8px] border border-dashed px-[14px] py-[30px] text-center text-[14px]"
+      >
         {conceptText('missingPicture', locale, { key: picture.key })}
       </p>
     );

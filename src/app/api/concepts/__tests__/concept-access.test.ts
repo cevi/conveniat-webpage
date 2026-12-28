@@ -306,6 +306,58 @@ describe('answers, comments and ticks', () => {
     expect(new Set(pins.map(({ picture }) => picture)).size).toBe(2);
   });
 
+  it('keeps a comment on a passage when its words are changed', async () => {
+    const slug = 'material';
+    const target = {
+      kind: 'passage',
+      place: 'ausleihe',
+      quote: 'Die Übersicht',
+      before: '',
+    } as const;
+    await as(anna).createEntry({
+      slug,
+      target: { kind: 'spot', picture: 'start', x: 1, y: 1 },
+      text: 'Hier',
+    });
+    const { passages, pins } = await as(reviewer).createEntry({ slug, target, text: 'Welche?' });
+    expect(pins).toHaveLength(1);
+    // one row of numbers for the comments on pictures and on the text
+    expect(passages[0]).toMatchObject({
+      number: 2,
+      place: 'ausleihe',
+      quote: 'Die Übersicht',
+      isChanged: false,
+      entries: [{ text: 'Welche?' }],
+    });
+
+    await mockStore.payload.update({
+      collection: 'concept-pages',
+      id: pageId,
+      data: {
+        topics: TOPICS.map((topic) => ({
+          ...topic,
+          markdown: topic.markdown.replace('Die Übersicht', 'Die Startseite'),
+        })),
+      },
+    });
+    const changed = await as(anna).getFeedback({ slug });
+    expect(changed.passages[0]).toMatchObject({ quote: 'Die Übersicht', isChanged: true });
+    // others can still reply to it
+    const id = passages[0]?.id ?? '';
+    const replied = await as(anna).createEntry({ slug, target: { kind: 'pin', id }, text: 'Die' });
+    expect(replied.passages[0]?.entries).toHaveLength(2);
+  });
+
+  it.each([
+    ['words the page does not say', { place: 'ausleihe', quote: 'Alles ist gratis' }],
+    ['a topic the page does not have', { place: 'kueche', quote: 'Die Übersicht' }],
+  ])('takes no comment on %s', async (_, passage) => {
+    const target = { kind: 'passage', before: '', ...passage } as const;
+    await expect(
+      as(anna).createEntry({ slug: 'material', target, text: 'Stimmt' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   it('lets people change and delete their own entries alone', async () => {
     const slug = 'material';
     const { questions } = await as(anna).createEntry({
@@ -489,6 +541,11 @@ describe('guest links', () => {
       target: { kind: 'spot', picture: 'start', x: 1, y: 1 },
       text: 'Knopf fehlt',
     });
+    await as(reviewer).createEntry({
+      slug,
+      target: { kind: 'passage', place: 'ausleihe', quote: 'Das Detail', before: '' },
+      text: 'Welches Detail',
+    });
     const task = { kind: 'task', key: 'bestand' } as const;
     await as(anna).setItemClosed({ slug, target: task, isClosed: true });
 
@@ -503,7 +560,14 @@ describe('guest links', () => {
     for (const output of [feedback, page, pdf]) {
       const text = JSON.stringify(output);
       expect(text).toContain('Eine Woche');
-      for (const hidden of ['Zwei Tage', 'Knopf fehlt', 'Luchs', 'Fuchs', pins[0]?.id ?? '?']) {
+      for (const hidden of [
+        'Zwei Tage',
+        'Knopf fehlt',
+        'Welches Detail',
+        'Luchs',
+        'Fuchs',
+        pins[0]?.id ?? '?',
+      ]) {
         expect(text).not.toContain(hidden);
       }
     }

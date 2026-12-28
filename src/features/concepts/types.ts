@@ -122,7 +122,6 @@ export interface ConceptTaskFeedback {
   done?: ConceptClosing;
 }
 
-/** A numbered comment on a spot of a picture. */
 export interface PictureDimensions {
   width: number;
   height: number;
@@ -130,18 +129,34 @@ export interface PictureDimensions {
   isAnimated: boolean;
 }
 
-export interface ConceptPin {
+/** What a comment on a picture and one on a passage of the text have in common. */
+interface ConceptComment {
   id: string;
-  picture: string;
   /** counted over the whole page, so a number is one comment */
   number: number;
+  closed?: ConceptClosing;
+  entries: ConceptEntry[];
+}
+
+/** A numbered comment on a spot of a picture. */
+export interface ConceptPin extends ConceptComment {
+  picture: string;
   /** in percent of the picture */
   x: number;
   y: number;
   /** the topic that showed the picture when the comment was written */
   topic: string;
-  closed?: ConceptClosing;
-  entries: ConceptEntry[];
+}
+
+/** A numbered comment on a passage of the text. */
+export interface ConceptPassage extends ConceptComment {
+  /** the key of the topic, or `TASKS_PLACE` */
+  place: string;
+  quote: string;
+  /** the letters before the quote, without spaces, see `passage.ts` */
+  before: string;
+  /** whether the text no longer says what the comment is about */
+  isChanged: boolean;
 }
 
 /** Who last changed the text of a topic. */
@@ -166,6 +181,7 @@ export interface ConceptFeedback {
   questions: ConceptQuestionFeedback[];
   tasks: ConceptTaskFeedback[];
   pins: ConceptPin[];
+  passages: ConceptPassage[];
   /** the last change of every topic, by its key */
   textChanges: Record<string, ConceptTextChanger>;
 }

@@ -1,9 +1,10 @@
 'use client';
 
-import type { ConceptDrafts, DraftSpot } from '@/features/concepts/utils/draft-store';
+import type { ConceptDrafts, DraftPassage, DraftSpot } from '@/features/concepts/utils/draft-store';
 import {
   changeDrafts,
   NO_DRAFTS,
+  PASSAGE_DRAFT,
   readDrafts,
   SPOT_DRAFT,
   subscribeToDrafts,
@@ -24,6 +25,8 @@ export interface Drafts extends ConceptDrafts {
   open: (key: string, text?: string) => void;
   /** opens the field for a spot; a comment that is being typed moves there with its text */
   openSpot: (spot: DraftSpot) => void;
+  /** the same for a passage of the text */
+  openPassage: (passage: DraftPassage) => void;
   type: (key: string, text: string) => void;
   close: (key: string) => void;
 }
@@ -50,6 +53,15 @@ export const useDrafts = (slug: string): Drafts => {
           })),
         );
         focusField(SPOT_DRAFT);
+      },
+      openPassage: (passage): void => {
+        flushSync(() =>
+          changeDrafts(slug, (current) => ({
+            ...withText(current, PASSAGE_DRAFT, current.texts[PASSAGE_DRAFT] ?? ''),
+            passage,
+          })),
+        );
+        focusField(PASSAGE_DRAFT);
       },
       type: (key, text): void => changeDrafts(slug, (current) => withText(current, key, text)),
       close: (key): void => changeDrafts(slug, (current) => withoutText(current, key)),

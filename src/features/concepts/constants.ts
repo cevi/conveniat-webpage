@@ -10,6 +10,9 @@ export const MAX_GUEST_LINK_DAYS = 365;
 /** Longest answer or comment, in characters. */
 export const MAX_ENTRY_LENGTH = 4000;
 
+/** Longest passage of the text a comment can be about, in characters. A longer one is cut. */
+export const MAX_QUOTE_LENGTH = 500;
+
 /** Longest first name, last name or Cevi name a guest can enter. */
 export const MAX_GUEST_NAME_LENGTH = 60;
 

@@ -13,9 +13,14 @@ import { resolveConceptAccess } from '@/features/concepts/api/concept-viewer';
 import type { EntryAuthor } from '@/features/concepts/api/entry-author';
 import { loadConceptText } from '@/features/concepts/api/load-concept-page';
 import type { ConceptText } from '@/features/concepts/components/concept-context';
-import { MAX_ENTRY_LENGTH, MAX_GUEST_NAME_LENGTH } from '@/features/concepts/constants';
+import {
+  MAX_ENTRY_LENGTH,
+  MAX_GUEST_NAME_LENGTH,
+  MAX_QUOTE_LENGTH,
+} from '@/features/concepts/constants';
 import { MAX_TOPIC_LENGTH } from '@/features/concepts/markdown/parse-topic';
 import type { ConceptViewer } from '@/features/concepts/types';
+import { CONTEXT_LENGTH } from '@/features/concepts/utils/passage';
 import { invariantError } from '@/trpc/error-formatter';
 import { createTRPCRouter, publicProcedure } from '@/trpc/init';
 import { isWithinRateLimit } from '@/trpc/middleware/rate-limit';
@@ -169,6 +174,12 @@ export const conceptRouter = createTRPCRouter({
           z.object({ kind: z.literal('question'), key }),
           z.object({ kind: z.literal('pin'), id }),
           z.object({ kind: z.literal('spot'), picture: key, x: percent, y: percent }),
+          z.object({
+            kind: z.literal('passage'),
+            place: key,
+            quote: z.string().trim().min(1).max(MAX_QUOTE_LENGTH),
+            before: z.string().max(CONTEXT_LENGTH),
+          }),
         ]),
         text,
         guest: guestName.optional(),

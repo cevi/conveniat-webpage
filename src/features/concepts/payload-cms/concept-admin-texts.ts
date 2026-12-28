@@ -28,6 +28,7 @@ export const conceptOverviewTexts = {
   person: { de: 'Person', en: 'Person', fr: 'Personne' },
   about: { de: 'Wozu', en: 'About', fr: 'À propos de' },
   text: { de: 'Text', en: 'Text', fr: 'Texte' },
+  passage: { de: 'Text «{quote}»', en: 'Text “{quote}”', fr: 'Texte « {quote} »' },
   picture: { de: 'Bild «{caption}»', en: 'Picture “{caption}”', fr: 'Image « {caption} »' },
   noEntries: {
     de: 'Noch hat niemand geantwortet.',
