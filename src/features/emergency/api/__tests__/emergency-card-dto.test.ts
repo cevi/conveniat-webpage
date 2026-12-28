@@ -50,8 +50,13 @@ const card = {
   procedure,
   documents: [restrictedDocument, 'document-without-access'],
   images: [image, 'deleted-image'],
-  isExpandedByDefault: true,
-  isNonMinifiable: false,
+  section: 'call',
+  order: 20,
+  icon: 'Flame',
+  phoneNumbers: [
+    { id: 'row-1', label: 'Feuerwehr', number: '118' },
+    { id: 'row-2', label: null, number: '112' },
+  ],
   lastEditedByUser: 'user-1',
   updatedAt: '2026-01-01T00:00:00.000Z',
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -64,8 +69,12 @@ describe('toEmergencyCardDto', () => {
       title: 'Brand',
       description: 'Was bei einem Brand zu tun ist',
       procedure,
-      isExpandedByDefault: true,
-      isNonMinifiable: false,
+      section: 'call',
+      icon: 'Flame',
+      phoneNumbers: [
+        { label: 'Feuerwehr', number: '118' },
+        { label: undefined, number: '112' },
+      ],
       documents: [
         {
           id: 'document-1',
@@ -105,9 +114,15 @@ describe('toEmergencyCardDto', () => {
     expect(dto.images.map((entry) => entry.id)).toEqual(['image-1']);
   });
 
-  it('reads a card without documents or images', () => {
-    const dto = toEmergencyCardDto({ ...card, documents: null, images: null });
+  it('reads a card without numbers, documents or images', () => {
+    const dto = toEmergencyCardDto({
+      ...card,
+      phoneNumbers: null,
+      documents: null,
+      images: null,
+    });
 
+    expect(dto.phoneNumbers).toEqual([]);
     expect(dto.documents).toEqual([]);
     expect(dto.images).toEqual([]);
   });

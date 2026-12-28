@@ -64,8 +64,9 @@ export const emergencyCard = {
   title: 'Erste Hilfe Karte',
   description: 'Bei Notfällen Ruhe bewahren.',
   procedure: emptyRichText,
-  isExpandedByDefault: false,
-  isNonMinifiable: false,
+  section: 'guide',
+  icon: 'BriefcaseMedical',
+  phoneNumbers: [],
   documents: [],
   images: [],
 } satisfies RouterOutputs['emergency']['getEmergencyCards'][number];
