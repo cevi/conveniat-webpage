@@ -21,24 +21,30 @@ const FLY_TO_DURATION_IN_MS = 1000;
 
 /**
  * Measures how much of the map canvas the place details cover: the lower part under the sheet on a
- * phone, the left part under the panel on a desktop. On a phone the search and its chips cover the
- * top as well.
+ * phone, the left part under the panel on a desktop. The search and its chips cover the top on a
+ * phone, and the column the panel stands in on a desktop.
  *
  * They are a sibling of the map container and the user can resize the sheet, so their actual size
  * is read from the DOM instead of being assumed.
  *
- * @returns the covered width and heights in CSS pixels, `0` if no place is open
+ * @returns the covered width and heights in CSS pixels, `0` where nothing covers the map
  */
 export const measureObstruction = (map: maplibregl.Map): Obstruction => {
   const page = map.getContainer().parentElement ?? document;
   const details = page.querySelector(`[${ANNOTATION_DRAWER_ATTRIBUTE}]`);
-  if (!details) return { left: 0, bottom: 0 };
+  const search = page.querySelector(`[${MAP_SEARCH_ATTRIBUTE}]`);
+  if (details === null && search === null) return { left: 0, bottom: 0 };
 
   const canvas = map.getCanvas().getBoundingClientRect();
-  const covered = getObstruction(canvas, details.getBoundingClientRect());
-  const search = page.querySelector(`[${MAP_SEARCH_ATTRIBUTE}]`);
-  if (search === null || covered.left > 0) return covered;
-  return { ...covered, top: Math.max(0, search.getBoundingClientRect().bottom - canvas.top) };
+  const covered =
+    details === null
+      ? { left: 0, bottom: 0 }
+      : getObstruction(canvas, details.getBoundingClientRect());
+  if (search === null) return covered;
+  const searchBox = search.getBoundingClientRect();
+  return searchBox.right < canvas.right
+    ? { ...covered, left: Math.max(covered.left, searchBox.right - canvas.left) }
+    : { ...covered, top: Math.max(0, searchBox.bottom - canvas.top) };
 };
 
 /**

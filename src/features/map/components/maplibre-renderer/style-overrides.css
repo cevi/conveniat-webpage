@@ -24,11 +24,11 @@
 }
 
 /* The compass stands on top of the buttons in the corner (map-corner-buttons.tsx): the 44px locate
-   button, which starts 44px above the bottom, and from Tailwind's `xl` up the 89px zoom buttons
+   button, which starts 44px above the bottom or 16px above a sheet, and from Tailwind's `xl` up the 89px zoom buttons
    12px below it. */
 .map-has-corner-buttons .maplibregl-ctrl-top-right {
   top: auto;
-  bottom: calc(var(--sheet-height, 0px) + 100px);
+  bottom: max(var(--sheet-height, 0px) + 72px, 100px);
   transition: bottom 200ms ease-out;
 }
 
@@ -45,13 +45,12 @@
     visibility 150ms;
 }
 
-/* The scale and the swisstopo credit are one quiet pill, side by side, on top of a sheet over the
-   map (peek-sheet.tsx). The gap to the map's edge is a margin, because a page that covers that edge
-   sets `bottom` itself. */
+/* The scale and the swisstopo credit are one quiet pill, side by side. A sheet over the map covers
+   it (peek-sheet.tsx): on top of the sheet it would lie on the places next to the open one. The gap
+   to the map's edge is a margin, because a page that covers that edge sets `bottom` itself. */
 .maplibregl-map .maplibregl-ctrl-bottom-right {
   display: flex;
-  margin: 0 12px calc(var(--sheet-height, 0px) + 10px) 0;
-  transition: margin-bottom 200ms ease-out;
+  margin: 0 12px 10px 0;
   overflow: hidden;
   border-radius: 7px;
 }

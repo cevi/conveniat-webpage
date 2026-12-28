@@ -25,16 +25,16 @@ export const RunningBlockTeaser: React.FC<{ placeId: string; locale: Locale }> =
   return (
     <Link
       href={`/app/schedule?date=${dayKeyOf(running)}&id=${running.id}`}
-      className="focus-visible:focus-ring-inset bg-live-soft border-live-line text-live-text mt-3 flex min-h-11 items-center gap-2.5 rounded-xl border px-3 text-[14px]"
+      className="focus-visible:focus-ring-inset bg-live-soft border-live-line text-live-text mt-3 flex min-h-[44px] items-center gap-[8px] rounded-xl border px-[10px] py-[6px] text-[14px] leading-[20px]"
     >
       <span className="bg-live h-2 w-2 shrink-0 rounded-full" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">
+      <span className="line-clamp-2 min-w-0 flex-1">
         <b className="font-semibold">{runningLabel[locale]}</b> · {running.title}
       </span>
       <span className="shrink-0 text-[13px] tabular-nums">
         {running.timeslot.time.replace(' - ', '–')}
       </span>
-      <ChevronRight className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+      <ChevronRight className="-mr-[2px] h-[16px] w-[16px] shrink-0" aria-hidden="true" />
     </Link>
   );
 };

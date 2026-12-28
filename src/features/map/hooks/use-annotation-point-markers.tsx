@@ -16,7 +16,9 @@ import {
   PIN_LAYER_IDS,
   whenStyleIsReady,
 } from '@/features/map/utils/camp-map-layers';
+import type { PinTier } from '@/features/map/utils/pin-tiers';
 import { PIN_RANK, pinOf } from '@/features/map/utils/pin-tiers';
+import { groupPinsAtSameSpot } from '@/features/map/utils/pins-at-same-spot';
 import { useStar } from '@/hooks/use-star';
 import { reactToDomElement } from '@/utils/react-to-dom-element';
 import type {
@@ -38,6 +40,12 @@ const CLOSE_UP_MIN_ZOOM = 15.5;
 /** Zoom level from which the small pins have their name too: a WC speaks for itself until then. */
 const MINOR_NAMES_MIN_ZOOM = 17;
 
+/**
+ * Zoom level from which the places at one spot stand side by side. Whole, because MapLibre
+ * evaluates a filter once per tile.
+ */
+const SPLIT_GROUPS_MIN_ZOOM = 17;
+
 export interface PinOptions {
   /** the areas of the whole map, whatever a search leaves of them, to tell a Quartierplatz */
   areas: readonly CampMapAnnotationPolygon[];
@@ -50,10 +58,17 @@ export interface PinOptions {
 const TIER = ['get', 'tier'] satisfies ExpressionSpecification;
 const LABEL = ['get', 'label'] satisfies ExpressionSpecification;
 
-const landmarkFilter: FilterSpecification = ['in', TIER, ['literal', ['emergency', 'landmark']]];
-const closeUpFilter: FilterSpecification = ['in', TIER, ['literal', ['regular', 'minor']]];
+/** The pins of these tiers, without those another pin stands for until the map is close enough. */
+const pinsOf = (...tiers: PinTier[]): FilterSpecification => [
+  'all',
+  ['in', TIER, ['literal', tiers]],
+  ['any', ['!', ['get', 'isBehindAnother']], ['>=', ['zoom'], SPLIT_GROUPS_MIN_ZOOM]],
+];
+
+const landmarkFilter = pinsOf('emergency', 'landmark');
+const closeUpFilter = pinsOf('regular', 'minor');
 const overviewFilter = (showAllZoomLevels: boolean): FilterSpecification =>
-  showAllZoomLevels ? closeUpFilter : ['==', TIER, 'regular'];
+  showAllZoomLevels ? closeUpFilter : pinsOf('regular');
 
 /**
  * Adds the layers of the pins.
@@ -64,7 +79,13 @@ const overviewFilter = (showAllZoomLevels: boolean): FilterSpecification =>
  */
 const addPinLayers = (map: MapLibreMap): void => {
   const icon: SymbolLayerSpecification['layout'] = {
-    'icon-image': ['get', 'badge'],
+    'icon-image': [
+      'step',
+      ['zoom'],
+      ['get', 'groupBadge'],
+      SPLIT_GROUPS_MIN_ZOOM,
+      ['get', 'badge'],
+    ],
     'icon-size': SMOOTH_ICON_SIZE,
     // the images have room around the pin for its shadow, which may overlap a neighbour
     'icon-padding': -5,
@@ -176,16 +197,43 @@ export const useAnnotationPointMarkers = (
           isStarred: starredEntries.has(annotation.id),
           isRunning: runningPlaceIds.has(annotation.id),
         };
-        return { annotation, badge };
+        return {
+          annotation,
+          badge,
+          icon: annotation.icon,
+          rank: PIN_RANK[tier],
+          position: annotation.geometry.coordinates,
+        };
       });
+    // only what was looked for is counted: elsewhere the collision detection makes room
+    const groups = showAllZoomLevels
+      ? groupPinsAtSameSpot(pins)
+      : pins.map((pin): [typeof pin] => [pin]);
+    const drawnPins = groups.flatMap((group) =>
+      group.map((pin, index) => ({
+        ...pin,
+        isBehindAnother: index > 0,
+        groupSize: group.length,
+        groupBadge: {
+          ...pin.badge,
+          isStarred: group.some(({ badge }) => badge.isStarred),
+          isRunning: group.some(({ badge }) => badge.isRunning),
+          count: group.length,
+        },
+      })),
+    );
 
     const update = async (): Promise<void> => {
-      await Promise.all(pins.map(({ badge }) => addBadgeImage(map, badge)));
+      await Promise.all(
+        drawnPins
+          .flatMap(({ badge, groupBadge }) => [badge, groupBadge])
+          .map((badge) => addBadgeImage(map, badge)),
+      );
       if (cancelled) return;
 
       const data: GeoJSON.FeatureCollection<GeoJSON.Point> = {
         type: 'FeatureCollection',
-        features: pins.map(({ annotation, badge }) => ({
+        features: drawnPins.map(({ annotation, badge, rank, ...group }) => ({
           type: 'Feature',
           properties: {
             id: annotation.id,
@@ -193,7 +241,10 @@ export const useAnnotationPointMarkers = (
             label: annotation.showLabel === false ? '' : annotation.title,
             badge: getBadgeImageId(badge),
             tier: badge.tier,
-            rank: PIN_RANK[badge.tier],
+            rank,
+            groupBadge: getBadgeImageId(group.groupBadge),
+            groupSize: group.groupSize,
+            isBehindAnother: group.isBehindAnother,
           },
           geometry: { type: 'Point', coordinates: annotation.geometry.coordinates },
         })),
@@ -246,14 +297,20 @@ export const useAnnotationPointMarkers = (
     };
   }, [map, annotations, selectedId]);
 
-  // opening an annotation by tapping its marker
+  // opening an annotation by tapping its marker; a tap on one with a count shows the places apart
   useEffect(() => {
     if (!map) return;
 
     const handleClick = (event: MapLayerMouseEvent): void => {
-      const id: unknown = event.features?.[0]?.properties['id'];
+      const properties = event.features?.[0]?.properties;
+      const id: unknown = properties?.['id'];
       const annotation = annotations.find((candidate) => candidate.id === id);
-      if (annotation !== undefined) setCurrentAnnotation(annotation);
+      if (annotation === undefined) return;
+      if (Number(properties?.['groupSize']) > 1 && map.getZoom() < SPLIT_GROUPS_MIN_ZOOM) {
+        map.easeTo({ center: annotation.geometry.coordinates, zoom: SPLIT_GROUPS_MIN_ZOOM });
+        return;
+      }
+      setCurrentAnnotation(annotation);
     };
     const showPointer = (): void => {
       map.getCanvas().style.cursor = 'pointer';

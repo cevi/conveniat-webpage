@@ -11,10 +11,9 @@ const SETTLE_MS = 350;
 /** a single place is shown close enough to read its name, no closer */
 const MAX_ZOOM = 17;
 /** the scale and the swisstopo credit cover the bottom of the map */
-const PADDING = { bottom: 48, left: 40, right: 40 };
-/** the search and the chips cover the top of the map, and a filter adds its count below them */
-const PADDING_TOP = 120;
-const PADDING_TOP_WITH_COUNT = 160;
+const PADDING = { top: 12, bottom: 48, left: 40, right: 40 };
+/** where the search leaves the top free, as on a desktop */
+const PADDING_TOP_FREE = 40;
 
 const NOTHING_FITTED = { term: '', filterId: undefined };
 
@@ -63,7 +62,7 @@ export const useFitToSearchResults = (
         new LngLatBounds(first, first),
       );
       // a place that is part of what was found stays open, beside the map or over its lower part
-      const { left, bottom } = measureObstruction(map);
+      const { left, bottom, top } = measureObstruction(map);
       const reduceMotion = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
       map.fitBounds(bounds, {
         padding: {
@@ -71,7 +70,7 @@ export const useFitToSearchResults = (
           left: PADDING.left + left,
           // MapLibre does not move at all when the padding leaves no room
           bottom: PADDING.bottom + Math.min(bottom, map.getContainer().clientHeight / 3),
-          top: filterId === undefined ? PADDING_TOP : PADDING_TOP_WITH_COUNT,
+          top: top === undefined ? PADDING_TOP_FREE : PADDING.top + top,
         },
         maxZoom: MAX_ZOOM,
         // MapLibre turns the map north without it, away from how the camp map lies

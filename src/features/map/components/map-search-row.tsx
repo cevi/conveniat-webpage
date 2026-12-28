@@ -256,8 +256,9 @@ export const MapSearchRow: React.FC<{
         <div
           role="group"
           aria-label={filtersLabel[locale]}
-          // the extra chips decide themselves whether they show, so only the row knows it is empty
-          className="pointer-events-auto flex w-fit max-w-full scroll-px-[16px] [scrollbar-width:none] gap-[8px] overflow-x-auto overscroll-x-contain px-[16px] py-[4px] empty:hidden motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
+          // One row to swipe on a phone. A mouse cannot, so on a desktop the row wraps.
+          // The extra chips decide themselves whether they show, so only the row knows it is empty
+          className="pointer-events-auto flex w-fit max-w-full scroll-px-[16px] [scrollbar-width:none] gap-[8px] overflow-x-auto overscroll-x-contain px-[16px] py-[4px] empty:hidden motion-safe:scroll-smooth xl:flex-wrap xl:gap-x-[6px] xl:gap-y-0 xl:overflow-visible [&::-webkit-scrollbar]:hidden"
         >
           {filters.map(({ id, label, Icon }) => (
             <MapFilterChip

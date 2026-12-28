@@ -70,9 +70,14 @@ const areaOf = (number: number, west: number): CampMapAnnotationPolygon =>
 
 const areas = [areaOf(4, 8.3), areaOf(5, 8.32)];
 
+const featuresOf = (data: Map<string, Collection>, kind: string): GeoJSON.Feature[] =>
+  (data.get('home-quartier-label-source')?.features ?? []).filter(
+    ({ properties }) => properties?.['kind'] === kind,
+  );
+
 const signsOn = (data: Map<string, Collection>): unknown[] =>
-  (data.get('home-quartier-label-source')?.features ?? []).map(({ properties, geometry }) => [
-    (properties as { label: string }).label,
+  featuresOf(data, 'sign').map(({ properties, geometry }) => [
+    properties?.['label'] as unknown,
     (geometry as GeoJSON.Point).coordinates.map((value) => Number(value.toFixed(4))),
   ]);
 
@@ -105,6 +110,17 @@ describe('useHomeMarker', () => {
 
     await waitFor(() => expect(signsOn(data)).toEqual([[text, [8.325, 46.51]]]));
     expect(data.get('home-quartier-source')?.features).toHaveLength(1);
+  });
+
+  it('makes a sign of its name for the overview', async () => {
+    const { map, data } = fakeMap();
+    renderOn(map, [{ id: 'q5', name: 'Quartier 5 - Greif', number: 5 }]);
+
+    await waitFor(() => expect(featuresOf(data, 'name')).toHaveLength(1));
+    expect(featuresOf(data, 'name')[0]?.properties).toMatchObject({
+      short: 'Q5',
+      label: 'Q5 Greif',
+    });
   });
 
   it('moves the sign to the side that is at the top once the map was turned', async () => {

@@ -29,7 +29,7 @@ export interface EdgeMargins {
 export interface Obstruction {
   left: number;
   bottom: number;
-  /** what the search and its chips take on a phone; on a desktop they stand on the panel */
+  /** what the search and its chips take on a phone; on a desktop they stand to the left */
   top?: number;
 }
 

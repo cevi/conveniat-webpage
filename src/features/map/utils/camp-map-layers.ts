@@ -11,6 +11,7 @@ export const OVERVIEW_PINS_LAYER_ID = 'annotation-points-overview-layer';
 export const CLOSE_UP_PINS_LAYER_ID = 'annotation-points-close-up-layer';
 export const LANDMARK_LABELS_LAYER_ID = 'annotation-points-landmark-labels-layer';
 export const QUARTIER_LABELS_LAYER_ID = 'quartier-labels-layer';
+export const HOME_NAME_LAYER_ID = 'home-quartier-name-layer';
 export const HOME_LABEL_LAYER_ID = 'home-quartier-label-layer';
 export const LANDMARK_PINS_LAYER_ID = 'annotation-points-landmark-layer';
 
@@ -30,6 +31,7 @@ const CAMP_LAYER_ORDER: readonly string[] = [
   CLOSE_UP_PINS_LAYER_ID,
   LANDMARK_LABELS_LAYER_ID,
   QUARTIER_LABELS_LAYER_ID,
+  HOME_NAME_LAYER_ID,
   HOME_LABEL_LAYER_ID,
   LANDMARK_PINS_LAYER_ID,
 ];

@@ -1,7 +1,8 @@
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPolygon } from '@/features/map/types/types';
 import {
-  addHomeSignImage,
+  addHomeSignImages,
+  HOME_NAME_IMAGE_ID,
   HOME_SIGN_IMAGE_ID,
   SMOOTH_ICON_SIZE,
 } from '@/features/map/utils/camp-map-images';
@@ -9,20 +10,35 @@ import {
   addCampLayer,
   HOME_CASING_LAYER_ID,
   HOME_LABEL_LAYER_ID,
+  HOME_NAME_LAYER_ID,
   HOME_OUTLINE_LAYER_ID,
   whenStyleIsReady,
 } from '@/features/map/utils/camp-map-layers';
-import { homeAreasOf, ringOfArea, topEdgeOfArea } from '@/features/map/utils/quartier-areas';
+import {
+  centreOfArea,
+  homeAreasOf,
+  houseOfArea,
+  quartierMapLabel,
+  ringOfArea,
+  topEdgeOfArea,
+} from '@/features/map/utils/quartier-areas';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { shortQuartierName } from '@/utils/quartier-names';
 import { useQuery } from '@tanstack/react-query';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useMemo } from 'react';
 
 const OUTLINE_SOURCE_ID = 'home-quartier-source';
 const LABEL_SOURCE_ID = 'home-quartier-label-source';
+
+/**
+ * From this zoom level the own Quartier has room for the sign on its upper side. Further out the
+ * sign would cover the name of the Quartier above, so there its own name becomes one.
+ */
+const SIGN_MIN_ZOOM = 15.5;
 
 const myQuartierText: StaticTranslationString = {
   de: 'Mein Quartier',
@@ -47,14 +63,24 @@ const buildLabels = (
   label: string,
 ): GeoJSON.FeatureCollection<GeoJSON.Point> => ({
   type: 'FeatureCollection',
-  features: areas.flatMap(({ geometry }) => {
+  features: areas.flatMap(({ geometry, quartier }) => {
     const position = topEdgeOfArea(geometry.coordinates, bearing);
     if (position === undefined) return [];
+    const house = houseOfArea({ quartier });
+    const name =
+      quartier === undefined || house === undefined
+        ? { short: label, label }
+        : { short: shortQuartierName(quartier), label: quartierMapLabel(quartier, house) };
     return [
       {
         type: 'Feature',
-        properties: { label },
+        properties: { kind: 'sign', label },
         geometry: { type: 'Point', coordinates: position },
+      },
+      {
+        type: 'Feature',
+        properties: { kind: 'name', ...name },
+        geometry: { type: 'Point', coordinates: centreOfArea(geometry.coordinates) },
       },
     ];
   }),
@@ -80,6 +106,8 @@ const addHomeLayers = (map: MapLibreMap): void => {
     id: HOME_LABEL_LAYER_ID,
     type: 'symbol',
     source: LABEL_SOURCE_ID,
+    minzoom: SIGN_MIN_ZOOM,
+    filter: ['==', ['get', 'kind'], 'sign'],
     layout: {
       'icon-image': HOME_SIGN_IMAGE_ID,
       'icon-size': SMOOTH_ICON_SIZE,
@@ -97,6 +125,32 @@ const addHomeLayers = (map: MapLibreMap): void => {
     },
     paint: { 'text-color': '#ffffff' },
   });
+  // stands on the plain name of the Quartier (use-quartier-labels.ts), which finds no room then
+  addCampLayer(map, {
+    id: HOME_NAME_LAYER_ID,
+    type: 'symbol',
+    source: LABEL_SOURCE_ID,
+    maxzoom: SIGN_MIN_ZOOM,
+    filter: ['==', ['get', 'kind'], 'name'],
+    layout: {
+      'icon-image': HOME_NAME_IMAGE_ID,
+      'icon-size': SMOOTH_ICON_SIZE,
+      'icon-text-fit': 'width',
+      'icon-overlap': 'always',
+      // the room the image has around the sign for its shadow
+      'icon-padding': -6,
+      // where the Quartiere are too small for their names, its number has to do
+      'text-field': ['step', ['zoom'], ['get', 'short'], 14, ['get', 'label']],
+      'text-font': ['Frutiger Neue Condensed Medium'],
+      // the same at every zoom level: MapLibre fits the sign to the text once per tile
+      'text-size': 12,
+      'text-max-width': 20,
+      // under the animal, and to the right by half the room of the house, which centres the sign
+      'text-offset': [0.45, 1.3],
+      'text-overlap': 'always',
+    },
+    paint: { 'text-color': '#ffffff' },
+  });
 };
 
 const applyStrength = (map: MapLibreMap, dimAreas: boolean): void => {
@@ -106,7 +160,8 @@ const applyStrength = (map: MapLibreMap, dimAreas: boolean): void => {
 
 /**
  * Marks the user's own Quartier on the camp map with a green outline and a "Mein Quartier" sign
- * in the middle of its upper side (#493).
+ * in the middle of its upper side (#493). On the overview its name is the sign, with the same house
+ * in front of it.
  * @param areas the areas on the map
  * @param isCampMap asks for the user's Quartiere; any other map only reads what is cached
  * @param dimAreas fades the outline and takes the sign away, behind the pins of a filter
@@ -156,7 +211,7 @@ export const useHomeMarker = (
       }
       if (homeAreas.length === 0) return;
 
-      await addHomeSignImage(map);
+      await addHomeSignImages(map);
       if (cancelled) return;
       map.addSource(OUTLINE_SOURCE_ID, { type: 'geojson', data: buildOutlines(homeAreas) });
       map.addSource(LABEL_SOURCE_ID, {

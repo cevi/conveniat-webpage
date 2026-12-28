@@ -24,6 +24,7 @@ const map = {
   fitBounds,
   getBearing: () => CAMP_BEARING,
   getContainer: () => container,
+  getCanvas: () => container,
 } as unknown as MapLibre;
 
 const Search: React.FC<{
@@ -116,5 +117,25 @@ describe('useFitToSearchResults', () => {
     rerender(<Page mode="visible" term="" results={[place('WC 1'), place('Wasser')]} />);
     jest.runAllTimers();
     expect(fitBounds).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['above', 'a phone', { right: 390, bottom: 148 }, { top: 160, left: 40 }],
+    ['beside', 'a desktop', { right: 380, bottom: 244 }, { top: 40, left: 420 }],
+  ])('keeps what it found clear of the chips %s the map on %s', (_where, device, box, padding) => {
+    const width = device === 'a phone' ? 390 : 1180;
+    container.getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, width, 690);
+    const search = document.createElement('div');
+    search.dataset['mapSearch'] = '';
+    search.getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, box.right, box.bottom);
+    const page = document.createElement('div');
+    page.append(container, search);
+
+    render(<Page mode="visible" term="" filterId="wc" results={[place('WC 1')]} />);
+    jest.runAllTimers();
+    container.remove();
+
+    const [, options] = fitBounds.mock.calls[0] as [unknown, { padding: object }];
+    expect(options.padding).toMatchObject(padding);
   });
 });

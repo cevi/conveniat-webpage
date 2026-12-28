@@ -46,9 +46,9 @@ const zoomButtonClassName =
 
 /**
  * The buttons in the map's bottom right corner, above the scale and the swisstopo credit: finding
- * oneself, and on a desktop zooming, which a phone does with two fingers. They
- * stand on a sheet that is open over the map (`--sheet-height`, see `PeekSheet`). The compass above
- * them is MapLibre's, placed in `style-overrides.css`, which counts with the sizes used here.
+ * oneself, and on a desktop zooming, which a phone does with two fingers. A sheet that is open over
+ * the map lifts them (`--sheet-height`, see `PeekSheet`), but not the scale. The compass above them
+ * is MapLibre's, placed in `style-overrides.css`, which counts with the sizes used here.
  */
 export const MapCornerButtons: React.FC<{ locate: () => void; locateState: LocateState }> = ({
   locate,
@@ -64,7 +64,7 @@ export const MapCornerButtons: React.FC<{ locate: () => void; locateState: Locat
   if (locateState === 'denied' || locateState === 'unavailable') LocateIcon = LocateOff;
 
   return (
-    <div className="absolute right-[16px] bottom-[calc(var(--sheet-height,0px)+44px)] z-40 flex flex-col gap-[12px] transition-[bottom] duration-200 ease-out">
+    <div className="absolute right-[16px] bottom-[max(var(--sheet-height,0px)+16px,44px)] z-40 flex flex-col gap-[12px] transition-[bottom] duration-200 ease-out">
       <button
         type="button"
         onClick={locate}

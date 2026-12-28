@@ -16,7 +16,7 @@ import { cn } from '@/utils/tailwindcss-override';
 import { Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import type React from 'react';
-import { Suspense, useRef } from 'react';
+import { useRef } from 'react';
 
 const mapLoadingText: StaticTranslationString = {
   en: 'Loading map …',
@@ -48,11 +48,11 @@ const MapLoadingFallback: React.FC = () => {
   );
 };
 
+// `dynamic` has a Suspense boundary of its own, so what shows until the code is here is its
+// `loading`; a fallback around it never shows
 const LazyMapLibreRenderer = dynamic(
   () => import('@/features/map/components/maplibre-renderer/map-renderer'),
-  {
-    ssr: false,
-  },
+  { ssr: false, loading: () => <MapLoadingFallback /> },
 );
 
 const MiniMapLoadingFallback: React.FC = () => (
@@ -61,9 +61,7 @@ const MiniMapLoadingFallback: React.FC = () => (
 
 const LazyMiniMapLibreRenderer = dynamic(
   () => import('@/features/map/components/maplibre-renderer/map-renderer'),
-  {
-    ssr: false,
-  },
+  { ssr: false, loading: () => <MiniMapLoadingFallback /> },
 );
 
 export interface MapLibreRendererProperties {
@@ -113,26 +111,24 @@ export const MapLibreRenderer = ({
     // the panel of a place docks to this box on a desktop
     <div ref={reference} className={cn('relative h-full w-full', mapGroundClassName)}>
       {isVisible ? (
-        <Suspense fallback={<MapLoadingFallback />}>
-          <LazyMapLibreRenderer
-            initialMapPose={initialMapPose}
-            ceviLogoMarkers={ceviLogoMarkers}
-            {...(campMapAnnotationPoints !== undefined && { campMapAnnotationPoints })}
-            {...(campMapAnnotationPolygons !== undefined && { campMapAnnotationPolygons })}
-            limitUsage={limitUsage}
-            validateStyle={validateStyle}
-            mapControlOptions={mapControlOptions}
-            {...(selectedAnnotationId !== undefined && { selectedAnnotationId })}
-            {...(hideDrawer !== undefined && { hideDrawer })}
-            {...(disableUrlSync !== undefined && { disableUrlSync })}
-            {...(disableFlyTo !== undefined && { disableFlyTo })}
-            {...(enableSearch !== undefined && { enableSearch })}
-            {...(unavailableFallback !== undefined && { unavailableFallback })}
-            {...(mapStyle !== undefined && { mapStyle })}
-          >
-            {children}
-          </LazyMapLibreRenderer>
-        </Suspense>
+        <LazyMapLibreRenderer
+          initialMapPose={initialMapPose}
+          ceviLogoMarkers={ceviLogoMarkers}
+          {...(campMapAnnotationPoints !== undefined && { campMapAnnotationPoints })}
+          {...(campMapAnnotationPolygons !== undefined && { campMapAnnotationPolygons })}
+          limitUsage={limitUsage}
+          validateStyle={validateStyle}
+          mapControlOptions={mapControlOptions}
+          {...(selectedAnnotationId !== undefined && { selectedAnnotationId })}
+          {...(hideDrawer !== undefined && { hideDrawer })}
+          {...(disableUrlSync !== undefined && { disableUrlSync })}
+          {...(disableFlyTo !== undefined && { disableFlyTo })}
+          {...(enableSearch !== undefined && { enableSearch })}
+          {...(unavailableFallback !== undefined && { unavailableFallback })}
+          {...(mapStyle !== undefined && { mapStyle })}
+        >
+          {children}
+        </LazyMapLibreRenderer>
       ) : (
         <MapLoadingFallback />
       )}
@@ -163,24 +159,22 @@ export const MiniMapLibreRenderer = ({
     // the panel of a place docks to this box on a desktop
     <div ref={reference} className={cn('relative h-full w-full', mapGroundClassName)}>
       {isVisible ? (
-        <Suspense fallback={<MiniMapLoadingFallback />}>
-          <LazyMiniMapLibreRenderer
-            initialMapPose={initialMapPose}
-            ceviLogoMarkers={ceviLogoMarkers}
-            {...(campMapAnnotationPoints !== undefined && { campMapAnnotationPoints })}
-            {...(campMapAnnotationPolygons !== undefined && { campMapAnnotationPolygons })}
-            limitUsage={limitUsage}
-            validateStyle={validateStyle}
-            mapControlOptions={mapControlOptions}
-            {...(selectedAnnotationId !== undefined && { selectedAnnotationId })}
-            {...(hideDrawer !== undefined && { hideDrawer })}
-            {...(disableUrlSync !== undefined && { disableUrlSync })}
-            {...(disableFlyTo !== undefined && { disableFlyTo })}
-            {...(enableSearch !== undefined && { enableSearch })}
-            {...(unavailableFallback !== undefined && { unavailableFallback })}
-            {...(mapStyle !== undefined && { mapStyle })}
-          />
-        </Suspense>
+        <LazyMiniMapLibreRenderer
+          initialMapPose={initialMapPose}
+          ceviLogoMarkers={ceviLogoMarkers}
+          {...(campMapAnnotationPoints !== undefined && { campMapAnnotationPoints })}
+          {...(campMapAnnotationPolygons !== undefined && { campMapAnnotationPolygons })}
+          limitUsage={limitUsage}
+          validateStyle={validateStyle}
+          mapControlOptions={mapControlOptions}
+          {...(selectedAnnotationId !== undefined && { selectedAnnotationId })}
+          {...(hideDrawer !== undefined && { hideDrawer })}
+          {...(disableUrlSync !== undefined && { disableUrlSync })}
+          {...(disableFlyTo !== undefined && { disableFlyTo })}
+          {...(enableSearch !== undefined && { enableSearch })}
+          {...(unavailableFallback !== undefined && { unavailableFallback })}
+          {...(mapStyle !== undefined && { mapStyle })}
+        />
       ) : (
         <MiniMapLoadingFallback />
       )}
