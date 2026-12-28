@@ -66,6 +66,9 @@ Ensure you have the following installed on your system:
   ```
   After running this, you'll need to restart the server with `docker compose up --build` to re-initialize and
   potentially re-seed the database based on Payload's configuration.
+- **Clear the Turbopack Cache:** Compiled pages stay in the `next-cache` volume, so a restart does not compile them
+  again. If the dev server serves something stale, run `docker compose down` and
+  `docker volume rm <project>_next-cache`; this keeps the databases.
 - **Postgres Schema:** The dev container applies the Prisma migrations when it starts (`prisma migrate deploy`), the
   same way CI and the deployments do. A schema change therefore needs its migration, see
   [Migrate Production Database](#migrate-production-database). A local Postgres created by the earlier
