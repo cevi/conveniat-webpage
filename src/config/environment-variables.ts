@@ -77,10 +77,10 @@ export const environmentVariables = createEnv({
     CEVIDB_GROUP_MATERIAL_TEAM: optionalGroupIds,
 
     /**
-     * optional: Cevi.DB groups whose members staff the forum's Zentrale all year, e.g. the
-     * people at the Zentrale desk. Without it, the full admins and the web core team do.
+     * optional: Cevi.DB groups of the Lageverfolgungszentrum, which runs the forum all year and
+     * reads the emergency alerts. Without it, only the full admins do.
      */
-    CEVIDB_GROUP_FORUM_ZENTRALE: optionalGroupIds,
+    CEVIDB_GROUP_LVZ: optionalGroupIds,
 
     /**
      * optional: Cevi.DB groups of the Helferpool, who plan the Schichteinsätze and the quota of
@@ -124,14 +124,14 @@ export const environmentVariables = createEnv({
       .transform(parseRegionGroups),
 
     /**
-     * optional: Cevi.DB groups of the Notfallzentrale, who are alerted about an emergency while
-     * nobody is on emergency piket. Without it, the full admins are.
+     * optional: Cevi.DB groups of the Notfallzentrale, who answer and close the alerts, plan the
+     * emergency piket and are alerted while nobody is on it. Without it, the full admins do.
      */
     CEVIDB_GROUP_EMERGENCY_CENTER: optionalGroupIds,
 
     /**
-     * optional: Cevi.DB groups of security and first aid, who read the NFC wristbands. Without
-     * it, only full admins do.
+     * optional: Cevi.DB groups of the Ressort Sicherheit, who write the emergency cards and
+     * questions and read the alerts and the NFC wristbands. Without it, only full admins write them.
      */
     CEVIDB_GROUP_SAFETY_TEAM: optionalGroupIds,
 

@@ -1,11 +1,11 @@
-import { hasAdminOrWebAccess, isRole } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { isRole } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { ChannelAudience } from '@/features/payload-cms/payload-cms/chat-channels/channel-audience';
 import {
   findAudienceUserIds,
   MAX_USERS,
 } from '@/features/payload-cms/payload-cms/chat-channels/channel-audience';
 import prisma from '@/lib/db/prisma';
-import type { Endpoint, PayloadHandler } from 'payload';
+import type { Endpoint, PayloadHandler, PayloadRequest } from 'payload';
 
 /** A Cevi.DB group an editor can pick as the audience of a channel. */
 export interface CeviGroupSuggestion {
@@ -35,11 +35,7 @@ const toGroupId = (value: unknown): number | undefined => {
  * users as of their last login, the groups of the functions and the groups of the Höfe. A group
  * outside these can still be typed in by its ID.
  */
-export const groupSuggestionsHandler: PayloadHandler = async (request) => {
-  if (!hasAdminOrWebAccess({ req: request })) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
+const groupSuggestionsHandler: PayloadHandler = async (request) => {
   const { payload } = request;
   const [users, funktionen, hoefe] = await Promise.all([
     payload.find({
@@ -121,11 +117,7 @@ const parseAudience = (body: unknown): ChannelAudience | undefined => {
  * save, it counts only users the chat database knows, so the number matches the guests the
  * chat will have; the editor who creates it joins on top as its owner.
  */
-export const audiencePreviewHandler: PayloadHandler = async (request) => {
-  if (!hasAdminOrWebAccess({ req: request })) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
+const audiencePreviewHandler: PayloadHandler = async (request) => {
   let body: unknown;
   try {
     body = await request.json?.();
@@ -146,8 +138,20 @@ export const audiencePreviewHandler: PayloadHandler = async (request) => {
 /**
  * The endpoints the audience tab calls, under the channel collection's own API path:
  * `/group-suggestions` for the group picker and `/audience-preview` for the count.
+ *
+ * @param mayManage - who writes the channels of the collection
  */
-export const channelEndpoints = (): Endpoint[] => [
-  { path: '/group-suggestions', method: 'get', handler: groupSuggestionsHandler },
-  { path: '/audience-preview', method: 'post', handler: audiencePreviewHandler },
-];
+export const channelEndpoints = (
+  mayManage: (args: { req: PayloadRequest }) => boolean,
+): Endpoint[] => {
+  const guarded =
+    (handler: PayloadHandler): PayloadHandler =>
+    (request) =>
+      mayManage({ req: request })
+        ? handler(request)
+        : Response.json({ error: 'Unauthorized' }, { status: 401 });
+  return [
+    { path: '/group-suggestions', method: 'get', handler: guarded(groupSuggestionsHandler) },
+    { path: '/audience-preview', method: 'post', handler: guarded(audiencePreviewHandler) },
+  ];
+};

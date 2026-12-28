@@ -4865,6 +4865,8 @@ export interface StoryChallenge {
   createdAt: string;
 }
 /**
+ * Who is on piket duty when. The Notfallzentrale plans the emergency piket, the LVZ the forum piket.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "piket-schedules".
  */

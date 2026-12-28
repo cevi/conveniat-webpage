@@ -6,7 +6,7 @@ level on a single collection or global, in `/admin/access-overview`, see `access
 group may hold several roles.
 
 - full admin: can do everything but the billing, and alone reads the chats between participants
-- web core team: can create collection entries, and runs the support desk
+- web core team: can create collection entries, the content of the website and the app
 - translation team: can read and update collection entries, but not create or delete
 - program team: only the pages it was named on (field allowsEditsByUser on some collections)
 - billing team: the billing in the admin panel and nothing else
@@ -15,9 +15,12 @@ group may hold several roles.
   admin panel
 - region managers: see on the Hof dashboard where the Höfe of their region stand, and nothing
   more; the one role whose group also says what for, its region
-- Notfallzentrale: is alerted about an emergency while nobody is on emergency piket
-- safety team: security and first aid, who read the NFC wristbands in the app
-- Forum-Zentrale: moderates every topic of the forum in the app all year, from its Zentrale
+- Notfallzentrale: answers and closes the emergency alerts, plans the emergency piket and reads the
+  NFC wristbands; is alerted about an emergency while nobody is on piket
+- safety team: the Ressort Sicherheit, which writes the emergency cards and the questions of an
+  alert, reads the NFC wristbands and reads the alerts without answering them
+- LVZ: the Lageverfolgungszentrum, which runs the forum and its piket all year, and reads the
+  alerts and the emergency piket
 - Helferpool: plans the Schichteinsätze, their Schichtleitung and what each Hof owes, and exports
   the helpers who signed up for a Helfende Job or by availability
 
@@ -45,7 +48,8 @@ export enum Roles {
   RegionManager = 'region-manager',
   EmergencyCenter = 'emergency-center',
   SafetyTeam = 'safety-team',
-  ForumZentrale = 'forum-zentrale',
+  // the value forum topics store as their audience
+  LVZ = 'forum-zentrale',
   HelperPool = 'helper-pool',
 }
 
@@ -61,7 +65,7 @@ export const ROLE_ENVIRONMENT_VARIABLES = {
   [Roles.RegionManager]: 'CEVIDB_GROUP_REGION_MANAGERS',
   [Roles.EmergencyCenter]: 'CEVIDB_GROUP_EMERGENCY_CENTER',
   [Roles.SafetyTeam]: 'CEVIDB_GROUP_SAFETY_TEAM',
-  [Roles.ForumZentrale]: 'CEVIDB_GROUP_FORUM_ZENTRALE',
+  [Roles.LVZ]: 'CEVIDB_GROUP_LVZ',
   [Roles.HelperPool]: 'CEVIDB_GROUP_HELPER_POOL',
 } as const satisfies Record<Roles, keyof typeof environmentVariables>;
 
@@ -171,8 +175,8 @@ export const isFullAdmin: ({ req }: { req: PayloadRequest }) => boolean = ({ req
 export const isProgramTeam: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
   hasAccessToThis({ req, requiredRoles: [Roles.ProgramTeam] });
 
-/** Admin and web core team, see `hasAdminOrWebAccess`; also who sees the forum protocol. */
-export const ADMIN_OR_WEB_ROLES: Roles[] = [Roles.FullAdmin, Roles.WebCoreTeam];
+/** Admin and web core team, see `hasAdminOrWebAccess`. */
+const ADMIN_OR_WEB_ROLES: Roles[] = [Roles.FullAdmin, Roles.WebCoreTeam];
 
 export const hasAdminOrWebAccess: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) => {
   return hasAccessToThis({ req, requiredRoles: ADMIN_OR_WEB_ROLES });
@@ -239,15 +243,19 @@ export const canReadCampReferences: ({ req }: { req: PayloadRequest }) => boolea
 
 /**
  * Who may open the admin panel at all: the editors, and the teams that come for one thing, the
- * billing team for the billing, the material team for the depot setup and the Helferpool for
- * the Schichteinsätze. Opening it grants nothing by itself; every collection still decides with
- * its own rule.
+ * billing team for the billing, the material team for the depot setup, the Helferpool for the
+ * Schichteinsätze, and the Notfallzentrale, the LVZ and the Ressort Sicherheit for the emergency
+ * alerts and what belongs to them. Opening it grants nothing by itself; every collection still
+ * decides with its own rule.
  */
 export const ADMIN_PANEL_ROLES: Roles[] = [
   ...EDITOR_ROLES,
   Roles.BillingTeam,
   Roles.MaterialTeam,
   Roles.HelperPool,
+  Roles.EmergencyCenter,
+  Roles.LVZ,
+  Roles.SafetyTeam,
 ];
 
 /**
@@ -293,11 +301,15 @@ export const getManagedRegions = (groupIds: readonly number[]): RegionKey[] =>
 
 /**
  * Who reads an NFC wristband in the app and sees whose it is, and keeps the list of every
- * band offline on the phone: security and first aid, and the full admins. Checked on the tRPC
- * side with the session user. Programming a band is not a role: the AVP of a Hof programs the
+ * band offline on the phone: the Ressort Sicherheit, the Notfallzentrale and the full admins.
+ * Checked on the tRPC side with the session user. Programming a band is not a role: the AVP of a Hof programs the
  * bands of that Hof, see `WRISTBAND_ADMIN_ROLES`.
  */
-export const WRISTBAND_READER_ROLES: Roles[] = [Roles.FullAdmin, Roles.SafetyTeam];
+export const WRISTBAND_READER_ROLES: Roles[] = [
+  Roles.FullAdmin,
+  Roles.EmergencyCenter,
+  Roles.SafetyTeam,
+];
 
 /**
  * Who programs, hands out and blocks the NFC wristbands of every Hof: the full admins alone.
@@ -309,28 +321,69 @@ export const WRISTBAND_READER_ROLES: Roles[] = [Roles.FullAdmin, Roles.SafetyTea
 export const WRISTBAND_ADMIN_ROLES: Roles[] = [Roles.FullAdmin];
 
 /**
- * Who runs the support desk in the admin panel: the full admins and the web core team. They
- * read and answer the support chats and the emergency alerts without being a member of them,
- * and nothing else a participant wrote. Checked in tRPC and on the realtime stream with the
- * session user.
+ * Who reads the emergency alerts in the admin panel without being a member of their chats: the
+ * full admins, the Notfallzentrale, the LVZ and the Ressort Sicherheit. Reading leaves no trace
+ * in the chat, see `EMERGENCY_HANDLER_ROLES`. Checked in tRPC and on the realtime stream with
+ * the session user.
  */
-export const SUPPORT_DESK_ROLES: Roles[] = [Roles.FullAdmin, Roles.WebCoreTeam];
+export const EMERGENCY_READER_ROLES: Roles[] = [
+  Roles.FullAdmin,
+  Roles.EmergencyCenter,
+  Roles.LVZ,
+  Roles.SafetyTeam,
+];
 
 /**
- * Who staffs the forum's Zentrale all year: the full admins, the web core team, which ran the
- * support desk the forum replaces, and the Forum-Zentrale. They moderate every topic like the
- * piket on duty, see `resolveForumModerator`. Checked in tRPC with the session user.
+ * Who handles the emergency alerts: answers, marks them as read, closes and reopens them, adds
+ * people and plans the emergency piket. The full admins and the Notfallzentrale alone, so that
+ * whoever reported an emergency is answered by one team, and a read mark means that it saw it.
  */
-export const FORUM_ZENTRALE_ROLES: Roles[] = [
-  Roles.FullAdmin,
-  Roles.WebCoreTeam,
-  Roles.ForumZentrale,
-];
+export const EMERGENCY_HANDLER_ROLES: Roles[] = [Roles.FullAdmin, Roles.EmergencyCenter];
+
+/** What a piket is planned for: an emergency alert or the forum. */
+export type PiketKind = 'EMERGENCY' | 'FORUM';
+
+/**
+ * The kinds of piket a user plans: whoever handles the alerts the emergency piket, whoever runs
+ * the forum the forum piket, and the full admins both.
+ */
+export const getPlannedPiketKinds = (
+  user: ClientUser | TypedUser | null | undefined,
+): PiketKind[] => {
+  const holder = { groups: getUserGroups(user) };
+  const kinds: PiketKind[] = [];
+  if (hasAccessToThisUser({ user: holder, requiredRoles: EMERGENCY_HANDLER_ROLES }))
+    kinds.push('EMERGENCY');
+  if (hasAccessToThisUser({ user: holder, requiredRoles: FORUM_ZENTRALE_ROLES }))
+    kinds.push('FORUM');
+  return kinds;
+};
+
+/**
+ * Who writes what the app tells people about emergencies: the emergency cards and the questions
+ * an alert asks. The full admins and the Ressort Sicherheit.
+ */
+export const EMERGENCY_INFO_ROLES: Roles[] = [Roles.FullAdmin, Roles.SafetyTeam];
+
+/** Whether the user writes the emergency cards and questions, see `EMERGENCY_INFO_ROLES`. */
+export const canEditEmergencyInfo: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
+  hasAccessToThis({ req, requiredRoles: EMERGENCY_INFO_ROLES });
+
+/**
+ * Who runs the forum all year: the full admins and the LVZ. They moderate every topic like the
+ * piket on duty, see `resolveForumModerator`, write the topics and the introduction, plan the
+ * forum piket and read the protocol. Checked in Payload and, with the session user, in tRPC.
+ */
+export const FORUM_ZENTRALE_ROLES: Roles[] = [Roles.FullAdmin, Roles.LVZ];
+
+/** Whether the user runs the forum, see `FORUM_ZENTRALE_ROLES`. */
+export const canManageForum: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
+  hasAccessToThis({ req, requiredRoles: FORUM_ZENTRALE_ROLES });
 
 /**
  * Who sees the list of every chat, closes one or changes what it allows, and may open a private
  * one: the full admins alone. Opening takes a reason and is an entry of the audit log, see
- * `openPrivateChat`. The web core team is left out on purpose, it gets the support desk.
+ * `openPrivateChat`.
  */
 export const CHAT_OVERSIGHT_ROLES: Roles[] = [Roles.FullAdmin];
 
@@ -348,6 +401,13 @@ export const canWriteStory: ({ req }: { req: PayloadRequest }) => boolean = ({ r
 /** Any editor, see `EDITOR_ROLES`. */
 export const isEditor: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
   hasAccessToThis({ req, requiredRoles: EDITOR_ROLES });
+
+/**
+ * Who has a text translated or proofread while editing: the editors, and the Ressort Sicherheit
+ * for its emergency cards. Both work with the caller's own rights on the document.
+ */
+export const canUseWritingAids: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
+  isEditor({ req }) || canEditEmergencyInfo({ req });
 
 /**
  * The Cevi.DB groups that open the admin panel: those with one of `ADMIN_PANEL_ROLES`, and those
@@ -421,12 +481,21 @@ export const canReadHoefe: Access = (args) => {
   return hasBillingOrAdminOrWebAccess(args);
 };
 
+/** Who sees next to the name of a user which functions they hold. */
+export const USER_FUNKTIONEN_ROLES: Roles[] = [...EDITOR_ROLES, Roles.HelperPool];
+
 /**
  * Who reads the name of every user: the editors, who see in the admin panel who wrote and last
- * edited what, and the Helferpool, which picks the Schichtleitung and enrols helpers by hand.
- * Everything beyond the name has a rule of its own on the field, see `userFieldAccess`.
+ * edited what, the Helferpool, which picks the Schichtleitung and enrols helpers by hand, and the
+ * Notfallzentrale, the LVZ and the Ressort Sicherheit, who put people on piket and see who edited
+ * what. Everything beyond the name has a rule of its own on the field, see `userFieldAccess`.
  */
-export const USER_NAME_ROLES: Roles[] = [...EDITOR_ROLES, Roles.HelperPool];
+export const USER_NAME_ROLES: Roles[] = [
+  ...USER_FUNKTIONEN_ROLES,
+  Roles.EmergencyCenter,
+  Roles.LVZ,
+  Roles.SafetyTeam,
+];
 
 /**
  * Who reads a user: `USER_NAME_ROLES` everyone, every other person their own user document and
@@ -486,42 +555,15 @@ export const ProgramTeamAccessForGenericPage = ({
   return query;
 };
 
-export const shouldHideInAdminPanel: ({
-  user,
-}: {
-  user: ClientUser | TypedUser | null;
-}) => boolean = ({ user }) => {
-  if (!user) return true;
-  const allowedRoles = [Roles.FullAdmin, Roles.WebCoreTeam];
-  const hasAccess = hasAccessToThisUser({
-    user: { groups: getUserGroups(user) },
-    requiredRoles: allowedRoles,
-  });
-  return !hasAccess;
-};
+/** Keeps an entry out of the sidebar of everyone who holds none of the roles. */
+export const hiddenUnlessRole =
+  (requiredRoles: Roles[]) =>
+  ({ user }: { user: ClientUser | TypedUser | null }): boolean =>
+    !user || !hasAccessToThisUser({ user: { groups: getUserGroups(user) }, requiredRoles });
+
+export const shouldHideInAdminPanel = hiddenUnlessRole(ADMIN_OR_WEB_ROLES);
 
 /** Keeps the Schichteinsätze out of the sidebar of everyone who may not plan them. */
-export const shouldHideHelperShifts: ({
-  user,
-}: {
-  user: ClientUser | TypedUser | null;
-}) => boolean = ({ user }) =>
-  !user ||
-  !hasAccessToThisUser({
-    user: { groups: getUserGroups(user) },
-    requiredRoles: HELPER_SHIFT_ROLES,
-  });
+export const shouldHideHelperShifts = hiddenUnlessRole(HELPER_SHIFT_ROLES);
 
-export const shouldHideInAdminPanelIfNotAdmin: ({
-  user,
-}: {
-  user: ClientUser | TypedUser | null;
-}) => boolean = ({ user }) => {
-  if (!user) return true;
-  const allowedRoles = [Roles.FullAdmin];
-  const hasAccess = hasAccessToThisUser({
-    user: { groups: getUserGroups(user) },
-    requiredRoles: allowedRoles,
-  });
-  return !hasAccess;
-};
+export const shouldHideInAdminPanelIfNotAdmin = hiddenUnlessRole([Roles.FullAdmin]);

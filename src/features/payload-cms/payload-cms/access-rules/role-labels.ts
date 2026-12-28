@@ -29,11 +29,11 @@ export const ROLE_LABELS: Record<Roles, StaticTranslationString> = {
     fr: 'Centrale d’urgence',
   },
   [Roles.SafetyTeam]: {
-    de: 'Sicherheit & Sanität',
-    en: 'Security & first aid',
-    fr: 'Sécurité & premiers secours',
+    de: 'Ressort Sicherheit',
+    en: 'Safety team',
+    fr: 'Équipe sécurité',
   },
-  [Roles.ForumZentrale]: { de: 'Forum-Zentrale', en: 'Forum Zentrale', fr: 'Zentrale du forum' },
+  [Roles.LVZ]: { de: 'LVZ', en: 'LVZ', fr: 'LVZ' },
   [Roles.HelperPool]: { de: 'Helferpool', en: 'Helper pool', fr: 'Pool de helpers' },
 };
 
@@ -45,9 +45,9 @@ export const ROLE_DESCRIPTIONS: Record<Roles, StaticTranslationString> = {
     fr: 'Tout sauf la facturation',
   },
   [Roles.WebCoreTeam]: {
-    de: 'Inhalte der Webseite und der App verwalten, Support und Forum betreuen',
-    en: 'Manage the content of the website and the app, look after support and forum',
-    fr: 'Gérer les contenus du site et de l’app, s’occuper du support et du forum',
+    de: 'Inhalte der Webseite und der App verwalten',
+    en: 'Manage the content of the website and the app',
+    fr: 'Gérer les contenus du site et de l’app',
   },
   [Roles.TranslationTeam]: {
     de: 'Seiten, Formulare, Helfende Jobs und Story bearbeiten, aber nicht löschen',
@@ -80,19 +80,19 @@ export const ROLE_DESCRIPTIONS: Record<Roles, StaticTranslationString> = {
     fr: 'Voir où en sont les Hofs de leur région',
   },
   [Roles.EmergencyCenter]: {
-    de: 'Wird bei einem Notfall alarmiert, wenn niemand Piket hat',
-    en: 'Is alerted about an emergency while nobody is on piket duty',
-    fr: 'Est alertée en cas d’urgence lorsque personne n’est de piquet',
+    de: 'Notfall-Alarme beantworten und abschliessen, Notfall-Piket planen, NFC-Armbänder lesen; wird alarmiert, wenn niemand Piket hat',
+    en: 'Answer and close emergency alerts, plan the emergency piket, read NFC wristbands; is alerted while nobody is on piket duty',
+    fr: 'Répondre aux alertes d’urgence et les clore, planifier le piquet d’urgence, lire les bracelets NFC ; est alertée lorsque personne n’est de piquet',
   },
   [Roles.SafetyTeam]: {
-    de: 'NFC-Armbänder in der App lesen und sehen, wem sie gehören',
-    en: 'Read NFC wristbands in the app and see whose they are',
-    fr: 'Lire les bracelets NFC dans l’app et voir à qui ils appartiennent',
+    de: 'Notfallkarten und Alarm-Fragen bearbeiten, Notfall-Alarme mitlesen, NFC-Armbänder lesen',
+    en: 'Edit the emergency cards and alert questions, read along on emergency alerts, read NFC wristbands',
+    fr: 'Modifier les cartes d’urgence et les questions d’alerte, suivre les alertes d’urgence, lire les bracelets NFC',
   },
-  [Roles.ForumZentrale]: {
-    de: 'Alle Themen im Forum der App moderieren',
-    en: 'Moderate every topic of the forum in the app',
-    fr: 'Modérer tous les thèmes du forum dans l’app',
+  [Roles.LVZ]: {
+    de: 'Forum betreuen und sein Piket planen, Notfall-Alarme mitlesen',
+    en: 'Run the forum and plan its piket, read along on emergency alerts',
+    fr: 'S’occuper du forum et planifier son piquet, suivre les alertes d’urgence',
   },
   [Roles.HelperPool]: {
     de: 'Schichteinsätze planen, Helfende exportieren und im Chat anschreiben',

@@ -1,8 +1,9 @@
 import {
-  hasAccessToThisHelper,
+  canManageForum,
+  hasAccessToThis,
   hasAdminOrWebAccess,
   isFullAdmin,
-  USER_NAME_ROLES,
+  USER_FUNKTIONEN_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { funktionenSyncStreamHandler } from '@/features/payload-cms/payload-cms/endpoints/funktionen-sync-stream';
@@ -73,9 +74,10 @@ export const FunktionenCollection: CollectionConfig = {
   hooks: { afterDelete: [refreshUsersOfDeletedFunktion] },
   access: {
     // the labels reach every participant through the chat, which reads them server-side;
-    // the collection itself is for the editors, and for the Helferpool, which sees the functions
-    // of a user
-    read: hasAccessToThisHelper({ requiredRoles: USER_NAME_ROLES }),
+    // the collection itself is for who sees the functions of a user, and for the LVZ, which picks
+    // them on a forum topic
+    read: ({ req }): boolean =>
+      hasAccessToThis({ req, requiredRoles: USER_FUNKTIONEN_ROLES }) || canManageForum({ req }),
     // only the sync creates a function
     create: (): boolean => false,
     update: hasAdminOrWebAccess,

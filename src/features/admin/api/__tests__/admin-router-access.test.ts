@@ -34,13 +34,13 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_WEB_CORE_TEAM: [542],
     CEVIDB_GROUP_TRANSLATION_TEAM: [543],
     CEVIDB_GROUP_PROGRAM_TEAM: [544],
-    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [545],
     BILLING_ADMIN_GROUP_ID: [],
     CEVIDB_GROUP_HELPER_POOL: [],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_LVZ: [546],
     CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [],
     CEVIDB_GROUP_MATERIAL_TEAM: [],
-    CEVIDB_GROUP_SAFETY_TEAM: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [547],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
 }));
@@ -140,6 +140,13 @@ const translationTeam = { uuid: 'translator-1', group_ids: [543] };
 
 const webCoreTeam = { uuid: 'web-1', group_ids: [542] };
 
+/** The Notfallzentrale, which handles the alerts. */
+const emergencyCenter = { uuid: 'emergency-1', name: 'Dora Dienst', group_ids: [545] };
+
+/** The two teams that read the alerts and leave them to the Notfallzentrale. */
+const lvz = { uuid: 'lvz-1', group_ids: [546] };
+const safetyTeam = { uuid: 'safety-1', group_ids: [547] };
+
 const fullAdmin = { uuid: 'admin-1', name: 'Carla Admin', group_ids: [541] };
 
 const listedChat = (uuid: string, type: string, member: string): object => ({
@@ -158,94 +165,112 @@ const storedMessage = (more: object): object => ({
   ...more,
 });
 
-describe('admin.listSupportChats access', () => {
+const forbidden = { code: 'FORBIDDEN' };
+
+describe('reading the emergency alerts', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockChatFindMany.mockResolvedValue([]);
+    mockMessageFindMany.mockResolvedValue([]);
   });
 
-  it('refuses the chat list to anyone signed out', async () => {
-    await expect(callerAs(signedOut).listSupportChats()).rejects.toMatchObject({
+  it('is refused to anyone signed out', async () => {
+    await expect(callerAs(signedOut).listAlertChats()).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
     expect(mockChatFindMany).not.toHaveBeenCalled();
   });
 
-  it('refuses the chat list to a participant, whatever chat type they ask for', async () => {
-    await expect(
-      callerAs(participant).listSupportChats({ type: 'ONE_TO_ONE' }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(mockChatFindMany).not.toHaveBeenCalled();
-  });
-
-  it('refuses the chat list to the translation team', async () => {
-    await expect(callerAs(translationTeam).listSupportChats()).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-    expect(mockChatFindMany).not.toHaveBeenCalled();
-  });
-
-  it('shows the chat list to the web core team', async () => {
-    await expect(callerAs(webCoreTeam).listSupportChats()).resolves.toEqual([]);
-    expect(mockChatFindMany).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('the support desk of the web core team', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockChatFindMany.mockResolvedValue([]);
-    mockChatCount.mockResolvedValue(0);
-    mockMessageFindMany.mockResolvedValue([]);
-  });
-
-  it('lists the emergency alerts', async () => {
-    await expect(callerAs(webCoreTeam).listSupportChats({ type: 'EMERGENCY' })).resolves.toEqual(
-      [],
+  it.each([
+    ['a participant', participant],
+    ['the translation team', translationTeam],
+    ['the web core team', webCoreTeam],
+  ])('is refused to %s', async (_, user) => {
+    await expect(callerAs(user).listAlertChats()).rejects.toMatchObject(forbidden);
+    await expect(callerAs(user).getChatMessages({ chatId: ALERT_CHAT_ID })).rejects.toMatchObject(
+      forbidden,
     );
-  });
-
-  it.each(['ONE_TO_ONE', 'GROUP', 'COURSE_GROUP', 'ANNOUNCEMENT'] as const)(
-    'refuses to list the %s chats with their messages',
-    async (type) => {
-      await expect(callerAs(webCoreTeam).listSupportChats({ type })).rejects.toMatchObject({
-        code: 'FORBIDDEN',
-      });
-      expect(mockChatFindMany).not.toHaveBeenCalled();
-    },
-  );
-
-  it('does not pull a private chat into the support list by its id', async () => {
-    await callerAs(webCoreTeam).listSupportChats({ includeId: PRIVATE_CHAT_ID });
-
-    const [{ where }] = mockChatFindMany.mock.calls[0] as [{ where: { OR: unknown[] } }];
-    expect(where.OR[1]).toEqual({ uuid: PRIVATE_CHAT_ID, type: 'SUPPORT_GROUP' });
-  });
-
-  it.each([
-    ['a support chat', SUPPORT_CHAT_ID],
-    ['an emergency alert', ALERT_CHAT_ID],
-  ])('reads the messages of %s', async (_, chatId) => {
-    await expect(callerAs(webCoreTeam).getChatMessages({ chatId })).resolves.toMatchObject({
-      messages: [],
-    });
-  });
-
-  it.each([
-    ['a private chat', PRIVATE_CHAT_ID],
-    ['a group chat', GROUP_CHAT_ID],
-  ])('refuses the messages of %s', async (_, chatId) => {
-    await expect(callerAs(webCoreTeam).getChatMessages({ chatId })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
+    expect(mockChatFindMany).not.toHaveBeenCalled();
     expect(mockMessageFindMany).not.toHaveBeenCalled();
   });
 
-  it('reopens an emergency chat that was archived, so its members can write again', async () => {
+  it.each([
+    ['the Notfallzentrale', emergencyCenter],
+    ['the LVZ', lvz],
+    ['the Ressort Sicherheit', safetyTeam],
+    ['the full admins', fullAdmin],
+  ])('is open to %s, and shows no other chat', async (_, user) => {
+    const caller = callerAs(user);
+    await expect(caller.listAlertChats({ includeId: PRIVATE_CHAT_ID })).resolves.toEqual([]);
+    const [{ where }] = mockChatFindMany.mock.calls[0] as [{ where: { OR: unknown[] } }];
+    expect(where.OR).toEqual([
+      { AND: [{ type: 'EMERGENCY' }] },
+      { uuid: PRIVATE_CHAT_ID, type: 'EMERGENCY' },
+    ]);
+
+    await expect(caller.getChatMessages({ chatId: ALERT_CHAT_ID })).resolves.toMatchObject({
+      messages: [],
+    });
+    for (const chatId of [PRIVATE_CHAT_ID, GROUP_CHAT_ID, SUPPORT_CHAT_ID]) {
+      await expect(caller.getChatMessages({ chatId })).rejects.toMatchObject(forbidden);
+    }
+  });
+
+  it('still answers a page that was opened before the last release', async () => {
+    await expect(
+      callerAs(emergencyCenter).listSupportChats({ type: 'EMERGENCY' } as object),
+    ).resolves.toEqual([]);
+  });
+});
+
+/** Everything that leaves a trace in the chat. */
+const everyWrite = (user: unknown, chatId: string): Promise<unknown>[] => {
+  const caller = callerAs(user);
+  return [
+    caller.postAdminMessage({ chatId, content: 'Hoi' }),
+    caller.markChatAsRead({ chatId }),
+    caller.closeChat({ chatId }),
+    caller.reopenChat({ chatId }),
+    caller.toggleChatCapability({ chatId, capability: 'THREADS', isEnabled: true }),
+    caller.addMemberToChat({ chatId, userId: 'participant-1' }),
+    caller.getAdminUploadUrl({ chatId, contentType: 'image/png', contentLength: 2048 }),
+  ];
+};
+
+describe('handling an emergency alert', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
     mockMessageCreate.mockResolvedValue({ uuid: 'message-1', createdAt: new Date(0) });
     mockChatUpdate.mockResolvedValue({});
+  });
 
-    await callerAs(webCoreTeam).reopenChat({ chatId: ALERT_CHAT_ID });
+  it.each([
+    ['the LVZ', lvz],
+    ['the Ressort Sicherheit', safetyTeam],
+    ['the web core team', webCoreTeam],
+    ['a participant', participant],
+  ])('is refused to %s, a read mark included', async (_, user) => {
+    for (const write of everyWrite(user, ALERT_CHAT_ID)) {
+      await expect(write).rejects.toMatchObject(forbidden);
+    }
+    await expect(callerAs(user).searchUsers({ search: 'Anna' })).rejects.toMatchObject(forbidden);
+    await expect(callerAs(user).getHofList()).rejects.toMatchObject(forbidden);
+    expect(mockMessageCreate).not.toHaveBeenCalled();
+    expect(mockChatUpdate).not.toHaveBeenCalled();
+  });
+
+  it('lets the Notfallzentrale close an alert', async () => {
+    await callerAs(emergencyCenter).closeChat({ chatId: ALERT_CHAT_ID });
+
+    expect(mockChatUpdate).toHaveBeenCalledWith({
+      where: { uuid: ALERT_CHAT_ID },
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest matcher is any
+      data: expect.objectContaining({ status: 'CLOSED' }),
+    });
+  });
+
+  it('reopens an alert that was archived, so its members can write again', async () => {
+    await callerAs(emergencyCenter).reopenChat({ chatId: ALERT_CHAT_ID });
 
     expect(mockChatUpdate).toHaveBeenCalledWith({
       where: { uuid: ALERT_CHAT_ID },
@@ -254,35 +279,19 @@ describe('the support desk of the web core team', () => {
     });
   });
 
-  it('refuses to write into, close or join a private chat', async () => {
-    const caller = callerAs(webCoreTeam);
-    const forbidden = { code: 'FORBIDDEN' };
-
-    await expect(
-      caller.postAdminMessage({ chatId: PRIVATE_CHAT_ID, content: 'Hoi' }),
-    ).rejects.toMatchObject(forbidden);
-    await expect(caller.closeChat({ chatId: PRIVATE_CHAT_ID })).rejects.toMatchObject(forbidden);
-    await expect(caller.markChatAsRead({ chatId: PRIVATE_CHAT_ID })).rejects.toMatchObject(
-      forbidden,
-    );
-    await expect(
-      caller.addMemberToChat({ chatId: PRIVATE_CHAT_ID, userId: 'web-1' }),
-    ).rejects.toMatchObject(forbidden);
-    await expect(
-      caller.getAdminUploadUrl({
-        chatId: PRIVATE_CHAT_ID,
-        contentType: 'image/png',
-        contentLength: 2048,
-      }),
-    ).rejects.toMatchObject(forbidden);
-
+  it.each([
+    ['a private chat', PRIVATE_CHAT_ID],
+    ['an old support chat', SUPPORT_CHAT_ID],
+  ])('gives the Notfallzentrale no right over %s', async (_, chatId) => {
+    for (const write of everyWrite(emergencyCenter, chatId)) {
+      await expect(write).rejects.toMatchObject(forbidden);
+    }
     expect(mockMessageCreate).not.toHaveBeenCalled();
     expect(mockChatUpdate).not.toHaveBeenCalled();
   });
 
-  it('refuses the list of every chat and its members', async () => {
-    await expect(callerAs(webCoreTeam).getChatList()).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(mockChatFindMany).not.toHaveBeenCalled();
+  it('gives the Notfallzentrale no list of every chat and its members', async () => {
+    await expect(callerAs(emergencyCenter).getChatList()).rejects.toMatchObject(forbidden);
   });
 });
 
@@ -294,7 +303,7 @@ describe('the chat oversight of the full admins', () => {
     mockMessageFindMany.mockResolvedValue([]);
   });
 
-  it('offers to open a private chat of others, not an own one or a support chat', async () => {
+  it('offers to open a private chat of others, an old support chat included, not an own one', async () => {
     mockChatFindMany.mockResolvedValue([
       listedChat('a', 'ONE_TO_ONE', 'participant-1'),
       listedChat('b', 'ONE_TO_ONE', 'admin-1'),
@@ -306,17 +315,15 @@ describe('the chat oversight of the full admins', () => {
     expect(chats.map(({ id, canBeOpened }) => [id, canBeOpened])).toEqual([
       ['a', true],
       ['b', false],
-      ['c', false],
+      ['c', true],
     ]);
   });
 
   it('reads, writes and joins no private chat past the audit log', async () => {
     const caller = callerAs(fullAdmin);
-    const forbidden = { code: 'FORBIDDEN' };
     const chatId = PRIVATE_CHAT_ID;
 
     await expect(caller.getChatMessages({ chatId })).rejects.toMatchObject(forbidden);
-    await expect(caller.listSupportChats({ type: 'ONE_TO_ONE' })).rejects.toMatchObject(forbidden);
     await expect(caller.markChatAsRead({ chatId })).rejects.toMatchObject(forbidden);
     await expect(caller.postAdminMessage({ chatId, content: 'Hoi' })).rejects.toMatchObject(
       forbidden,
@@ -367,11 +374,11 @@ describe('members who hid a chat the admin panel writes in', () => {
     members = [];
   });
 
-  it.each([
-    ['an emergency chat', ALERT_CHAT_ID],
-    ['a support chat', SUPPORT_CHAT_ID],
-  ])('all get %s back with a message, and its push', async (_, chatId) => {
-    await callerAs(webCoreTeam).postAdminMessage({ chatId, content: 'Wir kommen' });
+  it('all get an alert back with an answer, and its push', async () => {
+    await callerAs(emergencyCenter).postAdminMessage({
+      chatId: ALERT_CHAT_ID,
+      content: 'Wir kommen',
+    });
 
     expect(whoStillHides()).toEqual([]);
     expect(pushedTo()).toEqual(['visible', 'hidden', 'hidden-and-muted']);
@@ -379,7 +386,7 @@ describe('members who hid a chat the admin panel writes in', () => {
   });
 
   it('all get a chat back that is reopened, and open clients drop its archive', async () => {
-    await callerAs(webCoreTeam).reopenChat({ chatId: ALERT_CHAT_ID });
+    await callerAs(emergencyCenter).reopenChat({ chatId: ALERT_CHAT_ID });
 
     expect(whoStillHides()).toEqual([]);
     expect(mockPublish).toHaveBeenCalledWith(

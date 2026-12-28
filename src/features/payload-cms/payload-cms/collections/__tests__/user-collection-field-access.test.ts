@@ -5,6 +5,9 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_TRANSLATION_TEAM: [106],
     CEVIDB_GROUP_PROGRAM_TEAM: [107],
     CEVIDB_GROUP_HELPER_POOL: [112],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [113],
+    CEVIDB_GROUP_LVZ: [114],
+    CEVIDB_GROUP_SAFETY_TEAM: [115],
     CEVIDB_GROUP_REGION_MANAGERS: [],
     BILLING_ADMIN_GROUP_ID: [900],
     CEVIDB_GROUP_MATERIAL_TEAM: [],
@@ -22,6 +25,9 @@ const WEB_CORE_TEAM = 105;
 const TRANSLATION_TEAM = 106;
 const PROGRAM_TEAM = 107;
 const HELPER_POOL = 112;
+const EMERGENCY_CENTER = 113;
+const LVZ = 114;
+const SAFETY_TEAM = 115;
 const BILLING = 900;
 
 const NAMES = ['displayName', 'fullName', 'nickname'];
@@ -55,6 +61,9 @@ describe('what a role reads of another user', () => {
     ['program team', PROGRAM_TEAM, [...NAMES, 'funktionen']],
     ['web core team', WEB_CORE_TEAM, [...NAMES, 'funktionen', 'hoefe']],
     ['Helferpool', HELPER_POOL, [...NAMES, 'funktionen', 'hoefe', 'presentAtCamp']],
+    ['Notfallzentrale', EMERGENCY_CENTER, NAMES],
+    ['LVZ', LVZ, NAMES],
+    ['Ressort Sicherheit', SAFETY_TEAM, NAMES],
   ])('gives the %s these fields and no other', (_role, groupId, expected) => {
     expect(readableFields(groupId, 'someone')).toEqual(expected.toSorted());
     expect(readableFields(groupId)).toEqual(expected.toSorted());
@@ -73,9 +82,11 @@ it('shows everyone their own user in full', () => {
 
 it('searches the list by fields every reader of names may read', () => {
   // Payload refuses the whole search over one unreadable field
-  expect(readableFields(TRANSLATION_TEAM)).toEqual(
-    expect.arrayContaining(UserCollection.admin?.listSearchableFields ?? []),
-  );
+  for (const groupId of [TRANSLATION_TEAM, LVZ]) {
+    expect(readableFields(groupId)).toEqual(
+      expect.arrayContaining(UserCollection.admin?.listSearchableFields ?? []),
+    );
+  }
 });
 
 it('lets only the full admins change a user', () => {

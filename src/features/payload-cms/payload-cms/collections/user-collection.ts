@@ -5,7 +5,7 @@ import {
   isFullAdmin,
   isFullAdminUser,
   Roles,
-  USER_NAME_ROLES,
+  USER_FUNKTIONEN_ROLES,
   userFieldAccess,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
@@ -480,7 +480,7 @@ export const UserCollection: CollectionConfig = {
               label: { en: 'Functions', de: 'Funktionen', fr: 'Fonctions' },
               access: {
                 // the list of functions shows its holders to the same roles, and filters the users by this
-                read: userFieldAccess(...USER_NAME_ROLES),
+                read: userFieldAccess(...USER_FUNKTIONEN_ROLES),
                 update: () => false,
               },
               admin: {

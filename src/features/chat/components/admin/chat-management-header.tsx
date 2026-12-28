@@ -8,6 +8,7 @@ import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types
 import { ChatStatus } from '@/lib/prisma/enums';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
+import { Pill } from '@payloadcms/ui';
 import { ArrowLeft, Check, MapPinOff, Maximize2, Minimize2 } from 'lucide-react';
 import type React from 'react';
 
@@ -37,6 +38,11 @@ const reopenText: StaticTranslationString = {
   en: 'Reopen Emergency Alert',
   fr: "Rouvrir l'alerte d'urgence",
 };
+const readOnlyText: StaticTranslationString = {
+  de: 'Nur lesen',
+  en: 'Read only',
+  fr: 'Lecture seule',
+};
 const raisedAtText: StaticTranslationString = {
   de: 'Gemeldet: {time}',
   en: 'Reported: {time}',
@@ -65,6 +71,8 @@ interface ChatManagementHeaderProperties {
   /** How many other alerts have something new, for a phone, where the chat covers the list. */
   otherNewsCount: number;
   locale: Locale;
+  /** Whether the user may answer and close alerts; otherwise a badge says that they only read. */
+  canHandle: boolean;
   /** Whether the chat has the room of the map as well. */
   isMaximized: boolean;
   onToggleMaximize: () => void;
@@ -79,6 +87,7 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
   selectedChat,
   otherNewsCount,
   locale,
+  canHandle,
   isMaximized,
   onToggleMaximize,
   onBack,
@@ -126,6 +135,13 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
         <h2 className="m-0 min-w-0 text-[18px] leading-[26px] font-semibold wrap-anywhere">
           {alertNameOf(selectedChat)}
         </h2>
+        {!canHandle && (
+          <span className="ml-[10px] shrink-0">
+            <Pill pillStyle="light-gray" size="small">
+              {readOnlyText[locale]}
+            </Pill>
+          </span>
+        )}
         <button
           type="button"
           onClick={onToggleMaximize}
@@ -152,21 +168,23 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
           {noLocationText[locale]}
         </div>
       )}
-      <div className="mt-[12px] flex flex-wrap gap-[8px] @max-[960px]:*:flex-1">
-        {isClosed ? (
-          <button type="button" onClick={onReopenChat} className={outlineButtonClasses}>
-            {reopenText[locale]}
-          </button>
-        ) : (
-          <>
-            <AddMemberDrawer chatId={selectedChat.id} locale={locale} />
-            <button type="button" onClick={onCloseChat} className={outlineButtonClasses}>
-              <Check className="size-[16px]" aria-hidden />
-              {closeText[locale]}
+      {canHandle && (
+        <div className="mt-[12px] flex flex-wrap gap-[8px] @max-[960px]:*:flex-1">
+          {isClosed ? (
+            <button type="button" onClick={onReopenChat} className={outlineButtonClasses}>
+              {reopenText[locale]}
             </button>
-          </>
-        )}
-      </div>
+          ) : (
+            <>
+              <AddMemberDrawer chatId={selectedChat.id} locale={locale} />
+              <button type="button" onClick={onCloseChat} className={outlineButtonClasses}>
+                <Check className="size-[16px]" aria-hidden />
+                {closeText[locale]}
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };
