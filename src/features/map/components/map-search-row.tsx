@@ -1,8 +1,13 @@
 'use client';
 
 import { AppSearchBar } from '@/components/ui/app-search-bar';
+import { MapLocateNotice } from '@/features/map/components/map-locate-notice';
 import { useFitToSearchResults } from '@/features/map/hooks/use-fit-to-search-results';
-import { useLocateControl, useLocateOnArrival } from '@/features/map/hooks/use-locate-control';
+import {
+  type LocateState,
+  useLocateControl,
+  useLocateOnArrival,
+} from '@/features/map/hooks/use-locate-control';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -10,6 +15,7 @@ import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { Loader2, LocateFixed, LocateOff } from 'lucide-react';
 import type React from 'react';
+import { useState } from 'react';
 
 const searchLabel: StaticTranslationString = {
   de: 'Ort oder Quartier suchen',
@@ -29,18 +35,6 @@ const noResultsLabel: StaticTranslationString = {
   fr: 'Aucun lieu trouvé pour « {{term}} »',
 };
 
-const locateDeniedLabel: StaticTranslationString = {
-  de: 'Der Standortzugriff ist blockiert. Erlaube ihn in den Einstellungen.',
-  en: 'Location access is blocked. Allow it in the settings.',
-  fr: "L'accès à la position est bloqué. Autorise-le dans les réglages.",
-};
-
-const locateUnavailableLabel: StaticTranslationString = {
-  de: 'Dein Standort ist gerade nicht verfügbar.',
-  en: 'Your location is not available right now.',
-  fr: "Ta position n'est pas disponible pour le moment.",
-};
-
 const floatingClassName = 'bg-white shadow-[0_2px_10px_rgba(0,0,0,0.15)]';
 
 /**
@@ -52,19 +46,20 @@ export const MapSearchRow: React.FC<{
   value: string;
   onSearch: (searchTerm: string) => void;
   results: readonly (CampMapAnnotationPoint | CampMapAnnotationPolygon)[];
-}> = ({ value, onSearch, results }) => {
+  campCenter: [number, number];
+}> = ({ value, onSearch, results, campCenter }) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
-  const { locate, tryLocate, state: locateState } = useLocateControl();
+  const { locate, tryLocate, state: locateState, distanceKm } = useLocateControl(campCenter);
+  const [dismissedState, setDismissedState] = useState<LocateState | undefined>();
   useLocateOnArrival(tryLocate);
   useFitToSearchResults(value, results);
 
   let message: string | undefined;
-  if (locateState === 'denied') message = locateDeniedLabel[locale];
-  if (locateState === 'unavailable') message = locateUnavailableLabel[locale];
   if (value.trim() !== '' && results.length === 0) {
     message = noResultsLabel[locale].replace('{{term}}', value.trim());
   }
 
+  const isLocated = locateState === 'active' || locateState === 'far';
   let LocateIcon = LocateFixed;
   if (locateState === 'searching') LocateIcon = Loader2;
   if (locateState === 'denied' || locateState === 'unavailable') LocateIcon = LocateOff;
@@ -83,14 +78,17 @@ export const MapSearchRow: React.FC<{
         />
         <button
           type="button"
-          onClick={locate}
+          onClick={() => {
+            setDismissedState(undefined);
+            locate();
+          }}
           aria-label={locateLabel[locale]}
-          aria-pressed={locateState === 'active'}
+          aria-pressed={isLocated}
           aria-busy={locateState === 'searching'}
           className={cn(
             'flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors',
             floatingClassName,
-            locateState === 'active'
+            isLocated
               ? 'bg-conveniat-green focus-visible:focus-surface-filled text-white hover:bg-green-700'
               : 'hover:bg-quiet focus-visible:focus-surface text-green-900',
           )}
@@ -104,16 +102,22 @@ export const MapSearchRow: React.FC<{
       <p
         role="status"
         className={cn(
-          'mt-2 w-fit max-w-full rounded-full px-3.5 py-2 text-[13px] font-medium',
+          'mt-2 w-fit max-w-full rounded-full px-3.5 py-2 text-[13px] font-medium text-green-900',
           floatingClassName,
-          locateState === 'denied' || locateState === 'unavailable'
-            ? 'text-danger-text'
-            : 'text-green-900',
           message === undefined && 'sr-only',
         )}
       >
         {message}
       </p>
+      <div role="status">
+        {locateState !== dismissedState && (
+          <MapLocateNotice
+            state={locateState}
+            distanceKm={distanceKm}
+            onDismiss={() => setDismissedState(locateState)}
+          />
+        )}
+      </div>
     </div>
   );
 };

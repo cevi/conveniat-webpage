@@ -1,6 +1,6 @@
 'use client';
 
-import { Skeleton } from '@/components/ui/skeleton';
+import { useDelayedVisibility } from '@/features/map/hooks/use-delayed-visibility';
 import { useIntersectionObserver } from '@/features/map/hooks/use-intersection-observer';
 import type {
   CampMapAnnotationPoint,
@@ -12,6 +12,7 @@ import type {
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
 import { Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import type React from 'react';
@@ -23,18 +24,26 @@ const mapLoadingText: StaticTranslationString = {
   fr: 'Chargement de la carte …',
 };
 
-/** The map's box in the quiet grey of a page loading, with a word on what is coming. */
+/** The ground of `camp_style.json`, so the map's box has one colour from the first frame on. */
+const mapGroundClassName = 'bg-[#F6F7F2]';
+
+const LOADING_NOTICE_DELAY_MS = 500;
+
+/** The map's empty ground, with a word on what is coming once that takes a moment. */
 const MapLoadingFallback: React.FC = () => {
   const locale = (useCurrentLocale(i18nConfig) as Locale | undefined) ?? 'de';
+  const isSlow = useDelayedVisibility(LOADING_NOTICE_DELAY_MS);
   return (
-    <div className="bg-quiet flex h-full w-full items-center justify-center">
-      <p
-        role="status"
-        className="flex items-center gap-2 rounded-full bg-white px-3.5 py-2 text-[13px] font-medium text-green-700 shadow-[0_2px_10px_rgba(0,0,0,0.15)]"
-      >
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        {mapLoadingText[locale]}
-      </p>
+    <div
+      role="status"
+      className={cn('flex h-full w-full items-center justify-center', mapGroundClassName)}
+    >
+      {isSlow && (
+        <p className="flex items-center gap-2 rounded-full bg-white px-3.5 py-2 text-[13px] font-medium text-green-700 shadow-[0_2px_10px_rgba(0,0,0,0.15)]">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          {mapLoadingText[locale]}
+        </p>
+      )}
     </div>
   );
 };
@@ -46,7 +55,9 @@ const LazyMapLibreRenderer = dynamic(
   },
 );
 
-const MiniMapLoadingFallback: React.FC = () => <Skeleton className="h-full w-full rounded-none" />;
+const MiniMapLoadingFallback: React.FC = () => (
+  <div className={cn('h-full w-full', mapGroundClassName)} />
+);
 
 const LazyMiniMapLibreRenderer = dynamic(
   () => import('@/features/map/components/maplibre-renderer/map-renderer'),
@@ -102,7 +113,7 @@ export const MapLibreRenderer = ({
   campMapAnnotationPolygons ??= [];
 
   return (
-    <div ref={reference} className="h-full w-full">
+    <div ref={reference} className={cn('h-full w-full', mapGroundClassName)}>
       {isVisible ? (
         <Suspense fallback={<MapLoadingFallback />}>
           <LazyMapLibreRenderer
@@ -155,7 +166,7 @@ export const MiniMapLibreRenderer = ({
   campMapAnnotationPolygons ??= [];
 
   return (
-    <div ref={reference} className="h-full w-full">
+    <div ref={reference} className={cn('h-full w-full', mapGroundClassName)}>
       {isVisible ? (
         <Suspense fallback={<MiniMapLoadingFallback />}>
           <LazyMiniMapLibreRenderer

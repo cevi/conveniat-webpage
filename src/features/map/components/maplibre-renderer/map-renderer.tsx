@@ -2,6 +2,7 @@
 import { CeviLogo } from '@/components/svg-logos/cevi-logo';
 import { ForumMapOverlays } from '@/features/map/components/forum/forum-map-overlays';
 import { AnnotationDetailsDrawer } from '@/features/map/components/map-annotations/annotation-details-drawer';
+import { MapOfflineBoundsNotice } from '@/features/map/components/map-offline-bounds-notice';
 import { MapSearchRow } from '@/features/map/components/map-search-row';
 import { MapUnavailableFallback } from '@/features/map/components/map-unavailable-fallback';
 import { MapContextProvider } from '@/features/map/components/maplibre-renderer/map-context-provider';
@@ -255,7 +256,15 @@ export const MapLibreRenderer = ({
       <div className="h-full w-full" ref={(element) => setMapContainer(element ?? undefined)} />
       {/* the picker brings its own bar, with the way back and the locate button */}
       {enableSearch && !isPickingForumSpot && (
-        <MapSearchRow value={searchTerm} onSearch={handleSearch} results={searchResults} />
+        <>
+          <MapSearchRow
+            value={searchTerm}
+            onSearch={handleSearch}
+            results={searchResults}
+            campCenter={initialMapPose.initialMapCenter}
+          />
+          <MapOfflineBoundsNotice initialMapPose={initialMapPose} />
+        </>
       )}
       {/* the forum belongs to the camp map, not to the small maps of a block or a message */}
       {enableSearch && (
