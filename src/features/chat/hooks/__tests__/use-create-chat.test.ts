@@ -54,7 +54,13 @@ const renderCreateChat = async ({ overviewLoaded = true } = {}): Promise<
     /** the creation that reached the server last */
     pendingCreation: () => PendingCreation;
     chats: () => { id: string }[] | undefined;
-    details: (chatId: string) => { participants: { id: string }[] } | undefined;
+    details: (chatId: string) =>
+      | {
+          memberCount?: number;
+          heroes?: { id: string }[];
+          participants?: { id: string }[];
+        }
+      | undefined;
     messages: (chatId: string) => { pages: { items: unknown[] }[] } | undefined;
     rerender: () => void;
   }
@@ -140,13 +146,12 @@ describe('useCreateChat', () => {
     // overview entry
     expect(rendered.chats()?.[0]).toMatchObject({ id: chatId, name: anna.name, unreadCount: 0 });
 
-    // chat details, including the current user, so a group header counts everyone
+    // chat details, summarised the way the server sends them: the creator owns the chat, the
+    // members they picked are the heroes the header names
     const details = rendered.details(chatId);
     expect(details).toMatchObject({ id: chatId, name: anna.name, type: 'ONE_TO_ONE' });
-    expect(details?.participants.map((participant) => participant.id)).toEqual([
-      CURRENT_USER_ID,
-      anna.userId,
-    ]);
+    expect(details?.memberCount).toBe(2);
+    expect(details?.heroes?.map((hero) => hero.id)).toEqual([anna.userId]);
 
     // first page of messages, holding the "chat created" system message
     expect(rendered.messages(chatId)?.pages[0]?.items).toHaveLength(1);
@@ -178,7 +183,12 @@ describe('useCreateChat', () => {
       name: 'Küchenteam',
       chatType: 'GROUP',
     });
-    expect(rendered.details(chatId)?.participants).toHaveLength(3);
+    // the creator plus the two members they picked
+    expect(rendered.details(chatId)?.memberCount).toBe(3);
+    expect(rendered.details(chatId)?.heroes?.map((hero) => hero.id)).toEqual([
+      anna.userId,
+      bruno.userId,
+    ]);
   });
 
   test('queues the creation under the same id when offline, keeping the open chat intact', async () => {

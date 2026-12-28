@@ -42,7 +42,7 @@ export const getMessage = trpcBaseProcedure
           orderBy: { revision: 'desc' },
           take: 1,
         },
-        sender: { select: { name: true } },
+        sender: { select: { name: true, profilePictureVersion: true } },
         reactions: {
           include: {
             user: {
