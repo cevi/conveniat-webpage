@@ -4660,7 +4660,7 @@ export interface HelperShift {
       )[]
     | null;
   /**
-   * Who leads this shift on site. The shift shows up in their daily program automatically, they are shown to helpers as contacts, and they are the only ones who see the list of enrolled helpers in the app.
+   * Who leads this shift on site. They are shown to helpers as contacts, and they are the only ones who see the list of enrolled helpers in the app.
    */
   organiser?: (string | User)[] | null;
   /**
