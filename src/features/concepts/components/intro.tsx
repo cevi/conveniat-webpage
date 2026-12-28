@@ -91,6 +91,7 @@ const IntroDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           )}
           {mayEdit && <Row icon={PencilLine} title="introText" hint="introTextHint" />}
         </ul>
+        <p className={mutedClassName}>{conceptText('processing', locale)}</p>
         <Button
           variant="primary"
           size="touch"
