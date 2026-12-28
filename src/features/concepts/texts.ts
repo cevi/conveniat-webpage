@@ -14,15 +14,10 @@ export const conceptTexts = {
     en: 'Draft preview. You can only answer once the page is published.',
     fr: 'Aperçu du brouillon. On peut répondre une fois la page publiée.',
   },
-  introShared: {
-    de: 'Alle hier sehen dieselben Häkchen und Antworten. Zum Kommentieren markiert ihr eine Stelle im Text oder tippt auf ein Bild.',
-    en: 'Everyone here sees the same ticks and answers. To comment, select some text or tap a picture.',
-    fr: 'Tout le monde ici voit les mêmes coches et réponses. Pour commenter, sélectionnez un passage du texte ou touchez une image.',
-  },
-  introOwn: {
-    de: 'Hier siehst du nur deine eigenen Antworten. Zum Kommentieren markierst du eine Stelle im Text oder tippst auf ein Bild.',
-    en: 'You only see your own answers here. To comment, select some text or tap a picture.',
-    fr: 'Tu ne vois ici que tes propres réponses. Pour commenter, sélectionne un passage du texte ou touche une image.',
+  ownAnswersOnly: {
+    de: 'Hier siehst du nur deine eigenen Antworten.',
+    en: 'You only see your own answers here.',
+    fr: 'Tu ne vois ici que tes propres réponses.',
   },
   introTitle: { de: 'So macht ihr mit', en: 'How to take part', fr: 'Comment participer' },
   introPassages: {

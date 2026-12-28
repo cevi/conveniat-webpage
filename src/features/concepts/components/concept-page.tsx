@@ -80,12 +80,7 @@ const PageHead: React.FC<{ page: ConceptPageData }> = ({ page }) => {
           ? conceptText('notPublished', locale)
           : conceptText('version', locale, { date: formatConceptDate(publishedAt, locale) })}
       </p>
-      {!isPreview && (
-        <p>
-          {conceptText(seesOthers ? 'introShared' : 'introOwn', locale)}{' '}
-          {conceptText('processing', locale)}
-        </p>
-      )}
+      {!isPreview && !seesOthers && <p>{conceptText('ownAnswersOnly', locale)}</p>}
     </>
   );
 };
