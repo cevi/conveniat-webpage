@@ -75,6 +75,8 @@ export const createTextSession = (
   let isComposing = false;
   let isClosing = false;
   let waiting: ConceptText | undefined;
+  /** the last text that was sent, with the page the server answered, or nothing if it failed */
+  let lastSend: Promise<{ text: string; page: ConceptText } | null> | undefined;
 
   const change = (next?: OpenTextField): void => {
     field = next;
@@ -131,7 +133,13 @@ export const createTextSession = (
     isSending = true;
     change({ ...field, status: 'saving' });
     try {
-      const page = await send({ topic: field.topicKey, base: syncedText(field), text });
+      const request = send({ topic: field.topicKey, base: syncedText(field), text });
+      lastSend = request.then(
+        (page) => ({ text, page }),
+        // `flush` says what went wrong
+        () => null,
+      );
+      const page = await request;
       if (mine !== session) return;
       isSending = false;
       const next = rebase(field, text, page);
@@ -158,12 +166,21 @@ export const createTextSession = (
     change(rebase(field, syncedText(field), page));
   };
 
-  /** Sends what a field still holds while the next one opens already. */
-  const sendInBackground = async (left: OpenTextField): Promise<void> => {
+  /**
+   * Sends what a field still holds while the next one opens already. What is on its way is waited
+   * for: sent from the same base, the same words would arrive twice.
+   */
+  const sendInBackground = async (
+    left: OpenTextField,
+    underway: typeof lastSend,
+  ): Promise<void> => {
+    const sent = await underway;
+    const rest = sent === undefined || sent === null ? left : rebase(left, sent.text, sent.page);
+    if (!hasUnsentText(rest)) return;
     try {
-      await send({ topic: left.topicKey, base: syncedText(left), text: left.local });
+      await send({ topic: rest.topicKey, base: syncedText(rest), text: rest.local });
     } catch {
-      onLost(left.topicKey, fieldValue(left));
+      onLost(rest.topicKey, fieldValue(rest));
     }
   };
 
@@ -177,7 +194,9 @@ export const createTextSession = (
       const local = page.markdowns[topicKey];
       if (local === undefined) return;
       if (field !== undefined) {
-        if (hasUnsentText(field)) void sendInBackground(field);
+        if (hasUnsentText(field)) {
+          void sendInBackground(field, isSending ? lastSend : undefined);
+        }
         end();
       }
       change({ topicKey, kind, ...source, local, page, status: 'saved' });

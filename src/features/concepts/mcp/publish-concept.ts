@@ -1,6 +1,6 @@
 import { checkConceptText, loadPictureKeys } from '@/features/concepts/api/check-concept-text';
 import { takeConceptUploads } from '@/features/concepts/api/concept-uploads';
-import { withConceptLock } from '@/features/concepts/api/concept-version';
+import { HOLDS_CONCEPT_LOCK, withConceptLock } from '@/features/concepts/api/concept-version';
 import { CONCEPT_PATH } from '@/features/concepts/constants';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import { canEditConcepts } from '@/features/concepts/payload-cms/concept-access';
@@ -56,7 +56,7 @@ export const setConceptPublished = async (
     user,
     overrideAccess: false,
     // so the audit log knows the key
-    context: keyContextOf(request),
+    context: { ...keyContextOf(request), ...HOLDS_CONCEPT_LOCK },
   } as const;
   const outcome = await withConceptLock(draft.slug, async () => {
     if (!published) {

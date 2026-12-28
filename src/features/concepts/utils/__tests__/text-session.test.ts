@@ -44,6 +44,21 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 describe('createTextSession', () => {
+  it('writes nothing twice when another field opens while a text is on its way', async () => {
+    const server = createServer();
+    const session = createTextSession(async ({ base, text }) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return server.write(base, text);
+    }, jest.fn());
+    openPiece(session, server.page());
+    session.type('Der Hof holt das neue Material.');
+    await jest.advanceTimersByTimeAsync(600);
+    session.type('Der Hof holt das neue Material ab.');
+    session.open(server.page(), 'lager', 'line', { start: 0, end: 5 });
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(server.text()).toBe('Titel\n\nDer Hof holt das neue Material ab.\n\nEnde.');
+  });
+
   it('ends with the same text for two people who write in the same sentence', async () => {
     const server = createServer();
     const sessions = [0, 1].map(() =>
