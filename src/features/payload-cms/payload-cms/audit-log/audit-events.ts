@@ -22,6 +22,7 @@ export const AUDIT_ACTIONS = [
   'guest-link-created',
   'guest-link-revoked',
   'mcp-request',
+  'mcp-refused',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -61,6 +62,8 @@ export interface AuditDetails {
   mcpKey?: string;
   /** the id a request over MCP shares with the changes it made and with the entry of its failure */
   mcpRequest?: string;
+  /** how many MCP requests had no key or a wrong one, since the last entry about them */
+  refused?: { missing: number; wrong: number };
 }
 
 export interface AuditActor {

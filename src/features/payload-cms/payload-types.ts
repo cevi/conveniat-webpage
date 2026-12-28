@@ -298,6 +298,7 @@ export interface Config {
       sendVisitDayBill: TaskSendVisitDayBill;
       cleanupTemporaryFormFiles: TaskCleanupTemporaryFormFiles;
       cleanupAuditLog: TaskCleanupAuditLog;
+      recordRefusedMcpRequests: TaskRecordRefusedMcpRequests;
       refreshUserHoefe: TaskRefreshUserHoefe;
       syncFunktionen: TaskSyncFunktionen;
       syncAccessGroupMembers: TaskSyncAccessGroupMembers;
@@ -6191,6 +6192,7 @@ export interface PayloadJob {
           | 'sendVisitDayBill'
           | 'cleanupTemporaryFormFiles'
           | 'cleanupAuditLog'
+          | 'recordRefusedMcpRequests'
           | 'refreshUserHoefe'
           | 'syncFunktionen'
           | 'syncAccessGroupMembers'
@@ -6253,6 +6255,7 @@ export interface PayloadJob {
         | 'sendVisitDayBill'
         | 'cleanupTemporaryFormFiles'
         | 'cleanupAuditLog'
+        | 'recordRefusedMcpRequests'
         | 'refreshUserHoefe'
         | 'syncFunktionen'
         | 'syncAccessGroupMembers'
@@ -12227,6 +12230,14 @@ export interface TaskCleanupTemporaryFormFiles {
  * via the `definition` "TaskCleanupAuditLog".
  */
 export interface TaskCleanupAuditLog {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskRecordRefusedMcpRequests".
+ */
+export interface TaskRecordRefusedMcpRequests {
   input?: unknown;
   output?: unknown;
 }

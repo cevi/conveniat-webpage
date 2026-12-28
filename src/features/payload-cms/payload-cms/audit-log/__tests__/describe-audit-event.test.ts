@@ -66,6 +66,29 @@ describe('an entry in words', () => {
     });
   });
 
+  it('says how many MCP requests had no valid key, and names nobody', () => {
+    const refused = event({
+      area: 'mcp',
+      action: 'mcp-refused',
+      actorId: null,
+      actorName: '',
+      actorRoles: [],
+      channel: 'mcp',
+      entity: 'mcp',
+      targetId: null,
+      targetName: null,
+      details: { refused: { missing: 12, wrong: 300 } },
+    });
+    expect(describeAuditEvent(refused, context)).toMatchObject({
+      person: '',
+      channel: '',
+      action: 'MCP-Anfragen abgelehnt',
+      summary: '312 Anfragen',
+      details: ['Mit falschem Schlüssel: 300', 'Ohne Schlüssel: 12'],
+      entity: 'MCP-Server',
+    });
+  });
+
   it('says why a private chat was opened', () => {
     const opened = event({
       area: 'chat',

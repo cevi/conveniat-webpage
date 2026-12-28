@@ -23,6 +23,7 @@ import {
   PUBLISHING_TOOL_NAME,
 } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-publishing-tool';
 import { mcpRefusesIrreversibleWrites } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-refuse-irreversible-writes';
+import { countIfRefused } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-refused-requests';
 import { recordMcpEvent } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-telemetry';
 import { mcpWritesDraftsOnly } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-writes-drafts-only';
 import type { StaticTranslationString } from '@/types/types';
@@ -375,8 +376,10 @@ const configuredMcpPlugin = mcpPlugin({
     },
   },
   overrideAuth: async (request, getDefaultMcpAccessSettings) => {
-    const settings = await rememberKeyAccessSettings(request, async (overrideApiKey) =>
-      withFullKeyUser(request, await getDefaultMcpAccessSettings(overrideApiKey)),
+    const settings = await countIfRefused(request, async () =>
+      rememberKeyAccessSettings(request, async (overrideApiKey) =>
+        withFullKeyUser(request, await getDefaultMcpAccessSettings(overrideApiKey)),
+      ),
     );
     await announceMcpRequest(request, settings.user);
     return settings;

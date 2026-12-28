@@ -29,6 +29,7 @@ import { visitDayPaymentImporter } from '@/features/visit-day/billing/visit-day-
 
 import { auditLogExportHandler } from '@/features/payload-cms/payload-cms/audit-log/audit-log-export-endpoint';
 import { cleanupAuditLogTask } from '@/features/payload-cms/payload-cms/audit-log/cleanup-audit-log-task';
+import { recordRefusedMcpRequestsTask } from '@/features/payload-cms/payload-cms/audit-log/record-refused-mcp-requests-task';
 import { cleanupTemporaryFormFilesTask } from '@/features/payload-cms/payload-cms/tasks/cleanup-temporary-form-files';
 import { drainEmailOutboxTask } from '@/features/payload-cms/payload-cms/tasks/drain-email-outbox';
 import { drainPushQueueTask } from '@/features/payload-cms/payload-cms/tasks/drain-push-queue';
@@ -319,6 +320,7 @@ const jobsConfig: JobsConfig = {
       sendVisitDayBillTask,
       cleanupTemporaryFormFilesTask,
       cleanupAuditLogTask,
+      recordRefusedMcpRequestsTask,
       refreshUserHoefeTask,
       syncFunktionenTask,
       syncAccessGroupMembersTask,

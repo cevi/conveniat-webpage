@@ -34,7 +34,10 @@ jest.mock('@/lib/db/prisma', () => ({
     auditEvent: { create: (...input: unknown[]): unknown => create(...input) as unknown },
   },
 }));
-jest.mock('@/lib/db/redis', () => ({ redis: {} }));
+const hincrby = jest.fn();
+jest.mock('@/lib/db/redis', () => ({
+  redis: { hincrby: (...input: unknown[]): unknown => hincrby(...input) as unknown },
+}));
 jest.mock('@/utils/server-logger', () => ({
   createLogger: (): object => ({ error: jest.fn(), info: jest.fn() }),
 }));
@@ -158,6 +161,7 @@ beforeAll(async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   create.mockResolvedValue({});
+  hincrby.mockResolvedValue(1);
   update.mockResolvedValue({ id: PLACE, title: 'Hauptbühne' });
   findByID.mockImplementation(({ collection }: { collection: string }) =>
     Promise.resolve(
@@ -288,11 +292,20 @@ describe('the audit log of the MCP server', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('writes nothing for a wrong key, which has nobody behind it', async () => {
+  it('only counts a wrong key, which has nobody behind it', async () => {
     find.mockResolvedValue({ docs: [] });
     await expect(send({ body: message('tools/list'), key: 'wrong' })).rejects.toMatchObject({
       status: 401,
     });
     expect(create).not.toHaveBeenCalled();
+    expect(hincrby.mock.calls).toEqual([[expect.any(String), 'wrong', 1]]);
+  });
+
+  it('refuses a missing key also when it cannot be counted', async () => {
+    hincrby.mockRejectedValue(new Error('no redis'));
+    await expect(send({ body: message('tools/list'), key: '' })).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(hincrby.mock.calls).toEqual([[expect.any(String), 'missing', 1]]);
   });
 });
