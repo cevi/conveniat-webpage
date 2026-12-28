@@ -139,7 +139,9 @@ export const AnnotationDetailsDrawer: React.FC<{
 
         <AnnotationOpeningHoursSection openingHours={annotation.openingHours} locale={locale} />
 
-        <AnnotationImagesSection images={annotation.images} locale={locale} />
+        {/* the drawer stays mounted from one place to the next; the key lets an image that failed
+            in one place load again in another */}
+        <AnnotationImagesSection key={annotation.id} images={annotation.images} locale={locale} />
 
         <AnnotationScheduleTableComponent locale={locale} placeId={annotation.id} />
 
