@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { IconTile } from '@/components/ui/icon-tile';
 import { ListRow } from '@/components/ui/list-row';
 import { PullToRefresh } from '@/components/ui/pull-to-refresh';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import { ChatActionsSheet } from '@/features/chat/components/chat-overview-view/chat-actions-sheet';
 import { ChatFilterChips } from '@/features/chat/components/chat-overview-view/chat-filter-chips';
@@ -24,7 +25,6 @@ import {
 import { SwipeToHideChat } from '@/features/chat/components/chat-overview-view/swipe-to-hide-chat';
 import { RealtimeSyncBanner } from '@/features/chat/components/realtime-sync-banner';
 import { ChatSearchField } from '@/features/chat/components/ui/chat-search-field';
-import { QueryUnavailable } from '@/features/chat/components/ui/query-unavailable';
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useHideChatContext } from '@/features/chat/context/hide-chat-context';
 import { useChatListActions } from '@/features/chat/hooks/use-chat-list-actions';
@@ -34,13 +34,13 @@ import { useSearchClearedOnLeave } from '@/features/chat/hooks/use-search-cleare
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
 import type { ChatListFilter } from '@/features/chat/utils/chat-list-filter';
 import { matchesChatListFilter } from '@/features/chat/utils/chat-list-filter';
-import { queryAvailability } from '@/features/chat/utils/query-availability';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import {
   CheckCheck,
@@ -498,20 +498,14 @@ export const ChatsOverviewClientComponent: React.FC<{
       {availability === 'loading' && <ChatsOverviewSkeleton />}
 
       {/* nothing cached, and no answer to say the list is empty */}
-      {(availability === 'offline' || availability === 'error') && (
-        <QueryUnavailable
-          availability={availability}
-          offlineDescription={chatsOfflineDescriptionText[locale]}
-          errorTitle={chatsErrorTitleText[locale]}
-          onRetry={() => {
-            void chatsQuery.refetch();
-            // failed with the chats, as they share a request; without it the button stays away
-            void refetchCreateChats();
-          }}
-          isRetrying={chatsQuery.isFetching}
-          locale={locale}
-        />
-      )}
+      <QueryUnavailable
+        query={chatsQuery}
+        offlineDescription={chatsOfflineDescriptionText[locale]}
+        errorTitle={chatsErrorTitleText[locale]}
+        // failed with the chats, as they share a request; without it the button stays away
+        onRetry={() => void refetchCreateChats()}
+        locale={locale}
+      />
 
       {availability === 'ready' && showsHiddenChats && (
         <PullToRefresh onRefresh={handleRefresh}>

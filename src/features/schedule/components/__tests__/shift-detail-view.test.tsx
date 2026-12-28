@@ -3,8 +3,9 @@
  */
 
 import { ShiftDetailView } from '@/features/schedule/components/shift-detail-view';
-import { createTestTrpc } from '@/trpc/test-trpc';
-import { render, screen } from '@testing-library/react';
+import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
+import { onlineManager } from '@tanstack/react-query';
+import { act, render, screen } from '@testing-library/react';
 import type React from 'react';
 
 jest.mock(
@@ -25,6 +26,7 @@ jest.mock('@/hooks/use-current-locale', () => ({
 }));
 jest.mock('@/hooks/use-online-status', () => ({
   useOnlineStatus: (): boolean => true,
+  recheckNetwork: jest.fn(),
 }));
 
 // the app shell and the parts of the page that have data of their own
@@ -102,5 +104,67 @@ describe('ShiftDetailView', () => {
     renderShiftOn('2020-07-24T00:00:00.000Z', true);
 
     expect(await screen.findByText('Angemeldet')).toBeInTheDocument();
+  });
+
+  describe('without the Schichteinsatz', () => {
+    const linkedId = '0123456789abcdef01234567';
+    afterEach(() => {
+      act(() => onlineManager.setOnline(true));
+    });
+
+    it('says that it could not be loaded when the feed fails', async () => {
+      const { wrapper } = createTestTrpc({
+        'shifts.getShiftStatus': () => null,
+        'schedule.getHelperShifts': () => {
+          throw testTrpcError('INTERNAL_SERVER_ERROR');
+        },
+      });
+      render(<ShiftDetailView shiftId={linkedId} locale="de" />, { wrapper });
+
+      expect(
+        await screen.findByText('Der Schichteinsatz konnte nicht geladen werden'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+      expect(screen.queryByText('Schichteinsatz nicht gefunden')).toBeNull();
+    });
+
+    it('says that it could not be loaded when only the linked one fails', async () => {
+      const { wrapper } = createTestTrpc({
+        'shifts.getShiftStatus': () => null,
+        'schedule.getHelperShifts': () => [],
+        'schedule.getHelperShift': () => {
+          throw testTrpcError('INTERNAL_SERVER_ERROR');
+        },
+      });
+      render(<ShiftDetailView shiftId={linkedId} locale="de" />, { wrapper });
+
+      expect(
+        await screen.findByText('Der Schichteinsatz konnte nicht geladen werden'),
+      ).toBeInTheDocument();
+    });
+
+    it('says that the phone is offline', () => {
+      act(() => onlineManager.setOnline(false));
+      const { wrapper } = createTestTrpc({
+        'shifts.getShiftStatus': () => null,
+        'schedule.getHelperShifts': () => [],
+        'schedule.getHelperShift': () => null,
+      });
+      render(<ShiftDetailView shiftId={linkedId} locale="de" />, { wrapper });
+
+      expect(screen.getByText('Du bist offline')).toBeInTheDocument();
+      expect(screen.queryByText('Schichteinsatz nicht gefunden')).toBeNull();
+    });
+
+    it('says that there is none once the server answered so', async () => {
+      const { wrapper } = createTestTrpc({
+        'shifts.getShiftStatus': () => null,
+        'schedule.getHelperShifts': () => [],
+        'schedule.getHelperShift': () => null,
+      });
+      render(<ShiftDetailView shiftId={linkedId} locale="de" />, { wrapper });
+
+      expect(await screen.findByText('Schichteinsatz nicht gefunden')).toBeInTheDocument();
+    });
   });
 });

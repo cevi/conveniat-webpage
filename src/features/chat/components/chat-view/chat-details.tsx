@@ -1,6 +1,7 @@
 'use client';
 import { AppFooterController } from '@/components/footer/hide-footer-context';
 import type { ChatDetails as ChatDetailsData } from '@/features/chat/api/types';
+import { chatAvailability } from '@/features/chat/utils/chat-availability';
 import { chatErrorTexts } from '@/lib/chat-error-texts';
 import { userErrorMessage } from '@/utils/user-error-message';
 import type React from 'react';
@@ -23,11 +24,7 @@ import { ParticipantsList } from '@/features/chat/components/chat-details-view/s
 import { PartnerPicture } from '@/features/chat/components/chat-details-view/sections/partner-picture';
 import { chatScreenClassName } from '@/features/chat/components/chat-view/chat-client-component';
 import { ChatDetailsPageSkeleton } from '@/features/chat/components/chat-view/chat-details-skeleton';
-import {
-  chatErrorTitleText,
-  chatOfflineDescriptionText,
-  QueryUnavailable,
-} from '@/features/chat/components/ui/query-unavailable';
+import { ChatQueryUnavailable } from '@/features/chat/components/ui/chat-query-unavailable';
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useHideChatContext } from '@/features/chat/context/hide-chat-context';
 import { useAddParticipants } from '@/features/chat/hooks/use-add-participants';
@@ -43,7 +40,6 @@ import {
   describeContactHof,
   matchesContactSearch,
 } from '@/features/chat/utils/contact-search';
-import { queryAvailability } from '@/features/chat/utils/query-availability';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
 import { canHideChat, canLeaveChat, isHelpChatType } from '@/lib/chat-action-permissions';
 import { isChatArchived } from '@/lib/chat-shared';
@@ -195,15 +191,14 @@ export const ChatDetails: React.FC = () => {
   const router = useRouter();
   const chatDetailQuery = useChatDetail(chatId);
   const { data: chatDetails } = chatDetailQuery;
-  const availability = queryAvailability(chatDetailQuery);
+  const availability = chatAvailability(chatDetailQuery);
 
   const [isAddSheetOpen, setIsAddSheetOpen] = useState(false);
   const [memberInSheet, setMemberInSheet] = useState<DetailsParticipant | undefined>();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedContactsToAdd, setSelectedContactsToAdd] = useState<Contact[]>([]);
-  const { data: allContacts, isLoading: isLoadingContacts } = useQuery(
-    trpc.chat.contacts.queryOptions({}),
-  );
+  const contactsQuery = useQuery(trpc.chat.contacts.queryOptions({}));
+  const { data: allContacts } = contactsQuery;
   const updateChatMutation = useUpdateChatMutation();
   const addParticipantsMutation = useAddParticipants();
   const removeParticipantMutation = useRemoveParticipants();
@@ -242,14 +237,7 @@ export const ChatDetails: React.FC = () => {
         <AppFooterController hideAppFooter />
         <ChatDetailsHeader chatId={chatId} locale={locale} />
         <div className="flex flex-1 items-center justify-center">
-          <QueryUnavailable
-            availability={availability}
-            offlineDescription={chatOfflineDescriptionText[locale]}
-            errorTitle={chatErrorTitleText[locale]}
-            onRetry={() => void chatDetailQuery.refetch()}
-            isRetrying={chatDetailQuery.isFetching}
-            locale={locale}
-          />
+          <ChatQueryUnavailable query={chatDetailQuery} locale={locale} />
         </div>
       </div>
     );
@@ -452,7 +440,7 @@ export const ChatDetails: React.FC = () => {
           addableContacts={addableContacts}
           onToggleSelection={handleToggleContactSelection}
           onAddParticipants={handleAddParticipants}
-          isLoadingContacts={isLoadingContacts}
+          contactsQuery={contactsQuery}
           isAdding={addParticipantsMutation.isPending}
           addError={addError}
           isAtGroupLimit={isAtGroupLimit}

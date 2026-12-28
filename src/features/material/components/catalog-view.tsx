@@ -10,11 +10,10 @@ import { itemListClass, ItemRow } from '@/features/material/components/item-row'
 import { ItemHeader, ItemTexts } from '@/features/material/components/item-sections';
 import { format, labels } from '@/features/material/components/material-labels';
 import { ListPager } from '@/features/material/components/material-list-controls';
-import { MaterialQueryError } from '@/features/material/components/material-query-error';
+import { MaterialQueryPlaceholder } from '@/features/material/components/material-query-placeholder';
 import { MaterialStockBar } from '@/features/material/components/material-stock-bar';
 import {
   EmptyState,
-  LoadingState,
   MaterialButton,
   NativeSelect,
   Panel,
@@ -303,8 +302,7 @@ const CatalogItemView: React.FC<{
   const trpc = useTRPC();
   const locale = useMaterialLocale();
   const item = useQuery(trpc.material.getCatalogItem.queryOptions({ code }, materialQueryOptions));
-  if (item.isLoading) return <LoadingState text={labels.loading[locale]} />;
-  if (!item.data) return <MaterialQueryError error={item.error} />;
+  if (!item.data) return <MaterialQueryPlaceholder query={item} />;
   const data = item.data;
   const step = orderStepOf(data.orderStep);
   const quantity = lines.find((line) => line.itemId === data.id)?.quantity ?? 0;
@@ -392,8 +390,7 @@ const CatalogScreen: React.FC = () => {
   const itemCode = code !== null && code !== '' ? code : undefined;
   useKeptScrollPosition(itemCode !== undefined);
 
-  if (catalog.isLoading) return <LoadingState text={labels.loading[locale]} />;
-  if (!catalog.data) return <MaterialQueryError error={catalog.error} />;
+  if (!catalog.data) return <MaterialQueryPlaceholder query={catalog} />;
 
   return (
     <div>

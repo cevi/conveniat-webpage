@@ -16,6 +16,7 @@ import {
 } from '@/features/chat/components/chat-overview-view/contact-row';
 import { newChatText } from '@/features/chat/components/chat-overview-view/create-chat-skeleton';
 import { ChatSearchField } from '@/features/chat/components/ui/chat-search-field';
+import { ContactsUnavailable } from '@/features/chat/components/ui/contacts-unavailable';
 import { useCreateChat } from '@/features/chat/hooks/use-create-chat';
 import {
   CHAT_NAME_MAX_LENGTH,
@@ -27,6 +28,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { Users } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -94,7 +96,8 @@ const footerButtonClassName =
 export const CreateNewGroupPage: React.FC = () => {
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
-  const { data: allContacts, isLoading } = useQuery(trpc.chat.contacts.queryOptions({}));
+  const contactsQuery = useQuery(trpc.chat.contacts.queryOptions({}));
+  const { data: allContacts } = contactsQuery;
   const { data: maxGroupMembers } = useQuery(trpc.chat.getGroupMemberLimit.queryOptions());
   const [searchQuery, setSearchQuery] = useState('');
   const [selected, setSelected] = useState<Contact[]>([]);
@@ -292,47 +295,48 @@ export const CreateNewGroupPage: React.FC = () => {
         </div>
       }
     >
-      {isLoading && (
+      {queryAvailability(contactsQuery) === 'loading' && (
         <div role="status" className="pt-2">
           <span className="sr-only">{text.loading[locale]}</span>
           <ContactRowsSkeleton withMark />
         </div>
       )}
 
-      {!isLoading && filteredContacts.length === 0 && (
+      <ContactsUnavailable query={contactsQuery} locale={locale} />
+
+      {allContacts !== undefined && filteredContacts.length === 0 && (
         <EmptyState
           icon={Users}
           title={searchQuery.trim() === '' ? text.noContacts[locale] : text.noMatch[locale]}
         />
       )}
 
-      {!isLoading &&
-        groups.map(({ letter, contacts }) => (
-          <div key={letter ?? 'all'} className="pt-2 last:pb-6">
-            {letter !== undefined && (
-              <h3 className="px-4 pt-1 pb-1 text-xs font-bold text-green-700">{letter}</h3>
-            )}
-            <ul>
-              {contacts.map((contact) => {
-                const isChosen = isSelected(contact);
-                return (
-                  <li key={contact.userId} className={contactRowItemClassName}>
-                    <ListRow
-                      role="checkbox"
-                      aria-checked={isChosen}
-                      disabled={!isChosen && isAtLimit}
-                      onClick={() => toggle(contact)}
-                      className={cn('min-h-16', isChosen && 'bg-tint hover:bg-tint')}
-                    >
-                      <ContactRowContent contact={contact} />
-                      <SelectionMark isSelected={isChosen} />
-                    </ListRow>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+      {groups.map(({ letter, contacts }) => (
+        <div key={letter ?? 'all'} className="pt-2 last:pb-6">
+          {letter !== undefined && (
+            <h3 className="px-4 pt-1 pb-1 text-xs font-bold text-green-700">{letter}</h3>
+          )}
+          <ul>
+            {contacts.map((contact) => {
+              const isChosen = isSelected(contact);
+              return (
+                <li key={contact.userId} className={contactRowItemClassName}>
+                  <ListRow
+                    role="checkbox"
+                    aria-checked={isChosen}
+                    disabled={!isChosen && isAtLimit}
+                    onClick={() => toggle(contact)}
+                    className={cn('min-h-16', isChosen && 'bg-tint hover:bg-tint')}
+                  >
+                    <ContactRowContent contact={contact} />
+                    <SelectionMark isSelected={isChosen} />
+                  </ListRow>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </NewChatFrame>
   );
 };

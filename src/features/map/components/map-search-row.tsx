@@ -1,14 +1,19 @@
 'use client';
 
 import { AppSearchBar } from '@/components/ui/app-search-bar';
+import { Button } from '@/components/ui/buttons/button';
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import { useFitToSearchResults } from '@/features/map/hooks/use-fit-to-search-results';
 import { useLocateControl, useLocateOnArrival } from '@/features/map/hooks/use-locate-control';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { recheckNetwork } from '@/hooks/use-online-status';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isUnavailable, queryAvailability } from '@/utils/query-availability';
+import { retryButtonTranslation } from '@/utils/shared-translations';
 import { cn } from '@/utils/tailwindcss-override';
-import { Loader2, LocateFixed, LocateOff } from 'lucide-react';
+import { Loader2, LocateFixed, LocateOff, RefreshCw } from 'lucide-react';
 import type React from 'react';
 
 const searchLabel: StaticTranslationString = {
@@ -29,6 +34,18 @@ const noResultsLabel: StaticTranslationString = {
   fr: 'Aucun lieu trouvé pour « {{term}} »',
 };
 
+const placesLoadFailedLabel: StaticTranslationString = {
+  de: 'Die Orte konnten nicht geladen werden.',
+  en: 'The places could not be loaded.',
+  fr: "Les lieux n'ont pas pu être chargés.",
+};
+
+const placesOfflineLabel: StaticTranslationString = {
+  de: 'Offline: Die Orte sind nicht geladen.',
+  en: 'Offline: the places are not loaded.',
+  fr: 'Hors ligne : lieux non chargés.',
+};
+
 const locateDeniedLabel: StaticTranslationString = {
   de: 'Der Standortzugriff ist blockiert. Erlaube ihn in den Einstellungen.',
   en: 'Location access is blocked. Allow it in the settings.',
@@ -46,13 +63,16 @@ const floatingClassName = 'bg-white shadow-[0_2px_10px_rgba(0,0,0,0.15)]';
 /**
  * Over the top of the map: the search for a place or a Quartier, and the way to find oneself.
  * The map moves to what the search finds; a search that finds nothing, and a position that cannot
- * be found, say so under the row.
+ * be found, say so under the row. So do places that could not be loaded: the map stays usable,
+ * but a map without them would look like a camp without any.
  */
 export const MapSearchRow: React.FC<{
   value: string;
   onSearch: (searchTerm: string) => void;
   results: readonly (CampMapAnnotationPoint | CampMapAnnotationPolygon)[];
-}> = ({ value, onSearch, results }) => {
+  /** the query of the places on the map, all of which the search looks through */
+  placesQuery: UnavailableQuery;
+}> = ({ value, onSearch, results, placesQuery }) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const { locate, tryLocate, state: locateState } = useLocateControl();
   useLocateOnArrival(tryLocate);
@@ -61,7 +81,8 @@ export const MapSearchRow: React.FC<{
   let message: string | undefined;
   if (locateState === 'denied') message = locateDeniedLabel[locale];
   if (locateState === 'unavailable') message = locateUnavailableLabel[locale];
-  if (value.trim() !== '' && results.length === 0) {
+  const placesAvailability = queryAvailability(placesQuery);
+  if (placesAvailability === 'ready' && value.trim() !== '' && results.length === 0) {
     message = noResultsLabel[locale].replace('{{term}}', value.trim());
   }
 
@@ -114,6 +135,34 @@ export const MapSearchRow: React.FC<{
       >
         {message}
       </p>
+      {isUnavailable(placesAvailability) && (
+        <div
+          role="status"
+          className={cn(
+            // clear of the map's controls on the right
+            'mt-2 flex w-fit max-w-[calc(100%-3.25rem)] items-center rounded-full pl-3.5 text-[13px] font-medium text-green-900',
+            floatingClassName,
+          )}
+        >
+          {(placesAvailability === 'offline' ? placesOfflineLabel : placesLoadFailedLabel)[locale]}
+          <Button
+            variant="plain"
+            size="touchIcon"
+            className="rounded-full"
+            onClick={() => {
+              if (placesAvailability === 'offline') recheckNetwork();
+              void placesQuery.refetch();
+            }}
+            disabled={placesQuery.isFetching}
+            aria-label={retryButtonTranslation[locale]}
+          >
+            <RefreshCw
+              className={cn(placesQuery.isFetching && 'animate-spin')}
+              aria-hidden="true"
+            />
+          </Button>
+        </div>
+      )}
     </div>
   );
 };

@@ -71,9 +71,9 @@ export const storyTexts = {
     fr: 'Se connecter avec Cevi.DB',
   },
   loadFailed: {
-    de: 'Konnte nicht geladen werden.',
-    en: 'Could not be loaded.',
-    fr: 'Impossible de charger.',
+    de: 'Das konnte nicht geladen werden',
+    en: 'This could not be loaded',
+    fr: 'Le contenu n’a pas pu être chargé',
   },
   challengeFrom: {
     de: '{name} fordert euch heraus',
