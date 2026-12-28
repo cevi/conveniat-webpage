@@ -37,9 +37,9 @@ const introText: StaticTranslationString = {
 };
 
 const readOnlyText: StaticTranslationString = {
-  de: 'Nur die Notfallzentrale beantwortet und schliesst Alarme.',
-  en: 'Only the Notfallzentrale answers and closes alerts.',
-  fr: 'Seule la Notfallzentrale répond aux alertes et les clôt.',
+  de: 'Nur die Einsatzzentrale beantwortet und schliesst Alarme.',
+  en: 'Only the Einsatzzentrale answers and closes alerts.',
+  fr: 'Seule l’Einsatzzentrale répond aux alertes et les clôt.',
 };
 
 const closeTitle: StaticTranslationString = {

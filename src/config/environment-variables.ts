@@ -124,7 +124,7 @@ export const environmentVariables = createEnv({
       .transform(parseRegionGroups),
 
     /**
-     * optional: Cevi.DB groups of the Notfallzentrale, who answer and close the alerts, plan the
+     * optional: Cevi.DB groups of the Einsatzzentrale, who answer and close the alerts, plan the
      * emergency piket and are alerted while nobody is on it. Without it, the full admins do.
      */
     CEVIDB_GROUP_EMERGENCY_CENTER: optionalGroupIds,
