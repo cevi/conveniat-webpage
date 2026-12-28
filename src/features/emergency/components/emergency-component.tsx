@@ -2,6 +2,7 @@
 import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/accordion';
 import { AppSearchBar } from '@/components/ui/app-search-bar';
 import { EmptyState } from '@/components/ui/empty-state';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import type { EmergencyCardDto } from '@/features/emergency/api/emergency-card-dto';
 import { EmergencyCardsSkeleton } from '@/features/emergency/components/emergency-cards-skeleton';
@@ -22,6 +23,7 @@ import {
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { Accordion } from '@radix-ui/react-accordion';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -78,6 +80,18 @@ const alarmStillWorks: StaticTranslationString = {
   de: 'Im Notfall alarmierst du unten mit «Alarmieren» das Notfallteam.',
   en: 'In an emergency, slide “Alert” below to call the emergency team.',
   fr: 'En cas d’urgence, fais glisser « Alerter » ci-dessous pour appeler l’équipe d’urgence.',
+};
+
+const cardsLoadFailed: StaticTranslationString = {
+  de: 'Die Notfallkarten konnten nicht geladen werden',
+  en: 'The emergency cards could not be loaded',
+  fr: 'Les cartes d’urgence n’ont pas pu être chargées',
+};
+
+const callStillWorks: StaticTranslationString = {
+  de: 'Die Notfallkarten sind nicht geladen. Im Notfall rufst du unten direkt an.',
+  en: 'The emergency cards are not loaded. In an emergency, call directly below.',
+  fr: 'Les cartes d’urgence ne sont pas chargées. En cas d’urgence, appelle directement ci-dessous.',
 };
 
 const alarmText: StaticTranslationString = {
@@ -152,7 +166,7 @@ export const EmergencyComponent: React.FC = () => {
     }),
   );
 
-  const { data: emergencyCards, isLoading } = useQuery(
+  const cardsQuery = useQuery(
     trpc.emergency.getEmergencyCards.queryOptions(undefined, {
       // instant render from the persisted cache, refreshed in the background
       refetchOnMount: true,
@@ -161,6 +175,8 @@ export const EmergencyComponent: React.FC = () => {
       staleTime: 1000 * 60, // 1 minute
     }),
   );
+
+  const { data: emergencyCards } = cardsQuery;
 
   const directAlertSettings = queryClient.getQueryData(trpc.emergency.getAlertSettings.queryKey());
   const directEmergencyCards = queryClient.getQueryData(
@@ -346,8 +362,19 @@ export const EmergencyComponent: React.FC = () => {
   }
 
   const renderAccordionContent = (): React.ReactNode => {
-    if (isLoading && cards.length === 0) {
-      return <EmergencyCardsSkeleton />;
+    const availability = queryAvailability(cardsQuery);
+    if (availability === 'loading') return <EmergencyCardsSkeleton />;
+    if (availability !== 'ready') {
+      return (
+        <QueryUnavailable
+          query={cardsQuery}
+          offlineDescription={callStillWorks[locale]}
+          errorTitle={cardsLoadFailed[locale]}
+          // the cards are only a guide; what stands below works without them
+          errorDescription={(isFallbackActive ? callStillWorks : alarmStillWorks)[locale]}
+          locale={locale}
+        />
+      );
     }
 
     if (filteredAlerts.length === 0) {

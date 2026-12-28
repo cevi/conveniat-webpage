@@ -1,7 +1,7 @@
 'use client';
 
 import { labels } from '@/features/material/components/material-labels';
-import { MaterialQueryError } from '@/features/material/components/material-query-error';
+import { MaterialQueryPlaceholder } from '@/features/material/components/material-query-placeholder';
 import { LoadingState } from '@/features/material/components/material-ui';
 import { useMaterialLocale } from '@/features/material/hooks/use-material';
 import { type MaterialRole, useRoleRoute } from '@/features/material/hooks/use-material-role';
@@ -18,11 +18,12 @@ export const RoleGate: React.FC<{
   children: React.ReactNode;
 }> = ({ role, elsewhere, children }) => {
   const locale = useMaterialLocale();
-  const { allowed, error } = useRoleRoute(role, elsewhere);
+  const { allowed, me } = useRoleRoute(role, elsewhere);
   // the server never knows the role; a cached answer may be there before its HTML is hydrated, and
   // the lists' Activity must not hydrate from the loading state
   const isHydrated = useIsHydrated();
-  if (error !== undefined) return <MaterialQueryError error={error} />;
-  if (!allowed || !isHydrated) return <LoadingState text={labels.loading[locale]} />;
+  if (!isHydrated) return <LoadingState text={labels.loading[locale]} />;
+  if (me.data === undefined) return <MaterialQueryPlaceholder query={me} />;
+  if (!allowed) return <LoadingState text={labels.loading[locale]} />;
   return children;
 };

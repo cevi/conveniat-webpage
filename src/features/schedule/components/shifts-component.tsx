@@ -2,6 +2,7 @@
 import { SetHeaderActions } from '@/components/header/header-actions';
 import { Button } from '@/components/ui/buttons/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { DateCarouselViewWrapper } from '@/features/schedule/components/date-carousel-view-wrapper';
 import { ScheduleLoadingSkeleton } from '@/features/schedule/components/schedule-loading-skeleton';
 import {
@@ -14,6 +15,7 @@ import { useSchedule } from '@/features/schedule/hooks/use-schedule';
 import { useShiftFilters } from '@/features/schedule/hooks/use-shift-filter';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { CalendarX, FilterX } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
@@ -24,6 +26,12 @@ const noShiftsText: StaticTranslationString = {
   en: 'No helper shifts for this date yet',
   de: 'Noch keine Schichteinsätze für dieses Datum',
   fr: 'Pas encore de services pour cette date',
+};
+
+const shiftsLoadFailedText: StaticTranslationString = {
+  en: 'The helper shifts could not be loaded',
+  de: 'Die Schichteinsätze konnten nicht geladen werden',
+  fr: 'Les services n’ont pas pu être chargés',
 };
 
 const noMatchingShiftsText: StaticTranslationString = {
@@ -60,12 +68,15 @@ export const ShiftsComponent: React.FC<{ locale: Locale }> = ({ locale }) => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
 
-  const { data: shifts, isLoading } = useQuery(
+  const shiftsQuery = useQuery(
     trpc.schedule.getHelperShifts.queryOptions(undefined, {
       staleTime: 1000 * 60 * 5,
       refetchOnWindowFocus: false,
     }),
   );
+
+  const { data: shifts } = shiftsQuery;
+  const availability = queryAvailability(shiftsQuery);
 
   const { currentDate, allDates, currentProgram: shiftsOfDay, actions } = useSchedule(shifts ?? []);
 
@@ -100,7 +111,7 @@ export const ShiftsComponent: React.FC<{ locale: Locale }> = ({ locale }) => {
     </SetHeaderActions>
   );
 
-  if (isLoading) {
+  if (availability === 'loading') {
     return (
       <>
         {headerActions}
@@ -147,11 +158,17 @@ export const ShiftsComponent: React.FC<{ locale: Locale }> = ({ locale }) => {
         </ol>
       )}
 
-      {!hasShifts && !hasActiveFilters && (
+      <QueryUnavailable
+        query={shiftsQuery}
+        errorTitle={shiftsLoadFailedText[locale]}
+        locale={locale}
+      />
+
+      {availability === 'ready' && !hasShifts && !hasActiveFilters && (
         <EmptyState icon={CalendarX} title={noShiftsText[locale]} />
       )}
 
-      {!hasShifts && hasActiveFilters && (
+      {availability === 'ready' && !hasShifts && hasActiveFilters && (
         <EmptyState
           icon={FilterX}
           title={noMatchingShiftsText[locale]}
