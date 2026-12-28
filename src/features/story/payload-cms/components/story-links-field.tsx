@@ -7,6 +7,7 @@ import type { StaticTranslationString } from '@/types/types';
 import {
   FieldLabel,
   ShimmerEffect,
+  useAuth,
   useConfig,
   useDocumentInfo,
   useTranslation,
@@ -51,9 +52,20 @@ const openBoard: StaticTranslationString = {
 
 /**
  * Read only: the Ereignisse and Challenges that link to this document. The link is kept on the
- * story's side, so a block of the programme shows its story without owning it.
+ * story's side, so a block of the programme shows its story without owning it. Whoever edits the
+ * block but may not read the story does not get the field: an empty list would say that nothing
+ * is linked.
  */
 export const StoryLinksField: React.FC = () => {
+  const { permissions } = useAuth();
+  const mayReadStory =
+    permissions?.collections?.['story-events']?.read === true &&
+    permissions.collections['story-challenges']?.read === true;
+  if (!mayReadStory) return <></>;
+  return <StoryLinks />;
+};
+
+const StoryLinks: React.FC = () => {
   const { id, collectionSlug } = useDocumentInfo();
   const { i18n } = useTranslation();
   const locale = getAdminLocale(i18n);

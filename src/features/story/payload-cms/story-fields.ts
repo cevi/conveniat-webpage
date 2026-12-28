@@ -1,16 +1,16 @@
-import { canWriteStory, isEditor } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { canEditStory, canWriteStory } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import type { StaticTranslationString } from '@/types/types';
 import type { CollectionConfig, DateField } from 'payload';
 
 /**
- * The story is for Leitende and appears bit by bit, so nobody but the editors reads it through
- * the API: the app reads it on the server with `src/features/story/api/story-reader.ts`, which
- * drops everything that is not visible yet. The translation team updates it like any content.
+ * The story is for Leitende and appears bit by bit, so nobody but `STORY_EDITOR_ROLES` reads it
+ * through the API: the app reads it on the server with `src/features/story/api/story-reader.ts`,
+ * which drops everything that is not visible yet. The translation team updates it like any content.
  */
 export const storyAccess: NonNullable<CollectionConfig['access']> = {
-  read: isEditor,
-  update: isEditor,
+  read: canEditStory,
+  update: canEditStory,
   create: canWriteStory,
   delete: canWriteStory,
 };
@@ -19,7 +19,7 @@ export const storyAdminGroup = AdminPanelDashboardGroups.AppStory.label;
 
 /**
  * When an entry of the story appears in the app. Until then it does not exist for anybody but
- * the editors, so the story can be written for the whole week in advance without spoilers.
+ * `STORY_EDITOR_ROLES`, so the story can be written for the whole week in advance without spoilers.
  */
 export const visibleFromField = (
   description: StaticTranslationString,
