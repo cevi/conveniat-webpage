@@ -434,8 +434,8 @@ describe('useChatSSE', () => {
 
     const onResync = streamListener('resync');
     onResync?.({});
-    // the refetch is spread over a jitter window of up to 3 s
-    jest.advanceTimersByTime(3000);
+    // the refetch is spread over a jitter window of up to 30 s
+    jest.advanceTimersByTime(30_000);
 
     expect(invalidations(messagesKey(chatId))).toBe(1);
     // only the chats this screen shows

@@ -22,10 +22,11 @@ const RECONNECT_MAX_DELAY_MS = 30_000;
  * Every client loses its stream at the same instant when a replica restarts, and each
  * one answers with a full resync - the chat list, plus the messages and details of
  * every subscribed chat. Firing those the moment the stream reopens points the whole
- * fleet at a process that has just started. Well under a second of added staleness
- * buys a burst spread across seconds instead.
+ * fleet at a process that has just started. The stream is live again when it reopens,
+ * so new messages arrive at once; only what was sent during the gap shows up late,
+ * by up to this window. See {@link requestResync} for the cause that does not wait.
  */
-const RESYNC_JITTER_MS = 3000;
+const RESYNC_JITTER_MS = 30_000;
 
 /**
  * `EventSource.CLOSED`, spelled out so the check does not depend on the constant
@@ -139,14 +140,27 @@ export const createRealtimeConnection = ({
    * reconnect does not turn into a fleet-wide refetch at the same instant, and
    * collapsed while one is already pending: reopening the stream and receiving a
    * `resync` frame describe the same gap and only need one refetch between them.
+   *
+   * A wake refetches at once instead, through a zero-millisecond timer so that two
+   * wake signals in one tick still collapse: it is one client whose user is looking
+   * at the screen, and the stream carried everything up to the wake, so only the
+   * gap it just lived through is missing. A jittered refetch already pending for
+   * the same gap is promoted to now rather than queued beside. See #2794.
    */
-  const requestResync = (): void => {
+  const requestResync = (immediate = false): void => {
+    if (immediate && resyncTimer !== undefined) {
+      clearTimeout(resyncTimer);
+      resyncTimer = undefined;
+    }
     if (resyncTimer !== undefined) return;
 
-    resyncTimer = setTimeout(() => {
-      resyncTimer = undefined;
-      onResync();
-    }, Math.random() * RESYNC_JITTER_MS);
+    resyncTimer = setTimeout(
+      () => {
+        resyncTimer = undefined;
+        onResync();
+      },
+      immediate ? 0 : Math.random() * RESYNC_JITTER_MS,
+    );
   };
 
   const scheduleReconnect = (): void => {
@@ -191,7 +205,7 @@ export const createRealtimeConnection = ({
       connect('wake');
       return;
     }
-    requestResync();
+    requestResync(true);
   };
 
   const attachWakeListeners = (): void => {
