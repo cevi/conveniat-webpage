@@ -6,6 +6,7 @@ import {
   ScheduleDetailView,
 } from '@/features/schedule/components/schedule-detail-view';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
+import { useIsHydrated } from '@/hooks/use-is-hydrated';
 import { useKeptScrollPosition } from '@/hooks/use-kept-scroll-position';
 import { useParams, useSearchParams } from 'next/navigation';
 import type React from 'react';
@@ -42,19 +43,25 @@ const SchedulePage: React.FC = () => {
   const isListHidden = hasId && !isDesktop;
   useKeptScrollPosition(isListHidden);
 
+  // The list's boundary has to be in the server's HTML of a block's page too, so it is hidden only
+  // once hydrated: the service worker may answer the list's address with a block's saved page.
+  const isHydrated = useIsHydrated();
+
   return (
     <>
       {/* hidden, not unmounted, under an open block on a phone: its search, its filters and its
           place survive the visit, the way Next.js keeps a page the user left */}
-      <Activity mode={isListHidden ? 'hidden' : 'visible'}>
-        {/* the width is where the block's pane starts, see ScheduleDetailView */}
-        <div className="xl:border-line xl:min-h-app-content xl:w-[400px] xl:border-r">
-          <ScheduleComponent
-            openId={hasId ? scheduleId : undefined}
-            // a phone shows the list alone while no block is open
-            renderBesideList={isDesktop && !hasId ? renderSuggestion : undefined}
-          />
-        </div>
+      <Activity mode={isListHidden && isHydrated ? 'hidden' : 'visible'}>
+        {(!isListHidden || isHydrated) && (
+          // the width is where the block's pane starts, see ScheduleDetailView
+          <div className="xl:border-line xl:min-h-app-content xl:w-[400px] xl:border-r">
+            <ScheduleComponent
+              openId={hasId ? scheduleId : undefined}
+              // a phone shows the list alone while no block is open
+              renderBesideList={isDesktop && !hasId ? renderSuggestion : undefined}
+            />
+          </div>
+        )}
       </Activity>
       {hasId && <ScheduleDetailView id={scheduleId} />}
     </>
