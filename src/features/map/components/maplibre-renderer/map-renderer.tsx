@@ -263,6 +263,9 @@ export const MapLibreRenderer = ({
         setOpenAnnotation={isPickingForumSpot ? noAnnotation : setOpenAnnotation}
         campMapAnnotationPoints={filteredAnnotationPoints}
         campMapAnnotationPolygons={filteredAnnotationPolygons}
+        allAreas={annotationPolygons}
+        isSearching={searchTerm !== ''}
+        isCampMap={enableSearch}
         ceviLogoMarkers={ceviLogoMarkers}
         // the search row brings its own locate button
         mapControlOptions={{
