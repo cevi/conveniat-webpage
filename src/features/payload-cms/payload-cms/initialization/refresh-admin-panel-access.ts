@@ -1,14 +1,11 @@
-import {
-  ADMIN_PANEL_ROLES,
-  getRoleGroupIds,
-} from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { getAdminPanelGroupIds } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { BasePayload } from 'payload';
 
 /**
  * Brings the stored `adminPanelAccess` of every user in line with the admin panel groups of this
  * deployment. A user's write keeps the flag current with their own groups, but the groups that
- * open the admin panel come from the environment, and a change there reaches nobody until they
- * log in with changed groups.
+ * open the admin panel come from the environment and from the rights given in the admin panel, and
+ * a change there reaches nobody until they log in with changed groups.
  *
  * Two writes on the raw collection, whatever the number of users: going through `payload.update`
  * would run the Postgres mirror and the other hooks once per user, on every start.
@@ -20,7 +17,7 @@ export const refreshAdminPanelAccess = async (payload: BasePayload): Promise<num
   const users = payload.db.collections['users']?.collection;
   if (users === undefined) return 0;
 
-  const groupIds = [...new Set(ADMIN_PANEL_ROLES.flatMap((role) => getRoleGroupIds(role)))];
+  const groupIds = getAdminPanelGroupIds();
   const granted = await users.updateMany(
     { 'groups.id': { $in: groupIds }, adminPanelAccess: { $ne: true } },
     { $set: { adminPanelAccess: true } },

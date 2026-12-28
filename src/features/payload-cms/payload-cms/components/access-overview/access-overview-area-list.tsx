@@ -1,5 +1,6 @@
 'use client';
 
+import { LevelPill } from '@/features/payload-cms/payload-cms/components/access-overview/access-area-rights';
 import type { OverviewGroup } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-group-link';
 import { AccessOverviewGroupLink } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-group-link';
 import type { AccessLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
@@ -18,11 +19,12 @@ import {
   accessOverviewTexts as texts,
 } from '@/features/payload-cms/payload-cms/views/access-overview-texts';
 import type { Locale } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
 import { TextInput } from '@payloadcms/ui';
 import { ChevronRightIcon } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 
 interface GroupAtLevel {
   group: OverviewGroup;
@@ -30,46 +32,46 @@ interface GroupAtLevel {
   note: string;
 }
 
-/** The groups under the level they hold, the highest level first. */
-const LevelRows: React.FC<{
-  held: GroupAtLevel[];
-  /** What every logged-in person may do, in words. */
-  everyoneRights?: string;
-  adminRoute: string;
-  locale: Locale;
-}> = ({ held, everyoneRights = '', adminRoute, locale }) => (
-  <dl className="m-0 grid grid-cols-[5.5rem_1fr] items-baseline gap-x-2 gap-y-1.5">
-    {ACCESS_LEVELS.toReversed().map((level) => {
-      const atLevel = held.filter((candidate) => candidate.level === level);
-      if (atLevel.length === 0) return;
-      return (
-        <Fragment key={level}>
-          <dt className="text-xs text-(--theme-elevation-600)">{levelLabels[level][locale]}</dt>
-          <dd className="m-0 flex flex-wrap gap-1.5">
-            {atLevel.map(({ group, note }) => (
-              <AccessOverviewGroupLink
-                key={group.id}
-                group={group}
-                adminRoute={adminRoute}
-                note={note}
-              />
-            ))}
-          </dd>
-        </Fragment>
-      );
-    })}
-    {everyoneRights !== '' && (
-      <dd className="col-span-2 m-0 text-xs text-(--theme-elevation-600)">
-        {texts.everyone[locale]}: {everyoneRights}
-      </dd>
-    )}
-    {held.length === 0 && everyoneRights === '' && (
-      <dd className="col-span-2 m-0 text-xs text-(--theme-elevation-600)">
-        {texts.nobody[locale]}
-      </dd>
-    )}
-  </dl>
-);
+/** The name on the left, then one column per level. A phone shows the levels under the name. */
+const COLUMNS = 'grid gap-x-4 gap-y-2 px-5 md:grid-cols-[12rem_repeat(3,minmax(0,1fr))]';
+
+/** The highest level first, as the groups that hold it come first. */
+const LEVELS = ACCESS_LEVELS.toReversed();
+
+/** One cell per level with the groups that hold it. */
+const LevelCells: React.FC<{ held: GroupAtLevel[]; adminRoute: string; locale: Locale }> = ({
+  held,
+  adminRoute,
+  locale,
+}) =>
+  LEVELS.map((level) => {
+    const atLevel = held.filter((candidate) => candidate.level === level);
+    return (
+      <div
+        key={level}
+        className={cn('flex flex-wrap content-start items-baseline gap-1.5', {
+          'max-md:hidden': atLevel.length === 0,
+        })}
+      >
+        <span className="w-20 text-xs text-(--theme-elevation-600) md:sr-only">
+          {levelLabels[level][locale]}
+        </span>
+        {atLevel.length === 0 && (
+          <span className="text-(--theme-elevation-400)" aria-label={texts.nobody[locale]}>
+            –
+          </span>
+        )}
+        {atLevel.map(({ group, note }) => (
+          <AccessOverviewGroupLink
+            key={group.id}
+            group={group}
+            adminRoute={adminRoute}
+            note={note}
+          />
+        ))}
+      </div>
+    );
+  });
 
 const holdersOfArea = (
   area: OverviewArea,
@@ -124,7 +126,7 @@ export const AccessOverviewAreaList: React.FC<{
     });
 
   return (
-    <div className="mt-6">
+    <div className="mt-8">
       <TextInput
         path="access-overview-search"
         placeholder={texts.search[locale]}
@@ -134,69 +136,87 @@ export const AccessOverviewAreaList: React.FC<{
       <p className="mt-2 mb-0 text-xs text-(--theme-elevation-600)">{levelExplanation[locale]}</p>
       {found.length === 0 && <p className="mt-4">{texts.searchNothing[locale]}</p>}
 
-      {found.map(({ area, entries }, position) => {
-        const isOpen = needle !== '' || openAreas.has(area.key);
-        const startsSection = found[position - 1]?.area.section !== area.section;
-        return (
-          <Fragment key={area.key}>
-            {startsSection && (
-              <h2 className="mt-7 mb-1 text-sm font-semibold text-(--theme-elevation-600)">
-                {area.section}
-              </h2>
-            )}
-            <section className="border-0 border-b border-solid border-(--theme-elevation-150)">
-              <div className="grid gap-x-6 gap-y-2 py-3 md:grid-cols-[16rem_1fr]">
-                <div>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => toggle(area.key)}
-                    className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left font-semibold"
-                  >
-                    <ChevronRightIcon
-                      className={isOpen ? 'size-4 shrink-0 rotate-90' : 'size-4 shrink-0'}
-                      aria-hidden
-                    />
-                    {area.name}
-                  </button>
-                  <span className="ml-6 text-xs text-(--theme-elevation-600)">
-                    {area.entries.length}{' '}
-                    {area.entries.length === 1 ? texts.entry[locale] : texts.entries[locale]}
-                  </span>
-                </div>
-                <LevelRows
-                  held={holdersOfArea(area, groups, locale)}
-                  adminRoute={adminRoute}
-                  locale={locale}
-                />
-              </div>
-              {isOpen && (
-                <ul className="m-0 mb-3 list-none p-0">
-                  {entries.map((entry) => (
-                    <li
-                      key={entry.key}
-                      className="grid gap-x-6 gap-y-2 border-0 border-t border-dashed border-(--theme-elevation-150) py-2 md:grid-cols-[16rem_1fr]"
+      {[...new Set(found.map(({ area }) => area.section))].map((section) => (
+        <section
+          key={section}
+          className="mt-6 overflow-hidden rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) shadow-sm"
+        >
+          <div className={cn(COLUMNS, 'items-center bg-(--theme-elevation-50) py-3')}>
+            <h2 className="m-0 text-lg font-semibold">{section}</h2>
+            {LEVELS.map((level) => (
+              <span key={level} className="max-md:hidden" aria-hidden>
+                <LevelPill level={level} locale={locale} />
+              </span>
+            ))}
+          </div>
+          {found
+            .filter(({ area }) => area.section === section)
+            .map(({ area, entries }) => {
+              const isOpen = needle !== '' || openAreas.has(area.key);
+              return (
+                <div
+                  key={area.key}
+                  className="border-0 border-t border-solid border-(--theme-elevation-150)"
+                >
+                  <div className={cn(COLUMNS, 'py-4 hover:bg-(--theme-elevation-50)')}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => toggle(area.key)}
+                      className="flex cursor-pointer items-start gap-2 self-start border-0 bg-transparent p-0 text-left"
                     >
-                      <Link
-                        href={entry.href}
-                        className="pl-6 text-sm underline-offset-2 hover:underline"
-                      >
-                        {entry.label}
-                      </Link>
-                      <LevelRows
-                        held={holdersOfEntry(entry, groups, locale)}
-                        everyoneRights={entry.everyoneRights}
-                        adminRoute={adminRoute}
-                        locale={locale}
+                      <ChevronRightIcon
+                        className={cn('mt-0.5 size-4 shrink-0', { 'rotate-90': isOpen })}
+                        aria-hidden
                       />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </Fragment>
-        );
-      })}
+                      <span>
+                        <span className="block font-semibold">{area.name}</span>
+                        <span className="block text-xs text-(--theme-elevation-600)">
+                          {area.entries.length}{' '}
+                          {area.entries.length === 1 ? texts.entry[locale] : texts.entries[locale]}
+                        </span>
+                      </span>
+                    </button>
+                    <LevelCells
+                      held={holdersOfArea(area, groups, locale)}
+                      adminRoute={adminRoute}
+                      locale={locale}
+                    />
+                  </div>
+                  {isOpen && (
+                    <ul className="m-0 list-none bg-(--theme-elevation-50) p-0">
+                      {entries.map((entry) => (
+                        <li
+                          key={entry.key}
+                          className={cn(
+                            COLUMNS,
+                            'border-0 border-t border-solid border-(--theme-elevation-150) py-3',
+                          )}
+                        >
+                          <div className="pl-6">
+                            <Link href={entry.href} className="underline-offset-2 hover:underline">
+                              {entry.label}
+                            </Link>
+                            {entry.everyoneRights !== '' && (
+                              <span className="block text-xs text-(--theme-elevation-600)">
+                                {texts.everyone[locale]}: {entry.everyoneRights}
+                              </span>
+                            )}
+                          </div>
+                          <LevelCells
+                            held={holdersOfEntry(entry, groups, locale)}
+                            adminRoute={adminRoute}
+                            locale={locale}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+        </section>
+      ))}
     </div>
   );
 };

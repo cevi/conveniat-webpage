@@ -84,7 +84,9 @@ export const accessOverviewTexts = {
     fr: "Droits dans le panneau d'administration",
   },
 
+  reason: { de: 'Warum', en: 'Why', fr: 'Pourquoi' },
   group: { de: 'Gruppe', en: 'Group', fr: 'Groupe' },
+  ceviDatabaseGroup: { de: 'Cevi.DB Gruppe', en: 'Cevi.DB group', fr: 'Groupe Cevi.DB' },
   fixedRole: { de: 'Rolle', en: 'Role', fr: 'Rôle' },
   openInCeviDatabase: {
     de: 'in der Cevi.DB öffnen',
@@ -114,19 +116,19 @@ export const accessOverviewTexts = {
   },
   you: { de: 'du', en: 'you', fr: 'toi' },
   groupsWithRole: {
-    de: 'Gruppen mit Rolle',
-    en: 'Groups with a role',
-    fr: 'Groupes avec un rôle',
+    de: 'Gruppen mit Rechten',
+    en: 'Groups with rights',
+    fr: 'Groupes avec des droits',
   },
   noGroupWithRole: {
-    de: 'In keiner Gruppe mit Rolle: kein Zugriff auf das Adminpanel.',
-    en: 'In no group with a role: no access to the admin panel.',
-    fr: "Dans aucun groupe avec un rôle : pas d'accès au panneau d'administration.",
+    de: 'In keiner Gruppe mit Rechten: kein Zugriff auf das Adminpanel.',
+    en: 'In no group with rights: no access to the admin panel.',
+    fr: "Dans aucun groupe avec des droits : pas d'accès au panneau d'administration.",
   },
   otherGroups: {
-    de: 'weitere Gruppen ohne Rolle',
-    en: 'more groups without a role',
-    fr: 'autres groupes sans rôle',
+    de: 'weitere Gruppen ohne Rechte',
+    en: 'more groups without rights',
+    fr: 'autres groupes sans droits',
   },
   lastSync: {
     de: 'Stand des letzten Abgleichs mit der Cevi.DB: bei der Anmeldung und danach jedes Mal, wenn die Sitzung der Person erneuert wird.',
@@ -158,6 +160,121 @@ export const accessOverviewTexts = {
   },
   apiOnly: { de: 'nur über die API', en: 'API only', fr: 'API uniquement' },
 } as const satisfies Record<string, StaticTranslationString>;
+
+/** The texts of giving a group rights and taking them away. */
+export const accessGrantTexts = {
+  heading: { de: 'Hier vergebene Rechte', en: 'Rights given here', fr: 'Droits attribués ici' },
+  give: { de: 'Rechte vergeben', en: 'Give rights', fr: 'Attribuer des droits' },
+  giveOther: {
+    de: 'Andere Gruppe berechtigen',
+    en: 'Give another group rights',
+    fr: 'Autoriser un autre groupe',
+  },
+  title: {
+    de: 'Einer Cevi.DB-Gruppe Rechte geben',
+    en: 'Give a Cevi.DB group rights',
+    fr: 'Donner des droits à un groupe Cevi.DB',
+  },
+  groupNumber: {
+    de: 'Nummer der Cevi.DB-Gruppe',
+    en: 'Number of the Cevi.DB group',
+    fr: 'Numéro du groupe Cevi.DB',
+  },
+  groupNumberHint: {
+    de: 'Die Zahl in der Adresse der Gruppe: db.cevi.ch/groups/4800',
+    en: 'The number in the address of the group: db.cevi.ch/groups/4800',
+    fr: 'Le nombre dans l’adresse du groupe : db.cevi.ch/groups/4800',
+  },
+  entries: {
+    de: 'Einträge im Adminpanel',
+    en: 'Entries in the admin panel',
+    fr: 'Entrées du panneau d’administration',
+  },
+  entriesPlaceholder: {
+    de: 'Einträge oder ganzen Bereich wählen',
+    en: 'Choose entries or a whole area',
+    fr: 'Choisir des entrées ou un domaine entier',
+  },
+  all: { de: 'Alle Einträge', en: 'All entries', fr: 'Toutes les entrées' },
+  roles: { de: 'Rollen', en: 'Roles', fr: 'Rôles' },
+  rolesPlaceholder: { de: 'Rolle wählen', en: 'Choose a role', fr: 'Choisir un rôle' },
+  rolesHint: {
+    de: 'Eine Rolle gibt der Gruppe alles, was die Rolle darf, auch in der App. Was das ist, zeigt eine Gruppe, die sie schon hat.',
+    en: 'A role gives the group everything the role may do, in the app as well. A group that already has it shows what that is.',
+    fr: 'Un rôle donne au groupe tout ce que le rôle permet, aussi dans l’app. Un groupe qui l’a déjà montre ce que c’est.',
+  },
+  next: { de: 'Weiter', en: 'Continue', fr: 'Continuer' },
+  back: { de: 'Zurück', en: 'Back', fr: 'Retour' },
+  personGets: {
+    de: 'Person, die sich schon einmal angemeldet hat, erhält damit:',
+    en: 'person who has logged in before gets:',
+    fr: 'personne qui s’est déjà connectée obtient :',
+  },
+  peopleGet: {
+    de: 'Personen, die sich schon einmal angemeldet haben, erhalten damit:',
+    en: 'people who have logged in before get:',
+    fr: 'personnes qui se sont déjà connectées obtiennent :',
+  },
+  consequences: {
+    de: 'Wer neu in die Gruppe kommt, erhält die Rechte mit der nächsten Anmeldung ebenfalls. Alle Full Admins werden per E-Mail informiert.',
+    en: 'Whoever joins the group gets the rights with their next login as well. All full admins are told by email.',
+    fr: 'Toute personne qui rejoint le groupe obtient aussi les droits à sa prochaine connexion. Tous les full admins sont informés par e-mail.',
+  },
+  confirm: { de: 'Rechte geben', en: 'Give the rights', fr: 'Donner les droits' },
+  saved: { de: 'Rechte vergeben.', en: 'Rights given.', fr: 'Droits attribués.' },
+  remove: { de: 'Entfernen', en: 'Remove', fr: 'Retirer' },
+  removeTitle: {
+    de: 'Dieses Recht entfernen?',
+    en: 'Remove this right?',
+    fr: 'Retirer ce droit ?',
+  },
+  removed: { de: 'Recht entfernt.', en: 'Right removed.', fr: 'Droit retiré.' },
+  givenBy: { de: 'vergeben von', en: 'given by', fr: 'attribué par' },
+  change: { de: 'Ändern', en: 'Change', fr: 'Modifier' },
+  changed: { de: 'Recht geändert.', en: 'Right changed.', fr: 'Droit modifié.' },
+  save: { de: 'Speichern', en: 'Save', fr: 'Enregistrer' },
+  changeHint: {
+    de: 'Bereich aufklappen und beim Eintrag «Ändern» wählen. Was fest aus einer Rolle kommt, lässt sich hier erweitern, aber nicht wegnehmen.',
+    en: 'Open an area and choose “Change” next to an entry. What comes with a role can be extended here, but not taken away.',
+    fr: 'Ouvrir un domaine et choisir « Modifier » à côté d’une entrée. Ce qui vient d’un rôle peut être étendu ici, mais pas retiré.',
+  },
+  fromRole: { de: 'fest durch die Rolle', en: 'fixed by the role', fr: 'fixé par le rôle' },
+  notGrantable: {
+    de: 'hier nicht vergebbar',
+    en: 'cannot be given here',
+    fr: 'ne peut pas être attribué ici',
+  },
+  roleStays: {
+    de: 'Was die Rolle gibt, bleibt. Hier kannst du es nur erweitern.',
+    en: 'What the role gives stays. Here you can only extend it.',
+    fr: 'Ce que le rôle donne reste. Ici, tu peux seulement l’étendre.',
+  },
+  noAccessHint: {
+    de: 'Kein Recht über diese Gruppe',
+    en: 'No right through this group',
+    fr: 'Aucun droit par ce groupe',
+  },
+  levelHints: {
+    view: {
+      de: 'Lesen, auch Entwürfe und alte Versionen',
+      en: 'Read, drafts and old versions included',
+      fr: 'Lire, y compris les brouillons et anciennes versions',
+    },
+    edit: {
+      de: 'Ansehen und Bestehendes ändern',
+      en: 'View, and change what is there',
+      fr: 'Voir et modifier l’existant',
+    },
+    manage: {
+      de: 'Bearbeiten, dazu erstellen und löschen',
+      en: 'Edit, and create and delete',
+      fr: 'Modifier, créer et supprimer',
+    },
+  },
+} as const satisfies Record<
+  string,
+  StaticTranslationString | Record<AccessLevel, StaticTranslationString>
+>;
 
 export const levelLabels: Record<AccessLevel, StaticTranslationString> = {
   view: { de: 'Ansehen', en: 'View', fr: 'Voir' },

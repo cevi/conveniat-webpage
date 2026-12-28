@@ -1,3 +1,4 @@
+import { refreshAccessGrants } from '@/features/payload-cms/payload-cms/access-rules/refresh-access-grants';
 import type { ChannelAudience } from '@/features/payload-cms/payload-cms/chat-channels/channel-audience';
 import {
   isInChannelAudience,
@@ -60,6 +61,13 @@ export const syncNewUserAnnouncementChatsTask: TaskConfig<{
     payload.logger.debug(`Starting syncNewUserAnnouncementChats for user ${userId}`);
 
     try {
+      // A role given in the admin panel opens channels too, and the job may run on a replica that
+      // has not seen the latest change yet. Without the rights it would take people out of chats
+      // they belong to, so it fails and is tried again.
+      if (!(await refreshAccessGrants(payload))) {
+        throw new Error('The rights given in the admin panel could not be loaded');
+      }
+
       // 1. Fetch the user from the 'users' collection
       const user = await payload.findByID({
         collection: 'users',

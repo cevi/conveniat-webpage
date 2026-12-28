@@ -12,13 +12,16 @@ import type { Locale } from '@/types/types';
 export interface OverviewPageData {
   locale: Locale;
   adminRoute: string;
+  apiRoute: string;
   hitobitoUrl: string;
   entities: AdminEntity[];
   capabilities: Capability[];
   areas: OverviewArea[];
   everyone: SubjectAccess;
-  /** Every Cevi.DB group that holds a role, with its members and rights. */
+  /** Every Cevi.DB group with rights, with its members and rights. */
   columns: GroupColumn[];
   /** The same groups as the browser gets them. */
   groups: OverviewGroup[];
+  /** The roles a full admin may give a group. */
+  grantableRoles: { value: string; label: string }[];
 }

@@ -1,3 +1,8 @@
+import { AccessAreaRights } from '@/features/payload-cms/payload-cms/components/access-overview/access-area-rights';
+import {
+  AccessFact,
+  AccessFacts,
+} from '@/features/payload-cms/payload-cms/components/access-overview/access-facts';
 import { AccessOverviewGroupLink } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-group-link';
 import { AccessOverviewUserPicker } from '@/features/payload-cms/payload-cms/components/access-overview/access-overview-user-picker';
 import { highestLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
@@ -14,10 +19,7 @@ import type {
   GroupColumn,
   Person,
 } from '@/features/payload-cms/payload-cms/views/access-overview-data';
-import {
-  AreaRights,
-  AreasWithoutAccess,
-} from '@/features/payload-cms/payload-cms/views/access-overview-groups';
+import { AreasWithoutAccess } from '@/features/payload-cms/payload-cms/views/access-overview-groups';
 import type { OverviewPageData } from '@/features/payload-cms/payload-cms/views/access-overview-page-data';
 import {
   capabilityLabels,
@@ -46,7 +48,7 @@ const Reason: React.FC<{ data: OverviewPageData; groupIds: number[] }> = ({ data
   );
 };
 
-/** The person's groups that hold a role, and what else the page knows of where they belong. */
+/** The person's groups that hold a role, and how many hold none. */
 const PersonGroups: React.FC<{
   data: OverviewPageData;
   person: Person;
@@ -55,12 +57,11 @@ const PersonGroups: React.FC<{
   const { adminRoute, groups, locale } = data;
   const withoutRole = person.groups.length - memberColumns.length;
   return (
-    <div className="mt-4 flex flex-col gap-1.5 text-xs text-(--theme-elevation-600)">
+    <>
       {memberColumns.length === 0 ? (
-        <span className="text-sm">{texts.noGroupWithRole[locale]}</span>
+        texts.noGroupWithRole[locale]
       ) : (
         <span className="flex flex-wrap items-center gap-1.5">
-          <span className="text-sm">{texts.groupsWithRole[locale]}:</span>
           {groups
             .filter((group) => memberColumns.some((column) => column.groupId === group.id))
             .map((group) => (
@@ -73,18 +74,11 @@ const PersonGroups: React.FC<{
             ))}
         </span>
       )}
-      {withoutRole > 0 && (
-        <span>
-          + {withoutRole} {texts.otherGroups[locale]}
-        </span>
-      )}
-      {person.hofDashboardHoefe.length > 0 && (
-        <span>
-          {texts.hofDashboardOf[locale]}: {person.hofDashboardHoefe.join(', ')}
-        </span>
-      )}
-      <span>{texts.lastSync[locale]}</span>
-    </div>
+      <p className="mt-1 mb-0 text-xs text-(--theme-elevation-600)">
+        {withoutRole > 0 && `+ ${withoutRole} ${texts.otherGroups[locale]}. `}
+        {texts.lastSync[locale]}
+      </p>
+    </>
   );
 };
 
@@ -102,7 +96,7 @@ const GeneralRights: React.FC<{
           .filter((column) => column.access.capabilities[capability])
           .map((column) => column.groupId);
   return (
-    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+    <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {capabilities.map((capability) => {
         const isGranted = person.access.capabilities[capability];
         const Icon = isGranted ? CheckIcon : XIcon;
@@ -181,32 +175,44 @@ export const AccessOverviewPerson: React.FC<{
           searchFailed={texts.pickerSearchFailed[locale]}
         />
       </div>
-      <PersonGroups data={data} person={person} memberColumns={memberColumns} />
+      <div className="mt-6">
+        <AccessFacts>
+          <AccessFact label={texts.groupsWithRole[locale]}>
+            <PersonGroups data={data} person={person} memberColumns={memberColumns} />
+          </AccessFact>
+          {person.hofDashboardHoefe.length > 0 && (
+            <AccessFact label={texts.hofDashboardOf[locale]}>
+              {person.hofDashboardHoefe.join(', ')}
+            </AccessFact>
+          )}
+          <AccessFact label={texts.generalRights[locale]}>
+            <GeneralRights data={data} person={person} memberColumns={memberColumns} />
+          </AccessFact>
+        </AccessFacts>
+      </div>
 
-      <h2 className="mt-7 mb-2 text-sm font-semibold text-(--theme-elevation-600)">
-        {texts.generalRights[locale]}
-      </h2>
-      <GeneralRights data={data} person={person} memberColumns={memberColumns} />
-
-      <h2 className="mt-7 mb-1 text-sm font-semibold text-(--theme-elevation-600)">
-        {texts.collectionRights[locale]}
-      </h2>
+      <h2 className="mt-7 mb-2 text-base font-semibold">{texts.collectionRights[locale]}</h2>
       {withoutAccess.length === areas.length && <p className="m-0">{texts.noAccess[locale]}</p>}
-      {reached
-        .filter(({ isReached }) => isReached)
-        .map(({ area, entries }) => (
-          <AreaRights
-            key={area.key}
-            area={area}
-            rights={entries.map((entry) => entry.rights)}
-            ceilings={entries.map((entry) => entry.ceiling)}
-            reason={<Reason data={data} groupIds={entries.flatMap((entry) => entry.groupIds)} />}
-            entryReasons={entries.map((entry, position) => (
-              <Reason key={area.entries[position]?.key} data={data} groupIds={entry.groupIds} />
-            ))}
-            locale={locale}
-          />
-        ))}
+      <div className="flex flex-col gap-2">
+        {reached
+          .filter(({ isReached }) => isReached)
+          .map(({ area, entries }) => (
+            <AccessAreaRights
+              key={area.key}
+              area={area}
+              rows={entries.map((entry, position) => ({
+                rights: entry.rights,
+                ceiling: entry.ceiling,
+                aside: (
+                  <Reason key={area.entries[position]?.key} data={data} groupIds={entry.groupIds} />
+                ),
+              }))}
+              asideLabel={texts.reason[locale]}
+              reason={<Reason data={data} groupIds={entries.flatMap((entry) => entry.groupIds)} />}
+              locale={locale}
+            />
+          ))}
+      </div>
       <AreasWithoutAccess areas={withoutAccess} locale={locale} />
 
       <details className="mt-6">

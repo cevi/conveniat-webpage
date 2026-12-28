@@ -32,6 +32,8 @@ export interface AdminEntity {
   groupKey: AdminPanelDashboardGroupKey | undefined;
   /** `true` when `admin.hidden` is the literal `true`, i.e. never shown to anyone. */
   internal: boolean;
+  /** The full admins may give a group rights on it, see `applyAccessGrants`. */
+  isGrantable: boolean;
   config: SanitizedCollectionConfig | SanitizedGlobalConfig;
 }
 
@@ -103,6 +105,7 @@ export const listAdminEntities = (
     label: translateLabel(collection.labels.plural, i18n),
     groupKey: resolveGroupKey(collection.admin.group),
     internal: collection.admin.hidden === true,
+    isGrantable: collection.custom['isGrantable'] === true,
     config: collection,
   }));
   const globals: AdminEntity[] = config.globals.map((global) => ({
@@ -111,6 +114,7 @@ export const listAdminEntities = (
     label: translateLabel(global.label, i18n),
     groupKey: resolveGroupKey(global.admin.group),
     internal: global.admin.hidden === true,
+    isGrantable: global.custom['isGrantable'] === true,
     config: global,
   }));
   return [...collections, ...globals];

@@ -40,6 +40,8 @@ export interface OverviewEntry {
   isOpenToRead: boolean;
   /** The highest level any group holds on it. */
   ceiling: AccessLevel | undefined;
+  /** A full admin may give a group rights on it. */
+  isGrantable: boolean;
 }
 
 /** A sidebar group, the unit the overview sums rights up by. */
@@ -129,6 +131,7 @@ export const buildAreas = ({
             everyoneRights: describeRights(everyoneAccess, locale),
             isOpenToRead: everyoneAccess.operations.read === 'granted',
             ceiling: highestLevel(rights.map(([, { level }]) => level)),
+            isGrantable: entity.isGrantable,
           },
         ];
       }),

@@ -1,7 +1,8 @@
 /*
 Every right in the admin panel and in the app follows from a role, and a role is held through
-membership in a Cevi.DB group. `ROLE_GROUP_IDS` is the one place a role meets its groups; nothing
-else reads the group settings. A person in several groups holds the roles of all of them, and a
+membership in a Cevi.DB group. `getRoleGroupIds` is the one place a role meets its groups; nothing
+else reads the group settings. On top of the settings, the full admins give groups a role, or a
+level on a single collection or global, in `/admin/access-overview`, see `access-grants.ts`. A person in several groups holds the roles of all of them, and a
 group may hold several roles.
 
 - full admin: can do everything but the billing, and alone reads the chats between participants
@@ -25,6 +26,10 @@ group may hold several roles.
 import { environmentVariables } from '@/config/environment-variables';
 import type { RegionKey } from '@/config/regions';
 import { REGION_KEYS } from '@/config/regions';
+import {
+  getGroupIdsGivenEntries,
+  getGroupIdsGivenRole,
+} from '@/features/payload-cms/payload-cms/access-rules/access-grants';
 import type { Access, ClientUser, FieldAccess, PayloadRequest, TypedUser, Where } from 'payload';
 
 /** In the order the access overview lists them. */
@@ -57,11 +62,28 @@ export const ROLE_ENVIRONMENT_VARIABLES = {
   [Roles.HelperPool]: 'CEVIDB_GROUP_HELPER_POOL',
 } as const satisfies Record<Roles, keyof typeof environmentVariables>;
 
-/** The Cevi.DB groups whose members hold a role. A role without a group has no holder. */
-export const getRoleGroupIds = (role: Roles): number[] =>
+/**
+ * The roles only the environment gives. The full admins: whoever takes over the account of one
+ * must not be able to make more of them. The region managers: their setting also names the region.
+ */
+const FIXED_ROLES = new Set<Roles>([Roles.FullAdmin, Roles.RegionManager]);
+
+/** The roles a full admin may give a group in the admin panel. */
+export const GRANTABLE_ROLES: Roles[] = Object.values(Roles).filter(
+  (role) => !FIXED_ROLES.has(role),
+);
+
+/** The Cevi.DB groups the environment names for a role. */
+export const getFixedRoleGroupIds = (role: Roles): number[] =>
   role === Roles.RegionManager
     ? environmentVariables.CEVIDB_GROUP_REGION_MANAGERS.map(({ groupId }) => groupId)
     : environmentVariables[ROLE_ENVIRONMENT_VARIABLES[role]];
+
+/** The Cevi.DB groups whose members hold a role. A role without a group has no holder. */
+export const getRoleGroupIds = (role: Roles): number[] =>
+  FIXED_ROLES.has(role)
+    ? getFixedRoleGroupIds(role)
+    : [...new Set([...getFixedRoleGroupIds(role), ...getGroupIdsGivenRole(role)])];
 
 /**
  * Whether a stored value names a role. A document keeps what an editor once picked, so a value
@@ -74,15 +96,18 @@ export const isRole = (value: unknown): value is Roles =>
 export const getRolesOfGroups = (groupIds: readonly number[]): Roles[] =>
   Object.values(Roles).filter((role) => getRoleGroupIds(role).some((id) => groupIds.includes(id)));
 
-/** A Cevi.DB group that holds at least one role, with the roles it holds. */
+/** A Cevi.DB group with rights, and the roles it holds; none if it only reaches single entries. */
 export interface RoleGroup {
   groupId: number;
   roles: Roles[];
 }
 
-/** Every Cevi.DB group that holds a role, in the order of the first role it holds. */
+/** Every Cevi.DB group with rights: by the first role it holds, then those without a role. */
 export const listRoleGroups = (): RoleGroup[] => {
-  const groupIds = new Set(Object.values(Roles).flatMap((role) => getRoleGroupIds(role)));
+  const groupIds = new Set([
+    ...Object.values(Roles).flatMap((role) => getRoleGroupIds(role)),
+    ...getGroupIdsGivenEntries(),
+  ]);
   return [...groupIds].map((groupId) => ({ groupId, roles: getRolesOfGroups([groupId]) }));
 };
 
@@ -319,9 +344,22 @@ export const canWriteStory: ({ req }: { req: PayloadRequest }) => boolean = ({ r
 export const isEditor: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
   hasAccessToThis({ req, requiredRoles: EDITOR_ROLES });
 
-/** Whether the user may open the admin panel, see `ADMIN_PANEL_ROLES`. */
-export const canOpenAdminPanel: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
-  hasAccessToThis({ req, requiredRoles: ADMIN_PANEL_ROLES });
+/**
+ * The Cevi.DB groups that open the admin panel: those with one of `ADMIN_PANEL_ROLES`, and those
+ * a full admin gave a single collection or global.
+ */
+export const getAdminPanelGroupIds = (): number[] => [
+  ...new Set([
+    ...ADMIN_PANEL_ROLES.flatMap((role) => getRoleGroupIds(role)),
+    ...getGroupIdsGivenEntries(),
+  ]),
+];
+
+/** Whether the user may open the admin panel, see `getAdminPanelGroupIds`. */
+export const canOpenAdminPanel: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) => {
+  const groupIds = getAdminPanelGroupIds();
+  return getUserGroups(req.user).some((group) => groupIds.includes(group.id));
+};
 
 /** The billing team, and the billing's own code, which marks its requests as internal. */
 export const canAccessBilling: Access = ({ req }) => {
