@@ -15,13 +15,14 @@ import {
   recordAuditEvent,
   recordAuditEventIfPossible,
 } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
-import { mcpKeyIdOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
+import { mcpOriginOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import { createHash } from 'node:crypto';
 import type {
   CollectionAfterChangeHook,
   CollectionAfterOperationHook,
   CollectionConfig,
   GlobalAfterChangeHook,
+  GlobalConfig,
   PayloadRequest,
   Plugin,
   Where,
@@ -49,8 +50,25 @@ interface PersonalRequest {
 const isByPerson = ({ overrideAccess, req }: PersonalRequest): boolean =>
   overrideAccess !== true && req.context['internal'] !== true && canOpenAdminPanel({ req });
 
-const isAutosave = (request: PayloadRequest): boolean =>
-  String(request.query['autosave']) === 'true';
+/**
+ * Whether a save is one of the drafts the admin panel stores on its own while somebody types. The
+ * address says so, and anybody can write that into an address, so the save has to be one as well:
+ * over REST, to a single document whose drafts are stored that way, and still a draft.
+ */
+const isDraftAutosave = (
+  { payloadAPI, query, routeParams }: PayloadRequest,
+  { versions }: Pick<CollectionConfig | GlobalConfig, 'versions'>,
+  data: Record<string, unknown>,
+): boolean =>
+  payloadAPI === 'REST' &&
+  String(query['autosave']) === 'true' &&
+  // without it, a save with the status `draft` takes a published document offline
+  String(query['draft']) === 'true' &&
+  (routeParams?.['id'] !== undefined || routeParams?.['global'] !== undefined) &&
+  typeof versions === 'object' &&
+  typeof versions.drafts === 'object' &&
+  Boolean(versions.drafts.autosave) &&
+  data['_status'] === 'draft';
 
 /**
  * A value in a form two versions of a document can be compared in. A form sends an untouched field
@@ -155,11 +173,11 @@ const targetOf = (
   };
 };
 
-/** The details of a change, with the MCP key that made it. */
-const withKey = (request: PayloadRequest, details: AuditDetails): AuditDetails => {
-  const mcpKey = mcpKeyIdOf(request);
-  return mcpKey === undefined ? details : { ...details, mcpKey };
-};
+/** The details of a change, with the MCP key and the request that made it. */
+const withKey = (request: PayloadRequest, details: AuditDetails): AuditDetails => ({
+  ...details,
+  ...mcpOriginOf(request),
+});
 
 const recordCollectionSave: CollectionAfterChangeHook = async ({
   collection,
@@ -170,7 +188,7 @@ const recordCollectionSave: CollectionAfterChangeHook = async ({
   previousDoc,
   req,
 }) => {
-  if (!isByPerson({ overrideAccess, req }) || isAutosave(req)) return;
+  if (!isByPerson({ overrideAccess, req })) return;
   const entity = `collections/${collection.slug}`;
   if (req.context['isRestoringVersion'] === true) {
     // the older version is compared with every language of the document, which names fields that
@@ -186,7 +204,8 @@ const recordCollectionSave: CollectionAfterChangeHook = async ({
     return;
   }
   const { action, fields } = describeUpdate(data, previousDoc as Record<string, unknown>);
-  if (operation === 'update' && action === 'updated' && fields.length === 0) return;
+  const isPlainUpdate = operation === 'update' && action === 'updated';
+  if (isPlainUpdate && (fields.length === 0 || isDraftAutosave(req, collection, data))) return;
   await recordAuditEventIfPossible({
     ...auditActorOf(req),
     area: areaOf(entity),
@@ -205,12 +224,10 @@ const recordGlobalSave: GlobalAfterChangeHook = async ({
   previousDoc,
   req,
 }) => {
-  if (!isByPerson({ overrideAccess, req }) || isAutosave(req)) return;
-  const { action, fields } = describeUpdate(
-    data as Record<string, unknown>,
-    previousDoc as Record<string, unknown>,
-  );
-  if (action === 'updated' && fields.length === 0) return;
+  if (!isByPerson({ overrideAccess, req })) return;
+  const saved = data as Record<string, unknown>;
+  const { action, fields } = describeUpdate(saved, previousDoc as Record<string, unknown>);
+  if (action === 'updated' && (fields.length === 0 || isDraftAutosave(req, global, saved))) return;
   const entity = `globals/${global.slug}`;
   await recordAuditEventIfPossible({
     ...auditActorOf(req),

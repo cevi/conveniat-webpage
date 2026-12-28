@@ -359,7 +359,11 @@ the admin panel is in the audit log, `payload-cms/audit-log`, read at `/admin/au
 `auditLogPlugin` covers every collection and global, so a new one needs nothing. What goes around
 Payload's own operations does: an endpoint that hands out billing data goes through
 `auditedBillingEndpoints`, and a change of rights through `withAuditEvent`, which writes the entry
-first and refuses the change when it cannot. A private chat reaches somebody who is not a member of
+first and refuses the change when it cannot. Every request with a valid MCP key is an entry as
+well, reads and refused ones included, written by `mcp-audit-log.ts` before anything runs; a new
+tool of ours goes into the list there. The requests without a valid key are only counted, by
+`mcp-refused-requests.ts`, and get one entry an hour together: anybody can send them, and nobody
+can delete the entries. A private chat reaches somebody who is not a member of
 it through `openPrivateChat` alone, which takes a reason, writes the entry and only then answers
 with the messages: nothing else, the live stream included, may hand a private chat to an admin. An
 entry holds ids and the names of fields, never a value, an address or a search text; the
