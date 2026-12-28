@@ -341,7 +341,9 @@ data of users under another name, like the stored exports, goes on `NEVER_GRANTE
 the page of the emergency alerts, whose data follows the roles alone, and the role of the full
 admins stays in the environment. Everybody who can open the admin panel manages their own MCP
 keys and a full admin all of them (`mcp-key-access.ts`); a key acts with the rights of whoever
-created it. A hook or a component that checks a role to
+created it, but reads nothing about a person: over MCP every collection is closed except the ones
+listed in `mcp-hides-people.ts`, a field with an address takes `notOverMcp`, and our own tools
+leave names out. A hook or a component that checks a role to
 decide what an editor gets has to ask `getGrantedLevel` as well: `hideLeaderNotes` shows why, a
 field that a hook takes away is emptied by the next save. Roles add up: a rule must
 not require two roles at once, because nobody can then tell from a person's groups what they may
