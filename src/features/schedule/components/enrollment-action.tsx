@@ -16,6 +16,12 @@ import { EnrolmentFailure, isFullRefusal } from '@/features/schedule/components/
 import { localizedPast } from '@/features/schedule/components/shift-capacity';
 import { useCourseStatus } from '@/features/schedule/context/schedule-status-context';
 import { useNow } from '@/features/schedule/hooks/use-now';
+import {
+  applyEnrolmentChanges,
+  type EnrolmentChange,
+  invalidateEnrolmentQueries,
+  undoEnrolmentChanges,
+} from '@/features/schedule/utils/enrolment-cache';
 import { isDeadlinePassed, timeConflictOf } from '@/features/schedule/utils/time-conflict';
 import { isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
@@ -200,23 +206,11 @@ export const EnrollmentAction: React.FC<{
 
   const enroll = useMutation(
     trpc.schedule.enrollInCourse.mutationOptions({
-      onSuccess: () => {
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatuses.pathFilter());
-        // The detail page reads the singular status for the roster and the admin actions; without
-        // this it kept showing the participant list from before this enrolment.
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatus.queryFilter({ courseId }));
-        void queryClient.invalidateQueries(trpc.schedule.getMyEnrollments.pathFilter());
-        void queryClient.invalidateQueries(trpc.schedule.getHelperShifts.pathFilter());
-        void queryClient.invalidateQueries(trpc.shifts.getShifts.pathFilter());
-        setHasJustLeft(false);
-        // Auto-star when enrolling
-        if (!isStarred(courseId)) {
-          toggleStar(courseId);
-        }
-        setConflictDialogOpen(false);
-        setConflictInfo(undefined);
+      async onMutate() {
+        return applyEnrolmentChanges({ trpc, queryClient }, [{ courseId, delta: 1 }]);
       },
-      onError: (error) => {
+      onError: (error, _variables, context) => {
+        undoEnrolmentChanges({ trpc, queryClient }, context);
         const conflict = timeConflictOf(error);
         if (conflict === undefined) {
           refreshAfterRefusal(error, () => enroll.reset());
@@ -230,19 +224,42 @@ export const EnrollmentAction: React.FC<{
         });
         setConflictDialogOpen(true);
       },
+      onSuccess: () => {
+        setHasJustLeft(false);
+        // Auto-star when enrolling
+        if (!isStarred(courseId)) {
+          toggleStar(courseId);
+        }
+        setConflictDialogOpen(false);
+        setConflictInfo(undefined);
+      },
+      onSettled: (_data, _error, _variables, context) => {
+        invalidateEnrolmentQueries({ trpc, queryClient }, context, courseId);
+      },
     }),
   );
 
   const switchEnrollment = useMutation(
     trpc.schedule.switchEnrollment.mutationOptions({
+      async onMutate({ fromCourseId, fromCourseType }) {
+        // Switching away from a shift leaves the shift behind: a shift sits in no status chunk,
+        // and `getMyEnrollments` answers program blocks only, so neither cache changes for it.
+        const changes: EnrolmentChange[] = [{ courseId, delta: 1 }];
+        if (fromCourseType !== 'shift') {
+          changes.push({ courseId: fromCourseId, delta: -1 });
+        }
+        return applyEnrolmentChanges({ trpc, queryClient }, changes);
+      },
+      onError: (error, _variables, context) => {
+        undoEnrolmentChanges({ trpc, queryClient }, context);
+        // switching away from a shift is a withdrawal from it, so it hits the same deadline
+        if (isDeadlinePassed(error)) {
+          setIsSwitchBlocked(true);
+          return;
+        }
+        refreshAfterRefusal(error, () => switchEnrollment.reset());
+      },
       onSuccess: () => {
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatuses.pathFilter());
-        // The detail page reads the singular status for the roster and the admin actions; without
-        // this it kept showing the participant list from before this enrolment.
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatus.queryFilter({ courseId }));
-        void queryClient.invalidateQueries(trpc.schedule.getMyEnrollments.pathFilter());
-        void queryClient.invalidateQueries(trpc.schedule.getHelperShifts.pathFilter());
-        void queryClient.invalidateQueries(trpc.shifts.getShifts.pathFilter());
         // Auto-star the new course
         if (!isStarred(courseId)) {
           toggleStar(courseId);
@@ -250,13 +267,8 @@ export const EnrollmentAction: React.FC<{
         setConflictDialogOpen(false);
         setConflictInfo(undefined);
       },
-      onError: (error) => {
-        // switching away from a shift is a withdrawal from it, so it hits the same deadline
-        if (isDeadlinePassed(error)) {
-          setIsSwitchBlocked(true);
-          return;
-        }
-        refreshAfterRefusal(error, () => switchEnrollment.reset());
+      onSettled: (_data, _error, _variables, context) => {
+        invalidateEnrolmentQueries({ trpc, queryClient }, context, courseId);
       },
     }),
   );
@@ -272,15 +284,14 @@ export const EnrollmentAction: React.FC<{
 
   const unenroll = useMutation(
     trpc.schedule.unenrollFromCourse.mutationOptions({
+      async onMutate() {
+        return applyEnrolmentChanges({ trpc, queryClient }, [{ courseId, delta: -1 }]);
+      },
       onSuccess: () => {
         setHasJustLeft(true);
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatuses.pathFilter());
-        // The detail page reads the singular status for the roster and the admin actions; without
-        // this it kept showing the participant list from before this enrolment.
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatus.queryFilter({ courseId }));
-        void queryClient.invalidateQueries(trpc.schedule.getMyEnrollments.pathFilter());
-        void queryClient.invalidateQueries(trpc.schedule.getHelperShifts.pathFilter());
-        void queryClient.invalidateQueries(trpc.shifts.getShifts.pathFilter());
+      },
+      onSettled: (_data, _error, _variables, context) => {
+        invalidateEnrolmentQueries({ trpc, queryClient }, context, courseId);
       },
     }),
   );
