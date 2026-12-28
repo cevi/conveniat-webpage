@@ -93,6 +93,80 @@ Farben anpassen
     expect(page.problems.length).toBeGreaterThan(0);
   });
 
+  it('reads the document and the chapter of a source', () => {
+    const { topics, problems } = parseConcept([
+      {
+        key: 'notfall',
+        markdown:
+          '## Notfall\n\nLaut [Quelle: Sanitätskonzept, 7, 8.1.2](https://example.org/a).\n\n| Woher |\n| --- |\n| [quelle:  **Lagerregeln**](https://example.org/b) |',
+      },
+    ]);
+    expect(problems).toEqual([]);
+    expect(topics[0]?.blocks).toMatchObject([
+      {
+        children: [
+          { value: 'Laut ' },
+          {
+            type: 'reference',
+            href: 'https://example.org/a',
+            title: 'Sanitätskonzept',
+            chapter: '7, 8.1.2',
+          },
+          { value: '.' },
+        ],
+      },
+      {
+        rows: [
+          [
+            {
+              children: [
+                { type: 'reference', href: 'https://example.org/b', title: 'Lagerregeln' },
+              ],
+            },
+          ],
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    '[Quelle: Regeln, 2]',
+    '[quelle: Regeln,\n2]',
+    '[Quelle: Regeln, 2]()',
+    '[Quelle: Regeln, 2](https://)',
+  ])('shows the source %j without an address as one that leads nowhere', (source) => {
+    const { topics, problems } = parseConcept([
+      { key: 'lager', markdown: `## Lager\n\nLaut ${source} (neu) gilt Ruhe.` },
+    ]);
+    expect(problems).toEqual([]);
+    expect(topics[0]?.blocks).toMatchObject([
+      {
+        children: [
+          { type: 'text', value: 'Laut ' },
+          { type: 'reference', title: 'Regeln', chapter: '2' },
+          { type: 'text', value: ' (neu) gilt Ruhe.' },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(topics)).not.toContain('"href"');
+  });
+
+  it.each([
+    ['[Quelle: Regeln, 2](https://example.org/ein Ordner)', 'has to start with https://'],
+    ['[Quelle: Regeln, 2](http://example.org)', 'has to start with https://'],
+    ['[Quelle: Regeln, 2](example.org/regeln)', 'has to start with https://'],
+    ['[Quelle: Regeln, 2](javascript:alert(1))', 'has to start with https://'],
+    ['[Quelle: ](https://example.org)', 'has no title'],
+    ['[Quelle: , 2]', 'has no title'],
+  ])('says what is wrong with the source %j and leaves out the link', (markdown, problem) => {
+    const { topics, problems } = parseConcept([
+      { key: 'lager', markdown: `## Lager\n\n${markdown}` },
+    ]);
+    expect(problems.map(({ message }) => message.en)).toEqual([expect.stringContaining(problem)]);
+    expect(JSON.stringify(topics)).not.toContain('"href"');
+    expect(JSON.stringify(topics)).toContain(problem === 'has no title' ? 'Quelle:' : 'Regeln');
+  });
+
   it('lets people tap a phone number', () => {
     const page = parseConcept([
       { key: 'notfall', markdown: '## Notfall\n\nRuf [+41 27 000 00 00](tel:+41270000000) an.' },

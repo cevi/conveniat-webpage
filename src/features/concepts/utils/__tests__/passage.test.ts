@@ -40,6 +40,19 @@ describe('the text of a place', () => {
     expect(withoutSpaces(placeText(parsed, TASKS_PLACE) ?? '')).toBe('ListeholenBeimZelt.');
   });
 
+  it('holds of a source what the page shows, so a comment that runs over it is found', () => {
+    const text = placeText(
+      parseConcept([
+        {
+          key: 'lager',
+          markdown: '## Lager\n\nLaut [Quelle: Regeln, 2.1](https://example.org) gilt Ruhe.',
+        },
+      ]),
+      'lager',
+    );
+    expect(find(text ?? '', 'Laut Regeln 2.1 gilt')).toBeDefined();
+  });
+
   it('is undefined for a place that is not on the page', () => {
     expect(placeText(parsed, 'kueche')).toBeUndefined();
     expect(placeText(parseConcept([]), TASKS_PLACE)).toBeUndefined();

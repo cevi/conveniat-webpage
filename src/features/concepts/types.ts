@@ -5,7 +5,18 @@ export type ConceptInline =
   | { type: 'break' }
   | { type: 'strong'; children: ConceptInline[] }
   | { type: 'emphasis'; children: ConceptInline[] }
-  | { type: 'link'; href: string; children: ConceptInline[] };
+  | { type: 'link'; href: string; children: ConceptInline[] }
+  | ConceptReference;
+
+/** The document something in the text comes from, like the original concept. */
+export interface ConceptReference {
+  type: 'reference';
+  /** left out for a document that has no address, which is shown all the same */
+  href?: string;
+  title: string;
+  /** where in the document, like "10.1.3" */
+  chapter?: string;
+}
 
 /** Where in the Markdown of its topic something stands, from the first letter to behind the last. */
 export interface ConceptSource {

@@ -6,6 +6,7 @@ import type {
   ConceptInline,
   ConceptMark,
   ConceptPicture,
+  ConceptReference,
   ConceptSource,
   ConceptStep,
   ConceptTopic,
@@ -37,6 +38,11 @@ export const isConceptKey = (key: string): boolean => key.length <= MAX_KEY_LENG
 const PICTURE_SCHEME = 'bild:';
 // a phone link holds a number and nothing else: codes like *21* forward the calls of whoever taps them
 const ALLOWED_LINK = /^(?:https?:\/\/|mailto:|#|\/(?!\/)|tel:\+?\d{3,15}$)/i;
+
+/** A source: "Quelle: Titel, Kapitel". The first comma ends the title. */
+const REFERENCE = /^quelle:\s*([^,]*?)\s*(?:,\s*(.*))?$/i;
+/** One without an address, which is plain text to Markdown, and an address Markdown did not take. */
+const REFERENCE_IN_TEXT = /\[(quelle:[^[\]]*)\](?:\(([^()]*)\))?/gi;
 
 const BLOCK_START = /^:::\s*([\p{L}\d_-]+)\s*(?:\{([^}]*)\})?\s*$/u;
 const BLOCK_END = /^:::\s*$/;
@@ -148,12 +154,52 @@ const createConverter = (
     return undefined;
   };
 
+  /** A source, or undefined without a title. A wrong address is left out, the source is not. */
+  const referenceOf = (text: string, address = ''): ConceptReference | undefined => {
+    const [, title = '', chapter = ''] = REFERENCE.exec(text.replaceAll(/\s+/g, ' ').trim()) ?? [];
+    if (title === '') {
+      report(conceptProblems.sourceWithoutTitle());
+      return undefined;
+    }
+    const reference: ConceptReference = {
+      type: 'reference',
+      title,
+      ...(chapter === '' ? {} : { chapter }),
+    };
+    // the editor starts a source with an empty address, which may stay empty
+    if (address === '' || /^https:\/*$/i.test(address)) return reference;
+    if (/^https:\/\/\S+$/i.test(address) && URL.canParse(address)) {
+      return { ...reference, href: address };
+    }
+    report(
+      conceptProblems.badSourceAddress(chapter === '' ? title : `${title}, ${chapter}`, address),
+    );
+    return reference;
+  };
+
+  /** Plain text with the sources in it that have no address. */
+  const withReferences = (value: string): ConceptInline[] => {
+    const nodes: ConceptInline[] = [];
+    let end = 0;
+    for (const { 0: whole, 1: text = '', 2: address, index } of value.matchAll(REFERENCE_IN_TEXT)) {
+      const reference = referenceOf(text, address);
+      if (reference === undefined) continue;
+      if (index > end) nodes.push({ type: 'text', value: value.slice(end, index) });
+      nodes.push(reference);
+      end = index + whole.length;
+    }
+    if (end < value.length || nodes.length === 0) {
+      nodes.push({ type: 'text', value: value.slice(end) });
+    }
+    return nodes;
+  };
+
   /** The text of a paragraph; its pictures go to `pictures`, as they never stand inside a line. */
   const toInline = (nodes: PhrasingContent[], pictures: ConceptPicture[]): ConceptInline[] =>
     nodes.flatMap((node): ConceptInline[] => {
       switch (node.type) {
         case 'text': {
-          return [{ type: 'text', value: node.value }];
+          return withReferences(node.value);
         }
         case 'inlineCode': {
           return [{ type: 'code', value: node.value }];
@@ -167,6 +213,11 @@ const createConverter = (
         }
         case 'link': {
           const children = toInline(node.children, pictures);
+          const text = inlineToText(children).trim();
+          if (/^quelle:/i.test(text)) {
+            const reference = referenceOf(text, node.url);
+            return reference === undefined ? children : [reference];
+          }
           if (ALLOWED_LINK.test(node.url)) return [{ type: 'link', href: node.url, children }];
           report(conceptProblems.badLink(node.url));
           return children;
