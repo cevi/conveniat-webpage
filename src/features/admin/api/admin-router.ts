@@ -493,11 +493,6 @@ export const adminRouter = createTRPCRouter({
           de: `${user.name} hat die Notfallmeldung als abgeschlossen markiert.`,
           fr: `${user.name} a marqué l'alerte d'urgence comme terminée.`,
         },
-        [ChatType.SUPPORT_GROUP]: {
-          en: 'An admin has closed this chat.',
-          de: 'Ein Admin hat diesen Chat geschlossen.',
-          fr: 'Un administrateur a fermé ce chat.',
-        },
         [ChatType.GROUP]: {
           en: 'An admin has closed this chat.',
           de: 'Ein Admin hat diesen Chat geschlossen.',
@@ -624,11 +619,6 @@ export const adminRouter = createTRPCRouter({
           en: `${user.name} has reopened the emergency alert.`,
           de: `${user.name} hat die Notfallmeldung wieder geöffnet.`,
           fr: `${user.name} a rouvert l'alerte d'urgence.`,
-        },
-        [ChatType.SUPPORT_GROUP]: {
-          en: 'An admin has reopened this chat.',
-          de: 'Ein Admin hat diesen Chat wieder geöffnet.',
-          fr: 'Un administrateur a rouvert ce chat.',
         },
         [ChatType.GROUP]: {
           en: 'An admin has reopened this chat.',
