@@ -44,6 +44,7 @@ const Karte: React.FC<{ starred?: ReadonlySet<string>; extraChips?: React.ReactN
       filters={filters}
       activeFilter={activeFilter}
       onFilter={setActiveFilter}
+      campCenter={[8.3, 46.5]}
       extraChips={extraChips}
     />
   );

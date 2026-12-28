@@ -57,6 +57,7 @@ export const MapCornerButtons: React.FC<{ locate: () => void; locateState: Locat
   const map = useMap();
   useCompassAboveButtons();
 
+  const isLocated = locateState === 'active' || locateState === 'far';
   let LocateIcon = LocateFixed;
   if (locateState === 'searching') LocateIcon = Loader2;
   if (locateState === 'denied' || locateState === 'unavailable') LocateIcon = LocateOff;
@@ -67,11 +68,11 @@ export const MapCornerButtons: React.FC<{ locate: () => void; locateState: Locat
         type="button"
         onClick={locate}
         aria-label={locateLabel[locale]}
-        aria-pressed={locateState === 'active'}
+        aria-pressed={isLocated}
         aria-busy={locateState === 'searching'}
         className={cn(
           'flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full shadow-[0_2px_10px_rgba(0,0,0,0.15)] transition-colors',
-          locateState === 'active'
+          isLocated
             ? 'bg-conveniat-green focus-visible:focus-surface-filled text-white hover:bg-green-700'
             : 'hover:bg-quiet focus-visible:focus-surface bg-white text-green-900',
         )}

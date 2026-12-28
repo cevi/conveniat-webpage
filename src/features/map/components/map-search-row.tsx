@@ -3,8 +3,13 @@
 import { AppSearchBar } from '@/components/ui/app-search-bar';
 import { MapCornerButtons } from '@/features/map/components/map-corner-buttons';
 import { MapFilterChip } from '@/features/map/components/map-filter-chip';
+import { MapLocateNotice } from '@/features/map/components/map-locate-notice';
 import { useFitToSearchResults } from '@/features/map/hooks/use-fit-to-search-results';
-import { useLocateControl, useLocateOnArrival } from '@/features/map/hooks/use-locate-control';
+import {
+  type LocateState,
+  useLocateControl,
+  useLocateOnArrival,
+} from '@/features/map/hooks/use-locate-control';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
 import type { MapFilter, MapFilterId } from '@/features/map/utils/map-filters';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
@@ -12,6 +17,7 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
+import { useState } from 'react';
 
 const searchLabel: StaticTranslationString = {
   de: 'Ort oder Quartier suchen',
@@ -55,18 +61,6 @@ const noResultsLabel: StaticTranslationString = {
   fr: 'Aucun lieu trouvé pour « {{term}} »',
 };
 
-const locateDeniedLabel: StaticTranslationString = {
-  de: 'Der Standortzugriff ist blockiert. Erlaube ihn in den Einstellungen.',
-  en: 'Location access is blocked. Allow it in the settings.',
-  fr: "L'accès à la position est bloqué. Autorise-le dans les réglages.",
-};
-
-const locateUnavailableLabel: StaticTranslationString = {
-  de: 'Dein Standort ist gerade nicht verfügbar.',
-  en: 'Your location is not available right now.',
-  fr: "Ta position n'est pas disponible pour le moment.",
-};
-
 const floatingClassName = 'bg-white shadow-[0_2px_10px_rgba(0,0,0,0.15)]';
 
 /**
@@ -75,14 +69,12 @@ const floatingClassName = 'bg-white shadow-[0_2px_10px_rgba(0,0,0,0.15)]';
  */
 const FloatingStatus: React.FC<{
   message: string | undefined;
-  className?: string;
   action?: { label: string; onClick: () => void } | undefined;
-}> = ({ message, className, action }) => (
+}> = ({ message, action }) => (
   <div
     className={cn(
       'pointer-events-auto mx-[16px] mt-[4px] flex min-h-[36px] w-fit max-w-[calc(100%-32px)] items-center gap-[8px] rounded-[18px] px-[14px] text-[13px] font-semibold text-green-900',
       floatingClassName,
-      className,
       message === undefined && 'sr-only',
     )}
   >
@@ -118,11 +110,14 @@ export const MapSearchRow: React.FC<{
   filters: readonly MapFilter[];
   activeFilter: MapFilterId | undefined;
   onFilter: (filterId?: MapFilterId) => void;
+  /** the map stays here when the user is far away */
+  campCenter: [number, number];
   /** more chips at the end of the row, for what is not a kind of place */
   extraChips?: React.ReactNode;
-}> = ({ value, onSearch, results, filters, activeFilter, onFilter, extraChips }) => {
+}> = ({ value, onSearch, results, filters, activeFilter, onFilter, campCenter, extraChips }) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
-  const { locate, tryLocate, state: locateState } = useLocateControl();
+  const { locate, tryLocate, state: locateState, distanceKm } = useLocateControl(campCenter);
+  const [dismissedState, setDismissedState] = useState<LocateState | undefined>();
   useLocateOnArrival(tryLocate);
   useFitToSearchResults(value, results, activeFilter);
 
@@ -148,10 +143,6 @@ export const MapSearchRow: React.FC<{
         ? onePlaceLabel[locale]
         : placesLabel[locale].replace('{{count}}', String(results.length));
   }
-
-  let locateMessage: string | undefined;
-  if (locateState === 'denied') locateMessage = locateDeniedLabel[locale];
-  if (locateState === 'unavailable') locateMessage = locateUnavailableLabel[locale];
 
   return (
     <>
@@ -191,9 +182,23 @@ export const MapSearchRow: React.FC<{
           </div>
         )}
         <FloatingStatus message={message} action={action} />
-        <FloatingStatus message={locateMessage} className="text-danger-text" />
+        <div role="status" className="pointer-events-auto mx-[16px]">
+          {locateState !== dismissedState && (
+            <MapLocateNotice
+              state={locateState}
+              distanceKm={distanceKm}
+              onDismiss={() => setDismissedState(locateState)}
+            />
+          )}
+        </div>
       </div>
-      <MapCornerButtons locate={locate} locateState={locateState} />
+      <MapCornerButtons
+        locate={() => {
+          setDismissedState(undefined);
+          locate();
+        }}
+        locateState={locateState}
+      />
     </>
   );
 };
