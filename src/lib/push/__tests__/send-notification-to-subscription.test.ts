@@ -146,6 +146,41 @@ describe('sendNotificationToSubscription native handover', () => {
   });
 });
 
+describe('sendNotificationToSubscription native rejections', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  // A deleted or revoked Firebase service account fails every send with this answer. Pruning on
+  // it would delete every native subscription at once, and no phone gets a push again until it
+  // registers anew.
+  it('keeps every subscription when Google refuses our Firebase credential', async () => {
+    const credentialRefused = {
+      success: false,
+      error:
+        'Credential implementation provided to initializeApp() via the "credential" property failed to fetch a valid Google OAuth2 access token with the following error: "Error fetching access token: invalid_grant (Invalid grant: account not found)".',
+      errorCode: 'app/invalid-credential',
+    };
+    mockSendFcmNotification.mockResolvedValue(credentialRefused);
+
+    const results = await Promise.all(
+      [
+        nativeSubscription,
+        { id: 'sub-ios', platform: 'ios' as const, token: 'ios-token' },
+        { id: 'sub-android-2', platform: 'android' as const, token: 'other-token' },
+      ].map((subscription) =>
+        sendNotificationToSubscription(subscription, 'Hallo', undefined, 'u1'),
+      ),
+    );
+    mockSendFcmNotification.mockResolvedValue({ success: true });
+
+    for (const result of results) {
+      expect(result).toEqual({ success: false, error: credentialRefused.error });
+    }
+    expect(mockPayloadDelete).not.toHaveBeenCalled();
+  });
+});
+
 /** The shape web-push rejects with: the message is the same for every status code. */
 const webPushError = (statusCode: number, body: string): Error =>
   Object.assign(new Error('Received unexpected response code'), {

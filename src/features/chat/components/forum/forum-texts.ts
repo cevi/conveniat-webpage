@@ -76,6 +76,11 @@ export const forumText = {
     en: 'The forum could not be loaded',
     fr: 'Le forum n’a pas pu être chargé',
   },
+  postLoadFailed: {
+    de: 'Der Beitrag konnte nicht geladen werden',
+    en: 'The post could not be loaded',
+    fr: 'La publication n’a pas pu être chargée',
+  },
   searchFailed: {
     de: 'Die Suche hat nicht geklappt',
     en: 'The search did not work',

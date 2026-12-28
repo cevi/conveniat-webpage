@@ -103,6 +103,7 @@ const renderPost = (detail: ForumPostDetail): { calls: { path: string; input: un
   const { trpc, queryClient, wrapper, calls } = createTestTrpc({
     'forum.getForumPost': () => detail,
     'chat.user': () => 'viewer',
+    'chat.chatDetails': () => ({ id: 'topic' }),
     'forum.requestForumReview': () => ({ success: true }),
   });
   queryClient.setQueryData(trpc.forum.getForumPost.queryKey({ postId: POST_ID }), detail);

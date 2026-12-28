@@ -2,6 +2,7 @@ import {
   readCurrentTermsText,
   termsVersionOf,
 } from '@/features/image-submission/api/image-submission-texts';
+import { isLargeEnough } from '@/features/image-submission/image-requirements';
 import {
   temporaryUploadPrefixOf,
   USER_IMAGE_MAX_BYTES,
@@ -27,7 +28,7 @@ import { z } from 'zod';
 
 const logger = createLogger('payload-cms:user-upload');
 
-const ALLOWED_EXTENSIONS = [
+const ALLOWED_EXTENSIONS = new Set([
   'jpg',
   'jpeg',
   'png',
@@ -39,7 +40,7 @@ const ALLOWED_EXTENSIONS = [
   'cr2',
   'nef',
   'arw',
-];
+]);
 
 /** A batch picked in one go passes at once; the window caps what one account can store. */
 const UPLOAD_RATE_LIMIT = { limit: 30, windowMs: 10 * 60 * 1000 };
@@ -157,10 +158,7 @@ export const uploadRouter = createTRPCRouter({
         const s3Response = await s3Client.send(getCommand);
 
         if (s3Response.ContentLength && s3Response.ContentLength > USER_IMAGE_MAX_BYTES) {
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: 'File size exceeds 50MB limit',
-          });
+          throw uploadError('BAD_REQUEST', 'fileTooLarge');
         }
         const fileBody = await s3Response.Body?.transformToByteArray();
 
@@ -177,44 +175,43 @@ export const uploadRouter = createTRPCRouter({
 
         // Validate file extension
         const extension = path.extname(input.originalFilename).toLowerCase().slice(1);
-        if (!extension || !ALLOWED_EXTENSIONS.includes(extension)) {
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: `Invalid file extension .${extension}. Only images (${ALLOWED_EXTENSIONS.join(', ')}) are allowed.`,
-          });
+        if (!extension || !ALLOWED_EXTENSIONS.has(extension)) {
+          throw uploadError('BAD_REQUEST', 'wrongFileType');
         }
 
-        // Validate image content using sharp
+        // Validate image content using sharp: only a file sharp cannot read is refused as
+        // corrupted, every check below carries its own reason (#3078). ESLint cannot resolve
+        // sharp's types, so the values read from its metadata stay unsafe here.
+        /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
+        let metadata: sharp.Metadata;
         try {
-          /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
-          const metadata = await sharp(buffer).metadata();
-          // Ensure sharp recognized it as a valid image and it's not an SVG (for security)
-          if (metadata.format === 'svg') {
-            throw new Error('Invalid image format');
-          }
-
-          if (buffer.length > USER_IMAGE_MAX_BYTES) {
-            throw new Error('File size exceeds 50MB limit');
-          }
-
-          // Validate dimensions (min 1920x1080)
-          if (
-            !metadata.width ||
-            !metadata.height ||
-            metadata.width < 1920 ||
-            metadata.height < 1080
-          ) {
-            throw new Error('Image dimensions must be at least 1920x1080');
-          }
-          /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
+          metadata = await sharp(buffer).metadata();
         } catch (error) {
-          logger.info('Refused an uploaded image', { error, 'user.id': ctx.user.uuid });
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message:
-              'Invalid image data. The file appears to be corrupted or not a supported image.',
+          logger.info('Refused an uploaded image, sharp could not read it', {
+            error,
+            'user.id': ctx.user.uuid,
           });
+          throw uploadError('BAD_REQUEST', 'corruptedImage');
         }
+
+        // Ensure sharp recognized it as a valid image and it's not an SVG (for security)
+        if (metadata.format === 'svg') {
+          throw uploadError('BAD_REQUEST', 'corruptedImage');
+        }
+
+        if (buffer.length > USER_IMAGE_MAX_BYTES) {
+          throw uploadError('BAD_REQUEST', 'fileTooLarge');
+        }
+
+        // The size the browser checks with before the upload, in either orientation (#3078)
+        if (
+          typeof metadata.width !== 'number' ||
+          typeof metadata.height !== 'number' ||
+          !isLargeEnough(metadata.width, metadata.height)
+        ) {
+          throw uploadError('BAD_REQUEST', 'imageTooSmall');
+        }
+        /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
 
         // Check for duplicates; a withdrawn image may be submitted again
         const existingImages = await payload.find({
@@ -228,10 +225,7 @@ export const uploadRouter = createTRPCRouter({
         });
 
         if (existingImages.totalDocs > 0) {
-          throw new TRPCError({
-            code: 'CONFLICT',
-            message: 'This image has already been uploaded.',
-          });
+          throw uploadError('CONFLICT', 'alreadyUploaded');
         }
 
         // Create Payload entry
