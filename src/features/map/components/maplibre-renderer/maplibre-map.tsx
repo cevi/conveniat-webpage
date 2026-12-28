@@ -4,7 +4,10 @@ import { useAnnotationPointMarkers } from '@/features/map/hooks/use-annotation-p
 import { useAnnotationPolygons } from '@/features/map/hooks/use-annotation-polygons';
 import { useCeviLogoMarkers } from '@/features/map/hooks/use-cevi-logo-markers';
 import { useFlyToAnnotation } from '@/features/map/hooks/use-fly-to-annotation';
+import { useHomeMarker } from '@/features/map/hooks/use-home-marker';
 import { useMapControls } from '@/features/map/hooks/use-map-controls';
+import { useQuartierLabels } from '@/features/map/hooks/use-quartier-labels';
+import { useRunningPlaceIds } from '@/features/map/hooks/use-running-place-ids';
 import type {
   CampMapAnnotationPoint,
   CampMapAnnotationPolygon,
@@ -20,6 +23,12 @@ export const MaplibreMap: React.FC<{
   >;
   campMapAnnotationPoints: CampMapAnnotationPoint[];
   campMapAnnotationPolygons: CampMapAnnotationPolygon[];
+  /** the areas of the whole map, also those a search leaves out */
+  allAreas: CampMapAnnotationPolygon[];
+  /** the map shows only what was searched for, so all of it at every zoom level */
+  isSearching?: boolean;
+  /** the Karte, not one of the small maps */
+  isCampMap?: boolean;
   ceviLogoMarkers: CeviLogoMarker[];
   mapControlOptions?: MapControlOptions | undefined;
   disableFlyTo?: boolean;
@@ -28,6 +37,9 @@ export const MaplibreMap: React.FC<{
   setOpenAnnotation,
   campMapAnnotationPoints,
   campMapAnnotationPolygons,
+  allAreas,
+  isSearching = false,
+  isCampMap = false,
   ceviLogoMarkers,
   mapControlOptions,
   disableFlyTo = false,
@@ -35,8 +47,17 @@ export const MaplibreMap: React.FC<{
   useFlyToAnnotation(openAnnotation, !disableFlyTo);
   useMapControls(mapControlOptions);
   useCeviLogoMarkers(ceviLogoMarkers, ceviLogoMarkerElementFactory);
-  useAnnotationPointMarkers(campMapAnnotationPoints, openAnnotation, setOpenAnnotation);
-  useAnnotationPolygons(campMapAnnotationPolygons, openAnnotation, setOpenAnnotation);
+  const runningPlaceIds = useRunningPlaceIds();
+  useAnnotationPointMarkers(campMapAnnotationPoints, openAnnotation, setOpenAnnotation, {
+    areas: allAreas,
+    runningPlaceIds,
+    showAllZoomLevels: isSearching,
+  });
+  useAnnotationPolygons(campMapAnnotationPolygons, openAnnotation, setOpenAnnotation, {
+    showAllZoomLevels: isSearching,
+  });
+  useQuartierLabels(campMapAnnotationPolygons);
+  useHomeMarker(campMapAnnotationPolygons, isCampMap);
 
   return <></>;
 };

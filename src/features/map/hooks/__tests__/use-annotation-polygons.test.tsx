@@ -2,8 +2,6 @@
  * @jest-environment jsdom
  */
 
-jest.mock('@/features/map/hooks/use-annotation-point-markers', () => ({ POINT_LAYER_IDS: [] }));
-
 import { MapContextProvider } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import { useAnnotationPolygons } from '@/features/map/hooks/use-annotation-polygons';
 import type { CampMapAnnotationPolygon } from '@/features/map/types/types';
@@ -23,13 +21,13 @@ const fakeMap = (): {
   layers: Set<string>;
   removed: jest.Mock;
   on: jest.Mock;
-  off: jest.Mock;
+  setFilter: jest.Mock;
 } => {
   const sources = new Map<string, FakeSource>();
   const layers = new Set<string>();
   const removed = jest.fn();
   const on = jest.fn();
-  const off = jest.fn();
+  const setFilter = jest.fn();
   const map = {
     isStyleLoaded: (): boolean => true,
     hasImage: (): boolean => true,
@@ -51,14 +49,13 @@ const fakeMap = (): {
     },
     removeLayer: removed,
     removeSource: removed,
-    getZoom: (): number => 15,
-    setFilter: jest.fn(),
+    setFilter,
     on,
-    off,
+    off: jest.fn(),
     once: jest.fn(),
     getCanvas: (): HTMLCanvasElement => document.createElement('canvas'),
   };
-  return { map: map as unknown as MapLibre, sources, layers, removed, on, off };
+  return { map: map as unknown as MapLibre, sources, layers, removed, on, setFilter };
 };
 
 const area = (title: string): CampMapAnnotationPolygon =>
@@ -77,13 +74,11 @@ const area = (title: string): CampMapAnnotationPolygon =>
     },
   }) as CampMapAnnotationPolygon;
 
-const zoomListenersIn = (mock: jest.Mock): number =>
-  mock.mock.calls.filter(([event]) => event === 'zoom').length;
+const featuresIn = (source: FakeSource | undefined): { properties: Record<string, unknown> }[] =>
+  (source?.data as { features: { properties: Record<string, unknown> }[] }).features;
 
 const titlesIn = (source: FakeSource | undefined): unknown[] =>
-  (source?.data as { features: { properties: { title: unknown } }[] }).features.map(
-    (feature) => feature.properties.title,
-  );
+  featuresIn(source).map(({ properties }) => properties['title']);
 
 describe('useAnnotationPolygons', () => {
   it('updates the areas in place when they change, without redrawing them', () => {
@@ -103,19 +98,30 @@ describe('useAnnotationPolygons', () => {
     expect(titlesIn(sources.get('all-polygons-source'))).toEqual(['Quartier 7 - Phoenix']);
   });
 
-  it('keeps one zoom listener however often the areas change', () => {
-    const { map, on, off } = fakeMap();
+  it('leaves the zoom levels to the layers instead of filtering on every frame', () => {
+    const { map, on, setFilter } = fakeMap();
     const wrapper = ({ children }: { children: React.ReactNode }): React.ReactNode => (
       <MapContextProvider map={map}>{children}</MapContextProvider>
     );
-    const { rerender } = renderHook(
-      ({ areas }) => useAnnotationPolygons(areas, undefined, jest.fn()),
-      { wrapper, initialProps: { areas: [area('Q')] } },
-    );
-    rerender({ areas: [area('Qu')] });
-    rerender({ areas: [area('Qua')] });
+    renderHook(() => useAnnotationPolygons([area('Kirche')], undefined, jest.fn()), { wrapper });
 
-    expect(zoomListenersIn(on) - zoomListenersIn(off)).toBe(1);
+    expect(on.mock.calls.map(([event]) => event as string)).not.toContain('zoom');
+    expect(setFilter).not.toHaveBeenCalled();
+  });
+
+  it('draws a Quartier in its house colour and leaves its name to the house badge', () => {
+    const { map, sources } = fakeMap();
+    const wrapper = ({ children }: { children: React.ReactNode }): React.ReactNode => (
+      <MapContextProvider map={map}>{children}</MapContextProvider>
+    );
+    const quartier = { name: 'Quartier 5 - Greif', number: 5, rufname: 'Greif' };
+    const areas = [{ ...area('Quartier 5'), color: '#b56aff', quartier }, area('Stadtleben')];
+    renderHook(() => useAnnotationPolygons(areas, undefined, jest.fn()), { wrapper });
+
+    expect(
+      featuresIn(sources.get('all-polygons-source')).map(({ properties }) => properties['color']),
+    ).toEqual(['#d26b26', '#47564c']);
+    expect(titlesIn(sources.get('polygon-labels-source'))).toEqual(['Stadtleben']);
   });
 
   it('leaves the areas on a map whose page is only hidden', () => {

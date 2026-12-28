@@ -1,4 +1,4 @@
-import { parseTimeToMinutes } from '@/features/schedule/utils/time-utils';
+import { parseTimeToMinutes } from '@/utils/timeslot';
 
 /**
  * How long before a shift starts helpers stop being able to withdraw from it, unless the shift
