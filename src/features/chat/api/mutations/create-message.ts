@@ -20,6 +20,7 @@ import { invariantError } from '@/trpc/error-formatter';
 import { trpcBaseProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
 import { rateLimit } from '@/trpc/middleware/rate-limit';
+import { profilePictureUrlOrUndefined } from '@/utils/profile-picture-url';
 import { createLogger } from '@/utils/server-logger';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
@@ -378,6 +379,8 @@ export const createMessage = trpcBaseProcedure
           ],
         },
       },
+      // the sender's picture for the live event, so it shows like a message read back
+      include: { sender: { select: { profilePictureVersion: true } } },
     });
 
     await prisma.chat.update({
@@ -469,6 +472,12 @@ export const createMessage = trpcBaseProcedure
     const kernteam = byTopicAdmin
       ? { byTopicAdmin, ...(kernteamLabel === undefined ? {} : { kernteamLabel }) }
       : {};
+
+    // the sender's picture for the live event, as a message read back carries it
+    const senderPictureUrl = profilePictureUrlOrUndefined(
+      user.uuid,
+      createdMessage.sender?.profilePictureVersion,
+    );
 
     ctx.afterTransactionCommit(() => {
       if (isForumChat) {
@@ -565,6 +574,7 @@ export const createMessage = trpcBaseProcedure
                 },
           senderId: user.uuid,
           senderName: user.name,
+          ...(senderPictureUrl === undefined ? {} : { senderPictureUrl }),
           status: MessageEventType.STORED,
           type: validatedMessage.type,
           parentId: validatedMessage.parentId ?? undefined,

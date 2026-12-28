@@ -15,6 +15,7 @@ import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useArchiveChatMutation } from '@/features/chat/hooks/use-archive-chat-mutation';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useUserCanArchiveChat } from '@/features/chat/hooks/use-user-can-archive';
+import { memberCountOf } from '@/features/chat/utils/chat-summary';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
@@ -117,7 +118,7 @@ export const CloseChat: React.FC = () => {
         open={isDialogOpen}
         onOpenChange={setIsDialogOpen}
         name={chatDetails.name}
-        participantCount={chatDetails.participants.length}
+        participantCount={memberCountOf(chatDetails)}
         onConfirm={() => closeChat({ chatUuid: chatId })}
         locale={locale}
       />

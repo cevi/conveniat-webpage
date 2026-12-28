@@ -15,6 +15,7 @@ import { useMessageSend } from '@/features/chat/hooks/use-message-send';
 import { CHAT_MESSAGE_MAX_LENGTH } from '@/features/chat/limits';
 import type { MessagePreviewIcon as MessagePreviewIconName } from '@/features/chat/types/api-dto-types';
 import { generateMessageId } from '@/features/chat/utils';
+import { callerPermissionOf } from '@/features/chat/utils/chat-summary';
 import { isMessageDeleted } from '@/features/chat/utils/message-deletion';
 import { describeQuotedMessage } from '@/features/chat/utils/quoted-snippet';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
@@ -254,12 +255,7 @@ export const ChatTextAreaInput: React.FC = () => {
   });
   const isEditing = edit.editingMessage !== undefined;
 
-  const isGuest =
-    chatDetails?.participants.some(
-      (participant: { id: string; chatPermission: ChatMembershipPermission }) =>
-        participant.id === currentUser &&
-        participant.chatPermission === ChatMembershipPermission.GUEST,
-    ) ?? false;
+  const isGuest = callerPermissionOf(chatDetails, currentUser) === ChatMembershipPermission.GUEST;
 
   const hasThreadsCapability = chatDetails?.capabilities.includes(ChatCapability.THREADS) ?? false;
 

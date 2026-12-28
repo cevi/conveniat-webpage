@@ -28,12 +28,19 @@ import { ChatQueryUnavailable } from '@/features/chat/components/ui/chat-query-u
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useHideChatContext } from '@/features/chat/context/hide-chat-context';
 import { useAddParticipants } from '@/features/chat/hooks/use-add-participants';
+import { useChatMemberList } from '@/features/chat/hooks/use-chat-member-list';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useCreateChat } from '@/features/chat/hooks/use-create-chat';
 import { useRemoveParticipants } from '@/features/chat/hooks/use-remove-participant';
 import { useUpdateChatMutation } from '@/features/chat/hooks/use-update-chat-mutation';
 import { useUserCanArchiveChat } from '@/features/chat/hooks/use-user-can-archive';
 import { findCachedChat } from '@/features/chat/utils/cached-chat-lists';
+import {
+  callerPermissionOf,
+  memberCountOf,
+  ownersOf,
+  partnerOf,
+} from '@/features/chat/utils/chat-summary';
 import { describeChatType } from '@/features/chat/utils/chat-type-text';
 import {
   describeContactFunktionen,
@@ -161,7 +168,7 @@ const ChatHeroAvatar: React.FC<{
   locale: Locale;
 }> = ({ chat, currentUser, locale }) => {
   if (chat.type === ChatType.ONE_TO_ONE) {
-    const partner = chat.participants.find((participant) => participant.id !== currentUser);
+    const partner = partnerOf(chat, currentUser);
     if (partner !== undefined) {
       return (
         <PartnerPicture
@@ -209,19 +216,36 @@ export const ChatDetails: React.FC = () => {
   const { unhideChat } = useHideChatContext();
   const canClose = useUserCanArchiveChat(chatId);
 
-  const isGroupChat = (chatDetails?.participants.length ?? 0) > 2;
+  // An announcement or a forum topic holds the whole camp and shows no member list; every other
+  // chat pages through its members here, the details summarise the rest, see #2796.
+  const showsMemberList =
+    chatDetails !== undefined &&
+    chatDetails.type !== ChatType.ANNOUNCEMENT &&
+    chatDetails.type !== ChatType.FORUM;
+  const { members: memberList, sentinelReference } = useChatMemberList(chatId, showsMemberList);
+
+  const isGroupChat = memberCountOf(chatDetails) > 2;
   const isAnnouncement = chatDetails?.type === ChatType.ANNOUNCEMENT;
   const isCourseGroup = chatDetails?.type === ChatType.COURSE_GROUP;
 
-  // Memoize the list of contacts that can be added (not already in the chat)
+  // Everyone the screen knows to be a member: the loaded member pages, and the whole list a
+  // cache persisted before the summary replaced it still holds.
+  const knownMemberIds = useMemo(() => {
+    const ids = new Set(memberList.map((member) => member.id));
+    for (const participant of chatDetails?.participants ?? []) ids.add(participant.id);
+    return ids;
+  }, [memberList, chatDetails?.participants]);
+
+  // Memoize the list of contacts that can be added (not already in the chat). Only the loaded
+  // member pages are known, so in a big chat someone who is already a member can show as
+  // addable; `addParticipants` skips existing members anyway, which makes that a no-op.
   const addableContacts = useMemo(() => {
     if (!allContacts || !chatDetails) return [];
-    const participantIds = new Set(chatDetails.participants.map((p) => p.id));
     return allContacts.filter(
       (contact) =>
-        !participantIds.has(contact.userId) && matchesContactSearch(contact, searchQuery),
+        !knownMemberIds.has(contact.userId) && matchesContactSearch(contact, searchQuery),
     );
-  }, [allContacts, chatDetails, searchQuery]);
+  }, [allContacts, chatDetails, knownMemberIds, searchQuery]);
 
   // The participants come without their Hof and functions; the contacts, already loaded for
   // adding people, carry them. Your own row stays without, the contacts leave you out.
@@ -244,8 +268,8 @@ export const ChatDetails: React.FC = () => {
   }
   if (chatDetails === undefined) return <ChatDetailsPageSkeleton />;
 
-  const currentUserMembership = chatDetails.participants.find((p) => p.id === currentUser);
-  const isAdmin = isChatAdmin(currentUserMembership?.chatPermission);
+  const currentPermission = callerPermissionOf(chatDetails, currentUser);
+  const isAdmin = isChatAdmin(currentPermission);
   const isGroup = chatDetails.type === ChatType.GROUP;
   const chatState = {
     chatType: chatDetails.type,
@@ -260,7 +284,7 @@ export const ChatDetails: React.FC = () => {
   // mirrors the check in `addParticipants`: only groups created by participants are capped
   const openGroupSlots =
     isGroup && maxGroupMembers !== undefined
-      ? Math.max(0, maxGroupMembers - chatDetails.participants.length)
+      ? Math.max(0, maxGroupMembers - memberCountOf(chatDetails))
       : undefined;
   const isAtGroupLimit =
     openGroupSlots !== undefined && selectedContactsToAdd.length >= openGroupSlots;
@@ -270,9 +294,7 @@ export const ChatDetails: React.FC = () => {
       ? undefined
       : userErrorMessage(addParticipantsMutation.error, locale, chatErrorTexts, addFailedText);
 
-  const owner = chatDetails.participants.find(
-    (p) => p.chatPermission === ChatMembershipPermission.OWNER,
-  );
+  const owner = ownersOf(chatDetails)[0];
   let meta = describeChatType(chatDetails, locale);
   const createdOn = formatCreationDate(chatDetails.createdAt, locale);
   if (isGroup && owner !== undefined) {
@@ -339,9 +361,9 @@ export const ChatDetails: React.FC = () => {
   const canRemove = (participant: DetailsParticipant): boolean =>
     canManage && participant.chatPermission !== ChatMembershipPermission.OWNER;
 
-  const participants: DetailsParticipant[] = chatDetails.participants.map((participant) => ({
-    ...participant,
-    ...participantLines(contactById.get(participant.id)),
+  const participants: DetailsParticipant[] = memberList.map((member) => ({
+    ...member,
+    ...participantLines(contactById.get(member.id)),
   }));
 
   return (
@@ -379,6 +401,8 @@ export const ChatDetails: React.FC = () => {
           {!isAnnouncement && (
             <ParticipantsList
               participants={participants}
+              count={memberCountOf(chatDetails)}
+              sentinelReference={sentinelReference}
               currentUser={currentUser}
               onAdd={canManage ? (): void => setIsAddSheetOpen(true) : undefined}
               actionFor={(participant) => {
@@ -396,7 +420,7 @@ export const ChatDetails: React.FC = () => {
 
           <ChatCapabilities
             capabilities={chatDetails.capabilities}
-            chatPermission={currentUserMembership?.chatPermission}
+            chatPermission={currentPermission}
             isAnnouncement={isAnnouncement}
             locale={locale}
           />
