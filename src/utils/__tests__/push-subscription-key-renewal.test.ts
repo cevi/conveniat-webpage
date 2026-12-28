@@ -89,6 +89,18 @@ describe('renewPushSubscriptionOnStaleKey', () => {
     });
   });
 
+  it('does nothing in a WebView, which has no Web Push', async () => {
+    givenSubscriptionWithKey([4, 5, 6]);
+    // Android's WebView has neither `Notification` nor `PushManager`.
+    Reflect.deleteProperty(globalThis, 'Notification');
+    Reflect.deleteProperty(globalThis, 'PushManager');
+
+    await expect(renewPushSubscriptionOnStaleKey()).resolves.toBeUndefined();
+
+    expect(mockUnsubscribe).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('leaves a subscription on the current key alone', async () => {
     givenSubscriptionWithKey([1, 2, 3]);
 
