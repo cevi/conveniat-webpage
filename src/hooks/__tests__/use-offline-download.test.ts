@@ -276,6 +276,7 @@ describe('a download that did not work', () => {
       useOfflineDownload({ dataSyncFn: () => new Promise((resolve) => (finishData = resolve)) }),
     );
     act(() => result.current.startDownload());
+    await waitFor(() => expect(stored).toContain(PAGES_SAVED));
 
     stored.clear();
     act(() => finishData?.());
