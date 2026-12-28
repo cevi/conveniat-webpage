@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 // eslint-disable-next-line import/no-restricted-paths
-import { CACHE_NAMES, OFFLINE_ENABLED_FLAG } from '@/features/service-worker/constants';
+import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
 import { useServiceWorkerMessage } from '@/hooks/use-service-worker-message';
 import { useServiceWorkerStatus } from '@/hooks/use-service-worker-status';
 import { Cookie } from '@/types/types';
@@ -41,6 +41,8 @@ export interface UseOfflineDownloadOptions {
 
 export interface UseOfflineDownloadResult {
   status: OfflineDownloadStatus;
+  /** A finished download is on the device. It stays there while a later one runs or fails. */
+  hasContent: boolean;
   progress: OfflineDownloadProgress;
   startDownload: () => void;
   deleteContent: () => Promise<void>;
@@ -54,6 +56,7 @@ export const useOfflineDownload = (
   const [status, setStatus] = useState<OfflineDownloadStatus>(
     checkSwReadyOnMount ? 'checking' : 'idle',
   );
+  const [hasContent, setHasContent] = useState(false);
   const [progress, setProgress] = useState<OfflineDownloadProgress>({ total: 0, current: 0 });
 
   // Use ref to avoid stale closures
@@ -71,6 +74,7 @@ export const useOfflineDownload = (
   const tryResolveSuccess = useCallback(() => {
     if (swCompleteReference.current && dataSyncCompleteReference.current) {
       setStatus('success');
+      setHasContent(true);
       onSuccessReference.current?.();
     }
   }, []);
@@ -87,6 +91,7 @@ export const useOfflineDownload = (
         const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
         if ((await statusCache.match(OFFLINE_ENABLED_FLAG)) !== undefined) {
           setStatus('has-content');
+          setHasContent(true);
         }
       } catch {
         // Cache API might not be available
@@ -106,11 +111,22 @@ export const useOfflineDownload = (
     tryResolveSuccess();
   });
 
+  useServiceWorkerMessage(ServiceWorkerMessages.OFFLINE_DOWNLOAD_FAILED, () => setStatus('error'));
+
+  // A worker the browser stopped, or a server that hangs, reports neither an end nor a failure.
+  // Every progress report starts the wait again. A download that ends after all still counts.
+  useEffect(() => {
+    if (status !== 'downloading') return;
+    const timer = setTimeout(() => setStatus('error'), TIMEOUTS.PROGRESS_STALL);
+    return (): void => clearTimeout(timer);
+  }, [status, progress]);
+
   useServiceWorkerMessage<{ ready: boolean }>(
     ServiceWorkerMessages.CHECK_OFFLINE_READY,
     (payload) => {
       if (payload.ready) {
         setStatus('has-content');
+        setHasContent(true);
         onSuccessReference.current?.();
       } else {
         setStatus('idle');
@@ -162,6 +178,7 @@ export const useOfflineDownload = (
       swCompleteReference.current = false;
       dataSyncCompleteReference.current = false;
 
+      setProgress({ total: 0, current: 0 });
       setStatus('downloading');
       navigator.serviceWorker.controller.postMessage({
         type: ServiceWorkerMessages.START_OFFLINE_DOWNLOAD,
@@ -216,10 +233,12 @@ export const useOfflineDownload = (
       }
     }
     setStatus('idle');
+    setHasContent(false);
   }, []);
 
   return {
     status,
+    hasContent,
     progress,
     startDownload,
     deleteContent,

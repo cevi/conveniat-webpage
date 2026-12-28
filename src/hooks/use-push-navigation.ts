@@ -1,6 +1,6 @@
 'use client';
 
-import { assignLocation } from '@/utils/assign-location';
+import { assignLocation, replaceLocation } from '@/utils/assign-location';
 import { chatIdOfTarget, isOtherOriginTarget, resolvePushTarget } from '@/utils/push-target';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useTransition } from 'react';
@@ -64,6 +64,7 @@ const isAtTarget = (target: string): boolean => {
 export function usePushNavigation(): {
   navigateToPushTarget: (rawTarget: string) => void;
   resumePendingPushNavigation: () => void;
+  leaveForPushTarget: (rawTarget: string) => void;
 } {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -139,5 +140,15 @@ export function usePushNavigation(): {
     softNavigate(target);
   }, [softNavigate]);
 
-  return { navigateToPushTarget, resumePendingPushNavigation };
+  /**
+   * Opens a target from a page with a root layout of its own, where every navigation is a full
+   * page load. Nothing runs after that load to forget the target, so it is forgotten first, or
+   * every later start would open it again. The page is replaced: back must not return to it.
+   */
+  const leaveForPushTarget = useCallback((rawTarget: string): void => {
+    forgetPendingTarget();
+    replaceLocation(resolvePushTarget(rawTarget.trim()));
+  }, []);
+
+  return { navigateToPushTarget, resumePendingPushNavigation, leaveForPushTarget };
 }

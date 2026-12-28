@@ -85,11 +85,50 @@ describe('offline download with many pages', () => {
 
     await prefetchOfflinePages('client', (_total, current) => progress.push(current));
 
-    expect(progress).toHaveLength(PAGE_COUNT);
+    // each page and each chunk is a sign of life, and only a finished page counts
+    expect(progress.length).toBeGreaterThan(PAGE_COUNT);
+    expect(new Set(progress.filter((count) => count > 0)).size).toBe(PAGE_COUNT);
+    expect(progress.at(-1)).toBe(PAGE_COUNT);
     for (let index = 0; index < PAGE_COUNT; index++) {
       expect(cached).toContain(`/app/page-${index}`);
       expect(cached).toContain(chunkOf(`/app/page-${index}`));
     }
+    expect(cached).toContain(OFFLINE_ENABLED_FLAG);
+  });
+
+  /** Answers one page with `status` and everything else as before. */
+  const answerPageWith = (page: string, status: number): void => {
+    const healthyFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn((input: string) =>
+      input === page ? Promise.resolve(new Response('', { status })) : healthyFetch(input),
+    ) as typeof fetch;
+  };
+
+  it('does not count as done while the server fails for a page', async () => {
+    answerPageWith('/app/page-3', 502);
+
+    await expect(prefetchOfflinePages('client')).resolves.toBe(false);
+
+    expect(cached).not.toContain(OFFLINE_ENABLED_FLAG);
+  });
+
+  it('does not count as done without a connection', async () => {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: false, languages: ['de-CH'] },
+      configurable: true,
+    });
+
+    await expect(prefetchOfflinePages('client')).resolves.toBe(false);
+
+    expect(cached).not.toContain(OFFLINE_ENABLED_FLAG);
+  });
+
+  it('is done without a page this deployment does not have', async () => {
+    answerPageWith('/app/page-3', 404);
+
+    await expect(prefetchOfflinePages('client')).resolves.toBe(true);
+
+    expect(cached).not.toContain('/app/page-3');
     expect(cached).toContain(OFFLINE_ENABLED_FLAG);
   });
 

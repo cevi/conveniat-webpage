@@ -1,6 +1,7 @@
 'use client';
 
 import { useNativePushSubscriptionStatus } from '@/features/onboarding/hooks/use-native-push-subscription-status';
+import { useOnboardingAuthStatus } from '@/features/onboarding/hooks/use-onboarding-auth-status';
 import { useOnboardingLocale } from '@/features/onboarding/hooks/use-onboarding-locale';
 import { useOnboardingStorage } from '@/features/onboarding/hooks/use-onboarding-storage';
 import {
@@ -8,12 +9,12 @@ import {
   onboardingReducer,
 } from '@/features/onboarding/state/onboarding-finite-state-machine';
 import { OnboardingAction, OnboardingStep } from '@/features/onboarding/types';
-import { useAuthStatus } from '@/hooks/use-auth-status';
 import { extractTargetUrl } from '@/hooks/use-native-push';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { usePushNavigation } from '@/hooks/use-push-navigation';
 import { usePushNotificationState } from '@/hooks/use-push-notification-state';
 import { forgetOnboardingComplete, rememberOnboardingComplete } from '@/lib/onboarding-complete';
+import { readPreference, writePreference } from '@/lib/preferences';
 import type { Locale } from '@/types/types';
 import { Cookie } from '@/types/types';
 import { getAnalyticsConsent } from '@/utils/analytics-consent';
@@ -21,13 +22,12 @@ import { isSafariOnAppleDevice } from '@/utils/browser-detection';
 import { isCookieTrue } from '@/utils/cookie-utils';
 import { DesignCodes, DesignModeTriggers } from '@/utils/design-codes';
 import { handleSkipLogin as skipLoginUtil } from '@/utils/login-handler';
-import { getPushSubscription } from '@/utils/push-notifications/push-manager-utils';
 import { resolveSameOriginPath } from '@/utils/push-target';
 import { isNativeAppWebView } from '@/utils/standalone-check';
 import Cookies from 'js-cookie';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 
 export const useOnboarding = (): UseOnboardingReturn => {
   const [state, dispatch] = useReducer(onboardingReducer, initialOnboardingState);
@@ -37,98 +37,63 @@ export const useOnboarding = (): UseOnboardingReturn => {
   const { locale, handleLanguageChange } = useOnboardingLocale(onboardingStep);
 
   // 2. Storage Logic (DB & Cache)
-  const {
-    offlineContentHandled,
-    hasCachedContent,
-    hasDownloadedContent,
-    handleOfflineContent: handleOfflineContentStorage,
-  } = useOnboardingStorage();
+  const { hasCachedContent, hasDownloadedContent } = useOnboardingStorage();
 
-  const handleOfflineContent = useCallback(
-    (accepted: boolean): void => {
-      handleOfflineContentStorage(accepted);
-      dispatch({
-        type: OnboardingAction.USER_ACTION_HANDLE_OFFLINE,
-        accepted,
-      });
-    },
-    [handleOfflineContentStorage],
-  );
+  const handleOfflineContent = useCallback((): void => {
+    writePreference('offline-content-handled', true);
+    dispatch({ type: OnboardingAction.USER_ACTION_HANDLE_OFFLINE });
+  }, []);
 
   // 3. Online Status (Reusing existing hook)
   const isOnline = useOnlineStatus();
 
   // 4. Push Notification Status (Reusing existing hook)
-  const { isSubscribed: hasPushSubscription } = usePushNotificationState({ locale });
+  const { isSubscribed: hasPushSubscription, isChecked: isPushChecked } = usePushNotificationState({
+    locale,
+  });
 
   // 5. Native Push Subscription Status (lightweight, no tRPC dependency)
   const hasNativePushSubscription = useNativePushSubscriptionStatus();
 
-  const status = useAuthStatus();
-  const [authTimeoutReached, setAuthTimeoutReached] = useState(false);
+  const { authStatus, isAsking, askAgain } = useOnboardingAuthStatus(isOnline);
   const searchParameters = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
-  const { navigateToPushTarget } = usePushNavigation();
-
-  // Fallback timeout if NextAuth session check hangs or delays (e.g. during database/Redis connection issues)
-  useEffect(() => {
-    if (status !== 'loading') return;
-
-    const timer = setTimeout(() => {
-      setAuthTimeoutReached(true);
-    }, 3000);
-
-    return (): void => clearTimeout(timer);
-  }, [status]);
-
-  const effectiveAuthStatus =
-    status === 'loading' && authTimeoutReached ? 'unauthenticated' : status;
-
-  // Mounted check still useful for effects that might run after unmount
-  const isMounted = useRef(true);
-  useEffect(() => {
-    return (): void => {
-      isMounted.current = false;
-    };
-  }, []);
+  const { navigateToPushTarget, leaveForPushTarget } = usePushNavigation();
 
   // Sync Auth Status & Cookies to FSM Context
   useEffect(() => {
     const hasAnsweredCookieBanner = getAnalyticsConsent() !== 'unanswered';
     const hasSkippedAuth = isCookieTrue(Cookie.HAS_SKIPPED_AUTH);
-    const hasSkippedPush = isCookieTrue(Cookie.SKIP_PUSH_NOTIFICATION);
-    const hasSkippedOffline = isCookieTrue(Cookie.OFFLINE_CONTENT_HANDLED);
-
-    // Get Push Permission synchronously if possible, or assume 'default' until checked
-    let pushPermission: NotificationPermission = 'default';
-    if (typeof Notification !== 'undefined') {
-      pushPermission = Notification.permission;
-    }
+    // whoever has a session is no guest any more
+    if (authStatus === 'authenticated') Cookies.remove(Cookie.HAS_SKIPPED_AUTH);
 
     dispatch({
       type: OnboardingAction.UPDATE_CONTEXT,
       payload: {
         hasAnsweredCookieBanner,
-        authStatus: effectiveAuthStatus,
+        authStatus,
         hasSkippedLogin: hasSkippedAuth,
-        hasSkippedPush,
-        hasSkippedOffline,
+        // Only ever set here: where the storage is full an answer is not kept, and reading it
+        // back would bring the step on again right after it was answered.
+        ...(readPreference('push-step-answered') && { hasAnsweredPush: true }),
+        ...(readPreference('offline-content-handled') && { offlineContentHandled: true }),
         isOnline,
-        offlineContentHandled,
         hasCachedContent,
         hasDownloadedContent,
-        pushPermission,
         // In native mode, derive hasPushSubscription from the native bridge status
         // (which reports FCM token + authorization). In web mode, use the Web Push
         // subscription check from usePushNotificationState.
-        hasPushSubscription: isNativeAppWebView() ? hasNativePushSubscription : hasPushSubscription,
+        hasPushSubscription: isNativeAppWebView()
+          ? hasNativePushSubscription && !readPreference('native-push-opted-out')
+          : hasPushSubscription,
+        isCheckingPush: !isNativeAppWebView() && !isPushChecked,
       },
     });
   }, [
-    effectiveAuthStatus,
+    authStatus,
     isOnline,
-    offlineContentHandled,
+    isPushChecked,
     hasCachedContent,
     hasDownloadedContent,
     hasPushSubscription,
@@ -161,16 +126,9 @@ export const useOnboarding = (): UseOnboardingReturn => {
     }
   }, [searchParameters]);
 
-  // Re-sync push status & cookies when app regains focus (e.g. returning from device settings)
+  // Ask the app for the push state again when it regains focus, e.g. from the device settings
   useEffect(() => {
     const handleFocus = (): void => {
-      const hasSkippedPush = isCookieTrue(Cookie.SKIP_PUSH_NOTIFICATION);
-      dispatch({
-        type: OnboardingAction.UPDATE_CONTEXT,
-        payload: {
-          hasSkippedPush,
-        },
-      });
       if (isNativeAppWebView()) {
         globalThis.AppWebViewNativePush?.getStatus();
       }
@@ -189,21 +147,8 @@ export const useOnboarding = (): UseOnboardingReturn => {
   }, []);
 
   const handlePushNotification = useCallback((): void => {
-    const hasSkipped = isCookieTrue(Cookie.SKIP_PUSH_NOTIFICATION);
-    if (hasSkipped) {
-      dispatch({ type: OnboardingAction.USER_ACTION_SKIP_PUSH });
-    } else if (isNativeAppWebView()) {
-      // Native push was granted via FCM — no Web Push subscription exists, advance directly
-      dispatch({ type: OnboardingAction.UPDATE_CONTEXT, payload: { hasPushSubscription: true } });
-    } else {
-      // Refresh push subscription status and update context
-      void getPushSubscription().then((sub) => {
-        dispatch({
-          type: OnboardingAction.UPDATE_CONTEXT,
-          payload: { hasPushSubscription: !!sub },
-        });
-      });
-    }
+    writePreference('push-step-answered', true);
+    dispatch({ type: OnboardingAction.USER_ACTION_ANSWER_PUSH });
   }, []);
 
   // Design Mode Effect
@@ -329,17 +274,16 @@ export const useOnboarding = (): UseOnboardingReturn => {
     if (onboardingStep === OnboardingStep.Loading) {
       if (hasLeft.current) return;
       hasLeft.current = true;
-      // the next start skips the entrypoint; see ONBOARDING_COMPLETE_KEY
-      rememberOnboardingComplete();
+      // The next start skips the entrypoint, see ONBOARDING_COMPLETE_KEY. Offline the login, push
+      // and download steps were passed over, not answered, so they wait for a start online. The
+      // same goes for a server that did not answer.
+      if (isOnline && authStatus !== 'unknown') rememberOnboardingComplete();
+      let target = targetRedirectPath;
       try {
-        const pendingRedirect =
+        target =
           sessionStorage.getItem('pending_push_redirect') ??
-          localStorage.getItem('pending_push_redirect');
-        if (pendingRedirect) {
-          console.log('[Onboarding] Pending push redirect found, navigating to:', pendingRedirect);
-          navigateToPushTarget(pendingRedirect);
-          return;
-        }
+          localStorage.getItem('pending_push_redirect') ??
+          targetRedirectPath;
       } catch {
         // ignore SSR / storage unavailable
       }
@@ -348,13 +292,9 @@ export const useOnboarding = (): UseOnboardingReturn => {
       // `router.push` only fetched an RSC payload first and threw it away, which costs a round
       // trip online and a whole network timeout on wifi without an uplink. Replacing the entry
       // also keeps the back gesture on the dashboard from returning here.
-      if (targetRedirectPath === '/app/dashboard') {
-        globalThis.location.replace('/app/dashboard');
-      } else {
-        navigateToPushTarget(targetRedirectPath);
-      }
+      leaveForPushTarget(target);
     }
-  }, [onboardingStep, navigateToPushTarget, targetRedirectPath]);
+  }, [onboardingStep, leaveForPushTarget, targetRedirectPath, isOnline, authStatus]);
 
   return {
     locale,
@@ -365,6 +305,8 @@ export const useOnboarding = (): UseOnboardingReturn => {
     handleOfflineContent,
     setOnboardingStep,
     handleSkipLogin,
+    isAskingServer: isAsking,
+    askServerAgain: askAgain,
   };
 };
 
@@ -374,7 +316,10 @@ export interface UseOnboardingReturn {
   handleLanguageChange: (newLocale: string) => void;
   answerCookiesCallback: () => void;
   handlePushNotification: () => void;
-  handleOfflineContent: (accepted: boolean) => void;
+  handleOfflineContent: () => void;
   setOnboardingStep: () => void;
   handleSkipLogin: () => void;
+  /** The server is being asked for the session, see `OnboardingStep.ServerUnreachable`. */
+  isAskingServer: boolean;
+  askServerAgain: () => void;
 }

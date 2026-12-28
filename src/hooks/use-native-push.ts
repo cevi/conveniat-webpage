@@ -3,6 +3,7 @@ import { useAuthStatus } from '@/hooks/use-auth-status';
 import { usePreference } from '@/hooks/use-preference';
 import { usePushNavigation } from '@/hooks/use-push-navigation';
 import type { NotificationType } from '@/lib/notification-type';
+import { forgetOnboardingComplete } from '@/lib/onboarding-complete';
 import { readPreference, writePreference } from '@/lib/preferences';
 import { useOptionalTrpcQueries, useTRPC } from '@/trpc/client';
 import { Cookie } from '@/types/types';
@@ -398,6 +399,8 @@ export function useNativePush(): {
   status: NativePushStatus;
   hasToken: boolean;
   isRegisteredOnBackend: boolean;
+  /** The server refused or missed this phone's token and never stored it, so no push arrives. */
+  hasRegistrationFailed: boolean;
   isUnauthenticated: boolean;
   /** The user turned push off on this device. Kept across restarts, logouts and new tokens. */
   isOptedOut: boolean;
@@ -414,6 +417,7 @@ export function useNativePush(): {
   const [status, setStatus] = useState<NativePushStatus>('unknown');
   const [hasToken, setHasToken] = useState(false);
   const [isRegisteredOnBackend, setIsRegisteredOnBackend] = useState(false);
+  const [hasRegistrationFailed, setHasRegistrationFailed] = useState(false);
   const [isUnauthenticated, setIsUnauthenticated] = useState(false);
   const [logs, setLogs] = useState<NativePushLogEntry[]>([]);
   const [lastError, setLastError] = useState<string | undefined>();
@@ -494,6 +498,7 @@ export function useNativePush(): {
         return;
       }
       registrationInFlightReference.current = token;
+      setHasRegistrationFailed(false);
 
       try {
         console.log('[NativePush:PWA] calling registerDevice: platform =', platform);
@@ -502,6 +507,7 @@ export function useNativePush(): {
         const deviceId = getOrCreateDeviceId();
         await registerDevice({ token, platform, deviceId, rendersChatNotifications });
         registeredTokenReference.current = token;
+        writePreference('native-push-registered-token', token);
         console.log('[NativePush:PWA] registerDevice: success');
         addLog(`registerDevice: success`);
         setIsRegisteredOnBackend(true);
@@ -518,6 +524,7 @@ export function useNativePush(): {
         console.error('[NativePush:PWA] registerDevice: failed', error);
         addLog(`registerDevice failed: ${errorMessage}`, error);
         setIsRegisteredOnBackend(false);
+        setHasRegistrationFailed(readPreference('native-push-registered-token') !== token);
 
         const isAuthError =
           errorMessage.toLowerCase().includes('user not authenticated') ||
@@ -569,6 +576,9 @@ export function useNativePush(): {
       // through instead of treating it as already registered.
       if (registeredTokenReference.current === token) {
         registeredTokenReference.current = undefined;
+      }
+      if (readPreference('native-push-registered-token') === token) {
+        writePreference('native-push-registered-token', '');
       }
 
       try {
@@ -678,7 +688,9 @@ export function useNativePush(): {
                 void handleUnregisterDevice(token, platform as 'ios' | 'android');
               }
             });
-            setStatus('granted');
+            // A token does not say that push is allowed: Android issues one without permission. The
+            // status the app sends along does.
+            setStatus((previous) => (previous === 'unknown' ? 'granted' : previous));
             setHasToken(true);
             setLastError(undefined);
           }
@@ -896,16 +908,17 @@ export function useNativePush(): {
     trpcQueries,
   ]);
 
-  // Not every login clears the skipped one, and whoever has a session is no guest any more.
+  // Whoever has a session is no guest any more.
   useEffect(() => {
     if (authStatus !== 'authenticated') return;
+    // A guest was never asked for push, so the next start runs the onboarding for that step.
+    if (isCookieTrue(Cookie.HAS_SKIPPED_AUTH)) forgetOnboardingComplete();
     Cookies.remove(Cookie.HAS_SKIPPED_AUTH);
     heldTokenUpdateReference.current?.();
     heldTokenUpdateReference.current = undefined;
   }, [authStatus]);
 
   const requestPermission = (): void => {
-    Cookies.remove(Cookie.SKIP_PUSH_NOTIFICATION);
     writePreference('native-push-opted-out', false);
     addLog('requestPermission() called');
     setLastError(undefined);
@@ -970,7 +983,6 @@ export function useNativePush(): {
   };
 
   const openSettings = (): void => {
-    Cookies.remove(Cookie.SKIP_PUSH_NOTIFICATION);
     writePreference('native-push-opted-out', false);
     addLog('openSettings() called');
     setLastError(undefined);
@@ -985,6 +997,7 @@ export function useNativePush(): {
     status,
     hasToken,
     isRegisteredOnBackend,
+    hasRegistrationFailed,
     isUnauthenticated,
     isOptedOut,
     requestPermission,

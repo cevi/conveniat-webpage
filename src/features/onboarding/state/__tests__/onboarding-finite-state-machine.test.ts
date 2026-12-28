@@ -105,14 +105,14 @@ describe('Onboarding Finite State Machine', () => {
       expect(step).toBe(OnboardingStep.PushNotifications);
     });
 
-    it('should return PushNotifications if unauthenticated but skipped login', () => {
+    it('goes past the push step for a guest, who has no account to store a subscription for', () => {
       const step = determineNextStep({
         ...initialOnboardingContext,
         hasAnsweredCookieBanner: true,
         authStatus: 'unauthenticated',
         hasSkippedLogin: true,
       });
-      expect(step).toBe(OnboardingStep.PushNotifications);
+      expect(step).toBe(OnboardingStep.OfflineContent);
     });
 
     it('still offers the download to a user who only has the dashboard cached', () => {
@@ -152,13 +152,24 @@ describe('Onboarding Finite State Machine', () => {
       expect(step).toBe(OnboardingStep.Loading);
     });
 
+    it('asks a logged-in user for push, but not while the connection is gone', () => {
+      const context = {
+        ...initialOnboardingContext,
+        hasAnsweredCookieBanner: true,
+        authStatus: 'authenticated' as const,
+        hasCachedContent: true,
+      };
+      expect(determineNextStep(context)).toBe(OnboardingStep.PushNotifications);
+      expect(determineNextStep({ ...context, isOnline: false })).toBe(OnboardingStep.Loading);
+    });
+
     it('should return OfflineContent if push is handled (skipped) and offline not handled', () => {
       const step = determineNextStep({
         ...initialOnboardingContext,
         hasAnsweredCookieBanner: true,
         authStatus: 'authenticated', // or unauthenticated + skipped
         hasPushSubscription: false,
-        hasSkippedPush: true,
+        hasAnsweredPush: true,
         offlineContentHandled: false,
         hasCachedContent: false,
       });
@@ -174,6 +185,65 @@ describe('Onboarding Finite State Machine', () => {
         offlineContentHandled: true,
       });
       expect(step).toBe(OnboardingStep.Loading);
+    });
+  });
+
+  describe('while the server or the connection fails', () => {
+    const online = { ...initialOnboardingContext, hasAnsweredCookieBanner: true };
+
+    it('says the server is unreachable instead of asking a logged-in user to log in', () => {
+      expect(determineNextStep({ ...online, authStatus: 'unknown' })).toBe(
+        OnboardingStep.ServerUnreachable,
+      );
+    });
+
+    it('opens the cached app when the server does not answer', () => {
+      expect(determineNextStep({ ...online, authStatus: 'unknown', hasCachedContent: true })).toBe(
+        OnboardingStep.Loading,
+      );
+    });
+
+    it('keeps the login for a session known to have expired', () => {
+      expect(determineNextStep({ ...online, authStatus: 'unknown', isSessionExpired: true })).toBe(
+        OnboardingStep.Login,
+      );
+    });
+
+    it('lets a guest go on, who needs no session', () => {
+      expect(determineNextStep({ ...online, authStatus: 'unknown', hasSkippedLogin: true })).toBe(
+        OnboardingStep.OfflineContent,
+      );
+    });
+
+    it.each([
+      ['push', OnboardingStep.PushNotifications, {}],
+      ['download', OnboardingStep.OfflineContent, { hasAnsweredPush: true }],
+    ])('keeps the %s step on screen when the connection drops', (_name, step, answered) => {
+      const context = {
+        ...online,
+        ...answered,
+        authStatus: 'authenticated' as const,
+        hasCachedContent: true,
+      };
+      const state = onboardingReducer(
+        { step, context },
+        { type: OnboardingAction.UPDATE_CONTEXT, payload: { isOnline: false } },
+      );
+      expect(state.step).toBe(step);
+    });
+
+    it('stays on the push step until the server has stored the subscription', () => {
+      const context = { ...online, authStatus: 'authenticated' as const };
+      const state = onboardingReducer(
+        { step: OnboardingStep.PushNotifications, context },
+        { type: OnboardingAction.UPDATE_CONTEXT, payload: { hasPushSubscription: true } },
+      );
+      expect(state.step).toBe(OnboardingStep.PushNotifications);
+    });
+
+    it('waits for the browser before it asks somebody who may already have push', () => {
+      const context = { ...online, authStatus: 'authenticated' as const, isCheckingPush: true };
+      expect(determineNextStep(context)).toBe(OnboardingStep.Checking);
     });
   });
 
@@ -219,10 +289,11 @@ describe('Onboarding Finite State Machine', () => {
         type: OnboardingAction.USER_ACTION_SKIP_LOGIN,
       });
       expect(newState.context.hasSkippedLogin).toBe(true);
-      expect(newState.step).toBe(OnboardingStep.PushNotifications);
+      // the server stores no subscription without an account, so a guest is not asked for push
+      expect(newState.step).toBe(OnboardingStep.OfflineContent);
     });
 
-    it('should handle USER_ACTION_SKIP_PUSH', () => {
+    it('should handle USER_ACTION_ANSWER_PUSH', () => {
       const startState = {
         step: OnboardingStep.PushNotifications,
         context: {
@@ -236,9 +307,9 @@ describe('Onboarding Finite State Machine', () => {
       };
 
       const newState = onboardingReducer(startState, {
-        type: OnboardingAction.USER_ACTION_SKIP_PUSH,
+        type: OnboardingAction.USER_ACTION_ANSWER_PUSH,
       });
-      expect(newState.context.hasSkippedPush).toBe(true);
+      expect(newState.context.hasAnsweredPush).toBe(true);
       expect(newState.step).toBe(OnboardingStep.OfflineContent);
     });
 
@@ -256,7 +327,6 @@ describe('Onboarding Finite State Machine', () => {
 
       const newState = onboardingReducer(startState, {
         type: OnboardingAction.USER_ACTION_HANDLE_OFFLINE,
-        accepted: true,
       });
       expect(newState.context.offlineContentHandled).toBe(true);
       expect(newState.step).toBe(OnboardingStep.Loading);
