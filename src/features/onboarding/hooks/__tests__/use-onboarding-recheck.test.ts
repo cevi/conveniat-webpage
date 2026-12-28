@@ -18,6 +18,14 @@ import { ANSWERED_BY_SERVICE_WORKER_HEADER } from '@/utils/service-worker-messag
 import { renderHook, waitFor } from '@testing-library/react';
 
 jest.mock('@/lib/chat-sync', () => ({ syncAllOfflineData: jest.fn(() => Promise.resolve()) }));
+let mockSessionUser: unknown;
+const mockUpdateSession = jest.fn(() => Promise.resolve());
+jest.mock('next-auth/react', () => ({
+  useSession: (): unknown => ({
+    data: mockSessionUser === undefined ? undefined : { user: mockSessionUser },
+    update: mockUpdateSession,
+  }),
+}));
 jest.mock('@/utils/assign-location', () => ({ replaceLocation: jest.fn() }));
 jest.mock('@/utils/push-notifications/push-subscription', () => ({
   restoreLostPushSubscription: jest.fn(() => Promise.resolve(false)),
@@ -91,6 +99,8 @@ describe('the background session check of an app started past the onboarding', (
   beforeEach(() => {
     localStorage.setItem(ONBOARDING_COMPLETE_KEY, 'true');
     replace.mockClear();
+    mockUpdateSession.mockClear();
+    mockSessionUser = undefined;
   });
 
   afterEach(() => {
@@ -126,6 +136,26 @@ describe('the background session check of an app started past the onboarding', (
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(replace).not.toHaveBeenCalled();
     expect(localStorage.getItem(ONBOARDING_COMPLETE_KEY)).toBe('true');
+  });
+
+  it('takes the session of the server when the cached one the app started with is outdated', async () => {
+    mockSessionUser = { name: 'Lena Muster', group_ids: [1] };
+    const user = { name: 'Lena Muster', group_ids: [1, 2] };
+    globalThis.fetch = jest.fn(() => Promise.resolve(sessionAnswer({ user })));
+    renderRecheck('fr');
+
+    await waitFor(() => expect(mockUpdateSession).toHaveBeenCalledTimes(1));
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('does not load the session again when the server agrees with it', async () => {
+    mockSessionUser = lenaMuster.user;
+    globalThis.fetch = jest.fn(() => Promise.resolve(sessionAnswer(lenaMuster)));
+    renderRecheck('fr');
+
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mockUpdateSession).not.toHaveBeenCalled();
   });
 
   it('does not ask while there is no connection', () => {

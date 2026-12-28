@@ -66,7 +66,7 @@ async function capture(
  * worker installs or waits, which a release brings: the server runs a newer build then, and a
  * page loaded from it in the meantime is newer than this worker.
  */
-function knownServerBuild(): string | undefined {
+export function knownServerBuild(): string | undefined {
   if (serverBuild !== undefined) return serverBuild;
   const registration = self.registration;
   if (registration.installing !== null || registration.waiting !== null) return undefined;
