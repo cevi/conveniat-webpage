@@ -12,11 +12,10 @@ import { IncidentPhotoField } from '@/features/material/components/incident-phot
 import { MaterialItemImage } from '@/features/material/components/material-item-image';
 import { format, formatDay, labels } from '@/features/material/components/material-labels';
 import { MaterialQrCode } from '@/features/material/components/material-qr-code';
-import { MaterialQueryError } from '@/features/material/components/material-query-error';
+import { MaterialQueryPlaceholder } from '@/features/material/components/material-query-placeholder';
 import {
   EmptyState,
   inputClass,
-  LoadingState,
   MaterialButton,
   MaterialSheet,
   Panel,
@@ -284,8 +283,7 @@ export const ReturnEditor: React.FC<{
   const [edits, setEdits] = useState<Record<string, LineState>>({});
   const [label, setLabel] = useState<MaterialLoan | undefined>();
 
-  if (open.isLoading) return <LoadingState text={labels.loading[locale]} />;
-  if (!open.data) return <MaterialQueryError error={open.error} />;
+  if (!open.data) return <MaterialQueryPlaceholder query={open} />;
   const loans = open.data.loans;
   // a label scanned after its loan came back: say so, and leave every line to choose
   const scannedGone =

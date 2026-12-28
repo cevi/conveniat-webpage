@@ -4,6 +4,7 @@ jest.mock('@/lib/s3', () => {
     jest.requireActual<typeof import('@aws-sdk/client-s3')>('@aws-sdk/client-s3');
   return {
     S3_BUCKET_NAME: 'test-bucket',
+    s3Client: { send: jest.fn().mockResolvedValue({ UploadId: 'upload-1' }) },
     s3ClientPublic: new S3Client({
       credentials: { accessKeyId: 'test-key', secretAccessKey: 'test-secret' },
       region: 'us-east-1',
@@ -14,7 +15,11 @@ jest.mock('@/lib/s3', () => {
   };
 });
 
-import { createPresignedDownloadUrl, createPresignedUploadUrl } from '@/lib/presigned-urls';
+import {
+  createPresignedDownloadUrl,
+  createPresignedUploadUrl,
+  startPresignedMultipartUpload,
+} from '@/lib/presigned-urls';
 import { uploadInputShape, type UploadPolicy } from '@/lib/upload-policy';
 import { z } from 'zod';
 
@@ -87,5 +92,40 @@ describe('a presigned download URL', () => {
 
     expect(signed.pathname).toBe('/test-bucket/material-incidents/a.jpg');
     expect(signed.searchParams.get('X-Amz-Expires')).toBe('3600');
+  });
+});
+
+describe('a presigned upload in parts', () => {
+  const MEGABYTE = 1024 * 1024;
+  const start = (
+    contentLength: number,
+    filename = 'lagerfilm.mp4',
+  ): ReturnType<typeof startPresignedMultipartUpload> =>
+    startPresignedMultipartUpload(100 * MEGABYTE, {
+      filename,
+      contentType: 'video/mp4',
+      contentLength,
+    });
+
+  it('signs one URL per part, each bound to its size, below a random folder', async () => {
+    const { folder, partBytes, partUrls } = await start(20 * MEGABYTE);
+
+    expect(partUrls).toHaveLength(Math.ceil((20 * MEGABYTE) / partBytes));
+    for (const [index, url] of partUrls.entries()) {
+      const signed = new URL(url);
+      expect(signed.pathname).toBe(`/test-bucket/${folder}/lagerfilm.mp4`);
+      expect(signed.searchParams.get('partNumber')).toBe(String(index + 1));
+      expect(signed.searchParams.get('uploadId')).toBe('upload-1');
+      expect(signed.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;host');
+    }
+    await expect(start(20 * MEGABYTE)).resolves.not.toHaveProperty('folder', folder);
+  });
+
+  it.each([0, -1, 1.5, 100 * MEGABYTE + 1])('refuses a size of %d bytes', async (size) => {
+    await expect(start(size)).rejects.toThrow('not an allowed size');
+  });
+
+  it('refuses a name that leaves its folder', async () => {
+    await expect(start(MEGABYTE, '../lagerfilm.mp4')).rejects.toThrow('single path segment');
   });
 });

@@ -1,0 +1,35 @@
+/// Who changed a right, opened or exported billing data, or saved something in the admin panel,
+/// see `src/features/payload-cms/payload-cms/audit-log`. A trigger refuses every update, and a
+/// delete of anything younger than two years. No foreign keys and copies of the names, so an
+/// entry outlives the person, the group and the document it is about.
+model AuditEvent {
+  id        String   @id @default(uuid(7))
+  createdAt DateTime @default(now())
+
+  /// `AUDIT_AREAS` and `AUDIT_ACTIONS`; text, so a new kind of entry needs no migration
+  area   String
+  action String
+  /// `done`, or `failed` for the second entry of a change that was announced and then failed
+  outcome String @default("done")
+
+  /// none when the system acted, such as Cevi.DB at a login
+  actorId    String?
+  actorName  String
+  /// the roles the person held at that moment
+  actorRoles String[]
+  /// `admin`, `mcp` or `login`
+  channel    String
+
+  /// `collections/<slug>`, `globals/<slug>`, `chats` or `audit-log`
+  entity     String
+  targetId   String?
+  targetName String?
+  /// names of changed fields, levels of a right, counts, why a private chat was opened; never the
+  /// values of personal data
+  details    Json     @default("{}")
+
+  @@index([createdAt, id])
+  @@index([area, createdAt])
+  @@index([actorId, createdAt])
+  @@index([entity, targetId, createdAt])
+}

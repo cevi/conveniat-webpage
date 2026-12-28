@@ -14,6 +14,7 @@ import { newChatText } from '@/features/chat/components/chat-overview-view/creat
 import type { ChatQrTab } from '@/features/chat/components/qr-component';
 import { ChatQrSheet } from '@/features/chat/components/qr-component';
 import { ChatSearchField } from '@/features/chat/components/ui/chat-search-field';
+import { ContactsUnavailable } from '@/features/chat/components/ui/contacts-unavailable';
 import {
   openChatFailedText,
   useOpenChatWithContact,
@@ -24,6 +25,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { Loader2, QrCode, UserPlus, Users } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
@@ -62,7 +64,9 @@ const actionRowClassName = 'py-2 text-[15px] font-semibold text-green-900';
 export const CreateNewChatPage: React.FC = () => {
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
-  const { data: allContacts, isLoading } = useQuery(trpc.chat.contacts.queryOptions({}));
+  const contactsQuery = useQuery(trpc.chat.contacts.queryOptions({}));
+  const { data: allContacts } = contactsQuery;
+  const isLoading = queryAvailability(contactsQuery) === 'loading';
   // the route stays mounted, hidden, after leaving it; coming back starts from a clean screen
   const [searchQuery, setSearchQuery] = useSearchClearedOnLeave();
   const [isQrOpen, setIsQrOpen] = useState(false);
@@ -134,7 +138,9 @@ export const CreateNewChatPage: React.FC = () => {
         </div>
       )}
 
-      {!isLoading && filteredContacts.length === 0 && (
+      <ContactsUnavailable query={contactsQuery} locale={locale} />
+
+      {allContacts !== undefined && filteredContacts.length === 0 && (
         <EmptyState
           icon={Users}
           title={isSearching ? text.noMatch[locale] : text.noContacts[locale]}
@@ -142,7 +148,7 @@ export const CreateNewChatPage: React.FC = () => {
         />
       )}
 
-      {!isLoading && filteredContacts.length > 0 && (
+      {filteredContacts.length > 0 && (
         <section aria-labelledby="new-chat-contacts" className="pt-4 pb-8">
           <SectionLabel className="px-4">
             <span id="new-chat-contacts">{newChatText.contacts[locale]}</span>

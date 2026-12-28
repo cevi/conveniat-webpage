@@ -14,13 +14,12 @@ import {
   labels,
 } from '@/features/material/components/material-labels';
 import { MaterialQrCode } from '@/features/material/components/material-qr-code';
-import { MaterialQueryError } from '@/features/material/components/material-query-error';
+import { MaterialQueryPlaceholder } from '@/features/material/components/material-query-placeholder';
 import { MaterialStockBar, stockTone } from '@/features/material/components/material-stock-bar';
 import {
   EmptyState,
   Field,
   inputClass,
-  LoadingState,
   MaterialButton,
   MaterialSheet,
   NumberInput,
@@ -350,8 +349,7 @@ export const ItemDetailView: React.FC<{ code: string }> = ({ code }) => {
   const [reporting, setReporting] = useState(false);
   const [showQr, setShowQr] = useState(false);
 
-  if (item.isLoading) return <LoadingState text={labels.loading[locale]} />;
-  if (!item.data) return <MaterialQueryError error={item.error} />;
+  if (!item.data) return <MaterialQueryPlaceholder query={item} />;
   const data = item.data;
 
   // the dot ties a figure to its part of the bar below; the unit is said once, under the bar

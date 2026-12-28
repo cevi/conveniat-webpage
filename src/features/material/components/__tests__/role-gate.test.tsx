@@ -7,16 +7,16 @@ import { renderToString } from 'react-dom/server';
 
 let isRoleKnown = false;
 jest.mock('@/features/material/hooks/use-material-role', () => ({
-  useRoleRoute: (): { allowed: boolean; error: undefined } => ({
+  useRoleRoute: (): { allowed: boolean; me: { data: object | undefined } } => ({
     allowed: isRoleKnown,
-    error: undefined,
+    me: { data: isRoleKnown ? { isMaterialTeam: true } : undefined },
   }),
 }));
 jest.mock('@/features/material/hooks/use-material', () => ({
   useMaterialLocale: (): string => 'de',
 }));
-jest.mock('@/features/material/components/material-query-error', () => ({
-  MaterialQueryError: (): string => 'error',
+jest.mock('@/features/material/components/material-query-placeholder', () => ({
+  MaterialQueryPlaceholder: (): string => 'error',
 }));
 jest.mock('@/features/material/components/material-ui', () => ({
   LoadingState: (): React.ReactNode => <p>loading</p>,

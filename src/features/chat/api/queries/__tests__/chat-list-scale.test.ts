@@ -57,6 +57,7 @@ import { getChatList } from '@/features/chat/api/queries/list-chats';
 
 const ONE_TO_ONE_ID = '0190a5b2-0000-7000-8000-000000000001';
 const ANNOUNCEMENT_ID = '0190a5b2-0000-7000-8000-000000000002';
+const GROUP_ID = '0190a5b2-0000-7000-8000-000000000003';
 
 const caller = { uuid: cmsUserId(0), group_ids: [], name: 'Anna', email: 'a@example.test' };
 /** past the first 1000 users Payload hands out */
@@ -108,16 +109,19 @@ interface Membership {
 }
 
 /**
- * Postgres for one one-to-one chat and one announcement with `announcementSize` members,
- * counting every membership row a query hands back.
+ * Postgres for one one-to-one chat, one announcement with `announcementSize` members and, when
+ * `groupSize` is given, one group with that many members, counting every membership row a query
+ * hands back.
  */
 const createPrisma = (
   announcementSize: number,
+  groupSize = 0,
 ): { prisma: Record<string, unknown>; membershipRowsRead: () => number } => {
   const chats = new Map([
     [ONE_TO_ONE_ID, chatRow(ONE_TO_ONE_ID, 'ONE_TO_ONE')],
     [ANNOUNCEMENT_ID, chatRow(ANNOUNCEMENT_ID, 'ANNOUNCEMENT')],
   ]);
+  if (groupSize > 0) chats.set(GROUP_ID, chatRow(GROUP_ID, 'GROUP'));
   const membership = (userId: string, chatId: string): Membership => ({
     userId,
     chatId,
@@ -133,6 +137,15 @@ const createPrisma = (
     ...Array.from({ length: announcementSize }, (_, index) =>
       membership(cmsUserId(index), ANNOUNCEMENT_ID),
     ),
+    ...(groupSize === 0
+      ? []
+      : [
+          membership(caller.uuid, GROUP_ID),
+          // the caller is `user-0000`, so the others start at one
+          ...Array.from({ length: groupSize - 1 }, (_, index) =>
+            membership(cmsUserId(index + 1), GROUP_ID),
+          ),
+        ]),
   ];
 
   let rowsRead = 0;
@@ -170,19 +183,46 @@ const createPrisma = (
             _count: { _all: memberships.filter((m) => m.chatId === chatId).length },
           })),
         ),
-      findMany: ({
+      count: ({ where }: { where: { chatId: string } }): Promise<number> =>
+        Promise.resolve(memberships.filter((m) => m.chatId === where.chatId).length),
+      findFirst: ({
         where,
       }: {
-        where: { userId?: string; chatId?: string | { in: string[] } };
+        where: { chatId: string; userId?: { not?: string } };
+      }): Promise<unknown> => {
+        const exclude = where.userId?.not;
+        const candidate = memberships.find(
+          (m) => m.chatId === where.chatId && (exclude === undefined || m.userId !== exclude),
+        );
+        if (candidate === undefined) return Promise.resolve(null);
+        rowsRead += 1;
+        return Promise.resolve({ ...candidate, user: prismaUser(candidate.userId) });
+      },
+      findMany: ({
+        where,
+        take,
+      }: {
+        where: {
+          userId?: string | { not?: string };
+          chatId?: string | { in: string[] };
+          chatPermission?: string;
+        };
+        take?: number;
       }): Promise<unknown[]> => {
         if (typeof where.userId === 'string') {
           const own = memberships.filter((m) => m.userId === where.userId);
           return read(own.map((m) => ({ ...m, chat: chats.get(m.chatId) })));
         }
         const chatIds = typeof where.chatId === 'string' ? [where.chatId] : where.chatId?.in;
-        const members = memberships.filter(
-          (m) => chatIds?.includes(m.chatId) === true && m.userId !== caller.uuid,
-        );
+        let members = memberships.filter((m) => chatIds?.includes(m.chatId) === true);
+        if (where.chatPermission !== undefined) {
+          members = members.filter((m) => m.chatPermission === where.chatPermission);
+        }
+        if (typeof where.userId === 'object' && where.userId.not !== undefined) {
+          const exclude = where.userId.not;
+          members = members.filter((m) => m.userId !== exclude);
+        }
+        if (take !== undefined) members = members.slice(0, take);
         return read(members.map((m) => ({ ...m, user: prismaUser(m.userId) })));
       },
     },
@@ -225,6 +265,16 @@ describe('chat list and chat details at camp scale', () => {
     expect(large.membershipRowsRead()).toBe(small.membershipRowsRead());
   });
 
+  it('reads as many membership rows for the details of a group to 3000 as for one to 500', async () => {
+    const medium = createPrisma(3, 500);
+    const large = createPrisma(3, 3000);
+
+    await callerWith(medium.prisma).getChat({ chatId: GROUP_ID });
+    await callerWith(large.prisma).getChat({ chatId: GROUP_ID });
+
+    expect(large.membershipRowsRead()).toBe(medium.membershipRowsRead());
+  });
+
   it('caps the unread count of an announcement to 3000 at 1 and marks it large', async () => {
     const { prisma } = createPrisma(3000);
     const messages = prisma['message'] as { groupBy: jest.Mock };
@@ -261,6 +311,10 @@ describe('chat list and chat details at camp scale', () => {
     const details = await callerWith(prisma).getChat({ chatId: ONE_TO_ONE_ID });
 
     expect(details.name).toBe('Vorname1200 Nachname1200');
+    // the summary names the partner instead of sending the member list
+    expect(details.partner?.id).toBe(partnerId);
+    expect(details.memberCount).toBe(2);
+    expect(details.participants).toBeUndefined();
   });
 
   it('shows the members of an announcement only themselves, without reading the others', async () => {
@@ -268,7 +322,12 @@ describe('chat list and chat details at camp scale', () => {
 
     const details = await callerWith(prisma).getChat({ chatId: ANNOUNCEMENT_ID });
 
-    expect(details.participants.map((p) => p.id)).toEqual([caller.uuid]);
+    // the summary sends the caller's own membership and nothing of the 3000 others
+    expect(details.self).toEqual({ chatPermission: 'MEMBER' });
+    expect(details.memberCount).toBeUndefined();
+    expect(details.owners).toBeUndefined();
+    expect(details.heroes).toBeUndefined();
+    expect(details.participants).toBeUndefined();
     expect(membershipRowsRead()).toBe(1);
   });
 });

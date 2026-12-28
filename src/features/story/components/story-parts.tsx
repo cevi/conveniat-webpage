@@ -2,6 +2,8 @@
 
 import { Button } from '@/components/ui/buttons/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { storyTexts } from '@/features/story/story-texts';
 import type { StoryAccess, StoryFigureSummary } from '@/features/story/types';
 import type { Locale } from '@/types/types';
@@ -55,6 +57,12 @@ export const FigurePortrait: React.FC<{
     </span>
   );
 };
+
+/** In place of a part of the story that did not come: offline or failed, each with a retry. */
+export const StoryUnavailable: React.FC<{ query: UnavailableQuery; locale: Locale }> = ({
+  query,
+  locale,
+}) => <QueryUnavailable query={query} errorTitle={storyTexts.loadFailed[locale]} locale={locale} />;
 
 /** A story text: a blank line starts a new paragraph. */
 export const StoryParagraphs: React.FC<{ text: string; className?: string }> = ({

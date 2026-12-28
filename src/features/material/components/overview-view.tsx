@@ -12,14 +12,9 @@ import {
   formatDay,
   labels,
 } from '@/features/material/components/material-labels';
-import { MaterialQueryError } from '@/features/material/components/material-query-error';
+import { MaterialQueryPlaceholder } from '@/features/material/components/material-query-placeholder';
 import { chip, chipTone } from '@/features/material/components/material-status-badge';
-import {
-  EmptyState,
-  LoadingState,
-  MaterialButton,
-  Panel,
-} from '@/features/material/components/material-ui';
+import { EmptyState, MaterialButton, Panel } from '@/features/material/components/material-ui';
 import { MyLoansView } from '@/features/material/components/my-loans-view';
 import {
   MATERIAL_POLL_INTERVAL_MS,
@@ -351,8 +346,7 @@ const TeamOverview: React.FC = () => {
     ),
   );
 
-  if (dashboard.isLoading) return <LoadingState text={labels.loading[locale]} />;
-  if (!dashboard.data) return <MaterialQueryError error={dashboard.error} />;
+  if (!dashboard.data) return <MaterialQueryPlaceholder query={dashboard} />;
   const data = dashboard.data;
   const attention = buildAttention(data, locale);
 
@@ -431,9 +425,7 @@ const TeamOverview: React.FC = () => {
 /** The depot's start page: the counter's day for the material team, their own overview for others. */
 export const OverviewView: React.FC = () => {
   const trpc = useTRPC();
-  const locale = useMaterialLocale();
   const me = useQuery(trpc.material.getMe.queryOptions(undefined, materialQueryOptions));
-  if (me.isLoading) return <LoadingState text={labels.loading[locale]} />;
-  if (!me.data) return <MaterialQueryError error={me.error} />;
+  if (!me.data) return <MaterialQueryPlaceholder query={me} />;
   return me.data.isMaterialTeam ? <TeamOverview /> : <MyLoansView />;
 };

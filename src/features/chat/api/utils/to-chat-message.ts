@@ -1,5 +1,6 @@
 import type { ChatMessage } from '@/features/chat/api/types';
 import { visiblePayloadOf, withoutDeletedQuote } from '@/features/chat/api/utils/deleted-messages';
+import { type MessageSender, senderFieldsOf } from '@/features/chat/api/utils/sender-fields';
 import type { MessageThread } from '@/features/chat/api/utils/thread-summaries';
 import type { ForumOpenFlags, ForumRemovalInfo } from '@/lib/forum-shared';
 import type { MessageEventType } from '@/lib/prisma/enums';
@@ -9,7 +10,7 @@ export interface MessageRow {
   uuid: string;
   createdAt: Date;
   senderId: string | null;
-  sender?: { name: string } | null;
+  sender?: MessageSender | null;
   type: string;
   parentId: string | null;
   deletedAt?: Date | null;
@@ -56,7 +57,7 @@ export const toChatMessage = (
     createdAt: message.createdAt,
     messagePayload: payload,
     senderId: message.senderId ?? undefined,
-    ...(message.sender?.name ? { senderName: message.sender.name } : {}),
+    ...senderFieldsOf(message.senderId, message.sender),
     ...(message.senderId !== null && context.topicAdminIds?.has(message.senderId) === true
       ? { byTopicAdmin: true, kernteamLabel: context.kernteamLabels?.get(message.senderId) }
       : {}),
