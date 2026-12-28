@@ -23,6 +23,10 @@ export const MaplibreMap: React.FC<{
   ceviLogoMarkers: CeviLogoMarker[];
   mapControlOptions?: MapControlOptions | undefined;
   disableFlyTo?: boolean;
+  /** a search or a filter is on: what it found is drawn at every zoom level */
+  showLowImportanceAtAllZooms?: boolean;
+  /** the areas are only the ground behind the markers a filter found */
+  dimAreas?: boolean;
 }> = ({
   openAnnotation,
   setOpenAnnotation,
@@ -31,12 +35,20 @@ export const MaplibreMap: React.FC<{
   ceviLogoMarkers,
   mapControlOptions,
   disableFlyTo = false,
+  showLowImportanceAtAllZooms = false,
+  dimAreas = false,
 }) => {
   useFlyToAnnotation(openAnnotation, !disableFlyTo);
   useMapControls(mapControlOptions);
   useCeviLogoMarkers(ceviLogoMarkers, ceviLogoMarkerElementFactory);
-  useAnnotationPointMarkers(campMapAnnotationPoints, openAnnotation, setOpenAnnotation);
-  useAnnotationPolygons(campMapAnnotationPolygons, openAnnotation, setOpenAnnotation);
+  useAnnotationPointMarkers(campMapAnnotationPoints, openAnnotation, setOpenAnnotation, {
+    showLowImportanceAtAllZooms,
+  });
+  useAnnotationPolygons(campMapAnnotationPolygons, openAnnotation, setOpenAnnotation, {
+    // areas shown as the ground were not searched for, so they keep their zoom levels
+    showLowImportanceAtAllZooms: showLowImportanceAtAllZooms && !dimAreas,
+    dimAreas,
+  });
 
   return <></>;
 };

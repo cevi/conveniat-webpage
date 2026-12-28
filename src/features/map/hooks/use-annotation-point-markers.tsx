@@ -28,6 +28,9 @@ export const POINT_LAYER_IDS = [POINTS_LAYER_ID, MINOR_POINTS_LAYER_ID] as const
 /** Zoom level from which markers of low importance are drawn. */
 const MINOR_POINTS_MIN_ZOOM = 15.5;
 
+/** MapLibre's own upper end of a layer without one. */
+const MAX_LAYER_ZOOM = 24;
+
 const DEFAULT_MARKER_COLOR = '#78909c';
 
 /** Lower keys are placed first, so they win when two markers would collide. */
@@ -115,10 +118,23 @@ const addPointLayers = (map: MapLibreMap): void => {
   });
 };
 
+/**
+ * What a search or a filter found is drawn completely: markers of low importance at every zoom
+ * level, and each marker even where two overlap, its name only where there is room.
+ */
+const showEveryMarker = (map: MapLibreMap, isOn: boolean): void => {
+  map.setLayerZoomRange(MINOR_POINTS_LAYER_ID, isOn ? 0 : MINOR_POINTS_MIN_ZOOM, MAX_LAYER_ZOOM);
+  map.setLayoutProperty(POINTS_LAYER_ID, 'text-optional', isOn);
+  for (const layerId of POINT_LAYER_IDS) {
+    map.setLayoutProperty(layerId, 'icon-allow-overlap', isOn);
+  }
+};
+
 export const useAnnotationPointMarkers = (
   annotations: CampMapAnnotationPoint[],
   currentAnnotation: CampMapAnnotationPoint | CampMapAnnotationPolygon | undefined,
   setCurrentAnnotation: (annotation: CampMapAnnotationPoint | undefined) => void,
+  { showLowImportanceAtAllZooms = false }: { showLowImportanceAtAllZooms?: boolean } = {},
 ): void => {
   const map = useMap();
   const { starredEntries } = useStar();
@@ -152,6 +168,7 @@ export const useAnnotationPointMarkers = (
       } else {
         void source.setData(data);
       }
+      showEveryMarker(map, showLowImportanceAtAllZooms);
     };
 
     const run = (): void => {
@@ -171,7 +188,7 @@ export const useAnnotationPointMarkers = (
       cancelled = true;
       map.off('idle', run);
     };
-  }, [map, annotations, selectedId, starredEntries]);
+  }, [map, annotations, selectedId, starredEntries, showLowImportanceAtAllZooms]);
 
   // the selected annotation, drawn as a dropped pin with its name
   useEffect(() => {

@@ -15,8 +15,8 @@ export type LocateState = 'idle' | 'searching' | 'active' | 'denied' | 'unavaila
 
 /**
  * Finding oneself on the map, from a button the page draws itself. MapLibre's control does the
- * work, the dot and the following, but its own button is hidden: it would sit apart from the
- * search, in the corner the search row takes. Its events become a state the button can show.
+ * work, the dot and the following, but its own button is hidden: it would sit in the corner the
+ * search takes. Its events become a state the button can show.
  */
 export const useLocateControl = (): {
   locate: () => void;

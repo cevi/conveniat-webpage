@@ -6,6 +6,7 @@ import { MapSearchRow } from '@/features/map/components/map-search-row';
 import { MapUnavailableFallback } from '@/features/map/components/map-unavailable-fallback';
 import { MapContextProvider } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import { MaplibreMap } from '@/features/map/components/maplibre-renderer/maplibre-map';
+import { useMapFilter } from '@/features/map/hooks/use-map-filter';
 import { useMapInitialization } from '@/features/map/hooks/use-map-initialization';
 import { useMapSearchTerm } from '@/features/map/hooks/use-map-search-term';
 import { useMapUrlSync } from '@/features/map/hooks/use-map-url-sync';
@@ -15,13 +16,14 @@ import type {
   CeviLogoMarker,
   InitialMapPose,
   MapControlOptions,
-  MapQuartier,
 } from '@/features/map/types/types';
+import type { MapFilterId } from '@/features/map/utils/map-filters';
+import { matchesFilter, matchesSearch } from '@/features/map/utils/map-filters';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useStar } from '@/hooks/use-star';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { quartierRufnameOf, shortQuartierName } from '@/utils/quartier-names';
 import { reactToDomElement } from '@/utils/react-to-dom-element';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useSearchParams } from 'next/navigation';
@@ -35,23 +37,6 @@ import { useQuery } from '@tanstack/react-query';
  * Used by the `useCeviLogoMarkers` hook.
  * @returns a DOM element with the Cevi Logo SVG
  */
-/**
- * Whether a place answers a search: by its own name, or by its Quartier's name, Rufname or
- * short name, "Quartier 5 - Greif", "Greif" or "Q5".
- */
-const matchesSearch = (
-  annotation: { title: string; quartier?: MapQuartier | undefined },
-  searchTerm: string,
-): boolean => {
-  const term = searchTerm.toLowerCase();
-  const { quartier } = annotation;
-  const names =
-    quartier === undefined
-      ? [annotation.title]
-      : [annotation.title, quartier.name, quartierRufnameOf(quartier), shortQuartierName(quartier)];
-  return names.some((name) => name.toLowerCase().includes(term));
-};
-
 export const ceviLogoMarkerElementFactory = (): HTMLElement =>
   reactToDomElement(<CeviLogo className="h-5 w-5" />);
 
@@ -203,39 +188,80 @@ export const MapLibreRenderer = ({
     );
   }, [annotationPolygons, openAnnotation?.id]);
 
-  // Filter annotations based on search term
-  const filteredAnnotationPoints = useMemo(() => {
-    if (searchTerm === '') {
-      return visibleAnnotationPoints;
-    }
-    return visibleAnnotationPoints.filter((annotation) => matchesSearch(annotation, searchTerm));
-  }, [visibleAnnotationPoints, searchTerm]);
+  const { starredEntries } = useStar();
+  const visibleAnnotations = useMemo(
+    () => [...visibleAnnotationPoints, ...visibleAnnotationPolygons],
+    [visibleAnnotationPoints, visibleAnnotationPolygons],
+  );
+  const { filters, activeFilter, setActiveFilter } = useMapFilter(
+    visibleAnnotations,
+    starredEntries,
+  );
+  const isNarrowed = searchTerm.trim() !== '' || activeFilter !== undefined;
 
-  const filteredAnnotationPolygons = useMemo(() => {
-    if (searchTerm === '') {
-      return visibleAnnotationPolygons;
-    }
-    return visibleAnnotationPolygons.filter((annotation) => matchesSearch(annotation, searchTerm));
-  }, [visibleAnnotationPolygons, searchTerm]);
+  // What the search and the filter leave of the places
+  const filteredAnnotationPoints = useMemo(
+    () =>
+      isNarrowed
+        ? visibleAnnotationPoints.filter(
+            (annotation) =>
+              matchesFilter(annotation, activeFilter, starredEntries) &&
+              matchesSearch(annotation, searchTerm),
+          )
+        : visibleAnnotationPoints,
+    [visibleAnnotationPoints, isNarrowed, activeFilter, starredEntries, searchTerm],
+  );
+  const filteredAnnotationPolygons = useMemo(
+    () =>
+      isNarrowed
+        ? visibleAnnotationPolygons.filter(
+            (annotation) =>
+              matchesFilter(annotation, activeFilter, starredEntries) &&
+              matchesSearch(annotation, searchTerm),
+          )
+        : visibleAnnotationPolygons,
+    [visibleAnnotationPolygons, isNarrowed, activeFilter, starredEntries, searchTerm],
+  );
 
   const searchResults = useMemo(
     () => [...filteredAnnotationPoints, ...filteredAnnotationPolygons],
     [filteredAnnotationPoints, filteredAnnotationPolygons],
   );
 
-  const handleSearch = useCallback(
-    (term: string) => {
-      setSearchTerm(term);
+  // A filter that finds markers only keeps every area, faintly, to show where on the Lagerplatz
+  // they are.
+  const dimAreas = activeFilter !== undefined && filteredAnnotationPolygons.length === 0;
+
+  /** Closes the open place when a new search or filter takes it off the map. */
+  const closeUnlessFound = useCallback(
+    (term: string, filterId: MapFilterId | undefined): void => {
       if (
-        openAnnotation &&
-        term !== '' &&
-        !filteredAnnotationPoints.some((a) => a.id === openAnnotation.id) &&
-        !filteredAnnotationPolygons.some((a) => a.id === openAnnotation.id)
+        openAnnotation !== undefined &&
+        !(
+          matchesFilter(openAnnotation, filterId, starredEntries) &&
+          matchesSearch(openAnnotation, term)
+        )
       ) {
         setOpenAnnotation(undefined);
       }
     },
-    [openAnnotation, filteredAnnotationPoints, filteredAnnotationPolygons, setSearchTerm],
+    [openAnnotation, starredEntries],
+  );
+
+  const handleSearch = useCallback(
+    (term: string) => {
+      setSearchTerm(term);
+      closeUnlessFound(term, activeFilter);
+    },
+    [setSearchTerm, closeUnlessFound, activeFilter],
+  );
+
+  const handleFilter = useCallback(
+    (filterId: MapFilterId | undefined) => {
+      setActiveFilter(filterId);
+      closeUnlessFound(searchTerm, filterId);
+    },
+    [setActiveFilter, closeUnlessFound, searchTerm],
   );
 
   // MapLibre could not acquire a WebGL context; degrade instead of crashing the page.
@@ -255,7 +281,14 @@ export const MapLibreRenderer = ({
       <div className="h-full w-full" ref={(element) => setMapContainer(element ?? undefined)} />
       {/* the picker brings its own bar, with the way back and the locate button */}
       {enableSearch && !isPickingForumSpot && (
-        <MapSearchRow value={searchTerm} onSearch={handleSearch} results={searchResults} />
+        <MapSearchRow
+          value={searchTerm}
+          onSearch={handleSearch}
+          results={searchResults}
+          filters={filters}
+          activeFilter={activeFilter}
+          onFilter={handleFilter}
+        />
       )}
       {/* the forum belongs to the camp map, not to the small maps of a block or a message */}
       {enableSearch && (
@@ -268,9 +301,13 @@ export const MapLibreRenderer = ({
         openAnnotation={openAnnotation}
         setOpenAnnotation={isPickingForumSpot ? noAnnotation : setOpenAnnotation}
         campMapAnnotationPoints={filteredAnnotationPoints}
-        campMapAnnotationPolygons={filteredAnnotationPolygons}
+        campMapAnnotationPolygons={
+          dimAreas ? visibleAnnotationPolygons : filteredAnnotationPolygons
+        }
+        showLowImportanceAtAllZooms={isNarrowed}
+        dimAreas={dimAreas}
         ceviLogoMarkers={ceviLogoMarkers}
-        // the search row brings its own locate button
+        // the page draws its own locate button
         mapControlOptions={{
           homeBearing: initialMapPose.bearing ?? 0,
           ...mapControlOptions,

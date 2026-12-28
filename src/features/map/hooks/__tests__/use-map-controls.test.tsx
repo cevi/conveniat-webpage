@@ -118,9 +118,10 @@ const compassOf = (container: HTMLElement): HTMLButtonElement => {
 
 describe('the compass on a map that starts turned', () => {
   it('turns the map north first, then back to where it started', () => {
-    const { map, container } = createFakeMap(HOME_BEARING);
+    const { map, container, setBearing } = createFakeMap(HOME_BEARING);
     renderControls(map, HOME_BEARING);
     const compass = compassOf(container);
+    setBearing(12);
 
     compass.click();
     expect(map.getBearing()).toBe(0);
@@ -144,12 +145,37 @@ describe('the compass on a map that starts turned', () => {
   });
 
   it('only turns north on a map whose home is north', () => {
-    const { map, container } = createFakeMap(0);
+    const { map, container, setBearing } = createFakeMap(0);
     renderControls(map, 0);
     const compass = compassOf(container);
+    setBearing(12);
 
     compass.click();
     expect(map.getBearing()).toBe(0);
     expect(compass.getAttribute('aria-label')).toBe('Karte nach Norden ausrichten');
+  });
+
+  it('is there only while the map is turned away from where it started', () => {
+    const { map, container, setBearing } = createFakeMap(HOME_BEARING);
+    renderControls(map, HOME_BEARING);
+    const compass = compassOf(container);
+    expect(compass).not.toBeVisible();
+
+    setBearing(HOME_BEARING + 5);
+    expect(compass).toBeVisible();
+    setBearing(0);
+    expect(compass).toBeVisible();
+
+    setBearing(HOME_BEARING + 0.2);
+    expect(compass).not.toBeVisible();
+  });
+
+  it('knows its home on both sides of a full turn', () => {
+    const { map, container, setBearing } = createFakeMap(-90);
+    renderControls(map, 270);
+    expect(compassOf(container)).not.toBeVisible();
+
+    setBearing(90);
+    expect(compassOf(container)).toBeVisible();
   });
 });

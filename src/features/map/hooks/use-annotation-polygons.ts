@@ -25,6 +25,14 @@ const POLYGONS_WASH_LAYER_ID = 'all-polygons-wash-layer';
 const POLYGON_LABELS_SOURCE_ID = 'polygon-labels-source';
 const POLYGON_LABELS_LAYER_ID = 'polygon-labels-layer';
 
+/** How strongly the areas are drawn: as such, and as the ground behind the markers of a filter. */
+const AREA_OPACITY = {
+  wash: { normal: 0.3, dimmed: 0.1 },
+  fill: { normal: 0.28, dimmed: 0.12 },
+  outline: { normal: 1, dimmed: 0.35 },
+  label: { normal: 1, dimmed: 0.55 },
+};
+
 /** Lower keys are placed first, so they win when two names would collide. */
 const LABEL_RANK: Record<CampMapAnnotationPolygon['importance'], number> = {
   high: 0,
@@ -92,6 +100,10 @@ export const useAnnotationPolygons = (
   setCurrentAnnotation: (
     annotation: CampMapAnnotationPoint | CampMapAnnotationPolygon | undefined,
   ) => void,
+  {
+    showLowImportanceAtAllZooms = false,
+    dimAreas = false,
+  }: { showLowImportanceAtAllZooms?: boolean; dimAreas?: boolean } = {},
 ): void => {
   const map = useMap();
 
@@ -140,6 +152,7 @@ export const useAnnotationPolygons = (
 
       const filter: FilterSpecification = [
         'any',
+        showLowImportanceAtAllZooms,
         ['==', ['get', 'importance'], 'high'],
         ['all', ['==', ['get', 'importance'], 'medium'], zoom >= 14],
         ['all', ['==', ['get', 'importance'], 'low'], zoom >= 16],
@@ -174,7 +187,7 @@ export const useAnnotationPolygons = (
               'line-color': ['get', 'color'],
               'line-width': ['interpolate', ['linear'], ['zoom'], 14, 6, 18, 22],
               'line-blur': ['interpolate', ['linear'], ['zoom'], 14, 5, 18, 16],
-              'line-opacity': 0.3,
+              'line-opacity': AREA_OPACITY.wash.normal,
             },
           },
           beneathMarkers(map),
@@ -190,7 +203,7 @@ export const useAnnotationPolygons = (
             source: POLYGONS_SOURCE_ID,
             paint: {
               'fill-color': ['get', 'color'],
-              'fill-opacity': 0.28,
+              'fill-opacity': AREA_OPACITY.fill.normal,
             },
           },
           beneathMarkers(map),
@@ -328,7 +341,31 @@ export const useAnnotationPolygons = (
     // the selection only seeds the outline when the layers are first added; the selection
     // effect below keeps it current
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, annotations]);
+  }, [map, annotations, showLowImportanceAtAllZooms]);
+
+  // Effect for fading the areas while a filter shows markers on them
+  useEffect(() => {
+    if (!map) return;
+    const strength = dimAreas ? 'dimmed' : 'normal';
+
+    const applyOpacity = (): void => {
+      // the layers are added once the style is ready; the map settles again after that
+      if (map.getLayer(POLYGON_LABELS_LAYER_ID) === undefined) return;
+      map.off('idle', applyOpacity);
+      const { wash, fill, outline, label } = AREA_OPACITY;
+      map.setPaintProperty(POLYGONS_WASH_LAYER_ID, 'line-opacity', wash[strength]);
+      map.setPaintProperty(POLYGONS_FILL_LAYER_ID, 'fill-opacity', fill[strength]);
+      map.setPaintProperty(POLYGONS_OUTLINE_LAYER_ID, 'line-opacity', outline[strength]);
+      map.setPaintProperty(POLYGON_LABELS_LAYER_ID, 'text-opacity', label[strength]);
+      map.setPaintProperty(POLYGON_LABELS_LAYER_ID, 'icon-opacity', label[strength]);
+    };
+
+    map.on('idle', applyOpacity);
+    applyOpacity();
+    return (): void => {
+      map.off('idle', applyOpacity);
+    };
+  }, [map, dimAreas]);
 
   // Effect for updating the polygon source data when annotations change (after initial setup)
   useEffect(() => {

@@ -9,8 +9,13 @@ import { useEffect, useRef } from 'react';
 const SETTLE_MS = 350;
 /** a single place is shown close enough to read its name, no closer */
 const MAX_ZOOM = 17;
-/** the search row covers the top of the map */
-const PADDING = { top: 80, bottom: 40, left: 40, right: 40 };
+/** the scale and the swisstopo credit cover the bottom of the map */
+const PADDING = { bottom: 48, left: 40, right: 40 };
+/** the search and the chips cover the top of the map, and a filter adds its count below them */
+const PADDING_TOP = 120;
+const PADDING_TOP_WITH_COUNT = 160;
+
+const NOTHING_FITTED = { term: '', filterId: undefined };
 
 /** every corner of a place: a polygon's outline, a point's position */
 const cornersOf = (
@@ -24,42 +29,52 @@ const cornersOf = (
 };
 
 /**
- * Moves the map to what a search found: the place itself when there is one, all of them when
- * there are several. Filtering alone left a match off-screen, so nothing seemed to happen.
+ * Moves the map to what a search or a filter found: the place itself when there is one, all of
+ * them when there are several. A match left off-screen would look as if nothing had happened.
  */
 export const useFitToSearchResults = (
   searchTerm: string,
   results: readonly (CampMapAnnotationPoint | CampMapAnnotationPolygon)[],
+  filterId?: string,
 ): void => {
   const map = useMap();
-  // The map moves when the search changes, not whenever this effect runs again: the results are
-  // refreshed in the background, and a page shown again runs its effects anew. Either moved the
-  // map back to the search while the user looked at something else.
-  const fittedSearchTerm = useRef('');
+  // The map moves when the search or the filter changes, not whenever this effect runs again: the
+  // results are refreshed in the background, and a page shown again runs its effects anew. Either
+  // would move the map back to the search while the user looks at something else.
+  const fitted = useRef<{ term: string; filterId: string | undefined }>(NOTHING_FITTED);
 
   useEffect(() => {
-    if (searchTerm.trim() === '') {
-      fittedSearchTerm.current = '';
+    const term = searchTerm.trim();
+    if (term === '' && filterId === undefined) {
+      fitted.current = NOTHING_FITTED;
       return;
     }
-    if (map === undefined || searchTerm === fittedSearchTerm.current) return;
+    const isNewFilter = filterId !== fitted.current.filterId;
+    if (map === undefined || (term === fitted.current.term && !isNewFilter)) return;
     const coordinates = results.flatMap((annotation) => cornersOf(annotation));
     const [first] = coordinates;
     if (first === undefined) return;
 
-    const timer = setTimeout(() => {
-      fittedSearchTerm.current = searchTerm;
+    const move = (): void => {
+      fitted.current = { term, filterId };
       const bounds = coordinates.reduce(
         (sum, point) => sum.extend(point),
         new LngLatBounds(first, first),
       );
       const reduceMotion = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
       map.fitBounds(bounds, {
-        padding: PADDING,
+        padding: {
+          ...PADDING,
+          top: filterId === undefined ? PADDING_TOP : PADDING_TOP_WITH_COUNT,
+        },
         maxZoom: MAX_ZOOM,
+        // MapLibre turns the map north without it, away from how the camp map lies
+        bearing: map.getBearing(),
         duration: reduceMotion ? 0 : 400,
       });
-    }, SETTLE_MS);
+    };
+    // a tap on a filter is a finished choice, a letter may be followed by the next
+    const timer = setTimeout(move, isNewFilter ? 0 : SETTLE_MS);
     return (): void => clearTimeout(timer);
-  }, [map, searchTerm, results]);
+  }, [map, searchTerm, filterId, results]);
 };
