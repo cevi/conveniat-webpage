@@ -137,6 +137,11 @@ export const environmentVariables = createEnv({
 
     CEVI_DB_CLIENT_ID: z.string().min(1),
     CEVI_DB_CLIENT_SECRET: z.string().min(1),
+    /**
+     * "Gültigkeit Refresh Token (Tage)" of this deployment's OAuth application in Cevi.DB, whose
+     * own default is 7. A session lives as long, so never set it higher than Cevi.DB has it.
+     */
+    CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS: z.coerce.number().int().min(1).default(7),
     S3_ACCESS_KEY_ID: z.string().min(5),
     S3_SECRET_ACCESS_KEY: z.string().min(5),
     S3_BUCKET_NAME: z.string().min(5),

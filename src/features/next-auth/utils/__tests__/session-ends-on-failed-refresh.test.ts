@@ -27,6 +27,7 @@ jest.mock('@/config/environment-variables', () => ({
     HITOBITO_FORWARD_URL: 'https://cevi.db.test',
     CEVI_DB_CLIENT_ID: 'client',
     CEVI_DB_CLIENT_SECRET: 'secret',
+    CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS: 21,
   },
 }));
 
@@ -59,6 +60,10 @@ const answer = (status: number, body: unknown): Response =>
     text: () => Promise.resolve(JSON.stringify(body)),
     json: () => Promise.resolve(body),
   }) as unknown as Response;
+
+it('keeps a session as many days as Cevi.DB keeps its refresh token', () => {
+  expect(authOptions.session?.maxAge).toBe(21 * 24 * 60 * 60);
+});
 
 describe('a session whose access token has expired', () => {
   const fetchMock = jest.fn<Promise<Response>, [string, RequestInit?]>();
