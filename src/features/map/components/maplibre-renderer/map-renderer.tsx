@@ -74,8 +74,9 @@ export const MapLibreRenderer = ({
 }: {
   initialMapPose: InitialMapPose;
   ceviLogoMarkers: CeviLogoMarker[];
-  campMapAnnotationPoints: CampMapAnnotationPoint[];
-  campMapAnnotationPolygons: CampMapAnnotationPolygon[];
+  /** The only places to show. The map shows every place of the camp when both lists are omitted. */
+  campMapAnnotationPoints?: CampMapAnnotationPoint[];
+  campMapAnnotationPolygons?: CampMapAnnotationPolygon[];
   limitUsage?: boolean;
   validateStyle?: boolean;
   mapControlOptions?: MapControlOptions | undefined;
@@ -98,9 +99,9 @@ export const MapLibreRenderer = ({
   >(() => {
     // Initialize with selected annotation if provided
     if (selectedAnnotationId !== undefined && selectedAnnotationId !== '') {
-      const selectedPoint = campMapAnnotationPoints.find((a) => a.id === selectedAnnotationId);
+      const selectedPoint = campMapAnnotationPoints?.find((a) => a.id === selectedAnnotationId);
       if (selectedPoint) return selectedPoint;
-      const selectedPolygon = campMapAnnotationPolygons.find((a) => a.id === selectedAnnotationId);
+      const selectedPolygon = campMapAnnotationPolygons?.find((a) => a.id === selectedAnnotationId);
       if (selectedPolygon) return selectedPolygon;
     }
     return;
@@ -110,34 +111,32 @@ export const MapLibreRenderer = ({
   const closeDrawer = useCallback(() => setOpenAnnotation(undefined), []);
   const locale = useCurrentLocale(i18nConfig) as Locale;
 
-  // The places come from the query cache: restored from the device at once, offline as well,
-  // and refreshed in the background, see `query-client.ts`. The props only stand in until the
-  // cache holds a copy.
-  const { data: mapData } = useQuery(trpc.map.getMapAnnotations.queryOptions({ locale }));
+  // A map that names its places shows those and nothing else. Every other map shows the whole
+  // camp, from the query cache: restored from the device at once, offline as well, and refreshed
+  // in the background, see `query-client.ts`.
+  const showsWholeCamp =
+    campMapAnnotationPoints === undefined && campMapAnnotationPolygons === undefined;
+  const { data: mapData } = useQuery(
+    trpc.map.getMapAnnotations.queryOptions({ locale }, { enabled: showsWholeCamp }),
+  );
   // the persisted query cache may hold anything an older version stored under this key
-  const annotationPoints = useMemo(
-    () =>
-      Array.isArray(mapData?.campMapAnnotationPoints)
-        ? mapData.campMapAnnotationPoints
-        : campMapAnnotationPoints,
-    [mapData, campMapAnnotationPoints],
-  );
-  const annotationPolygons = useMemo(
-    () =>
-      Array.isArray(mapData?.campMapAnnotationPolygons)
-        ? mapData.campMapAnnotationPolygons
-        : campMapAnnotationPolygons,
-    [mapData, campMapAnnotationPolygons],
-  );
+  const annotationPoints = useMemo(() => {
+    if (!showsWholeCamp) return campMapAnnotationPoints ?? [];
+    return Array.isArray(mapData?.campMapAnnotationPoints) ? mapData.campMapAnnotationPoints : [];
+  }, [showsWholeCamp, mapData, campMapAnnotationPoints]);
+  const annotationPolygons = useMemo(() => {
+    if (!showsWholeCamp) return campMapAnnotationPolygons ?? [];
+    return Array.isArray(mapData?.campMapAnnotationPolygons)
+      ? mapData.campMapAnnotationPolygons
+      : [];
+  }, [showsWholeCamp, mapData, campMapAnnotationPolygons]);
 
   /*
    * Keep the selected annotation resolved against the annotations actually on the map.
    *
-   * The initial state is read once, from the props - but this component then fetches the whole
-   * annotation set itself and replaces them. A caller that asks for an annotation the passed
-   * arrays did not contain (a mini map handed a polygon, a deep link opened before the data
-   * arrived) therefore had nothing selected, and nothing on the map was marked as the one being
-   * asked about.
+   * The initial state is read once, from the props - but the annotations may arrive later, from
+   * the query cache or from the caller. A place asked for before that (a deep link) would
+   * otherwise never be selected, and nothing on the map would be marked as the one asked about.
    */
   useEffect(() => {
     if (selectedAnnotationId === undefined || selectedAnnotationId === '') return;
@@ -153,18 +152,13 @@ export const MapLibreRenderer = ({
 
   // Sync openAnnotation reference when state updates
   useEffect(() => {
-    if (openAnnotation) {
-      const updatedPoint = annotationPoints.find((a) => a.id === openAnnotation.id);
-      if (updatedPoint && updatedPoint !== openAnnotation) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setOpenAnnotation(updatedPoint);
-        return;
-      }
-      const updatedPolygon = annotationPolygons.find((a) => a.id === openAnnotation.id);
-      if (updatedPolygon && updatedPolygon !== openAnnotation) {
-        setOpenAnnotation(updatedPolygon);
-      }
-    }
+    if (openAnnotation === undefined) return;
+    // the point first, as in the effect above: an area may have a pin with the same id
+    const updated =
+      annotationPoints.find((a) => a.id === openAnnotation.id) ??
+      annotationPolygons.find((a) => a.id === openAnnotation.id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (updated !== undefined && updated !== openAnnotation) setOpenAnnotation(updated);
   }, [annotationPoints, annotationPolygons, openAnnotation]);
 
   const { map, initializationFailed } = useMapInitialization(mapContainer, {

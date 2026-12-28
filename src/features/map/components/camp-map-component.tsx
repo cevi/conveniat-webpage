@@ -1,6 +1,7 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { MapLibreRenderer } from '@/features/map/components/map-renderer-wrapper';
 import type { InitialMapPose } from '@/features/map/types/types';
+import { getCampMapBearing } from '@/features/map/utils/camp-map-bearing';
 import type React from 'react';
 import 'server-only';
 
@@ -15,16 +16,10 @@ function parseEnvironmentMapCenter(): [number, number] {
   return [Number.parseFloat(parts[0] ?? ''), Number.parseFloat(parts[1] ?? '')];
 }
 
-function parseEnvironmentMapBearing(): number {
-  // production skips the env validation, so this arrives as a raw string or not at all
-  const bearing = Number.parseFloat(String(environmentVariables.CAMP_MAP_INITIAL_BEARING));
-  return Number.isNaN(bearing) ? 0 : bearing;
-}
-
 const initialMapPoseObergoms: InitialMapPose = {
   initialMapCenter: parseEnvironmentMapCenter(),
   zoom: environmentVariables.CAMP_MAP_INITIAL_ZOOM,
-  bearing: parseEnvironmentMapBearing(),
+  bearing: getCampMapBearing(),
 };
 
 /**

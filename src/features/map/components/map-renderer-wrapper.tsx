@@ -58,6 +58,7 @@ const LazyMiniMapLibreRenderer = dynamic(
 export interface MapLibreRendererProperties {
   initialMapPose: InitialMapPose;
   ceviLogoMarkers: CeviLogoMarker[];
+  /** The only places to show. The map shows every place of the camp when both lists are omitted. */
   campMapAnnotationPoints?: CampMapAnnotationPoint[];
   campMapAnnotationPolygons?: CampMapAnnotationPolygon[];
   limitUsage?: boolean;
@@ -97,10 +98,6 @@ export const MapLibreRenderer = ({
   const reference = useRef<HTMLDivElement>(null);
   const isVisible = useIntersectionObserver(reference);
 
-  // default values for optional parameters
-  campMapAnnotationPoints ??= [];
-  campMapAnnotationPolygons ??= [];
-
   return (
     <div ref={reference} className="h-full w-full">
       {isVisible ? (
@@ -108,8 +105,8 @@ export const MapLibreRenderer = ({
           <LazyMapLibreRenderer
             initialMapPose={initialMapPose}
             ceviLogoMarkers={ceviLogoMarkers}
-            campMapAnnotationPoints={campMapAnnotationPoints}
-            campMapAnnotationPolygons={campMapAnnotationPolygons}
+            {...(campMapAnnotationPoints !== undefined && { campMapAnnotationPoints })}
+            {...(campMapAnnotationPolygons !== undefined && { campMapAnnotationPolygons })}
             limitUsage={limitUsage}
             validateStyle={validateStyle}
             mapControlOptions={mapControlOptions}
@@ -150,10 +147,6 @@ export const MiniMapLibreRenderer = ({
   const reference = useRef<HTMLDivElement>(null);
   const isVisible = useIntersectionObserver(reference);
 
-  // default values for optional parameters
-  campMapAnnotationPoints ??= [];
-  campMapAnnotationPolygons ??= [];
-
   return (
     <div ref={reference} className="h-full w-full">
       {isVisible ? (
@@ -161,8 +154,8 @@ export const MiniMapLibreRenderer = ({
           <LazyMiniMapLibreRenderer
             initialMapPose={initialMapPose}
             ceviLogoMarkers={ceviLogoMarkers}
-            campMapAnnotationPoints={campMapAnnotationPoints}
-            campMapAnnotationPolygons={campMapAnnotationPolygons}
+            {...(campMapAnnotationPoints !== undefined && { campMapAnnotationPoints })}
+            {...(campMapAnnotationPolygons !== undefined && { campMapAnnotationPolygons })}
             limitUsage={limitUsage}
             validateStyle={validateStyle}
             mapControlOptions={mapControlOptions}
