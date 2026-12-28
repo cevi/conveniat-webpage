@@ -1,4 +1,5 @@
 import { listRoleGroups } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import type { AccessGroupSizes } from '@/features/payload-cms/payload-cms/utils/access-group-sizes';
 import type { User } from '@/features/payload-cms/payload-types';
 import type { GroupRole } from '@/lib/hitobito/services/group.service';
 import type { Payload } from 'payload';
@@ -21,6 +22,8 @@ export interface AccessGroupSyncResult {
   failed: number[];
   usersWritten: number;
   usersFailed: number;
+  /** How many people are in each group that was read, with or without a user here. */
+  groupSizes: AccessGroupSizes;
 }
 
 const toKey = (group: UserGroup): string =>
@@ -45,6 +48,7 @@ export const syncAccessGroupMembers = async (
   const notReadable: number[] = [];
   const failed: number[] = [];
   const readGroupIds = new Set<number>();
+  const groupSizes: AccessGroupSizes = {};
   const groupsByPerson = new Map<number, UserGroup[]>();
   let lastError: unknown;
 
@@ -57,6 +61,7 @@ export const syncAccessGroupMembers = async (
       }
       const name = await source.getGroupName(String(groupId));
       readGroupIds.add(groupId);
+      groupSizes[groupId] = new Set(roles.map(({ personId }) => personId)).size;
       for (const { personId, roleName, roleClass } of roles) {
         groupsByPerson.set(personId, [
           ...(groupsByPerson.get(personId) ?? []),
@@ -73,7 +78,7 @@ export const syncAccessGroupMembers = async (
     }
   }
 
-  const result = { read: readGroupIds.size, notReadable, failed };
+  const result = { read: readGroupIds.size, notReadable, failed, groupSizes };
   if (readGroupIds.size === 0) {
     if (failed.length > 0) {
       throw new Error('No Cevi.DB group with rights could be read', { cause: lastError });

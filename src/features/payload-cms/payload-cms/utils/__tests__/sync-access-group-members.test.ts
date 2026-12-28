@@ -80,6 +80,17 @@ describe('syncAccessGroupMembers', () => {
     expect(result).toMatchObject({ read: 2, usersWritten: 2 });
   });
 
+  it('counts everyone in a group once, also without a user here, and only where it could read', async () => {
+    const { payload } = fakePayload({ 1: [inGroup(10)] });
+
+    const { groupSizes } = await syncAccessGroupMembers(
+      payload,
+      source({ 10: [role(1), role(1), role(2)], 20: undefined }),
+    );
+
+    expect(groupSizes).toEqual({ 10: 2 });
+  });
+
   it('writes nobody whose groups are unchanged', async () => {
     const { payload, update } = fakePayload({ 1: [inGroup(10), inGroup(99)] });
 

@@ -47,7 +47,19 @@ const GroupMembers: React.FC<{ data: OverviewPageData; column: GroupColumn }> = 
   column,
 }) => {
   const count = countPeople(column.memberCount, locale);
-  if (column.memberCount === 0) return count;
+  const missing = column.neverLoggedInCount > 0 && (
+    <p className="mt-1 mb-0 text-xs text-(--theme-elevation-600)">
+      + {column.neverLoggedInCount} {texts.neverLoggedIn[locale]}
+    </p>
+  );
+  if (column.memberCount === 0) {
+    return (
+      <>
+        {count}
+        {missing}
+      </>
+    );
+  }
   const unlisted = column.memberCount - column.members.length;
   const names = (
     <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
@@ -83,6 +95,7 @@ const GroupMembers: React.FC<{ data: OverviewPageData; column: GroupColumn }> = 
       ) : (
         names
       )}
+      {missing}
     </>
   );
 };

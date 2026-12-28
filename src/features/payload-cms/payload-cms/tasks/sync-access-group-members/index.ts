@@ -8,6 +8,7 @@ import {
   scheduleUnlessQueued,
   type ScheduleDecision,
 } from '@/features/payload-cms/payload-cms/tasks/schedule-decision';
+import { storeAccessGroupSizes } from '@/features/payload-cms/payload-cms/utils/access-group-sizes';
 import { syncAccessGroupMembers } from '@/features/payload-cms/payload-cms/utils/sync-access-group-members';
 import { Hitobito, HITOBITO_CONFIG } from '@/lib/hitobito';
 import { withSpan } from '@/utils/tracing-helpers';
@@ -70,6 +71,13 @@ export const syncAccessGroupMembersTask: TaskConfig<'syncAccessGroupMembers'> = 
           getGroupName: (groupId) => groups.getGroupName(groupId),
           listRoles: (groupId) => groups.listRoles(groupId),
         });
+        try {
+          const { redis } = await import('@/lib/db/redis');
+          await storeAccessGroupSizes(redis, synced.groupSizes);
+        } catch (error: unknown) {
+          // the rights are synced; only the access overview lacks a number until the next run
+          payload.logger.warn({ err: error }, 'Could not store the sizes of the Cevi.DB groups');
+        }
         span.setAttributes({
           'access_groups.read': synced.read,
           'access_groups.not_readable': synced.notReadable.length,
