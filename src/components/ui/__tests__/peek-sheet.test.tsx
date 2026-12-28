@@ -4,7 +4,7 @@
 
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import type { SheetSnap } from '@/components/ui/peek-sheet';
-import { settleSheet } from '@/components/ui/peek-sheet';
+import { settleSheet, snapHeightsIn } from '@/components/ui/peek-sheet';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 import { useState } from 'react';
@@ -36,6 +36,7 @@ const PageWithSheet: React.FC<{ onPin?: () => void }> = ({ onPin }) => {
         contentKey="tent"
         areaAttribute="data-covered"
       >
+        <p data-sheet-peek="">Jetzt geöffnet</p>
         <p>Täglich</p>
       </BottomSheet>
     </>
@@ -47,6 +48,21 @@ const openSheet = (): HTMLElement => {
   act(() => pin.focus());
   fireEvent.click(pin);
   return pin;
+};
+
+const rectangle = (top: number, height: number): DOMRect =>
+  ({ top, height, bottom: top + height }) as DOMRect;
+
+/** The grabber and the title take 80px, and the part for the peek ends 120px below them. */
+const layOut = (contentHeight: number): void => {
+  jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if ('sheetHeader' in this.dataset) return rectangle(500, 80);
+    if ('sheetPeek' in this.dataset) return rectangle(580, 120);
+    if ('sheetContent' in this.dataset) return rectangle(580, contentHeight);
+    return rectangle(0, 0);
+  });
 };
 
 describe('BottomSheet with modal={false}', () => {
@@ -76,7 +92,13 @@ describe('BottomSheet with modal={false}', () => {
       fireEvent.click(screen.getByRole('button', { name }));
       heights.push(area?.style.height);
     }
-    expect(heights).toEqual(['min(236px, 50dvh)', '50dvh', '85dvh', 'min(236px, 50dvh)']);
+    const peek = 'min(var(--sheet-peek, 236px), 45dvh)';
+    expect(heights).toEqual([
+      peek,
+      'min(var(--sheet-content, 100dvh), 50dvh)',
+      'min(var(--sheet-content, 100dvh), 85dvh)',
+      peek,
+    ]);
   });
 
   it('tells the page how much of it to keep clear, until it is closed', () => {
@@ -85,12 +107,43 @@ describe('BottomSheet with modal={false}', () => {
     expect(height()).toBe('');
 
     openSheet();
-    expect(height()).toBe('min(236px, 50dvh)');
+    expect(height()).toContain('--sheet-peek');
     fireEvent.click(screen.getByRole('button', { name: 'Mehr anzeigen' }));
-    expect(height()).toBe('50dvh');
+    expect(height()).toContain('50dvh');
 
     fireEvent.click(screen.getByRole('button', { name: 'Schliessen' }));
     expect(height()).toBe('');
+  });
+
+  describe('with its content measured', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('ends its peek where the marked part ends', () => {
+      layOut(900);
+      const { container } = render(<PageWithSheet />);
+      openSheet();
+      expect(container.style.getPropertyValue('--sheet-peek')).toBe('200px');
+      expect(container.style.getPropertyValue('--sheet-content')).toBe('980px');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Schliessen' }));
+      expect(container.style.getPropertyValue('--sheet-peek')).toBe('');
+    });
+
+    it('offers to show more only while there is more', () => {
+      layOut(120);
+      const { unmount } = render(<PageWithSheet />);
+      openSheet();
+      expect(screen.queryByRole('button', { name: 'Mehr anzeigen' })).toBeNull();
+      unmount();
+
+      // half of the 768px of the test screen shows all of it
+      layOut(250);
+      render(<PageWithSheet />);
+      openSheet();
+      fireEvent.click(screen.getByRole('button', { name: 'Mehr anzeigen' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Weniger anzeigen' }));
+      expect(screen.getByRole('button', { name: 'Mehr anzeigen' })).toBeInTheDocument();
+    });
   });
 
   it('closes with Escape and hands focus back', async () => {
@@ -130,6 +183,6 @@ describe('settleSheet', () => {
     // a flick down from half stops at the peek
     [380, 3000, 'peek'],
   ])('let go at %i with %i px/s rests at %s', (height, velocity, expected) => {
-    expect(settleSheet(height, velocity, 800)).toBe(expected);
+    expect(settleSheet(height, velocity, snapHeightsIn(800))).toBe(expected);
   });
 });

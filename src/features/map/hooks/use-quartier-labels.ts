@@ -9,13 +9,21 @@ import {
 import { getMarkerLabelColor } from '@/features/map/utils/marker-label-color';
 import { centreOfArea, houseOfArea, quartierMapLabel } from '@/features/map/utils/quartier-areas';
 import { shortQuartierName } from '@/utils/quartier-names';
-import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect } from 'react';
 
 const SOURCE_ID = 'quartier-labels-source';
 
 /** Dark enough for 4.5:1 on white, which the lighter house colours are not. */
 const MAX_NAME_BRIGHTNESS = 100;
+
+/** Under its animal, or in the middle of the area where the name stands alone. */
+const withAnimal = <T>(under: T, alone: T): ExpressionSpecification => [
+  'case',
+  ['==', ['get', 'house'], ''],
+  ['literal', alone],
+  ['literal', under],
+];
 
 const addLabelLayer = (map: MapLibreMap): void =>
   addCampLayer(map, {
@@ -32,8 +40,8 @@ const addLabelLayer = (map: MapLibreMap): void =>
       'text-field': ['get', 'label'],
       'text-font': ['Frutiger Neue Condensed Medium'],
       'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 16, 14],
-      'text-anchor': 'top',
-      'text-offset': [0, 0.62],
+      'text-anchor': withAnimal('top', 'center'),
+      'text-offset': withAnimal([0, 0.62], [0, 0]),
       'text-max-width': 20,
       'text-padding': 0,
       // on a turned map the names of neighbours would run into each other; the animal stays

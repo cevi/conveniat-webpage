@@ -144,7 +144,7 @@ export const ScheduleMiniMap: React.FC<{ location: CampMapAnnotation }> = ({ loc
 
   return (
     // the panel below overlaps the map's bottom edge; the swisstopo credit stays above it
-    <div className="relative h-[220px] w-full overflow-hidden [&_.maplibregl-ctrl-bottom-right]:bottom-5">
+    <div className="relative h-[220px] w-full overflow-hidden [&_.maplibregl-ctrl-bottom-right]:bottom-5!">
       {/* Map container with explicit dimensions */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         <MiniMapLibreRenderer

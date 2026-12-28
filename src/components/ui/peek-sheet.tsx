@@ -9,7 +9,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { PanInfo } from 'framer-motion';
 import { motion, useReducedMotion } from 'framer-motion';
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const moreLabel: StaticTranslationString = {
   de: 'Mehr anzeigen',
@@ -26,16 +26,53 @@ const lessLabel: StaticTranslationString = {
 /** How far a {@link PeekSheet} is pulled up. */
 export type SheetSnap = 'peek' | 'half' | 'full';
 
-const PEEK_HEIGHT = 236;
+/**
+ * Marks the part of a sheet's content that its peek shows: the peek ends where this part does.
+ * Without one the peek is as high as {@link DEFAULT_PEEK_HEIGHT}.
+ */
+export const SHEET_PEEK_ATTRIBUTE = 'data-sheet-peek';
 
-/** The heights in CSS. On a phone held sideways half the screen is less than the peek. */
+const DEFAULT_PEEK_HEIGHT = 236;
+
+const snaps: readonly SheetSnap[] = ['peek', 'half', 'full'];
+
+/** How much of the screen a sheet takes at most. */
+const maxShares: Record<SheetSnap, number> = { peek: 0.45, half: 0.5, full: 0.85 };
+
+/**
+ * The heights in CSS. A sheet is never higher than its content, which {@link useMeasuredContent}
+ * measures.
+ */
 const snapHeights: Record<SheetSnap, string> = {
-  peek: `min(${PEEK_HEIGHT}px, 50dvh)`,
-  half: '50dvh',
-  full: '85dvh',
+  peek: `min(var(--sheet-peek, ${DEFAULT_PEEK_HEIGHT}px), ${maxShares.peek * 100}dvh)`,
+  half: `min(var(--sheet-content, 100dvh), ${maxShares.half * 100}dvh)`,
+  full: `min(var(--sheet-content, 100dvh), ${maxShares.full * 100}dvh)`,
 };
 
-const nextSnap: Record<SheetSnap, SheetSnap> = { peek: 'half', half: 'full', full: 'peek' };
+/** What a sheet measures in pixels: all of it, and the part its peek shows. */
+interface MeasuredContent {
+  peek: number;
+  content: number;
+}
+
+const NOT_MEASURED: MeasuredContent = {
+  peek: DEFAULT_PEEK_HEIGHT,
+  content: Number.POSITIVE_INFINITY,
+};
+
+/** {@link snapHeights} in pixels. */
+export const snapHeightsIn = (
+  viewportHeight: number,
+  { peek, content }: MeasuredContent = NOT_MEASURED,
+): Record<SheetSnap, number> => ({
+  peek: Math.min(peek, viewportHeight * maxShares.peek),
+  half: Math.min(content, viewportHeight * maxShares.half),
+  full: Math.min(content, viewportHeight * maxShares.full),
+});
+
+/** The lowest snap that shows as much as the sheet ever does. */
+const topSnapOf = (heights: Record<SheetSnap, number>): SheetSnap =>
+  snaps.find((snap) => heights[snap] > heights.full - 1) ?? 'full';
 
 /** a flick carries the sheet on for as long as this, in seconds */
 const FLICK_SECONDS = 0.2;
@@ -43,28 +80,72 @@ const FLICK_SECONDS = 0.2;
 const CLOSE_FRACTION = 0.6;
 
 /**
- * Where a sheet let go at `height` comes to rest: at the snap height nearest to where its speed
- * would carry it, `velocity` in pixels a second, downwards positive. It closes only from below its
- * peek, so a flick down from further up stops at the peek first.
+ * Where a sheet let go at `height` comes to rest: at the one of its snap `heights` nearest to where
+ * its speed would carry it, `velocity` in pixels a second, downwards positive. It closes only from
+ * below its peek, so a flick down from further up stops at the peek first.
  */
 export const settleSheet = (
   height: number,
   velocity: number,
-  viewportHeight: number,
+  heights: Record<SheetSnap, number>,
 ): SheetSnap | 'closed' => {
-  const half = viewportHeight * 0.5;
-  const peek = Math.min(PEEK_HEIGHT, half);
+  const { peek } = heights;
   const carried = height - velocity * FLICK_SECONDS;
   if (height < peek && carried < peek * CLOSE_FRACTION) return 'closed';
 
-  const heights: [SheetSnap, number][] = [
-    ['peek', peek],
-    ['half', half],
-    ['full', viewportHeight * 0.85],
-  ];
-  return heights.reduce((nearest, candidate) =>
-    Math.abs(candidate[1] - carried) < Math.abs(nearest[1] - carried) ? candidate : nearest,
-  )[0];
+  return snaps.reduce((nearest, candidate) =>
+    Math.abs(heights[candidate] - carried) < Math.abs(heights[nearest] - carried)
+      ? candidate
+      : nearest,
+  );
+};
+
+/**
+ * Measures the content of an open sheet, as often as its size changes, and says on the page the
+ * sheet is rendered in how high that is, for {@link snapHeights}: in the DOM and before the first
+ * effects run, because the page looks at the height of the sheet to move what it would cover.
+ */
+const useMeasuredContent = (
+  area: React.RefObject<HTMLDivElement | null>,
+  contentKey: string | undefined,
+): { measured: React.RefObject<MeasuredContent | undefined>; topSnap: SheetSnap } => {
+  const measured = useRef<MeasuredContent | undefined>(undefined);
+  const [topSnap, setTopSnap] = useState<SheetSnap>('full');
+
+  useLayoutEffect(() => {
+    const page = area.current?.parentElement;
+    const header = area.current?.querySelector('[data-sheet-header]');
+    const content = area.current?.querySelector('[data-sheet-content]');
+    if (page == undefined || header == undefined || content == undefined) return;
+
+    const measure = (): void => {
+      const { top, height } = content.getBoundingClientRect();
+      // nothing is laid out on a hidden page
+      if (height === 0) return;
+      const above = header.getBoundingClientRect().height;
+      const peekPart = content.querySelector(`[${SHEET_PEEK_ATTRIBUTE}]`);
+      const peek =
+        peekPart === null
+          ? DEFAULT_PEEK_HEIGHT
+          : Math.ceil(above + peekPart.getBoundingClientRect().bottom - top);
+      measured.current = { peek, content: Math.ceil(above + height) };
+      page.style.setProperty('--sheet-peek', `${measured.current.peek}px`);
+      page.style.setProperty('--sheet-content', `${measured.current.content}px`);
+      setTopSnap(topSnapOf(snapHeightsIn(globalThis.innerHeight, measured.current)));
+    };
+    measure();
+    // the test environment has none
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined;
+    observer?.observe(header);
+    observer?.observe(content);
+    return (): void => {
+      observer?.disconnect();
+      page.style.removeProperty('--sheet-peek');
+      page.style.removeProperty('--sheet-content');
+    };
+  }, [area, contentKey]);
+
+  return { measured, topSnap };
 };
 
 /**
@@ -129,6 +210,11 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
   const reduceMotion = useReducedMotion() ?? false;
   const areaReference = useRef<HTMLDivElement>(null);
   useSheetHeightVariable(areaReference, open && !docked ? snap : undefined);
+  const { measured, topSnap } = useMeasuredContent(
+    areaReference,
+    open && !docked ? contentKey : undefined,
+  );
+  const isAtTop = snaps.indexOf(snap) >= snaps.indexOf(topSnap);
   const sheetReference = useRef<HTMLDivElement>(null);
   const openerReference = useRef<HTMLElement | undefined>(undefined);
   // the height under the finger, and the one the pull started from
@@ -147,7 +233,8 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
     onPan: (_: unknown, info: PanInfo): void => setPulledHeight(heightAt(info)),
     onPanEnd: (_: unknown, info: PanInfo): void => {
       setPulledHeight(undefined);
-      const settled = settleSheet(heightAt(info), info.velocity.y, globalThis.innerHeight);
+      const heights = snapHeightsIn(globalThis.innerHeight, measured.current);
+      const settled = settleSheet(heightAt(info), info.velocity.y, heights);
       if (settled === 'closed') onOpenChange(false);
       else onSnapChange(settled);
     },
@@ -225,15 +312,28 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
                 event.stopPropagation();
               }}
             >
-              <motion.div className="shrink-0 touch-none select-none" {...(docked ? {} : pull)}>
-                {docked ? (
+              <motion.div
+                data-sheet-header=""
+                className="shrink-0 touch-none select-none"
+                {...(docked ? {} : pull)}
+              >
+                {docked && (
                   <div className={cn('h-3', dockedTop !== undefined && 'border-line border-t')} />
-                ) : (
+                )}
+                {/* a sheet whose peek shows all of it can only be pulled down */}
+                {!docked && topSnap === 'peek' && (
+                  <div className="mx-auto w-9 pt-2 pb-1">
+                    <div className="bg-rail h-1 rounded-full" />
+                  </div>
+                )}
+                {!docked && topSnap !== 'peek' && (
                   // the grabber works with a tap and a key as well; its touch area is larger than it
                   <button
                     type="button"
-                    aria-label={snap === 'full' ? lessLabel[locale] : moreLabel[locale]}
-                    onClick={() => onSnapChange(nextSnap[snap])}
+                    aria-label={isAtTop ? lessLabel[locale] : moreLabel[locale]}
+                    onClick={() =>
+                      onSnapChange(isAtTop ? 'peek' : (snaps[snaps.indexOf(snap) + 1] ?? 'peek'))
+                    }
                     className="focus-visible:focus-ring-inset relative mx-auto flex w-24 cursor-pointer justify-center rounded-full pt-2 pb-1 before:absolute before:inset-x-0 before:top-0 before:h-11"
                   >
                     <span aria-hidden="true" className="bg-rail h-1 w-9 rounded-full" />
@@ -247,13 +347,19 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
               <motion.div
                 key={contentKey}
                 className={cn(
-                  'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
+                  'min-h-0 flex-1 overflow-y-auto overscroll-contain',
                   !docked && snap === 'peek' && 'touch-pan-x select-none',
                 )}
                 {...(!docked && snap === 'peek' ? pull : {})}
               >
                 {/* a mouse would drag a link or an image out of the sheet rather than pull it */}
-                <div onDragStart={(event) => event.preventDefault()}>{children}</div>
+                <div
+                  data-sheet-content=""
+                  className="flow-root px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+                  onDragStart={(event) => event.preventDefault()}
+                >
+                  {children}
+                </div>
               </motion.div>
             </motion.div>
           </DialogPrimitive.Content>

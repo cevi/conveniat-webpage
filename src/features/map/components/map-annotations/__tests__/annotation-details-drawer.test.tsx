@@ -140,7 +140,7 @@ describe('AnnotationDetailsDrawer', () => {
   it('is a sheet at its peek on a phone, which the map can measure', () => {
     openPlace();
     const area = document.querySelector<HTMLElement>(`[${ANNOTATION_DRAWER_ATTRIBUTE}]`);
-    expect(area?.style.height).toBe('min(236px, 50dvh)');
+    expect(area?.style.height).toBe('min(var(--sheet-peek, 236px), 45dvh)');
     expect(screen.getByRole('button', { name: 'Mehr anzeigen' })).toBeInTheDocument();
   });
 

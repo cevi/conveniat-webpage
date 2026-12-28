@@ -3,6 +3,7 @@
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/buttons/button';
 import type { SheetSnap } from '@/components/ui/peek-sheet';
+import { SHEET_PEEK_ATTRIBUTE } from '@/components/ui/peek-sheet';
 import { SectionLabel } from '@/components/ui/section-label';
 import { forumMapText } from '@/features/map/components/forum/forum-map-texts';
 import {
@@ -106,7 +107,7 @@ const ForumSpotActions: React.FC<{
 /**
  * What the forum knows about a spot of the map and what to do there: the reports first, so nobody
  * reports the same thing twice, then a new one. Open while there is a `spot`, beside the map like
- * the details of a place: with reports half pulled up, so they and the new one are both in sight.
+ * the details of a place, as high as what it has to say.
  */
 export const ForumSpotSheet: React.FC<{
   spot: [number, number] | undefined;
@@ -119,11 +120,10 @@ export const ForumSpotSheet: React.FC<{
   const locale = useCurrentLocale(i18nConfig) as Locale;
   // how far the user pulled the sheet of one spot says nothing about the next
   const [pulled, setPulled] = useState<{ spot: [number, number]; snap: SheetSnap } | undefined>();
-  const restingSnap: SheetSnap = posts.length > 0 ? 'half' : 'peek';
   return (
     <BottomSheet
       modal={false}
-      snap={pulled !== undefined && pulled.spot === spot ? pulled.snap : restingSnap}
+      snap={pulled !== undefined && pulled.spot === spot ? pulled.snap : 'peek'}
       onSnapChange={(snap) => spot !== undefined && setPulled({ spot, snap })}
       contentKey={spot?.join('/') ?? ''}
       areaAttribute={ANNOTATION_DRAWER_ATTRIBUTE}
@@ -136,27 +136,34 @@ export const ForumSpotSheet: React.FC<{
           : forumMapText.nearPlace[locale].replace('{{place}}', () => annotation.title)
       }
     >
-      {posts.length > 0 && (
-        <section className="mb-3">
-          <SectionLabel as="h3" className="mb-2">
-            {countText(posts.length, forumMapText.oneReportHere, forumMapText.reportsHere, locale)}
-          </SectionLabel>
-          <ul className="border-line divide-line divide-y overflow-hidden rounded-[14px] border bg-white">
-            {posts.map((post) => (
-              <ForumReportRow key={post.id} post={post} locale={locale} />
-            ))}
-          </ul>
-        </section>
-      )}
-      {spot !== undefined && (
-        <ForumSpotActions
-          spot={spot}
-          annotation={annotation}
-          topicId={topicId}
-          locale={locale}
-          onLeave={onClose}
-        />
-      )}
+      <div {...{ [SHEET_PEEK_ATTRIBUTE]: '' }}>
+        {posts.length > 0 && (
+          <section className="mb-3">
+            <SectionLabel as="h3" className="mb-2">
+              {countText(
+                posts.length,
+                forumMapText.oneReportHere,
+                forumMapText.reportsHere,
+                locale,
+              )}
+            </SectionLabel>
+            <ul className="border-line divide-line divide-y overflow-hidden rounded-[14px] border bg-white">
+              {posts.map((post) => (
+                <ForumReportRow key={post.id} post={post} locale={locale} />
+              ))}
+            </ul>
+          </section>
+        )}
+        {spot !== undefined && (
+          <ForumSpotActions
+            spot={spot}
+            annotation={annotation}
+            topicId={topicId}
+            locale={locale}
+            onLeave={onClose}
+          />
+        )}
+      </div>
     </BottomSheet>
   );
 };

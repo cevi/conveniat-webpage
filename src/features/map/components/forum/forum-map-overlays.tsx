@@ -186,6 +186,7 @@ const useLongPress = (
   useEffect(() => {
     if (map === undefined) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let isTouched = false;
     let hasPressed = false;
     let liftedAt = Number.NEGATIVE_INFINITY;
     const cancel = (): void => {
@@ -195,6 +196,7 @@ const useLongPress = (
     const onTouchEnd = (): void => {
       cancel();
       if (hasPressed) liftedAt = performance.now();
+      isTouched = false;
       hasPressed = false;
     };
     const onClick = (event: MouseEvent): void => {
@@ -203,6 +205,7 @@ const useLongPress = (
     };
     const onTouchStart = (event: MapTouchEvent): void => {
       cancel();
+      isTouched = true;
       hasPressed = false;
       liftedAt = Number.NEGATIVE_INFINITY;
       if (event.points.length !== 1) return;
@@ -214,8 +217,9 @@ const useLongPress = (
     };
     const onContextMenu = (event: MapMouseEvent): void => {
       event.preventDefault();
-      // Android sends this for a long press as well, just before the timer would fire
+      // MapLibre sends this for a long touch as well, just before the timer would fire
       cancel();
+      hasPressed = isTouched;
       onPress([event.lngLat.lng, event.lngLat.lat]);
     };
     map.on('touchstart', onTouchStart);

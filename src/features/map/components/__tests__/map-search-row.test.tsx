@@ -26,6 +26,9 @@ globalThis.ResizeObserver = class {
   disconnect(): void {}
 };
 
+const scrollIntoView = jest.fn();
+Element.prototype.scrollIntoView = scrollIntoView;
+
 const marker = (title: string, icon: string): CampMapAnnotationPoint =>
   ({ id: title, title, icon, geometry: { coordinates: [8.3, 46.5] } }) as CampMapAnnotationPoint;
 
@@ -78,6 +81,16 @@ describe('MapSearchRow', () => {
     fireEvent.click(chip('Info'));
     expect(chip('Info')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByText('1 Ort')).not.toBeInTheDocument();
+  });
+
+  it('brings a chosen chip into sight, which its cross made wider', () => {
+    render(<Karte />);
+    scrollIntoView.mockClear();
+    fireEvent.click(chip('Info'));
+    expect(scrollIntoView.mock.contexts).toEqual([chip('Info')]);
+
+    fireEvent.click(chip('Info'));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
   it('takes the filter away with "Zurücksetzen"', () => {

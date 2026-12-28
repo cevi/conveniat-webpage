@@ -97,24 +97,24 @@ export const centreOfArea = (coordinates: Position[]): Position => {
 };
 
 /**
- * The middle of the edge furthest to the left on the screen, on a map turned by `bearing`
- * degrees: where a sign can hang beside the area without covering what is inside.
+ * The middle of the edge furthest up on the screen, on a map turned by `bearing` degrees: where a
+ * sign can stand on the area, as near to the middle of the screen as the area itself.
  */
-export const leftEdgeOfArea = (
+export const topEdgeOfArea = (
   coordinates: readonly Position[],
   bearing: number,
 ): Position | undefined => {
   const angle = (bearing * Math.PI) / 180;
-  const screenX = ([longitude, latitude]: Position): number =>
-    longitude * Math.cos((latitude * Math.PI) / 180) * Math.cos(angle) - latitude * Math.sin(angle);
+  const heightOnScreen = ([longitude, latitude]: Position): number =>
+    longitude * Math.cos((latitude * Math.PI) / 180) * Math.sin(angle) + latitude * Math.cos(angle);
 
-  let leftmost: Position | undefined;
+  let topmost: Position | undefined;
   for (const [index, [x0, y0]] of coordinates.entries()) {
     const [x1, y1] = coordinates[(index + 1) % coordinates.length] ?? [x0, y0];
     const middle: Position = [(x0 + x1) / 2, (y0 + y1) / 2];
-    if (leftmost === undefined || screenX(middle) < screenX(leftmost)) leftmost = middle;
+    if (topmost === undefined || heightOnScreen(middle) > heightOnScreen(topmost)) topmost = middle;
   }
-  return leftmost;
+  return topmost;
 };
 
 /** The corners of an area as the closed ring GeoJSON asks for. */

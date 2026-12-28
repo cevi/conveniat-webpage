@@ -269,9 +269,10 @@ const isNonModal = (
  * The one component for both, so a choice reads alike on every screen.
  *
  * With `modal={false}` it is about something on a page that stays in use, like a place on the map:
- * nothing is dimmed, and the page above it takes every touch. It opens at its peek, is pulled up
- * to half and full height, and closes with its ✕, Escape or by pulling it down. From Tailwind's
- * `xl` up it is a panel docked to the left of the page's positioned container.
+ * nothing is dimmed, and the page above it takes every touch. It opens at its peek, which ends with
+ * the part of the content marked by `SHEET_PEEK_ATTRIBUTE`. It is pulled up to half and full height
+ * as far as there is more to show, and closes with its ✕, Escape or by pulling it down. From
+ * Tailwind's `xl` up it is a panel docked to the left of the page's positioned container.
  */
 export const BottomSheet: React.FC<ModalProperties | NonModalProperties> = (properties) => {
   if (!isNonModal(properties)) return <ModalSheet {...properties} />;

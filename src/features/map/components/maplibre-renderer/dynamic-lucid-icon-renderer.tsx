@@ -127,7 +127,7 @@ export const LocationPin = ({
 
     {label !== undefined && label !== '' && (
       <span
-        className="pointer-events-none absolute line-clamp-2 w-max max-w-40 text-[13px] leading-tight font-semibold text-balance"
+        className="font-body pointer-events-none absolute line-clamp-2 w-max max-w-40 text-[13px] leading-tight font-semibold text-balance"
         style={{
           ...MARKER_LABEL_POSITION_STYLE,
           color: getMarkerLabelColor(color),
@@ -212,7 +212,7 @@ const CirclePin = ({
     */}
       {label !== undefined && label !== '' && (
         <span
-          className="pointer-events-none absolute line-clamp-2 w-max max-w-40 text-[13px] leading-tight font-semibold text-balance"
+          className="font-body pointer-events-none absolute line-clamp-2 w-max max-w-40 text-[13px] leading-tight font-semibold text-balance"
           style={{
             ...MARKER_LABEL_POSITION_STYLE,
             // the title picks up the colour of its marker, darkened where needed to stay legible

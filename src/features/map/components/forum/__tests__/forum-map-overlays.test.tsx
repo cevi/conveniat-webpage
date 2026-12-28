@@ -119,6 +119,9 @@ const createFakeMap = (): {
 const lngLat = { lng: SPOT[0], lat: SPOT[1] };
 let openReports: ForumPostSummary[];
 const toggleReaction = jest.fn((input: unknown) => ({ input }));
+// jsdom does not scroll
+Element.prototype.scrollIntoView = jest.fn();
+
 const onOpenSpot = jest.fn();
 
 /** The Karte as far as the forum needs it: the chip in its row, and the open spot. */
@@ -290,6 +293,41 @@ describe('the forum on the camp map', () => {
     await waitFor(() => expect(meToo.getAttribute('aria-pressed')).toBe('true'));
     expect(toggleReaction).toHaveBeenCalledWith({ messageId: 'tap', emoji: '👍' });
     expect(screen.getByText('Offen · 5 Personen betroffen')).toBeTruthy();
+  });
+
+  it('keeps the sheet of a long touch open when the finger lifts', () => {
+    jest.useFakeTimers();
+    try {
+      const { container, fire } = renderOverlays();
+      // what the map does with a click: it opens the area under it, which takes the sheet's place
+      const onMapClick = jest.fn();
+      container.addEventListener('click', onMapClick);
+      const canvas = document.createElement('canvas');
+      container.append(canvas);
+      const touch = { points: [{}], lngLat };
+
+      fire('touchstart', touch);
+      act(() => jest.advanceTimersByTime(500));
+      // MapLibre's own long press, before the one of the page
+      fire('contextmenu', { lngLat, preventDefault: jest.fn() });
+      expect(screen.getByRole('dialog', { name: 'Bei Infopoint' })).toBeTruthy();
+      act(() => jest.advanceTimersByTime(250));
+      fire('touchend', touch);
+      fireEvent.click(canvas);
+
+      expect(onMapClick).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog', { name: 'Bei Infopoint' })).toBeTruthy();
+      expect(onOpenSpot).toHaveBeenCalledTimes(1);
+
+      // the next tap is one on the map again, and so is a click after a right click
+      fireEvent.click(canvas);
+      expect(onMapClick).toHaveBeenCalledTimes(1);
+      fire('contextmenu', { lngLat, preventDefault: jest.fn() });
+      fireEvent.click(canvas);
+      expect(onMapClick).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('takes a long touch as a press, but not one that moves the map', () => {

@@ -191,7 +191,7 @@ export const MapSearchRow: React.FC<{
       {/* the map fades out behind the search and the chips, which would be lost on it */}
       <div
         aria-hidden="true"
-        className="from-page pointer-events-none absolute inset-x-0 top-0 z-30 h-[calc(120px+var(--app-logo-overhang,0px))] bg-linear-to-b from-80% to-transparent xl:hidden"
+        className="from-map-ground pointer-events-none absolute inset-x-0 top-0 z-30 h-[calc(108px+var(--app-logo-overhang,0px))] bg-linear-to-b from-80% to-transparent xl:hidden"
       />
       {/* Only the controls take a tap: between them it goes to the map. On a desktop they lie above
           the panel of a place (z-110), on a phone a sheet pulled up covers them. */}
@@ -217,7 +217,7 @@ export const MapSearchRow: React.FC<{
           role="group"
           aria-label={filtersLabel[locale]}
           // the extra chips decide themselves whether they show, so only the row knows it is empty
-          className="pointer-events-auto flex w-fit max-w-full [scrollbar-width:none] gap-[8px] overflow-x-auto overscroll-x-contain px-[16px] py-[4px] empty:hidden [&::-webkit-scrollbar]:hidden"
+          className="pointer-events-auto flex w-fit max-w-full scroll-px-[16px] [scrollbar-width:none] gap-[8px] overflow-x-auto overscroll-x-contain px-[16px] py-[4px] empty:hidden motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
         >
           {filters.map(({ id, label, Icon }) => (
             <MapFilterChip

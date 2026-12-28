@@ -1,6 +1,7 @@
 import { QuartierDot } from '@/components/quartier/quartier-badge';
 import { Button } from '@/components/ui/buttons/button';
 import { ShareLinkButton } from '@/components/ui/buttons/share-link-button';
+import { SHEET_PEEK_ATTRIBUTE } from '@/components/ui/peek-sheet';
 import { environmentVariables } from '@/config/environment-variables';
 import { OpeningStatus } from '@/features/map/components/map-annotations/opening-status';
 import { RunningBlockTeaser } from '@/features/map/components/map-annotations/running-block-teaser';
@@ -31,7 +32,7 @@ const labels = {
 
 /** a labelled action under the name of the place: small enough for three beside each other */
 const pillClassName =
-  'h-11 shrink-0 gap-[5px] rounded-full pr-[12px] pl-[10px] text-[13.5px] font-semibold [&_svg]:size-[18px]';
+  'h-11 shrink-0 gap-[5px] rounded-full pr-[11px] pl-[9px] text-[13.5px] font-semibold [&_svg]:size-[18px]';
 const outlinedPillClassName =
   'focus-visible:focus-surface-tight border-line text-green-900 hover:border-green-300 hover:bg-white';
 
@@ -53,7 +54,7 @@ interface AnnotationDrawerHeaderProperties {
 /**
  * What the sheet shows of a place at its peek, under the name: its Quartier and whether it is
  * open, the block that runs there now, and what can be done with the place, each action named in
- * words. Actions that do not fit beside each other scroll sideways.
+ * words.
  */
 export const AnnotationDrawerHeader: React.FC<AnnotationDrawerHeaderProperties> = ({
   annotation,
@@ -71,7 +72,7 @@ export const AnnotationDrawerHeader: React.FC<AnnotationDrawerHeaderProperties> 
   const hasQuartier = typeof quartier?.name === 'string' && quartier.name !== '';
 
   return (
-    <div className="pb-3">
+    <div {...{ [SHEET_PEEK_ATTRIBUTE]: '' }} className="pb-4">
       <div className="flex flex-wrap items-center gap-x-1.5 text-[13.5px] text-green-700">
         {hasQuartier && (
           <>
@@ -88,7 +89,7 @@ export const AnnotationDrawerHeader: React.FC<AnnotationDrawerHeaderProperties> 
 
       <RunningBlockTeaser placeId={annotation.id} locale={locale} />
 
-      <div className="-mx-5 mt-3 flex [scrollbar-width:none] gap-2 overflow-x-auto px-5">
+      <div className="mt-3 flex flex-wrap gap-[5px]">
         <Button
           variant="primary"
           aria-busy={state === 'searching'}

@@ -12,7 +12,7 @@ import {
   HOME_OUTLINE_LAYER_ID,
   whenStyleIsReady,
 } from '@/features/map/utils/camp-map-layers';
-import { homeAreasOf, leftEdgeOfArea, ringOfArea } from '@/features/map/utils/quartier-areas';
+import { homeAreasOf, ringOfArea, topEdgeOfArea } from '@/features/map/utils/quartier-areas';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -48,7 +48,7 @@ const buildLabels = (
 ): GeoJSON.FeatureCollection<GeoJSON.Point> => ({
   type: 'FeatureCollection',
   features: areas.flatMap(({ geometry }) => {
-    const position = leftEdgeOfArea(geometry.coordinates, bearing);
+    const position = topEdgeOfArea(geometry.coordinates, bearing);
     if (position === undefined) return [];
     return [
       {
@@ -85,15 +85,14 @@ const addHomeLayers = (map: MapLibreMap): void => {
       'icon-size': SMOOTH_ICON_SIZE,
       'icon-text-fit': 'width',
       'icon-overlap': 'always',
-      // its end lies on the Quartier, whose own name keeps its room there
+      // it covers a little of the Quartiere on both sides, whose names keep their room there
       'icon-padding': -10,
       'text-field': ['get', 'label'],
       'text-font': ['Frutiger Neue Medium'],
       'text-size': 12.5,
       'text-max-width': 20,
-      // the end of the sign lies on the outline, the rest of it outside the Quartier
-      'text-anchor': 'right',
-      'text-offset': [-0.3, 0],
+      // a little above the outline, clear of the animal under it
+      'text-offset': [0, -0.4],
       'text-overlap': 'always',
     },
     paint: { 'text-color': '#ffffff' },
@@ -107,7 +106,7 @@ const applyStrength = (map: MapLibreMap, dimAreas: boolean): void => {
 
 /**
  * Marks the user's own Quartier on the camp map with a green outline and a "Mein Quartier" sign
- * hanging on its left side (#493).
+ * in the middle of its upper side (#493).
  * @param areas the areas on the map
  * @param isCampMap asks for the user's Quartiere; any other map only reads what is cached
  * @param dimAreas fades the outline and takes the sign away, behind the pins of a filter
@@ -140,7 +139,7 @@ export const useHomeMarker = (
     let cancelled = false;
 
     const labelledAreas = dimAreas ? [] : homeAreas;
-    // hung on the left side again once the map was turned
+    // put on the upper side again once the map was turned
     const placeLabels = (): void => {
       void map
         .getSource<GeoJSONSource>(LABEL_SOURCE_ID)

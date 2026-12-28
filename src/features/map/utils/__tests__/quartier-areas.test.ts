@@ -4,8 +4,8 @@ import {
   areaColorOf,
   homeAreasOf,
   houseOfQuartierplatz,
-  leftEdgeOfArea,
   quartierMapLabel,
+  topEdgeOfArea,
 } from '@/features/map/utils/quartier-areas';
 
 const square = (west: number, south: number): { coordinates: [number, number][] } => ({
@@ -89,16 +89,16 @@ describe('houseOfQuartierplatz', () => {
   });
 });
 
-describe('leftEdgeOfArea', () => {
+describe('topEdgeOfArea', () => {
   const { coordinates } = square(8.3, 46.5);
 
   it.each([
-    ['north up, the western edge', 0, [8.3, 46.505]],
-    ['turned to the east, the northern edge', 90, [8.305, 46.51]],
-    ['turned to the south, the eastern edge', 180, [8.31, 46.505]],
-    ['turned to the west, the southern edge', -90, [8.305, 46.5]],
+    ['north up, the northern edge', 0, [8.305, 46.51]],
+    ['turned to the east, the eastern edge', 90, [8.31, 46.505]],
+    ['turned to the south, the southern edge', 180, [8.305, 46.5]],
+    ['turned to the west, the western edge', -90, [8.3, 46.505]],
   ])('is, %s', (_case, bearing, expected) => {
-    const edge = leftEdgeOfArea(coordinates, bearing);
+    const edge = topEdgeOfArea(coordinates, bearing);
     expect(edge?.[0]).toBeCloseTo(expected[0] ?? 0, 6);
     expect(edge?.[1]).toBeCloseTo(expected[1] ?? 0, 6);
   });

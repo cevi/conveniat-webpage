@@ -24,6 +24,13 @@ const copiedLabel: StaticTranslationString = {
   fr: 'Lien copié',
 };
 
+/** Next to other labelled actions, where the button itself says what was copied. */
+const copiedActionLabel: StaticTranslationString = {
+  en: 'Copied',
+  de: 'Kopiert',
+  fr: 'Copié',
+};
+
 const copyFailedLabel: StaticTranslationString = {
   en: 'Could not copy the link',
   de: 'Link nicht kopiert',
@@ -76,7 +83,7 @@ export const ShareLinkButton: React.FC<{
   };
 
   let currentLabel = shareLabel[locale];
-  if (feedback === 'copied') currentLabel = copiedLabel[locale];
+  if (feedback === 'copied') currentLabel = (withLabel ? copiedActionLabel : copiedLabel)[locale];
   if (feedback === 'failed') currentLabel = copyFailedLabel[locale];
   // a labelled button is named by its text; an icon alone needs the name spelled out
   const iconOnlyLabel = withLabel ? undefined : currentLabel;

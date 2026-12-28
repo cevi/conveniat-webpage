@@ -98,16 +98,16 @@ describe('useHomeMarker', () => {
     ['de', 'Mein Quartier'],
     ['en', 'My Quartier'],
     ['fr', 'Mon Quartier'],
-  ])('hangs a sign on the own Quartier in %s and outlines only that one', async (locale, text) => {
+  ])('puts a sign on the own Quartier in %s and outlines only that one', async (locale, text) => {
     mockLocale.mockReturnValue(locale);
     const { map, data } = fakeMap();
     renderOn(map, [{ id: 'q5', name: 'Quartier 5 - Greif', number: 5 }]);
 
-    await waitFor(() => expect(signsOn(data)).toEqual([[text, [8.32, 46.505]]]));
+    await waitFor(() => expect(signsOn(data)).toEqual([[text, [8.325, 46.51]]]));
     expect(data.get('home-quartier-source')?.features).toHaveLength(1);
   });
 
-  it('moves the sign to the side that is on the left once the map was turned', async () => {
+  it('moves the sign to the side that is at the top once the map was turned', async () => {
     mockLocale.mockReturnValue('de');
     const { map, data, turnTo } = fakeMap();
     renderOn(map, [{ id: 'q5', name: 'Quartier 5', number: 5 }]);
@@ -115,7 +115,7 @@ describe('useHomeMarker', () => {
 
     turnTo(180);
 
-    expect(signsOn(data)).toEqual([['Mein Quartier', [8.33, 46.505]]]);
+    expect(signsOn(data)).toEqual([['Mein Quartier', [8.325, 46.5]]]);
   });
 
   it('draws nothing for a guest', async () => {
