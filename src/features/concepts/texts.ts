@@ -79,10 +79,10 @@ export const conceptTexts = {
   source: { de: 'Quelle', en: 'Source', fr: 'Source' },
   /** between the brackets of a new source, to be written over */
   sourceExample: { de: 'Titel, Kapitel', en: 'Title, chapter', fr: 'Titre, chapitre' },
-  sourceLink: {
-    de: 'Quelle, öffnet in neuem Tab:',
-    en: 'Source, opens in a new tab:',
-    fr: 'Source, s’ouvre dans un nouvel onglet :',
+  newTab: {
+    de: 'öffnet in neuem Tab',
+    en: 'opens in a new tab',
+    fr: 's’ouvre dans un nouvel onglet',
   },
   textChanged: {
     de: 'Text geändert von {name}, {date}',

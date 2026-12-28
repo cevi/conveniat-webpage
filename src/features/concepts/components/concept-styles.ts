@@ -9,7 +9,7 @@ nobody takes the opinion of a reader for a part of the concept, or the other way
 picture: a blue square is a step the page explains, a pink bubble a comment, and in the text a
 passage with a pink ground has one. What is settled is hollow and nearly grey.
 
-A source, a link to the document something comes from, is a grey mark: blue would make it a step or
+A source, the document something comes from, is a grey mark, with an arrow when it has a link: blue would make it a step or
 an ordinary link, pink the word of a reader.
 `render-concept-pdf.ts` draws the same, and `CONCEPT_FORMAT` tells the authors.
 */
@@ -64,7 +64,7 @@ export const readerChipClassName =
 
 /** A source in the text. One box that breaks its lines inside, as in a narrow cell of a table. */
 export const referenceClassName =
-  'bg-quiet text-heading inline-flex max-w-full items-start gap-[4px] rounded-[6px] border border-[#cfd9d3] px-[6px] py-[1px] align-baseline text-[0.93em] leading-[1.4] font-semibold hover:bg-[#e6ece8]';
+  'bg-quiet text-heading inline-flex max-w-full items-start gap-[4px] rounded-[6px] border border-[#cfd9d3] px-[6px] py-[1px] align-baseline text-[0.93em] leading-[1.4] font-semibold';
 
 /** The number of a step, in the picture and in the list below it. */
 export const stepNumberClassName =

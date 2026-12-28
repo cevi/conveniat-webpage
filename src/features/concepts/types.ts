@@ -8,10 +8,11 @@ export type ConceptInline =
   | { type: 'link'; href: string; children: ConceptInline[] }
   | ConceptReference;
 
-/** A link to the document something in the text comes from, like the original concept. */
+/** The document something in the text comes from, like the original concept. */
 export interface ConceptReference {
   type: 'reference';
-  href: string;
+  /** left out for a document that has no address, which is shown all the same */
+  href?: string;
   title: string;
   /** where in the document, like "10.1.3" */
   chapter?: string;

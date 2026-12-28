@@ -3,7 +3,7 @@ import type { StaticTranslationString } from '@/types/types';
 /** Something in the text of a page that is ignored on it and stops it from being published. */
 export interface ConceptProblem {
   message: StaticTranslationString;
-  /** whether it is a source without an address, which a reader is told in words of its own */
+  /** whether it is a source that is not whole, which a reader is told in words of its own */
   isAboutSource?: true;
 }
 
@@ -89,20 +89,12 @@ export const conceptProblems = {
       fr: 'Une source n’a pas de titre. Écris-la ainsi : « [Quelle: Sanitätskonzept, 10.1.3](https://…) ».',
     },
   }),
-  sourceWithoutAddress: (label: string): ConceptProblem => ({
-    isAboutSource: true,
-    message: {
-      de: `Die Quelle ${quoted(label)} hat keine Adresse. Schreibe sie so: «[Quelle: ${label}](https://…)», die Adresse direkt dahinter und ohne Leerzeichen.`,
-      en: `The source ${quoted(label)} has no address. Write it like this: “[Quelle: ${label}](https://…)”, with the address right behind it and without spaces.`,
-      fr: `La source ${quoted(label)} n’a pas d’adresse. Écris-la ainsi : « [Quelle: ${label}](https://…) », avec l’adresse juste après et sans espaces.`,
-    },
-  }),
   badSourceAddress: (label: string, href: string): ConceptProblem => ({
     isAboutSource: true,
     message: {
-      de: `Die Adresse ${quoted(href)} der Quelle ${quoted(label)} ist ungültig. Sie muss mit https:// beginnen.`,
-      en: `The address ${quoted(href)} of the source ${quoted(label)} is not valid. It has to start with https://.`,
-      fr: `L’adresse ${quoted(href)} de la source ${quoted(label)} n’est pas valable. Elle doit commencer par https://.`,
+      de: `Die Adresse ${quoted(href)} der Quelle ${quoted(label)} ist ungültig. Sie muss mit https:// beginnen und darf keine Leerzeichen haben. Ohne Adresse schreibst du «[Quelle: ${label}]».`,
+      en: `The address ${quoted(href)} of the source ${quoted(label)} is not valid. It has to start with https:// and cannot have spaces. Without an address, write “[Quelle: ${label}]”.`,
+      fr: `L’adresse ${quoted(href)} de la source ${quoted(label)} n’est pas valable. Elle doit commencer par https:// et ne pas contenir d’espaces. Sans adresse, écris « [Quelle: ${label}] ».`,
     },
   }),
   badPicture: (source: string): ConceptProblem => ({

@@ -32,6 +32,13 @@ describe('a source in the PDF', () => {
     expect(pdf.split('/URI (https://example.org/regeln)')).toHaveLength(4);
   });
 
+  it('is drawn without a link when the document has no address', async () => {
+    const { pdf } = await draw([{ type: 'reference', title: 'Regeln' }], 400);
+    expect(pdf).not.toContain('/URI');
+    // the grey ground
+    expect(pdf).toMatch(/ re\n/);
+  });
+
   it('stays in a column that is narrower than its title', async () => {
     const { rows, pdf } = await draw([SOURCE], 25);
     expect(rows).toBeGreaterThan(2);

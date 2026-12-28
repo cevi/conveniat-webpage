@@ -38,9 +38,9 @@ export const conceptErrorTexts = {
     fr: 'Impossible d’enregistrer le texte. Les titres ne peuvent pas être vides, et « ::: », le HTML et les images collées ne sont pas autorisés.',
   },
   badSource: {
-    de: 'Die Quelle braucht noch einen Titel und dahinter in der Klammer eine vollständige Adresse mit https://.',
-    en: 'The source still needs a title and a complete address with https:// in the brackets behind it.',
-    fr: 'Il manque encore à la source un titre et une adresse complète en https:// dans la parenthèse qui suit.',
+    de: 'Eine Quelle braucht einen Titel, und ihre Adresse muss mit https:// beginnen und ohne Leerzeichen sein.',
+    en: 'A source needs a title, and its address has to start with https:// and have no spaces.',
+    fr: 'Une source a besoin d’un titre, et son adresse doit commencer par https:// et ne pas contenir d’espaces.',
   },
   busy: {
     de: 'Gerade schreiben viele an dieser Seite. Dein Text wird gleich nochmals gesendet.',

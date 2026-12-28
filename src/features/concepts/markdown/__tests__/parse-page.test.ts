@@ -130,22 +130,41 @@ Farben anpassen
   });
 
   it.each([
-    ['[Quelle: Regeln, 2]', 'has no address'],
-    ['[Quelle: Regeln, 2]()', 'has no address'],
-    ['[Quelle: Regeln, 2](https://)', 'has no address'],
-    ['[Quelle: Regeln, 2](https://example.org/ein Ordner)', 'has no address'],
+    '[Quelle: Regeln, 2]',
+    '[quelle: Regeln,\n2]',
+    '[Quelle: Regeln, 2]()',
+    '[Quelle: Regeln, 2](https://)',
+  ])('shows the source %j without an address as one that leads nowhere', (source) => {
+    const { topics, problems } = parseConcept([
+      { key: 'lager', markdown: `## Lager\n\nLaut ${source} (neu) gilt Ruhe.` },
+    ]);
+    expect(problems).toEqual([]);
+    expect(topics[0]?.blocks).toMatchObject([
+      {
+        children: [
+          { type: 'text', value: 'Laut ' },
+          { type: 'reference', title: 'Regeln', chapter: '2' },
+          { type: 'text', value: ' (neu) gilt Ruhe.' },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(topics)).not.toContain('"href"');
+  });
+
+  it.each([
+    ['[Quelle: Regeln, 2](https://example.org/ein Ordner)', 'has to start with https://'],
     ['[Quelle: Regeln, 2](http://example.org)', 'has to start with https://'],
     ['[Quelle: Regeln, 2](example.org/regeln)', 'has to start with https://'],
     ['[Quelle: Regeln, 2](javascript:alert(1))', 'has to start with https://'],
     ['[Quelle: ](https://example.org)', 'has no title'],
-    ['[Quelle: , 2](https://example.org)', 'has no title'],
+    ['[Quelle: , 2]', 'has no title'],
   ])('says what is wrong with the source %j and leaves out the link', (markdown, problem) => {
     const { topics, problems } = parseConcept([
       { key: 'lager', markdown: `## Lager\n\n${markdown}` },
     ]);
     expect(problems.map(({ message }) => message.en)).toEqual([expect.stringContaining(problem)]);
     expect(JSON.stringify(topics)).not.toContain('"href"');
-    expect(JSON.stringify(topics)).toContain('Quelle:');
+    expect(JSON.stringify(topics)).toContain(problem === 'has no title' ? 'Quelle:' : 'Regeln');
   });
 
   it('lets people tap a phone number', () => {

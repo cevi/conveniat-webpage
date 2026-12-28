@@ -116,7 +116,12 @@ const toRuns = (
         case 'reference': {
           const { href, title, chapter } = node;
           const mark = (text: string, color: string, font: string): Run[] =>
-            words(printable(text), { color, font: style.font ?? font, href, reference: 'rest' });
+            words(printable(text), {
+              color,
+              font: style.font ?? font,
+              reference: 'rest',
+              ...(href === undefined ? {} : { href }),
+            });
           return [
             ...mark(title, REFERENCE.title, 'Helvetica-Bold').map((run, index) =>
               index === 0 ? { ...run, reference: 'start' as const } : run,

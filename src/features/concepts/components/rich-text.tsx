@@ -5,7 +5,6 @@ import { referenceClassName } from '@/features/concepts/components/concept-style
 import { EditableText, isInField } from '@/features/concepts/components/editable-text';
 import { PictureRow } from '@/features/concepts/components/picture-row';
 import { StepsBlock } from '@/features/concepts/components/steps-block';
-import { inlineToText } from '@/features/concepts/markdown/inline-text';
 import { conceptText } from '@/features/concepts/texts';
 import type {
   ConceptBlock,
@@ -13,23 +12,19 @@ import type {
   ConceptInline,
   ConceptReference,
 } from '@/features/concepts/types';
+import { cn } from '@/utils/tailwindcss-override';
 import { ArrowUpRight, FileText } from 'lucide-react';
 import type React from 'react';
 
-/** A source: a mark with the document and the chapter, which nobody takes for an ordinary link. */
+/** A source: a mark with the document and the chapter, and a link when the document has an address. */
 const Reference: React.FC<{ reference: ConceptReference }> = ({ reference }) => {
   const { locale } = useConcept().page;
   const { href, title, chapter } = reference;
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`${conceptText('sourceLink', locale)} ${inlineToText([reference])}`}
-      className={referenceClassName}
-    >
+  const content = (
+    <>
       <FileText
-        aria-hidden="true"
+        role="img"
+        aria-label={conceptText('source', locale)}
         className="mt-[0.22em] h-[0.95em] w-[0.95em] shrink-0 text-[#53655b]"
       />
       <span className="min-w-0 self-baseline">
@@ -37,13 +32,29 @@ const Reference: React.FC<{ reference: ConceptReference }> = ({ reference }) => 
         {chapter !== undefined && (
           <span className="font-normal text-[#53655b]">{` ${chapter}`}</span>
         )}
-        {/* the arrow never stands on a line of its own */}
-        {'\u00A0'}
-        <ArrowUpRight
-          aria-hidden="true"
-          className="inline h-[0.85em] w-[0.85em] align-[-0.08em] text-[#53655b]"
-        />
+        {href !== undefined && (
+          <>
+            {/* the arrow never stands on a line of its own */}
+            {'\u00A0'}
+            <ArrowUpRight
+              role="img"
+              aria-label={conceptText('newTab', locale)}
+              className="inline h-[0.85em] w-[0.85em] align-[-0.08em] text-[#53655b]"
+            />
+          </>
+        )}
       </span>
+    </>
+  );
+  if (href === undefined) return <span className={referenceClassName}>{content}</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(referenceClassName, 'hover:bg-[#e6ece8]')}
+    >
+      {content}
     </a>
   );
 };

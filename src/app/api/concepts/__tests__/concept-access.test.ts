@@ -695,14 +695,16 @@ describe('changing the text of a page', () => {
     expect(await textNow()).toBe(START);
   });
 
-  it('takes a source once it has its address, and says so until then', async () => {
-    const text = START.replace('das Material', '[Quelle: Regeln, 2](https://)');
+  it('takes a source with or without an address, and says when the address is wrong', async () => {
+    const text = START.replace('das Material', '[Quelle: Regeln, 2](http://example.org)');
     await expect(as(anna).updateText({ ...lager, base: START, text })).rejects.toMatchObject({
       reason: 'badSource',
     });
     expect(await textNow()).toBe(START);
-    const whole = text.replace('https://', 'https://example.org');
-    await as(anna).updateText({ ...lager, base: START, text: whole });
+    const without = text.replace('(http://example.org)', '');
+    await as(anna).updateText({ ...lager, base: START, text: without });
+    const whole = text.replace('http:', 'https:');
+    await as(anna).updateText({ ...lager, base: without, text: whole });
     expect(await textNow()).toBe(whole);
   });
 

@@ -39,10 +39,10 @@ const PICTURE_SCHEME = 'bild:';
 // a phone link holds a number and nothing else: codes like *21* forward the calls of whoever taps them
 const ALLOWED_LINK = /^(?:https?:\/\/|mailto:|#|\/(?!\/)|tel:\+?\d{3,15}$)/i;
 
-/** What makes a link a source: "Quelle: Titel, Kapitel". The first comma ends the title. */
+/** A source: "Quelle: Titel, Kapitel". The first comma ends the title. */
 const REFERENCE = /^quelle:\s*([^,]*?)\s*(?:,\s*(.*))?$/i;
-/** The same as plain text, which is what Markdown makes of a source without an address. */
-const REFERENCE_WITHOUT_LINK = /\[quelle:([^[\]]*)\]/gi;
+/** One without an address, which is plain text to Markdown, and an address Markdown did not take. */
+const REFERENCE_IN_TEXT = /\[(quelle:[^[\]]*)\](?:\(([^()]*)\))?/gi;
 
 const BLOCK_START = /^:::\s*([\p{L}\d_-]+)\s*(?:\{([^}]*)\})?\s*$/u;
 const BLOCK_END = /^:::\s*$/;
@@ -154,17 +154,44 @@ const createConverter = (
     return undefined;
   };
 
-  /** The source a link stands for, or undefined when it is an ordinary link or not a whole source. */
-  const referenceOf = (href: string, text: string): ConceptReference | undefined => {
-    const [, title = '', chapter = ''] = REFERENCE.exec(text) ?? [];
-    const label = chapter === '' ? title : `${title}, ${chapter}`;
-    if (title === '') report(conceptProblems.sourceWithoutTitle());
-    else if (href === '' || /^https:\/*$/i.test(href)) {
-      report(conceptProblems.sourceWithoutAddress(label));
-    } else if (!/^https:\/\//i.test(href) || !URL.canParse(href)) {
-      report(conceptProblems.badSourceAddress(label, href));
-    } else return { type: 'reference', href, title, ...(chapter === '' ? {} : { chapter }) };
-    return undefined;
+  /** A source, or undefined without a title. A wrong address is left out, the source is not. */
+  const referenceOf = (text: string, address = ''): ConceptReference | undefined => {
+    const [, title = '', chapter = ''] = REFERENCE.exec(text.replaceAll(/\s+/g, ' ').trim()) ?? [];
+    if (title === '') {
+      report(conceptProblems.sourceWithoutTitle());
+      return undefined;
+    }
+    const reference: ConceptReference = {
+      type: 'reference',
+      title,
+      ...(chapter === '' ? {} : { chapter }),
+    };
+    // the editor starts a source with an empty address, which may stay empty
+    if (address === '' || /^https:\/*$/i.test(address)) return reference;
+    if (/^https:\/\/\S+$/i.test(address) && URL.canParse(address)) {
+      return { ...reference, href: address };
+    }
+    report(
+      conceptProblems.badSourceAddress(chapter === '' ? title : `${title}, ${chapter}`, address),
+    );
+    return reference;
+  };
+
+  /** Plain text with the sources in it that have no address. */
+  const withReferences = (value: string): ConceptInline[] => {
+    const nodes: ConceptInline[] = [];
+    let end = 0;
+    for (const { 0: whole, 1: text = '', 2: address, index } of value.matchAll(REFERENCE_IN_TEXT)) {
+      const reference = referenceOf(text, address);
+      if (reference === undefined) continue;
+      if (index > end) nodes.push({ type: 'text', value: value.slice(end, index) });
+      nodes.push(reference);
+      end = index + whole.length;
+    }
+    if (end < value.length || nodes.length === 0) {
+      nodes.push({ type: 'text', value: value.slice(end) });
+    }
+    return nodes;
   };
 
   /** The text of a paragraph; its pictures go to `pictures`, as they never stand inside a line. */
@@ -172,14 +199,7 @@ const createConverter = (
     nodes.flatMap((node): ConceptInline[] => {
       switch (node.type) {
         case 'text': {
-          for (const [, label = ''] of node.value.matchAll(REFERENCE_WITHOUT_LINK)) {
-            report(
-              label.trim() === ''
-                ? conceptProblems.sourceWithoutTitle()
-                : conceptProblems.sourceWithoutAddress(label.trim()),
-            );
-          }
-          return [{ type: 'text', value: node.value }];
+          return withReferences(node.value);
         }
         case 'inlineCode': {
           return [{ type: 'code', value: node.value }];
@@ -193,9 +213,9 @@ const createConverter = (
         }
         case 'link': {
           const children = toInline(node.children, pictures);
-          const text = inlineToText(children).replaceAll(/\s+/g, ' ').trim();
-          if (REFERENCE.test(text)) {
-            const reference = referenceOf(node.url, text);
+          const text = inlineToText(children).trim();
+          if (/^quelle:/i.test(text)) {
+            const reference = referenceOf(text, node.url);
             return reference === undefined ? children : [reference];
           }
           if (ALLOWED_LINK.test(node.url)) return [{ type: 'link', href: node.url, children }];
