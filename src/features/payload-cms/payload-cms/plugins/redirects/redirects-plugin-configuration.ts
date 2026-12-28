@@ -33,8 +33,16 @@ export const redirectsPluginConfiguration = redirectsPlugin({
       delete: hasAdminOrWebAccess,
     },
     labels: {
-      singular: 'Redirect',
-      plural: 'Redirects',
+      singular: {
+        en: 'Redirect',
+        de: 'Weiterleitung',
+        fr: 'Redirection',
+      },
+      plural: {
+        en: 'Redirects',
+        de: 'Weiterleitungen',
+        fr: 'Redirections',
+      },
     },
     fields: ({ defaultFields }) => {
       return [

@@ -18,6 +18,7 @@ import { importExportConfiguration } from '@/features/payload-cms/payload-cms/pl
 import { lexicalEditor } from '@/features/payload-cms/payload-cms/plugins/lexical-editor';
 import { mcpPluginConfiguration } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-plugin-configuration';
 import { redirectsPluginConfiguration } from '@/features/payload-cms/payload-cms/plugins/redirects/redirects-plugin-configuration';
+import { redirectsTranslationsDE } from '@/features/payload-cms/payload-cms/plugins/redirects/redirects-translations-de';
 import { s3StoragePlugins } from '@/features/payload-cms/payload-cms/plugins/s3-storage-plugin-configuration';
 import { searchPluginConfiguration } from '@/features/payload-cms/payload-cms/plugins/search/search-plugin-configuration';
 import {
@@ -50,7 +51,6 @@ import { smartphoneBreakpoints } from '@/features/payload-cms/utils/smartphone-b
 import { autoCheckoutPresenceTask } from '@/features/presence/payload-cms/tasks/auto-checkout-presence';
 import { sendScheduleRemindersTask } from '@/features/schedule/payload-cms/tasks/send-schedule-reminders';
 import type { RoutableConfig } from '@/types/types';
-import { redirectsTranslations } from '@payloadcms/plugin-redirects';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -382,12 +382,8 @@ export const payloadConfig: RoutableConfig = {
   jobs: jobsConfig,
   i18n: {
     fallbackLanguage: LOCALE.DE,
-    supportedLanguages: {
-      // patch that the redirect plugin has no german translations
-      en: { ...en, ...redirectsTranslations.en },
-      de: { ...de, ...redirectsTranslations.en },
-      fr: { ...fr, ...redirectsTranslations.fr },
-    },
+    supportedLanguages: { en, de, fr },
+    translations: { de: redirectsTranslationsDE },
   },
   ...emailSettings,
   folders: {
