@@ -18,6 +18,7 @@ services:
       - .:/home/node/app
       - next-cache:/home/node/app/.next
       - node_modules:/home/node/app/node_modules
+      - pnpm-store:/pnpm-store
       - ./firebase-service-account.json:/app/firebase-service-account.json:ro
     working_dir: /home/node/app/
     command: >
@@ -34,6 +35,7 @@ services:
     env_file:
       - .env
     environment:
+      - pnpm_config_store_dir=/pnpm-store
       - NEXT_PUBLIC_DISABLE_SERWIST=true
       - CI=true
 
@@ -61,6 +63,7 @@ services:
       - next-cache:/home/node/app/.next
       - node-cache:/nodecache
       - node_modules:/home/node/app/node_modules
+      - pnpm-store:/pnpm-store
       - ./firebase-service-account.json:/app/firebase-service-account.json:ro
     working_dir: /home/node/app/
     command: >
@@ -77,6 +80,7 @@ services:
     env_file:
       - .env
     environment:
+      - pnpm_config_store_dir=/pnpm-store
       - NODE_COMPILE_CACHE=/nodecache # see https://nodejs.org/en/blog/release/v22.1.0
       - NEXT_PUBLIC_DISABLE_SERWIST=false
       - ENABLE_TURBOPACK_FS_CACHE=true
@@ -317,6 +321,11 @@ services:
 volumes:
   data:
   node_modules:
+  # One store for the stacks of all worktrees, so each package is downloaded once. Without the fixed
+  # name Compose would create one per stack. Its warning that another project created the volume is
+  # harmless; `external: true` would silence it, but then someone has to create the volume by hand.
+  pnpm-store:
+    name: conveniat-pnpm-store
   next-cache:
   seaweedfs-data:
   node-cache:
