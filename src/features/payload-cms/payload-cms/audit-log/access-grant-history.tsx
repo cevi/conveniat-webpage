@@ -28,7 +28,7 @@ export const AccessGrantHistory = async ({
   if (events.length === 0) return undefined;
   const context = { entities, userNames: new Map<string, string>(), adminRoute, locale };
   return (
-    <section>
+    <section className="rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) px-5 py-4 shadow-sm">
       <h3 className="mt-0 mb-2 text-base font-semibold">{texts.history[locale]}</h3>
       <AuditEventTable
         events={events.slice(0, SHOWN_ENTRIES).map((event) => describeAuditEvent(event, context))}
@@ -37,11 +37,7 @@ export const AccessGrantHistory = async ({
       />
       {events.length > SHOWN_ENTRIES && (
         <p className="mt-2 mb-0 text-sm">
-          <Link
-            href={`${adminRoute}/audit-log?area=access&target=${groupId}`}
-            prefetch={false}
-            className="underline underline-offset-2"
-          >
+          <Link href={`${adminRoute}/audit-log?area=access&target=${groupId}`} prefetch={false}>
             {texts.wholeHistory[locale]}
           </Link>
         </p>

@@ -1,6 +1,10 @@
+'use client';
+
 import { auditLogTexts as texts } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
 import type { DescribedAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/describe-audit-event';
+import { toColumn } from '@/features/payload-cms/payload-cms/components/access-overview/access-area-rights';
 import type { Locale } from '@/types/types';
+import { Pill, Table } from '@payloadcms/ui';
 import Link from 'next/link';
 import type React from 'react';
 
@@ -21,6 +25,51 @@ const DetailLine: React.FC<{ line: string }> = ({ line }) =>
     </details>
   );
 
+const Person: React.FC<{ event: DescribedAuditEvent }> = ({ event }) => (
+  <>
+    {event.person}
+    {event.channel !== '' && <Secondary>{event.channel}</Secondary>}
+    {event.roles !== '' && <Secondary>{event.roles}</Secondary>}
+  </>
+);
+
+const Action: React.FC<{ event: DescribedAuditEvent; locale: Locale }> = ({ event, locale }) => (
+  <>
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="font-semibold">{event.action}</span>
+      {event.hasFailed && (
+        <Pill size="small" pillStyle="error">
+          {texts.failed[locale]}
+        </Pill>
+      )}
+    </span>
+    {event.summary !== '' && <div>{event.summary}</div>}
+    {event.details.map((line) => (
+      <Secondary key={line}>
+        <DetailLine line={line} />
+      </Secondary>
+    ))}
+  </>
+);
+
+const Target: React.FC<{ event: DescribedAuditEvent }> = ({ event }) => (
+  <>
+    {event.entity}
+    {event.target !== '' && (
+      <div className="break-words">
+        {event.href === undefined ? (
+          event.target
+        ) : (
+          // opening a bill is an entry of its own, so it is not loaded ahead
+          <Link href={event.href} prefetch={false}>
+            {event.target}
+          </Link>
+        )}
+      </div>
+    )}
+  </>
+);
+
 /** Entries of the audit log, one row each. Used by its page and by the history of a group. */
 export const AuditEventTable: React.FC<{
   events: DescribedAuditEvent[];
@@ -28,64 +77,39 @@ export const AuditEventTable: React.FC<{
   /** leaves out what the entries are about, where they are all about the same */
   withoutTarget?: boolean;
 }> = ({ events, locale, withoutTarget = false }) => (
-  <div className="overflow-x-auto">
-    <table className="w-full border-collapse text-sm">
-      <thead>
-        <tr className="border-0 border-b border-solid border-(--theme-elevation-150) text-left">
-          <th className="py-2 pr-6 font-semibold">{texts.time[locale]}</th>
-          <th className="py-2 pr-6 font-semibold">{texts.person[locale]}</th>
-          <th className="py-2 pr-6 font-semibold">{texts.what[locale]}</th>
-          {!withoutTarget && <th className="py-2 font-semibold">{texts.about[locale]}</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {events.map((event) => (
-          <tr
-            key={event.id}
-            className="border-0 border-b border-solid border-(--theme-elevation-100) align-top"
-          >
-            <td className="py-2 pr-6 whitespace-nowrap tabular-nums">{event.time}</td>
-            <td className="py-2 pr-6">
-              {event.person}
-              {event.channel !== '' && <Secondary>{event.channel}</Secondary>}
-              {event.roles !== '' && <Secondary>{event.roles}</Secondary>}
-            </td>
-            <td className="py-2 pr-6">
-              <span className="font-semibold">{event.action}</span>
-              {event.hasFailed && (
-                <span className="text-(--theme-error-600)"> ({texts.failed[locale]})</span>
-              )}
-              {event.summary !== '' && <div>{event.summary}</div>}
-              {event.details.map((line) => (
-                <Secondary key={line}>
-                  <DetailLine line={line} />
-                </Secondary>
-              ))}
-            </td>
-            {!withoutTarget && (
-              <td className="py-2">
-                {event.entity}
-                {event.target !== '' && (
-                  <div>
-                    {event.href === undefined ? (
-                      event.target
-                    ) : (
-                      // opening a bill is an entry of its own, so it is not loaded ahead
-                      <Link
-                        href={event.href}
-                        prefetch={false}
-                        className="underline underline-offset-2"
-                      >
-                        {event.target}
-                      </Link>
-                    )}
-                  </div>
-                )}
-              </td>
-            )}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+  <div className="[&_.table]:mb-0">
+    <Table
+      data={events.map(({ id }) => ({ id }))}
+      columns={[
+        toColumn(
+          'time',
+          texts.time[locale],
+          events.map(({ id, time }) => (
+            <span key={id} className="whitespace-nowrap tabular-nums">
+              {time}
+            </span>
+          )),
+        ),
+        toColumn(
+          'person',
+          texts.person[locale],
+          events.map((event) => <Person key={event.id} event={event} />),
+        ),
+        toColumn(
+          'what',
+          texts.what[locale],
+          events.map((event) => <Action key={event.id} event={event} locale={locale} />),
+        ),
+        ...(withoutTarget
+          ? []
+          : [
+              toColumn(
+                'about',
+                texts.about[locale],
+                events.map((event) => <Target key={event.id} event={event} />),
+              ),
+            ]),
+      ]}
+    />
   </div>
 );

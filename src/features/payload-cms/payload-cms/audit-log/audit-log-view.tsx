@@ -1,10 +1,10 @@
 import { isFullAdmin } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AuditEventTable } from '@/features/payload-cms/payload-cms/audit-log/audit-event-table';
 import {
-  AUDIT_ACTIONS,
   AUDIT_AREAS,
   AUDIT_LOG_ENTITY,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { AuditLogFilterForm } from '@/features/payload-cms/payload-cms/audit-log/audit-log-filter-form';
 import type { AuditLogFilters } from '@/features/payload-cms/payload-cms/audit-log/audit-log-query';
 import {
   findAuditEvents,
@@ -13,7 +13,6 @@ import {
   toAuditEventWhere,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-query';
 import {
-  actionLabels,
   areaLabels,
   auditLogTexts as texts,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
@@ -30,7 +29,7 @@ import {
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { DefaultTemplate } from '@payloadcms/next/templates';
-import { Gutter, SetStepNav } from '@payloadcms/ui';
+import { Button, Gutter, SetStepNav } from '@payloadcms/ui';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { AdminViewServerProps, PayloadRequest } from 'payload';
@@ -38,9 +37,6 @@ import { stringify } from 'qs-esm';
 import type React from 'react';
 
 const PAGE_SIZE = 50;
-
-const fieldClassName =
-  'h-10 rounded-(--style-radius-s) border border-solid border-(--theme-elevation-150) bg-(--theme-input-bg) px-2 text-(--theme-text)';
 
 const recordOpening = async (request: PayloadRequest): Promise<void> => {
   if (request.headers.get('next-router-prefetch') !== null) return;
@@ -78,66 +74,6 @@ const AreaLinks: React.FC<{ filters: AuditLogFilters; route: string; locale: Loc
       </Link>
     ))}
   </nav>
-);
-
-const TextFilter: React.FC<{
-  name: 'person' | 'target' | 'from' | 'until';
-  label: string;
-  type?: 'date' | 'text';
-  filters: AuditLogFilters;
-}> = ({ name, label, type = 'text', filters }) => (
-  <label className="flex flex-col gap-1 text-sm">
-    {label}
-    <input type={type} name={name} defaultValue={filters[name] ?? ''} className={fieldClassName} />
-  </label>
-);
-
-/** A plain GET form: the filters are the address, so a filtered view can be shared. */
-const Filters: React.FC<{
-  filters: AuditLogFilters;
-  route: string;
-  apiRoute: string;
-  locale: Locale;
-}> = ({ filters, route, apiRoute, locale }) => (
-  // the form is filled once, so a link that changes the filters needs a new one
-  <form
-    key={JSON.stringify(filters)}
-    method="get"
-    action={route}
-    className="flex flex-wrap items-end gap-3"
-  >
-    {filters.area !== undefined && <input type="hidden" name="area" value={filters.area} />}
-    <TextFilter name="person" label={texts.person[locale]} filters={filters} />
-    <label className="flex flex-col gap-1 text-sm">
-      {texts.what[locale]}
-      <select name="action" defaultValue={filters.action ?? ''} className={fieldClassName}>
-        <option value="">{texts.all[locale]}</option>
-        {AUDIT_ACTIONS.map((action) => (
-          <option key={action} value={action}>
-            {actionLabels[action][locale]}
-          </option>
-        ))}
-      </select>
-    </label>
-    <TextFilter name="target" label={texts.targetId[locale]} filters={filters} />
-    <TextFilter name="from" type="date" label={texts.from[locale]} filters={filters} />
-    <TextFilter name="until" type="date" label={texts.until[locale]} filters={filters} />
-    <button
-      type="submit"
-      className="h-10 cursor-pointer rounded-(--style-radius-s) border-0 bg-(--theme-elevation-800) px-4 text-(--theme-elevation-0)"
-    >
-      {texts.filter[locale]}
-    </button>
-    <Link href={route} prefetch={false} className="flex h-10 items-center underline">
-      {texts.reset[locale]}
-    </Link>
-    <a
-      href={`${apiRoute}/audit-log/export-csv?${stringify(filters)}`}
-      className="flex h-10 items-center underline md:ml-auto"
-    >
-      {texts.exportCsv[locale]}
-    </a>
-  </form>
 );
 
 /**
@@ -191,31 +127,62 @@ export default async function AuditLogView({
           <p className="m-0 max-w-3xl text-(--theme-elevation-600)">{texts.intro[locale]}</p>
         </div>
         <AreaLinks filters={filters} route={route} locale={locale} />
-        <Filters filters={filters} route={route} apiRoute={apiRoute} locale={locale} />
-        {shown.length === 0 ? (
-          <p className="m-0 text-(--theme-elevation-600)">{texts.empty[locale]}</p>
-        ) : (
-          <AuditEventTable
-            events={shown.map((event) => describeAuditEvent(event, context))}
-            locale={locale}
-          />
-        )}
-        <nav className="flex gap-6">
-          {before !== undefined && (
-            <Link href={`${route}?${stringify(filters)}`} prefetch={false} className="underline">
-              {texts.newest[locale]}
-            </Link>
-          )}
-          {events.length > PAGE_SIZE && (
-            <Link
-              href={`${route}?${stringify({ ...filters, before: shown.at(-1)?.id })}`}
-              prefetch={false}
-              className="underline"
-            >
-              {texts.older[locale]}
-            </Link>
-          )}
-        </nav>
+        <section className="rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) shadow-sm">
+          <div className="border-0 border-b border-solid border-(--theme-elevation-150) bg-(--theme-elevation-50) px-5 py-4">
+            {/* filled once, so a link that changes the filters needs a new form */}
+            <AuditLogFilterForm
+              key={JSON.stringify(filters)}
+              filters={filters}
+              route={route}
+              locale={locale}
+            />
+            <div className="mt-4 flex flex-wrap gap-2">
+              {Object.keys(filters).length > 0 && (
+                <Button el="link" url={route} buttonStyle="pill" size="small" margin={false}>
+                  {texts.reset[locale]}
+                </Button>
+              )}
+              <Button
+                el="anchor"
+                url={`${apiRoute}/audit-log/export-csv?${stringify(filters)}`}
+                buttonStyle="pill"
+                size="small"
+                margin={false}
+              >
+                {texts.exportCsv[locale]}
+              </Button>
+            </div>
+          </div>
+          <div className="px-5 py-4">
+            {shown.length === 0 ? (
+              <p className="m-0 text-(--theme-elevation-600)">
+                {(Object.keys(filters).length > 0 ? texts.emptyFiltered : texts.empty)[locale]}
+              </p>
+            ) : (
+              <AuditEventTable
+                events={shown.map((event) => describeAuditEvent(event, context))}
+                locale={locale}
+              />
+            )}
+            {(before !== undefined || events.length > PAGE_SIZE) && (
+              <nav className="mt-4 flex gap-6">
+                {before !== undefined && (
+                  <Link href={`${route}?${stringify(filters)}`} prefetch={false}>
+                    {texts.newest[locale]}
+                  </Link>
+                )}
+                {events.length > PAGE_SIZE && (
+                  <Link
+                    href={`${route}?${stringify({ ...filters, before: shown.at(-1)?.id })}`}
+                    prefetch={false}
+                  >
+                    {texts.older[locale]}
+                  </Link>
+                )}
+              </nav>
+            )}
+          </div>
+        </section>
       </Gutter>
     </DefaultTemplate>
   );
