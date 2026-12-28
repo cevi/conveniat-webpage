@@ -1,5 +1,11 @@
 'use client';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
+import {
+  cancelChatLists,
+  findCachedChat,
+  invalidateChatLists,
+  patchCachedChat,
+} from '@/features/chat/utils/cached-chat-lists';
 import { useTRPC } from '@/trpc/client';
 import { useState } from 'react';
 
@@ -21,8 +27,8 @@ export interface ChatListActions {
 
 /**
  * The actions of a chat's long-press sheet: pin, mute and mark unread. Each shows at once in
- * the cached chat list, is rolled back if the server refuses it, and the list is fetched again
- * once the server has it.
+ * the cached chat list, or among the hidden chats, is rolled back if the server refuses it, and
+ * the lists are fetched again once the server has it.
  */
 export const useChatListActions = (): ChatListActions => {
   const trpc = useTRPC();
@@ -31,17 +37,18 @@ export const useChatListActions = (): ChatListActions => {
 
   /** Applies `patch` to the cached chat and returns how to undo it. */
   const applyOptimistically = (chatId: string, patch: ChatPatch): (() => void) => {
-    const previous = queryClient.getQueryData(trpc.chat.chats.queryKey({}));
-    void queryClient.cancelQueries(trpc.chat.chats.pathFilter());
-    queryClient.setQueryData(trpc.chat.chats.queryKey({}), (chats) =>
-      chats?.map((chat) => (chat.id === chatId ? patch(chat) : chat)),
-    );
-    return () => queryClient.setQueryData(trpc.chat.chats.queryKey({}), previous);
+    const queries = { trpc, queryClient };
+    const previous = findCachedChat(queries, (chat) => chat.id === chatId)?.chat;
+    void cancelChatLists(queries);
+    patchCachedChat(queries, chatId, patch);
+    return () => {
+      if (previous !== undefined) patchCachedChat(queries, chatId, () => previous);
+    };
   };
 
   const settle = {
     onSuccess: (): void => {
-      void queryClient.invalidateQueries(trpc.chat.chats.pathFilter());
+      invalidateChatLists({ trpc, queryClient });
     },
   };
 

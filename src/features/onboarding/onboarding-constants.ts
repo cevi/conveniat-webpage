@@ -9,14 +9,14 @@ export const SESSION_EXPIRED_ENTRYPOINT = '/entrypoint?session=expired';
 
 export const offlineContentTitle: StaticTranslationString = {
   en: 'Offline Content',
-  de: 'Offline Inhalte',
+  de: 'Offline-Inhalte',
   fr: 'Contenu hors ligne',
 };
 
 export const offlineContentDescription: StaticTranslationString = {
   en: 'Do you want to download all maps and pages seamlessly for offline use? This might take a while.',
-  de: 'Möchten Sie alle Karten und Seiten für die Offline-Nutzung herunterladen? Dies kann eine Weile dauern.',
-  fr: 'Voulez-vous télécharger toutes les cartes et pages pour une utilisation hors ligne ? Cela peut prendre un certain temps.',
+  de: 'Möchtest du alle Karten und Seiten herunterladen, damit sie auch ohne Netz da sind? Das kann eine Weile dauern.',
+  fr: 'Veux-tu télécharger toutes les cartes et pages pour les avoir aussi sans réseau ? Cela peut prendre un moment.',
 };
 
 export const offlineContentDownloadButton: StaticTranslationString = {
@@ -44,9 +44,9 @@ export const offlineContentSuccess: StaticTranslationString = {
 };
 
 export const offlineContentError: StaticTranslationString = {
-  en: 'Download failed. Please try again later.',
-  de: 'Download fehlgeschlagen. Bitte versuchen Sie es später erneut.',
-  fr: 'Échec du téléchargement. Veuillez réessayer plus tard.',
+  en: 'The download did not finish. Try again with a good connection, or later in the settings.',
+  de: 'Der Download wurde nicht fertig. Versuche es mit gutem Netz nochmals oder später in den Einstellungen.',
+  fr: 'Le téléchargement ne s’est pas terminé. Réessaie avec une bonne connexion, ou plus tard dans les réglages.',
 };
 
 export const offlineContentServiceWorkerError: StaticTranslationString = {
@@ -59,4 +59,10 @@ export const offlineContentRetryButton: StaticTranslationString = {
   en: 'Retry',
   de: 'Erneut versuchen',
   fr: 'Réessayer',
+};
+
+export const offlineContentBackgroundButton: StaticTranslationString = {
+  en: 'Continue in the background',
+  de: 'Im Hintergrund weiterladen',
+  fr: 'Continuer en arrière-plan',
 };

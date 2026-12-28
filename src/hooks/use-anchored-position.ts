@@ -17,12 +17,23 @@ export interface AnchoredPosition {
   maxHeight: number;
 }
 
+/** How wide the popup of the `BottomSheet` is, in rem, whose size depends on the window. */
+const POPUP_WIDTH_REM = 30;
+
+const popupWidth = (): number => {
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return Math.min(POPUP_WIDTH_REM * rem, globalThis.innerWidth - 2 * GAP);
+};
+
 /** Below this, a popup under its element would have to scroll, so it opens where there is more. */
 const ENOUGH_BELOW = 480;
 
 const measure = (anchor: HTMLElement): AnchoredPosition => {
   const box = anchor.getBoundingClientRect();
-  const right = Math.max(GAP, globalThis.innerWidth - box.right);
+  // under an element near the left edge, like a row of the chat list, it moves right to stay in
+  // the window
+  const furthestRight = globalThis.innerWidth - GAP - popupWidth();
+  const right = Math.max(GAP, Math.min(globalThis.innerWidth - box.right, furthestRight));
   const below = globalThis.innerHeight - box.bottom - 2 * GAP;
   const above = box.top - 2 * GAP;
   if (below >= ENOUGH_BELOW || below >= above) {
@@ -33,8 +44,8 @@ const measure = (anchor: HTMLElement): AnchoredPosition => {
 
 /**
  * Where a popup opened from `anchor` goes while it is open: under the element, or above it when
- * there is more room, its right edge on the element's. Follows the element when the page
- * scrolls or the window resizes.
+ * there is more room, its right edge on the element's unless that would push it out of the
+ * window. Follows the element when the page scrolls or the window resizes.
  */
 export const useAnchoredPosition = (
   anchor: RefObject<HTMLElement | null> | undefined,

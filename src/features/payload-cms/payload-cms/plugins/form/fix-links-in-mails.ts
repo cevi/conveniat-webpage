@@ -7,11 +7,15 @@ import {
 import { getFormFieldNames } from '@/features/payload-cms/payload-cms/plugins/form/form-block-names';
 import { isUploadedBySender } from '@/features/payload-cms/payload-cms/plugins/form/form-file-uploader';
 import { getMailDisplayValues } from '@/features/payload-cms/payload-cms/plugins/form/mail-display-values';
-import { sendFormEmail } from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import {
+  createFormEmailRecord,
+  sendFormEmail,
+} from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import {
   type CustomAutoLinkNode,
   escapeHTML,
 } from '@/features/payload-cms/payload-cms/utils/html-utils';
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { phoneLinkHTMLConverters } from '@/features/payload-cms/payload-cms/utils/phone-link-html-converter';
 import { FORM_FILE_BUCKET_NAME, s3Client } from '@/lib/s3';
 import type { Locale } from '@/types/types';
@@ -505,35 +509,18 @@ export const beforeEmailChangeHook: BeforeEmail = async (
     throw new Error('formSubmissionId is required to send emails but was not provided.');
   }
 
-  // 1. Create the outgoing-emails records synchronously first, so they are saved to the DB immediately
+  // 1. Write the outgoing-emails records before answering, so a send that is cut off later
+  // leaves a row the mail queue can send from.
   const emailsWithIds: { email: FormattedEmail; outgoingEmailId: string | undefined }[] = [];
   for (const email of finalEmails) {
     try {
-      const emailOptions = email as { to?: unknown; subject?: string; html?: string };
-      let to = 'unknown';
-      if (typeof emailOptions.to === 'string') {
-        to = emailOptions.to;
-      } else if (Array.isArray(emailOptions.to)) {
-        to = (emailOptions.to as unknown[]).map(String).join(', ');
-      }
-
-      const outgoingEmailDocument = await payload.create({
-        collection: 'outgoing-emails',
-        data: {
-          to,
-          subject: emailOptions.subject ?? 'No Subject',
-          formSubmission: formSubmissionId,
-          deliveryStatus: 'pending',
-          ...(emailOptions.html === undefined ? {} : { html: emailOptions.html }),
-        },
-      });
-      emailsWithIds.push({ email, outgoingEmailId: outgoingEmailDocument.id });
+      const outgoingEmailId = await createFormEmailRecord(payload, email, formSubmissionId);
+      emailsWithIds.push({ email, outgoingEmailId });
     } catch (error: unknown) {
-      const emailOptions = email as { to?: unknown };
-      const emailTo = typeof emailOptions.to === 'string' ? emailOptions.to : 'unknown';
       payload.logger.error({
-        err: error instanceof Error ? error : new Error(String(error)),
-        msg: `Failed to create outgoing-email record synchronously for email to: ${emailTo}`,
+        'form_submission.id': formSubmissionId,
+        err: mailErrorForLog(error),
+        msg: 'Failed to create outgoing-email record synchronously',
       });
       // Queue the email for delivery anyway to avoid silent drop!
       emailsWithIds.push({ email, outgoingEmailId: undefined });
@@ -547,11 +534,11 @@ export const beforeEmailChangeHook: BeforeEmail = async (
       try {
         await sendFormEmail(payload, item.email, formSubmissionId, item.outgoingEmailId);
       } catch (error: unknown) {
-        const itemEmailOptions = item.email as { to?: unknown };
-        const emailTo = typeof itemEmailOptions.to === 'string' ? itemEmailOptions.to : 'unknown';
         payload.logger.error({
-          err: error instanceof Error ? error : new Error(String(error)),
-          msg: `Asynchronous sendFormEmail failed for email to: ${emailTo}`,
+          'outgoing_email.id': item.outgoingEmailId,
+          'form_submission.id': formSubmissionId,
+          err: mailErrorForLog(error),
+          msg: 'Asynchronous sendFormEmail failed',
         });
       }
     }

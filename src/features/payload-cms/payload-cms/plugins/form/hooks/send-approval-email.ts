@@ -1,9 +1,13 @@
-import { sendFormEmail } from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import {
+  createFormEmailRecord,
+  sendFormEmail,
+} from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import { EMAIL_SENDER_ADDRESS } from '@/features/payload-cms/payload-cms/utils/email-sender';
 import {
   escapeHTML,
   type CustomAutoLinkNode,
 } from '@/features/payload-cms/payload-cms/utils/html-utils';
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { phoneLinkHTMLConverters } from '@/features/payload-cms/payload-cms/utils/phone-link-html-converter';
 import { FORM_FILE_BUCKET_NAME, s3Client } from '@/lib/s3';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
@@ -336,22 +340,13 @@ export const sendApprovalEmail: CollectionAfterChangeHook = async ({
 
     let outgoingEmailId: string | undefined;
     try {
-      const outgoingEmailDocument = await req.payload.create({
-        collection: 'outgoing-emails',
-        data: {
-          to: emailTo,
-          subject,
-          formSubmission: formSubmissionId,
-          deliveryStatus: 'pending',
-          html,
-        },
-        req,
-      });
-      outgoingEmailId = outgoingEmailDocument.id;
+      outgoingEmailId = await createFormEmailRecord(req.payload, formattedEmail, formSubmissionId);
     } catch (createError) {
-      req.payload.logger.error(
-        `sendApprovalEmail: Failed to create outgoing-emails document for ${emailTo}: ${String(createError)}`,
-      );
+      req.payload.logger.error({
+        'form_submission.id': formSubmissionId,
+        err: mailErrorForLog(createError),
+        msg: 'sendApprovalEmail: Failed to create outgoing-emails document',
+      });
     }
 
     // Send tracked email asynchronously in background so approval response returns immediately
@@ -359,9 +354,12 @@ export const sendApprovalEmail: CollectionAfterChangeHook = async ({
       try {
         await sendFormEmail(req.payload, formattedEmail, formSubmissionId, outgoingEmailId);
       } catch (sendError) {
-        req.payload.logger.error(
-          `sendApprovalEmail: Failed to send tracked approval email to ${emailTo}: ${String(sendError)}`,
-        );
+        req.payload.logger.error({
+          'outgoing_email.id': outgoingEmailId,
+          'form_submission.id': formSubmissionId,
+          err: mailErrorForLog(sendError),
+          msg: 'sendApprovalEmail: Failed to send approval email',
+        });
       }
     })();
   }

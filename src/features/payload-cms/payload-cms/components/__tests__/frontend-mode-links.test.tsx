@@ -7,6 +7,27 @@ import { Cookie } from '@/types/types';
 import { DesignCodes } from '@/utils/design-codes';
 import { fireEvent, render, screen } from '@testing-library/react';
 import Cookies from 'js-cookie';
+import type React from 'react';
+
+// Payload's button cancels the click of a link that is given an `onClick`, so only
+// `extraButtonProps` reach the anchor here.
+jest.mock('@payloadcms/ui', () => ({
+  Button: ({
+    children,
+    url,
+    newTab,
+    extraButtonProps,
+  }: {
+    children: React.ReactNode;
+    url: string;
+    newTab?: boolean;
+    extraButtonProps?: React.AnchorHTMLAttributes<HTMLAnchorElement>;
+  }): React.ReactElement => (
+    <a href={url} target={newTab === true ? '_blank' : undefined} {...extraButtonProps}>
+      {children}
+    </a>
+  ),
+}));
 
 describe('FrontendModeLinks', () => {
   afterEach(() => {

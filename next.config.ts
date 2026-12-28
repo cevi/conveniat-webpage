@@ -1,5 +1,6 @@
 import { cachingHeaders, optimizedImageMinimumCacheTTL } from '@/cache-control';
 import { deploymentId } from '@/config/deployment-id';
+import { securityHeaders } from '@/security-headers';
 import { logStartupBanner } from '@/utils/startup-banner';
 import { withPayload } from '@payloadcms/next/withPayload';
 import { withPostHogConfig } from '@posthog/nextjs-config';
@@ -52,13 +53,16 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@t3-oss/env-nextjs', '@t3-oss/env-core'],
   poweredByHeader: false,
   reactStrictMode: true,
+  // `pnpm build` checks the types with TypeScript 7 before it calls `next build`, which would use
+  // the slower TypeScript 6 that ESLint needs.
+  typescript: { ignoreBuildErrors: true },
   cacheComponents: true,
 
   /**
    * Off until vercel/next.js#99675 is fixed in a release (fix: vercel/next.js#100005). With it on,
-   * the `prefetch={true}` header logo prefetches `/`, Next.js records that `[[...slugs]]` index page
-   * as not depending on `slugs`, and every client navigation to another CMS page shows the
-   * homepage under the new URL without asking the server. e2e/cms-page-navigation.spec.ts covers
+   * a `prefetch={true}` link to `/` makes Next.js record that `[[...slugs]]` index page as not
+   * depending on `slugs`, and every client navigation to another CMS page shows the homepage
+   * under the new URL without asking the server. e2e/cms-page-navigation.spec.ts covers
    * it; run it against a production build before turning this back on (#2339).
    */
   partialPrefetching: false,
@@ -115,17 +119,14 @@ const nextConfig: NextConfig = {
     // a little above MAX_UPLOAD_REQUEST_BYTES in payload-cms/utils/upload-size-limit.ts, so the proxy passes an upload whole
     proxyClientMaxBodySize: '110mb',
     serverActions: {
-      bodySizeLimit: '50mb',
+      // The admin panel sends its form state through a server action, below 1 MB even for the longest
+      // pages. Files stay out of it, see payload-cms/components/form-state-without-files.tsx.
+      bodySizeLimit: '4mb',
     },
     authInterrupts: true,
 
     // enable server source maps for better error tracking
     serverSourceMaps: true,
-
-    // Enable filesystem caching for `next dev`
-    // We disable this in Docker to prevent "Module factory not available" errors
-    // caused by filesystem sync latency between host and container.
-    turbopackFileSystemCacheForDev: false,
 
     staleTimes: {
       dynamic: 0, // this must be set to 0 for payload to work correctly
@@ -182,7 +183,10 @@ const nextConfig: NextConfig = {
       afterFiles: [...postHogRewrites()],
     };
   },
-  headers: cachingHeaders,
+  headers: () => [
+    ...cachingHeaders(),
+    ...securityHeaders({ isProductionBuild: process.env['NODE_ENV'] === 'production' }),
+  ],
 };
 
 const config = withPayload(nextConfig, { devBundleServerPackages: false });

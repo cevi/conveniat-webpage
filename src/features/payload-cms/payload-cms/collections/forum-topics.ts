@@ -1,4 +1,8 @@
-import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import {
+  canManageForum,
+  FORUM_ZENTRALE_ROLES,
+  hiddenUnlessRole,
+} from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { audienceTab } from '@/features/payload-cms/payload-cms/chat-channels/audience-tab';
 import { createChannelChatHooks } from '@/features/payload-cms/payload-cms/chat-channels/channel-chat-hooks';
@@ -83,6 +87,7 @@ export const ForumTopicsCollection: CollectionConfig = {
   admin: {
     useAsTitle: 'name',
     group: AdminPanelDashboardGroups.AppContent.label,
+    hidden: hiddenUnlessRole(FORUM_ZENTRALE_ROLES),
     components: {
       edit: {
         beforeDocumentControls: [
@@ -102,12 +107,12 @@ export const ForumTopicsCollection: CollectionConfig = {
     plural: { en: 'Forum Topics', de: 'Forum-Themen', fr: 'Thèmes du forum' },
   },
   access: {
-    read: hasAdminOrWebAccess,
-    create: hasAdminOrWebAccess,
-    update: hasAdminOrWebAccess,
-    delete: hasAdminOrWebAccess,
+    read: canManageForum,
+    create: canManageForum,
+    update: canManageForum,
+    delete: canManageForum,
   },
-  endpoints: channelEndpoints(),
+  endpoints: channelEndpoints(canManageForum),
   hooks: {
     afterChange: [chatHooks.afterChange, syncKernteamOfTopic],
     afterDelete: [chatHooks.afterDelete],

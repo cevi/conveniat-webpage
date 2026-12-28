@@ -88,7 +88,7 @@ export const getAnnotationIcon = (
     : (ANNOTATION_ICONS[icon] ?? UNSPECIFIED_ICON);
 
 /**
- * The selected annotation, drawn as a dropped pin.
+ * A dropped pin: the selected annotation, or a spot somebody pressed on the map.
  *
  * Not the circular pin the other annotations use: a red circle among coloured circles is still a
  * circle, and told apart only by somebody who noticed the colour. The teardrop is a different
@@ -98,7 +98,7 @@ export const getAnnotationIcon = (
  * The tip is the bottom of the drawing, which is where the marker is anchored, so the pin points
  * at its coordinate without the tail the circular pin needs.
  */
-const LocationPin = ({
+export const LocationPin = ({
   color,
   label,
 }: {
@@ -127,7 +127,7 @@ const LocationPin = ({
 
     {label !== undefined && label !== '' && (
       <span
-        className="pointer-events-none absolute line-clamp-2 w-max max-w-40 text-[13px] leading-tight font-semibold text-balance"
+        className="font-body pointer-events-none absolute line-clamp-2 w-max max-w-40 text-[13px] leading-tight font-semibold text-balance"
         style={{
           ...MARKER_LABEL_POSITION_STYLE,
           color: getMarkerLabelColor(color),
@@ -212,7 +212,7 @@ const CirclePin = ({
     */}
       {label !== undefined && label !== '' && (
         <span
-          className="pointer-events-none absolute line-clamp-2 w-max max-w-40 text-[13px] leading-tight font-semibold text-balance"
+          className="font-body pointer-events-none absolute line-clamp-2 w-max max-w-40 text-[13px] leading-tight font-semibold text-balance"
           style={{
             ...MARKER_LABEL_POSITION_STYLE,
             // the title picks up the colour of its marker, darkened where needed to stay legible

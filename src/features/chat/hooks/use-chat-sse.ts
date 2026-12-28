@@ -2,16 +2,22 @@
 import type { ChatMessage } from '@/features/chat/api/types';
 import { CHAT_PAGE_SIZE } from '@/features/chat/constants';
 import { applyMessageDeletion } from '@/features/chat/hooks/use-delete-message';
-import { mergeStoredMessage, mergeStoredMessageAcrossPages } from '@/features/chat/utils';
-import { applyMessageToChatList } from '@/features/chat/utils/apply-message-to-chat-list';
+import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
+import {
+  applyMissedMessages,
+  applyRealtimeMessage,
+} from '@/features/chat/utils/apply-realtime-message';
+import {
+  invalidateChatLists,
+  patchCachedChat,
+  removeCachedChat,
+} from '@/features/chat/utils/cached-chat-lists';
 import type {
   RealtimeConnection,
   RealtimeConnectionStatus,
 } from '@/features/chat/utils/realtime-connection';
 import { createRealtimeConnection } from '@/features/chat/utils/realtime-connection';
-import { notifyRealtimeChatMessage } from '@/features/chat/utils/realtime-message-notification';
-import { addReplyToThreadSummary } from '@/features/chat/utils/thread-summary';
-import { clearTyping, recordTyping } from '@/features/chat/utils/typing-store';
+import { recordTyping } from '@/features/chat/utils/typing-store';
 import type { CallSignal } from '@/lib/chat-call-signal';
 import { type ChatStatus } from '@/lib/prisma/enums';
 
@@ -40,6 +46,8 @@ export interface ChatRealtimeEvent {
   chat?: {
     status: string;
     capabilities: string[];
+    /** Set when the event archives the chat (ISO date) or takes that back (null). */
+    archivedAt?: string | null;
   };
   typing?: {
     name: string;
@@ -50,10 +58,12 @@ export interface ChatRealtimeEvent {
 }
 
 /**
- * A cached message the client created itself and that the server has not confirmed yet.
+ * Whether a chat counter moved since the cache last read it. A list persisted before the
+ * counters existed holds neither, and compares as moved once, until the resync's refetch
+ * replaces the row with one that has them.
  */
-const isUnconfirmed = (message: ChatMessage): boolean =>
-  message.isPendingOffline === true || message.status === 'CREATED';
+const counterMoved = (before: number | undefined, after: number | undefined): boolean =>
+  !Number.isFinite(before) || !Number.isFinite(after) || before !== after;
 
 // Global registry of all active chat subscribers on the client to enable multiplexing/deduplication
 const activeChatSubscribers = new Map<string, Set<(event: ChatRealtimeEvent) => void>>();
@@ -251,17 +261,19 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
 
     const listener = (data: ChatRealtimeEvent): void => {
       if (data.type === 'new_chat') {
-        queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+        invalidateChatLists({ trpc, queryClient });
+        // also a chat the user had hidden and that came back, whose details still say so
+        queryClient
+          .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: data.chatId }))
+          .catch(console.error);
         return;
       }
 
       // The user left or was removed from the chat, possibly on another device: drop it from
       // the overview, and let an open chat view find out through the refetch that fails.
       if (data.type === 'membership_revoked') {
-        queryClient.setQueryData(trpc.chat.chats.queryKey({}), (chats) =>
-          chats?.filter((c) => c.id !== data.chatId),
-        );
-        queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+        removeCachedChat({ trpc, queryClient }, data.chatId);
+        invalidateChatLists({ trpc, queryClient });
         queryClient
           .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: data.chatId }))
           .catch(console.error);
@@ -277,22 +289,41 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
         queryClient
           .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: data.chatId }))
           .catch(console.error);
-        queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+        invalidateChatLists({ trpc, queryClient });
         return;
       }
 
       if (data.type === 'chat_updated' && data.chat) {
         const updatedChatStatus = data.chat.status as ChatStatus;
         const updatedCapabilities = data.chat.capabilities;
-        queryClient.setQueryData(trpc.chat.chatDetails.queryKey({ chatId: data.chatId }), (old) => {
+        const detailsKey = trpc.chat.chatDetails.queryKey({ chatId: data.chatId });
+        const { archivedAt } = data.chat;
+        // missing where the event says nothing about it; the details then keep what they had
+        const archived =
+          archivedAt === undefined
+            ? {}
+            : { archivedAt: archivedAt === null ? null : new Date(archivedAt) };
+        // a chat that was or is now closed for everyone is asked for again, as a server from
+        // before `archivedAt` was sent reopens one without saying so
+        const wasArchived = Boolean(queryClient.getQueryData(detailsKey)?.archivedAt);
+        queryClient.setQueryData(detailsKey, (old) => {
           if (!old) return old;
           return {
             ...old,
             status: updatedChatStatus,
             capabilities: updatedCapabilities,
+            ...archived,
           };
         });
-        queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+        patchCachedChat({ trpc, queryClient }, data.chatId, (chat) => ({
+          ...chat,
+          status: updatedChatStatus,
+          ...(archivedAt === undefined ? {} : { isArchived: archivedAt !== null }),
+        }));
+        if (wasArchived || typeof archivedAt === 'string') {
+          queryClient.invalidateQueries({ queryKey: detailsKey }).catch(console.error);
+        }
+        invalidateChatLists({ trpc, queryClient });
         return;
       }
 
@@ -309,191 +340,15 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
       const message = data.message;
 
       if (data.type === 'new_message') {
-        // the message takes the place of its sender's dots
-        if (typeof message.senderId === 'string') {
-          clearTyping(data.chatId, message.senderId, message.parentId);
-        }
-
-        // Raise a foreground notification for messages landing in a chat the user
-        // is not currently looking at. Inside the native app Firebase does not
-        // render anything while the app is open, so this is the only signal the
-        // user gets; de-duplicated against the FCM bridge event by message id.
-        const cachedChat = queryClient
-          .getQueryData(trpc.chat.chats.queryKey({}))
-          ?.find((chat) => chat.id === data.chatId);
-
-        notifyRealtimeChatMessage({
+        applyRealtimeMessage({
+          trpc,
+          queryClient,
           chatId: data.chatId,
-          chatName: cachedChat?.name,
-          isGroupChat:
-            cachedChat?.chatType === undefined ? undefined : cachedChat.chatType !== 'ONE_TO_ONE',
           message,
           currentUserId: currentUser,
+          notify: true,
         });
-
-        // Direct TanStack cache injection for infinite messages
-        queryClient.setQueryData(
-          trpc.chat.infiniteMessages.infiniteQueryKey({
-            chatId: data.chatId,
-            limit: CHAT_PAGE_SIZE,
-            parentId: message.parentId ?? undefined,
-          }),
-          (old) => {
-            if (!old) return old;
-
-            const pages = old.pages.map((page) => page.items);
-            const existing = pages.flat().find((item) => item.id === message.id);
-
-            // Our own sends carry a client-generated id that the server persists verbatim,
-            // so an id hit is either the optimistic bubble of this very message or a repeat
-            // of an event we already applied. Only the former needs upgrading — matching on
-            // the id alone (instead of on "any optimistic message of mine") is what keeps a
-            // batch of queued offline messages from all collapsing onto the first arrival.
-            if (existing) {
-              if (!isUnconfirmed(existing)) return old;
-
-              const merged = mergeStoredMessageAcrossPages(pages, message, message.id);
-              return {
-                ...old,
-                pages: old.pages.map((page, index) => ({
-                  ...page,
-                  items: merged[index] ?? page.items,
-                })),
-              };
-            }
-
-            return {
-              ...old,
-              pages: old.pages.map((page, index) =>
-                index === 0 ? { ...page, items: [message, ...page.items] } : page,
-              ),
-            };
-          },
-        );
-
-        // Patched instead of refetched: a refetch per message makes one announcement cost a
-        // list query per online member. Only a chat missing from the list needs the server.
-        const cachedChats = queryClient.getQueryData(trpc.chat.chats.queryKey({}));
-        if (cachedChats !== undefined) {
-          const patchedChats = applyMessageToChatList(
-            cachedChats,
-            data.chatId,
-            message,
-            currentUser,
-          );
-          if (patchedChats === undefined) {
-            queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
-          } else {
-            queryClient.setQueryData(trpc.chat.chats.queryKey({}), patchedChats);
-          }
-        }
-
-        if (message.parentId !== undefined && message.parentId !== '') {
-          // Update the getMessage query cache for the parent message
-          queryClient.setQueryData(
-            trpc.chat.getMessage.queryKey({ messageId: message.parentId }),
-            (old) => {
-              if (!old) return old;
-              const threadSummary = addReplyToThreadSummary(
-                old.threadSummary,
-                old.replyCount ?? 0,
-                message,
-              );
-              return {
-                ...old,
-                replyCount: (old.replyCount ?? 0) + 1,
-                hasUnreadReplies: message.senderId === currentUser ? old.hasUnreadReplies : true,
-                ...(threadSummary === undefined ? {} : { threadSummary }),
-              };
-            },
-          );
-
-          queryClient.setQueryData(
-            trpc.chat.infiniteMessages.infiniteQueryKey({
-              chatId: data.chatId,
-              limit: CHAT_PAGE_SIZE,
-              parentId: undefined,
-            }),
-            (old) => {
-              if (!old) return old;
-              return {
-                ...old,
-                pages: old.pages.map((page) => ({
-                  ...page,
-                  items: page.items.map((item) => {
-                    if (item.id === message.parentId) {
-                      const threadSummary = addReplyToThreadSummary(
-                        item.threadSummary,
-                        item.replyCount ?? 0,
-                        message,
-                      );
-                      return {
-                        ...item,
-                        replyCount: (item.replyCount ?? 0) + 1,
-                        hasUnreadReplies:
-                          message.senderId === currentUser ? item.hasUnreadReplies : true,
-                        ...(threadSummary === undefined ? {} : { threadSummary }),
-                      };
-                    }
-                    return item;
-                  }),
-                })),
-              };
-            },
-          );
-
-          queryClient.setQueryData(
-            trpc.chat.chatDetails.queryKey({ chatId: data.chatId }),
-            (old) => {
-              if (!old) return old;
-              return {
-                ...old,
-                messages: old.messages.map((item) => {
-                  if (item.id === message.parentId) {
-                    return {
-                      ...item,
-                      replyCount: (item.replyCount ?? 0) + 1,
-                      hasUnreadReplies:
-                        message.senderId === currentUser ? item.hasUnreadReplies : true,
-                    };
-                  }
-                  return item;
-                }),
-              };
-            },
-          );
-        }
-
-        // If a system message arrives, invalidate chatDetails to refresh capabilities and status (e.g. closing/locking chat)
-        if (message.type === 'SYSTEM_MSG') {
-          queryClient
-            .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: data.chatId }))
-            .catch(console.error);
-        }
-
-        // Direct TanStack cache injection for chatDetails instead of hard invalidation
-        if (typeof message.parentId !== 'string' || message.parentId === '') {
-          queryClient.setQueryData(
-            trpc.chat.chatDetails.queryKey({ chatId: data.chatId }),
-            (old) => {
-              if (!old) return old;
-
-              const existing = old.messages.find((item) => item.id === message.id);
-              if (existing) {
-                if (!isUnconfirmed(existing)) return old;
-                return {
-                  ...old,
-                  messages: mergeStoredMessage(old.messages, message, message.id),
-                };
-              }
-
-              return {
-                ...old,
-                messages: [...old.messages, message],
-              };
-            },
-          );
-        }
+        return;
       }
 
       if (data.type === 'message_deleted') {
@@ -545,23 +400,130 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
       listeners.add(listener);
     }
 
-    const reconnectListener = (): void => {
-      queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
-      // Without an argument, because the gap could have covered any message: an open
-      // thread's parent and the quoted-message preview read from `getMessage`, whose
-      // only realtime update is the reply-count patch below. Missing that would leave
-      // them stale for the full 5 minute `staleTime`.
-      queryClient.invalidateQueries(trpc.chat.getMessage.pathFilter()).catch(console.error);
+    /** Marks everything of one chat stale, the way the resync did before the cursor, #2794. */
+    const invalidateChatCache = (chatId: string): void => {
+      queryClient
+        .invalidateQueries(trpc.chat.infiniteMessages.infiniteQueryFilter({ chatId }))
+        .catch(console.error);
+      queryClient
+        .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId }))
+        .catch(console.error);
+    };
+
+    /**
+     * Catches up on what the stream missed while it was down, without refetching what did not
+     * change, see #2794 step 2. The two chat lists answer what changed: a chat whose
+     * `contentChangeSeq` moved saw an edit, a deletion, a reaction or a member change since
+     * the cached list was read, and its messages are asked for again; a chat whose
+     * `lastMessageSeq` only moved gained messages, which are appended; a chat where neither
+     * moved missed nothing, and its caches stay.
+     */
+    const resyncAfterGap = async (): Promise<void> => {
+      // the rows as the cache held them, before the refetch below overwrites them
+      const rowsBefore = new Map<string, ChatWithMessagePreview>();
+      for (const listKey of [trpc.chat.chats.queryKey({}), trpc.chat.hiddenChats.queryKey({})]) {
+        for (const chat of queryClient.getQueryData<ChatWithMessagePreview[]>(listKey) ?? []) {
+          rowsBefore.set(chat.id, chat);
+        }
+      }
+
+      let rowsAfter: ChatWithMessagePreview[];
+      try {
+        // staleTime 0, because a list minutes old in the cache would compare against itself
+        const [visible, hidden] = await Promise.all([
+          queryClient.query({ ...trpc.chat.chats.queryOptions({}), staleTime: 0 }),
+          queryClient.query({ ...trpc.chat.hiddenChats.queryOptions({}), staleTime: 0 }),
+        ]);
+        rowsAfter = [...visible, ...hidden];
+      } catch (error) {
+        console.error('[Chat][SSE] Resync could not read the chat lists, refetching:', error);
+        invalidateChatLists({ trpc, queryClient });
+        // Without an argument, because the gap could have covered any message: an open
+        // thread's parent and the quoted-message preview read from `getMessage`, whose
+        // only realtime update is the reply-count patch. Missing that would leave them
+        // stale for the full 5 minute `staleTime`.
+        queryClient.invalidateQueries(trpc.chat.getMessage.pathFilter()).catch(console.error);
+        // the composers no longer poll the flags, this is how they notice a change
+        queryClient.invalidateQueries(trpc.chat.getFeatureFlags.pathFilter()).catch(console.error);
+        for (const chatId of ids) invalidateChatCache(chatId);
+        return;
+      }
+      const rowsAfterMap = new Map(rowsAfter.map((chat) => [chat.id, chat]));
+
+      /**
+       * Reads the messages the chat gained since `afterSeq` and applies them silently. Answers
+       * false when the chat cannot be caught up this way — it holds no cached pages to append
+       * to, the gap grew past what a catch-up hands over, the user left it, or the read
+       * failed — and the caller asks for the chat again instead.
+       */
+      const catchUpChat = async (chatId: string, afterSeq: number): Promise<boolean> => {
+        if (
+          queryClient.getQueryData(
+            trpc.chat.infiniteMessages.infiniteQueryKey({
+              chatId,
+              limit: CHAT_PAGE_SIZE,
+              parentId: undefined,
+            }),
+          ) === undefined
+        ) {
+          return false;
+        }
+        try {
+          const delta = await queryClient.query({
+            ...trpc.chat.getMessagesAfter.queryOptions({ chatId, afterSeq }),
+            staleTime: 0,
+          });
+          if (delta.hasMore) return false;
+          applyMissedMessages({
+            trpc,
+            queryClient,
+            chatId,
+            messages: delta.items,
+            currentUserId: currentUser,
+          });
+          return true;
+        } catch (error) {
+          console.error('[Chat][SSE] Catching up on a chat failed:', error);
+          return false;
+        }
+      };
+
+      let editedSomewhere = false;
+      for (const chatId of ids) {
+        const before = rowsBefore.get(chatId);
+        const after = rowsAfterMap.get(chatId);
+        // A chat that arrived, was hidden or was left during the gap: the lists above already
+        // answer for it, and an open chat of it asks again and finds out how far it went.
+        if (before === undefined || after === undefined) {
+          invalidateChatCache(chatId);
+          continue;
+        }
+        if (counterMoved(before.contentChangeSeq, after.contentChangeSeq)) {
+          editedSomewhere = true;
+          invalidateChatCache(chatId);
+          continue;
+        }
+        if ((after.lastMessageSeq ?? 0) > (before.lastMessageSeq ?? 0)) {
+          if (!(await catchUpChat(chatId, before.lastMessageSeq ?? 0))) {
+            invalidateChatCache(chatId);
+          }
+          continue;
+        }
+        // Neither counter moved: the gap missed nothing this chat shows.
+      }
+
       // the composers no longer poll the flags, this is how they notice a change
       queryClient.invalidateQueries(trpc.chat.getFeatureFlags.pathFilter()).catch(console.error);
-      for (const chatId of ids) {
-        queryClient
-          .invalidateQueries(trpc.chat.infiniteMessages.infiniteQueryFilter({ chatId }))
-          .catch(console.error);
-        queryClient
-          .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId }))
-          .catch(console.error);
+      // An edited or deleted message reaches an open thread's parent and a quoted-message
+      // preview through `getMessage`, which no list refetch reaches; only such a change
+      // needs them asked for again.
+      if (editedSomewhere) {
+        queryClient.invalidateQueries(trpc.chat.getMessage.pathFilter()).catch(console.error);
       }
+    };
+
+    const reconnectListener = (): void => {
+      void resyncAfterGap();
     };
     activeReconnectListeners.add(reconnectListener);
 

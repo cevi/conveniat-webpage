@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { FactRow } from '@/components/ui/fact-row';
 import { IconTile } from '@/components/ui/icon-tile';
 import { ListRow } from '@/components/ui/list-row';
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,6 +16,7 @@ import {
   NewPill,
   StoryAccessGate,
   StoryParagraphs,
+  StoryUnavailable,
 } from '@/features/story/components/story-parts';
 import { storyTexts } from '@/features/story/story-texts';
 import type {
@@ -31,10 +33,10 @@ import type { RouterOutputs } from '@/trpc/client';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   BookOpen,
   CalendarDays,
   ChevronRight,
@@ -55,10 +57,6 @@ const LoadingList: React.FC = () => (
     <Skeleton className="h-20 w-full rounded-[14px]" />
     <Skeleton className="h-40 w-full rounded-[14px]" />
   </div>
-);
-
-const LoadFailed: React.FC<{ locale: Locale }> = ({ locale }) => (
-  <EmptyState icon={AlertTriangle} title={storyTexts.loadFailed[locale]} />
 );
 
 const NotFound: React.FC<{ locale: Locale }> = ({ locale }) => (
@@ -198,11 +196,16 @@ const OverviewFigures: React.FC<{ overview: StoryOverview; locale: Locale }> = (
 
 const StoryOverviewScreen: React.FC<{ tab: Tab; locale: Locale }> = ({ tab, locale }) => {
   const trpc = useTRPC();
-  const { data, isError } = useQuery(
-    trpc.story.getStoryOverview.queryOptions(undefined, storyQueryOptions),
-  );
+  const query = useQuery(trpc.story.getStoryOverview.queryOptions(undefined, storyQueryOptions));
+  const { data } = query;
 
-  if (data === undefined) return isError ? <LoadFailed locale={locale} /> : <LoadingList />;
+  if (data === undefined) {
+    return queryAvailability(query) === 'loading' ? (
+      <LoadingList />
+    ) : (
+      <StoryUnavailable query={query} locale={locale} />
+    );
+  }
   if (data.access !== 'ok' || data.overview === null) {
     return <StoryAccessGate access={data.access} locale={locale} />;
   }
@@ -290,11 +293,17 @@ type EventAnswer = RouterOutputs['story']['getStoryEvent'];
 type FigureAnswer = RouterOutputs['story']['getStoryFigure'];
 
 const EventContent: React.FC<{
-  data: EventAnswer | undefined;
-  isError: boolean;
+  query: UnavailableQuery & { data: EventAnswer | undefined };
   locale: Locale;
-}> = ({ data, isError, locale }) => {
-  if (data === undefined) return isError ? <LoadFailed locale={locale} /> : <LoadingList />;
+}> = ({ query, locale }) => {
+  const { data } = query;
+  if (data === undefined) {
+    return queryAvailability(query) === 'loading' ? (
+      <LoadingList />
+    ) : (
+      <StoryUnavailable query={query} locale={locale} />
+    );
+  }
   if (data.access !== 'ok') return <StoryAccessGate access={data.access} locale={locale} />;
   const event = data.event;
 
@@ -364,11 +373,17 @@ const EventContent: React.FC<{
 };
 
 const FigureContent: React.FC<{
-  data: FigureAnswer | undefined;
-  isError: boolean;
+  query: UnavailableQuery & { data: FigureAnswer | undefined };
   locale: Locale;
-}> = ({ data, isError, locale }) => {
-  if (data === undefined) return isError ? <LoadFailed locale={locale} /> : <LoadingList />;
+}> = ({ query, locale }) => {
+  const { data } = query;
+  if (data === undefined) {
+    return queryAvailability(query) === 'loading' ? (
+      <LoadingList />
+    ) : (
+      <StoryUnavailable query={query} locale={locale} />
+    );
+  }
   if (data.access !== 'ok') return <StoryAccessGate access={data.access} locale={locale} />;
   const figure = data.figure;
 
@@ -452,9 +467,8 @@ const FigureContent: React.FC<{
 
 const EventScreen: React.FC<{ id: string; locale: Locale }> = ({ id, locale }) => {
   const trpc = useTRPC();
-  const { data, isError } = useQuery(
-    trpc.story.getStoryEvent.queryOptions({ id }, storyQueryOptions),
-  );
+  const query = useQuery(trpc.story.getStoryEvent.queryOptions({ id }, storyQueryOptions));
+  const { data } = query;
   const event = data?.access === 'ok' ? data.event : null;
   return (
     <StoryDetailScreen
@@ -464,16 +478,15 @@ const EventScreen: React.FC<{ id: string; locale: Locale }> = ({ id, locale }) =
       }
       locale={locale}
     >
-      <EventContent data={data} isError={isError} locale={locale} />
+      <EventContent query={query} locale={locale} />
     </StoryDetailScreen>
   );
 };
 
 const FigureScreen: React.FC<{ id: string; locale: Locale }> = ({ id, locale }) => {
   const trpc = useTRPC();
-  const { data, isError } = useQuery(
-    trpc.story.getStoryFigure.queryOptions({ id }, storyQueryOptions),
-  );
+  const query = useQuery(trpc.story.getStoryFigure.queryOptions({ id }, storyQueryOptions));
+  const { data } = query;
   const figure = data?.access === 'ok' ? data.figure : null;
   return (
     <StoryDetailScreen
@@ -483,7 +496,7 @@ const FigureScreen: React.FC<{ id: string; locale: Locale }> = ({ id, locale }) 
       }
       locale={locale}
     >
-      <FigureContent data={data} isError={isError} locale={locale} />
+      <FigureContent query={query} locale={locale} />
     </StoryDetailScreen>
   );
 };

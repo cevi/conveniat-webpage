@@ -1,0 +1,190 @@
+/**
+ * @jest-environment jsdom
+ */
+
+jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
+jest.mock('@/features/map/hooks/use-fit-to-search-results', () => ({
+  useFitToSearchResults: jest.fn(),
+}));
+jest.mock('@/features/map/hooks/use-locate-control', () => ({
+  useLocateControl: (): unknown => ({ locate: jest.fn(), tryLocate: jest.fn(), state: 'idle' }),
+  useLocateOnArrival: jest.fn(),
+}));
+
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
+import { MapSearchRow } from '@/features/map/components/map-search-row';
+import { useMapFilter } from '@/features/map/hooks/use-map-filter';
+import type { CampMapAnnotationPoint } from '@/features/map/types/types';
+import { matchesFilter, matchesSearch } from '@/features/map/utils/map-filters';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type React from 'react';
+import { useState } from 'react';
+
+// jsdom has no layout to observe
+globalThis.ResizeObserver = class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+};
+
+const scrollIntoView = jest.fn();
+Element.prototype.scrollIntoView = scrollIntoView;
+
+const marker = (title: string, icon: string): CampMapAnnotationPoint =>
+  ({ id: title, title, icon, geometry: { coordinates: [8.3, 46.5] } }) as CampMapAnnotationPoint;
+
+const places = [
+  marker('WC 1', 'Toilet'),
+  marker('WC 2', 'Toilet'),
+  marker('Infopoint', 'HelpCircle'),
+];
+
+const loaded: UnavailableQuery = {
+  data: { campMapAnnotationPoints: places, campMapAnnotationPolygons: [] },
+  isLoading: false,
+  isPaused: false,
+  isPending: false,
+  isError: false,
+  errorUpdateCount: 0,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+
+const Karte: React.FC<{
+  starred?: ReadonlySet<string>;
+  extraChips?: React.ReactNode;
+  loadedPlaces?: CampMapAnnotationPoint[];
+  placesQuery?: UnavailableQuery;
+}> = ({ starred = new Set<string>(), extraChips, loadedPlaces = places, placesQuery = loaded }) => {
+  const [term, setTerm] = useState('');
+  const { filters, activeFilter, setActiveFilter } = useMapFilter(loadedPlaces, starred);
+  return (
+    <MapSearchRow
+      value={term}
+      onSearch={setTerm}
+      results={loadedPlaces.filter(
+        (place) => matchesFilter(place, activeFilter, starred) && matchesSearch(place, term),
+      )}
+      placesQuery={placesQuery}
+      filters={filters}
+      activeFilter={activeFilter}
+      onFilter={setActiveFilter}
+      campCenter={[8.3, 46.5]}
+      extraChips={extraChips}
+    />
+  );
+};
+
+const chip = (name: string): HTMLElement => screen.getByRole('button', { name });
+const search = (term: string): void => {
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: term } });
+};
+
+describe('MapSearchRow', () => {
+  it('says how many places a filter found, until a second tap takes it away', () => {
+    render(<Karte />);
+    expect(chip('WC')).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(chip('WC'));
+    expect(chip('WC')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('2 Orte')).toBeInTheDocument();
+
+    fireEvent.click(chip('Info'));
+    expect(chip('WC')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('1 Ort')).toBeInTheDocument();
+
+    fireEvent.click(chip('Info'));
+    expect(chip('Info')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText('1 Ort')).not.toBeInTheDocument();
+  });
+
+  it('brings a chosen chip into sight, which its cross made wider', () => {
+    render(<Karte />);
+    scrollIntoView.mockClear();
+    fireEvent.click(chip('Info'));
+    expect(scrollIntoView.mock.contexts).toEqual([chip('Info')]);
+
+    fireEvent.click(chip('Info'));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the filter away with "Zurücksetzen"', () => {
+    render(<Karte />);
+    fireEvent.click(chip('WC'));
+    fireEvent.click(chip('Zurücksetzen'));
+
+    expect(chip('WC')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: 'Zurücksetzen' })).not.toBeInTheDocument();
+  });
+
+  it('offers the way back from a search that finds nothing', () => {
+    render(<Karte />);
+    search('Bühne $&');
+    expect(screen.getByText('Kein Ort gefunden für «Bühne $&»')).toBeInTheDocument();
+
+    fireEvent.click(chip('Suche löschen'));
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(screen.queryByText(/Kein Ort gefunden/)).not.toBeInTheDocument();
+  });
+
+  it('clears the search and the filter that find nothing together', () => {
+    render(<Karte />);
+    fireEvent.click(chip('WC'));
+    search('Infopoint');
+    fireEvent.click(chip('Zurücksetzen'));
+
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(chip('WC')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('drops the favourites filter with the last favourite', () => {
+    const { rerender } = render(<Karte starred={new Set(['Infopoint'])} />);
+    fireEvent.click(chip('Favoriten'));
+    expect(screen.getByText('1 Ort')).toBeInTheDocument();
+
+    rerender(<Karte starred={new Set()} />);
+    expect(screen.queryByRole('button', { name: 'Favoriten' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Orte?$/)).not.toBeInTheDocument();
+  });
+
+  it('puts more chips at the end of the row', () => {
+    render(<Karte extraChips={<button type="button">Meldungen</button>} />);
+    const row = screen.getByRole('group', { name: 'Orte filtern' });
+
+    expect(row.lastElementChild).toHaveTextContent('Meldungen');
+  });
+
+  describe('when the places are not there', () => {
+    const failed = { ...loaded, data: undefined, isError: true, errorUpdateCount: 1 };
+
+    it('does not claim that a search found nothing, and tries again', () => {
+      const refetch = jest.fn();
+      render(<Karte loadedPlaces={[]} placesQuery={{ ...failed, refetch }} />);
+      search('Greif');
+
+      expect(screen.queryByText(/Kein Ort gefunden/)).not.toBeInTheDocument();
+      expect(screen.getByText('Die Orte konnten nicht geladen werden.')).toBeInTheDocument();
+      fireEvent.click(chip('Erneut versuchen'));
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('says so offline without saved places', () => {
+      render(
+        <Karte
+          loadedPlaces={[]}
+          placesQuery={{ ...loaded, data: undefined, isPaused: true, isPending: true }}
+        />,
+      );
+      search('Greif');
+
+      expect(screen.queryByText(/Kein Ort gefunden/)).not.toBeInTheDocument();
+      expect(screen.getByText('Offline: Die Orte sind nicht geladen.')).toBeInTheDocument();
+    });
+
+    it('keeps quiet when only the refresh of saved places failed', () => {
+      render(<Karte placesQuery={{ ...failed, data: loaded.data }} />);
+
+      expect(screen.queryByText('Die Orte konnten nicht geladen werden.')).not.toBeInTheDocument();
+    });
+  });
+});

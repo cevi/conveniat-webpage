@@ -3,8 +3,9 @@
 import { getImageAltInLocale } from '@/features/payload-cms/payload-cms/utils/images-meta-fields';
 import type { Image as ImagePayloadDocumentType } from '@/features/payload-cms/payload-types';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { ImageOff, X } from 'lucide-react';
 import Image from 'next/image';
 import type React from 'react';
 import { useState } from 'react';
@@ -19,6 +20,65 @@ const openText: StaticTranslationString = {
   de: 'Bild öffnen: {{alt}}',
   en: 'Open image: {{alt}}',
   fr: "Ouvrir l'image : {{alt}}",
+};
+
+/** The full-screen image is not drawn wider than this. */
+const FULL_SCREEN_MAX_WIDTH = 1000;
+const FULL_SCREEN_MAX_HEIGHT = 800;
+
+/**
+ * An image in a box of a fixed size: the box is a neutral area while the image loads, and shows
+ * an icon when there is no image to load or it cannot be loaded, e.g. offline.
+ */
+const AnnotationImage: React.FC<{
+  url: string;
+  alt: string;
+  width: number;
+  height: number;
+  onDark?: boolean;
+  className: string;
+  imageClassName: string;
+  style?: React.CSSProperties;
+}> = ({ url, alt, width, height, onDark = false, className, imageClassName, style }) => {
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>(
+    url === '' ? 'failed' : 'loading',
+  );
+
+  return (
+    <span
+      className={cn(
+        'flex items-center justify-center',
+        status !== 'loaded' && (onDark ? 'bg-white/10 text-white' : 'bg-quiet text-green-500'),
+        status === 'loading' && 'motion-safe:animate-pulse',
+        className,
+      )}
+      style={style}
+    >
+      {status === 'failed' ? (
+        <ImageOff className={onDark ? 'size-12' : 'size-7'} strokeWidth={1.5} aria-hidden="true" />
+      ) : (
+        <Image
+          src={url}
+          alt={alt}
+          width={width}
+          height={height}
+          onLoad={() => setStatus('loaded')}
+          onError={() => setStatus('failed')}
+          className={cn('size-full', imageClassName)}
+        />
+      )}
+    </span>
+  );
+};
+
+/** The largest box in the shape of the image that fits its container, known before it loads. */
+const fullScreenBox = (image: ImagePayloadDocumentType): React.CSSProperties => {
+  const width = image.width ?? FULL_SCREEN_MAX_WIDTH;
+  const height = image.height ?? FULL_SCREEN_MAX_HEIGHT;
+  return {
+    aspectRatio: `${width} / ${height}`,
+    width: `min(100cqw, ${Math.min(width, FULL_SCREEN_MAX_WIDTH)}px, 100cqh * ${width / height})`,
+  };
 };
 
 interface AnnotationImagesSectionProperties {
@@ -42,7 +102,7 @@ export const AnnotationImagesSection: React.FC<AnnotationImagesSectionProperties
 
   return (
     <section className="pt-1 pb-3">
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
         {images.map((image) => (
           <button
             key={image.id}
@@ -51,12 +111,14 @@ export const AnnotationImagesSection: React.FC<AnnotationImagesSectionProperties
             aria-label={openText[locale].replace('{{alt}}', getImageAltInLocale(locale, image))}
             className="focus-visible:focus-ring-inset h-24 w-24 shrink-0 cursor-pointer overflow-hidden rounded-[10px]"
           >
-            <Image
-              src={image.url ?? ''}
+            <AnnotationImage
+              key={image.url}
+              url={image.url ?? ''}
               alt=""
               width={96}
               height={96}
-              className="h-full w-full object-cover"
+              className="size-full"
+              imageClassName="object-cover"
             />
           </button>
         ))}
@@ -78,13 +140,18 @@ export const AnnotationImagesSection: React.FC<AnnotationImagesSectionProperties
                 <DialogPrimitive.Title className="sr-only">
                   {getImageAltInLocale(locale, selectedImage)}
                 </DialogPrimitive.Title>
-                <Image
-                  src={selectedImage.url ?? ''}
-                  alt={getImageAltInLocale(locale, selectedImage)}
-                  width={1000}
-                  height={800}
-                  className="max-h-full w-auto max-w-full object-contain"
-                />
+                <div className="[container-type:size] flex size-full items-center justify-center">
+                  <AnnotationImage
+                    url={selectedImage.url ?? ''}
+                    alt={getImageAltInLocale(locale, selectedImage)}
+                    width={FULL_SCREEN_MAX_WIDTH}
+                    height={FULL_SCREEN_MAX_HEIGHT}
+                    onDark
+                    className="shrink-0"
+                    imageClassName="object-contain"
+                    style={fullScreenBox(selectedImage)}
+                  />
+                </div>
               </>
             )}
             <DialogPrimitive.Close

@@ -48,6 +48,18 @@ const offlineUnavailableText: StaticTranslationString = {
   fr: 'Non supporté',
 };
 
+const downloadFailedText: StaticTranslationString = {
+  en: 'The download did not finish. Try again with a good connection.',
+  de: 'Der Download wurde nicht fertig. Versuche es mit gutem Netz nochmals.',
+  fr: 'Le téléchargement ne s’est pas terminé. Réessaie avec une bonne connexion.',
+};
+
+const updateFailedText: StaticTranslationString = {
+  en: 'Not updated. What you downloaded before is still there.',
+  de: 'Nicht aktualisiert. Was du schon heruntergeladen hast, bleibt da.',
+  fr: 'Pas mis à jour. Ce que tu as déjà téléchargé reste là.',
+};
+
 interface OfflineContentSettingsProperties {
   locale: Locale;
 }
@@ -55,23 +67,27 @@ interface OfflineContentSettingsProperties {
 export const OfflineContentSettings: React.FC<OfflineContentSettingsProperties> = ({ locale }) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const { status, progress, startDownload, deleteContent } = useOfflineDownload({
+  const { status, hasContent, progress, startDownload, deleteContent } = useOfflineDownload({
     checkCacheOnMount: true,
     dataSyncFn: () => syncAllOfflineData({ trpc, queryClient }),
   });
 
-  const displayStatus = status === 'success' ? 'has-content' : status;
+  let errorMessage: string | undefined;
+  if (status === 'sw-error') errorMessage = offlineUnavailableText[locale];
+  else if (status === 'error') {
+    errorMessage = (hasContent ? updateFailedText : downloadFailedText)[locale];
+  }
+
+  const isDownloading = status === 'downloading';
 
   return (
     <SettingsRow
       title={offlineSettingsTitle[locale]}
-      subtitle={
-        displayStatus === 'has-content' ? downloadedText[locale] : notDownloadedText[locale]
-      }
-      error={displayStatus === 'sw-error' ? offlineUnavailableText[locale] : undefined}
+      subtitle={hasContent && !isDownloading ? downloadedText[locale] : notDownloadedText[locale]}
+      error={errorMessage}
       action={
         <>
-          {displayStatus === 'has-content' && (
+          {hasContent && !isDownloading && (
             <Button
               variant="quiet"
               size="touchIcon"
@@ -86,7 +102,7 @@ export const OfflineContentSettings: React.FC<OfflineContentSettingsProperties> 
           )}
           <Switch
             aria-label={offlineSettingsTitle[locale]}
-            checked={displayStatus === 'has-content' || displayStatus === 'downloading'}
+            checked={hasContent || isDownloading}
             onCheckedChange={(checked) => {
               if (checked) {
                 startDownload();
@@ -94,13 +110,13 @@ export const OfflineContentSettings: React.FC<OfflineContentSettingsProperties> 
                 void deleteContent();
               }
             }}
-            disabled={displayStatus === 'downloading' || displayStatus === 'sw-error'}
-            loading={displayStatus === 'downloading'}
+            disabled={isDownloading || status === 'sw-error'}
+            loading={isDownloading}
           />
         </>
       }
     >
-      {displayStatus === 'downloading' && (
+      {isDownloading && (
         <div className="space-y-1">
           <div className="flex justify-between text-[13px] font-medium text-green-700 tabular-nums">
             <span>{downloadingText[locale]}</span>

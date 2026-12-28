@@ -4,6 +4,7 @@
 
 import { CHAT_PAGE_SIZE } from '@/features/chat/constants';
 import { useChatSSE } from '@/features/chat/hooks/use-chat-sse';
+import { notifyRealtimeChatMessage } from '@/features/chat/utils/realtime-message-notification';
 import type { TestTrpc } from '@/trpc/test-trpc';
 import { createTestTrpc } from '@/trpc/test-trpc';
 import type { QueryKey } from '@tanstack/react-query';
@@ -24,6 +25,10 @@ jest.mock(
 jest.mock('@/features/chat/utils/realtime-message-notification', () => ({
   notifyRealtimeChatMessage: jest.fn(),
 }));
+
+/** A chat list row with the two counters the resync compares, as the cache holds it. */
+const chatRow = (id: string, lastMessageSeq: number, contentChangeSeq: number): never =>
+  ({ id, lastMessageSeq, contentChangeSeq }) as never;
 
 describe('useChatSSE', () => {
   let mockEventSourceConstructor: jest.Mock;
@@ -49,6 +54,31 @@ describe('useChatSSE', () => {
       }
     });
     return (queryKey) => counts.get(hashKey(queryKey)) ?? 0;
+  };
+
+  const rootMessagesKey = (id: string): QueryKey =>
+    testTrpc.trpc.chat.infiniteMessages.infiniteQueryKey({
+      chatId: id,
+      limit: CHAT_PAGE_SIZE,
+      parentId: undefined,
+    });
+
+  /** Fires the gap's `resync` frame and lets its jittered catch-up run. */
+  const triggerResync = (): void => {
+    streamListener('resync')?.({});
+    // the catch-up is spread over a jitter window of up to 30 s
+    jest.advanceTimersByTime(30_000);
+  };
+
+  /** Signs the hook in and seeds the caches a resync compares against. */
+  const setup = (chatId: string): ((queryKey: QueryKey) => number) => {
+    const { trpc, queryClient } = testTrpc;
+    queryClient.setQueryData(trpc.chat.user.queryKey({}), 'user-uuid-123');
+    queryClient.setQueryData(rootMessagesKey(chatId), {
+      pageParams: [null],
+      pages: [{ items: [{ id: 'message-1', messagePayload: { text: 'Hoi' } }] }],
+    });
+    return countInvalidations();
   };
 
   beforeEach(() => {
@@ -119,6 +149,127 @@ describe('useChatSSE', () => {
     jest.advanceTimersByTime(1);
 
     expect(mockEventSourceConstructor).not.toHaveBeenCalled();
+
+    unmount();
+    jest.advanceTimersByTime(1);
+  });
+
+  it.each([
+    ['refetches the details of an archived chat once it is reopened', new Date(0), 1],
+    ['only patches the details of a chat that was never archived', null, 0],
+  ])('%s', (_, archivedAt, refetches) => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const { trpc, queryClient } = testTrpc;
+    const detailsKey = trpc.chat.chatDetails.queryKey({ chatId });
+    queryClient.setQueryData(detailsKey, { archivedAt, status: 'CLOSED' } as never);
+    const { unmount } = renderSSE([chatId]);
+    jest.advanceTimersByTime(1);
+    const invalidations = countInvalidations();
+
+    streamListener('message')?.({
+      data: JSON.stringify({
+        type: 'chat_updated',
+        chatId,
+        senderId: 'system',
+        chat: { status: 'OPEN', capabilities: [] },
+      }),
+    });
+
+    expect(queryClient.getQueryData(detailsKey)?.status).toBe('OPEN');
+    expect(invalidations(detailsKey)).toBe(refetches);
+
+    unmount();
+    jest.advanceTimersByTime(1);
+  });
+
+  it.each([
+    ['closes', '2027-07-24T09:00:00.000Z', true],
+    ['reopens', null, false],
+  ])('%s a chat for everyone, also where the user hid it', (_, archivedAt, isArchived) => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const { trpc, queryClient } = testTrpc;
+    const hiddenKey = trpc.chat.hiddenChats.queryKey({});
+    const detailsKey = trpc.chat.chatDetails.queryKey({ chatId });
+    queryClient.setQueryData(hiddenKey, [
+      { id: chatId, isArchived: !isArchived, isMuted: true },
+    ] as never);
+    queryClient.setQueryData(detailsKey, {
+      archivedAt: isArchived ? null : new Date(0),
+      status: 'OPEN',
+    } as never);
+    const { unmount } = renderSSE([chatId]);
+    jest.advanceTimersByTime(1);
+
+    streamListener('message')?.({
+      data: JSON.stringify({
+        type: 'chat_updated',
+        chatId,
+        senderId: 'system',
+        chat: { status: 'OPEN', capabilities: [], archivedAt },
+      }),
+    });
+
+    expect(queryClient.getQueryData(hiddenKey)).toEqual([
+      { id: chatId, isArchived, isMuted: true, status: 'OPEN' },
+    ]);
+    expect(queryClient.getQueryData(detailsKey)?.archivedAt).toEqual(
+      archivedAt === null ? null : new Date(archivedAt),
+    );
+
+    unmount();
+    jest.advanceTimersByTime(1);
+  });
+
+  it('refetches both lists and the details when a hidden chat comes back', () => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const { trpc, queryClient } = testTrpc;
+    const chatsKey = trpc.chat.chats.queryKey({});
+    const hiddenKey = trpc.chat.hiddenChats.queryKey({});
+    const detailsKey = trpc.chat.chatDetails.queryKey({ chatId });
+    queryClient.setQueryData(chatsKey, []);
+    queryClient.setQueryData(hiddenKey, [{ id: chatId }] as never);
+    queryClient.setQueryData(detailsKey, { isHidden: true } as never);
+    const { unmount } = renderSSE([]);
+    jest.advanceTimersByTime(1);
+    const invalidations = countInvalidations();
+
+    // it comes on the user's own channel, as nobody listens for a hidden chat
+    streamListener('message')?.({
+      data: JSON.stringify({
+        type: 'new_chat',
+        chatId,
+        channel: 'user-uuid-123',
+        senderId: 'someone-else',
+      }),
+    });
+
+    expect([chatsKey, hiddenKey, detailsKey].map((key) => invalidations(key))).toEqual([1, 1, 1]);
+
+    unmount();
+    jest.advanceTimersByTime(1);
+  });
+
+  it('drops a chat the user is no longer in from both lists', () => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const { trpc, queryClient } = testTrpc;
+    const chatsKey = trpc.chat.chats.queryKey({});
+    const hiddenKey = trpc.chat.hiddenChats.queryKey({});
+    queryClient.setQueryData(chatsKey, [{ id: 'other' }] as never);
+    queryClient.setQueryData(hiddenKey, [{ id: chatId }] as never);
+    const { unmount } = renderSSE([]);
+    jest.advanceTimersByTime(1);
+
+    streamListener('message')?.({
+      data: JSON.stringify({
+        type: 'membership_revoked',
+        chatId,
+        channel: 'user-uuid-123',
+        senderId: 'system',
+      }),
+    });
+
+    expect(queryClient.getQueryData(chatsKey)).toEqual([{ id: 'other' }]);
+    expect(queryClient.getQueryData(hiddenKey)).toEqual([]);
 
     unmount();
     jest.advanceTimersByTime(1);
@@ -292,36 +443,265 @@ describe('useChatSSE', () => {
     jest.advanceTimersByTime(1);
   });
 
-  it('refetches the open chat and the feature flags once after a delivery gap', () => {
+  describe('resync after a delivery gap', () => {
     const chatId = '550e8400-e29b-41d4-a716-446655440000';
     const otherChatId = '550e8400-e29b-41d4-a716-446655440001';
-    const { trpc, queryClient } = testTrpc;
-    const messagesKey = (id: string): QueryKey =>
-      trpc.chat.infiniteMessages.infiniteQueryKey({
-        chatId: id,
-        limit: CHAT_PAGE_SIZE,
-        parentId: undefined,
+
+    it('refetches the chat whose content changed during the gap', async () => {
+      testTrpc = createTestTrpc({
+        'chat.chats': () => [chatRow(chatId, 10, 5)],
+        'chat.hiddenChats': () => [],
       });
-    const flagsKey = trpc.chat.getFeatureFlags.queryKey();
-    for (const id of [chatId, otherChatId]) {
-      queryClient.setQueryData(messagesKey(id), { pages: [], pageParams: [] });
-    }
-    queryClient.setQueryData(flagsKey, {} as never);
-    const invalidations = countInvalidations();
-    const { unmount } = renderSSE([chatId]);
-    jest.advanceTimersByTime(1);
+      const { trpc, queryClient } = testTrpc;
+      queryClient.setQueryData(trpc.chat.chats.queryKey({}), [chatRow(chatId, 10, 3)] as never);
+      const detailsKey = trpc.chat.chatDetails.queryKey({ chatId });
+      queryClient.setQueryData(detailsKey, {} as never);
+      const flagsKey = trpc.chat.getFeatureFlags.queryKey();
+      queryClient.setQueryData(flagsKey, {} as never);
+      const messageKey = trpc.chat.getMessage.queryKey({ messageId: 'message-1' });
+      queryClient.setQueryData(messageKey, {} as never);
+      const invalidations = setup(chatId);
+      const { unmount } = renderSSE([chatId]);
+      jest.advanceTimersByTime(1);
 
-    const onResync = streamListener('resync');
-    onResync?.({});
-    // the refetch is spread over a jitter window of up to 3 s
-    jest.advanceTimersByTime(3000);
+      triggerResync();
 
-    expect(invalidations(messagesKey(chatId))).toBe(1);
-    // only the chats this screen shows
-    expect(invalidations(messagesKey(otherChatId))).toBe(0);
-    expect(invalidations(flagsKey)).toBe(1);
+      await waitFor(() => expect(invalidations(rootMessagesKey(chatId))).toBe(1));
+      expect(invalidations(detailsKey)).toBe(1);
+      // an edit reaches an open thread's parent and a quote preview through `getMessage`
+      expect(invalidations(messageKey)).toBe(1);
+      expect(invalidations(flagsKey)).toBe(1);
+      // the catch-up is for messages, not for a chat whose content changed
+      expect(testTrpc.calls.filter(({ path }) => path === 'chat.getMessagesAfter')).toEqual([]);
 
-    unmount();
-    jest.advanceTimersByTime(1);
+      unmount();
+      jest.advanceTimersByTime(1);
+    });
+
+    it('appends the messages a chat gained during the gap, silently', async () => {
+      testTrpc = createTestTrpc({
+        'chat.chats': () => [chatRow(chatId, 12, 3)],
+        'chat.hiddenChats': () => [],
+        'chat.getMessagesAfter': () => ({
+          items: [
+            {
+              id: 'message-11',
+              messagePayload: { text: 'Noch einer' },
+              senderId: 'someone-else',
+              status: 'STORED',
+              type: 'TEXT_MSG',
+            },
+            {
+              id: 'message-12',
+              messagePayload: { text: 'Und noch einer' },
+              senderId: 'someone-else',
+              status: 'STORED',
+              type: 'TEXT_MSG',
+            },
+          ],
+          hasMore: false,
+        }),
+      });
+      const { trpc, queryClient } = testTrpc;
+      const chatsKey = trpc.chat.chats.queryKey({});
+      queryClient.setQueryData(chatsKey, [chatRow(chatId, 10, 3)] as never);
+      const invalidations = setup(chatId);
+      const { unmount } = renderSSE([chatId]);
+      jest.advanceTimersByTime(1);
+
+      triggerResync();
+
+      // newest first, the way the page holds them; nothing invalidated, nothing announced
+      await waitFor(() => {
+        const page = queryClient.getQueryData<{ pages: { items: { id: string }[] }[] }>(
+          rootMessagesKey(chatId),
+        );
+        expect(page?.pages[0]?.items.map((item) => item.id)).toEqual([
+          'message-12',
+          'message-11',
+          'message-1',
+        ]);
+      });
+      expect(invalidations(rootMessagesKey(chatId))).toBe(0);
+      expect(notifyRealtimeChatMessage).not.toHaveBeenCalled();
+      expect(testTrpc.calls.filter(({ path }) => path === 'chat.getMessagesAfter')).toEqual([
+        { path: 'chat.getMessagesAfter', input: { chatId, afterSeq: 10 } },
+      ]);
+      // the refetched list holds the new counters, so the next gap compares against them
+      expect(queryClient.getQueryData(chatsKey)).toEqual([chatRow(chatId, 12, 3)]);
+
+      unmount();
+      jest.advanceTimersByTime(1);
+    });
+
+    it('leaves the caches of a chat the gap missed nothing in', async () => {
+      testTrpc = createTestTrpc({
+        'chat.chats': () => [chatRow(chatId, 10, 3)],
+        'chat.hiddenChats': () => [],
+      });
+      const { trpc, queryClient } = testTrpc;
+      queryClient.setQueryData(trpc.chat.chats.queryKey({}), [chatRow(chatId, 10, 3)] as never);
+      const detailsKey = trpc.chat.chatDetails.queryKey({ chatId });
+      queryClient.setQueryData(detailsKey, {} as never);
+      const flagsKey = trpc.chat.getFeatureFlags.queryKey();
+      queryClient.setQueryData(flagsKey, {} as never);
+      const messageKey = trpc.chat.getMessage.queryKey({ messageId: 'message-1' });
+      queryClient.setQueryData(messageKey, {} as never);
+      const invalidations = setup(chatId);
+      const { unmount } = renderSSE([chatId]);
+      jest.advanceTimersByTime(1);
+
+      triggerResync();
+
+      // the flags are the one thing every resync asks for again
+      await waitFor(() => expect(invalidations(flagsKey)).toBe(1));
+      expect(invalidations(rootMessagesKey(chatId))).toBe(0);
+      expect(invalidations(detailsKey)).toBe(0);
+      expect(invalidations(messageKey)).toBe(0);
+      expect(testTrpc.calls.filter(({ path }) => path === 'chat.getMessagesAfter')).toEqual([]);
+
+      unmount();
+      jest.advanceTimersByTime(1);
+    });
+
+    it('refetches a chat that left the lists during the gap', async () => {
+      testTrpc = createTestTrpc({
+        'chat.chats': () => [],
+        'chat.hiddenChats': () => [],
+      });
+      const { trpc, queryClient } = testTrpc;
+      queryClient.setQueryData(trpc.chat.chats.queryKey({}), [chatRow(chatId, 10, 3)] as never);
+      const invalidations = setup(chatId);
+      const { unmount } = renderSSE([chatId]);
+      jest.advanceTimersByTime(1);
+
+      triggerResync();
+
+      // hidden, archived or left: the lists answer for it, the chat asks again
+      await waitFor(() => expect(invalidations(rootMessagesKey(chatId))).toBe(1));
+
+      unmount();
+      jest.advanceTimersByTime(1);
+    });
+
+    it('refetches a chat whose gap grew past what a catch-up hands over', async () => {
+      testTrpc = createTestTrpc({
+        'chat.chats': () => [chatRow(chatId, 500, 3)],
+        'chat.hiddenChats': () => [],
+        'chat.getMessagesAfter': () => ({ items: [], hasMore: true }),
+      });
+      const { trpc, queryClient } = testTrpc;
+      queryClient.setQueryData(trpc.chat.chats.queryKey({}), [chatRow(chatId, 10, 3)] as never);
+      const invalidations = setup(chatId);
+      const { unmount } = renderSSE([chatId]);
+      jest.advanceTimersByTime(1);
+
+      triggerResync();
+
+      await waitFor(() => expect(invalidations(rootMessagesKey(chatId))).toBe(1));
+      expect(testTrpc.calls.filter(({ path }) => path === 'chat.getMessagesAfter')).toEqual([
+        { path: 'chat.getMessagesAfter', input: { chatId, afterSeq: 10 } },
+      ]);
+
+      unmount();
+      jest.advanceTimersByTime(1);
+    });
+
+    it('refetches a chat it holds no pages of to append to', async () => {
+      testTrpc = createTestTrpc({
+        'chat.chats': () => [chatRow(chatId, 12, 3)],
+        'chat.hiddenChats': () => [],
+      });
+      const { trpc, queryClient } = testTrpc;
+      queryClient.setQueryData(trpc.chat.chats.queryKey({}), [chatRow(chatId, 10, 3)] as never);
+      const detailsKey = trpc.chat.chatDetails.queryKey({ chatId });
+      queryClient.setQueryData(detailsKey, {} as never);
+      const invalidations = setup(chatId);
+      // the chat was never opened on this device: no page of it is cached to append to
+      queryClient.removeQueries({ queryKey: rootMessagesKey(chatId) });
+      const { unmount } = renderSSE([chatId]);
+      jest.advanceTimersByTime(1);
+
+      triggerResync();
+
+      // nothing to append to, so the chat is not asked for messages but refetched whole
+      await waitFor(() => expect(invalidations(detailsKey)).toBe(1));
+      expect(testTrpc.calls.filter(({ path }) => path === 'chat.getMessagesAfter')).toEqual([]);
+
+      unmount();
+      jest.advanceTimersByTime(1);
+    });
+
+    it('falls back to the full refetch when the lists cannot be read', async () => {
+      testTrpc = createTestTrpc({
+        'chat.chats': () => {
+          throw new Error('offline');
+        },
+        'chat.hiddenChats': () => {
+          throw new Error('offline');
+        },
+      });
+      const { trpc, queryClient } = testTrpc;
+      const chatsKey = trpc.chat.chats.queryKey({});
+      const hiddenKey = trpc.chat.hiddenChats.queryKey({});
+      queryClient.setQueryData(chatsKey, [chatRow(chatId, 10, 3)] as never);
+      queryClient.setQueryData(hiddenKey, []);
+      const detailsKey = trpc.chat.chatDetails.queryKey({ chatId });
+      queryClient.setQueryData(detailsKey, {} as never);
+      const flagsKey = trpc.chat.getFeatureFlags.queryKey();
+      queryClient.setQueryData(flagsKey, {} as never);
+      const messageKey = trpc.chat.getMessage.queryKey({ messageId: 'message-1' });
+      queryClient.setQueryData(messageKey, {} as never);
+      const invalidations = setup(chatId);
+      const { unmount } = renderSSE([chatId]);
+      jest.advanceTimersByTime(1);
+
+      triggerResync();
+
+      // the gap could have covered anything: every read of the chat asks again
+      await waitFor(() => expect(invalidations(flagsKey)).toBe(1));
+      // the failed reads mark the lists stale themselves, so no further event marks them
+      expect(queryClient.getQueryState(chatsKey)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(hiddenKey)?.isInvalidated).toBe(true);
+      expect(invalidations(rootMessagesKey(chatId))).toBe(1);
+      expect(invalidations(detailsKey)).toBe(1);
+      expect(invalidations(messageKey)).toBe(1);
+
+      unmount();
+      jest.advanceTimersByTime(1);
+    });
+
+    it('leaves a chat this screen does not show alone', async () => {
+      testTrpc = createTestTrpc({
+        'chat.chats': () => [chatRow(chatId, 10, 3), chatRow(otherChatId, 99, 9)],
+        'chat.hiddenChats': () => [],
+      });
+      const { trpc, queryClient } = testTrpc;
+      const chatsKey = trpc.chat.chats.queryKey({});
+      queryClient.setQueryData(chatsKey, [
+        chatRow(chatId, 10, 3),
+        chatRow(otherChatId, 5, 5),
+      ] as never);
+      queryClient.setQueryData(rootMessagesKey(otherChatId), { pages: [], pageParams: [] });
+      const invalidations = setup(chatId);
+      // subscribed to the one chat, the other one belongs to a screen that is not open
+      const { unmount } = renderSSE([chatId]);
+      jest.advanceTimersByTime(1);
+
+      triggerResync();
+
+      // the refetched list holds both rows; the chat this screen does not show stays alone
+      await waitFor(() =>
+        expect(queryClient.getQueryData(chatsKey)).toEqual([
+          chatRow(chatId, 10, 3),
+          chatRow(otherChatId, 99, 9),
+        ]),
+      );
+      expect(invalidations(rootMessagesKey(otherChatId))).toBe(0);
+      expect(testTrpc.calls.filter(({ path }) => path === 'chat.getMessagesAfter')).toEqual([]);
+
+      unmount();
+      jest.advanceTimersByTime(1);
+    });
   });
 });

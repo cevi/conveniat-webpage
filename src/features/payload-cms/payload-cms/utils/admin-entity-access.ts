@@ -12,6 +12,12 @@ import type {
 /** The search parameter of the access overview that names the person it explains. */
 export const ACCESS_OVERVIEW_USER_PARAMETER = 'user';
 
+/** The search parameter of the access overview that names the open tab. */
+export const ACCESS_OVERVIEW_TAB_PARAMETER = 'tab';
+
+/** The search parameter of the access overview that names the Cevi.DB group it shows. */
+export const ACCESS_OVERVIEW_GROUP_PARAMETER = 'group';
+
 export type AdminEntityType = 'collections' | 'globals';
 
 export type AccessOperation = 'read' | 'create' | 'update' | 'delete' | 'readVersions';
@@ -26,6 +32,8 @@ export interface AdminEntity {
   groupKey: AdminPanelDashboardGroupKey | undefined;
   /** `true` when `admin.hidden` is the literal `true`, i.e. never shown to anyone. */
   internal: boolean;
+  /** The full admins may give a group rights on it, see `applyAccessGrants`. */
+  isGrantable: boolean;
   config: SanitizedCollectionConfig | SanitizedGlobalConfig;
 }
 
@@ -97,6 +105,7 @@ export const listAdminEntities = (
     label: translateLabel(collection.labels.plural, i18n),
     groupKey: resolveGroupKey(collection.admin.group),
     internal: collection.admin.hidden === true,
+    isGrantable: collection.custom['isGrantable'] === true,
     config: collection,
   }));
   const globals: AdminEntity[] = config.globals.map((global) => ({
@@ -105,6 +114,7 @@ export const listAdminEntities = (
     label: translateLabel(global.label, i18n),
     groupKey: resolveGroupKey(global.admin.group),
     internal: global.admin.hidden === true,
+    isGrantable: global.custom['isGrantable'] === true,
     config: global,
   }));
   return [...collections, ...globals];
@@ -165,7 +175,7 @@ export interface EntityAccess {
 
 const ACCESS_RANK: Record<AccessStatus, number> = { denied: 0, conditional: 1, granted: 2 };
 
-const rankOf = (access: EntityAccess, operation: AccessOperation): number =>
+export const rankOf = (access: EntityAccess, operation: AccessOperation): number =>
   ACCESS_RANK[access.operations[operation] ?? 'denied'];
 
 /**
@@ -181,12 +191,3 @@ export const findGrantingGroupIds = (
   groups
     .filter(({ access }) => rankOf(access, operation) > rankOf(everyone, operation))
     .map(({ groupId }) => groupId);
-
-/**
- * Whether a person holds nothing on an entity beyond what every logged-in person has: such an
- * entry says nothing about the person and is listed apart.
- */
-export const isOpenToEveryone = (person: EntityAccess, everyone: EntityAccess): boolean =>
-  (Object.keys(person.operations) as AccessOperation[]).every(
-    (operation) => rankOf(person, operation) <= rankOf(everyone, operation),
-  );

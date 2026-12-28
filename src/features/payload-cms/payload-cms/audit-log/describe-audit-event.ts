@@ -1,0 +1,171 @@
+import { toRoleTarget } from '@/features/payload-cms/payload-cms/access-rules/access-grants';
+import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/role-labels';
+import { isRole, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import type { AuditDetails } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import {
+  AUDIT_ACTIONS,
+  AUDIT_AREAS,
+  AUDIT_LOG_ENTITY,
+  CHAT_ENTITY,
+  PRIVATE_CHAT_REASONS,
+} from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import {
+  actionLabels,
+  areaLabels,
+  channelLabels,
+  operationLabels,
+  privateChatReasonLabels,
+  auditLogTexts as texts,
+} from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
+import { ACCESS_LEVELS } from '@/features/payload-cms/payload-cms/utils/access-levels';
+import type { AdminEntity } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
+import {
+  ACCESS_OVERVIEW_GROUP_PARAMETER,
+  ACCESS_OVERVIEW_TAB_PARAMETER,
+} from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
+import { levelLabels } from '@/features/payload-cms/payload-cms/views/access-overview-texts';
+import type { AuditEvent } from '@/lib/prisma/client';
+import type { Locale } from '@/types/types';
+
+/** An entry in words, for the page and the export alike. */
+export interface DescribedAuditEvent {
+  id: string;
+  time: string;
+  person: string;
+  roles: string;
+  channel: string;
+  area: string;
+  action: string;
+  hasFailed: boolean;
+  /** what exactly, in one line: the right and its levels, the export, the number of entries */
+  summary: string;
+  /** the rest, a line each */
+  details: string[];
+  entity: string;
+  target: string;
+  /** the document in the admin panel, where there can be one */
+  href?: string;
+}
+
+export interface DescriptionContext {
+  entities: readonly Pick<AdminEntity, 'type' | 'slug' | 'label'>[];
+  /** see `findTargetUserNames` */
+  userNames: ReadonlyMap<string, string>;
+  adminRoute: string;
+  locale: Locale;
+}
+
+const levelName = (level: string | undefined, locale: Locale): string | undefined => {
+  const known = ACCESS_LEVELS.find((candidate) => candidate === level);
+  return known === undefined ? level : levelLabels[known][locale];
+};
+
+const reasonName = (reason: string, locale: Locale): string => {
+  const known = PRIVATE_CHAT_REASONS.find((candidate) => candidate === reason);
+  return known === undefined ? reason : privateChatReasonLabels[known][locale];
+};
+
+const entityLabel = (entity: string, { entities, locale }: DescriptionContext): string => {
+  if (entity === AUDIT_LOG_ENTITY) return texts.title[locale];
+  if (entity === CHAT_ENTITY) return texts.chat[locale];
+  return (
+    entities.find((candidate) => `${candidate.type}/${candidate.slug}` === entity)?.label ?? entity
+  );
+};
+
+const describeRight = (
+  action: string,
+  { right = '', from, to }: AuditDetails,
+  context: DescriptionContext,
+): string => {
+  const { locale } = context;
+  const role = Object.values(Roles).find((candidate) => toRoleTarget(candidate) === right);
+  if (role !== undefined) return `${texts.role[locale]} «${ROLE_LABELS[role][locale]}»`;
+  const label = entityLabel(right, context);
+  if (action === 'right-removed') return `${label}: ${levelName(from, locale) ?? ''}`;
+  const given = levelName(to, locale) ?? '';
+  return from === undefined
+    ? `${label}: ${given}`
+    : `${label}: ${levelName(from, locale)} → ${given}`;
+};
+
+const summarise = (action: string, details: AuditDetails, context: DescriptionContext): string => {
+  const { locale } = context;
+  if (details.right !== undefined) return describeRight(action, details, context);
+  if (details.operation !== undefined) {
+    return operationLabels[details.operation]?.[locale] ?? details.operation;
+  }
+  return details.count === undefined ? '' : `${details.count} ${texts.entries[locale]}`;
+};
+
+const listDetails = (action: string, details: AuditDetails, locale: Locale): string[] => {
+  const lines: [string, readonly (string | number)[] | undefined][] = [
+    [(action === 'listed' ? texts.filteredBy : texts.fields)[locale], details.fields],
+    [texts.groupsAdded[locale], details.groupsAdded],
+    [texts.groupsRemoved[locale], details.groupsRemoved],
+    [texts.mergedUser[locale], details.mergedUser === undefined ? undefined : [details.mergedUser]],
+    [texts.ids[locale], details.ids],
+    [
+      texts.reason[locale],
+      details.reason === undefined ? undefined : [reasonName(details.reason, locale)],
+    ],
+    [texts.note[locale], details.note === undefined ? undefined : [details.note]],
+  ];
+  return lines.flatMap(([label, values]) =>
+    values === undefined || values.length === 0 ? [] : [`${label}: ${values.join(', ')}`],
+  );
+};
+
+const hrefOf = (
+  { action, entity, targetId }: Pick<AuditEvent, 'action' | 'entity' | 'targetId'>,
+  { adminRoute, entities }: DescriptionContext,
+): string | undefined => {
+  if (entity === 'collections/access-grants') {
+    return `${adminRoute}/access-overview?${ACCESS_OVERVIEW_TAB_PARAMETER}=groups&${ACCESS_OVERVIEW_GROUP_PARAMETER}=${targetId}`;
+  }
+  const isKnown = entities.some(({ type, slug }) => `${type}/${slug}` === entity);
+  if (!isKnown || action === 'deleted') return undefined;
+  if (entity.startsWith('globals/')) return `${adminRoute}/${entity}`;
+  return targetId === null ? undefined : `${adminRoute}/${entity}/${targetId}`;
+};
+
+/** Puts an entry into words. Values it does not know, from another version, are shown as stored. */
+export const describeAuditEvent = (
+  event: AuditEvent,
+  context: DescriptionContext,
+): DescribedAuditEvent => {
+  const { locale, userNames } = context;
+  const details = event.details as AuditDetails;
+  const action = AUDIT_ACTIONS.find((value) => value === event.action);
+  const area = AUDIT_AREAS.find((value) => value === event.area);
+  const channel =
+    event.channel in channelLabels
+      ? channelLabels[event.channel as keyof typeof channelLabels]?.[locale]
+      : event.channel;
+  const userName =
+    event.entity === 'collections/users' && event.targetId !== null
+      ? userNames.get(event.targetId)
+      : undefined;
+  const href = hrefOf(event, context);
+  return {
+    id: event.id,
+    time: event.createdAt.toLocaleString(`${locale === 'en' ? 'en-GB' : `${locale}-CH`}`, {
+      timeZone: 'Europe/Zurich',
+      dateStyle: 'short',
+      timeStyle: 'medium',
+    }),
+    person: event.actorName,
+    roles: event.actorRoles
+      .map((role) => (isRole(role) ? ROLE_LABELS[role][locale] : role))
+      .join(', '),
+    channel: channel ?? '',
+    area: area === undefined ? event.area : areaLabels[area][locale],
+    action: action === undefined ? event.action : actionLabels[action][locale],
+    hasFailed: event.outcome === 'failed',
+    summary: summarise(event.action, details, context),
+    details: listDetails(event.action, details, locale),
+    entity: entityLabel(event.entity, context),
+    target: event.targetName ?? userName ?? event.targetId ?? '',
+    ...(href === undefined ? {} : { href }),
+  };
+};

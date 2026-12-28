@@ -18,6 +18,7 @@ import { importExportConfiguration } from '@/features/payload-cms/payload-cms/pl
 import { lexicalEditor } from '@/features/payload-cms/payload-cms/plugins/lexical-editor';
 import { mcpPluginConfiguration } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-plugin-configuration';
 import { redirectsPluginConfiguration } from '@/features/payload-cms/payload-cms/plugins/redirects/redirects-plugin-configuration';
+import { redirectsTranslationsDE } from '@/features/payload-cms/payload-cms/plugins/redirects/redirects-translations-de';
 import { s3StoragePlugins } from '@/features/payload-cms/payload-cms/plugins/s3-storage-plugin-configuration';
 import { searchPluginConfiguration } from '@/features/payload-cms/payload-cms/plugins/search/search-plugin-configuration';
 import {
@@ -26,6 +27,8 @@ import {
 } from '@/features/payload-cms/payload-cms/tasks/active-job-tracking';
 import { visitDayPaymentImporter } from '@/features/visit-day/billing/visit-day-payment-import';
 
+import { auditLogExportHandler } from '@/features/payload-cms/payload-cms/audit-log/audit-log-export-endpoint';
+import { cleanupAuditLogTask } from '@/features/payload-cms/payload-cms/audit-log/cleanup-audit-log-task';
 import { cleanupTemporaryFormFilesTask } from '@/features/payload-cms/payload-cms/tasks/cleanup-temporary-form-files';
 import { drainEmailOutboxTask } from '@/features/payload-cms/payload-cms/tasks/drain-email-outbox';
 import { drainPushQueueTask } from '@/features/payload-cms/payload-cms/tasks/drain-push-queue';
@@ -41,6 +44,7 @@ import { sendBillsTask } from '@/features/payload-cms/payload-cms/tasks/send-bil
 import { sendPflichtangabenRemindersTask } from '@/features/payload-cms/payload-cms/tasks/send-pflichtangaben-reminders';
 import { sendVisitDayBillTask } from '@/features/payload-cms/payload-cms/tasks/send-visit-day-bill';
 import { sendWeeklyReportTask } from '@/features/payload-cms/payload-cms/tasks/send-weekly-report';
+import { syncAccessGroupMembersTask } from '@/features/payload-cms/payload-cms/tasks/sync-access-group-members';
 import { syncActivePiketMembersTask } from '@/features/payload-cms/payload-cms/tasks/sync-active-piket-members';
 import { syncFunktionenTask } from '@/features/payload-cms/payload-cms/tasks/sync-funktionen';
 import { syncNewUserAnnouncementChatsTask } from '@/features/payload-cms/payload-cms/tasks/sync-new-user-announcement-chats';
@@ -50,7 +54,6 @@ import { smartphoneBreakpoints } from '@/features/payload-cms/utils/smartphone-b
 import { autoCheckoutPresenceTask } from '@/features/presence/payload-cms/tasks/auto-checkout-presence';
 import { sendScheduleRemindersTask } from '@/features/schedule/payload-cms/tasks/send-schedule-reminders';
 import type { RoutableConfig } from '@/types/types';
-import { redirectsTranslations } from '@payloadcms/plugin-redirects';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,11 +130,20 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       },
     ],
     Nav: '@/features/payload-cms/payload-cms/components/admin-nav/admin-nav',
-    providers: ['@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard'],
+    providers: [
+      '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
+      '@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads',
+      '@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles',
+    ],
     views: {
       accessOverview: {
         Component: '@/features/payload-cms/payload-cms/views/access-overview-view#default',
         path: '/access-overview',
+        exact: true,
+      },
+      auditLog: {
+        Component: '@/features/payload-cms/payload-cms/audit-log/audit-log-view#default',
+        path: '/audit-log',
         exact: true,
       },
       forumProtocol: {
@@ -301,8 +313,10 @@ const jobsConfig: JobsConfig = {
       writeBackPaymentsTask,
       sendVisitDayBillTask,
       cleanupTemporaryFormFilesTask,
+      cleanupAuditLogTask,
       refreshUserHoefeTask,
       syncFunktionenTask,
+      syncAccessGroupMembersTask,
       autoCheckoutPresenceTask,
       sendScheduleRemindersTask,
     ].map((task) => withActiveJobTracking(task)),
@@ -321,6 +335,7 @@ const customEndpoints: Endpoint[] = [
     method: 'post',
     handler: proofreadHandler,
   },
+  { path: '/audit-log/export-csv', method: 'get', handler: auditLogExportHandler },
   ...billingEndpoints,
   // the Besuchstag claims its payments by their reference; the camp bills take the rest
   createImportPaymentsEndpoint([visitDayPaymentImporter, campPaymentImporter]),
@@ -361,7 +376,7 @@ export const payloadConfig: RoutableConfig = {
   // (see https://payloadcms.com/docs/authentication/cookies#csrf-prevention)
   csrf: [env.APP_HOST_URL],
   typescript: {
-    autoGenerate: true,
+    autoGenerate: false,
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
   db: dbConfig,
@@ -371,21 +386,19 @@ export const payloadConfig: RoutableConfig = {
   plugins: [
     // the Besuchstag takes its places before the form builder sends the confirmation email
     withVisitDayPlaces(formPluginConfiguration),
+    // `s3StoragePlugins` only wraps upload collections that are already in the config, so the plugin
+    // that registers `imports` and `exports` has to run first
+    importExportConfiguration,
     ...s3StoragePlugins,
     searchPluginConfiguration,
     redirectsPluginConfiguration,
-    importExportConfiguration,
     mcpPluginConfiguration,
   ],
   jobs: jobsConfig,
   i18n: {
     fallbackLanguage: LOCALE.DE,
-    supportedLanguages: {
-      // patch that the redirect plugin has no german translations
-      en: { ...en, ...redirectsTranslations.en },
-      de: { ...de, ...redirectsTranslations.en },
-      fr: { ...fr, ...redirectsTranslations.fr },
-    },
+    supportedLanguages: { en, de, fr },
+    translations: { de: redirectsTranslationsDE },
   },
   ...emailSettings,
   folders: {

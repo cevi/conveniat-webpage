@@ -3,13 +3,17 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 const BYTES_PER_MB = 1024 * 1024;
 
 /**
- * The largest file an editor can upload, for every upload collection. Payload's default is 20 MB.
+ * The largest file that may pass through Node, for every upload collection. Payload's default is
+ * 20 MB.
  * The request around it also carries the document's fields, so `client_max_body_size` in
  * nginx/nginx.conf and `proxyClientMaxBodySize` in next.config.ts sit a little above it; raise all
  * three together.
  */
 export const MAX_UPLOAD_FILE_BYTES = 100 * BYTES_PER_MB;
 export const MAX_UPLOAD_REQUEST_BYTES = MAX_UPLOAD_FILE_BYTES + 5 * BYTES_PER_MB;
+
+/** The largest document. It goes from the browser straight into the bucket, see `DocumentUploads`. */
+export const MAX_DOCUMENT_FILE_BYTES = 1024 * BYTES_PER_MB;
 
 const LIMIT_MB = MAX_UPLOAD_FILE_BYTES / BYTES_PER_MB;
 
@@ -25,32 +29,50 @@ export const fileTooLargeMessage: StaticTranslationString = {
 
 const SWISS_NUMBER_LOCALES: Record<Locale, string> = { de: 'de-CH', en: 'en-CH', fr: 'fr-CH' };
 
-const formatMegabytes = (bytes: number, locale: Locale): string =>
-  new Intl.NumberFormat(SWISS_NUMBER_LOCALES[locale], { maximumFractionDigits: 1 }).format(
-    bytes / BYTES_PER_MB,
-  );
+/** `312.4 MB`, and from a gigabyte on `1.25 GB`. */
+const formatBytes = (bytes: number, locale: Locale): string => {
+  const isGigabytes = bytes >= 1024 * BYTES_PER_MB;
+  const amount = new Intl.NumberFormat(SWISS_NUMBER_LOCALES[locale], {
+    maximumFractionDigits: isGigabytes ? 2 : 1,
+  }).format(bytes / BYTES_PER_MB / (isGigabytes ? 1024 : 1));
+  const unit = isGigabytes ? 'G' : 'M';
+  return `${amount}${NBSP}${unit}${locale === 'fr' ? 'o' : 'B'}`;
+};
+
+/**
+ * How large a document may be. Node has to read an image to make its smaller versions, and an SVG
+ * or XML file to check it for scripts, so those keep the limit of what passes through the server.
+ *
+ * @param file - the MIME type of the document, as the browser names it
+ * @returns the limit in bytes
+ */
+export const maxDocumentBytesFor = ({ type }: { type: string }): number =>
+  /^image\/|[+/]xml$/.test(type) ? MAX_UPLOAD_FILE_BYTES : MAX_DOCUMENT_FILE_BYTES;
 
 /**
  * Names the file and its size, for the admin panel, which refuses the file before sending it.
  *
  * @param file - the name and byte size of the refused file
+ * @param maxBytes - the limit the file is above
  * @param locale - the admin panel's language
  * @returns the message to show the editor
  */
 export const fileTooLargeMessageFor = (
   { name, size }: { name: string; size: number },
+  maxBytes: number,
   locale: Locale,
 ): string => {
-  const megabytes = formatMegabytes(size, locale);
+  const actual = formatBytes(size, locale);
+  const limit = formatBytes(maxBytes, locale);
   switch (locale) {
     case 'en': {
-      return `“${name}” is ${megabytes}${NBSP}MB. Files can be at most ${LIMIT_MB}${NBSP}MB.`;
+      return `“${name}” is ${actual}. Files can be at most ${limit}.`;
     }
     case 'fr': {
-      return `«${NBSP}${name}${NBSP}» fait ${megabytes}${NBSP}Mo. La taille maximale est de ${LIMIT_MB}${NBSP}Mo par fichier.`;
+      return `«${NBSP}${name}${NBSP}» fait ${actual}. La taille maximale est de ${limit} par fichier.`;
     }
     default: {
-      return `«${name}» ist ${megabytes}${NBSP}MB gross. Erlaubt sind höchstens ${LIMIT_MB}${NBSP}MB pro Datei.`;
+      return `«${name}» ist ${actual} gross. Erlaubt sind höchstens ${limit} pro Datei.`;
     }
   }
 };

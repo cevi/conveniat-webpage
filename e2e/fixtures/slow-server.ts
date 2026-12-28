@@ -1,0 +1,70 @@
+import { createServer, request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import { trpcAnswer } from './offline-app-data';
+
+/** A signed-in user the dashboard greets, with every field its schema asks for. */
+const SESSION = {
+  user: { uuid: '1', group_ids: [], email: 'lena@cevi.ch', name: 'Lena Muster' },
+  expires: '2100-01-01T00:00:00.000Z',
+};
+
+export interface SlowServer {
+  url: string;
+  /** How long pages, the session and tRPC take to answer; files of the build are never held. */
+  delayMs: number;
+  close: () => void;
+}
+
+/**
+ * Puts a server in front of the app that answers the session and tRPC itself and can hold back
+ * its answers.
+ *
+ * Not `context.route`: Playwright turns the browser's cache off while it routes requests, so the
+ * service worker sees every page load with `cache: 'reload'`, as if the user had reloaded it.
+ */
+export const startSlowServer = async (appUrl: string): Promise<SlowServer> => {
+  const app = new URL(appUrl);
+  const server = createServer((request, response) => {
+    const path = request.url ?? '/';
+    const answer = (): void => {
+      if (path.startsWith('/api/auth/session')) {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify(SESSION));
+        return;
+      }
+      if (path.startsWith('/api/trpc/')) {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(trpcAnswer(new URL(path, appUrl).href));
+        return;
+      }
+      const forwarded = httpRequest(
+        {
+          hostname: app.hostname,
+          port: app.port,
+          path,
+          method: request.method,
+          headers: request.headers,
+        },
+        (fromApp) => {
+          response.writeHead(fromApp.statusCode ?? 502, fromApp.headers);
+          fromApp.pipe(response);
+        },
+      );
+      forwarded.on('error', () => response.destroy());
+      request.pipe(forwarded);
+    };
+    setTimeout(answer, path.startsWith('/_next/') ? 0 : slowServer.delayMs);
+  });
+  await new Promise<void>((resolve) => server.listen(0, 'localhost', resolve));
+
+  const slowServer: SlowServer = {
+    url: `http://localhost:${(server.address() as AddressInfo).port}`,
+    delayMs: 0,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+  return slowServer;
+};

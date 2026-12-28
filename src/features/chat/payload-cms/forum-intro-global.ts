@@ -1,6 +1,7 @@
 import {
-  hasAdminOrWebAccess,
-  shouldHideInAdminPanel,
+  canManageForum,
+  FORUM_ZENTRALE_ROLES,
+  hiddenUnlessRole,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { titledPointsField } from '@/features/payload-cms/payload-cms/shared-fields/titled-points-field';
@@ -28,11 +29,11 @@ export const ForumIntroGlobal: GlobalConfig = {
   access: {
     // public texts, read by the app for everyone who opens the forum
     read: () => true,
-    update: hasAdminOrWebAccess,
+    update: canManageForum,
   },
   admin: {
     group: AdminPanelDashboardGroups.AppContent.label,
-    hidden: shouldHideInAdminPanel,
+    hidden: hiddenUnlessRole(FORUM_ZENTRALE_ROLES),
     description: {
       en: 'Shown once on each device when someone opens the forum for the first time, and again from "How it works" in the forum. Leave the title empty to skip it. French and English fall back to German.',
       de: 'Erscheint auf jedem Gerät einmal, wenn jemand das Forum zum ersten Mal öffnet, und wieder über «So funktioniert’s» im Forum. Titel leer lassen, um sie wegzulassen. Französisch und Englisch fallen auf Deutsch zurück.',

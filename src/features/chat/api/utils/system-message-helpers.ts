@@ -12,6 +12,16 @@ export const getLeftGroupMessagePayload = (name: string): StaticTranslationStrin
   fr: `${name} a quitté le groupe`,
 });
 
+/** Says who closed a group for everyone, shaped like the `CHAT_CLOSED` message of `/admin`. */
+export const getChatClosedMessagePayload = (
+  name: string,
+): StaticTranslationString & { systemMessageType: 'CHAT_ARCHIVED' } => ({
+  de: `Dieser Chat wurde von ${name} geschlossen.`,
+  en: `This chat was closed by ${name}.`,
+  fr: `Ce chat a été fermé par ${name}.`,
+  systemMessageType: 'CHAT_ARCHIVED',
+});
+
 export const getJoinedAsAdminMessagePayload = (name: string): StaticTranslationString => ({
   de: `${name} ist als Admin beigetreten`,
   en: `${name} joined as admin`,

@@ -9,6 +9,10 @@ jest.mock('payload', () => ({
     Promise.resolve({ findGlobal: (): Promise<unknown> => Promise.resolve({}) }),
 }));
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
+jest.mock('@/lib/db/redis', () => ({
+  // every rate limit counter at its first call
+  redis: { eval: (): Promise<number> => Promise.resolve(1) },
+}));
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
 jest.mock('@/utils/get-locale-from-cookies', () => ({
   getLocaleFromCookies: jest.fn().mockResolvedValue('de'),
@@ -35,7 +39,7 @@ import { addParticipants } from '@/features/chat/api/mutations/add-participants'
 import { leaveChat } from '@/features/chat/api/mutations/leave-chat';
 import { removeParticipant } from '@/features/chat/api/mutations/remove-participant';
 import { formatMessageContent } from '@/features/chat/components/chat-view/message/utils/format-message-content';
-import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
+import { ChatMembershipPermission, ChatStatus, ChatType } from '@/lib/prisma/enums';
 import type { StaticTranslationString } from '@/types/types';
 
 type Permission = ChatMembershipPermission;
@@ -58,6 +62,8 @@ interface StoredMessage {
 const CHAT_ID = 'hof-chat';
 
 let chatType: ChatType;
+let chatStatus: ChatStatus;
+let archivedAt: Date | null;
 let memberships: Membership[];
 let messages: StoredMessage[];
 /** What a second tap read, set while it crosses the first: the chat as it was before. */
@@ -72,7 +78,8 @@ const prisma = {
         uuid: where.uuid,
         name: 'Cevi Uster',
         type: chatType,
-        archivedAt: null,
+        status: chatStatus,
+        archivedAt,
         createdAt: new Date(0),
         lastUpdate: new Date(0),
         chatMemberships: (crossedRead ?? memberships)
@@ -82,6 +89,17 @@ const prisma = {
     update: (): Promise<void> => Promise.resolve(),
   },
   chatMembership: {
+    updateManyAndReturn: ({
+      where,
+    }: {
+      where: { userId: string; chatId: string };
+    }): Promise<{ userId: string }[]> => {
+      const returned = memberships.filter(
+        (m) => m.userId === where.userId && m.chatId === where.chatId && m.hasDeleted,
+      );
+      for (const membership of returned) membership.hasDeleted = false;
+      return Promise.resolve(returned.map(({ userId }) => ({ userId })));
+    },
     update: ({
       where,
       data,
@@ -162,6 +180,14 @@ const member = (userId: string, chatPermission: Permission): Membership => ({
   chatPermission,
 });
 
+/** The member took the chat out of their own list. */
+const hide = (userId: string): void => {
+  const membership = memberships.find((m) => m.userId === userId);
+  if (membership !== undefined) membership.hasDeleted = true;
+};
+const hasHidden = (userId: string): boolean | undefined =>
+  memberships.find((m) => m.userId === userId)?.hasDeleted;
+
 const permissionOf = (userId: string): Permission | undefined =>
   memberships.find((m) => m.userId === userId)?.chatPermission;
 
@@ -196,6 +222,8 @@ beforeEach(() => {
   publish.mockClear();
   crossedRead = undefined;
   chatType = ChatType.GROUP;
+  chatStatus = ChatStatus.OPEN;
+  archivedAt = null;
   messages = [];
   memberships = [
     member('owner', ChatMembershipPermission.OWNER),
@@ -286,6 +314,14 @@ describe('being removed by an owner', () => {
     expect(publish).toHaveBeenCalledTimes(1);
   });
 
+  it('never takes the partner out of a private chat', async () => {
+    chatType = ChatType.ONE_TO_ONE;
+
+    await expect(ownerRemovesAnna()).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+
+    expect(permissionOf('anna')).toBe(ChatMembershipPermission.MEMBER);
+  });
+
   it('revokes nothing when the removal is refused', async () => {
     await expect(
       as('ben').removeParticipant({ chatId: CHAT_ID, participantId: 'anna' }),
@@ -316,6 +352,37 @@ describe('the last owner leaving', () => {
     expect(permissionOf('owner')).toBeUndefined();
   });
 
+  it('hands the chat to a member who sees it before an admin who hid it', async () => {
+    memberships = [
+      member('owner', ChatMembershipPermission.OWNER),
+      member('admin', ChatMembershipPermission.ADMIN),
+      member('anna', ChatMembershipPermission.MEMBER),
+    ];
+    hide('admin');
+
+    await as('owner').leaveChat({ chatUuid: CHAT_ID });
+
+    expect(permissionOf('anna')).toBe(ChatMembershipPermission.OWNER);
+    expect(hasHidden('admin')).toBe(true);
+  });
+
+  it('brings the chat back to its new owner when everybody left had hidden it', async () => {
+    messages.push(wrote('ben', 5));
+    hide('anna');
+    hide('ben');
+
+    await as('owner').leaveChat({ chatUuid: CHAT_ID });
+
+    expect(permissionOf('ben')).toBe(ChatMembershipPermission.OWNER);
+    expect(hasHidden('ben')).toBe(false);
+    expect(hasHidden('anna')).toBe(true);
+    expect(publish).toHaveBeenCalledWith('ben', {
+      type: 'new_chat',
+      chatId: CHAT_ID,
+      senderId: 'owner',
+    });
+  });
+
   it('hands the chat over even when nobody has written yet', async () => {
     await as('owner').leaveChat({ chatUuid: CHAT_ID });
 
@@ -340,6 +407,7 @@ describe('the last owner leaving', () => {
 
     await expect(as('owner').leaveChat({ chatUuid: CHAT_ID })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
+      reason: 'noGroupSuccessor',
     });
     expect(permissionOf('owner')).toBe(ChatMembershipPermission.OWNER);
   });
@@ -351,14 +419,56 @@ describe('chats that cannot be left', () => {
     ChatType.ANNOUNCEMENT,
     ChatType.COURSE_GROUP,
     ChatType.EMERGENCY,
-    ChatType.SUPPORT_GROUP,
+    ChatType.FORUM,
+    ChatType.FORUM_CONVERSATION,
   ])('refuses to leave a %s chat', async (type) => {
     chatType = type;
 
     await expect(as('anna').leaveChat({ chatUuid: CHAT_ID })).rejects.toMatchObject({
       code: 'BAD_REQUEST',
+      reason: 'cannotLeaveChat',
     });
     expect(permissionOf('anna')).toBe(ChatMembershipPermission.MEMBER);
     expect(messages).toEqual([]);
+  });
+
+  it.each([
+    [
+      'by its admin',
+      (): void => {
+        archivedAt = new Date(Date.now() - 60_000);
+      },
+    ],
+    [
+      'from the admin panel',
+      (): void => {
+        chatStatus = ChatStatus.CLOSED;
+      },
+    ],
+  ])('refuses to leave a group that was closed for everyone %s', async (_, close) => {
+    close();
+
+    await expect(as('anna').leaveChat({ chatUuid: CHAT_ID })).rejects.toMatchObject({
+      reason: 'cannotLeaveChat',
+    });
+    expect(permissionOf('anna')).toBe(ChatMembershipPermission.MEMBER);
+  });
+});
+
+describe('adding somebody who is already in the group but hid it', () => {
+  it('brings the chat back to them, and to nobody else', async () => {
+    hide('anna');
+    hide('ben');
+
+    await as('owner').addParticipants({ chatId: CHAT_ID, participantIds: ['anna'] });
+
+    expect(hasHidden('anna')).toBe(false);
+    expect(hasHidden('ben')).toBe(true);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith('anna', {
+      type: 'new_chat',
+      chatId: CHAT_ID,
+      senderId: 'owner',
+    });
   });
 });

@@ -1,9 +1,22 @@
 import { canAccessDocuments } from '@/features/payload-cms/payload-cms/access-rules/can-access-id-in-collection';
 import {
+  canUploadMedia,
   hasAdminOrWebAccess,
   shouldHideInAdminPanel,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
+import {
+  abortDocumentUploadHandler,
+  finishDocumentUploadHandler,
+  startDocumentUploadHandler,
+} from '@/features/payload-cms/payload-cms/endpoints/document-upload-endpoints';
+import {
+  cleanUpRefusedUpload,
+  explainMissingUpload,
+  prepareDirectUpload,
+  refuseDuplicatingLargeFile,
+  refuseTakenFilename,
+} from '@/features/payload-cms/payload-cms/hooks/document-upload-hooks';
 import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
 import { LastEditedByUserField } from '@/features/payload-cms/payload-cms/shared-fields/last-edited-by-user-field';
 import { permissionsField } from '@/features/payload-cms/payload-cms/shared-fields/permissions-field';
@@ -108,7 +121,15 @@ const filterByUsage: BaseFilter = async (arguments_) => {
 export const DocumentsCollection: CollectionConfig = {
   slug: 'documents',
   folders: true,
+  endpoints: [
+    { path: '/direct-upload', method: 'post', handler: startDocumentUploadHandler },
+    { path: '/direct-upload/finish', method: 'post', handler: finishDocumentUploadHandler },
+    { path: '/direct-upload/abort', method: 'post', handler: abortDocumentUploadHandler },
+  ],
   hooks: {
+    beforeOperation: [refuseDuplicatingLargeFile, prepareDirectUpload],
+    beforeChange: [refuseTakenFilename],
+    afterError: [cleanUpRefusedUpload, explainMissingUpload],
     afterChange: [flushPageCacheOnChange, schedulePdfThumbnail],
     afterDelete: [flushPageCacheOnDelete],
   },
@@ -141,7 +162,7 @@ export const DocumentsCollection: CollectionConfig = {
   access: {
     read: canAccessDocuments,
     update: hasAdminOrWebAccess,
-    create: hasAdminOrWebAccess,
+    create: canUploadMedia,
     delete: hasAdminOrWebAccess,
   },
   fields: [

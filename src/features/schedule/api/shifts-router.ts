@@ -14,6 +14,7 @@ import {
 } from '@/features/schedule/api/shift-withdrawal-guard';
 import { isOrganiserOf } from '@/features/schedule/utils/organiser-check';
 import { isOverlapping } from '@/features/schedule/utils/time-utils';
+import { isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import { CourseType } from '@/lib/prisma/enums';
 import { createTRPCRouter, publicProcedure, trpcBaseProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
@@ -286,6 +287,10 @@ export const shiftsRouter = createTRPCRouter({
         throw scheduleError('BAD_REQUEST', 'shiftEnrolmentClosed');
       }
 
+      if (isShiftOver(shift.timeslot)) {
+        throw scheduleError('BAD_REQUEST', 'shiftOver');
+      }
+
       // Acquire advisory lock to prevent race conditions on capacity
       await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${shiftId}))`;
 
@@ -418,6 +423,10 @@ export const shiftsRouter = createTRPCRouter({
 
       if (toShift.enable_enrolment === false) {
         throw scheduleError('BAD_REQUEST', 'shiftEnrolmentClosed');
+      }
+
+      if (isShiftOver(toShift.timeslot)) {
+        throw scheduleError('BAD_REQUEST', 'shiftOver');
       }
 
       // Verify user is enrolled in the from course (can be shift or workshop)

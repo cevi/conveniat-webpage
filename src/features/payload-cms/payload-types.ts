@@ -93,15 +93,16 @@ export interface Config {
     'outgoing-emails': OutgoingEmail;
     'email-suppressions': EmailSuppression;
     'payload-workers': PayloadWorker;
+    'access-grants': AccessGrant;
     'chat-images': ChatImage;
     'hof-dashboard-log': HofDashboardLogEntry;
     'smtp-bounce-mail-tracking': SmtpBounceMailTracking;
     forms: Form;
     'form-submissions': FormSubmission;
-    'search-collection': SearchCollection;
-    go: Go;
     exports: Export;
     imports: Import;
+    'search-collection': SearchCollection;
+    go: Go;
     'payload-mcp-api-keys': PayloadMcpApiKey;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -188,15 +189,16 @@ export interface Config {
     'outgoing-emails': OutgoingEmailsSelect<false> | OutgoingEmailsSelect<true>;
     'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'payload-workers': PayloadWorkersSelect<false> | PayloadWorkersSelect<true>;
+    'access-grants': AccessGrantsSelect<false> | AccessGrantsSelect<true>;
     'chat-images': ChatImagesSelect<false> | ChatImagesSelect<true>;
     'hof-dashboard-log': HofDashboardLogSelect<false> | HofDashboardLogSelect<true>;
     'smtp-bounce-mail-tracking': SmtpBounceMailTrackingSelect<false> | SmtpBounceMailTrackingSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
-    'search-collection': SearchCollectionSelect<false> | SearchCollectionSelect<true>;
-    go: GoSelect<false> | GoSelect<true>;
     exports: ExportsSelect<false> | ExportsSelect<true>;
     imports: ImportsSelect<false> | ImportsSelect<true>;
+    'search-collection': SearchCollectionSelect<false> | SearchCollectionSelect<true>;
+    go: GoSelect<false> | GoSelect<true>;
     'payload-mcp-api-keys': PayloadMcpApiKeysSelect<false> | PayloadMcpApiKeysSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -283,8 +285,10 @@ export interface Config {
       writeBackPayments: TaskWriteBackPayments;
       sendVisitDayBill: TaskSendVisitDayBill;
       cleanupTemporaryFormFiles: TaskCleanupTemporaryFormFiles;
+      cleanupAuditLog: TaskCleanupAuditLog;
       refreshUserHoefe: TaskRefreshUserHoefe;
       syncFunktionen: TaskSyncFunktionen;
+      syncAccessGroupMembers: TaskSyncAccessGroupMembers;
       autoCheckoutPresence: TaskAutoCheckoutPresence;
       sendScheduleReminders: TaskSendScheduleReminders;
       createCollectionExport: TaskCreateCollectionExport;
@@ -822,7 +826,7 @@ export interface CampMapAnnotation {
    */
   hiddenOnDefaultMap?: boolean | null;
   /**
-   * If checked, users will be able to report issues and start a support chat from this location.
+   * If checked, users can report a problem from this location in the forum of the app.
    */
   enableSupportChat?: boolean | null;
   /**
@@ -4336,6 +4340,7 @@ export interface AnnouncementChannel {
         | 'material-team'
         | 'hof-dashboard-reviewer'
         | 'region-manager'
+        | 'emergency-center'
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
@@ -4406,6 +4411,7 @@ export interface ForumTopic {
         | 'material-team'
         | 'hof-dashboard-reviewer'
         | 'region-manager'
+        | 'emergency-center'
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
@@ -4859,6 +4865,8 @@ export interface StoryChallenge {
   createdAt: string;
 }
 /**
+ * Who is on piket duty when. The Notfallzentrale plans the emergency piket, the LVZ the forum piket.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "piket-schedules".
  */
@@ -4898,6 +4906,10 @@ export interface PushNotificationSubscription {
    * Reported by the Android app when it registers. Chat messages then reach it as data, and the app lists them per chat.
    */
   rendersChatNotifications?: boolean | null;
+  /**
+   * Reported by the app on every start. While they are off, nothing is sent to this device; the subscription stays and is used again as soon as they are turned back on. Empty on devices that registered before the app reported it: those count as on.
+   */
+  notificationsEnabled?: boolean | null;
   deviceId?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -5004,6 +5016,7 @@ export interface BillParticipant {
   nickname?: string | null;
   email?: string | null;
   street?: string | null;
+  housenumber?: string | null;
   zipCode?: string | null;
   zip?: string | null;
   town?: string | null;
@@ -5493,6 +5506,20 @@ export interface PayloadWorker {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "access-grants".
+ */
+export interface AccessGrant {
+  id: string;
+  groupId: number;
+  groupName: string;
+  target: string;
+  level?: ('view' | 'edit' | 'manage') | null;
+  grantedBy?: (string | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "chat-images".
  */
 export interface ChatImage {
@@ -5571,6 +5598,83 @@ export interface SmtpBounceMailTracking {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "exports".
+ */
+export interface Export {
+  id: string;
+  name?: string | null;
+  format: 'csv' | 'json';
+  limit?: number | null;
+  page?: number | null;
+  sort?: string | null;
+  sortOrder?: ('asc' | 'desc') | null;
+  locale?: ('all' | 'en' | 'de' | 'fr') | null;
+  drafts?: ('yes' | 'no') | null;
+  selectionToUse?: ('currentSelection' | 'currentFilters' | 'all') | null;
+  fields?: string[] | null;
+  collectionSlug: string;
+  where?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  _objectKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "imports".
+ */
+export interface Import {
+  id: string;
+  collectionSlug: string;
+  importMode?: ('create' | 'update' | 'upsert') | null;
+  matchField?: string | null;
+  status?: ('pending' | 'completed' | 'partial' | 'failed') | null;
+  summary?: {
+    imported?: number | null;
+    updated?: number | null;
+    total?: number | null;
+    issues?: number | null;
+    issueDetails?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+  };
+  _objectKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
  * This is a collection of automatically created search results. These results are used by the global site search and will be updated automatically as documents in the CMS are created or updated.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -5631,81 +5735,6 @@ export interface Go {
   updatedAt: string;
   createdAt: string;
   deletedAt?: string | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "exports".
- */
-export interface Export {
-  id: string;
-  name?: string | null;
-  format: 'csv' | 'json';
-  limit?: number | null;
-  page?: number | null;
-  sort?: string | null;
-  sortOrder?: ('asc' | 'desc') | null;
-  locale?: ('all' | 'en' | 'de' | 'fr') | null;
-  drafts?: ('yes' | 'no') | null;
-  selectionToUse?: ('currentSelection' | 'currentFilters' | 'all') | null;
-  fields?: string[] | null;
-  collectionSlug: string;
-  where?:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
-  updatedAt: string;
-  createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "imports".
- */
-export interface Import {
-  id: string;
-  collectionSlug: string;
-  importMode?: ('create' | 'update' | 'upsert') | null;
-  matchField?: string | null;
-  status?: ('pending' | 'completed' | 'partial' | 'failed') | null;
-  summary?: {
-    imported?: number | null;
-    updated?: number | null;
-    total?: number | null;
-    issues?: number | null;
-    issueDetails?:
-      | {
-          [k: string]: unknown;
-        }
-      | unknown[]
-      | string
-      | number
-      | boolean
-      | null;
-  };
-  updatedAt: string;
-  createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
 }
 /**
  * Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. Every capability below is off until you tick it, and the key can never do more than the user it belongs to. Copy the key before saving — it is shown only once.
@@ -5872,8 +5901,10 @@ export interface PayloadJob {
           | 'writeBackPayments'
           | 'sendVisitDayBill'
           | 'cleanupTemporaryFormFiles'
+          | 'cleanupAuditLog'
           | 'refreshUserHoefe'
           | 'syncFunktionen'
+          | 'syncAccessGroupMembers'
           | 'autoCheckoutPresence'
           | 'sendScheduleReminders'
           | 'createCollectionExport'
@@ -5932,8 +5963,10 @@ export interface PayloadJob {
         | 'writeBackPayments'
         | 'sendVisitDayBill'
         | 'cleanupTemporaryFormFiles'
+        | 'cleanupAuditLog'
         | 'refreshUserHoefe'
         | 'syncFunktionen'
+        | 'syncAccessGroupMembers'
         | 'autoCheckoutPresence'
         | 'sendScheduleReminders'
         | 'createCollectionExport'
@@ -6129,6 +6162,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'payload-workers';
         value: string | PayloadWorker;
+      } | null)
+    | ({
+        relationTo: 'access-grants';
+        value: string | AccessGrant;
       } | null)
     | ({
         relationTo: 'chat-images';
@@ -8003,6 +8040,7 @@ export interface PushNotificationSubscriptionsSelect<T extends boolean = true> {
   lastUsedAt?: T;
   registrationSource?: T;
   rendersChatNotifications?: T;
+  notificationsEnabled?: T;
   deviceId?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -8107,6 +8145,7 @@ export interface BillParticipantsSelect<T extends boolean = true> {
   nickname?: T;
   email?: T;
   street?: T;
+  housenumber?: T;
   zipCode?: T;
   zip?: T;
   town?: T;
@@ -8403,6 +8442,19 @@ export interface PayloadWorkersSelect<T extends boolean = true> {
         jobId?: T;
         id?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "access-grants_select".
+ */
+export interface AccessGrantsSelect<T extends boolean = true> {
+  groupId?: T;
+  groupName?: T;
+  target?: T;
+  level?: T;
+  grantedBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -9130,39 +9182,6 @@ export interface FormSubmissionsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "search-collection_select".
- */
-export interface SearchCollectionSelect<T extends boolean = true> {
-  title?: T;
-  priority?: T;
-  doc?: T;
-  search_content?: T;
-  search_title?: T;
-  search_date?: T;
-  search_references?: T;
-  search_categories?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "go_select".
- */
-export interface GoSelect<T extends boolean = true> {
-  urlSlug?: T;
-  to?:
-    | T
-    | {
-        type?: T;
-        reference?: T;
-        url?: T;
-      };
-  updatedAt?: T;
-  createdAt?: T;
-  deletedAt?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "exports_select".
  */
 export interface ExportsSelect<T extends boolean = true> {
@@ -9178,6 +9197,7 @@ export interface ExportsSelect<T extends boolean = true> {
   fields?: T;
   collectionSlug?: T;
   where?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -9208,6 +9228,7 @@ export interface ImportsSelect<T extends boolean = true> {
         issues?: T;
         issueDetails?: T;
       };
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -9219,6 +9240,39 @@ export interface ImportsSelect<T extends boolean = true> {
   height?: T;
   focalX?: T;
   focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "search-collection_select".
+ */
+export interface SearchCollectionSelect<T extends boolean = true> {
+  title?: T;
+  priority?: T;
+  doc?: T;
+  search_content?: T;
+  search_title?: T;
+  search_date?: T;
+  search_references?: T;
+  search_categories?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "go_select".
+ */
+export interface GoSelect<T extends boolean = true> {
+  urlSlug?: T;
+  to?:
+    | T
+    | {
+        type?: T;
+        reference?: T;
+        url?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  deletedAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -10261,11 +10315,11 @@ export interface AppFeatureFlag {
    */
   globalMessagingEnabled?: boolean | null;
   /**
-   * Toggles the ability for users to create new chats (1-on-1 and Group). Emergency/Support chats are excluded.
+   * Toggles the ability for users to create new chats (1-on-1 and Group). Emergency chats are excluded.
    */
   createChatsEnabled?: boolean | null;
   /**
-   * When on, the contact list for new chats shows only the people in the own address book, that is whose chat QR code or wristband was scanned (or who scanned one’s own), and the groups switched on below. Nobody is removed from an existing chat. When off, it shows everyone.
+   * When on, the contact list for new chats shows only the people in the own address book, that is whose chat QR code or wristband was scanned (or who scanned one’s own), and the groups switched on below. The helper pool also sees everyone enrolled in a shift. Nobody is removed from an existing chat. When off, it shows everyone.
    */
   restrictContactList?: boolean | null;
   /**
@@ -11691,6 +11745,14 @@ export interface TaskCleanupTemporaryFormFiles {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskCleanupAuditLog".
+ */
+export interface TaskCleanupAuditLog {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskRefreshUserHoefe".
  */
 export interface TaskRefreshUserHoefe {
@@ -11702,6 +11764,14 @@ export interface TaskRefreshUserHoefe {
  * via the `definition` "TaskSyncFunktionen".
  */
 export interface TaskSyncFunktionen {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSyncAccessGroupMembers".
+ */
+export interface TaskSyncAccessGroupMembers {
   input?: unknown;
   output?: unknown;
 }
@@ -11775,13 +11845,12 @@ export interface TaskCreateCollectionExport {
       | 'outgoing-emails'
       | 'email-suppressions'
       | 'payload-workers'
+      | 'access-grants'
       | 'chat-images'
       | 'hof-dashboard-log'
       | 'smtp-bounce-mail-tracking'
       | 'forms'
       | 'form-submissions'
-      | 'search-collection'
-      | 'go'
       | 'exports'
       | 'imports';
     drafts?: ('yes' | 'no') | null;

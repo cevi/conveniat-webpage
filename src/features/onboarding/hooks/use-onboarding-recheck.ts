@@ -1,9 +1,9 @@
 'use client';
-import { isNativePushActive } from '@/features/onboarding/hooks/use-native-push-subscription-status';
 import { SESSION_EXPIRED_ENTRYPOINT } from '@/features/onboarding/onboarding-constants';
 import { useOnlineStatus } from '@/hooks/use-online-status';
+import { syncAllOfflineData } from '@/lib/chat-sync';
 import { flushPersonalData } from '@/lib/flush-personal-data';
-import { forgetOnboardingComplete, ONBOARDING_COMPLETE_KEY } from '@/lib/onboarding-complete';
+import { ONBOARDING_COMPLETE_KEY } from '@/lib/onboarding-complete';
 import { readPreference, writePreference } from '@/lib/preferences';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
@@ -15,11 +15,12 @@ import {
   restoreLostPushSubscription,
   unsubscribeFromPushNotifications,
 } from '@/utils/push-notifications/push-subscription';
-import { ANSWERED_BY_SERVICE_WORKER_HEADER } from '@/utils/service-worker-messages';
+import { fetchSessionUser } from '@/utils/session-verdict';
 import { isNativeAppWebView } from '@/utils/standalone-check';
-import { useEffect, useRef } from 'react';
+import { useSession } from 'next-auth/react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 /** How often a web app tells the server that its push subscription is still in use. */
 const PUSH_CHECK_IN_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -33,21 +34,6 @@ const isOnboardingComplete = (): boolean => {
 };
 
 /**
- * Asks the server whether the session is still valid. `undefined` while it cannot tell: no
- * answer, an error, or an answer the service worker made up from its cache.
- */
-const fetchSessionVerdict = async (): Promise<'valid' | 'expired' | undefined> => {
-  try {
-    const response = await fetch('/api/auth/session', { cache: 'no-store' });
-    if (!response.ok || response.headers.has(ANSWERED_BY_SERVICE_WORKER_HEADER)) return undefined;
-    const session = (await response.json()) as { user?: unknown } | null;
-    return session?.user === undefined || session.user === null ? 'expired' : 'valid';
-  } catch {
-    return undefined;
-  }
-};
-
-/**
  * The onboarding's start-up checks, run in the background of the app.
  *
  * A start whose onboarding is done skips the entrypoint (see `EntrypointFastPath`), so the
@@ -56,33 +42,44 @@ const fetchSessionVerdict = async (): Promise<'valid' | 'expired' | undefined> =
  * - **Session.** A logged-in user whose session has expired goes back to the entrypoint, which
  *   shows the login. Only the server's own answer counts: on wifi without an uplink the service
  *   worker answers from its cache, and the check waits until the network answers again, so a
- *   bad connection never logs anybody out.
- * - **Push.** Push permission withdrawn in the system settings, or a lost token, makes the next
- *   start show the push step again, as it did before; the current visit is not interrupted.
- *   An installed web app that still has the permission but lost its subscription is
- *   subscribed again right away, unless the user turned push off (`web-push-opted-out`): the
- *   push step would not show, since the permission is there. One that still has its
- *   subscription checks in once a day instead, so the admin panel can tell a device in use
- *   from one that is gone.
+ *   bad connection never logs anybody out. A start from the saved dashboard begins with the
+ *   cached session; when the server's names other groups or another name, the page takes it.
+ * - **Push.** An installed web app that still has the permission but lost its subscription is
+ *   subscribed again right away, unless the user turned push off (`web-push-opted-out`). One
+ *   that still has its subscription checks in once a day instead, so the admin panel can tell a
+ *   device in use from one that is gone. Withdrawn permission brings no step back: the push
+ *   step shows once.
+ * - **Offline data.** A download the user left running in the onboarding is finished here.
  */
 export const useOnboardingRecheck = (locale: Locale): void => {
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const { data: session, update } = useSession();
   const isOnline = useOnlineStatus();
   const hasCheckedSession = useRef(false);
   const hasCheckedPushSubscription = useRef(false);
+  const hasResumedDataSync = useRef(false);
   const { mutateAsync: confirmPushSubscription } = useMutation(
     trpc.pushTracking.confirmWebPushSubscription.mutationOptions(),
   );
+
+  const takeServerSession = useEffectEvent((serverUser: unknown): void => {
+    if (session?.user === undefined) return;
+    if (JSON.stringify(session.user) !== JSON.stringify(serverUser)) void update();
+  });
 
   useEffect(() => {
     if (!isOnline || hasCheckedSession.current || !isOnboardingComplete()) return;
     if (isCookieTrue(Cookie.HAS_SKIPPED_AUTH)) return;
 
     let isCancelled = false;
-    void fetchSessionVerdict().then((verdict) => {
-      if (isCancelled || verdict === undefined) return;
+    void fetchSessionUser().then((user) => {
+      if (isCancelled || user === undefined) return;
       hasCheckedSession.current = true;
-      if (verdict === 'valid') return;
+      if (user !== null) {
+        takeServerSession(user);
+        return;
+      }
       // the same way out as a 401 from tRPC; it also forgets that the onboarding is done
       flushPersonalData({ keepUnsentChatMessages: true });
       replaceLocation(SESSION_EXPIRED_ENTRYPOINT);
@@ -93,14 +90,30 @@ export const useOnboardingRecheck = (locale: Locale): void => {
   }, [isOnline]);
 
   useEffect(() => {
+    if (!isOnline || hasResumedDataSync.current) return;
+    if (!readPreference('offline-data-sync-pending')) return;
+    hasResumedDataSync.current = true;
+    syncAllOfflineData({ trpc, queryClient })
+      .then(() => {
+        // a connection lost on the way leaves gaps, which the next start fills
+        if (navigator.onLine) writePreference('offline-data-sync-pending', false);
+      })
+      .catch((error: unknown) => console.warn('Failed to finish the offline download', error));
+  }, [isOnline, trpc, queryClient]);
+
+  useEffect(() => {
     if (!isOnline || hasCheckedPushSubscription.current || !isOnboardingComplete()) return;
-    if (isNativeAppWebView() || readPreference('web-push-opted-out')) return;
-    // without a session the server stores nothing; a skipped push step is a choice too
-    if (isCookieTrue(Cookie.HAS_SKIPPED_AUTH) || isCookieTrue(Cookie.SKIP_PUSH_NOTIFICATION))
-      return;
+    if (isNativeAppWebView()) return;
+    // without a session the server stores nothing
+    if (isCookieTrue(Cookie.HAS_SKIPPED_AUTH)) return;
 
     hasCheckedPushSubscription.current = true;
     const restoreOrCheckIn = async (): Promise<void> => {
+      if (readPreference('web-push-opted-out')) {
+        // left behind when the app was closed or the step skipped while a subscribe was running
+        if ((await getPushSubscription()) !== undefined) await unsubscribeFromPushNotifications();
+        return;
+      }
       // storing a restored subscription renews it on the server as well
       let isRestored = await restoreLostPushSubscription(locale);
       if (!isRestored) {
@@ -131,30 +144,4 @@ export const useOnboardingRecheck = (locale: Locale): void => {
       console.warn('Failed to restore or check in the push subscription', error);
     });
   }, [isOnline, locale, confirmPushSubscription]);
-
-  useEffect(() => {
-    if (!isOnboardingComplete() || isCookieTrue(Cookie.SKIP_PUSH_NOTIFICATION)) return;
-
-    // The installed web app: without permission there is no subscription.
-    if (
-      !isNativeAppWebView() &&
-      typeof Notification !== 'undefined' &&
-      Notification.permission !== 'granted'
-    ) {
-      forgetOnboardingComplete();
-    }
-
-    // The native app reports its push state through the bridge.
-    const handleNativePushEvent = (event: Event): void => {
-      const detail =
-        (event as CustomEvent<{ type?: string; payload?: Record<string, unknown> } | null>)
-          .detail ?? {};
-      if (detail.type !== 'native-push-status') return;
-      if (!isNativePushActive(detail.payload ?? {})) forgetOnboardingComplete();
-    };
-    globalThis.addEventListener('app-webview-native-push-event', handleNativePushEvent);
-    return (): void => {
-      globalThis.removeEventListener('app-webview-native-push-event', handleNativePushEvent);
-    };
-  }, []);
 };

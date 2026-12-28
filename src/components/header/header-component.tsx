@@ -1,6 +1,7 @@
 import { StreamedPart } from '@/components/error-boundary/streamed-part';
 import { GetTheAppButton } from '@/components/get-the-app';
 import { AppHeaderTitle } from '@/components/header/header-actions';
+import { HeaderRefreshLine } from '@/components/header/header-refresh-line';
 import { PageTitle } from '@/components/header/page-title';
 import { PreviewModeBannerServerComponent } from '@/components/header/preview-mode-banner-server';
 import { AppFeatures } from '@/components/menu/app-features';
@@ -127,14 +128,14 @@ const TopNavHeader: React.FC<{
 
       {/* No backdrop filter here: it would make this bar the containing block of the fixed menu
           below it, which then sits the preview banner's height too low. */}
-      <div className="mb-[32px] border-b-2 border-gray-200 bg-white">
+      <div className="relative mb-[32px] border-b-2 border-gray-200 bg-white">
+        {inAppDesign && <HeaderRefreshLine />}
         {/* Full-width container spanning full screen width */}
         <div className="text-conveniat-green relative flex h-[60px] w-full items-center justify-between px-6 xl:h-16 xl:px-12">
           {/* Logo & Brand Title */}
           <LinkComponent
             href={`/${languagePrefix}`}
             aria-label={landingPageAreaLinktText[locale]}
-            prefetch
             className={cn(
               'group flex shrink-0 items-center gap-3 focus:outline-hidden',
               // in the app the logo shows on a desktop only; on a phone the link would be an
@@ -212,14 +213,14 @@ const SideNavHeader: React.FC<{
         <PreviewModeBannerServerComponent />
       </StreamedPart>
 
-      <div className="mb-[32px] border-b-2 border-gray-200 bg-white">
+      <div className="relative mb-[32px] border-b-2 border-gray-200 bg-white">
+        {inAppDesign && <HeaderRefreshLine />}
         <div className="text-conveniat-green relative mx-auto h-[60px] w-full max-w-2xl xl:ml-4">
           <div className="flex h-full items-center justify-between px-6">
             {!inAppDesign && (
               <LinkComponent
                 href={`/${languagePrefix}`}
                 aria-label={landingPageAreaLinktText[locale]}
-                prefetch
               >
                 <ConveniatLogo className="absolute top-[12px] left-[24px] z-[105]" />
               </LinkComponent>

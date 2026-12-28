@@ -30,11 +30,17 @@ export interface FeatureOfflineConfig {
  */
 class OfflineRegistry {
   private configs: Map<string, FeatureOfflineConfig> = new Map();
+  private isRuntimeCachingRead = false;
 
   /**
    * Register a new feature for offline support.
+   *
+   * @throws when the caching rules were already read, because Serwist would never see these
    */
   register(name: string, config: FeatureOfflineConfig): void {
+    if (this.isRuntimeCachingRead && config.runtimeCaching !== undefined) {
+      throw new Error(`Register "${name}" before createSerwist(), its caching rules come too late`);
+    }
     console.log(`[OfflineRegistry] Registering feature: ${name}`);
     this.configs.set(name, config);
   }
@@ -54,6 +60,7 @@ class OfflineRegistry {
    * Get all registered runtime caching rules.
    */
   getRuntimeCaching(): RuntimeCaching[] {
+    this.isRuntimeCachingRead = true;
     const rules: RuntimeCaching[] = [];
     for (const config of this.configs.values()) {
       if (config.runtimeCaching) {

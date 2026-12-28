@@ -184,11 +184,12 @@ describe('settings a person keeps for a chat of their own', () => {
   });
 
   it('refuses to mute an emergency chat', async () => {
-    const result = callerAs(ANNA).muteChat({ chatId: EMERGENCY_CHAT, muted: true });
+    const chatId = EMERGENCY_CHAT;
+    const result = callerAs(ANNA).muteChat({ chatId, muted: true });
 
     await expect(result).rejects.toBeInstanceOf(TRPCError);
     await expect(result).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    expect(find({ userId: ANNA, chatId: EMERGENCY_CHAT })?.mutedAt).toBeNull();
+    expect(find({ userId: ANNA, chatId })?.mutedAt).toBeNull();
   });
 
   it('still pins an emergency chat', async () => {

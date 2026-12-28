@@ -5,6 +5,7 @@ import { FileSystemCache } from '@/cache-handlers/handlers/file-system';
 import { RedisCache } from '@/cache-handlers/handlers/redis';
 import { classifyLookup, now, recordEntrySize, recordLookup } from '@/cache-handlers/telemetry';
 import type { CacheEntry, CacheOrchestrator, Timestamp } from '@/cache-handlers/types';
+import { runOutsideRender } from '@/lib/run-outside-render';
 import { createLogger } from '@/utils/server-logger';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 
@@ -40,8 +41,19 @@ export class Orchestrator implements CacheOrchestrator {
    * Note: We ignore 'softTags' mostly because we rely on hard eviction (deleting keys)
    * in updateTags. A key written back by a render that overlapped the eviction is refused by
    * `RedisCache.get`.
+   *
+   * Next.js calls `get` and `set` inside the prerender, and both read the clock: ioredis to time
+   * a command out, OpenTelemetry to record a metric, the logger to stamp a line.
    */
   async get(cacheKey: string): Promise<CacheEntry | undefined> {
+    return runOutsideRender(() => this.lookUp(cacheKey));
+  }
+
+  async set(cacheKey: string, pendingEntry: Promise<CacheEntry>): Promise<void> {
+    return runOutsideRender(() => this.store(cacheKey, pendingEntry));
+  }
+
+  private async lookUp(cacheKey: string): Promise<CacheEntry | undefined> {
     // Wait for any pending writes to complete
     // This prevents race conditions where we read a file that is currently being written
     const pendingPromise = this.pendingSets.get(cacheKey);
@@ -78,7 +90,7 @@ export class Orchestrator implements CacheOrchestrator {
     return undefined;
   }
 
-  async set(cacheKey: string, pendingEntry: Promise<CacheEntry>): Promise<void> {
+  private async store(cacheKey: string, pendingEntry: Promise<CacheEntry>): Promise<void> {
     // Create a lock for this key
     // eslint-disable-next-line unicorn/consistent-function-scoping
     let resolveLock: () => void = (): void => {};

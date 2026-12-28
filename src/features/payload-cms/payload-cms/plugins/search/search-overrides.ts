@@ -3,8 +3,10 @@ import {
   shouldHideInAdminPanelIfNotAdmin,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
-import type { FieldsOverride } from 'node_modules/@payloadcms/plugin-search/dist/types';
+import type { SearchPluginConfig } from '@payloadcms/plugin-search/types';
 import type { CollectionConfig } from 'payload';
+
+type FieldsOverride = NonNullable<NonNullable<SearchPluginConfig['searchOverrides']>['fields']>;
 
 export const searchOverrides: { fields?: FieldsOverride } & Partial<
   Omit<CollectionConfig, 'fields'>

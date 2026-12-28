@@ -1,4 +1,5 @@
 import {
+  canUploadMedia,
   hasAdminOrWebAccess,
   shouldHideInAdminPanel,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
@@ -104,7 +105,7 @@ export const ImageCollection: CollectionConfig = {
   access: {
     read: () => true,
     update: hasAdminOrWebAccess,
-    create: hasAdminOrWebAccess,
+    create: canUploadMedia,
     delete: hasAdminOrWebAccess,
   },
   fields: [

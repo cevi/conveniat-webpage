@@ -109,6 +109,8 @@ let reactions: { uuid: string; userId: string; emoji: string }[];
 /** Every chat `findFirst` could match, for the private chat lookup. */
 let existingChats: { uuid: string; type: ChatType }[];
 let transactions: number;
+/** Who hid the private chat from their list. */
+let hiddenFor: string[] = [];
 let writes: { operation: string; data?: unknown }[];
 
 const chatRow = (): unknown => ({
@@ -165,6 +167,11 @@ const prisma = {
         ),
       ),
     createMany: record('chatMembership.createMany'),
+    updateManyAndReturn: ({ where }: { where: { userId?: string } }): Promise<unknown[]> => {
+      const returned = hiddenFor.filter((userId) => userId === where.userId);
+      hiddenFor = hiddenFor.filter((userId) => userId !== where.userId);
+      return Promise.resolve(returned.map((userId) => ({ userId })));
+    },
   },
   chatInvite: {
     deleteMany: record('chatInvite.deleteMany'),
@@ -467,7 +474,11 @@ describe('reactions', () => {
 
     await as(ANNA).toggleReaction({ messageId: THREAD_ID, emoji: '👍' });
 
-    expect(writes.map((write) => write.operation)).toEqual(['messageReaction.deleteMany']);
+    // taking the reaction back is the content change the chat's resync sees
+    expect(writes.map((write) => write.operation)).toEqual([
+      'messageReaction.deleteMany',
+      'chat.update',
+    ]);
   });
 
   it('count every person on their own', async () => {
@@ -590,7 +601,10 @@ describe('adding participants', () => {
 
     await as(ANNA).addParticipants({ chatId: CHAT_ID, participantIds: [CARLA] });
 
-    expect(writes.map((write) => write.operation)).toEqual(['chatMembership.createMany']);
+    expect(writes.map((write) => write.operation)).toEqual([
+      'chatMembership.createMany',
+      'chat.update',
+    ]);
   });
 });
 
@@ -609,5 +623,15 @@ describe('starting a private chat', () => {
     const chatId = await as(ANNA).createChat({ members: [{ userId: BEN }] });
 
     expect(chatId).toBe('private-chat');
+  });
+
+  it('brings that chat back to who starts it again, and leaves it hidden for the other', async () => {
+    existingChats = [{ uuid: 'private-chat', type: ChatType.ONE_TO_ONE }];
+    hiddenFor = [ANNA, BEN];
+
+    await as(ANNA).createChat({ members: [{ userId: BEN }] });
+
+    expect(hiddenFor).toEqual([BEN]);
+    hiddenFor = [];
   });
 });

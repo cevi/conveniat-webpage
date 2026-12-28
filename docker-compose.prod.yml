@@ -61,6 +61,12 @@ services:
       - mongo
     env_file:
       - .env
+      # Only DATABASE_URI, with the password of the `app` login. See docker-swarm/mongodb.md in
+      # cevi-tools-infrastructure. The path is absolute, because `deploy` pipes the rendered
+      # file into `docker stack deploy`, which resolves a relative one against stacks/.
+      - /cluster/swarm/stacks/conveniat/mongo.env
+      # The S3_* settings, shared with the seaweedfs service.
+      - /cluster/swarm/stacks/conveniat/s3.env
 
     # OpenTelemetry wiring for the shared, multi-tenant observability stack.
     # Declared here rather than in .env so the telemetry identity of this
@@ -74,6 +80,10 @@ services:
       OTEL_SERVICE_NAME: conveniat27-app
       OTEL_SERVICE_NAMESPACE: conveniat27
       DEPLOYMENT_ENV: production
+      # Which replica this is, for the dashboards: the node and the task name `docker service ps`
+      # prints (src/lib/replica-attributes.ts in cevi/conveniat-webpage).
+      SWARM_NODE_HOSTNAME: '{{.Node.Hostname}}'
+      SWARM_TASK_NAME: '{{.Service.Name}}.{{.Task.Slot}}'
       # No head sampling: every trace goes to the collector, which keeps errors, slow requests
       # and a share of the rest for Tempo (observability/otel-collector.yaml). Setting
       # OTEL_TRACES_SAMPLER_ARG again would hide errors from it and skew the RED metrics.
@@ -97,7 +107,7 @@ services:
         - swarmpit.service.deployment.autoredeploy=true
 
         - traefik.enable=true
-        - traefik.docker.network=traefik-net-1400
+        - traefik.swarm.network=traefik-net-1400
 
         # redirect conveniat.ch (HTTPS)
         - traefik.http.routers.conveniat-redirect-secure.rule=Host(`conveniat.ch`)
@@ -185,6 +195,8 @@ services:
     image: mongo:9.0.9
     command:
       - --storageEngine=wiredTiger
+      # Every client needs a login, and the logins have to exist before this is deployed.
+      - --auth
     volumes:
       - /cluster/dist_storage_insane/service_data/conveniat-prod/mongodb-data:/data/db
     logging:
@@ -202,6 +214,8 @@ services:
       - backend-net
     volumes:
       - /cluster/dist_storage_insane/service_data/conveniat-prod/mongodb-data-backup-dumps:/backup
+    secrets:
+      - mongo-backup-uri
     # Hourly dumps of a 522M database. The previous form wrote an uncompressed
     # directory tree (`--out`), so 30 days of retention meant 743 near-identical
     # copies: 53 GB across 91,615 files, of which _generic-page_versions.bson
@@ -220,8 +234,10 @@ services:
           find /backup -maxdepth 1 -type f -name "dump_*.gz" -mtime +30 -delete;
           find /backup -maxdepth 1 -type d -name "dump_*" -mtime +30 -exec rm -rf {} +;
           echo "INFO: Creating database backup...";
-          mongodump --host mongo --gzip --archive=/backup/dump_$$$$(date +%Y-%m-%d_%H-%M-%S).gz;
-          echo "INFO: Backup complete. Waiting 1 hour.";
+          mongodump --config /run/secrets/mongo-backup-uri --gzip --archive=/backup/dump_$$$$(date +%Y-%m-%d_%H-%M-%S).gz &&
+            echo "INFO: Backup complete." ||
+            echo "ERROR: Backup failed.";
+          echo "INFO: Waiting 1 hour.";
           sleep 3600; # 1 hour
         done
       '
@@ -242,11 +258,12 @@ services:
     entrypoint: ['/docker-entrypoint.sh']
 
     env_file:
-      - .env
+      # Only the S3_* settings: .env holds the secrets of the website and the databases.
+      - /cluster/swarm/stacks/conveniat/s3.env
 
     environment:
       # Space separated list of buckets created on start.
-      SEAWEEDFS_BUCKETS: conveniat-files conveniat-bill-pdfs conveniat-form-files
+      SEAWEEDFS_BUCKETS: conveniat-files conveniat-bill-pdfs conveniat-form-files conveniat-mail-attachments
 
     configs:
       - source: seaweedfs-entrypoint
@@ -260,7 +277,7 @@ services:
       labels:
         - traefik.enable=true
         # The service sits on three networks, so traefik has to be told which one to dial.
-        - traefik.docker.network=traefik-net-1400
+        - traefik.swarm.network=traefik-net-1400
 
         - traefik.http.routers.conveniat-seaweedfs-router-http.rule=Host(`s3.conveniat27.ch`)
         - traefik.http.routers.conveniat-seaweedfs-router-http.entrypoints=web
@@ -303,11 +320,15 @@ services:
         - traefik.tcp.routers.conveniat27-database.tls=true
         - traefik.tcp.routers.conveniat27-database.tls.certresolver=myresolver
         - traefik.tcp.routers.conveniat27-database.middlewares=vpn-whitelist@file
+        - traefik.tcp.routers.conveniat27-database.tls.options=postgres@file
+        # postgres is on backend-net too; Traefik reaches it only on this one
+        - traefik.swarm.network=traefik-net-1400
 
         - traefik.tcp.services.conveniat27-database.loadbalancer.server.port=5432
 
     env_file:
-      - .env
+      # Only the POSTGRES_* settings: .env holds the secrets of the website.
+      - /cluster/swarm/stacks/conveniat/postgres.env
 
     volumes:
       - /cluster/dist_storage_insane/service_data/conveniat-prod/postgres:/var/lib/postgresql/data
@@ -331,6 +352,11 @@ services:
       - /cluster/dist_storage_insane/service_data/conveniat-prod/redis:/data
 #    logging:
 #      driver: none
+
+secrets:
+  mongo-backup-uri:
+    name: conveniat_mongo-backup-uri
+    external: true
 
 configs:
   seaweedfs-entrypoint:

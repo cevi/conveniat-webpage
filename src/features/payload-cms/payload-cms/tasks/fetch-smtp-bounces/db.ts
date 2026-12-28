@@ -1,5 +1,6 @@
 import type { RecipientBounce } from '@/features/payload-cms/payload-cms/tasks/fetch-smtp-bounces/email-parser';
 import { applyDeliveryReport } from '@/features/payload-cms/payload-cms/utils/email-suppression';
+import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import type { OutgoingEmail } from '@/features/payload-cms/payload-types';
 import type { Payload } from 'payload';
 
@@ -313,8 +314,10 @@ export const updateTrackingRecords = async (
         });
       } catch (error: unknown) {
         payload.logger.error({
-          err: error instanceof Error ? error : new Error(String(error)),
-          msg: `Failed to update form-submission ${formSubmissionId} for bounce`,
+          'outgoing_email.id': envelopeId,
+          'form_submission.id': formSubmissionId,
+          err: mailErrorForLog(error),
+          msg: 'Failed to update form-submission for bounce',
         });
       }
     }

@@ -24,6 +24,9 @@ jest.mock('@/config/environment-variables', () => ({
     APP_HOST_URL: 'https://example.test',
     CEVIDB_GROUP_FULL_ADMIN: [541],
     CEVIDB_GROUP_WEB_CORE_TEAM: [105],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_LVZ: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [112],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -330,5 +333,84 @@ describe('shiftsRouter.unenrollFromShift', () => {
       success: true,
     });
     expect(deleteMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** A card left open or an old cache still offers "Einschreiben" for a Schichteinsatz that ended. */
+describe('shiftsRouter and a Schichteinsatz that is over', () => {
+  const findByID = jest.fn();
+  const enrollment = {
+    count: jest.fn(),
+    create: jest.fn(),
+    delete: jest.fn(),
+    findFirst: jest.fn(),
+    findMany: jest.fn(),
+  };
+  const prisma: Record<string, unknown> = {
+    user: {
+      upsert: jest.fn().mockResolvedValue({}),
+      findUnique: jest.fn().mockResolvedValue({ hofIds: [] }),
+    },
+    enrollment,
+    $executeRaw: jest.fn(),
+    $transaction: async (run: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
+      await run(prisma),
+  };
+
+  const caller = (): ReturnType<typeof createCaller> =>
+    createCaller({
+      user: { uuid: 'helper-1', name: 'Anna Muster' },
+      locale: 'de',
+      prisma,
+    } as unknown as Context);
+
+  const nightWatch = {
+    enable_enrolment: true,
+    timeslot: { date: '2027-07-24T00:00:00.000Z', time: '23:30 - 02:00' },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    (getPayload as unknown as jest.Mock).mockResolvedValue({ findByID });
+    enrollment.count.mockResolvedValue(0);
+    enrollment.findMany.mockResolvedValue([]);
+    enrollment.findFirst.mockResolvedValue({ courseType: CourseType.PROGRAM });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  describe.each([
+    ['enrollInShift', (): Promise<unknown> => caller().enrollInShift({ shiftId: 'shift-1' })],
+    [
+      'switchIntoShift',
+      (): Promise<unknown> =>
+        caller().switchIntoShift({ fromCourseId: 'workshop-1', toShiftId: 'shift-1' }),
+    ],
+  ])('%s', (_name, enrol) => {
+    it.each([
+      ['a morning', morningShift(), '2027-07-24T10:00:00.000Z'], // 12:00 in Zurich
+      ['a night watch', nightWatch, '2027-07-25T00:00:00.000Z'], // 02:00 the next day
+    ])('refuses %s once it has ended', async (_shift, shift, now) => {
+      findByID.mockResolvedValue(shift);
+      withClockAt(now);
+
+      await expect(enrol()).rejects.toMatchObject({ reason: 'shiftOver' });
+      expect(enrollment.delete).not.toHaveBeenCalled();
+      expect(enrollment.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a morning', morningShift(), '2027-07-24T09:59:00.000Z'], // 11:59 in Zurich
+      ['a night watch', nightWatch, '2027-07-24T23:59:00.000Z'], // 01:59 the next day
+    ])('still takes someone into %s that is running', async (_shift, shift, now) => {
+      findByID.mockResolvedValue(shift);
+      withClockAt(now);
+
+      await expect(enrol()).resolves.toEqual({ success: true });
+      expect(enrollment.create).toHaveBeenCalledTimes(1);
+    });
   });
 });

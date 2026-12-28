@@ -6,13 +6,8 @@ import { ItemEditDialog } from '@/features/material/components/item-edit-dialog'
 import { ItemRow, itemListClass } from '@/features/material/components/item-row';
 import { format, labels } from '@/features/material/components/material-labels';
 import { ListPager } from '@/features/material/components/material-list-controls';
-import { MaterialQueryError } from '@/features/material/components/material-query-error';
-import {
-  EmptyState,
-  LoadingState,
-  MaterialButton,
-  Panel,
-} from '@/features/material/components/material-ui';
+import { MaterialQueryPlaceholder } from '@/features/material/components/material-query-placeholder';
+import { EmptyState, MaterialButton, Panel } from '@/features/material/components/material-ui';
 import { RoleGate } from '@/features/material/components/role-gate';
 import { usePagination } from '@/features/material/hooks/use-list-state';
 import {
@@ -86,8 +81,7 @@ const InventoryList: React.FC = () => {
     JSON.stringify([query.trim(), categoryId, onlyLow]),
   );
 
-  if (items.isLoading) return <LoadingState text={labels.loading[locale]} />;
-  if (!items.data) return <MaterialQueryError error={items.error} />;
+  if (!items.data) return <MaterialQueryPlaceholder query={items} />;
   const pageItems = visible.slice(pagination.slice.start, pagination.slice.end);
 
   return (

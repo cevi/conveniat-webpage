@@ -8,6 +8,7 @@ import type { PushDropReason, PushQueueSnapshot } from '@/lib/push-metrics';
 import {
   recordPushDeliveriesDropped,
   recordPushDeliveriesEnqueued,
+  recordPushDeliveriesSkipped,
   recordPushNotificationCompleted,
   recordPushRecipients,
   recordPushSend,
@@ -138,7 +139,7 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
     async (span) => {
       const payload = await getPayload({ config });
       const recipients = new Set(push.recipientUserIds);
-      const { docs: subscriptions } = await payload.find({
+      const { docs: found } = await payload.find({
         collection: 'push-notification-subscriptions',
         where: { user: { in: [...recipients] } },
         // No `limit`: an explicit limit binds even alongside `pagination: false`
@@ -146,8 +147,17 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
         // operation). A limit once silently dropped everybody past the 1000th device.
         pagination: false,
         depth: 0,
-        select: { user: true, platform: true },
+        select: { user: true, platform: true, notificationsEnabled: true },
       });
+
+      // A phone with notifications off in its settings still takes the send, and drops it. It
+      // gets no delivery, so the log does not call it sent; rows without a value predate the
+      // flag and count as on.
+      const subscriptions = found.filter(
+        (subscription) => subscription.notificationsEnabled !== false,
+      );
+      const notificationsOff = found.length - subscriptions.length;
+      recordPushDeliveriesSkipped(push.kind, 'notifications_off', notificationsOff);
 
       const withDevice = new Set(subscriptions.map((subscription) => recipientIdOf(subscription)));
       const withoutDevice = [...recipients].filter((id) => !withDevice.has(id)).length;
@@ -158,6 +168,7 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
         'push.recipients': recipients.size,
         'push.recipients_without_device': withoutDevice,
         'push.subscriptions': subscriptions.length,
+        'push.subscriptions_notifications_off': notificationsOff,
         'chat.id': push.chatId,
         'message.id': push.messageId,
       };

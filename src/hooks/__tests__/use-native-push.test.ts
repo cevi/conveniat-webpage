@@ -13,6 +13,7 @@ import {
 import { writePreference } from '@/lib/preferences';
 import type { TestTrpc } from '@/trpc/test-trpc';
 import { createTestTrpc } from '@/trpc/test-trpc';
+import { Cookie } from '@/types/types';
 import { assignLocation } from '@/utils/assign-location';
 import {
   notifyForegroundMessage,
@@ -21,6 +22,7 @@ import {
 import { reloadPage } from '@/utils/reload-page';
 import type { RenderHookResult } from '@testing-library/react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import Cookies from 'js-cookie';
 
 jest.mock('@/utils/reload-page', () => ({
   reloadPage: jest.fn(),
@@ -62,6 +64,9 @@ jest.mock(
   () =>
     jest.requireActual<typeof import('@/trpc/test-trpc')>('@/trpc/test-trpc').mockTrpcClientModule,
 );
+
+let mockAuthStatus: 'loading' | 'authenticated' | 'unauthenticated' = 'authenticated';
+jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => mockAuthStatus }));
 
 const mockRegisterDevice = jest.fn();
 const mockUnregisterDevice = jest.fn();
@@ -143,10 +148,12 @@ const statusRequests = (bridge: ReturnType<typeof baseBridge>): number => {
 describe('useNativePush', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockRegisterDevice.mockReset().mockResolvedValue({ success: true });
+    mockRegisterDevice.mockReset().mockResolvedValue({ success: true, isStored: true });
     mockUnregisterDevice.mockReset().mockResolvedValue({ success: true });
     server = createServer();
     writePreference('native-push-opted-out', false);
+    mockAuthStatus = 'authenticated';
+    Cookies.remove(Cookie.HAS_SKIPPED_AUTH);
     Object.defineProperty(navigator, 'userAgent', {
       value: 'KonektaApp/1.0',
       configurable: true,
@@ -161,6 +168,45 @@ describe('useNativePush', () => {
 
   afterEach(() => {
     globalThis.AppWebViewNativePush = undefined;
+  });
+
+  it('keeps push blocked when Android reports a token without the permission', async () => {
+    const { result } = renderNativePush();
+    act(() => {
+      globalThis.dispatchEvent(
+        new CustomEvent('app-webview-native-push-event', {
+          detail: {
+            type: 'native-push-status',
+            payload: { authorizationLabel: 'denied', token: 'token-1' },
+          },
+        }),
+      );
+    });
+    await dispatchToken('token-1');
+
+    expect(result.current.status).toBe('denied');
+    expect(result.current.hasToken).toBe(true);
+  });
+
+  it('counts a failed registration only for a token the server never stored', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    writePreference('native-push-registered-token', '');
+    mockRegisterDevice.mockRejectedValueOnce(new Error('no connection'));
+    const first = renderNativePush();
+    await dispatchToken('token-1');
+    await waitFor(() => expect(first.result.current.hasRegistrationFailed).toBe(true));
+
+    await dispatchToken('token-1');
+    await waitFor(() => expect(first.result.current.isRegisteredOnBackend).toBe(true));
+    expect(first.result.current.hasRegistrationFailed).toBe(false);
+    first.unmount();
+
+    // the next start, on a bad connection
+    mockRegisterDevice.mockRejectedValueOnce(new Error('no connection'));
+    const second = renderNativePush();
+    await dispatchToken('token-1');
+    await waitFor(() => expect(second.result.current.lastError).toContain('no connection'));
+    expect(second.result.current.hasRegistrationFailed).toBe(false);
   });
 
   it('navigates to relative URL on native-push-open event', () => {
@@ -389,7 +435,7 @@ describe('useNativePush', () => {
       expect(both - first).toBe(without);
     });
 
-    it('does not open a notification again when settings mount the hook a second time', async () => {
+    it('does not open a notification again when the hook mounts a second time', async () => {
       const opened = { id: 'opened', type: 'native-push-open', payload: { url: '/app/schedule' } };
       const bridge = { ...baseBridge(), protocol: 2, events: [] as unknown[] };
       globalThis.AppWebViewNativePush = bridge as typeof globalThis.AppWebViewNativePush;
@@ -414,26 +460,6 @@ describe('useNativePush', () => {
 
       expect(mockPush).not.toHaveBeenCalled();
       expect(assignLocation).not.toHaveBeenCalled();
-    });
-
-    it('gives a live event with an id to every mounted instance of the hook', () => {
-      const provider = renderNativePush();
-      const settings = renderNativePush();
-
-      act(() => {
-        globalThis.dispatchEvent(
-          new CustomEvent('app-webview-native-push-event', {
-            detail: {
-              id: 'live-status',
-              type: 'native-push-status',
-              payload: { authorizationLabel: 'authorized', hasToken: true },
-            },
-          }),
-        );
-      });
-
-      expect(provider.result.current.status).toBe('granted');
-      expect(settings.result.current.status).toBe('granted');
     });
 
     it('ignores the buffer of an app that does not speak protocol 2', () => {
@@ -482,6 +508,55 @@ describe('useNativePush', () => {
 
       expect(mockRegisterDevice).toHaveBeenCalledWith(
         expect.objectContaining({ token: 'token-new-build', rendersChatNotifications: true }),
+      );
+    });
+
+    it('reports a phone of an app build that predates the flag as having notifications on', async () => {
+      renderNativePush();
+
+      await dispatchToken('token-old-build');
+
+      expect(mockRegisterDevice).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'token-old-build', notificationsEnabled: true }),
+      );
+    });
+
+    it('keeps the subscription of a phone whose notifications were turned off in its settings, and resumes it once they are on', async () => {
+      const { result } = renderNativePush();
+
+      await dispatchToken('token-phone', { notificationsEnabled: true });
+      await dispatchToken('token-phone', { notificationsEnabled: false });
+      await dispatchToken('token-phone', { notificationsEnabled: false });
+
+      expect(mockUnregisterDevice).not.toHaveBeenCalled();
+      expect(mockRegisterDevice).toHaveBeenCalledTimes(2);
+      expect(mockRegisterDevice).toHaveBeenLastCalledWith(
+        expect.objectContaining({ token: 'token-phone', notificationsEnabled: false }),
+      );
+      expect(result.current.isOptedOut).toBe(false);
+
+      await dispatchToken('token-phone', { notificationsEnabled: true });
+
+      expect(mockRegisterDevice).toHaveBeenCalledTimes(3);
+      expect(mockRegisterDevice).toHaveBeenLastCalledWith(
+        expect.objectContaining({ token: 'token-phone', notificationsEnabled: true }),
+      );
+    });
+
+    it('does not subscribe a phone whose notifications were never on', async () => {
+      writePreference('native-push-registered-token', '');
+      const { result } = renderNativePush();
+
+      await dispatchToken('token-never-on', { notificationsEnabled: false });
+
+      expect(mockRegisterDevice).not.toHaveBeenCalled();
+      expect(mockUnregisterDevice).not.toHaveBeenCalled();
+      expect(result.current.status).toBe('denied');
+
+      await dispatchToken('token-never-on', { notificationsEnabled: true });
+
+      expect(mockRegisterDevice).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'token-never-on', notificationsEnabled: true }),
       );
     });
 
@@ -574,6 +649,73 @@ describe('useNativePush', () => {
     });
   });
 
+  /** A 401 signs out and leads to the login step, so a page without a session must not cause one. */
+  describe('without a login', () => {
+    beforeEach(() => {
+      sessionStorage.removeItem('pending_push_redirect');
+      localStorage.removeItem('pending_push_redirect');
+      mockAuthStatus = 'unauthenticated';
+    });
+
+    it('registers the token of a guest only once they log in', async () => {
+      Cookies.set(Cookie.HAS_SKIPPED_AUTH, 'true');
+      mockAuthStatus = 'loading';
+      const { rerender } = renderNativePush();
+      await dispatchToken('token-guest');
+      mockAuthStatus = 'unauthenticated';
+      rerender();
+      await dispatchToken('token-guest');
+      expect(mockRegisterDevice).not.toHaveBeenCalled();
+
+      mockAuthStatus = 'authenticated';
+      rerender();
+      await flushCalls();
+
+      expect(mockRegisterDevice).toHaveBeenCalledTimes(1);
+      expect(mockRegisterDevice).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'token-guest', platform: 'android' }),
+      );
+      expect(Cookies.get(Cookie.HAS_SKIPPED_AUTH)).toBeUndefined();
+    });
+
+    it('does not remove the token of a guest who turned push off', async () => {
+      Cookies.set(Cookie.HAS_SKIPPED_AUTH, 'true');
+      writePreference('native-push-opted-out', true);
+      renderNativePush();
+
+      await dispatchToken('token-guest');
+      await act(async () => {
+        globalThis.dispatchEvent(
+          new CustomEvent('app-webview-native-push-event', {
+            detail: {
+              type: 'native-push-token-deleted',
+              payload: { token: 'token-guest', platform: 'android' },
+            },
+          }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(mockUnregisterDevice).not.toHaveBeenCalled();
+    });
+
+    it('registers the token after a logout only once someone logs in again', async () => {
+      const { rerender } = renderNativePush();
+
+      await dispatchToken('token-after-logout');
+      expect(mockRegisterDevice).not.toHaveBeenCalled();
+
+      mockAuthStatus = 'authenticated';
+      rerender();
+      await flushCalls();
+
+      expect(mockRegisterDevice).toHaveBeenCalledTimes(1);
+      expect(mockRegisterDevice).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'token-after-logout' }),
+      );
+    });
+  });
+
   /**
    * The native shell has Firebase issue a new token right after deleting one, and reports
    * a token on every resume. Registering whatever token turned up switched push straight
@@ -627,6 +769,19 @@ describe('useNativePush', () => {
         platform: 'android',
       });
       expect(result.current.isOptedOut).toBe(true);
+    });
+
+    it('still removes the token of an opted-out phone whose notifications are off', async () => {
+      writePreference('native-push-opted-out', true);
+      renderNativePush();
+
+      await dispatchToken('token-off-everywhere', { notificationsEnabled: false });
+
+      expect(mockRegisterDevice).not.toHaveBeenCalled();
+      expect(mockUnregisterDevice).toHaveBeenCalledWith({
+        token: 'token-off-everywhere',
+        platform: 'android',
+      });
     });
 
     it('registers the token again once the user turns push back on', async () => {

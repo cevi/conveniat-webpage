@@ -1,5 +1,9 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { hasAccessToThisUser, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import {
+  EMERGENCY_READER_ROLES,
+  hasAccessToThisUser,
+  Roles,
+} from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { auth } from '@/utils/auth';
 import { isValidNextAuthUser } from '@/utils/auth-helpers';
 import type { Widget, WidgetInstance } from 'payload';
@@ -33,34 +37,34 @@ export const widgetDefaultLayout = async (): Promise<WidgetInstance[]> => {
   const session = await auth();
   const user = isValidNextAuthUser(session?.user) ? session.user : undefined;
 
-  const userGroups = user?.group_ids ?? [];
-
-  const hasAccessToWidgets = hasAccessToThisUser({
-    user: { group_ids: userGroups },
+  const sessionUser = { group_ids: user?.group_ids ?? [] };
+  const seesAlerts = hasAccessToThisUser({
+    user: sessionUser,
+    requiredRoles: EMERGENCY_READER_ROLES,
+  });
+  const seesStatistics = hasAccessToThisUser({
+    user: sessionUser,
     requiredRoles: [Roles.FullAdmin, Roles.WebCoreTeam],
   });
 
-  if (!hasAccessToWidgets) {
-    // translation and program team get the areas, no statistics
-    return [{ widgetSlug: 'admin-areas', width: 'full' }];
-  }
-
-  // the statistics share one row: four quarters with presence tracking, three thirds without
-  const showPresence = environmentVariables.FEATURE_ENABLE_PRESENCE_TRACKING;
-  const statWidth = showPresence ? 'x-small' : 'small';
-
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const layout: WidgetInstance<any>[] = [{ widgetSlug: 'emergency-alerts', width: statWidth }];
+  const layout: WidgetInstance<any>[] = [];
 
-  if (showPresence) {
-    layout.push({ widgetSlug: 'presence-count', width: statWidth });
+  // what may need action stands on top, the user counts stand below the areas, which editors come for
+  if (seesAlerts) {
+    layout.push({ widgetSlug: 'emergency-alerts', width: seesStatistics ? 'small' : 'full' });
+  }
+  if (seesStatistics) {
+    layout.push({ widgetSlug: 'email-stats', width: seesAlerts ? 'large' : 'full' });
   }
 
-  layout.push(
-    { widgetSlug: 'user-count', width: statWidth },
-    { widgetSlug: 'email-stats', width: statWidth },
-    { widgetSlug: 'admin-areas', width: 'full' },
-  );
+  layout.push({ widgetSlug: 'admin-areas', width: 'full' });
+
+  if (seesStatistics) {
+    const showPresence = environmentVariables.FEATURE_ENABLE_PRESENCE_TRACKING;
+    if (showPresence) layout.push({ widgetSlug: 'presence-count', width: 'medium' });
+    layout.push({ widgetSlug: 'user-count', width: showPresence ? 'medium' : 'full' });
+  }
 
   return layout;
 };

@@ -2,15 +2,16 @@
 
 import { SetHideHeader } from '@/components/header/hide-header-context';
 import { Button } from '@/components/ui/buttons/button';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LinkComponent } from '@/components/ui/link-component';
 import { PlainBackground } from '@/components/ui/plain-background';
 import { CenteredConveniatLogo } from '@/features/onboarding/components/centered-conveniat-logo';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useLogin } from '@/hooks/use-login';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { DesignCodes } from '@/utils/design-codes';
-import { handleLogin } from '@/utils/login-handler';
 import { LogIn } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import type React from 'react';
@@ -44,6 +45,7 @@ export const UnauthorizedPage = (): React.JSX.Element => {
   const currentLocale = useCurrentLocale(i18nConfig);
   const locale = (currentLocale ?? 'en') as Locale;
   const { design } = useParams<{ design?: string }>();
+  const { login, isConnecting } = useLogin();
 
   if (design === DesignCodes.APP_DESIGN) {
     return (
@@ -56,8 +58,15 @@ export const UnauthorizedPage = (): React.JSX.Element => {
           description={loginText[locale]}
           action={
             <div className="flex flex-col items-center gap-2">
-              <Button variant="primary" size="touch" onClick={() => handleLogin()}>
-                {loginButtonText[locale]}
+              <Button
+                variant="primary"
+                size="touch"
+                disabled={isConnecting}
+                onClick={() => login()}
+              >
+                <LoginButtonContent isConnecting={isConnecting} locale={locale}>
+                  {loginButtonText[locale]}
+                </LoginButtonContent>
               </Button>
               <LinkComponent
                 href="https://wiki.cevi.ch/index.php/Cevi.DB"
@@ -84,11 +93,13 @@ export const UnauthorizedPage = (): React.JSX.Element => {
         <p className="mt-2 mb-8 text-lg text-balance text-gray-600">{loginText[locale]}</p>
 
         <button
-          onClick={() => handleLogin()}
-          className="font-heading flex cursor-pointer items-center gap-3 rounded-[12px] border-none bg-red-800 px-10 py-4 text-center text-xl font-bold text-red-50 shadow-none transition-all duration-200 hover:scale-[1.02] hover:bg-red-900 active:scale-[0.98]"
+          disabled={isConnecting}
+          onClick={() => login()}
+          className="font-heading flex cursor-pointer items-center gap-3 rounded-[12px] border-none bg-red-800 px-10 py-4 text-center text-xl font-bold text-red-50 shadow-none transition-all duration-200 hover:scale-[1.02] hover:bg-red-900 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
         >
-          <LogIn className="size-6" />
-          {loginButtonText[locale]}
+          <LoginButtonContent isConnecting={isConnecting} locale={locale} icon={LogIn}>
+            {loginButtonText[locale]}
+          </LoginButtonContent>
         </button>
 
         <div className="mt-8">

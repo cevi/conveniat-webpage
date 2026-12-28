@@ -83,48 +83,6 @@ export const PostHogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const client = usePostHogClient();
 
   useEffect(() => {
-    // Suppress ResizeObserver loop errors (often caused by browser extensions)
-    const handleError = (errorEvent: ErrorEvent): void => {
-      const message =
-        typeof errorEvent.message === 'string' ? errorEvent.message.toLowerCase() : '';
-
-      if (
-        message === 'resizeobserver loop completed with undelivered notifications.' ||
-        message === 'resizeobserver loop limit exceeded'
-      ) {
-        const resizeObserverErrorDiv = document.querySelector(
-          '#webpack-dev-server-client-overlay-div',
-        );
-        const resizeObserverError = document.querySelector('#webpack-dev-server-client-overlay');
-        if (resizeObserverError) {
-          resizeObserverError.setAttribute('style', 'display: none');
-        }
-        if (resizeObserverErrorDiv) {
-          resizeObserverErrorDiv.setAttribute('style', 'display: none');
-        }
-        errorEvent.stopImmediatePropagation();
-        errorEvent.preventDefault();
-      }
-
-      // Silent fail Payload Live Preview iframe cross-origin disconnects (noise during rapid save)
-      // and generic background telemetry network errors from PostHog.
-      const isPostHogIframeError = message.includes('bufferbelongstoiframe');
-
-      if (
-        message !== '' &&
-        (message.includes('blocked a frame with origin') ||
-          message === 'network error' ||
-          message.includes('failed to fetch') ||
-          isPostHogIframeError) &&
-        (errorEvent.filename.includes('posthog') ||
-          errorEvent.filename === '' ||
-          isPostHogIframeError)
-      ) {
-        errorEvent.stopImmediatePropagation();
-        errorEvent.preventDefault();
-      }
-    };
-
     const handleUnhandledRejection = (event: PromiseRejectionEvent): void => {
       const reason = typeof event.reason === 'string' ? event.reason.toLowerCase() : '';
       const errorMessage = event.reason instanceof Error ? event.reason.message.toLowerCase() : '';
@@ -145,11 +103,9 @@ export const PostHogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     };
 
-    globalThis.addEventListener('error', handleError, { capture: true });
     globalThis.addEventListener('unhandledrejection', handleUnhandledRejection, { capture: true });
 
     return (): void => {
-      globalThis.removeEventListener('error', handleError, { capture: true });
       globalThis.removeEventListener('unhandledrejection', handleUnhandledRejection, {
         capture: true,
       });

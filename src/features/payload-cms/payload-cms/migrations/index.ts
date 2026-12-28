@@ -8,6 +8,7 @@ import * as migration_20261103_090000_announcement_channel_internal_name from '.
 import * as migration_20261103_120000_bill_payments_point_to_bills from './20261103_120000_bill_payments_point_to_bills';
 import * as migration_20261107_120000_store_publishing_status from './20261107_120000_store_publishing_status';
 import * as migration_20261215_090000_localize_form_redirect_url from './20261215_090000_localize_form_redirect_url';
+import * as migration_20261228_120000_single_form_title from './20261228_120000_single_form_title';
 
 export const migrations = [
   {
@@ -59,5 +60,10 @@ export const migrations = [
     up: migration_20261215_090000_localize_form_redirect_url.up,
     down: migration_20261215_090000_localize_form_redirect_url.down,
     name: '20261215_090000_localize_form_redirect_url',
+  },
+  {
+    up: migration_20261228_120000_single_form_title.up,
+    down: migration_20261228_120000_single_form_title.down,
+    name: '20261228_120000_single_form_title',
   },
 ];

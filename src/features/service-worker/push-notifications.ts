@@ -5,6 +5,8 @@ import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 interface NotificationData {
   url?: string;
   notificationId?: string;
+  /** The id of the chat message the push announces; set by the server for chat messages. */
+  messageId?: string;
   ignoreIfAppOpen?: boolean | string;
   ignoreIfUrlMatches?: boolean | string;
   /** Replaces the notification already shown under the same tag. Without one, every push stands alone. */

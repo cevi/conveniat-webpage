@@ -112,6 +112,12 @@ describe('the offline page the worker writes itself', () => {
 
     expect(page).toContain('Vous êtes hors ligne');
   });
+
+  it('names the deployment in the tab title', async () => {
+    const page = await openOffline('/app/material');
+
+    expect(page).toContain('<title>Offline | conveniat27</title>');
+  });
 });
 
 describe('the reconnecting page while a preview cannot get through', () => {

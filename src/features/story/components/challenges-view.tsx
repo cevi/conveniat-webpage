@@ -4,6 +4,7 @@ import { SetHeaderActions } from '@/components/header/header-actions';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FactRow } from '@/components/ui/fact-row';
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StoryDetailScreen } from '@/features/story/components/story-detail-screen';
@@ -12,6 +13,7 @@ import {
   NewPill,
   StoryAccessGate,
   StoryParagraphs,
+  StoryUnavailable,
 } from '@/features/story/components/story-parts';
 import { fillStoryText, storyTexts } from '@/features/story/story-texts';
 import type { StoryChallengeSummary } from '@/features/story/types';
@@ -28,18 +30,10 @@ import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { campClockOf } from '@/utils/camp-clock';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { useQuery } from '@tanstack/react-query';
-import {
-  AlertTriangle,
-  BookOpen,
-  CalendarDays,
-  Clock,
-  EyeOff,
-  Info,
-  MapPin,
-  Trophy,
-} from 'lucide-react';
+import { BookOpen, CalendarDays, Clock, EyeOff, Info, MapPin, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type React from 'react';
@@ -112,15 +106,14 @@ const initialDayOf = (dayKeys: string[]): string | undefined => {
 
 const ChallengeList: React.FC<{ locale: Locale; day: string | null }> = ({ locale, day }) => {
   const trpc = useTRPC();
-  const { data, isError } = useQuery(
-    trpc.story.getChallengeList.queryOptions(undefined, storyQueryOptions),
-  );
+  const query = useQuery(trpc.story.getChallengeList.queryOptions(undefined, storyQueryOptions));
+  const { data } = query;
 
   if (data === undefined) {
-    return isError ? (
-      <EmptyState icon={AlertTriangle} title={storyTexts.loadFailed[locale]} />
-    ) : (
+    return queryAvailability(query) === 'loading' ? (
       <Loading />
+    ) : (
+      <StoryUnavailable query={query} locale={locale} />
     );
   }
   if (data.access !== 'ok') return <StoryAccessGate access={data.access} locale={locale} />;
@@ -181,15 +174,15 @@ const ChallengeList: React.FC<{ locale: Locale; day: string | null }> = ({ local
 };
 
 const ChallengeContent: React.FC<{
-  data: RouterOutputs['story']['getChallenge'] | undefined;
-  isError: boolean;
+  query: UnavailableQuery & { data: RouterOutputs['story']['getChallenge'] | undefined };
   locale: Locale;
-}> = ({ data, isError, locale }) => {
+}> = ({ query, locale }) => {
+  const { data } = query;
   if (data === undefined) {
-    return isError ? (
-      <EmptyState icon={AlertTriangle} title={storyTexts.loadFailed[locale]} />
-    ) : (
+    return queryAvailability(query) === 'loading' ? (
       <Loading />
+    ) : (
+      <StoryUnavailable query={query} locale={locale} />
     );
   }
   if (data.access !== 'ok') return <StoryAccessGate access={data.access} locale={locale} />;
@@ -274,9 +267,8 @@ const ChallengeContent: React.FC<{
 
 const ChallengeScreen: React.FC<{ id: string; locale: Locale }> = ({ id, locale }) => {
   const trpc = useTRPC();
-  const { data, isError } = useQuery(
-    trpc.story.getChallenge.queryOptions({ id }, storyQueryOptions),
-  );
+  const query = useQuery(trpc.story.getChallenge.queryOptions({ id }, storyQueryOptions));
+  const { data } = query;
   const challenge = data?.access === 'ok' ? data.challenge : null;
   return (
     <StoryDetailScreen
@@ -288,7 +280,7 @@ const ChallengeScreen: React.FC<{ id: string; locale: Locale }> = ({ id, locale 
       }
       locale={locale}
     >
-      <ChallengeContent data={data} isError={isError} locale={locale} />
+      <ChallengeContent query={query} locale={locale} />
     </StoryDetailScreen>
   );
 };

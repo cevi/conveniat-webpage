@@ -66,6 +66,9 @@ Ensure you have the following installed on your system:
   ```
   After running this, you'll need to restart the server with `docker compose up --build` to re-initialize and
   potentially re-seed the database based on Payload's configuration.
+- **Clear the Turbopack Cache:** Compiled pages stay in the `next-cache` volume, so a restart does not compile them
+  again. If the dev server serves something stale, run `docker compose down` and
+  `docker volume rm <project>_next-cache`; this keeps the databases.
 - **Postgres Schema:** The dev container applies the Prisma migrations when it starts (`prisma migrate deploy`), the
   same way CI and the deployments do. A schema change therefore needs its migration, see
   [Migrate Production Database](#migrate-production-database). A local Postgres created by the earlier
@@ -238,7 +241,7 @@ catch errors at compile time and improves code reliability.
   # Run ESLint checks and fix issues
   pnpm lint
 
-  # Run full verification suite (Prettier, Typecheck, ESLint, Tests)
+  # Run all local checks (Typecheck, and Prettier, ESLint and Tests for the changed files)
   pnpm verify
   ```
 
@@ -447,6 +450,28 @@ The tunnel runs in the foreground and forwards traffic to the remote infrastruct
 ```bash
 pnpm db:tunnel-prod  # For Production
 pnpm db:tunnel-dev   # For Development
+pnpm db:tunnel-konekta  # For konekta.ch
+```
+
+#### MongoDB login
+
+The deployed MongoDBs need a login, the local one does not. From a laptop, use the login `operator`; every instance has
+its own password, which is in the password manager. `mongosh` asks for it:
+
+```bash
+docker run --rm -it --network host mongo:9.0.9 \
+  mongosh 'mongodb://operator@localhost:27018/conveniat?authSource=admin'
+```
+
+#### Migrations
+
+A deployed instance runs its pending Payload migrations itself when it starts. To look at them or run them from a
+laptop, open the tunnel and pass the login in `DATABASE_URI`. `read` keeps the password out of the shell history:
+
+```bash
+read -rs MONGO_PASSWORD
+DATABASE_URI="mongodb://operator:$MONGO_PASSWORD@localhost:27018/conveniat?authSource=admin" \
+  pnpm payload migrate:status
 ```
 
 ### Synchronize Database

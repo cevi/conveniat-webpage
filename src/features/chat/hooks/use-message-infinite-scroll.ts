@@ -1,4 +1,5 @@
 'use client';
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import type { ChatMessage } from '@/features/chat/api/types';
 import { CHAT_PAGE_SIZE } from '@/features/chat/constants';
 import {
@@ -48,19 +49,13 @@ export const useMessageInfiniteScroll = ({
   currentUser,
 }: MessageInfiniteScrollProperties): {
   sortedMessages: ChatMessage[];
-  /** the first page is on its way and nothing of the chat is cached yet */
-  isLoading: boolean;
+  /** the query of the messages, for what to show while there are none */
+  messagesQuery: UnavailableQuery;
   isFetchingNextPage: boolean;
   topSentinelReference: React.RefObject<HTMLDivElement | null>;
 } => {
   const trpc = useTRPC();
-  const {
-    data: infiniteData,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isLoading,
-  } = useInfiniteQuery(
+  const messagesQuery = useInfiniteQuery(
     trpc.chat.infiniteMessages.infiniteQueryOptions(
       { chatId, limit: CHAT_PAGE_SIZE, parentId: parentId ?? undefined },
       {
@@ -80,6 +75,8 @@ export const useMessageInfiniteScroll = ({
       },
     ),
   );
+
+  const { data: infiniteData, fetchNextPage, hasNextPage, isFetchingNextPage } = messagesQuery;
 
   const queryClient = useQueryClient();
   useEffect(() => {
@@ -185,7 +182,7 @@ export const useMessageInfiniteScroll = ({
 
   return {
     sortedMessages,
-    isLoading,
+    messagesQuery,
     isFetchingNextPage: !!isFetchingNextPage,
     topSentinelReference,
   };

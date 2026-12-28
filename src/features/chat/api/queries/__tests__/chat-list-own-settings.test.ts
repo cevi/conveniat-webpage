@@ -21,7 +21,7 @@ jest.mock('payload', () => ({
   }),
 }));
 
-import { getChatList } from '@/features/chat/api/queries/list-chats';
+import { getChatList, getHiddenChatList } from '@/features/chat/api/queries/list-chats';
 
 const READER = 'anna';
 
@@ -34,6 +34,7 @@ interface ChatSetup {
   pinnedAt?: number;
   muted?: boolean;
   markedUnread?: boolean;
+  hidden?: boolean;
   unreadMessages?: number;
 }
 
@@ -47,10 +48,15 @@ const prismaWith = (chats: ChatSetup[]): Record<string, unknown> => ({
   user: { findUnique: jest.fn().mockResolvedValue({ uuid: READER }) },
   chatMembership: {
     groupBy: jest.fn().mockResolvedValue([]),
-    findMany: ({ where }: { where: { userId?: string } }): Promise<unknown[]> => {
+    findMany: ({
+      where,
+    }: {
+      where: { userId?: string; hasDeleted?: boolean };
+    }): Promise<unknown[]> => {
       if (where.userId !== READER) return Promise.resolve([]);
       return Promise.resolve(
         chats
+          .filter((chat) => (chat.hidden === true) === where.hasDeleted)
           .toSorted((a, b) => b.lastUpdate - a.lastUpdate)
           .map((chat) => ({
             lastReadMessageId: null,
@@ -68,7 +74,7 @@ const prismaWith = (chats: ChatSetup[]): Record<string, unknown> => ({
               archivedAt: null,
               lastUpdate: at(chat.lastUpdate),
               pinned: chat.pinnedForEveryone === true,
-              messages: [],
+              lastMessageSeq: 0,
             },
           })),
       );
@@ -88,13 +94,15 @@ const prismaWith = (chats: ChatSetup[]): Record<string, unknown> => ({
   },
 });
 
-const createCaller = createCallerFactory(createTRPCRouter({ getChatList }));
-const listOf = (chats: ChatSetup[]): ReturnType<ReturnType<typeof createCaller>['getChatList']> =>
+const createCaller = createCallerFactory(createTRPCRouter({ getChatList, getHiddenChatList }));
+const readerOf = (chats: ChatSetup[]): ReturnType<typeof createCaller> =>
   createCaller({
     user: { uuid: READER, group_ids: [], name: 'Anna', email: 'anna@example.test' },
     prisma: prismaWith(chats),
     locale: 'de',
-  } as unknown as Context).getChatList({});
+  } as unknown as Context);
+const listOf = (chats: ChatSetup[]): ReturnType<ReturnType<typeof createCaller>['getChatList']> =>
+  readerOf(chats).getChatList({});
 
 describe('the chat list with the reader’s own settings', () => {
   it('puts the chats pinned for everyone first, then the own pins by the latest pin', async () => {
@@ -147,6 +155,19 @@ describe('the chat list with the reader’s own settings', () => {
     ).toEqual([
       { id: 'cevi-uster', isMuted: true, isMarkedUnread: true },
       { id: 'zueri-11', isMuted: false, isMarkedUnread: false },
+    ]);
+  });
+
+  it('lists a hidden chat apart from the others, with its unread messages and mute', async () => {
+    const reader = readerOf([
+      { id: 'cevi-uster', lastUpdate: 20, hidden: true, muted: true, unreadMessages: 2 },
+      { id: 'zueri-11', lastUpdate: 10 },
+    ]);
+
+    const listed = await reader.getChatList({});
+    expect(listed.map(({ id }) => id)).toEqual(['zueri-11']);
+    expect(await reader.getHiddenChatList({})).toEqual([
+      expect.objectContaining({ id: 'cevi-uster', isMuted: true, unreadCount: 2 }),
     ]);
   });
 

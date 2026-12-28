@@ -1,14 +1,13 @@
 'use client';
 
+import { useNativePushState } from '@/components/native-push-provider';
 import { Switch } from '@/components/ui/switch';
 import { SettingsRow } from '@/features/settings/components/settings-row';
 import { useAuthStatus } from '@/hooks/use-auth-status';
-import { useNativePush } from '@/hooks/use-native-push';
+import { useLogin } from '@/hooks/use-login';
 import { usePushNotificationState } from '@/hooks/use-push-notification-state';
-import { Cookie, type Locale, type StaticTranslationString } from '@/types/types';
-import Cookies from 'js-cookie';
+import { type Locale, type StaticTranslationString } from '@/types/types';
 import { Bug, Check, Share2, X } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import type React from 'react';
 import { useCallback, useState } from 'react';
 
@@ -69,7 +68,7 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
     openSettings,
     logs: nativeLogs,
     lastError: nativeLastError,
-  } = useNativePush();
+  } = useNativePushState();
 
   const isUnauthenticated =
     authStatus === 'unauthenticated' || nativeIsUnauthenticated || !isAuthenticated;
@@ -80,6 +79,8 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
   const [userLogs, setUserLogs] = useState<
     Array<{ id: string; timestamp: string; message: string }>
   >([]);
+
+  const { login, isConnecting } = useLogin();
 
   const addLog = useCallback((message: string) => {
     const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
@@ -137,14 +138,13 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
     globalThis.Notification.permission === 'denied';
 
   const handleToggle = (): void => {
-    Cookies.remove(Cookie.SKIP_PUSH_NOTIFICATION);
     addLog(
       `Toggle clicked. authenticated=${String(isAuthenticated)}, isNativeApp=${String(isNativeApp)}, isNativeSubscribed=${String(isNativeSubscribed)}, isWebSubscribed=${String(isWebSubscribed)}, status=${status}`,
     );
 
     if (isUnauthenticated) {
-      addLog('User not authenticated, triggering signIn()');
-      void signIn();
+      addLog('User not authenticated, triggering the login');
+      login();
       return;
     }
 
@@ -265,7 +265,7 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
             onCheckedChange={handleToggle}
             // a web error other than a denied permission is worth another tap
             disabled={!isSupported || isLoading || (isNativeApp ? !!errorMessage : isWebBlocked)}
-            loading={isLoading}
+            loading={isLoading || isConnecting}
             aria-label={pushNotificationSettingsTitle[locale]}
           />
         }

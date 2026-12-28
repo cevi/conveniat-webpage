@@ -13,7 +13,8 @@ jest.mock('@/config/environment-variables', () => ({
 }));
 
 jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
-  SUPPORT_DESK_ROLES: ['support-desk'],
+  EMERGENCY_READER_ROLES: ['alert-reader'],
+  EMERGENCY_HANDLER_ROLES: ['alert-handler'],
   CHAT_OVERSIGHT_ROLES: ['chat-oversight'],
   hasAccessToThisUser: jest.fn().mockReturnValue(false),
 }));
@@ -111,7 +112,7 @@ describe('GET /api/chat/sse', () => {
     mockHasAccess.mockReturnValue(false);
     (prisma.chat.findUnique as unknown as jest.Mock).mockImplementation(
       ({ where }: { where: { uuid: string } }) =>
-        Promise.resolve({ type: where.uuid.startsWith('support') ? 'SUPPORT_GROUP' : 'GROUP' }),
+        Promise.resolve({ type: where.uuid.startsWith('alert') ? 'EMERGENCY' : 'GROUP' }),
     );
   });
 
@@ -444,29 +445,32 @@ describe('GET /api/chat/sse', () => {
     await reader?.cancel();
   });
 
-  it('hands the support desk only the events of its own chats on the "all" channel', async () => {
-    signInWithRoles('support-desk');
+  it.each([
+    ['whoever reads the alerts', ['alert-reader']],
+    ['a full admin', ['alert-reader', 'alert-handler', 'chat-oversight']],
+  ])('hands %s only the alerts on the "all" channel', async (_, roles) => {
+    signInWithRoles(...roles);
 
     const frames = await readAllChannel(
       [
         newMessage('private-chat-1', 'between two participants'),
-        newMessage('support-chat-1', 'sent to the support'),
+        newMessage('alert-chat-1', 'sent in an alert'),
       ],
-      'sent to the support',
+      'sent in an alert',
     );
 
-    expect(frames).toContain('sent to the support');
+    expect(frames).toContain('sent in an alert');
     expect(frames).not.toContain('between two participants');
   });
 
-  it('tells the support desk to refetch when an event could not be checked', async () => {
-    signInWithRoles('support-desk');
+  it('tells the reader of the alerts to refetch when an event could not be checked', async () => {
+    signInWithRoles('alert-reader');
     (prisma.chat.findUnique as unknown as jest.Mock).mockRejectedValueOnce(
       new Error('connection lost'),
     );
 
     const frames = await readAllChannel(
-      [newMessage('support-chat-3', 'a new emergency alert')],
+      [newMessage('alert-chat-3', 'a new emergency alert')],
       'event: resync',
     );
 
@@ -474,24 +478,9 @@ describe('GET /api/chat/sse', () => {
     expect(frames).not.toContain('a new emergency alert');
   });
 
-  it('hands the chat oversight every event on the "all" channel', async () => {
-    signInWithRoles('support-desk', 'chat-oversight');
-
-    const frames = await readAllChannel(
-      [
-        newMessage('private-chat-2', 'between two participants'),
-        newMessage('support-chat-2', 'sent to the support'),
-      ],
-      'sent to the support',
-    );
-
-    expect(frames).toContain('between two participants');
-    expect(frames).toContain('sent to the support');
-  });
-
-  it('does not subscribe the support desk to a private chat it is not a member of', async () => {
+  it('does not subscribe a full admin to a private chat they are not a member of', async () => {
     const privateChatId = '550e8400-e29b-41d4-a716-446655440000';
-    signInWithRoles('support-desk');
+    signInWithRoles('alert-reader', 'chat-oversight');
     (prisma.chatMembership.findMany as unknown as jest.Mock).mockResolvedValue([]);
 
     const response = await GET(

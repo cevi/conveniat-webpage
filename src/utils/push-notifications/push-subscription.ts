@@ -5,6 +5,7 @@ import {
   isPushSupported,
 } from '@/utils/push-notifications/push-manager-utils';
 import { PushSubscribeError } from '@/utils/push-notifications/push-subscribe-error';
+import { announcePushSubscriptionChange } from '@/utils/push-notifications/push-subscription-changed';
 import { reportRenewedPushSubscription } from '@/utils/push-notifications/report-renewed-push-subscription';
 import { registerServiceWorker } from '@/utils/service-worker-utils';
 import { urlBase64ToUint8Array } from '@/utils/url-base64-to-uint8-array';
@@ -38,6 +39,25 @@ const retry = async <T>(
 
     await new Promise((resolve) => setTimeout(resolve, delayMs));
     return retry(operation, retries - 1, delayMs);
+  }
+};
+
+/** How long the server may take to store a subscription, all attempts together. */
+const STORE_TIMEOUT_MS = 20_000;
+
+/**
+ * Rejects when `operation` takes longer than `timeoutMs`. A server action has no timeout of its
+ * own, and without a connection Next.js holds it back until there is one again.
+ */
+const withTimeout = async <T>(operation: Promise<T>, timeoutMs: number): Promise<T> => {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error('The server took too long.')), timeoutMs);
+  });
+  try {
+    return await Promise.race([operation, timeout]);
+  } finally {
+    clearTimeout(timeoutId);
   }
 };
 
@@ -96,17 +116,20 @@ export const subscribeToPushNotifications = async (
     const userAgent = typeof navigator === 'undefined' ? undefined : navigator.userAgent;
     const { getOrCreateDeviceId } = await import('@/utils/device-id');
     const deviceId = getOrCreateDeviceId();
-    const stored = await retry(
-      () =>
-        subscribeUser(
-          sub.toJSON() as webpush.PushSubscription,
-          locale,
-          userAgent,
-          registrationSource,
-          deviceId,
-        ),
-      3,
-      1000,
+    const stored = await withTimeout(
+      retry(
+        () =>
+          subscribeUser(
+            sub.toJSON() as webpush.PushSubscription,
+            locale,
+            userAgent,
+            registrationSource,
+            deviceId,
+          ),
+        3,
+        1000,
+      ),
+      STORE_TIMEOUT_MS,
     );
     // Without a session, or with an endpoint that belongs to no known push service, the
     // server stores nothing, and a retry changes neither.
@@ -118,11 +141,13 @@ export const subscribeToPushNotifications = async (
     } catch (cleanupError) {
       console.warn('Failed to cleanup subscription after backend error', cleanupError);
     }
+    announcePushSubscriptionChange();
     throw new PushSubscribeError('server', 'Failed to send subscription to backend.', {
       cause: error,
     });
   }
 
+  announcePushSubscriptionChange();
   return sub;
 };
 
@@ -135,7 +160,8 @@ const isSameKey = (left: Uint8Array, right: Uint8Array): boolean =>
  * it, and no browser fires `pushsubscriptionchange` for that. Only the page can notice.
  */
 export const renewPushSubscriptionOnStaleKey = async (): Promise<void> => {
-  if (vapidPublicKey === '') return;
+  // The native app's WebView has no Web Push: its pushes come through the app's own bridge.
+  if (vapidPublicKey === '' || !isPushSupported()) return;
   // Unsubscribing needs the push service, so offline this would drop the subscription it fixes.
   if (!navigator.onLine || Notification.permission !== 'granted') return;
 
@@ -203,4 +229,5 @@ export const unsubscribeFromPushNotifications = async (): Promise<void> => {
     console.error('PushManager unsubscribe failed', error);
     throw error;
   }
+  announcePushSubscriptionChange();
 };

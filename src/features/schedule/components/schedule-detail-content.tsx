@@ -70,8 +70,9 @@ const labels = {
 
 const EnrollmentSection: React.FC<{
   courseId: string;
+  timeslot: CampScheduleEntry['timeslot'];
   locale: Locale;
-}> = ({ courseId, locale }) => {
+}> = ({ courseId, timeslot, locale }) => {
   const { status, isLoading } = useCourseStatus(courseId);
 
   if (isLoading || !status?.enableEnrolment) {
@@ -82,7 +83,7 @@ const EnrollmentSection: React.FC<{
     <section>
       <SectionLabel>{labels.enrollment[locale]}</SectionLabel>
       <div className="mt-2">
-        <EnrollmentAction courseId={courseId} />
+        <EnrollmentAction courseId={courseId} timeslot={timeslot} />
       </div>
     </section>
   );
@@ -530,7 +531,9 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
               )}
 
               {/* Enrollment Section (when enabled & not editing) */}
-              {!isEditing && <EnrollmentSection courseId={entry.id} locale={locale} />}
+              {!isEditing && (
+                <EnrollmentSection courseId={entry.id} timeslot={entry.timeslot} locale={locale} />
+              )}
 
               {/* Participant List (organisers only, when enrolment is enabled & not editing) */}
               {!isEditing && isAdmin && (

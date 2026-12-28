@@ -5,6 +5,8 @@ services:
     build:
       context: .
       dockerfile: dev.Dockerfile
+    # A shell as process 1 ignores the stop signal, and Docker would kill the container after 10 seconds.
+    init: true
     # Only 3000 here and the fake login on 3001 listen on every interface: the Android emulator
     # container reaches them through host.docker.internal, which arrives on the docker0 bridge,
     # not on loopback. Every other port is bound to 127.0.0.1 and stays off the LAN.
@@ -16,10 +18,11 @@ services:
       - .:/home/node/app
       - next-cache:/home/node/app/.next
       - node_modules:/home/node/app/node_modules
+      - pnpm-store:/pnpm-store
       - ./firebase-service-account.json:/app/firebase-service-account.json:ro
     working_dir: /home/node/app/
     command: >
-      sh -c "rm -rf .next/* /nodecache/* && corepack enable pnpm && pnpm i --frozen-lockfile && npx prisma generate --no-hints && (npx prisma migrate deploy || { echo 'prisma migrate deploy failed. P3005 means this Postgres volume was created by the old db push setup: run docker compose down, then docker volume rm <project>_postgress-data, see README.md.'; exit 1; }) && (npx prisma studio --browser none &) && sh /home/node/app/create_build_info.sh && pnpm dev-next"
+      sh -c "corepack enable pnpm && pnpm i --frozen-lockfile && npx prisma generate --no-hints && (npx prisma migrate deploy || { echo 'prisma migrate deploy failed. P3005 means this Postgres volume was created by the old db push setup: run docker compose down, then docker volume rm <project>_postgress-data, see README.md.'; exit 1; }) && (npx prisma studio --browser none &) && sh /home/node/app/create_build_info.sh && pnpm dev-next"
     dns:
       - 8.8.8.8
       - 1.1.1.1
@@ -32,15 +35,19 @@ services:
     env_file:
       - .env
     environment:
+      - pnpm_config_store_dir=/pnpm-store
       - NEXT_PUBLIC_DISABLE_SERWIST=true
       - CI=true
 
     healthcheck:
-      test: ['CMD-SHELL', 'curl -f http://localhost:3000/status | grep -q ''"status":"ok"''']
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/status | grep -q ''"status":"ok"''']
       interval: 30s
-      timeout: 10s
+      # the first request compiles /status, which takes 15 to 25 s
+      timeout: 30s
       retries: 3
-      start_period: 40s
+      # covers the package install in a new worktree; the first success ends it early
+      start_period: 5m
+      start_interval: 2s
 
   payload-service-worker:
     profiles:
@@ -56,6 +63,7 @@ services:
       - next-cache:/home/node/app/.next
       - node-cache:/nodecache
       - node_modules:/home/node/app/node_modules
+      - pnpm-store:/pnpm-store
       - ./firebase-service-account.json:/app/firebase-service-account.json:ro
     working_dir: /home/node/app/
     command: >
@@ -72,17 +80,21 @@ services:
     env_file:
       - .env
     environment:
+      - pnpm_config_store_dir=/pnpm-store
       - NODE_COMPILE_CACHE=/nodecache # see https://nodejs.org/en/blog/release/v22.1.0
       - NEXT_PUBLIC_DISABLE_SERWIST=false
       - ENABLE_TURBOPACK_FS_CACHE=true
       - CI=true
 
     healthcheck:
-      test: ['CMD-SHELL', 'curl -f http://localhost:3000/status | grep -q ''"status":"ok"''']
+      # the standalone server listens on $HOSTNAME only, which Docker sets to the container id
+      test: ['CMD-SHELL', 'wget -qO- http://$$HOSTNAME:3000/status | grep -q ''"status":"ok"''']
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      # covers the package install and the production build; the first success ends it early
+      start_period: 10m
+      start_interval: 2s
     develop:
       watch:
         - action: sync+restart
@@ -309,6 +321,11 @@ services:
 volumes:
   data:
   node_modules:
+  # One store for the stacks of all worktrees, so each package is downloaded once. Without the fixed
+  # name Compose would create one per stack. Its warning that another project created the volume is
+  # harmless; `external: true` would silence it, but then someone has to create the volume by hand.
+  pnpm-store:
+    name: conveniat-pnpm-store
   next-cache:
   seaweedfs-data:
   node-cache:

@@ -12,7 +12,7 @@ import {
   SectionTitle,
 } from '@/features/material/components/counter-ui';
 import { format, formatDay, labels } from '@/features/material/components/material-labels';
-import { MaterialQueryError } from '@/features/material/components/material-query-error';
+import { MaterialQueryPlaceholder } from '@/features/material/components/material-query-placeholder';
 import { chip, chipTone } from '@/features/material/components/material-status-badge';
 import {
   EmptyState,
@@ -197,8 +197,7 @@ const DueReturns: React.FC<{ onOpen: (holder: LoanHolder) => void }> = ({ onOpen
       { ...materialQueryOptions, refetchInterval: MATERIAL_POLL_INTERVAL_MS },
     ),
   );
-  if (queue.isLoading) return <LoadingState text={labels.loading[locale]} />;
-  if (!queue.data) return <MaterialQueryError error={queue.error} />;
+  if (!queue.data) return <MaterialQueryPlaceholder query={queue} />;
   const { returns } = queue.data;
   return (
     <section className="space-y-3">
@@ -278,8 +277,8 @@ const HolderSearch: React.FC<{
             <ChevronRight className="size-4 shrink-0 text-green-500" aria-hidden />
           </ListRow>
         )}
-        {holders.isLoading && <LoadingState text={labels.loading[locale]} />}
-        {!holders.isLoading && rows.length === 0 && loanNumber === undefined && (
+        {holders.data === undefined && <MaterialQueryPlaceholder query={holders} />}
+        {holders.data !== undefined && rows.length === 0 && loanNumber === undefined && (
           <EmptyState text={needle === '' ? text.nobodyOut[locale] : labels.empty[locale]} />
         )}
         <ul className="divide-line divide-y">
@@ -317,7 +316,11 @@ const ScannedLoan: React.FC<{ number: number; onClose: () => void }> = ({ number
   if (holder === undefined) {
     return (
       <div className="space-y-3">
-        <MaterialQueryError error={loan.error} />
+        {loan.data === undefined ? (
+          <MaterialQueryPlaceholder query={loan} />
+        ) : (
+          <EmptyState text={labels.error[locale]} />
+        )}
         <MaterialButton variant="outlined" className="w-full" onClick={onClose}>
           {labels.back[locale]}
         </MaterialButton>

@@ -186,6 +186,32 @@ describe('a session whose access token has expired', () => {
     expect(counted).toHaveBeenCalledWith(1, { outcome: 'renewed', reason: 'token_expired' });
   });
 
+  it('keeps its new tokens when Cevi.DB refuses the profile and the answer is cut off', async () => {
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(
+        url.endsWith('/oauth/token')
+          ? answer(200, {
+              access_token: 'new-access-token',
+              refresh_token: 'rotated-refresh-token',
+              expires_in: 7200,
+            })
+          : {
+              ...answer(503, {}),
+              text: (): Promise<never> => Promise.reject(new TypeError('terminated')),
+            },
+      ),
+    );
+
+    // The pauses before a second attempt pass at once, so a read of the body would show here.
+    const [refreshed] = await Promise.all([
+      jwt({ token: expiredToken({ refresh_token: 'refused-profile' }) }),
+      jest.runAllTimersAsync(),
+    ]);
+
+    expect(refreshed?.access_token).toBe('new-access-token');
+    expect(refreshed?.refresh_token).toBe('rotated-refresh-token');
+  });
+
   it('keeps its session id and starts the age of the new refresh token at the refresh', async () => {
     fetchMock
       .mockResolvedValueOnce(

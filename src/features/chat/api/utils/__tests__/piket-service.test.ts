@@ -1,7 +1,8 @@
 jest.mock('@payload-config', () => ({}), { virtual: true });
 jest.mock('payload', () => ({ getPayload: jest.fn() }));
+const mockPublish = jest.fn<Promise<void>, unknown[]>(() => Promise.resolve());
 jest.mock('@/lib/db/chat-pubsub', () => ({
-  chatPubSub: { publish: (): Promise<void> => Promise.resolve() },
+  chatPubSub: { publish: (...arguments_: unknown[]): unknown => mockPublish(...arguments_) },
 }));
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
@@ -18,7 +19,7 @@ interface Chat {
   status: string;
   type: string;
   archivedAt: Date | null;
-  chatMemberships: { userId: string }[];
+  chatMemberships: { userId: string; hasDeleted?: boolean }[];
 }
 
 let chats: Chat[];
@@ -42,6 +43,17 @@ const mockPrisma = {
   },
   user: { upsert: (): Promise<void> => Promise.resolve() },
   chatMembership: {
+    updateManyAndReturn: ({
+      where,
+    }: {
+      where: { chatId: string; userId: string };
+    }): Promise<{ userId: string }[]> => {
+      const returned = (
+        chats.find((chat) => chat.uuid === where.chatId)?.chatMemberships ?? []
+      ).filter((m) => m.userId === where.userId && m.hasDeleted === true);
+      for (const membership of returned) membership.hasDeleted = false;
+      return Promise.resolve(returned.map(({ userId }) => ({ userId })));
+    },
     upsert: ({ create }: { create: { chatId: string; userId: string } }): Promise<void> => {
       chats.find((chat) => chat.uuid === create.chatId)?.chatMemberships.push(create);
       return Promise.resolve();
@@ -63,31 +75,32 @@ const payload = {
           id: 'shift-1',
           startTime: new Date(Date.now() - 3_600_000).toISOString(),
           endTime: new Date(Date.now() + 3_600_000).toISOString(),
-          chatTypes: ['SUPPORT_GROUP'],
+          chatTypes: ['EMERGENCY', 'FORUM'],
           users: [{ id: 'piket-1', fullName: 'Lea Muster' }],
         },
       ],
     }),
 } as unknown as Payload;
 
-const supportChat = (uuid: string, archivedAt: Date | null): Chat => ({
+const emergencyChat = (uuid: string, archivedAt: Date | null): Chat => ({
   uuid,
   status: 'OPEN',
-  type: 'SUPPORT_GROUP',
+  type: 'EMERGENCY',
   archivedAt,
   chatMemberships: [{ userId: 'reporter' }],
 });
 
 beforeEach(() => {
   messagesInChat = [];
+  mockPublish.mockClear();
   chats = [
-    supportChat('open-chat', null),
-    supportChat('archived-chat', new Date(Date.now() - 60_000)),
+    emergencyChat('open-chat', null),
+    emergencyChat('archived-chat', new Date(Date.now() - 60_000)),
   ];
 });
 
 describe('syncPiketMembersToOpenChats', () => {
-  it('adds the piket member to an open support chat', async () => {
+  it('adds the piket member to an open emergency chat', async () => {
     await syncPiketMembersToOpenChats(payload);
 
     const openChat = chats.find((chat) => chat.uuid === 'open-chat');
@@ -95,7 +108,40 @@ describe('syncPiketMembersToOpenChats', () => {
     expect(messagesInChat).toEqual(['open-chat']);
   });
 
-  it('leaves an archived support chat untouched', async () => {
+  it('brings an open case back to a piket member who hid it, without adding them twice', async () => {
+    chats[0]?.chatMemberships.push({ userId: 'piket-1', hasDeleted: true });
+
+    await syncPiketMembersToOpenChats(payload);
+
+    expect(chats[0]?.chatMemberships).toEqual([
+      { userId: 'reporter' },
+      { userId: 'piket-1', hasDeleted: false },
+    ]);
+    expect(messagesInChat).toEqual([]);
+    expect(mockPublish).toHaveBeenCalledWith(
+      'piket-1',
+      expect.objectContaining({ type: 'new_chat', chatId: 'open-chat' }),
+    );
+  });
+
+  // the sync runs again and again, so it would undo hiding a conversation within a minute
+  it('leaves an open forum conversation hidden for a piket member who hid it', async () => {
+    const membership = { userId: 'piket-1', hasDeleted: true };
+    chats = [
+      {
+        ...emergencyChat('conversation', null),
+        type: 'FORUM_CONVERSATION',
+        chatMemberships: [membership],
+      },
+    ];
+
+    await syncPiketMembersToOpenChats(payload);
+
+    expect(membership.hasDeleted).toBe(true);
+    expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it('leaves an archived emergency chat untouched', async () => {
     await syncPiketMembersToOpenChats(payload);
 
     const archivedChat = chats.find((chat) => chat.uuid === 'archived-chat');

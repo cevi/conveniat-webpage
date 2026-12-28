@@ -14,10 +14,11 @@
  * background, reading the fresh `'use cache'` entries from Redis.
  */
 import { createCacheRedisClient, readFlushedAt } from '@/cache-handlers/handlers/redis';
+import { recordShellTagCheck } from '@/cache-handlers/telemetry';
 import { createLogger } from '@/utils/server-logger';
 import type Redis from 'ioredis';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
-import { NEXT_CACHE_TAGS_HEADER } from 'next/dist/lib/constants';
+import { NEXT_CACHE_IMPLICIT_TAG_ID, NEXT_CACHE_TAGS_HEADER } from 'next/dist/lib/constants';
 import type { CacheHandler, CacheHandlerValue } from 'next/dist/server/lib/incremental-cache';
 import FileSystemCacheExport from 'next/dist/server/lib/incremental-cache/file-system-cache';
 import { tagsManifest } from 'next/dist/server/lib/incremental-cache/tags-manifest.external';
@@ -40,16 +41,35 @@ const FileSystemCache =
  */
 const FLUSH_TIMES_DEADLINE_MS = 50;
 
-/** Rejects once `ms` passed, and clears its timer when `promise` settles first. */
+class DeadlineExceededError extends Error {
+  override name = 'DeadlineExceededError';
+}
+
+/**
+ * Rejects once `ms` passed, unless `promise` settles first.
+ *
+ * A blocked event loop runs its due timers before it reads its sockets, so after a stall the timer
+ * fires while the answer already waits in the socket buffer. `setImmediate` runs after that read:
+ * an answer that has arrived wins, and one that has not is still given up on right away.
+ *
+ * A `promise` that rejects after the deadline is not an unhandled rejection, because the race
+ * keeps its handlers on it.
+ */
 const withDeadline = async <T>(promise: Promise<T>, ms: number): Promise<T> => {
   let timer: NodeJS.Timeout | undefined;
+  let immediate: NodeJS.Immediate | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`no answer within ${ms} ms`)), ms);
+    timer = setTimeout(() => {
+      immediate = setImmediate(() =>
+        reject(new DeadlineExceededError(`no answer within ${ms} ms`)),
+      );
+    }, ms);
   });
   try {
     return await Promise.race([promise, deadline]);
   } finally {
     clearTimeout(timer);
+    clearImmediate(immediate);
   }
 };
 
@@ -58,42 +78,68 @@ const isBuild =
   process.env['NEXT_PHASE'] === PHASE_PRODUCTION_BUILD || process.argv.includes('build');
 
 /**
- * The tags Next.js stamped on a cached page or route response, empty for any other entry. Only
- * responses carry `headers`; a fetch keeps its tags elsewhere, and nothing here uses the fetch
- * cache.
+ * The tags on a cached page or route response that `revalidateTag()` can flush, empty for any other
+ * entry. Only responses carry `headers`; a fetch keeps its tags elsewhere, and nothing here uses
+ * the fetch cache.
+ *
+ * Next.js also stamps a tag per path segment on every response. Only `revalidatePath()` flushes
+ * those, and nothing here calls it, so there is nothing to look up for them.
  */
-const responseTags = (entry: CacheHandlerValue | null): string[] => {
+const flushableTags = (entry: CacheHandlerValue | null): string[] => {
   const value = entry?.value;
   if (value === null || value === undefined || !('headers' in value)) return [];
   const header = value.headers?.[NEXT_CACHE_TAGS_HEADER];
-  return typeof header === 'string' && header !== '' ? header.split(',') : [];
+  if (typeof header !== 'string' || header === '') return [];
+  return header.split(',').filter((tag) => !tag.startsWith(NEXT_CACHE_IMPLICIT_TAG_ID));
+};
+
+/**
+ * Copies the flush times of `tags` from Redis into the local tag manifest. It does so whenever the
+ * answer arrives, so one that misses the deadline of its own request still counts for the next.
+ */
+const syncFlushTimes = async (redis: Redis, tags: string[]): Promise<void> => {
+  const flushedAt = await readFlushedAt(redis, tags);
+  for (const [index, tag] of tags.entries()) {
+    const flushed = flushedAt[index];
+    if (flushed === undefined) continue;
+    const local = tagsManifest.get(tag);
+    if ((local?.stale ?? 0) >= flushed) continue;
+    tagsManifest.set(tag, { ...local, stale: flushed });
+  }
 };
 
 export default class IncrementalCache extends FileSystemCache {
-  // One connection per process: Next.js builds a handler for every request.
-  private static redis: Redis | undefined;
+  // One connection per process: Next.js builds a handler for every request. It connects when this
+  // file loads, which gives the handshake a head start on the deadline of the first shell read.
+  private static readonly redis: Redis | undefined = isBuild
+    ? undefined
+    : createCacheRedisClient({ lazyConnect: false });
 
   override async get(...args: Parameters<CacheHandler['get']>): Promise<CacheHandlerValue | null> {
+    const readStartedAt = performance.now();
     const entry = await super.get(...args);
-    const tags = responseTags(entry);
-    if (isBuild || tags.length === 0) return entry;
+    const redis = IncrementalCache.redis;
+    const tags = flushableTags(entry);
+    if (redis === undefined || tags.length === 0) return entry;
 
-    IncrementalCache.redis ??= createCacheRedisClient();
+    const startedAt = performance.now();
     try {
-      const flushedAt = await withDeadline(
-        readFlushedAt(IncrementalCache.redis, tags),
-        FLUSH_TIMES_DEADLINE_MS,
-      );
-      for (const [index, tag] of tags.entries()) {
-        const flushed = flushedAt[index];
-        if (flushed === undefined) continue;
-        const local = tagsManifest.get(tag);
-        if ((local?.stale ?? 0) >= flushed) continue;
-        tagsManifest.set(tag, { ...local, stale: flushed });
-      }
+      await withDeadline(syncFlushTimes(redis, tags), FLUSH_TIMES_DEADLINE_MS);
+      const waitedMs = performance.now() - startedAt;
+      recordShellTagCheck(waitedMs > FLUSH_TIMES_DEADLINE_MS ? 'late' : 'ok', waitedMs);
     } catch (error) {
+      const waitedMs = performance.now() - startedAt;
+      const isTimeout = error instanceof DeadlineExceededError;
+      recordShellTagCheck(isTimeout ? 'timeout' : 'error', waitedMs);
       // Serve what this replica has; it is at worst as stale as before #2645.
-      logger.warn('Reading tag flushes failed, serving the local entry', { error });
+      logger.warn('Reading tag flushes failed, serving the local entry', {
+        error,
+        'cache.waited_ms': waitedMs,
+        // How long the event loop kept the due timer waiting: near zero when Redis was slow.
+        ...(isTimeout && { 'cache.timer_late_ms': waitedMs - FLUSH_TIMES_DEADLINE_MS }),
+        'cache.entry_read_ms': startedAt - readStartedAt,
+        'redis.status': redis.status,
+      });
     }
     return entry;
   }

@@ -1,4 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
+import { startRefreshingAccessGrants } from '@/features/payload-cms/payload-cms/access-rules/refresh-access-grants';
 import { deleteDatabase } from '@/features/payload-cms/payload-cms/initialization/deleting';
 import { ensureIndexes } from '@/features/payload-cms/payload-cms/initialization/ensure-indexes';
 import {
@@ -11,6 +12,7 @@ import {
   s3FormFileStore,
 } from '@/features/payload-cms/payload-cms/initialization/migrate-form-files';
 import { refreshAdminPanelAccess } from '@/features/payload-cms/payload-cms/initialization/refresh-admin-panel-access';
+import { refreshUserDisplayNames } from '@/features/payload-cms/payload-cms/initialization/refresh-user-display-names';
 import { seedDatabase } from '@/features/payload-cms/payload-cms/initialization/seeding';
 import {
   announceRunningJobsWith,
@@ -31,6 +33,7 @@ const LOCK_FILE = path.join(process.cwd(), 'seeding.lock');
 // Generate a stable worker ID for this process instance
 export const workerId = crypto.randomUUID();
 let heartbeatStarted = false;
+let accessGrantsStarted = false;
 
 const startWorkerHeartbeat = (payload: Payload): void => {
   const hostname = os.hostname();
@@ -152,6 +155,12 @@ export const onPayloadInit = async (payload: Payload): Promise<void> => {
     startWorkerHeartbeat(payload);
   }
 
+  if (!accessGrantsStarted) {
+    accessGrantsStarted = true;
+    // awaited, and before the admin panel access of the users is worked out from them
+    await startRefreshingAccessGrants(payload);
+  }
+
   if (isPayloadInitCompleted()) {
     return;
   }
@@ -188,6 +197,16 @@ export const onPayloadInit = async (payload: Payload): Promise<void> => {
           { err: error },
           'Refreshing the admin panel access of the users failed',
         );
+      });
+
+      // Awaited, so nobody reads an email in the title of a user from before this deployment.
+      await withSpan('payload.init.refreshUserDisplayNames', async () => {
+        const changed = await refreshUserDisplayNames(payload);
+        if (changed > 0) {
+          payload.logger.info({ changed }, 'Took the email out of the display names of the users');
+        }
+      }).catch((error: unknown) => {
+        payload.logger.error({ err: error }, 'Refreshing the display names of the users failed');
       });
 
       // Run in the background so index generation doesn't block the first request

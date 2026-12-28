@@ -4,7 +4,9 @@ import { assertContactable } from '@/features/chat/api/checks/assert-contactable
 import { assertGroupSize } from '@/features/chat/api/checks/assert-group-size';
 import { isUserMemberOfChat } from '@/features/chat/api/checks/is-user-member-of-chat';
 import { findChatByUuid } from '@/features/chat/api/database-interactions/find-chat-by-uuid';
+import { bumpChatContentChangeSeq } from '@/features/chat/api/utils/bump-chat-content-seq';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
+import { unhideMembershipForUser } from '@/lib/db/unhide-chat-memberships';
 import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
 import { trpcBaseProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
@@ -68,10 +70,24 @@ export const addParticipants = trpcBaseProcedure
       (id) => !existingMemberIds.has(id),
     );
 
-    await assertContactable({ prisma, userId: user.uuid, userIds: newParticipantIds });
+    await assertContactable({ prisma, user, userIds: newParticipantIds });
 
     if (chat.type === ChatType.GROUP) {
       await assertGroupSize(chat.chatMemberships.length + newParticipantIds.length);
+    }
+
+    // somebody who hid the chat looks missing to nobody but themselves; adding them brings it back
+    const hiddenMembers = chat.chatMemberships.filter(
+      (membership) => membership.hasDeleted && participantIds.includes(membership.userId),
+    );
+    for (const { userId } of hiddenMembers) {
+      await unhideMembershipForUser({
+        prisma,
+        chatId: chat.uuid,
+        userId,
+        actorId: user.uuid,
+        afterCommit: ctx.afterTransactionCommit,
+      });
     }
 
     if (newParticipantIds.length > 0) {
@@ -83,6 +99,9 @@ export const addParticipants = trpcBaseProcedure
         })),
         skipDuplicates: true,
       });
+      // no system message marks the addition, so the counter is what a resync of the chat
+      // sees, see `Chat.contentChangeSeq`
+      await bumpChatContentChangeSeq(prisma, chat.uuid);
 
       // Announce the chat on each added user's personal channel: their SSE
       // connections are not subscribed to this chat, so without this their open

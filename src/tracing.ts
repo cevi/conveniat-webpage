@@ -4,6 +4,7 @@ import { bindInstrumentationsToProvider } from '@/lib/bind-instrumentations';
 import { registerEventLoopDelayMetrics } from '@/lib/event-loop-metrics';
 import { exportOutsideRender } from '@/lib/export-outside-render';
 import { FetchSpanNameProcessor } from '@/lib/fetch-span-name-processor';
+import { registerGcMetrics } from '@/lib/gc-metrics';
 import { HealthCheckSampler } from '@/lib/health-check-sampler';
 import { createPrismaInstrumentation } from '@/lib/prisma-instrumentation';
 import { replicaAttributes } from '@/lib/replica-attributes';
@@ -336,8 +337,8 @@ export const sdk = new NodeSDK({
 });
 
 /**
- * Starts the process-level instruments: host metrics, the Node memory and event loop gauges,
- * and the gauges `@/lib/telemetry/metrics` was handed before the SDK was up.
+ * Starts the process-level instruments: host metrics, the Node memory, event loop and garbage
+ * collection metrics, and the gauges `@/lib/telemetry/metrics` was handed before the SDK was up.
  *
  * Call this right after `sdk.start()`. The metrics API keeps no proxy for a provider that is
  * not registered yet, so an instrument created earlier stays a no-op for the life of the
@@ -352,6 +353,7 @@ export const startRuntimeMetrics = (): void => {
   hostMetrics.start();
   registerRuntimeMemoryMetrics();
   registerEventLoopDelayMetrics();
+  registerGcMetrics();
 };
 
 /**

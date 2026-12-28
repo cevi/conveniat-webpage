@@ -12,7 +12,10 @@ export const CACHE_NAMES = {
 
   // Offline Features
   OFFLINE_ASSETS: 'offline-assets-cache-v1',
+  // The camp map of the offline download. Nothing in it expires.
   MAP_TILES: 'map-tiles-cache-v1',
+  // Everything else someone looked at on the map, limited in number and age.
+  MAP_TILES_BROWSED: 'map-browsed-tiles-cache-v1',
   OFFLINE_STATUS: 'offline-status-cache-v1',
   APP_MODE: 'app-mode-persistence-v1',
   AUTH_SESSION: 'next-auth-session-cache',
@@ -27,11 +30,14 @@ export const CACHE_NAMES = {
  */
 export const OFFLINE_ENABLED_FLAG = '/offline-enabled';
 
+/** Key in the `OFFLINE_STATUS` cache with the build that last pruned the static files. */
+export const STATIC_FILES_PRUNED_FLAG = '/static-files-pruned';
+
 export const TIMEOUTS = {
   DEFAULT_FETCH: 10_000, // 10 seconds
   RSC_FETCH: 3000, // 3 seconds
-  // The entrypoint gives up on a session check that is still loading after 3 s and treats the
-  // user as logged out, so the worker has to answer from its cache before that.
+  // The entrypoint gives up on a session check that is still loading after 3 s and shows the
+  // server as unreachable, so the worker has to answer from its cache before that.
   SESSION_FETCH: 2500,
   // How long a document, RSC or session request waits for the network before the cache answers,
   // once an earlier request went unanswered (see network-reachability.ts). Long enough for a
@@ -42,7 +48,14 @@ export const TIMEOUTS = {
   // sharing the asset pool deadlocks as soon as the pages fill it.
   PAGE_PREFETCH_CONCURRENCY: 6,
   ASSET_FETCH: 15_000, // 15 seconds per asset
-  PROGRESS_STALL: 25_000, // 25 seconds without progress = stall
+  // An offline download that got no byte for this long gives up on everything it still lacks.
+  // Two unanswered attempts at a file fit in, so one dropped connection does not end it.
+  DOWNLOAD_SILENCE: 40_000,
+  // How often the worker tells the page that the download is still running.
+  DOWNLOAD_SIGN_OF_LIFE: 10_000,
+  // Without a word from the worker for this long the page takes it for dead. Longer than all
+  // attempts for one resource, as a worker of an earlier release speaks up only in between.
+  PROGRESS_STALL: 65_000,
   MAX_RETRIES: 3, // Retry failed fetches up to 3 times
   BACKOFF_BASE: 500, // Start with 500ms delay
 } as const;

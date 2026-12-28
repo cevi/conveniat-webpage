@@ -1,3 +1,4 @@
+import { applyAccessGrants } from '@/features/payload-cms/payload-cms/access-rules/apply-access-grants';
 import {
   canOpenAdminPanel,
   hasAdminOrWebAccess,
@@ -5,6 +6,7 @@ import {
   isEditor,
   isFullAdmin,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { auditLogPlugin } from '@/features/payload-cms/payload-cms/audit-log/audit-log-plugin';
 import { stripControlCharactersPlugin } from '@/features/payload-cms/payload-cms/plugins/strip-control-characters-plugin';
 import type {
   Access,
@@ -123,6 +125,32 @@ export const keepDraftsToEditors = (config: {
   }
 };
 
+type AccessAnswer = Awaited<ReturnType<Access>>;
+
+const narrowedToDocuments = async (
+  answer: AccessAnswer | Promise<AccessAnswer>,
+): Promise<AccessAnswer> => ((await answer) === true ? {} : answer);
+
+/**
+ * Serves a file only through the collection its document is in. Several upload collections share
+ * one bucket, and Payload looks the document up only when `read` answers with a `Where`: on a
+ * plain `true` the storage handler gets the bare filename. An empty `Where` allows the same
+ * documents and has Payload find the one the file, or one of its sizes, belongs to.
+ */
+export const requireCollectionFileMatch = (config: {
+  collections?: Pick<CollectionConfig, 'access' | 'upload'>[];
+}): void => {
+  for (const collection of config.collections ?? []) {
+    const read = collection.access?.read;
+    if (!Boolean(collection.upload) || read === undefined) continue;
+    collection.access = {
+      ...collection.access,
+      read: (args): ReturnType<Access> =>
+        args.isReadingStaticFile === true ? narrowedToDocuments(read(args)) : read(args),
+    };
+  }
+};
+
 /**
  * Runs after every other plugin, so it also reaches the collections a plugin adds: the forms,
  * the redirects, the search index, the imports and exports, the MCP API keys. Applied to the
@@ -131,7 +159,10 @@ export const keepDraftsToEditors = (config: {
  */
 const defaultAccessPlugin: Plugin = (config) => {
   applyDefaultAccess(config);
+  // before the file match, which narrows whatever `read` answers
+  applyAccessGrants(config);
   keepDraftsToEditors(config);
+  requireCollectionFileMatch(config);
   return config;
 };
 
@@ -187,16 +218,21 @@ export const restrictInternalEntities = (config: {
  * to the page, but they should not be able to access the admin panel or the API.
  *
  * It also registers `stripControlCharactersPlugin`, which strips unrenderable control
- * characters from everything that is saved.
+ * characters from everything that is saved, and `auditLogPlugin`, which records who saved it.
  *
  * This function will also apply the default buildConfig function to the config.
  *
  * @param config the payload configuration to secure
  */
 export const buildSecureConfig = async (config: Config): Promise<SanitizedConfig> => {
-  // both plugins have to see the collections the other plugins add, so they are registered here
+  // these plugins have to see the collections the other plugins add, so they are registered here
   // instead of walking `config.collections` directly
-  config.plugins = [...(config.plugins ?? []), defaultAccessPlugin, stripControlCharactersPlugin];
+  config.plugins = [
+    ...(config.plugins ?? []),
+    defaultAccessPlugin,
+    auditLogPlugin,
+    stripControlCharactersPlugin,
+  ];
 
   const sanitizedConfig = await buildConfig(config);
   restrictInternalEntities(sanitizedConfig);

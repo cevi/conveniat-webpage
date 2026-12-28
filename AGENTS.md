@@ -131,6 +131,11 @@ reads as an intentional blank in the config. Declare all four.
 
 Use pnpm. Never npm, yarn or bun. Node 24.
 
+Two TypeScript versions are installed. `tsc`, and with it `pnpm typecheck`, is TypeScript 7, from the
+package `@typescript/native`. The package `typescript` is TypeScript 6, because ESLint needs its
+JavaScript API. `pnpm build` runs `pnpm typecheck` first and turns off the type check of `next build`,
+so never build with `next build` alone.
+
 Non-interactive shells do not load NVM, so prepend the Node binary directory before running package
 manager or git commands:
 
@@ -154,15 +159,25 @@ A fresh clone or worktree lacks the gitignored Prisma client, `src/build.ts` and
 `typecheck` fails on dozens of missing modules without them. Run `pnpm setup:worktree` first, and
 again after a rebase that changed `prisma/schema`. T3 Code runs it when it creates a worktree.
 
-Run the full suite before you call a task done or write a commit:
+Run the local checks before you call a task done or write a commit:
 
 ```bash
 pnpm verify
 ```
 
-It runs `prettier:check`, `typecheck`, `lint:check` and `test`, in that order. Do not skip it and do
-not substitute a narrower check for it. Format with `pnpm prettier`, never `npx prettier` or a
-global binary.
+It runs `prettier:changed`, `typecheck`, `lint:changed` and `test:changed`, in that order. Do not skip
+it and do not substitute a narrower check for it. The `:changed` scripts look only at the files that
+differ from `origin/dev` and, for the tests, at every suite that imports one of them. They check
+everything when a config, the lockfile or the Prisma schema changed. CI always checks the whole
+project.
+
+When you change a type or a signature that many files use, run `pnpm lint:check` as well, because the
+lint error can land in a file you did not touch.
+
+Only one worktree verifies at a time. When `pnpm verify` prints that it is waiting, another worktree
+holds the lock: let it wait, with a timeout long enough for both runs.
+
+Format with `pnpm prettier`, never `npx prettier` or a global binary.
 
 Jest covers unit and integration tests. Playwright lives behind `pnpm test:e2e` and is not part of
 `verify`, so run it yourself when you touch caching, the service worker, or offline behaviour.
@@ -244,6 +259,8 @@ than `any`. Import React as a type with `import type React from 'react'`.
 Server code never calls `console.log`, `info`, `debug` or `trace`, and ESLint blocks it. Use
 `req.payload.logger` when a Payload request is in scope, otherwise `createLogger(name)` from
 `@/utils/server-logger`. Anything firing per request, per render or per cache write is `debug`.
+Logs carry IDs, never names, addresses or message content. Each ID is a field of its own, like
+`'outgoing_email.id'`, and the message is a fixed text.
 `console.error` is not a way to make a debug line reach Loki. Three of them once produced 82% of a
 day's error volume and made the error rate meaningless.
 
@@ -289,8 +306,10 @@ The admin panel looks like Payload, because editors should not have to learn a s
 Wherever `@payloadcms/ui` has a piece for the job, use it: `Button`, `Pill`, `Banner`, `TextInput`,
 `FieldLabel`, `Gutter`, `ShimmerEffect`, `toast`, and its drawers and modals. Colour everything else
 with Payload's theme variables, like `text-(--theme-elevation-500)`, so dark mode follows. shadcn/ui
-belongs to the public site, not to `/admin`. Before you replace an edit view, try a `ui` field, a tab
-or `admin.position: 'sidebar'`. A replaced view loses the document controls, and delete with them.
+belongs to the public site, not to `/admin`. The one exception is the emergency alerts page, which
+has the look of shadcn/ui on Payload's theme variables, because people work in it like in an app.
+Before you replace an edit view, try a `ui` field, a tab or `admin.position: 'sidebar'`. A replaced
+view loses the document controls, and delete with them.
 Tailwind is fine for layout, but a Payload class that is also a Tailwind utility, like `table`,
 gets the utility's styles instead.
 
@@ -312,11 +331,36 @@ the pages it was named on.
 
 Every right comes from a role, and a role is held through a Cevi.DB group. `roles.ts` is the only
 place that reads the group settings, so a new right is a role or a named set of roles there, never
-a group id in a rule and never a second list of groups to keep in sync. Roles add up: a rule must
+a group id in a rule and never a second list of groups to keep in sync. On top of the settings,
+the full admins give a Cevi.DB group a role, or a level (Ansehen, Bearbeiten, Verwalten) on a
+single collection or global, in `/admin/access-overview`. Those rights are documents in
+`access-grants`, only ever add to what the rules allow, and never open what no role opens.
+`applyAccessGrants` puts them in front of every rule, so a collection needs nothing for it. What
+holds a credential, like the MCP keys, the Cevi.DB session and the links in the sent mails, or the
+data of users under another name, like the stored exports, goes on `NEVER_GRANTED` there, next to
+the page of the emergency alerts, whose data follows the roles alone, and the role of the full
+admins stays in the environment. A hook or a component that checks a role to
+decide what an editor gets has to ask `getGrantedLevel` as well: `hideLeaderNotes` shows why, a
+field that a hook takes away is emptied by the next save. Roles add up: a rule must
 not require two roles at once, because nobody can then tell from a person's groups what they may
 do. `canOpenAdminPanel` decides who gets into `/admin` and grants nothing else.
+A person's groups are stored at login and with every session renewal, and `syncAccessGroupMembers`
+reads the members of the groups with rights every hour. It covers only the groups the API token may
+read in full, those in the layer of "conveniat27" (4331), so put a new group with rights there.
 `/admin/access-overview` renders every Cevi.DB group and any person against the real rules, so
-open it after you change one and check the column you meant to change, and no other.
+open it after you change one and check the group you meant to change, and no other.
+
+Who changed a right, opened or exported billing data, opened a private chat, or saved something in
+the admin panel is in the audit log, `payload-cms/audit-log`, read at `/admin/audit-log`.
+`auditLogPlugin` covers every collection and global, so a new one needs nothing. What goes around
+Payload's own operations does: an endpoint that hands out billing data goes through
+`auditedBillingEndpoints`, and a change of rights through `withAuditEvent`, which writes the entry
+first and refuses the change when it cannot. A private chat reaches somebody who is not a member of
+it through `openPrivateChat` alone, which takes a reason, writes the entry and only then answers
+with the messages: nothing else, the live stream included, may hand a private chat to an admin. An
+entry holds ids and the names of fields, never a value, an address or a search text; the
+explanation typed for a private chat is the one free text. The table refuses updates, and deletes
+before two years; a new kind of entry is a new literal in `audit-events.ts`, not a migration.
 
 Inside the app, chat membership is the other source of rights: what someone may do in a chat
 comes from their membership of it, not from a role. The forum adds two more of the same kind,
@@ -324,7 +368,7 @@ deliberately: the piket schedule, whose entries for forum chats let whoever is o
 posts for the length of the shift, and a forward, which lets whoever a post was forwarded to, a
 person or the holders of a function, see it, reply and change its status until it is done or
 handed back. All three are decided in `resolveForumModerator`, next to the one role among them,
-the Forum-Zentrale in `roles.ts`; every change they allow is written to the forum protocol, and
+the LVZ in `roles.ts`; every change they allow is written to the forum protocol, and
 `/admin/access-overview` lists them as their own rows. The Kernteam of a forum topic is its
 admins, and editors do not name them: they pick functions from "Funktionen und Adressbuch" on
 the topic, and whoever holds one is made admin by `forum-kernteam.ts`, so the Kernteam follows
@@ -332,7 +376,9 @@ Cevi.DB. A private question to a topic's Kernteam is a chat of its own (`FORUM_C
 so who reads it is who is a member of it. Do not hide content inside a chat others belong to:
 the posts of a topic that wait for approval or that a moderator hid are the one exception, and
 every procedure that reads, counts, pushes or publishes them asks `forum-visibility.ts`. A new
-right outside the app is still a role in `roles.ts`.
+right outside the app is still a role in `roles.ts`. Whom someone may start a chat with is
+`getContactFilter`, where one role adds people: the Helferpool reaches everyone enrolled in a
+Schichteinsatz.
 
 `admin.hidden` is not access control. It keeps an entry out of the sidebar and nothing more, so give
 the entry a real rule as well and keep the two saying the same thing.
@@ -354,7 +400,7 @@ and `deleteThing`, and anything else after what it does, like `archiveChat`.
 
 Every screen of the app speaks one design language. Programm, the detail page of a block and the
 Karte are its reference; read them before you build a screen, and copy from them rather than
-inventing. The admin panel is not part of it, see above.
+inventing. The admin panel is not part of it, it has its own, see below.
 
 Shared styles first. The colours are named by role in `src/app/tailwind.config.ts`: `bg-page`,
 `border-line`, `text-heading`, `bg-tint` and `border-tint-line` for soft brand green, `bg-chip`,
@@ -403,13 +449,57 @@ by its role once a second screen needs it, not before.
 - **Phones.** Lists scroll natively and snap; content follows the finger and is there before it
   is released. A choice or a set of filters that belongs to the page opens in the shared
   `BottomSheet`, over the dimmed page, and so does a menu of actions on one item, like the long
-  press on a message, a chat or a member in the chat. The one floating button is a screen's main action where its list scrolls under it, like
+  press on a message, a chat or a member in the chat. What is about something on a page that stays
+  in use, a place on the map, opens in the same `BottomSheet` with `modal={false}`: at its peek,
+  without dimming, so the map and the selected pin stay in sight and take every touch, and pulled
+  up for the rest. The one floating button is a screen's main action where its list scrolls under it, like
   "Neuer Chat"; nothing else floats over content the user needs, except a map's controls.
 - **Desktops.** The same choice may open as a popup under the button that opened it: pass that
   button to the shared `BottomSheet` as its `anchor`, and it is a popup from Tailwind's `xl` up
   and a sheet below. There is one component for both, never a popover or dropdown of its own,
   and nothing floats on a phone. A menu of actions on one item may expand in place there instead
-  of floating.
+  of floating. The sheet with `modal={false}` is a 380px panel there, docked to the left of the
+  map, so the map beside it stays open.
+
+## The admin panel's design language
+
+Every custom page and panel in `/admin` speaks one design language. `/admin/access-overview` is its
+reference: read `views/access-overview-*.tsx` and `components/access-overview` before you build or
+change one, and copy from them. The base is Payload's own look, see "Conventions" above; these rules
+say how to use it.
+
+- **Page.** `Gutter`, then the `h1` in `text-3xl font-bold`, then one or two sentences in
+  `text-(--theme-elevation-600)` that say what the page is for. `SetStepNav` names it in the
+  breadcrumb. Several questions on one page are tabs in the URL, not one long scroll.
+- **Depth.** White on white with thin lines reads as flat. Content sits in a panel: `border` in
+  `--theme-elevation-150`, `rounded-(--style-radius-m)`, `shadow-sm` on `--theme-elevation-0`, with a
+  bar on top in `--theme-elevation-50` that holds its title and its main action. Panels stand
+  `mt-6` or `gap-6` apart. Do not put a panel in a panel.
+- **Facts.** What is known of one thing is a `FactsPanel` with a `FactRow` per fact, the label on the
+  left. No loose lines of text under a title, and no box of its own for a single fact.
+  An explanation longer than a few words goes behind an `InfoHint` next to the label.
+- **Lists.** The same kind of thing several times is a table: Payload's `Table`, or a grid with the
+  columns of the header when rows open. What repeats in every row becomes a column heading. Groups
+  that open are Payload's `Collapsible`. An empty cell is a muted `–`, an empty list says what is
+  missing and what to do about it.
+- **Buttons.** One `primary` per view, small, in the bar of what it acts on. Adding to a list is
+  `buttonStyle="icon-label"` with `icon="plus"`, `iconStyle="with-border"` and `iconPosition="left"`
+  under that list, as Payload's arrays do it. Changing a row is `icon-label` with `icon="edit"`. Other
+  small actions are `pill`. `secondary` stands next to a `primary`, like a cancel, and never alone.
+  A `pill` button next to a `Pill` looks like one; use an icon there.
+- **States.** A state or a level is a `Pill`, and the stronger it is, the stronger its style:
+  `light-gray`, `light`, `dark`. `warning`, `error` and `success` only for what they say. A name that
+  leads somewhere is a link, not a pill.
+- **Forms.** Payload's `TextInput`, `ReactSelect`, `FieldLabel` and `DatePicker`, never a bare
+  `input` or `select`. Changing one thing opens a `Drawer`, and what cannot be undone asks in a
+  `ConfirmationModal`. Success is a `toast`, an error a `Banner` next to what failed.
+- **Words.** Say a fact once. Editors read German first: no names of settings, collections or
+  environment variables, unless the reader is a full admin who has to act on them.
+- **Links.** A link out of the admin panel names its target, like "Cevi.DB Gruppe 121", opens a new
+  tab and carries `ExternalLinkIcon`. It does not read "hier öffnen" next to the thing it means.
+- **Every size and theme.** Check 1240px, 390px and dark. The page never scrolls sideways; a wide
+  table scrolls inside its panel. `Table` gives cells 150px at least, which hides the last column on
+  a phone, so `AccessAreaRights` lifts that.
 
 ## Git and pull requests
 
@@ -431,6 +521,9 @@ reopen`.
 
 Never open a pull request unless I asked for one. One concern per pull request. If the description
 says "also", split it.
+
+Request a second Greptile review of a pull request only when a human explicitly tells you to.
+Pushing fixes for the findings of the first one is not a reason to ask for another.
 
 The test workflow runs on every pull request, whatever it is based on, because a required check
 that never reports would leave a stacked pull request pending forever. For the same reason a

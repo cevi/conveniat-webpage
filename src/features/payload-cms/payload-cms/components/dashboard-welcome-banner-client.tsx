@@ -5,6 +5,8 @@ import { FrontendModeLinks } from '@/features/payload-cms/payload-cms/components
 import { ConfirmationModal } from '@/features/payload-cms/payload-cms/components/shared/confirmation-modal';
 import { resetServerData } from '@/features/payload-cms/payload-cms/initialization/deleting/reset-api';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { Popup, PopupList } from '@payloadcms/ui';
+import { EllipsisIcon } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useState } from 'react';
 
@@ -60,6 +62,12 @@ const resettingText: StaticTranslationString = {
   de: 'Zurücksetzen...',
   en: 'Resetting...',
   fr: 'Réinitialisation...',
+};
+
+const moreActionsLabel: StaticTranslationString = {
+  de: 'Weitere Aktionen',
+  en: 'More actions',
+  fr: "Plus d'actions",
 };
 
 const successTitle: StaticTranslationString = {
@@ -223,35 +231,56 @@ export const DashboardWelcomeBannerClient: React.FC<DashboardWelcomeBannerClient
         {...modalProperties}
       />
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 pt-8 pb-2">
         <div>
-          <h1 className="text-conveniat-green text-2xl font-extrabold">
+          <h1 className="mb-1 text-3xl font-bold">
             {welcomeMessageTitle[locale]}
-            <span className="ml-2 text-sm font-normal opacity-60">v{build.version}</span>
+            <span className="ml-3 text-sm font-normal text-(--theme-elevation-600)">
+              v{build.version}
+            </span>
           </h1>
-          <p className="mt-1 opacity-80">{welcomeMessage[locale]}</p>
+          <p className="m-0 text-(--theme-elevation-600)">{welcomeMessage[locale]}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           <FrontendModeLinks locale={locale} />
           {showActions && (
-            <>
-              {canResetInstance && (
-                <button
-                  type="button"
-                  onClick={() => openModal('reset-instance')}
-                  className="font-heading cursor-pointer rounded-[8px] border border-(--theme-error-600) bg-transparent px-4 py-2 text-sm font-bold text-(--theme-error-600) duration-100 hover:bg-(--theme-error-600) hover:text-(--theme-elevation-0)"
-                >
-                  {resetInstanceTitle[locale]}
-                </button>
+            // away from the links of every day: one slows the site down, the other deletes it
+            <Popup
+              button={
+                <span className="flex h-[24px] items-center rounded-(--style-radius-s) bg-(--theme-elevation-150) px-2 hover:bg-(--theme-elevation-100)">
+                  <EllipsisIcon
+                    role="img"
+                    className="size-4"
+                    aria-label={moreActionsLabel[locale]}
+                  />
+                </span>
+              }
+              horizontalAlign="right"
+              size="fit-content"
+              render={({ close }) => (
+                <PopupList.ButtonGroup>
+                  <PopupList.Button
+                    onClick={() => {
+                      close();
+                      openModal('flush-cache');
+                    }}
+                  >
+                    {flushCacheTitle[locale]}
+                  </PopupList.Button>
+                  {canResetInstance && (
+                    <PopupList.Button
+                      className="text-(--theme-error-600)"
+                      onClick={() => {
+                        close();
+                        openModal('reset-instance');
+                      }}
+                    >
+                      {resetInstanceTitle[locale]}
+                    </PopupList.Button>
+                  )}
+                </PopupList.ButtonGroup>
               )}
-              <button
-                type="button"
-                onClick={() => openModal('flush-cache')}
-                className="font-heading cursor-pointer rounded-[8px] border border-(--theme-elevation-800) bg-transparent px-4 py-2 text-sm font-bold text-(--theme-text) duration-100 hover:bg-(--theme-elevation-800) hover:text-(--theme-elevation-0)"
-              >
-                {flushCacheTitle[locale]}
-              </button>
-            </>
+            />
           )}
         </div>
       </div>

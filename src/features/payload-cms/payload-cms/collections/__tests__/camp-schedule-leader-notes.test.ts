@@ -8,6 +8,8 @@ jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
 const hasAdminOrWebAccess = jest.fn();
 jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
   hasAdminOrWebAccess: (arguments_: unknown): unknown => hasAdminOrWebAccess(arguments_),
+  getUserGroups: (user: { groups?: { id: number }[] } | null): { id: number }[] =>
+    user?.groups ?? [],
 }));
 jest.mock('@/features/payload-cms/payload-cms/utils/flush-page-cache-on-change', () => ({
   flushPageCacheOnChange: jest.fn(),
@@ -34,6 +36,7 @@ jest.mock('@/features/payload-cms/payload-cms/endpoints/course-organiser-export'
 jest.mock('@/features/payload-cms/payload-cms/endpoints/course-participants-export', () => ({}));
 jest.mock('@/features/payload-cms/payload-cms/endpoints/course-participants-manager', () => ({}));
 
+import { setAccessGrants } from '@/features/payload-cms/payload-cms/access-rules/access-grants';
 import {
   LEADER_NOTES_CONTEXT,
   hideLeaderNotes,
@@ -65,6 +68,17 @@ describe('leader notes of a Lager-Programmblock', () => {
     hasAdminOrWebAccess.mockReturnValue(true);
 
     expect(read({ user: { id: 'editor' }, context: {} })).toEqual(notes);
+  });
+
+  it('reach whoever was given the right to edit the blocks, and nobody who may only view them', () => {
+    const user = { id: 'editor', groups: [{ id: 4800 }] };
+    const entry = 'collections/camp-schedule-entry';
+
+    setAccessGrants([{ kind: 'entry', groupId: 4800, entry, level: 'edit' }]);
+    expect(read({ user, context: {} })).toEqual(notes);
+    setAccessGrants([{ kind: 'entry', groupId: 4800, entry, level: 'view' }]);
+    expect(read({ user, context: {} })).toBeUndefined();
+    setAccessGrants([]);
   });
 });
 

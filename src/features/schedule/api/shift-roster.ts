@@ -42,7 +42,7 @@ export const hasShiftEnded = (shift: Pick<HelperShift, 'timeslot'>, now: Date): 
   return end !== undefined && end <= now;
 };
 
-/** The Helferpool, the admins and the web core team see every roster and correct it any time. */
+/** The Helferpool and the full admins see every roster and correct it any time. */
 export const plansShifts = (user: HitobitoNextAuthUser): boolean =>
   hasAccessToThisUser({ user, requiredRoles: HELPER_SHIFT_ROLES });
 

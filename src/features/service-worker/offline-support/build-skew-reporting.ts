@@ -66,7 +66,7 @@ async function capture(
  * worker installs or waits, which a release brings: the server runs a newer build then, and a
  * page loaded from it in the meantime is newer than this worker.
  */
-function knownServerBuild(): string | undefined {
+export function knownServerBuild(): string | undefined {
   if (serverBuild !== undefined) return serverBuild;
   const registration = self.registration;
   if (registration.installing !== null || registration.waiting !== null) return undefined;
@@ -95,8 +95,9 @@ export async function reportBuildStatus(client?: Client): Promise<void> {
 /**
  * Pages whose bundle asked for the server build, so they load their next page fully themselves.
  * A page of a build from before `useFullLoadAfterRelease` never asks and ignores the message.
+ * Maps each page to the build it runs, or to undefined where its bundle does not name it.
  */
-const listeningPages = new Set<string>();
+const listeningPages = new Map<string, string | undefined>();
 const waitingForPage = new Map<string, () => void>();
 
 /**
@@ -110,11 +111,22 @@ const ASK_GRACE_MS = 15_000;
  * Answers a page that asks for the server build, and notes that it listens.
  *
  * @param client the page that asked
+ * @param build the build the page runs, if it said so
  */
-export async function answerBuildStatus(client: Client): Promise<void> {
-  listeningPages.add(client.id);
+export async function answerBuildStatus(client: Client, build?: string): Promise<void> {
+  listeningPages.set(client.id, build);
   waitingForPage.get(client.id)?.();
   await reportBuildStatus(client);
+}
+
+/**
+ * Whether every open page told this worker that it runs the worker's own build. A page that said
+ * nothing counts as an older one: its bundle may predate the message, it may not have hydrated
+ * yet, or it told a worker the browser has stopped since.
+ */
+export async function onlyOwnBuildOpen(): Promise<boolean> {
+  const pages = await self.clients.matchAll({ type: 'window' });
+  return pages.every((page) => listeningPages.get(page.id) === deploymentId);
 }
 
 function asksForBuild(clientId: string): Promise<boolean> {

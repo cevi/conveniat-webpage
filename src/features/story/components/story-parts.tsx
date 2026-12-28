@@ -1,13 +1,16 @@
 'use client';
 
 import { Button } from '@/components/ui/buttons/button';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { EmptyState } from '@/components/ui/empty-state';
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { storyTexts } from '@/features/story/story-texts';
 import type { StoryAccess, StoryFigureSummary } from '@/features/story/types';
+import { useLogin } from '@/hooks/use-login';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { Lock, LogIn } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import type React from 'react';
 
 const initialsOf = (name: string): string => {
@@ -56,6 +59,12 @@ export const FigurePortrait: React.FC<{
   );
 };
 
+/** In place of a part of the story that did not come: offline or failed, each with a retry. */
+export const StoryUnavailable: React.FC<{ query: UnavailableQuery; locale: Locale }> = ({
+  query,
+  locale,
+}) => <QueryUnavailable query={query} errorTitle={storyTexts.loadFailed[locale]} locale={locale} />;
+
 /** A story text: a blank line starts a new paragraph. */
 export const StoryParagraphs: React.FC<{ text: string; className?: string }> = ({
   text,
@@ -86,6 +95,7 @@ export const StoryAccessGate: React.FC<{ access: StoryAccess; locale: Locale }> 
   access,
   locale,
 }) => {
+  const { login, isConnecting } = useLogin();
   if (access === 'signedOut') {
     return (
       <EmptyState
@@ -93,13 +103,10 @@ export const StoryAccessGate: React.FC<{ access: StoryAccess; locale: Locale }> 
         title={storyTexts.signInTitle[locale]}
         description={storyTexts.leadersOnlyText[locale]}
         action={
-          <Button
-            variant="primary"
-            size="touch"
-            onClick={() => void signIn('cevi-db', { callbackUrl: globalThis.location.href })}
-          >
-            <LogIn aria-hidden />
-            {storyTexts.signIn[locale]}
+          <Button variant="primary" size="touch" disabled={isConnecting} onClick={() => login()}>
+            <LoginButtonContent isConnecting={isConnecting} locale={locale} icon={LogIn}>
+              {storyTexts.signIn[locale]}
+            </LoginButtonContent>
           </Button>
         }
       />

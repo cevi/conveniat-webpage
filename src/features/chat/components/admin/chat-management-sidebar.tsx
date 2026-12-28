@@ -1,27 +1,20 @@
+import { iconButtonClasses } from '@/features/chat/components/admin/admin-chat-styles';
+import { alertKindOf, alertNameOf } from '@/features/chat/components/admin/alert-texts';
 import { RealtimeStatusBadge } from '@/features/chat/components/admin/realtime-status-badge';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
 import type { RealtimeConnectionStatus } from '@/features/chat/utils/realtime-connection';
-import { ChatStatus } from '@/lib/prisma/enums';
 
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
+import { ShimmerEffect } from '@payloadcms/ui';
 import { AnimatePresence, motion } from 'framer-motion';
-import { RefreshCw } from 'lucide-react';
+import { BellOff, RefreshCw, Search } from 'lucide-react';
 import React from 'react';
 
-const Skeleton: React.FC<{ className?: string }> = ({ className }) => (
-  <div className={`animate-pulse rounded bg-(--theme-elevation-100) ${className}`} />
-);
-
 const searchPlaceholder: StaticTranslationString = {
-  de: 'Titel, Nachrichten, Benutzer durchsuchen...',
-  en: 'Search title, messages, users...',
-  fr: 'Rechercher titre, messages, utilisateurs...',
-};
-
-const showClosedLabel: StaticTranslationString = {
-  de: 'Geschlossene Chats anzeigen',
-  en: 'Show closed chats',
-  fr: 'Afficher les chats fermés',
+  de: 'Name oder Nachricht suchen',
+  en: 'Search name or message',
+  fr: 'Chercher nom ou message',
 };
 
 const refreshLabel: StaticTranslationString = {
@@ -30,52 +23,154 @@ const refreshLabel: StaticTranslationString = {
   fr: 'Actualiser',
 };
 
-const noChatsFoundLabel: StaticTranslationString = {
-  de: 'Keine Chats gefunden.',
-  en: 'No chats found.',
-  fr: 'Aucun chat trouvé.',
+const openLabel: StaticTranslationString = { de: 'Offen', en: 'Open', fr: 'En cours' };
+const closedLabel: StaticTranslationString = { de: 'Geschlossen', en: 'Closed', fr: 'Fermées' };
+
+const withNewsLabel: StaticTranslationString = {
+  de: 'mit neuen Meldungen',
+  en: 'with new messages',
+  fr: 'avec de nouveaux messages',
 };
 
-const noDescriptionLabel: StaticTranslationString = {
-  de: 'Keine Beschreibung',
-  en: 'No description',
-  fr: 'Aucune description',
+const nothingFoundLabel: StaticTranslationString = {
+  de: 'Keine Notfälle gefunden',
+  en: 'No alerts found',
+  fr: 'Aucune alerte trouvée',
 };
 
-const messageCountLabel = (count: number, locale: Locale): string => {
-  if (locale === 'de') {
-    return count === 1 ? '1 Nachricht' : `${count} Nachrichten`;
-  }
-  if (locale === 'fr') {
-    return count === 1 ? '1 message' : `${count} messages`;
-  }
-  return count === 1 ? '1 message' : `${count} messages`;
+const noneOpenLabel: StaticTranslationString = {
+  de: 'Keine offenen Notfälle',
+  en: 'No open alerts',
+  fr: 'Aucune alerte en cours',
 };
 
-const statusLabels: Record<ChatStatus, StaticTranslationString> = {
-  [ChatStatus.OPEN]: { de: 'Offen', en: 'Open', fr: 'Ouvert' },
-  [ChatStatus.CLOSED]: { de: 'Geschlossen', en: 'Closed', fr: 'Fermé' },
+const noneClosedLabel: StaticTranslationString = {
+  de: 'Keine geschlossenen Notfälle',
+  en: 'No closed alerts',
+  fr: 'Aucune alerte fermée',
 };
 
-/** Short timestamp: time of day for today, date otherwise. */
-const formatLastUpdate = (lastUpdate: Date, locale: Locale): string => {
+/** Follows the number of messages nobody has read. */
+const unreadLabel: StaticTranslationString = { de: 'neu', en: 'new', fr: 'non lus' };
+
+const withoutLocationLabel: StaticTranslationString = {
+  de: 'ohne Standort',
+  en: 'without location',
+  fr: 'sans position',
+};
+
+const justNowLabel: StaticTranslationString = {
+  de: 'gerade eben',
+  en: 'just now',
+  fr: "à l'instant",
+};
+
+const MINUTE_MS = 60_000;
+
+/** How long ago within the last hour, the time of day for today, the date otherwise. */
+const formatLastUpdate = (lastUpdate: Date, now: number, locale: Locale): string => {
   const date = new Date(lastUpdate);
-  const now = new Date();
-  const isToday =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
-
-  if (isToday) {
+  const minutes = Math.floor((now - date.getTime()) / MINUTE_MS);
+  if (minutes < 1) return justNowLabel[locale];
+  if (minutes < 60) {
+    return new Intl.RelativeTimeFormat(locale, { style: 'short' }).format(-minutes, 'minute');
+  }
+  if (date.toDateString() === new Date(now).toDateString()) {
     return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
   }
   return date.toLocaleDateString(locale, { day: '2-digit', month: '2-digit' });
 };
 
+/** The clock the list counts from; it moves on although nothing else on the page changes. */
+const useNow = (): number => {
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), MINUTE_MS / 4);
+    return (): void => clearInterval(timer);
+  }, []);
+  return now;
+};
+
+/** One alert of the list. What nobody has read yet has a red edge and its count. */
+const ChatRow: React.FC<{
+  chat: ChatWithMessagePreview;
+  isSelected: boolean;
+  onSelect: () => void;
+  now: number;
+  locale: Locale;
+}> = ({ chat, isSelected, onSelect, now, locale }) => {
+  const isUnread = chat.unreadCount > 0 && !isSelected;
+  const hasNoLocation = chat.alert !== undefined && chat.alert.location === undefined;
+  const preview = chat.lastMessage?.messagePreview;
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-current={isSelected ? 'true' : undefined}
+      className={cn(
+        'block w-full cursor-pointer border-0 border-b border-l-4 border-solid border-b-(--theme-elevation-150) border-l-transparent bg-(--theme-elevation-0) py-[11px] pr-[20px] pl-[16px] text-left text-[14px] leading-[20px] text-(--theme-elevation-800) hover:bg-(--theme-elevation-50) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-elevation-800)',
+        {
+          'border-l-(--theme-elevation-800) bg-(--theme-elevation-100) hover:bg-(--theme-elevation-100)':
+            isSelected,
+          'border-l-danger': isUnread,
+        },
+      )}
+    >
+      <span className="flex items-baseline justify-between gap-[10px]">
+        <span className="min-w-0 truncate font-semibold">{alertNameOf(chat)}</span>
+        <span className="shrink-0 text-[13px] text-(--theme-elevation-600) tabular-nums">
+          {formatLastUpdate(chat.lastUpdate, now, locale)}
+        </span>
+      </span>
+      <span className="flex min-h-[24px] items-center justify-between gap-[10px]">
+        <span className="min-w-0 truncate">
+          {chat.alert && alertKindOf(chat, locale)}
+          {hasNoLocation && `, ${withoutLocationLabel[locale]}`}
+        </span>
+        {isUnread && (
+          <span className="bg-danger shrink-0 rounded-full px-[8px] text-[12px] leading-[20px] font-semibold text-white">
+            {chat.unreadCount} {unreadLabel[locale]}
+          </span>
+        )}
+      </span>
+      <span className="block truncate text-[13px] text-(--theme-elevation-600)">
+        {typeof preview === 'object' ? preview[locale] : preview}
+      </span>
+    </button>
+  );
+};
+
+/** One of the two halves of the switch between open and closed alerts. */
+const Tab: React.FC<{ isActive: boolean; onClick: () => void; children: React.ReactNode }> = ({
+  isActive,
+  onClick,
+  children,
+}) => (
+  <button
+    type="button"
+    aria-pressed={isActive}
+    onClick={onClick}
+    className={cn(
+      'flex h-[34px] flex-1 cursor-pointer items-center justify-center gap-[6px] rounded-[8px] border-0 bg-transparent text-[14px] font-medium text-(--theme-elevation-600) tabular-nums focus-visible:outline-2 focus-visible:outline-(--theme-elevation-800) @max-[960px]:h-[44px]',
+      {
+        'bg-(--theme-elevation-0) text-(--theme-elevation-800) shadow-sm dark:bg-(--theme-elevation-200)':
+          isActive,
+      },
+    )}
+  >
+    {children}
+  </button>
+);
+
 interface ChatManagementSidebarProperties {
+  className?: string;
   title: string;
-  chats: ChatWithMessagePreview[];
-  selectedChatId: string | null;
+  /** Says what the page is for while there is nothing on it. */
+  intro: string;
+  openChats: ChatWithMessagePreview[];
+  /** `undefined` until they are asked for. */
+  closedChats: ChatWithMessagePreview[] | undefined;
+  selectedChatId: string | undefined;
   onSelectChat: (id: string) => void;
   loadingChats: boolean;
   loadingMessages: boolean;
@@ -91,8 +186,11 @@ interface ChatManagementSidebarProperties {
 }
 
 export const ChatManagementSidebar: React.FC<ChatManagementSidebarProperties> = ({
+  className,
   title,
-  chats,
+  intro,
+  openChats,
+  closedChats,
   selectedChatId,
   onSelectChat,
   loadingChats,
@@ -107,6 +205,7 @@ export const ChatManagementSidebar: React.FC<ChatManagementSidebarProperties> = 
   lastSignalAt,
   onReconnect,
 }) => {
+  const now = useNow();
   const scrollContainerReference = React.useRef<HTMLDivElement>(null);
 
   const handleScroll = (): void => {
@@ -138,182 +237,122 @@ export const ChatManagementSidebar: React.FC<ChatManagementSidebarProperties> = 
     }
   }, [loadingChats, title]);
 
-  return (
-    <div className="flex w-[340px] shrink-0 flex-col border-r border-(--theme-border-color)">
-      <div className="space-y-4 border-b border-(--theme-border-color) p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-(--theme-elevation-900)">{title}</h2>
-          <div className="flex items-center gap-1">
-            <RealtimeStatusBadge
-              status={realtimeStatus}
-              lastSignalAt={lastSignalAt}
-              onReconnect={onReconnect}
-              locale={locale}
-            />
-            <button
-              onClick={onRefresh}
-              disabled={loadingChats || loadingMessages}
-              className="cursor-pointer rounded p-2 text-(--theme-elevation-500) transition-colors hover:bg-(--theme-elevation-100) hover:text-[var(--theme-elevation-800)] disabled:text-[var(--theme-elevation-300)]"
-              title={refreshLabel[locale]}
-            >
-              <RefreshCw
-                size={16}
-                className={`${loadingChats || loadingMessages ? 'animate-spin' : ''}`}
-              />
-            </button>
-          </div>
-        </div>
+  const chats = showClosed ? (closedChats ?? []) : openChats;
+  const isSearching = searchQuery !== '';
+  const isRefreshing = loadingChats || loadingMessages;
+  // on the other tab, nothing else on the page would tell of a new alert
+  const hasHiddenNews = showClosed && openChats.some((chat) => chat.unreadCount > 0);
+  // a search lists only some of the chats, so its result says nothing about how many there are
+  const countOf = (list: ChatWithMessagePreview[] | undefined): string =>
+    list === undefined || isSearching || loadingChats ? '' : ` ${list.length}`;
 
-        <div className="space-y-3">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder={searchPlaceholder[locale]}
-            className="w-full rounded border border-(--theme-elevation-150) bg-(--theme-input-bg) px-3 py-2 text-sm text-(--theme-elevation-800) shadow-[0_2px_2px_-1px_rgba(0,0,0,0.1)] transition-[border,box-shadow] placeholder:text-[var(--theme-elevation-400)] hover:border-[var(--theme-elevation-250)] focus:border-[var(--theme-elevation-400)] focus:shadow-none focus:outline-none"
-          />
-          <label className="group flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={showClosed}
-              onChange={(event) => onShowClosedChange(event.target.checked)}
-              className="h-4 w-4 rounded border-(--theme-elevation-300) accent-(--theme-success-500)"
+  let emptyText = showClosed ? noneClosedLabel[locale] : noneOpenLabel[locale];
+  if (isSearching) emptyText = nothingFoundLabel[locale];
+
+  return (
+    <section
+      className={cn(
+        'flex min-h-0 flex-col border-0 border-r border-solid border-(--theme-elevation-150) @max-[960px]:border-r-0',
+        className,
+      )}
+    >
+      <div className="flex items-center gap-[4px] pt-[16px] pr-[12px] pl-[20px]">
+        <h1 className="m-0 mr-auto text-[19px] leading-[28px] font-semibold tracking-tight">
+          {title}
+        </h1>
+        <RealtimeStatusBadge
+          status={realtimeStatus}
+          lastSignalAt={lastSignalAt}
+          onReconnect={onReconnect}
+          locale={locale}
+        />
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={isRefreshing}
+          aria-label={refreshLabel[locale]}
+          title={refreshLabel[locale]}
+          className={iconButtonClasses}
+        >
+          <RefreshCw className={cn('size-[16px]', { 'animate-spin': isRefreshing })} aria-hidden />
+        </button>
+      </div>
+      <div className="mx-[20px] mt-[10px] flex rounded-[10px] bg-(--theme-elevation-100) p-[3px]">
+        <Tab isActive={!showClosed} onClick={() => onShowClosedChange(false)}>
+          {openLabel[locale]}
+          {countOf(openChats)}
+          {hasHiddenNews && (
+            <span
+              role="img"
+              aria-label={withNewsLabel[locale]}
+              className="bg-danger size-[8px] rounded-full"
             />
-            <span className="text-xs font-medium text-(--theme-elevation-500) transition-colors group-hover:text-(--theme-elevation-800)">
-              {showClosedLabel[locale]}
-            </span>
-          </label>
-        </div>
+          )}
+        </Tab>
+        <Tab isActive={showClosed} onClick={() => onShowClosedChange(true)}>
+          {closedLabel[locale]}
+          {countOf(closedChats)}
+        </Tab>
+      </div>
+      <div className="relative mx-[20px] mt-[10px] mb-[14px] text-(--theme-elevation-600)">
+        <Search
+          className="pointer-events-none absolute top-1/2 left-[12px] size-[16px] -translate-y-1/2"
+          aria-hidden
+        />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(event) => onSearchChange(event.target.value)}
+          placeholder={searchPlaceholder[locale]}
+          aria-label={searchPlaceholder[locale]}
+          className="box-border h-[40px] w-full rounded-[8px] border border-solid border-(--theme-elevation-250) bg-(--theme-elevation-0) pr-[12px] pl-[36px] [font-family:inherit] text-[14px] text-(--theme-elevation-800) placeholder:text-(--theme-elevation-600) focus:border-(--theme-elevation-800) focus:outline-none @max-[960px]:h-[44px] @max-[960px]:text-[16px]"
+        />
       </div>
       <div
         ref={scrollContainerReference}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto p-2"
+        className="min-h-0 flex-1 overflow-y-auto border-0 border-t border-solid border-(--theme-elevation-150)"
       >
-        {loadingChats ? (
-          <div className="space-y-1">
+        {loadingChats && (
+          <div className="flex flex-col gap-[8px] p-[16px]">
             {Array.from({ length: 5 }).map((_, index) => (
-              <Skeleton key={index} className="h-20 w-full" />
+              <ShimmerEffect key={index} height="72px" />
             ))}
           </div>
-        ) : (
-          <AnimatePresence initial={false}>
-            {chats.map((chat) => {
-              const hasUnread = chat.unreadCount > 0;
-              const isEmergency = chat.chatType === 'EMERGENCY';
-              const showUnread = hasUnread && selectedChatId !== chat.id;
-
-              // Determine classes cleanly without nested ternaries
-              let cardBgClass = 'border-transparent hover:bg-[var(--theme-elevation-50)]';
-              if (selectedChatId === chat.id) {
-                cardBgClass =
-                  'border-[var(--theme-elevation-250)] bg-[var(--theme-elevation-100)] shadow-sm';
-              } else if (showUnread) {
-                cardBgClass =
-                  'border-[var(--theme-elevation-100)] bg-[var(--theme-elevation-50)] hover:bg-[var(--theme-elevation-100)]';
-              }
-
-              let titleTextClass = 'text-[var(--theme-elevation-800)]';
-              if (selectedChatId === chat.id) {
-                titleTextClass = 'text-[var(--theme-elevation-900)]';
-              } else if (showUnread) {
-                titleTextClass = 'text-[var(--theme-elevation-900)] font-bold';
-              }
-
-              const descriptionTextClass = showUnread
-                ? 'text-[var(--theme-elevation-700)] font-medium'
-                : 'text-[var(--theme-elevation-500)]';
-
-              const messageCountTextClass = showUnread
-                ? 'text-[var(--theme-elevation-500)] font-semibold'
-                : 'text-[var(--theme-elevation-400)]';
-
-              return (
-                <motion.div
-                  key={chat.id}
-                  layout
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.25, ease: 'easeInOut' }}
-                  className="overflow-hidden"
-                >
-                  <button
-                    onClick={() => onSelectChat(chat.id)}
-                    className={`relative mb-1 w-full cursor-pointer rounded border p-3 pl-4 text-left transition-all ${cardBgClass}`}
-                  >
-                    {/* Glowing left accent indicator strip for unread chats */}
-                    {showUnread && (
-                      <div
-                        className={`absolute top-2 bottom-2 left-0 w-1 rounded-r transition-all ${
-                          isEmergency
-                            ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]'
-                            : 'bg-(--theme-success-500) shadow-[0_0_8px_var(--theme-success-500)]'
-                        }`}
-                      />
-                    )}
-
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span
-                          className={`truncate text-sm font-semibold transition-colors ${titleTextClass}`}
-                        >
-                          {chat.name}
-                        </span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {showUnread && (
-                          <span
-                            className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10px] leading-none font-bold text-white shadow-sm ${
-                              isEmergency ? 'bg-red-500' : 'bg-(--theme-success-500)'
-                            }`}
-                          >
-                            {chat.unreadCount}
-                          </span>
-                        )}
-                        <span
-                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                            chat.status === ChatStatus.OPEN
-                              ? 'bg-(--theme-success-100) text-(--theme-success-600)'
-                              : 'bg-(--theme-elevation-100) text-(--theme-elevation-500)'
-                          }`}
-                        >
-                          {statusLabels[chat.status][locale]}
-                        </span>
-                      </div>
-                    </div>
-                    {chat.caseNumber != undefined && chat.caseNumber !== '' && (
-                      <div className="mt-1">
-                        <span className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-red-700">
-                          {chat.caseNumber}
-                        </span>
-                      </div>
-                    )}
-                    <div
-                      className={`mt-1 truncate text-xs transition-colors ${descriptionTextClass}`}
-                    >
-                      {chat.description ?? noDescriptionLabel[locale]}
-                    </div>
-                    <div className="mt-1 flex items-center justify-between">
-                      <span className={`text-[10px] transition-colors ${messageCountTextClass}`}>
-                        {messageCountLabel(chat.messageCount, locale)}
-                      </span>
-                      <span className="text-[10px] text-[var(--theme-elevation-400)]">
-                        {formatLastUpdate(chat.lastUpdate, locale)}
-                      </span>
-                    </div>
-                  </button>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
         )}
         {!loadingChats && chats.length === 0 && (
-          <div className="p-4 text-center text-sm text-(--theme-elevation-400)">
-            {noChatsFoundLabel[locale]}
+          <div className="flex flex-col items-center px-[28px] py-[40px] text-center text-[14px] leading-[20px] text-(--theme-elevation-600)">
+            <BellOff className="mb-[10px] size-[26px]" aria-hidden />
+            <strong className="text-[15px] font-semibold text-(--theme-elevation-800)">
+              {emptyText}
+            </strong>
+            {!isSearching && !showClosed && <p className="m-0 mt-[4px]">{intro}</p>}
           </div>
         )}
+        {!loadingChats && (
+          <AnimatePresence initial={false}>
+            {chats.map((chat) => (
+              <motion.div
+                key={chat.id}
+                layout
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.25, ease: 'easeInOut' }}
+                className="overflow-hidden"
+              >
+                <ChatRow
+                  chat={chat}
+                  isSelected={selectedChatId === chat.id}
+                  onSelect={() => onSelectChat(chat.id)}
+                  now={now}
+                  locale={locale}
+                />
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        )}
       </div>
-    </div>
+    </section>
   );
 };

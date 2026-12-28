@@ -53,7 +53,6 @@ export const MenuEntryLabel: React.FC<{
     <LinkComponent
       href={node.itemLink ?? '/'}
       openInNewTab={node.openInNewTab}
-      prefetch
       aria-current={isCurrent ? 'page' : undefined}
       className={cn('closeNavOnClick', className)}
     >

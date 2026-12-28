@@ -5,6 +5,7 @@ import { DashboardNow } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app
 import { DashboardWelcomeContent } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/components/dashboard-welcome-content';
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import { environmentVariables } from '@/config/environment-variables';
+import { PushReminder } from '@/features/onboarding/components/push-reminder';
 import { StoryHighlightsCard } from '@/features/story/components/story-highlights-card';
 import type { Locale } from '@/types/types';
 import type React from 'react';
@@ -26,6 +27,8 @@ const Dashboard: React.FC<{
   return (
     <article className="mx-auto w-full max-w-2xl space-y-6 px-4 py-5 sm:px-6 md:px-8">
       <DashboardGreeting locale={locale} />
+
+      <PushReminder locale={locale} />
 
       {/*
         Both sections are fed by the same batched tRPC request, so a

@@ -5,10 +5,8 @@ import { withKeyvalStore } from '@/lib/idb-keyval-store';
 import { forgetOnboardingComplete } from '@/lib/onboarding-complete';
 import { clearPersonalPreferences } from '@/lib/preferences';
 import { starsCollection } from '@/lib/tanstack-db';
-import { Cookie } from '@/types/types';
 import { closeAllNotifications } from '@/utils/close-notifications';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
-import Cookies from 'js-cookie';
 
 /**
  * Storage keys used by @tanstack/react-query-persist-client to persist
@@ -49,7 +47,8 @@ export const readPersonalDataFlushedAt = (): string | undefined => {
  * - With `clearCachedPages`, the service worker's cached pages and RSC payloads, which hold
  *   pages rendered for the user, together with the offline download made with their cookie
  * - TanStack DB `stars` collection (personal starred items)
- * - Personal preferences (onboarding state etc.), see `clearPersonalPreferences`
+ * - Preferences whose scope has ended, see `clearPersonalPreferences`; the answers given in the
+ *   onboarding go only with `clearCachedPages`
  * - The record that the onboarding is done, so the next start runs it again
  * - Legacy `starredItems` localStorage key
  * - Unsent chat messages and drafts, unless `keepUnsentChatMessages` is set
@@ -59,7 +58,7 @@ export const readPersonalDataFlushedAt = (): string | undefined => {
  *
  * What is preserved:
  * - TanStack DB `schedule-entries` collection (public, non-personal)
- * - Preferences declared `keepOnLogout`, which belong to the device, like a push opt-out
+ * - Preferences scoped to the `device`, like a push opt-out
  *
  * An expired session (a 401) keeps the unsent chat messages: the user did not choose to
  * leave, and dropping their queue would lose what they wrote. Queued sends carry the id of
@@ -94,12 +93,6 @@ export function flushPersonalData({
   // person did not leave, and they are still theirs.
   if (clearCachedPages) {
     void closeAllNotifications();
-  }
-
-  // The offline download goes with the cached pages, so the next person must be offered it
-  // again instead of inheriting "skipped" from the previous one.
-  if (clearCachedPages) {
-    Cookies.remove(Cookie.OFFLINE_CONTENT_HANDLED);
   }
 
   // Clear Service Worker NextAuth session cache
@@ -140,7 +133,8 @@ export function flushPersonalData({
   }
 
   try {
-    clearPersonalPreferences();
+    // The offline download goes with the cached pages, so the next person is offered it again.
+    clearPersonalPreferences({ isLogout: clearCachedPages });
   } catch {
     // Collection may not be initialised yet — safe to ignore.
   }

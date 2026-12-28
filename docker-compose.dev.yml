@@ -51,6 +51,12 @@ services:
       - redis
     env_file:
       - .env
+      # Only DATABASE_URI, with the password of the `app` login. See docker-swarm/mongodb.md in
+      # cevi-tools-infrastructure. The path is absolute, because `deploy` pipes the rendered
+      # file into `docker stack deploy`, which resolves a relative one against stacks/.
+      - /cluster/swarm/stacks/conveniat-dev/mongo.env
+      # The S3_* settings, shared with the seaweedfs service.
+      - /cluster/swarm/stacks/conveniat-dev/s3.env
 
     # OpenTelemetry wiring for the shared, multi-tenant observability stack.
     # Declared here rather than in .env so the telemetry identity of this
@@ -105,7 +111,7 @@ services:
         - traefik.http.routers.conveniat27-dev-router.entrypoints=websecure
         - traefik.http.routers.conveniat27-dev-router.service=conveniat27-dev
 
-        - traefik.http.services.conveniat27-dev.loadbalancer.server.port=3000
+        - traefik.http.services.conveniat27-dev.loadbalancer.server.port=80
 
         # Apply the retry middleware to this router
         - traefik.http.routers.conveniat27-dev-router.middlewares=retry-middleware
@@ -133,6 +139,8 @@ services:
     image: mongo:9.0.9
     command:
       - --storageEngine=wiredTiger
+      # Every client needs a login, and the logins have to exist before this is deployed.
+      - --auth
     volumes:
       - /cluster/dist_storage_insane/service_data/conveniat-dev/mongodb-data:/data/db
     logging:
@@ -150,7 +158,8 @@ services:
     entrypoint: ['/docker-entrypoint.sh']
 
     env_file:
-      - .env
+      # Only the S3_* settings: .env holds the secrets of the website and the databases.
+      - /cluster/swarm/stacks/conveniat-dev/s3.env
 
     environment:
       # Space separated list of buckets created on start.
@@ -168,7 +177,7 @@ services:
       labels:
         - traefik.enable=true
         # The service sits on three networks, so traefik has to be told which one to dial.
-        - traefik.docker.network=traefik-net-1400
+        - traefik.swarm.network=traefik-net-1400
 
         - traefik.http.routers.conveniat27-dev-s3-router-http.rule=Host(`s3.conveniat27.cevi.tools`)
         - traefik.http.routers.conveniat27-dev-s3-router-http.entrypoints=web
@@ -220,7 +229,8 @@ services:
       -c max_parallel_maintenance_workers=2
 
     env_file:
-      - .env
+      # Only the POSTGRES_* settings: .env holds the secrets of the website.
+      - /cluster/swarm/stacks/conveniat-dev/postgres.env
 
     volumes:
       - /cluster/dist_storage_insane/service_data/conveniat-dev/postgres:/var/lib/postgresql/data
@@ -250,8 +260,9 @@ configs:
     file: /cluster/dist_storage_insane/config/conveniat27-dev/seaweedfs-entrypoint.sh
 
   nginx-config:
-    name: nginx_conveniat27_dev_v2
-    external: true
+    # A copy of nginx/nginx.conf from this repository.
+    name: nginx_conveniat27_dev-${STAMP}
+    file: /cluster/dist_storage_insane/config/conveniat27-dev/nginx.conf
 
 networks:
   traefik-net-1400:

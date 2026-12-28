@@ -1,4 +1,4 @@
-import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { canManageForum } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import prisma from '@/lib/db/prisma';
 import {
@@ -13,6 +13,7 @@ import {
 import type { Prisma } from '@/lib/prisma/client';
 import type { ForumActorCapacity, ForumAuditAction } from '@/lib/prisma/enums';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { campInstantOf } from '@/utils/camp-clock';
 import { DefaultTemplate } from '@payloadcms/next/templates';
 import { Gutter, SetStepNav } from '@payloadcms/ui';
 import { redirect } from 'next/navigation';
@@ -20,6 +21,7 @@ import type { AdminViewServerProps } from 'payload';
 import type React from 'react';
 
 const PAGE_SIZE = 100;
+const MINUTES_PER_DAY = 1440;
 
 const title: StaticTranslationString = {
   de: 'Forum-Protokoll',
@@ -147,16 +149,17 @@ const describeChange = (
   }
 };
 
-const parseDate = (value: string | undefined, endOfDay: boolean): Date | undefined => {
-  if (value === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
-  const date = new Date(`${value}T${endOfDay ? '23:59:59' : '00:00:00'}+02:00`);
-  return Number.isNaN(date.getTime()) ? undefined : date;
+/** The midnight a day (`YYYY-MM-DD`) starts or ends with on the camp's clock. */
+const midnightOf = (day: string | undefined, edge: 'start' | 'end'): Date | undefined => {
+  if (day === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  if (Number.isNaN(Date.parse(day))) return undefined;
+  return campInstantOf(day, edge === 'start' ? 0 : MINUTES_PER_DAY);
 };
 
 /**
  * Admin view at `/admin/forum-protocol`: the forum's protocol, newest first, filtered by topic,
  * person, capacity, action and time. Read only; the table refuses every write but an insert.
- * For the same people who manage the forum topics, `hasAdminOrWebAccess`.
+ * For the same people who manage the forum topics, `canManageForum`.
  */
 export default async function ForumProtocolView({
   initPageResult,
@@ -166,7 +169,7 @@ export default async function ForumProtocolView({
   const { req, permissions, visibleEntities, locale: adminLocale } = initPageResult;
   const { payload, i18n, user } = req;
   const adminRoute = payload.config.routes.admin;
-  if (!user || !hasAdminOrWebAccess({ req })) redirect(adminRoute);
+  if (!user || !canManageForum({ req })) redirect(adminRoute);
   const locale: Locale = getAdminLocale(i18n);
 
   const parameter = (name: string): string | undefined => {
@@ -179,8 +182,8 @@ export default async function ForumProtocolView({
     (value) => value === parameter('action'),
   );
   const person = parameter('person');
-  const from = parseDate(parameter('from'), false);
-  const until = parseDate(parameter('until'), true);
+  const from = midnightOf(parameter('from'), 'start');
+  const until = midnightOf(parameter('until'), 'end');
 
   const where: Prisma.ForumAuditEventWhereInput = {
     ...(topic === undefined ? {} : { chatId: topic }),
@@ -199,7 +202,7 @@ export default async function ForumProtocolView({
       : {
           createdAt: {
             ...(from === undefined ? {} : { gte: from }),
-            ...(until === undefined ? {} : { lte: until }),
+            ...(until === undefined ? {} : { lt: until }),
           },
         }),
   };

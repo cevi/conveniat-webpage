@@ -78,9 +78,39 @@
   --color-white: #ffffff;
 
   --color-orange-500: #ffa500;
+
+  /* the app's colours by role, see tailwind.config.ts: the chat messages in the admin use them */
+  --color-line: #e1e6e2;
+  --color-heading: #2f3b33;
+  --color-tint: #eef3ee;
+  --color-tint-line: #d3ddd5;
+  --color-quiet: #eef1ee;
+  --color-danger: #c41333;
+  --color-danger-soft: #fff1f1;
+  --color-danger-text: #9f1230;
+  --color-danger-line: #fecdd0;
 }
 
 /* the admin panel is never the app, so shared components keep their `site:` focus styles here,
    see globals.scss */
 @custom-variant site (&);
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* The chat of an emergency alert draws the app's messages, which know the app's light colours only.
+   Here they take neutral ones that follow the admin's theme. */
+.admin-chat-log {
+  --color-white: var(--theme-elevation-100);
+  --color-line: transparent;
+  --color-quiet: var(--theme-elevation-100);
+  --color-green-900: var(--theme-elevation-800);
+  --color-green-700: var(--theme-elevation-600);
+  --color-conveniat-green: var(--theme-elevation-800);
+}
+
+[data-theme='dark'] .admin-chat-log {
+  --color-conveniat-green: #1f4a7a;
+}
+
+.admin-chat-log .bg-conveniat-green {
+  --color-white: #ffffff;
+}

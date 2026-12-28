@@ -1,6 +1,6 @@
 'use client';
 
-import { Skeleton } from '@/components/ui/skeleton';
+import { useDelayedVisibility } from '@/features/map/hooks/use-delayed-visibility';
 import { useIntersectionObserver } from '@/features/map/hooks/use-intersection-observer';
 import type {
   CampMapAnnotationPoint,
@@ -12,10 +12,11 @@ import type {
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
 import { Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import type React from 'react';
-import { Suspense, useRef } from 'react';
+import { useRef } from 'react';
 
 const mapLoadingText: StaticTranslationString = {
   en: 'Loading map …',
@@ -23,41 +24,50 @@ const mapLoadingText: StaticTranslationString = {
   fr: 'Chargement de la carte …',
 };
 
-/** The map's box in the quiet grey of a page loading, with a word on what is coming. */
+/** The map's box has the colour of the map from the first frame on. */
+const mapGroundClassName = 'bg-map-ground';
+
+const LOADING_NOTICE_DELAY_MS = 500;
+
+/** The map's empty ground, with a word on what is coming once that takes a moment. */
 const MapLoadingFallback: React.FC = () => {
   const locale = (useCurrentLocale(i18nConfig) as Locale | undefined) ?? 'de';
+  const isSlow = useDelayedVisibility(LOADING_NOTICE_DELAY_MS);
   return (
-    <div className="bg-quiet flex h-full w-full items-center justify-center">
-      <p
-        role="status"
-        className="flex items-center gap-2 rounded-full bg-white px-3.5 py-2 text-[13px] font-medium text-green-700 shadow-[0_2px_10px_rgba(0,0,0,0.15)]"
-      >
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        {mapLoadingText[locale]}
-      </p>
+    <div
+      role="status"
+      className={cn('flex h-full w-full items-center justify-center', mapGroundClassName)}
+    >
+      {isSlow && (
+        <p className="flex items-center gap-2 rounded-full bg-white px-3.5 py-2 text-[13px] font-medium text-green-700 shadow-[0_2px_10px_rgba(0,0,0,0.15)]">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          {mapLoadingText[locale]}
+        </p>
+      )}
     </div>
   );
 };
 
+// `dynamic` has a Suspense boundary of its own, so what shows until the code is here is its
+// `loading`; a fallback around it never shows
 const LazyMapLibreRenderer = dynamic(
   () => import('@/features/map/components/maplibre-renderer/map-renderer'),
-  {
-    ssr: false,
-  },
+  { ssr: false, loading: () => <MapLoadingFallback /> },
 );
 
-const MiniMapLoadingFallback: React.FC = () => <Skeleton className="h-full w-full rounded-none" />;
+const MiniMapLoadingFallback: React.FC = () => (
+  <div className={cn('h-full w-full', mapGroundClassName)} />
+);
 
 const LazyMiniMapLibreRenderer = dynamic(
   () => import('@/features/map/components/maplibre-renderer/map-renderer'),
-  {
-    ssr: false,
-  },
+  { ssr: false, loading: () => <MiniMapLoadingFallback /> },
 );
 
 export interface MapLibreRendererProperties {
   initialMapPose: InitialMapPose;
   ceviLogoMarkers: CeviLogoMarker[];
+  /** The only places to show. The map shows every place of the camp when both lists are omitted. */
   campMapAnnotationPoints?: CampMapAnnotationPoint[];
   campMapAnnotationPolygons?: CampMapAnnotationPolygon[];
   limitUsage?: boolean;
@@ -89,35 +99,36 @@ export const MapLibreRenderer = ({
   enableSearch,
   unavailableFallback,
   mapStyle,
-}: MapLibreRendererProperties): React.JSX.Element => {
+  children,
+}: MapLibreRendererProperties & {
+  /** What a page draws on its map; it reaches the map with `useMap`. */
+  children?: React.ReactNode;
+}): React.JSX.Element => {
   const reference = useRef<HTMLDivElement>(null);
   const isVisible = useIntersectionObserver(reference);
 
-  // default values for optional parameters
-  campMapAnnotationPoints ??= [];
-  campMapAnnotationPolygons ??= [];
-
   return (
-    <div ref={reference} className="h-full w-full">
+    // the panel of a place docks to this box on a desktop
+    <div ref={reference} className={cn('relative h-full w-full', mapGroundClassName)}>
       {isVisible ? (
-        <Suspense fallback={<MapLoadingFallback />}>
-          <LazyMapLibreRenderer
-            initialMapPose={initialMapPose}
-            ceviLogoMarkers={ceviLogoMarkers}
-            campMapAnnotationPoints={campMapAnnotationPoints}
-            campMapAnnotationPolygons={campMapAnnotationPolygons}
-            limitUsage={limitUsage}
-            validateStyle={validateStyle}
-            mapControlOptions={mapControlOptions}
-            {...(selectedAnnotationId !== undefined && { selectedAnnotationId })}
-            {...(hideDrawer !== undefined && { hideDrawer })}
-            {...(disableUrlSync !== undefined && { disableUrlSync })}
-            {...(disableFlyTo !== undefined && { disableFlyTo })}
-            {...(enableSearch !== undefined && { enableSearch })}
-            {...(unavailableFallback !== undefined && { unavailableFallback })}
-            {...(mapStyle !== undefined && { mapStyle })}
-          />
-        </Suspense>
+        <LazyMapLibreRenderer
+          initialMapPose={initialMapPose}
+          ceviLogoMarkers={ceviLogoMarkers}
+          {...(campMapAnnotationPoints !== undefined && { campMapAnnotationPoints })}
+          {...(campMapAnnotationPolygons !== undefined && { campMapAnnotationPolygons })}
+          limitUsage={limitUsage}
+          validateStyle={validateStyle}
+          mapControlOptions={mapControlOptions}
+          {...(selectedAnnotationId !== undefined && { selectedAnnotationId })}
+          {...(hideDrawer !== undefined && { hideDrawer })}
+          {...(disableUrlSync !== undefined && { disableUrlSync })}
+          {...(disableFlyTo !== undefined && { disableFlyTo })}
+          {...(enableSearch !== undefined && { enableSearch })}
+          {...(unavailableFallback !== undefined && { unavailableFallback })}
+          {...(mapStyle !== undefined && { mapStyle })}
+        >
+          {children}
+        </LazyMapLibreRenderer>
       ) : (
         <MapLoadingFallback />
       )}
@@ -144,31 +155,26 @@ export const MiniMapLibreRenderer = ({
   const reference = useRef<HTMLDivElement>(null);
   const isVisible = useIntersectionObserver(reference);
 
-  // default values for optional parameters
-  campMapAnnotationPoints ??= [];
-  campMapAnnotationPolygons ??= [];
-
   return (
-    <div ref={reference} className="h-full w-full">
+    // the panel of a place docks to this box on a desktop
+    <div ref={reference} className={cn('relative h-full w-full', mapGroundClassName)}>
       {isVisible ? (
-        <Suspense fallback={<MiniMapLoadingFallback />}>
-          <LazyMiniMapLibreRenderer
-            initialMapPose={initialMapPose}
-            ceviLogoMarkers={ceviLogoMarkers}
-            campMapAnnotationPoints={campMapAnnotationPoints}
-            campMapAnnotationPolygons={campMapAnnotationPolygons}
-            limitUsage={limitUsage}
-            validateStyle={validateStyle}
-            mapControlOptions={mapControlOptions}
-            {...(selectedAnnotationId !== undefined && { selectedAnnotationId })}
-            {...(hideDrawer !== undefined && { hideDrawer })}
-            {...(disableUrlSync !== undefined && { disableUrlSync })}
-            {...(disableFlyTo !== undefined && { disableFlyTo })}
-            {...(enableSearch !== undefined && { enableSearch })}
-            {...(unavailableFallback !== undefined && { unavailableFallback })}
-            {...(mapStyle !== undefined && { mapStyle })}
-          />
-        </Suspense>
+        <LazyMiniMapLibreRenderer
+          initialMapPose={initialMapPose}
+          ceviLogoMarkers={ceviLogoMarkers}
+          {...(campMapAnnotationPoints !== undefined && { campMapAnnotationPoints })}
+          {...(campMapAnnotationPolygons !== undefined && { campMapAnnotationPolygons })}
+          limitUsage={limitUsage}
+          validateStyle={validateStyle}
+          mapControlOptions={mapControlOptions}
+          {...(selectedAnnotationId !== undefined && { selectedAnnotationId })}
+          {...(hideDrawer !== undefined && { hideDrawer })}
+          {...(disableUrlSync !== undefined && { disableUrlSync })}
+          {...(disableFlyTo !== undefined && { disableFlyTo })}
+          {...(enableSearch !== undefined && { enableSearch })}
+          {...(unavailableFallback !== undefined && { unavailableFallback })}
+          {...(mapStyle !== undefined && { mapStyle })}
+        />
       ) : (
         <MiniMapLoadingFallback />
       )}

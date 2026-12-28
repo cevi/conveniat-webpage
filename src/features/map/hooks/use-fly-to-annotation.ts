@@ -2,15 +2,17 @@
 
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
+import type { Obstruction } from '@/features/map/utils/annotation-focus';
 import {
   ANNOTATION_DRAWER_ATTRIBUTE,
   ANNOTATION_FOCUS_MARGINS,
   getAnnotationFocusCoordinates,
   getFocusTargetPoint,
-  getObstructedBottomHeight,
+  getObstruction,
   getRecenteredMapCenterPoint,
   getUnobstructedRegion,
   isAnnotationComfortablyVisible,
+  MAP_SEARCH_ATTRIBUTE,
 } from '@/features/map/utils/annotation-focus';
 import type * as maplibregl from 'maplibre-gl';
 import { useEffect } from 'react';
@@ -18,30 +20,38 @@ import { useEffect } from 'react';
 const FLY_TO_DURATION_IN_MS = 1000;
 
 /**
- * Measures how much of the map canvas is covered by the annotation drawer.
+ * Measures how much of the map canvas the place details cover: the lower part under the sheet on a
+ * phone, the left part under the panel on a desktop. The search and its chips cover the top on a
+ * phone, and the column the panel stands in on a desktop.
  *
- * The drawer is a sibling of the map container and can be resized by the user, so its actual size
+ * They are a sibling of the map container and the user can resize the sheet, so their actual size
  * is read from the DOM instead of being assumed.
  *
- * @returns the covered height in CSS pixels, `0` if no drawer is open
+ * @returns the covered width and heights in CSS pixels, `0` where nothing covers the map
  */
-const measureDrawerObstruction = (map: maplibregl.Map): number => {
-  const drawer = (map.getContainer().parentElement ?? document).querySelector(
-    `[${ANNOTATION_DRAWER_ATTRIBUTE}]`,
-  );
-  if (!drawer) return 0;
+export const measureObstruction = (map: maplibregl.Map): Obstruction => {
+  const page = map.getContainer().parentElement ?? document;
+  const details = page.querySelector(`[${ANNOTATION_DRAWER_ATTRIBUTE}]`);
+  const search = page.querySelector(`[${MAP_SEARCH_ATTRIBUTE}]`);
+  if (details === null && search === null) return { left: 0, bottom: 0 };
 
-  return getObstructedBottomHeight(
-    map.getCanvas().getBoundingClientRect(),
-    drawer.getBoundingClientRect(),
-  );
+  const canvas = map.getCanvas().getBoundingClientRect();
+  const covered =
+    details === null
+      ? { left: 0, bottom: 0 }
+      : getObstruction(canvas, details.getBoundingClientRect());
+  if (search === null) return covered;
+  const searchBox = search.getBoundingClientRect();
+  return searchBox.right < canvas.right
+    ? { ...covered, left: Math.max(covered.left, searchBox.right - canvas.left) }
+    : { ...covered, top: Math.max(0, searchBox.bottom - canvas.top) };
 };
 
 /**
- * Moves the map so that the currently opened annotation is visible next to the annotation drawer.
+ * Moves the map so that the currently opened annotation is visible beside the place details.
  *
  * Nothing happens as long as the annotation already sits comfortably inside the part of the map
- * that the drawer does not cover — the map is only moved when the annotation would otherwise be
+ * that the details do not cover — the map is only moved when the annotation would otherwise be
  * hidden or clipped.
  *
  * The animation target is computed in screen space and turned back into coordinates with the map's
@@ -49,7 +59,7 @@ const measureDrawerObstruction = (map: maplibregl.Map): number => {
  * offset in degrees (as used previously) is only correct for one specific zoom level and for a
  * north-up map, and pushes the annotation off-screen otherwise.
  *
- * @param annotation the annotation whose details drawer is open
+ * @param annotation the annotation whose details are open
  * @param enabled set to `false` to disable the automatic movement entirely
  */
 export const useFlyToAnnotation = (
@@ -82,7 +92,7 @@ export const useFlyToAnnotation = (
       }
       const canvasSize = { width: canvas.clientWidth, height: canvas.clientHeight };
 
-      const unobstructedRegion = getUnobstructedRegion(canvasSize, measureDrawerObstruction(map));
+      const unobstructedRegion = getUnobstructedRegion(canvasSize, measureObstruction(map));
       const annotationPoint = map.project(coordinates);
 
       if (

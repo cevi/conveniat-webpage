@@ -107,8 +107,6 @@ import { default as default_21263b6fe7dc3e11d51b30d1ee20d433 } from '@/features/
 import { default as default_6f32ab4bbcf6fb111c3fe87675a4a1c3 } from '@/features/payload-cms/payload-cms/components/workflow-results/workflow-results-cell'
 import { default as default_c671a40aa094e16dd185957e6f1a1b99 } from '@/features/payload-cms/payload-cms/components/workflow-results/workflow-results-field'
 import { default as default_168c8ff1f0fec04eb904cf9d3e9d2f4b } from '@/features/payload-cms/payload-cms/components/form-submissions/resend-mail-cell'
-import { LinkToDoc as LinkToDoc_aead06e4cbf6b2620c5c51c9ab283634 } from '@payloadcms/plugin-search/client'
-import { ReindexButton as ReindexButton_aead06e4cbf6b2620c5c51c9ab283634 } from '@payloadcms/plugin-search/client'
 import { FormatField as FormatField_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { LimitField as LimitField_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { Page as Page_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
@@ -122,6 +120,8 @@ import { ExportPreview as ExportPreview_cdf7e044479f899a31f804427d568b36 } from 
 import { ExportSaveButton as ExportSaveButton_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { ImportPreview as ImportPreview_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { ImportSaveButton as ImportSaveButton_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
+import { LinkToDoc as LinkToDoc_aead06e4cbf6b2620c5c51c9ab283634 } from '@payloadcms/plugin-search/client'
+import { ReindexButton as ReindexButton_aead06e4cbf6b2620c5c51c9ab283634 } from '@payloadcms/plugin-search/client'
 import { default as default_81825f6bb9b5694ec3ddbac3cb64060b } from '@/features/payload-cms/payload-cms/components/mcp-connector/mcp-connector-instructions'
 import { default as default_d37e91e5b9afb343d4dc268d1c9ab212 } from '@/features/payload-cms/payload-cms/components/simple-json-field'
 import { default as default_b88029698d058420c6ac4a1d03de1941 } from '@/features/payload-cms/payload-cms/components/jobs-summary-banner'
@@ -147,8 +147,11 @@ import { ConveniatLogo as ConveniatLogo_1dcd95bfbb6787f73675c94df91c942d } from 
 import { default as default_d432a7de1921f0e10a01eefbe71b022a } from '@/features/payload-cms/payload-cms/components/login-page/admin-panel-login-page'
 import { default as default_a79319ae20aa3b9aa7415044aaf68603 } from '@/features/payload-cms/payload-cms/components/dashboard-welcome-banner'
 import { UploadSizeGuard as UploadSizeGuard_eaeb4abe4034540768dce4d0ae049678 } from '@/features/payload-cms/payload-cms/components/upload-size-guard'
+import { DocumentUploads as DocumentUploads_2d5a23cb5bbbcaee2f83100dfee0a2c7 } from '@/features/payload-cms/payload-cms/components/document-uploads'
+import { FormStateWithoutFiles as FormStateWithoutFiles_38e4b596ceb8f9512b2f7313a2b786d1 } from '@/features/payload-cms/payload-cms/components/form-state-without-files'
 import { ImportExportProvider as ImportExportProvider_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { default as default_1e4b7ed358a9b39713ba1bd44bbcc1f1 } from '@/features/payload-cms/payload-cms/views/access-overview-view'
+import { default as default_192499a171d622819bcdb206e6914963 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-view'
 import { default as default_817448654e157f5910ed2cdc349d2477 } from '@/features/payload-cms/payload-cms/views/forum-protocol-view'
 import { default as default_dbd7fa7f7e394074f3d89896acb3145a } from '@/features/payload-cms/payload-cms/views/merge-users-view'
 import { default as default_bddf5124e0a255102b491a3f76a08f03 } from '@/features/payload-cms/payload-cms/views/hof-shift-quota-view'
@@ -273,8 +276,6 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/components/workflow-results/workflow-results-cell#default": default_6f32ab4bbcf6fb111c3fe87675a4a1c3,
   "@/features/payload-cms/payload-cms/components/workflow-results/workflow-results-field#default": default_c671a40aa094e16dd185957e6f1a1b99,
   "@/features/payload-cms/payload-cms/components/form-submissions/resend-mail-cell#default": default_168c8ff1f0fec04eb904cf9d3e9d2f4b,
-  "@payloadcms/plugin-search/client#LinkToDoc": LinkToDoc_aead06e4cbf6b2620c5c51c9ab283634,
-  "@payloadcms/plugin-search/client#ReindexButton": ReindexButton_aead06e4cbf6b2620c5c51c9ab283634,
   "@payloadcms/plugin-import-export/rsc#FormatField": FormatField_cdf7e044479f899a31f804427d568b36,
   "@payloadcms/plugin-import-export/rsc#LimitField": LimitField_cdf7e044479f899a31f804427d568b36,
   "@payloadcms/plugin-import-export/rsc#Page": Page_cdf7e044479f899a31f804427d568b36,
@@ -288,6 +289,8 @@ export const importMap = {
   "@payloadcms/plugin-import-export/rsc#ExportSaveButton": ExportSaveButton_cdf7e044479f899a31f804427d568b36,
   "@payloadcms/plugin-import-export/rsc#ImportPreview": ImportPreview_cdf7e044479f899a31f804427d568b36,
   "@payloadcms/plugin-import-export/rsc#ImportSaveButton": ImportSaveButton_cdf7e044479f899a31f804427d568b36,
+  "@payloadcms/plugin-search/client#LinkToDoc": LinkToDoc_aead06e4cbf6b2620c5c51c9ab283634,
+  "@payloadcms/plugin-search/client#ReindexButton": ReindexButton_aead06e4cbf6b2620c5c51c9ab283634,
   "@/features/payload-cms/payload-cms/components/mcp-connector/mcp-connector-instructions#default": default_81825f6bb9b5694ec3ddbac3cb64060b,
   "@/features/payload-cms/payload-cms/components/simple-json-field#default": default_d37e91e5b9afb343d4dc268d1c9ab212,
   "@/features/payload-cms/payload-cms/components/jobs-summary-banner#default": default_b88029698d058420c6ac4a1d03de1941,
@@ -313,8 +316,11 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/components/login-page/admin-panel-login-page#default": default_d432a7de1921f0e10a01eefbe71b022a,
   "@/features/payload-cms/payload-cms/components/dashboard-welcome-banner#default": default_a79319ae20aa3b9aa7415044aaf68603,
   "@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard": UploadSizeGuard_eaeb4abe4034540768dce4d0ae049678,
+  "@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads": DocumentUploads_2d5a23cb5bbbcaee2f83100dfee0a2c7,
+  "@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles": FormStateWithoutFiles_38e4b596ceb8f9512b2f7313a2b786d1,
   "@payloadcms/plugin-import-export/rsc#ImportExportProvider": ImportExportProvider_cdf7e044479f899a31f804427d568b36,
   "@/features/payload-cms/payload-cms/views/access-overview-view#default": default_1e4b7ed358a9b39713ba1bd44bbcc1f1,
+  "@/features/payload-cms/payload-cms/audit-log/audit-log-view#default": default_192499a171d622819bcdb206e6914963,
   "@/features/payload-cms/payload-cms/views/forum-protocol-view#default": default_817448654e157f5910ed2cdc349d2477,
   "@/features/payload-cms/payload-cms/views/merge-users-view#default": default_dbd7fa7f7e394074f3d89896acb3145a,
   "@/features/payload-cms/payload-cms/views/hof-shift-quota-view#default": default_bddf5124e0a255102b491a3f76a08f03,

@@ -9,7 +9,9 @@ jest.mock('@/config/environment-variables', () => ({
     // the groups the forum's rights read, none of them held here
     CEVIDB_GROUP_FULL_ADMIN: [],
     CEVIDB_GROUP_WEB_CORE_TEAM: [],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_LVZ: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -82,7 +84,11 @@ let audit: Record<string, unknown>[];
 const prisma = {
   $transaction: <T>(callback: (tx: unknown) => Promise<T>): Promise<T> => callback(prisma),
   $executeRaw: (): Promise<number> => Promise.resolve(0),
-  chat: { findUnique: (): Promise<unknown> => Promise.resolve({ type: ChatType.FORUM }) },
+  chat: {
+    findUnique: (): Promise<unknown> => Promise.resolve({ type: ChatType.FORUM }),
+    // hiding a post is the content change the chat's resync sees, see `Chat.contentChangeSeq`
+    update: (): Promise<void> => Promise.resolve(),
+  },
   message: {
     findUnique: (): Promise<unknown> =>
       Promise.resolve({

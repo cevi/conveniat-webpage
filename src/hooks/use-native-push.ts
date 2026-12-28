@@ -1,10 +1,13 @@
 'use client';
+import { useAuthStatus } from '@/hooks/use-auth-status';
 import { usePreference } from '@/hooks/use-preference';
 import { usePushNavigation } from '@/hooks/use-push-navigation';
 import type { NotificationType } from '@/lib/notification-type';
+import { forgetOnboardingComplete } from '@/lib/onboarding-complete';
 import { readPreference, writePreference } from '@/lib/preferences';
 import { useOptionalTrpcQueries, useTRPC } from '@/trpc/client';
 import { Cookie } from '@/types/types';
+import { isCookieTrue } from '@/utils/cookie-utils';
 import {
   type ConversationMessage,
   type NativeShowNotificationRequest,
@@ -384,10 +387,10 @@ export interface NativePushLogEntry {
 }
 
 /**
- * Events of the app that some instance of the hook handled. Shared by all of them, because the
- * app keeps an event in `AppWebViewNativePush.events` after it was handled: the settings page
- * mounts the hook again and must not open a notification the provider already opened. Only
- * the buffer is checked against it, a live event goes to every instance.
+ * Events of the app that were handled. Kept outside the hook, because the app keeps an event in
+ * `AppWebViewNativePush.events` after it was handled: the hook reads that buffer again when it
+ * mounts or its effect runs again, and must not open a notification a second time. Only the
+ * buffer is checked against it.
  */
 const handledEventIds = new Set<string>();
 
@@ -396,6 +399,8 @@ export function useNativePush(): {
   status: NativePushStatus;
   hasToken: boolean;
   isRegisteredOnBackend: boolean;
+  /** The server refused or missed this phone's token and never stored it, so no push arrives. */
+  hasRegistrationFailed: boolean;
   isUnauthenticated: boolean;
   /** The user turned push off on this device. Kept across restarts, logouts and new tokens. */
   isOptedOut: boolean;
@@ -412,6 +417,7 @@ export function useNativePush(): {
   const [status, setStatus] = useState<NativePushStatus>('unknown');
   const [hasToken, setHasToken] = useState(false);
   const [isRegisteredOnBackend, setIsRegisteredOnBackend] = useState(false);
+  const [hasRegistrationFailed, setHasRegistrationFailed] = useState(false);
   const [isUnauthenticated, setIsUnauthenticated] = useState(false);
   const [logs, setLogs] = useState<NativePushLogEntry[]>([]);
   const [lastError, setLastError] = useState<string | undefined>();
@@ -427,9 +433,19 @@ export function useNativePush(): {
    */
   const registeredTokenReference = useRef<string | undefined>(undefined);
   const registrationInFlightReference = useRef<string | undefined>(undefined);
+  /**
+   * Whether the system showed notifications at the last registration of
+   * `registeredTokenReference`. A change, turned off or on in the phone's settings, is new
+   * information about the same token and is registered again.
+   */
+  const registeredNotificationsEnabledReference = useRef<boolean | undefined>(undefined);
   /** Token already removed from the backend because it arrived while push is opted out. */
   const optedOutTokenReference = useRef<string | undefined>(undefined);
+  /** What the latest token event without a session still has to tell the backend after a login. */
+  const heldTokenUpdateReference = useRef<(() => void) | undefined>(undefined);
+  const hasSessionReference = useRef(false);
   const isOptedOut = usePreference('native-push-opted-out');
+  const authStatus = useAuthStatus();
 
   const addLog = (message: string, data?: unknown): void => {
     const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
@@ -476,11 +492,15 @@ export function useNativePush(): {
       token: string,
       platform: 'ios' | 'android',
       rendersChatNotifications: boolean,
+      notificationsEnabled: boolean,
     ): Promise<void> => {
       // A repeat emission for a token that is already registered, or one whose call is
       // still open, carries no new information - it only adds a competitor for the same
       // row. A failed attempt clears both, so a genuine retry still gets through.
-      if (registeredTokenReference.current === token) {
+      if (
+        registeredTokenReference.current === token &&
+        registeredNotificationsEnabledReference.current === notificationsEnabled
+      ) {
         console.log('[NativePush:PWA] registerDevice: token already registered, skipping');
         return;
       }
@@ -489,17 +509,37 @@ export function useNativePush(): {
         return;
       }
       registrationInFlightReference.current = token;
+      setHasRegistrationFailed(false);
 
       try {
-        console.log('[NativePush:PWA] calling registerDevice: platform =', platform);
-        addLog(`Calling registerDevice: platform=${platform}`);
+        console.log(
+          '[NativePush:PWA] calling registerDevice: platform =',
+          platform,
+          '| notificationsEnabled =',
+          notificationsEnabled,
+        );
+        addLog(
+          `Calling registerDevice: platform=${platform}, notificationsEnabled=${String(notificationsEnabled)}`,
+        );
         const { getOrCreateDeviceId } = await import('@/utils/device-id');
         const deviceId = getOrCreateDeviceId();
-        await registerDevice({ token, platform, deviceId, rendersChatNotifications });
+        const result = await registerDevice({
+          token,
+          platform,
+          deviceId,
+          rendersChatNotifications,
+          notificationsEnabled,
+        });
+        // A replica still on the previous release answers without `isStored`; it stored the row.
+        const isStored = (result as { isStored?: boolean }).isStored !== false;
         registeredTokenReference.current = token;
-        console.log('[NativePush:PWA] registerDevice: success');
-        addLog(`registerDevice: success`);
-        setIsRegisteredOnBackend(true);
+        registeredNotificationsEnabledReference.current = notificationsEnabled;
+        // A phone with notifications off and no subscription yet gets none; it registers
+        // once they are on.
+        if (isStored) writePreference('native-push-registered-token', token);
+        console.log('[NativePush:PWA] registerDevice: success, stored =', isStored);
+        addLog(`registerDevice: success, stored=${String(isStored)}`);
+        setIsRegisteredOnBackend(isStored);
         setIsUnauthenticated(false);
         setLastError(undefined);
       } catch (error: unknown) {
@@ -513,6 +553,7 @@ export function useNativePush(): {
         console.error('[NativePush:PWA] registerDevice: failed', error);
         addLog(`registerDevice failed: ${errorMessage}`, error);
         setIsRegisteredOnBackend(false);
+        setHasRegistrationFailed(readPreference('native-push-registered-token') !== token);
 
         const isAuthError =
           errorMessage.toLowerCase().includes('user not authenticated') ||
@@ -545,6 +586,18 @@ export function useNativePush(): {
       }
     };
 
+    // A subscription belongs to an account, and without a session the server answers 401,
+    // which signs out and sends the page to the login step: a guest, or the page right after a
+    // logout. The update waits for a session instead. An expired session reaches the login
+    // step through `useOnboardingRecheck`, which asks the server itself.
+    const updateSubscription = (update: () => void): void => {
+      if (hasSessionReference.current) {
+        update();
+      } else {
+        heldTokenUpdateReference.current = update;
+      }
+    };
+
     const handleUnregisterDevice = async (
       token: string,
       platform: 'ios' | 'android',
@@ -553,6 +606,9 @@ export function useNativePush(): {
       // through instead of treating it as already registered.
       if (registeredTokenReference.current === token) {
         registeredTokenReference.current = undefined;
+      }
+      if (readPreference('native-push-registered-token') === token) {
+        writePreference('native-push-registered-token', '');
       }
 
       try {
@@ -643,24 +699,49 @@ export function useNativePush(): {
           // Android builds that draw a chat's notification themselves say so with the token;
           // the server then sends them chat messages as data, see `push-transport`.
           const rendersChatNotifications = payload['rendersChatNotifications'] === true;
+          // Whether the phone's settings let the app's notifications through. App builds that
+          // read the token only while they did leave it out.
+          const notificationsEnabled = payload['notificationsEnabled'] !== false;
           console.log('[NativePush:PWA] token received: platform =', platform);
           if (typeof token === 'string' && typeof platform === 'string') {
             // The native shell has Firebase issue a new token right after deleting one and
             // reports it on every resume, so a token turning up is no sign the user wants
             // push. While they opted out it is not registered, and removed from the backend
             // once in case an earlier build or a failed delete left it there.
-            if (!readPreference('native-push-opted-out')) {
+            updateSubscription(() => {
+              if (readPreference('native-push-opted-out')) {
+                if (optedOutTokenReference.current !== token) {
+                  optedOutTokenReference.current = token;
+                  void handleUnregisterDevice(token, platform as 'ios' | 'android');
+                }
+                return;
+              }
               optedOutTokenReference.current = undefined;
+              // Notifications off and no subscription of this token to update: Android hands out
+              // a token before the user was ever asked, and a subscription nothing is sent to
+              // helps nobody. It registers once they are on.
+              if (
+                !notificationsEnabled &&
+                readPreference('native-push-registered-token') !== token
+              ) {
+                console.log(
+                  '[NativePush:PWA] notifications off for an unregistered token, skipping',
+                );
+                return;
+              }
               void handleRegisterDevice(
                 token,
                 platform as 'ios' | 'android',
                 rendersChatNotifications,
+                notificationsEnabled,
               );
-            } else if (optedOutTokenReference.current !== token) {
-              optedOutTokenReference.current = token;
-              void handleUnregisterDevice(token, platform as 'ios' | 'android');
-            }
-            setStatus('granted');
+            });
+            // A token does not say that push is allowed: Android issues one without permission. The
+            // status the app sends along does.
+            setStatus((previous) => {
+              if (previous !== 'unknown') return previous;
+              return notificationsEnabled ? 'granted' : 'denied';
+            });
             setHasToken(true);
             setLastError(undefined);
           }
@@ -675,7 +756,9 @@ export function useNativePush(): {
           const platform = payload['platform'];
           console.log('[NativePush:PWA] token deleted: platform =', platform);
           if (typeof token === 'string' && typeof platform === 'string') {
-            void handleUnregisterDevice(token, platform as 'ios' | 'android');
+            updateSubscription(() => {
+              void handleUnregisterDevice(token, platform as 'ios' | 'android');
+            });
           }
           setHasToken(false);
           setStatus('prompt');
@@ -711,6 +794,9 @@ export function useNativePush(): {
         case 'notification': {
           const rawUrl = extractTargetUrl(payload);
           const targetChatId = rawUrl === undefined ? undefined : chatIdOfTarget(rawUrl);
+          // The id of the message the push announces, read from the push's data payload:
+          // the top-level `messageId` of a normalised Firebase message is Firebase's own.
+          const chatMessageId = extractMessageIdentifier(payload);
 
           console.log(
             `[Chat][FCM] Foreground push message received (chat: ${targetChatId ?? 'unknown'}).`,
@@ -723,8 +809,8 @@ export function useNativePush(): {
             markDelivered({ id: receivedLogId });
           }
 
-          // Refresh query cache in background
-          refreshChatOfPush(trpcQueries, targetChatId);
+          // Refresh query cache in background, unless the stream already cached the message.
+          refreshChatOfPush(trpcQueries, targetChatId, chatMessageId);
 
           const { title: notificationTitle, body: notificationBody } =
             extractNotificationTitleAndBody(payload);
@@ -744,7 +830,7 @@ export function useNativePush(): {
           // de-duplicates against the same message arriving over SSE.
           notifyForegroundMessage({
             chatId: targetChatId,
-            messageId: extractMessageIdentifier(payload),
+            messageId: chatMessageId,
             title: notificationTitle,
             body: notificationBody,
             targetPath,
@@ -876,8 +962,18 @@ export function useNativePush(): {
     trpcQueries,
   ]);
 
+  // Whoever has a session gets the held token update and is no guest any more.
+  useEffect(() => {
+    hasSessionReference.current = authStatus === 'authenticated';
+    if (authStatus !== 'authenticated') return;
+    // A guest was never asked for push, so the next start runs the onboarding for that step.
+    if (isCookieTrue(Cookie.HAS_SKIPPED_AUTH)) forgetOnboardingComplete();
+    Cookies.remove(Cookie.HAS_SKIPPED_AUTH);
+    heldTokenUpdateReference.current?.();
+    heldTokenUpdateReference.current = undefined;
+  }, [authStatus]);
+
   const requestPermission = (): void => {
-    Cookies.remove(Cookie.SKIP_PUSH_NOTIFICATION);
     writePreference('native-push-opted-out', false);
     addLog('requestPermission() called');
     setLastError(undefined);
@@ -942,7 +1038,6 @@ export function useNativePush(): {
   };
 
   const openSettings = (): void => {
-    Cookies.remove(Cookie.SKIP_PUSH_NOTIFICATION);
     writePreference('native-push-opted-out', false);
     addLog('openSettings() called');
     setLastError(undefined);
@@ -957,6 +1052,7 @@ export function useNativePush(): {
     status,
     hasToken,
     isRegisteredOnBackend,
+    hasRegistrationFailed,
     isUnauthenticated,
     isOptedOut,
     requestPermission,

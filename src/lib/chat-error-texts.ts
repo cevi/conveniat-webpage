@@ -37,6 +37,56 @@ export const chatErrorTexts = {
     en: 'Messaging is switched off right now. Please try again later.',
     fr: 'Les messages sont désactivés pour le moment. Réessaie plus tard.',
   },
+  chatArchived: {
+    de: 'Dieser Chat ist geschlossen. Du kannst keine Nachrichten mehr senden.',
+    en: 'This chat is closed. You cannot send messages any more.',
+    fr: 'Ce chat est fermé. Tu ne peux plus envoyer de messages.',
+  },
+  chatClosed: {
+    de: 'Dieser Chat wurde geschlossen. Du kannst keine Nachrichten mehr senden.',
+    en: 'This chat has been closed. You cannot send messages any more.',
+    fr: 'Ce chat a été fermé. Tu ne peux plus envoyer de messages.',
+  },
+  cannotHideAnnouncement: {
+    de: 'Ankündigungen können nicht ausgeblendet werden. Du kannst sie stummschalten.',
+    en: 'Announcements cannot be hidden. You can mute them instead.',
+    fr: 'Les annonces ne peuvent pas être masquées. Tu peux les mettre en sourdine.',
+  },
+  cannotHideOpenEmergency: {
+    de: 'Offene Notfall-Chats können nicht ausgeblendet werden.',
+    en: 'Open emergency chats cannot be hidden.',
+    fr: 'Les chats d’urgence ouverts ne peuvent pas être masqués.',
+  },
+  cannotMuteHelpChat: {
+    de: 'Notfall-Chats können nicht stummgeschaltet werden.',
+    en: 'Emergency chats cannot be muted.',
+    fr: 'Les chats d’urgence ne peuvent pas être mis en sourdine.',
+  },
+  cannotCloseChat: {
+    de: 'Nur Admins und Besitzer/-innen können eine Gruppe für alle schliessen.',
+    en: 'Only admins and owners can close a group for everyone.',
+    fr: 'Seuls les admins et propriétaires peuvent fermer un groupe pour tout le monde.',
+  },
+  chatAlreadyClosed: {
+    de: 'Dieser Chat ist bereits geschlossen.',
+    en: 'This chat is already closed.',
+    fr: 'Ce chat est déjà fermé.',
+  },
+  cannotLeaveChat: {
+    de: 'Dieser Chat kann nicht verlassen werden.',
+    en: 'This chat cannot be left.',
+    fr: 'Ce chat ne peut pas être quitté.',
+  },
+  noGroupSuccessor: {
+    de: 'Niemand sonst in dieser Gruppe kann sie übernehmen. Schliesse den Chat stattdessen für alle.',
+    en: 'Nobody else in this group can take it over. Close the chat for everyone instead.',
+    fr: 'Personne d’autre dans ce groupe ne peut le reprendre. Ferme-le plutôt pour tout le monde.',
+  },
+  tooManyChanges: {
+    de: 'Du hast in kurzer Zeit sehr viel geändert. Warte einen Moment.',
+    en: 'You changed a lot in a short time. Wait a moment.',
+    fr: 'Tu as beaucoup modifié en peu de temps. Attends un instant.',
+  },
   imagesDisabled: {
     de: 'In diesem Chat können keine Bilder gesendet werden.',
     en: 'Images cannot be sent in this chat.',
