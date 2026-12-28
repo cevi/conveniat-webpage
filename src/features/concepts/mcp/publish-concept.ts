@@ -66,7 +66,12 @@ export const setConceptPublished = async (
     if (problems.length > 0) {
       return `Error: not published. ${problems.map(({ message }) => message.en).join(' ')}`;
     }
-    await payload.update({ ...write, draft: false, data: { _status: 'published' } });
+    await payload.update({
+      ...write,
+      draft: false,
+      data: { _status: 'published' },
+      context: { isViaMcp: true },
+    });
     return `Published concept-pages/${id} at ${CONCEPT_PATH}/${draft.slug}.`;
   });
   return outcome ?? 'Error: somebody else is changing this page right now. Try again in a moment.';

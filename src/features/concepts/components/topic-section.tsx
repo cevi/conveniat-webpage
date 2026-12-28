@@ -8,74 +8,81 @@ import {
   labelClassNames,
   topicTitleClassName,
 } from '@/features/concepts/components/concept-styles';
-import { PictureViewer } from '@/features/concepts/components/picture-viewer';
+import { EditableText } from '@/features/concepts/components/editable-text';
 import { QuestionBox } from '@/features/concepts/components/question-box';
 import { Blocks } from '@/features/concepts/components/rich-text';
-import { TopicMargin } from '@/features/concepts/components/topic-margin';
+import { SheetRow } from '@/features/concepts/components/sheet-row';
+import { TextHistory } from '@/features/concepts/components/text-history';
+import { TopicNotes } from '@/features/concepts/components/topic-notes';
 import { topicAnchor } from '@/features/concepts/markdown/visible-topics';
 import { conceptText } from '@/features/concepts/texts';
 import type { ConceptBlock, ConceptTopic } from '@/features/concepts/types';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
 
-const TopicBlock: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, topicKey }) => {
+const isBox = ({ type }: ConceptBlock): boolean => type === 'question' || type === 'appTeam';
+
+/** The text between two boxes stays together, as an open field may hold several of its blocks. */
+const TopicBlocks: React.FC<{ blocks: ConceptBlock[]; topicKey: string }> = ({
+  blocks,
+  topicKey,
+}) => {
   const { locale } = useConcept().page;
-  if (block.type === 'question') return <QuestionBox question={block} topicKey={topicKey} />;
-  if (block.type === 'appTeam') {
-    return (
-      <div className={cn(boxClassName, boxClassNames.appTeam, 'my-[14px]')}>
-        <p className={cn(labelClassName, labelClassNames.appTeam, 'mb-[4px]')}>
-          {conceptText('appTeam', locale)}
-        </p>
-        <Blocks blocks={block.children} topicKey={topicKey} />
-      </div>
-    );
+  const groups: ConceptBlock[][] = [];
+  for (const block of blocks) {
+    const last = groups.at(-1);
+    if (last?.[0] === undefined || isBox(block) || isBox(last[0])) groups.push([block]);
+    else last.push(block);
   }
-  return <Blocks blocks={[block]} topicKey={topicKey} />;
+  return groups.map((group, index) => {
+    const [box] = group;
+    if (box?.type === 'question') {
+      return <QuestionBox key={index} question={box} topicKey={topicKey} />;
+    }
+    if (box?.type === 'appTeam') {
+      return (
+        <div key={index} className={cn(boxClassName, boxClassNames.appTeam, 'my-[14px]')}>
+          <p className={cn(labelClassName, labelClassNames.appTeam, 'mb-[4px]')}>
+            {conceptText('appTeam', locale)}
+          </p>
+          <Blocks blocks={box.children} topicKey={topicKey} />
+        </div>
+      );
+    }
+    return <Blocks key={index} blocks={group} topicKey={topicKey} />;
+  });
 };
 
-/**
- * One topic: its pictures on the left, its text and questions in the middle, what people wrote on
- * the right. A wide screenshot with steps takes the place of both columns.
- */
-export const TopicSection: React.FC<{ topic: ConceptTopic }> = ({ topic }) => {
-  const { key, title, blocks } = topic;
-  const isWide = blocks.some(({ type }) => type === 'steps');
-  const pictures = isWide
-    ? []
-    : blocks.flatMap((block) => (block.type === 'pictures' ? block.pictures : []));
-  const text = isWide ? blocks : blocks.filter(({ type }) => type !== 'pictures');
+const picturesIn = (blocks: readonly ConceptBlock[]): string[] =>
+  blocks.flatMap((block) => {
+    if (block.type === 'pictures') return block.pictures.map(({ key }) => key);
+    if (block.type === 'steps') return [block.picture.key];
+    return block.type === 'question' || block.type === 'appTeam' ? picturesIn(block.children) : [];
+  });
 
+/** One topic: its text on the sheet, and next to it what readers wrote about it. */
+export const TopicSection: React.FC<{ topic: ConceptTopic }> = ({ topic }) => {
+  const { key, title, titleSource, blocks } = topic;
   return (
-    <section
-      id={topicAnchor(key)}
-      className="mt-[38px] scroll-mt-[12px] border-t-2 border-[#dbe3de] pt-[26px]"
-    >
-      <h2 className={topicTitleClassName}>{title}</h2>
-      <div
-        className={cn(
-          'grid items-start gap-[14px] min-[1081px]:gap-[26px] sm:max-[1080px]:gap-[20px]',
-          pictures.length === 0
-            ? 'min-[1081px]:grid-cols-[minmax(0,1fr)_250px]'
-            : 'min-[1081px]:grid-cols-[270px_minmax(0,1fr)_250px] sm:max-[1080px]:grid-cols-[220px_minmax(0,1fr)]',
-        )}
+    <section id={topicAnchor(key)} aria-label={title} className="scroll-mt-[12px]">
+      <SheetRow
+        notes={
+          <TopicNotes
+            pictureKeys={picturesIn(blocks)}
+            questionKeys={blocks.flatMap((block) => (block.type === 'question' ? [block.key] : []))}
+          />
+        }
       >
-        {pictures.length > 0 && (
-          <div className="top-[16px] max-sm:mx-auto max-sm:w-full max-sm:max-w-[290px] sm:sticky sm:max-[1080px]:row-span-2">
-            <PictureViewer pictures={pictures} topicKey={key} />
-          </div>
-        )}
-        <div className="min-w-0">
-          {text.map((block, index) => (
-            <TopicBlock key={index} block={block} topicKey={key} />
-          ))}
+        <div className="border-t border-[#dbe3de] pt-[24px]">
+          <h2 className={topicTitleClassName}>
+            <EditableText topicKey={key} source={titleSource} kind="line">
+              {title}
+            </EditableText>
+          </h2>
+          <TextHistory topicKey={key} />
         </div>
-        <TopicMargin
-          topicKey={key}
-          topicTitle={title}
-          questionKeys={blocks.flatMap((block) => (block.type === 'question' ? [block.key] : []))}
-        />
-      </div>
+        <TopicBlocks blocks={blocks} topicKey={key} />
+      </SheetRow>
     </section>
   );
 };

@@ -1,4 +1,5 @@
 import { loadConceptItems, syncConceptItems } from '@/features/concepts/api/concept-items';
+import { loadLastTextChanges } from '@/features/concepts/api/concept-text-changes';
 import type { ParsedConcept } from '@/features/concepts/markdown/parse-page';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import { relationId } from '@/features/concepts/payload-cms/relation-id';
@@ -45,6 +46,7 @@ export const buildConceptFeedback = ({
   entries,
   viewer,
   includesArchived = false,
+  textChanges = {},
 }: {
   page: Pick<ConceptPage, 'publishedAt'>;
   parsed: ParsedConcept;
@@ -53,6 +55,7 @@ export const buildConceptFeedback = ({
   viewer: ConceptViewer;
   /** whether questions and tasks that are off the page count, for the MCP tools */
   includesArchived?: boolean;
+  textChanges?: ConceptFeedback['textChanges'];
 }): ConceptFeedback => {
   const seesOthers = viewer.kind === 'user' || viewer.seesOthers;
   const entriesOf = new Map<string, ConceptEntry[]>();
@@ -105,12 +108,10 @@ export const buildConceptFeedback = ({
 
   // a comment is there as long as somebody's text is on it
   const shown = items.filter(({ id, kind }) => kind === 'pin' && entriesOf.has(id));
-  const countPerPicture = new Map<string, number>();
   const pins = shown
     .toSorted((one, other) => (one.number ?? 0) - (other.number ?? 0))
-    .map((item): ConceptPin => {
-      const position = (countPerPicture.get(item.key) ?? 0) + 1;
-      countPerPicture.set(item.key, position);
+    .map((item, index): ConceptPin => {
+      const position = index + 1;
       const { closing } = closingOf(item);
       return {
         id: item.id,
@@ -124,7 +125,7 @@ export const buildConceptFeedback = ({
       };
     });
 
-  return { publishedAt: page.publishedAt ?? undefined, questions, tasks, pins };
+  return { publishedAt: page.publishedAt ?? undefined, questions, tasks, pins, textChanges };
 };
 
 export const loadConceptEntries = async (
@@ -148,9 +149,10 @@ export const loadConceptFeedback = async (
   viewer: ConceptViewer,
 ): Promise<ConceptFeedback> => {
   const parsed = parseConcept(page.topics);
-  const [storedItems, entries] = await Promise.all([
+  const [storedItems, entries, textChanges] = await Promise.all([
     loadConceptItems(payload, page.id),
     loadConceptEntries(payload, page.id),
+    loadLastTextChanges(payload, page.id, viewer),
   ]);
   let items = storedItems;
 
@@ -162,5 +164,5 @@ export const loadConceptFeedback = async (
     await syncConceptItems(payload, page);
     items = await loadConceptItems(payload, page.id);
   }
-  return buildConceptFeedback({ page, parsed, items, entries, viewer });
+  return buildConceptFeedback({ page, parsed, items, entries, viewer, textChanges });
 };

@@ -49,7 +49,7 @@ const loadPictures = async (
   });
   const pictures = await Promise.all(
     docs.map(async (image): Promise<[string, PdfPicture] | undefined> => {
-      const filename = pictureFilename(image, 'page');
+      const filename = pictureFilename(image);
       if (filename === undefined) return undefined;
       try {
         const { body } = await readPictureFile(filename);

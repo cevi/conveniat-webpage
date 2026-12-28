@@ -6,10 +6,18 @@ import type {
   ConceptInline,
   ConceptMark,
   ConceptPicture,
+  ConceptSource,
   ConceptStep,
   ConceptTopic,
 } from '@/features/concepts/types';
-import type { BlockContent, DefinitionContent, PhrasingContent, RootContent } from 'mdast';
+import type {
+  BlockContent,
+  DefinitionContent,
+  Image,
+  Nodes,
+  PhrasingContent,
+  RootContent,
+} from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmTableFromMarkdown } from 'mdast-util-gfm-table';
 import { gfmTable } from 'micromark-extension-gfm-table';
@@ -38,19 +46,28 @@ interface Segment {
   /** the name behind `:::`, undefined for the text between two blocks */
   block: string | undefined;
   attributes: string;
+  /** where its first line is in the topic */
+  offset: number;
   lines: string[];
 }
 
 type Report = (problem: ConceptProblem) => void;
 
 /** Cuts a topic at its `:::` lines. A fence of code keeps whatever stands in it. */
-const splitIntoSegments = (markdown: string, report: Report): Segment[] => {
-  const text = (): Segment => ({ block: undefined, attributes: '', lines: [] });
-  const segments: Segment[] = [text()];
+const splitIntoSegments = (lines: readonly string[], offset: number, report: Report): Segment[] => {
+  const text = (at: number): Segment => ({
+    block: undefined,
+    attributes: '',
+    offset: at,
+    lines: [],
+  });
+  const segments: Segment[] = [text(offset)];
   let fence: string | undefined;
+  let next = offset;
 
-  for (const line of markdown.split(/\r\n|\r|\n/)) {
-    const current = segments.at(-1) ?? text();
+  for (const line of lines) {
+    next += line.length + 1;
+    const current = segments.at(-1) ?? text(next);
     const mark = CODE_FENCE.exec(line)?.[1];
     if (fence !== undefined) {
       if (mark?.startsWith(fence) === true) fence = undefined;
@@ -66,9 +83,14 @@ const splitIntoSegments = (markdown: string, report: Report): Segment[] => {
     const start = BLOCK_START.exec(line);
     if (start !== null) {
       if (current.block !== undefined) report(conceptProblems.notClosed(current.block));
-      segments.push({ block: start[1] ?? '', attributes: start[2] ?? '', lines: [] });
+      segments.push({
+        block: start[1] ?? '',
+        attributes: start[2] ?? '',
+        offset: next,
+        lines: [],
+      });
     } else if (BLOCK_END.test(line) && current.block !== undefined) {
-      segments.push(text());
+      segments.push(text(next));
     } else {
       current.lines.push(line);
     }
@@ -84,16 +106,44 @@ const withPictures = (block: ConceptBlock[], pictures: ConceptPicture[]): Concep
 
 const isBlank = (children: ConceptInline[]): boolean => inlineToText(children).trim() === '';
 
+/** Reads Markdown that starts at `offset` of its topic. */
+type ToBlocks = (markdown: string, offset: number) => ConceptBlock[];
+
+/** The place of a node, or of what is written inside its marks, like a heading without its `##`. */
+const placeOf = (
+  offset: number,
+  first: Nodes | undefined,
+  last = first,
+): ConceptSource | undefined => {
+  const start = first?.position?.start.offset;
+  const end = last?.position?.end.offset;
+  return start === undefined || end === undefined
+    ? undefined
+    : { start: offset + start, end: offset + end };
+};
+
 /** Turns the Markdown inside one segment into our own blocks, which hold nothing we do not draw. */
 const createConverter = (
   report: Report,
 ): {
-  toBlocks: (markdown: string) => ConceptBlock[];
+  toBlocks: ToBlocks;
 } => {
-  const pictureOf = (source: string, alt: string): ConceptPicture | undefined => {
-    const key = source.startsWith(PICTURE_SCHEME) ? source.slice(PICTURE_SCHEME.length) : '';
-    if (isConceptKey(key)) return { key, caption: alt.trim() };
-    report(conceptProblems.badPicture(source));
+  // where the Markdown that is being read starts in its topic
+  let offset = 0;
+
+  const pictureOf = ({ url, alt, position }: Image): ConceptPicture | undefined => {
+    const key = url.startsWith(PICTURE_SCHEME) ? url.slice(PICTURE_SCHEME.length) : '';
+    if (isConceptKey(key)) {
+      // the caption ends where "](bild:key)" begins
+      const start = (position?.start.offset ?? 0) + '!['.length;
+      const end = (position?.end.offset ?? 0) - `](${url})`.length;
+      return {
+        key,
+        caption: (alt ?? '').trim(),
+        ...(end >= start ? { source: { start: offset + start, end: offset + end } } : {}),
+      };
+    }
+    report(conceptProblems.badPicture(url));
     return undefined;
   };
 
@@ -121,7 +171,7 @@ const createConverter = (
           return children;
         }
         case 'image': {
-          const picture = pictureOf(node.url, node.alt ?? '');
+          const picture = pictureOf(node);
           if (picture !== undefined) pictures.push(picture);
           return [];
         }
@@ -146,13 +196,25 @@ const createConverter = (
       case 'paragraph': {
         const pictures: ConceptPicture[] = [];
         const children = toInline(node.children, pictures);
-        return withPictures(isBlank(children) ? [] : [{ type: 'paragraph', children }], pictures);
+        return withPictures(
+          isBlank(children) ? [] : [{ type: 'paragraph', children, source: placeOf(offset, node) }],
+          pictures,
+        );
       }
       case 'heading': {
         const pictures: ConceptPicture[] = [];
         const children = toInline(node.children, pictures);
         return withPictures(
-          isBlank(children) ? [] : [{ type: 'heading', level: node.depth <= 3 ? 3 : 4, children }],
+          isBlank(children)
+            ? []
+            : [
+                {
+                  type: 'heading',
+                  level: node.depth <= 3 ? 3 : 4,
+                  children,
+                  source: placeOf(offset, node.children[0], node.children.at(-1)),
+                },
+              ],
           pictures,
         );
       }
@@ -163,24 +225,31 @@ const createConverter = (
             ordered: node.ordered === true,
             start: node.start ?? 1,
             items: node.children.map((item) => nested(item.children)),
+            source: placeOf(offset, node),
           },
         ];
       }
       case 'table': {
         const pictures: ConceptPicture[] = [];
         const [header, ...rows] = node.children.map((row) =>
-          row.children.map((cell) => toInline(cell.children, pictures)),
+          row.children.map((cell) => ({
+            children: toInline(cell.children, pictures),
+            source: placeOf(offset, cell.children[0], cell.children.at(-1)),
+          })),
         );
-        return withPictures([{ type: 'table', header: header ?? [], rows }], pictures);
+        return withPictures(
+          [{ type: 'table', header: header ?? [], rows, source: placeOf(offset, node) }],
+          pictures,
+        );
       }
       case 'blockquote': {
-        return [{ type: 'quote', children: nested(node.children) }];
+        return [{ type: 'quote', children: nested(node.children), source: placeOf(offset, node) }];
       }
       case 'code': {
-        return [{ type: 'code', value: node.value }];
+        return [{ type: 'code', value: node.value, source: placeOf(offset, node) }];
       }
       case 'thematicBreak': {
-        return [{ type: 'divider' }];
+        return [{ type: 'divider', source: placeOf(offset, node) }];
       }
       case 'html': {
         report(conceptProblems.html());
@@ -193,11 +262,13 @@ const createConverter = (
   };
 
   return {
-    toBlocks: (markdown) =>
-      fromMarkdown(markdown, {
+    toBlocks: (markdown, at): ConceptBlock[] => {
+      offset = at;
+      return fromMarkdown(markdown, {
         extensions: [gfmTable()],
         mdastExtensions: [gfmTableFromMarkdown()],
-      }).children.flatMap((node) => toBlock(node, 0)),
+      }).children.flatMap((node) => toBlock(node, 0));
+    },
   };
 };
 
@@ -211,13 +282,25 @@ const parseMark = (numbers: string): ConceptMark | undefined => {
   return { x, y, width, height };
 };
 
+/** How long the marks at the end of a step are, with the space before them. */
+const marksLength = (children: readonly ConceptInline[]): number => {
+  const last = children.at(-1);
+  return last?.type === 'text'
+    ? (/(?:\s*\{[\d.,\s]+\})+\s*$/.exec(last.value)?.[0].length ?? 0)
+    : 0;
+};
+
 /** Takes the `{left,top,width,height}` marks out of a step's text. */
 const takeMarks = (blocks: ConceptBlock[], report: Report): ConceptStep => {
   const marks: ConceptMark[] = [];
   const children = blocks.map((block): ConceptBlock => {
     if (block.type !== 'paragraph') return block;
+    // the marks behind the text are not a part of what can be changed on the page
+    const { source } = block;
+    const length = marksLength(block.children);
     return {
       ...block,
+      ...(source === undefined ? {} : { source: { ...source, end: source.end - length } }),
       children: block.children.map((node) => {
         if (node.type !== 'text') return node;
         const value = node.value.replaceAll(MARK, (whole, numbers: string) => {
@@ -255,20 +338,24 @@ const parseAttributes = (attributes: string): BlockAttributes => {
 /** The first heading or paragraph names a question or a task, the rest is what belongs to it. */
 const splitTitle = (
   blocks: ConceptBlock[],
-): { title: ConceptInline[]; children: ConceptBlock[] } => {
+): {
+  title: ConceptInline[];
+  titleSource?: ConceptSource | undefined;
+  children: ConceptBlock[];
+} => {
   const [first, ...children] = blocks;
   if (first?.type === 'heading' || first?.type === 'paragraph') {
-    return { title: first.children, children };
+    return { title: first.children, titleSource: first.source, children };
   }
   return { title: [], children: blocks };
 };
 
 const buildBlock = (
-  { block, attributes, lines }: Segment,
-  toBlocks: (markdown: string) => ConceptBlock[],
+  { block, attributes, offset, lines }: Segment,
+  toBlocks: ToBlocks,
   report: Report,
 ): ConceptBlock[] => {
-  const content = toBlocks(lines.join('\n'));
+  const content = toBlocks(lines.join('\n'), offset);
   if (block === undefined) return content;
 
   const { key, archived, fixedNumber } = parseAttributes(attributes);
@@ -287,7 +374,7 @@ const buildBlock = (
         report(conceptProblems.noKey(block));
         return content;
       }
-      const { title, children } = splitTitle(content);
+      const { title, titleSource, children } = splitTitle(content);
       const text = inlineToText(title).trim();
       if (text === '') report(conceptProblems.noText(block));
       return [
@@ -296,6 +383,7 @@ const buildBlock = (
           key,
           archived,
           title: text,
+          titleSource,
           children,
           ...(fixedNumber === undefined ? {} : { fixedNumber }),
         },
@@ -306,9 +394,9 @@ const buildBlock = (
         report(conceptProblems.noKey(block));
         return content;
       }
-      const { title, children } = splitTitle(content);
+      const { title, titleSource, children } = splitTitle(content);
       if (inlineToText(title).trim() === '') report(conceptProblems.noText(block));
-      return [{ type: 'task', key, archived, title, children }];
+      return [{ type: 'task', key, archived, title, titleSource, children }];
     }
     case 'schritte': {
       const pictures = content.flatMap((entry) =>
@@ -341,7 +429,10 @@ const buildBlock = (
   }
 };
 
-const TITLE = /^\s*##(?!#)\s+(.+?)\s*#*\s*$/;
+const TITLE = /^(\s*##(?!#)\s+)(.+?)\s*#*\s*$/;
+
+/** The text of a topic as every place in it counts, with one kind of line break. */
+export const normalizeMarkdown = (markdown: string): string => markdown.replaceAll(/\r\n?/g, '\n');
 
 /**
  * Reads the Markdown of one topic. It never throws: a draft may hold anything, so whatever is not
@@ -355,23 +446,31 @@ export const parseTopic = (
   const report: Report = (problem) => problems.push(problem);
   if (markdown.length > MAX_TOPIC_LENGTH) report(conceptProblems.tooLong(key));
 
-  const lines = markdown.slice(0, MAX_TOPIC_LENGTH).split(/\r\n|\r|\n/);
+  const lines = normalizeMarkdown(markdown).slice(0, MAX_TOPIC_LENGTH).split('\n');
   const first = lines.findIndex((line) => line.trim() !== '');
-  const heading = TITLE.exec(lines[first] ?? '')?.[1];
+  const [, marks = '', heading] = TITLE.exec(lines[first] ?? '') ?? [];
+  const lineStart = lines.slice(0, Math.max(0, first)).join('\n').length + (first > 0 ? 1 : 0);
   if (heading === undefined) report(conceptProblems.noTitle(key));
-  const body = heading === undefined ? lines : lines.slice(first + 1);
+  const [body, bodyStart] =
+    heading === undefined
+      ? [lines, 0]
+      : [lines.slice(first + 1), lineStart + (lines[first] ?? '').length + 1];
+  const titleStart = lineStart + marks.length;
 
   const { toBlocks } = createConverter(report);
-  const title =
-    heading === undefined
-      ? key
-      : toBlocks(heading)
-          .flatMap((block) => ('children' in block && block.type === 'paragraph' ? [block] : []))
-          .map((block) => inlineToText(block.children))
-          .join(' ') || heading;
+  const readTitle = (text: string): string => {
+    const plain = toBlocks(text, titleStart)
+      .flatMap((block) => ('children' in block && block.type === 'paragraph' ? [block] : []))
+      .map((block) => inlineToText(block.children))
+      .join(' ');
+    return plain === '' ? text : plain;
+  };
+  const title = heading === undefined ? key : readTitle(heading);
 
-  const blocks = splitIntoSegments(body.join('\n'), report).flatMap((segment) =>
+  const blocks = splitIntoSegments(body, bodyStart, report).flatMap((segment) =>
     buildBlock(segment, toBlocks, report),
   );
-  return { topic: { key, title, blocks }, problems };
+  const titleSource =
+    heading === undefined ? undefined : { start: titleStart, end: titleStart + heading.length };
+  return { topic: { key, title, titleSource, blocks }, problems };
 };

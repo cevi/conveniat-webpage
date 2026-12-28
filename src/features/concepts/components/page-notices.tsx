@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/buttons/button';
 import { useConcept } from '@/features/concepts/components/concept-context';
+import { EditBar } from '@/features/concepts/components/edit-bar';
 import { conceptErrorTexts } from '@/features/concepts/error-texts';
 import { conceptText } from '@/features/concepts/texts';
 import { useOnlineStatus } from '@/hooks/use-online-status';
@@ -39,11 +40,10 @@ const Notice: React.FC<{ children: React.ReactNode; isError?: boolean; canReload
 
 /** What a reader has to know wherever they are on the page, kept in sight while they scroll. */
 export const PageNotices: React.FC<{ hasLostAccess: boolean }> = ({ hasLostAccess }) => {
-  const { page, feedback } = useConcept();
-  const { locale, isPreview, publishedAt } = page;
+  const { page, editor } = useConcept();
+  const { locale } = page;
   const isOnline = useOnlineStatus();
-  const isOutdated = !isPreview && feedback.publishedAt !== publishedAt;
-  if (isOnline && !isOutdated && !hasLostAccess) return;
+  if (isOnline && !editor.isOn && !hasLostAccess) return;
   return (
     <div className="sticky top-[10px] z-10 mb-[14px] grid gap-[8px]">
       {hasLostAccess && (
@@ -51,10 +51,8 @@ export const PageNotices: React.FC<{ hasLostAccess: boolean }> = ({ hasLostAcces
           {conceptErrorTexts.noAccess[locale]}
         </Notice>
       )}
-      {isOutdated && !hasLostAccess && (
-        <Notice canReload>{conceptText('newVersion', locale)}</Notice>
-      )}
       {!isOnline && <Notice>{conceptText('offline', locale)}</Notice>}
+      <EditBar />
     </div>
   );
 };

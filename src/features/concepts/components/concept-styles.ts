@@ -1,7 +1,12 @@
 /*
 The look of a concept page, from the approved mockup. Its boxes have a colour per meaning: blue asks
-the readers something, brown is a task or a comment on a picture, green is "geklärt". Sizes are px,
-because the root font grows on a desktop.
+the readers something, brown is a task, green is "geklärt". Sizes are px, because the root font
+grows on a desktop. Every colour is a pastel with darker text of the same tone, so the page stays
+quiet; only the one primary button is a full colour.
+
+Pink is what the readers wrote, answers, comments and ticks, and it is used for nothing else. So
+nobody takes the opinion of a reader for a part of the concept, or the other way round. The same on a
+picture: a blue square is a step the page explains, a pink bubble a comment. `render-concept-pdf.ts` draws the same, and `CONCEPT_FORMAT` tells the authors.
 */
 
 /** The frame of a box in the text, by what is in it. */
@@ -17,10 +22,11 @@ export const boxClassName =
 
 /** The colour of a label or a link, by the same meanings. */
 export const labelClassNames = {
-  question: 'text-[#003d8f]',
-  task: 'text-[#8a4b00]',
-  closed: 'text-[#23704a]',
+  question: 'text-[#35598f]',
+  task: 'text-[#7d5622]',
+  closed: 'text-[#33694e]',
   appTeam: 'text-heading',
+  reader: 'text-[#7d1f55]',
 } as const;
 
 export const labelClassName = 'text-[13.5px] leading-[1.3] font-bold';
@@ -38,7 +44,25 @@ export const mutedClassName = 'text-[13.5px] text-[#53655b]';
 export const textButtonClassName =
   'inline-flex min-h-[44px] items-center text-[14px] font-semibold underline underline-offset-2 disabled:opacity-50 sm:min-h-[30px]';
 
-/** The number of a comment on a picture. */
+/** The frame of what readers wrote; a settled one is hollow, like its number. */
+export const readerCardClassNames = {
+  open: 'border-[#efc9dc] bg-[#fdf3f8]',
+  closed: 'border-[#efc9dc] bg-white',
+} as const;
+
+/** A word about the readers in the middle of the concept, like how many answered. */
+export const readerChipClassName =
+  'inline-flex items-center gap-[6px] rounded-full border border-[#efc9dc] bg-[#fdf3f8] px-[10px] py-[3px] text-[13.5px] leading-[1.35] text-[#7d1f55]';
+
+/** The number of a step, in the picture and in the list below it. */
+export const stepNumberClassName =
+  'grid h-[22px] w-[22px] place-items-center rounded-[5px] border border-[#5f8bd0] bg-[#dce8fa] text-[13px] leading-none font-bold text-[#28477a]';
+
+/** The number of a comment on a picture, a bubble whose tip is at the bottom left. */
 export const pinClassName =
-  'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[50%_50%_50%_4px] text-[13px] font-bold text-white';
-export const pinColorClassNames = { open: 'bg-[#8a4b00]', closed: 'bg-[#23704a]' } as const;
+  'grid h-[26px] min-w-[26px] shrink-0 place-items-center rounded-[13px_13px_13px_2px] border-[1.5px] border-[#cf6fa3] px-[3px] text-[13px] leading-none font-bold';
+/** A settled comment is hollow, so it steps back without a second colour. */
+export const pinColorClassNames = {
+  open: 'bg-[#f9dcea] text-[#7d1f55]',
+  closed: 'bg-white text-[#7d1f55]',
+} as const;

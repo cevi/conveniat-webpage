@@ -32,9 +32,11 @@ export const PdfButton: React.FC<{ isOpen: boolean; onToggle: () => void }> = ({
       size="touch"
       className={cn(outlinedGreen, 'shrink-0')}
       aria-expanded={isOpen}
+      aria-label={conceptText('exportPdf', locale)}
       onClick={onToggle}
     >
-      {conceptText('exportPdf', locale)}
+      <span className="lg:hidden">PDF</span>
+      <span className="max-lg:hidden">{conceptText('exportPdf', locale)}</span>
     </Button>
   );
 };

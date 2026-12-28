@@ -105,6 +105,7 @@ jest.mock('@/features/concepts/api/concept-pictures', () => ({
   findConceptPicture: (_payload: unknown, _pageId: string, key: string): unknown =>
     Promise.resolve({ id: key }),
   loadPictureDimensions: (): unknown => Promise.resolve({ start: { width: 390, height: 800 } }),
+  isAnimated: (): boolean => false,
   pictureFilename: ({ id }: { id: string }): unknown => `${id}.webp`,
   readPictureFile: (): unknown => Promise.resolve({ body: 'picture', contentType: 'image/webp' }),
 }));
@@ -123,6 +124,7 @@ const TOPICS = [
     markdown: `## Ausleihe
 
 ![Die Übersicht](bild:start)
+![Das Detail](bild:detail)
 
 :::frage{#dauer}
 Wie lange?
@@ -293,13 +295,15 @@ describe('answers, comments and ticks', () => {
       [anna, reviewer, admin].map((user, index) =>
         as(user).createEntry({
           slug: 'material',
-          target: { kind: 'spot', picture: 'start', x: 10 * index, y: 20 },
+          // one number is one comment on the page, whichever picture it is on
+          target: { kind: 'spot', picture: index === 0 ? 'detail' : 'start', x: 10 * index, y: 20 },
           text: 'Hier',
         }),
       ),
     );
     const { pins } = await as(anna).getFeedback({ slug: 'material' });
     expect(pins.map(({ number }) => number)).toEqual([1, 2, 3]);
+    expect(new Set(pins.map(({ picture }) => picture)).size).toBe(2);
   });
 
   it('lets people change and delete their own entries alone', async () => {
@@ -539,5 +543,128 @@ describe('the numbers of the questions', () => {
       ['kosten', 2],
     ]);
     expect(questions[1]?.entries).toHaveLength(1);
+  });
+});
+
+const textNow = async (user: typeof mockUser = anna): Promise<string | undefined> => {
+  const { markdowns } = await as(user).getText({ slug: 'lager' });
+  return markdowns['lager'];
+};
+
+describe('changing the text of a page', () => {
+  const START =
+    '## Lager\n\nDer Hof holt das Material.\n\nEr bringt es am Abend.\n\n:::frage{#wer}\nWer?\n:::';
+  const lager = { slug: 'lager', topic: 'lager' };
+  beforeEach(async () => {
+    await addPage('lager', { topics: [{ key: 'lager', markdown: START }] });
+  });
+
+  it('brings together what several people write at the same moment', async () => {
+    const change = (user: typeof mockUser, from: string, to: string): Promise<unknown> =>
+      as(user).updateText({ ...lager, base: START, text: START.replace(from, to) });
+    await Promise.all([
+      change(anna, 'das Material', 'das Material im Zelt'),
+      change(reviewer, 'am Abend', 'am Morgen'),
+      change(admin, 'Wer?', 'Wer hilft?'),
+    ]);
+    const text = await textNow();
+    expect(text).toContain('Der Hof holt das Material im Zelt.');
+    expect(text).toContain('Er bringt es am Morgen.');
+    expect(text).toContain('Wer hilft?');
+  });
+
+  it('lets a guest write, under their name, for everybody at once', async () => {
+    const page = mockStore.rows('concept-pages').find(({ slug }) => slug === 'lager');
+    await open('lager', addLink(page?.id ?? ''));
+    const text = START.replace('Hof', 'ganze Hof');
+    await expect(as().updateText({ ...lager, base: START, text })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    await as().updateText({ ...lager, base: START, text, guest: guestName });
+    expect(await textNow()).toBe(text);
+    const { textChanges, publishedAt } = await as(anna).getFeedback({ slug: 'lager' });
+    expect(textChanges['lager']).toMatchObject({
+      by: 'Emil Gastmann',
+      isGuest: true,
+      isOwn: false,
+      isWriting: true,
+    });
+    expect(publishedAt).not.toBe('2026-12-01T10:00:00.000Z');
+  });
+
+  it('keeps names from a guest who does not see others', async () => {
+    await as(anna).updateText({ ...lager, base: START, text: START.replace('Hof', 'Hof A') });
+    const page = mockStore.rows('concept-pages').find(({ slug }) => slug === 'lager');
+    await open('lager', addLink(page?.id ?? '', { showAnswers: false }));
+    const [change] = await as().getTextHistory(lager);
+    expect(change).toBeDefined();
+    expect(JSON.stringify(change)).not.toContain('Anna');
+  });
+
+  it('makes one change of what somebody types in one go, and takes it back on its own', async () => {
+    const first = START.replace('Abend', 'späten Abend');
+    await as(anna).updateText({ ...lager, base: START, text: first });
+    const second = first.replace('späten', 'ganz späten');
+    await as(anna).updateText({ ...lager, base: first, text: second });
+    await as(reviewer).updateText({
+      ...lager,
+      base: second,
+      text: second.replace('Der Hof', 'Jeder Hof'),
+    });
+    const history = await as(reviewer).getTextHistory(lager);
+    expect(history.map(({ by }) => by)).toEqual([reviewer.name, anna.name]);
+
+    await as(reviewer).undoTextChange({ slug: 'lager', id: history[1]?.id ?? '' });
+    expect(await textNow()).toBe(START.replace('Der Hof', 'Jeder Hof'));
+  });
+
+  it.each([
+    ['takes a question off', START.replace(/:::frage[^]*/, '')],
+    ['empties a title', START.replace('Wer?', '')],
+    ['adds HTML', START.replace('Material', '<b>Material</b>')],
+    ['adds a block', `${START}\n\n:::uns\nNeu\n:::`],
+    ['adds a picture', `${START}\n\n![x](bild:start)`],
+  ])('refuses a text that %s', async (_, text) => {
+    await expect(as(anna).updateText({ ...lager, base: START, text })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(await textNow()).toBe(START);
+  });
+
+  it('is only for full admins once the text is final', async () => {
+    const page = mockStore.rows('concept-pages').find(({ slug }) => slug === 'lager');
+    Object.assign(page ?? {}, { textLocked: true });
+    const change = { ...lager, base: START, text: `${START}\n\nEnde.` };
+    expect(await textNow()).toBeUndefined();
+    await expect(as(anna).updateText(change)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await as(admin).updateText(change);
+    expect(await textNow(admin)).toContain('Ende.');
+  });
+
+  it('puts the change into a draft too, which keeps its own', async () => {
+    const page = mockStore.rows('concept-pages').find(({ slug }) => slug === 'lager');
+    await mockStore.payload.update({
+      collection: 'concept-pages',
+      id: page?.id ?? '',
+      draft: true,
+      data: {
+        title: 'Neuer Titel',
+        topics: [{ key: 'lager', markdown: START.replace('am Abend', 'am Morgen') }],
+        _status: 'draft',
+      },
+    });
+    await as(anna).updateText({ ...lager, base: START, text: START.replace('Der', 'Jeder') });
+    expect(await textNow()).toContain('Jeder Hof holt das Material.\n\nEr bringt es am Abend.');
+    const draft = await as(admin).getText({ slug: 'lager', preview: true });
+    expect(draft.title).toBe('Neuer Titel');
+    expect(draft.markdowns['lager']).toContain(
+      'Jeder Hof holt das Material.\n\nEr bringt es am Morgen.',
+    );
+  });
+
+  it('is closed to whoever does not see the page', async () => {
+    await expect(
+      as(outsider).updateText({ ...lager, base: START, text: `${START} x` }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

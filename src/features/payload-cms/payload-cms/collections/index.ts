@@ -8,6 +8,7 @@ import { ConceptGuestLinksCollection } from '@/features/concepts/payload-cms/con
 import { ConceptImagesCollection } from '@/features/concepts/payload-cms/concept-images-collection';
 import { ConceptItemsCollection } from '@/features/concepts/payload-cms/concept-items-collection';
 import { ConceptPagesCollection } from '@/features/concepts/payload-cms/concept-pages-collection';
+import { ConceptTextChangesCollection } from '@/features/concepts/payload-cms/concept-text-changes-collection';
 import { HofDashboardLogCollection } from '@/features/hof-dashboard/payload-cms/hof-dashboard-log-collection';
 import { AccessGrantsCollection } from '@/features/payload-cms/payload-cms/collections/access-grants-collection';
 import { AnnouncementChannelsCollection } from '@/features/payload-cms/payload-cms/collections/announcement-channels';
@@ -118,6 +119,7 @@ const rawCollectionsConfig: CollectionConfig[] = [
   AccessGrantsCollection,
   ChatImagesCollection,
   ConceptFeedbackCollection,
+  ConceptTextChangesCollection,
   ConceptGuestLinksCollection,
   ConceptItemsCollection,
   HofDashboardLogCollection,

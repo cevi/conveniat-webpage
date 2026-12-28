@@ -1,10 +1,12 @@
 import {
   findConceptPicture,
+  isAnimated,
   pictureFilename,
   readPictureFile,
 } from '@/features/concepts/api/concept-pictures';
 import { readConceptRequest } from '@/features/concepts/api/concept-request';
 import type { ConceptAccess } from '@/features/concepts/api/concept-viewer';
+import { toStill } from '@/features/concepts/api/convert-picture';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import { createLogger } from '@/utils/server-logger';
 import type { NextRequest } from 'next/server';
@@ -37,7 +39,8 @@ const isVisible = async (
 };
 
 /**
- * Streams a picture of a concept page to whoever may see the page, `?size=thumb` the small one.
+ * Streams a picture of a concept page to whoever may see the page, and with
+ * `?size=still` the first frame of a GIF.
  * The access is asked for every request, so a browser keeps a copy only to compare it.
  */
 export async function GET(
@@ -49,19 +52,32 @@ export async function GET(
   if (access === undefined || !(await isVisible(payload, access, key))) return notFound();
 
   const image = await findConceptPicture(payload, access.page.id, key);
-  const size = request.nextUrl.searchParams.get('size') === 'thumb' ? 'thumb' : 'page';
-  const filename = image === undefined ? undefined : pictureFilename(image, size);
+  const isStill =
+    image !== undefined &&
+    isAnimated(image) &&
+    request.nextUrl.searchParams.get('size') === 'still';
+  const filename = image === undefined ? undefined : pictureFilename(image);
   if (filename === undefined) return notFound();
 
   // the name of a stored file is random and its content never changes
-  const headers = { ETag: `"${filename}"`, 'Cache-Control': 'private, no-cache' };
+  const headers = {
+    ETag: `"${filename}${isStill ? '-still' : ''}"`,
+    'Cache-Control': 'private, no-cache',
+  };
   if (request.headers.get('if-none-match')?.includes(headers.ETag) === true) {
     return new Response(null, { status: 304, headers });
   }
   try {
     const { body, contentType } = await readPictureFile(filename);
-    return new Response(body, {
-      headers: { ...headers, 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff' },
+    const file = isStill
+      ? new Uint8Array(await toStill(Buffer.from(await new Response(body).arrayBuffer())))
+      : body;
+    return new Response(file, {
+      headers: {
+        ...headers,
+        'Content-Type': isStill ? 'image/webp' : contentType,
+        'X-Content-Type-Options': 'nosniff',
+      },
     });
   } catch (error: unknown) {
     logger.error('Could not read a picture of a concept page', {

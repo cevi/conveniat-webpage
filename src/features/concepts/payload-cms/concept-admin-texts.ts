@@ -39,9 +39,9 @@ export const conceptOverviewTexts = {
 export const guestLinkTexts = {
   title: { de: 'Gast-Links', en: 'Guest links', fr: 'Liens invités' },
   intro: {
-    de: 'Wer einen Link hat, liest die veröffentlichte Seite ohne Login, antwortet und kommentiert. Entwürfe und andere Seiten sieht ein Gast nicht.',
-    en: 'Whoever has a link reads the published page without a login, answers and comments. A guest sees no drafts and no other pages.',
-    fr: 'Qui a un lien lit la page publiée sans connexion, répond et commente. Un invité ne voit ni brouillons ni autres pages.',
+    de: 'Wer einen Link hat, liest die veröffentlichte Seite ohne Login, antwortet, kommentiert und kann den Text ändern. Entwürfe und andere Seiten sieht ein Gast nicht.',
+    en: 'Whoever has a link reads the published page without a login, answers, comments and may change the text. A guest sees no drafts and no other pages.',
+    fr: 'Qui a un lien lit la page publiée sans connexion, répond, commente et peut modifier le texte. Un invité ne voit ni brouillons ni autres pages.',
   },
   saveFirst: {
     de: 'Speichere die Seite, dann kannst du sie mit Gästen teilen.',

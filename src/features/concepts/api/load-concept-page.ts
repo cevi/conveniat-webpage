@@ -1,11 +1,13 @@
 import { loadConceptFeedback } from '@/features/concepts/api/concept-feedback';
 import { loadConceptItems, questionNumbers } from '@/features/concepts/api/concept-items';
 import { loadPictureDimensions } from '@/features/concepts/api/concept-pictures';
+import { mayChangeText } from '@/features/concepts/api/concept-text';
 import type { ConceptAccess } from '@/features/concepts/api/concept-viewer';
-import type { ConceptPageData } from '@/features/concepts/components/concept-context';
+import type { ConceptPageData, ConceptText } from '@/features/concepts/components/concept-context';
 import { numberQuestions, parseConcept } from '@/features/concepts/markdown/parse-page';
+import { normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
 import { visibleTopics } from '@/features/concepts/markdown/visible-topics';
-import type { ConceptViewer } from '@/features/concepts/types';
+import type { ConceptFeedback, ConceptViewer } from '@/features/concepts/types';
 import type { Locale } from '@/types/types';
 import type { BasePayload } from 'payload';
 
@@ -14,15 +16,13 @@ const toPageViewer = (viewer: ConceptViewer): ConceptPageData['viewer'] =>
     ? { kind: 'user', isFullAdmin: viewer.isFullAdmin }
     : { kind: 'guest', seesOthers: viewer.seesOthers };
 
-/** Everything the browser needs to show a page to one viewer, and nothing that viewer may not see. */
-export const loadConceptPage = async (
+/** The text of a page with what belongs to it, which the browser asks for again when it changed. */
+export const loadConceptText = async (
   payload: BasePayload,
   { page, viewer }: ConceptAccess,
-  { isPreview, locale }: { isPreview: boolean; locale: Locale },
-): Promise<ConceptPageData> => {
+  feedback: ConceptFeedback,
+): Promise<ConceptText> => {
   const parsed = parseConcept(page.topics);
-  // first the feedback, which numbers the questions of a page that was never opened
-  const feedback = await loadConceptFeedback(payload, page, viewer);
   const [items, dimensions] = await Promise.all([
     loadConceptItems(payload, page.id),
     loadPictureDimensions(payload, page.id),
@@ -32,14 +32,12 @@ export const loadConceptPage = async (
     ...parsed.pictures.map(({ key }) => key),
     ...feedback.pins.map(({ picture }) => picture),
   ]);
+  const topics = visibleTopics(parsed);
+  const shown = new Set(parsed.topics.map(({ key }) => key));
   return {
-    slug: page.slug,
     title: page.title,
     publishedAt: page.publishedAt ?? undefined,
-    isPreview,
-    locale,
-    viewer: toPageViewer(viewer),
-    topics: visibleTopics(parsed),
+    topics,
     tasks: parsed.tasks.filter(({ archived }) => !archived),
     pictures: parsed.pictures.map(({ key, caption, topicKey }) => ({ key, caption, topicKey })),
     dimensions: Object.fromEntries(Object.entries(dimensions).filter(([key]) => named.has(key))),
@@ -50,6 +48,31 @@ export const loadConceptPage = async (
         questionNumbers(items),
       ).numbers,
     ),
+    markdowns: mayChangeText(page, viewer)
+      ? Object.fromEntries(
+          (page.topics ?? []).flatMap(({ key, markdown }) =>
+            shown.has(key) ? [[key, normalizeMarkdown(markdown)] as const] : [],
+          ),
+        )
+      : {},
+  };
+};
+
+/** Everything the browser needs to show a page to one viewer, and nothing that viewer may not see. */
+export const loadConceptPage = async (
+  payload: BasePayload,
+  access: ConceptAccess,
+  { isPreview, locale }: { isPreview: boolean; locale: Locale },
+): Promise<ConceptPageData> => {
+  const { page, viewer } = access;
+  // first the feedback, which numbers the questions of a page that was never opened
+  const feedback = await loadConceptFeedback(payload, page, viewer);
+  return {
+    slug: page.slug,
+    isPreview,
+    locale,
+    viewer: toPageViewer(viewer),
+    ...(await loadConceptText(payload, access, feedback)),
     feedback,
   };
 };

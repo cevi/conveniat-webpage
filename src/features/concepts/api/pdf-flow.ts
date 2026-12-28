@@ -65,7 +65,7 @@ export interface TextStyle {
   lineHeight?: number;
 }
 
-const LINK_COLOR = '#003D8F';
+const LINK_COLOR = '#35598F';
 
 interface Run {
   text: string;

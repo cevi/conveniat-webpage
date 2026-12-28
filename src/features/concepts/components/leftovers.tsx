@@ -7,7 +7,7 @@ import {
   textButtonClassName,
   topicTitleClassName,
 } from '@/features/concepts/components/concept-styles';
-import { MarginCard, PinCard } from '@/features/concepts/components/topic-margin';
+import { NoteCard, PinNote } from '@/features/concepts/components/note';
 import { conceptText } from '@/features/concepts/texts';
 import {
   entryDraft,
@@ -18,11 +18,11 @@ import {
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
 
-const sectionClassName = 'mt-[38px] border-t-2 border-[#dbe3de] pt-[26px]';
+const sectionClassName = 'px-[12px] pt-[26px] sm:px-[44px]';
 
 /** The comments on pictures the page no longer shows, each picture with its own. */
-export const FormerPictures: React.FC = () => {
-  const { page, feedback } = useConcept();
+const FormerPictures: React.FC = () => {
+  const { page, feedback, shownPicture } = useConcept();
   const shown = new Set(page.pictures.map(({ key }) => key));
   const former = [...new Set(feedback.pins.map(({ picture }) => picture))].filter(
     (key) => !shown.has(key),
@@ -37,11 +37,11 @@ export const FormerPictures: React.FC = () => {
           className="mb-[26px] grid items-start gap-[14px] sm:grid-cols-[220px_minmax(0,1fr)] sm:gap-[20px]"
         >
           <CommentPicture picture={{ key, caption: '' }} isFormer />
-          <div className="grid gap-[10px]">
-            {feedback.pins
+          <div className="grid gap-[6px]">
+            {(shownPicture === undefined ? feedback.pins : [])
               .filter(({ picture }) => picture === key)
               .map((pin) => (
-                <PinCard key={pin.id} pin={pin} />
+                <PinNote key={pin.id} pin={pin} />
               ))}
           </div>
         </div>
@@ -51,7 +51,7 @@ export const FormerPictures: React.FC = () => {
 };
 
 /** Texts whose question, comment or picture is gone since somebody began to type them. */
-export const UnsentTexts: React.FC = () => {
+const UnsentTexts: React.FC = () => {
   const { page, feedback, drafts } = useConcept();
   if (page.isPreview) return;
   const { locale } = page;
@@ -75,18 +75,28 @@ export const UnsentTexts: React.FC = () => {
       <p className={cn(mutedClassName, 'mb-[10px]')}>{conceptText('unsentHint', locale)}</p>
       <div className="grid gap-[10px]">
         {lost.map(([key, text]) => (
-          <MarginCard key={key} tone="question">
-            <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">{text}</p>
-            <button
-              type="button"
-              className={cn(textButtonClassName, 'text-[#53655b]')}
-              onClick={() => drafts.close(key)}
-            >
-              {conceptText('discard', locale)}
-            </button>
-          </MarginCard>
+          <NoteCard key={key}>
+            <div className="px-[12px] py-[8px]">
+              <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">{text}</p>
+              <button
+                type="button"
+                className={cn(textButtonClassName, 'text-[#53655b]')}
+                onClick={() => drafts.close(key)}
+              >
+                {conceptText('discard', locale)}
+              </button>
+            </div>
+          </NoteCard>
         ))}
       </div>
     </section>
   );
 };
+
+/** What is left of what readers wrote, below the sheet, as it belongs to nothing on it any more. */
+export const Leftovers: React.FC = () => (
+  <>
+    <FormerPictures />
+    <UnsentTexts />
+  </>
+);

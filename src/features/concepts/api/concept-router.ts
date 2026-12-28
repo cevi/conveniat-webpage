@@ -2,13 +2,19 @@ import {
   addConceptEntry,
   conceptError,
   deleteConceptEntry,
-  type EntryAuthor,
   setConceptItemClosed,
   updateConceptEntry,
 } from '@/features/concepts/api/concept-actions';
 import { loadConceptFeedback } from '@/features/concepts/api/concept-feedback';
+import { changeConceptText, undoTextChange } from '@/features/concepts/api/concept-text';
+import { loadTextHistory } from '@/features/concepts/api/concept-text-changes';
+import type { ConceptAccess } from '@/features/concepts/api/concept-viewer';
 import { resolveConceptAccess } from '@/features/concepts/api/concept-viewer';
+import type { EntryAuthor } from '@/features/concepts/api/entry-author';
+import { loadConceptText } from '@/features/concepts/api/load-concept-page';
+import type { ConceptText } from '@/features/concepts/components/concept-context';
 import { MAX_ENTRY_LENGTH, MAX_GUEST_NAME_LENGTH } from '@/features/concepts/constants';
+import { MAX_TOPIC_LENGTH } from '@/features/concepts/markdown/parse-topic';
 import type { ConceptViewer } from '@/features/concepts/types';
 import { invariantError } from '@/trpc/error-formatter';
 import { createTRPCRouter, publicProcedure } from '@/trpc/init';
@@ -16,6 +22,7 @@ import { isWithinRateLimit } from '@/trpc/middleware/rate-limit';
 import { formatUserFullName } from '@/utils/format-user-name';
 import config from '@payload-config';
 import { cookies } from 'next/headers';
+import type { BasePayload } from 'payload';
 import { getPayload } from 'payload';
 import { z } from 'zod';
 
@@ -54,35 +61,53 @@ const conceptProcedure = publicProcedure
     return next({ ctx: { payload, ...access } });
   });
 
+/** How much may be written in a minute. */
+interface WriteLimits {
+  name: string;
+  perPerson: number;
+  perGuest: number;
+  perLink: number;
+}
+
+const ENTRY_LIMITS = { name: 'concept.write', perPerson: 60, perGuest: 15, perLink: 60 };
+/** A text is sent as somebody types, about once a second. */
+const TEXT_LIMITS = { name: 'concept.text', perPerson: 150, perGuest: 150, perLink: 600 };
+
 /** Whoever writes, a person by their login and a guest by their browser and by their link. */
-const isWithinLimits = async (viewer: ConceptViewer): Promise<boolean> => {
+const isWithinLimits = async (
+  viewer: ConceptViewer,
+  { name, perPerson, perGuest, perLink }: WriteLimits,
+): Promise<boolean> => {
   if (viewer.kind === 'user') {
-    return isWithinRateLimit(
-      { name: 'concept.write', limit: 60, windowMs: MINUTE_MS },
-      viewer.userId,
-    );
+    return isWithinRateLimit({ name, limit: perPerson, windowMs: MINUTE_MS }, viewer.userId);
   }
   // a guest can clear the cookie and count as a new one, the link stays the same
   const answers = await Promise.all([
     isWithinRateLimit(
-      { name: 'concept.guestWrite', limit: 15, windowMs: MINUTE_MS },
+      { name: `${name}.guest`, limit: perGuest, windowMs: MINUTE_MS },
       `${viewer.linkId}:${viewer.guestId}`,
     ),
     isWithinRateLimit(
-      { name: 'concept.guestLinkWrite', limit: 60, windowMs: MINUTE_MS },
+      { name: `${name}.guestLink`, limit: perLink, windowMs: MINUTE_MS },
       viewer.linkId,
     ),
   ]);
   return answers.every(Boolean);
 };
 
-const writeProcedure = conceptProcedure.use(async ({ ctx, input, next }) => {
-  if (input.preview === true) {
-    throw invariantError('BAD_REQUEST', 'A preview of a concept page takes no feedback');
-  }
-  if (!(await isWithinLimits(ctx.viewer))) throw conceptError('TOO_MANY_REQUESTS', 'tooMany');
-  return next();
-});
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- tRPC infers the context
+const limitedProcedure = (limits: WriteLimits) =>
+  conceptProcedure.use(async ({ ctx, input, next }) => {
+    if (input.preview === true) {
+      throw invariantError('BAD_REQUEST', 'A preview of a concept page takes no feedback');
+    }
+    if (!(await isWithinLimits(ctx.viewer, limits))) {
+      throw conceptError('TOO_MANY_REQUESTS', 'tooMany');
+    }
+    return next();
+  });
+const writeProcedure = limitedProcedure(ENTRY_LIMITS);
+const textProcedure = limitedProcedure(TEXT_LIMITS);
 
 const authorOf = (
   viewer: ConceptViewer,
@@ -96,11 +121,46 @@ const authorOf = (
   return { viewer, name };
 };
 
-/** The answers, comments and ticks on the concept pages, see `src/features/concepts`. */
+const textOf = async (payload: BasePayload, access: ConceptAccess): Promise<ConceptText> =>
+  loadConceptText(payload, access, await loadConceptFeedback(payload, access.page, access.viewer));
+
+/** The text, answers, comments and ticks on the concept pages, see `src/features/concepts`. */
 export const conceptRouter = createTRPCRouter({
   getFeedback: conceptProcedure.query(({ ctx }) =>
     loadConceptFeedback(ctx.payload, ctx.page, ctx.viewer),
   ),
+
+  /** The published text, asked for when the feedback names a newer one. */
+  getText: conceptProcedure.query(({ ctx }) => textOf(ctx.payload, ctx)),
+
+  /** Changes the text of a topic while somebody types, see `concept-text.ts`. */
+  updateText: textProcedure
+    .input(
+      z.object({
+        topic: key,
+        base: z.string().max(MAX_TOPIC_LENGTH),
+        text: z.string().max(MAX_TOPIC_LENGTH),
+        guest: guestName.optional(),
+      }),
+    )
+    .mutation(async ({ ctx: { payload, viewer }, input: { slug, guest, ...change } }) => {
+      const page = await changeConceptText(payload, slug, change, authorOf(viewer, guest));
+      return textOf(payload, { page, viewer });
+    }),
+
+  getTextHistory: conceptProcedure
+    .input(z.object({ topic: key }))
+    .query(({ ctx: { payload, page, viewer }, input }) =>
+      loadTextHistory(payload, page.id, input.topic, viewer),
+    ),
+
+  /** Takes one change of the text back. */
+  undoTextChange: writeProcedure
+    .input(z.object({ id, guest: guestName.optional() }))
+    .mutation(async ({ ctx: { payload, page, viewer }, input }) => {
+      const changed = await undoTextChange(payload, page, input.id, authorOf(viewer, input.guest));
+      return textOf(payload, { page: changed, viewer });
+    }),
 
   createEntry: writeProcedure
     .input(

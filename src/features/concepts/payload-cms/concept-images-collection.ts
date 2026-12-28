@@ -94,7 +94,7 @@ export const ConceptImagesCollection: CollectionConfig = {
     { name: 'uid', type: 'text', unique: true, admin: { hidden: true } },
   ],
   upload: {
-    mimeTypes: ['image/png', 'image/jpeg', 'image/webp'],
+    mimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
     adminThumbnail: 'thumb',
     disableLocalStorage: true,
     imageSizes: [

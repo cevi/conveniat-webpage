@@ -107,6 +107,7 @@
     "clsx": "^2.1.1",
     "cross-env": "^10.1.0",
     "date-fns": "^4.4.0",
+    "diff": "^8.0.4",
     "embla-carousel-react": "^8.6.0",
     "exceljs": "^4.4.0",
     "fflate": "^0.8.4",

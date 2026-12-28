@@ -93,7 +93,8 @@ export const syncConceptItems = async (
 };
 
 /**
- * Puts a numbered comment on a picture. Two people may do so at the same moment, so the number is
+ * Puts a numbered comment on a picture. The numbers run over the whole page, so "Kommentar 7" is
+ * one comment. Two people may do so at the same moment, so the number is
  * taken by the unique index and a loser takes the next one.
  */
 export const createConceptPin = async (
@@ -105,18 +106,14 @@ export const createConceptPin = async (
     const { docs } = await payload.find({
       collection: 'concept-items',
       where: {
-        and: [
-          { page: { equals: pageId } },
-          { kind: { equals: 'pin' } },
-          { key: { equals: pin.picture } },
-        ],
+        and: [{ page: { equals: pageId } }, { kind: { equals: 'pin' } }],
       },
       depth: 0,
       limit: 1,
       sort: '-number',
     });
     const number = (docs[0]?.number ?? 0) + 1;
-    const uid = uidOf(pageId, 'pin', `${pin.picture}/${number}`);
+    const uid = uidOf(pageId, 'pin', String(number));
     const created = await createItem(payload, {
       page: pageId,
       kind: 'pin',
@@ -135,7 +132,12 @@ export const createConceptPin = async (
 
 /** Deletes what belongs to a page that is being deleted. */
 export const deleteConceptData = async (payload: BasePayload, pageId: string): Promise<void> => {
-  for (const collection of ['concept-items', 'concept-guest-links', 'concept-images'] as const) {
+  for (const collection of [
+    'concept-items',
+    'concept-guest-links',
+    'concept-images',
+    'concept-text-changes',
+  ] as const) {
     await payload.delete({ collection, where: { page: { equals: pageId } } });
   }
 };

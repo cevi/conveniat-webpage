@@ -1,5 +1,7 @@
 import { isOwnEntry } from '@/features/concepts/api/concept-feedback';
 import { createConceptPin } from '@/features/concepts/api/concept-items';
+import type { EntryAuthor } from '@/features/concepts/api/entry-author';
+import { authorshipOf } from '@/features/concepts/api/entry-author';
 import { conceptErrorTexts } from '@/features/concepts/error-texts';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import type { ConceptViewer } from '@/features/concepts/types';
@@ -24,14 +26,6 @@ export type EntryTarget =
   | { kind: 'pin'; id: string }
   /** a new comment on a spot of a picture, in percent */
   | { kind: 'spot'; picture: string; x: number; y: number };
-
-/** Who an entry is stored under. */
-export interface EntryAuthor {
-  viewer: ConceptViewer;
-  /** the full name shown with the entry */
-  name: string;
-  isViaMcp?: boolean;
-}
 
 const findItem = async (
   payload: BasePayload,
@@ -95,8 +89,9 @@ export const addConceptEntry = async (
   page: ConceptPage,
   target: EntryTarget,
   text: string,
-  { viewer, name, isViaMcp = false }: EntryAuthor,
+  author: EntryAuthor,
 ): Promise<ConceptFeedbackEntry> => {
+  const { viewer } = author;
   let item: ConceptItem;
   switch (target.kind) {
     case 'question': {
@@ -123,11 +118,7 @@ export const addConceptEntry = async (
       page: page.id,
       item: item.id,
       text,
-      authorName: name,
-      ...(isViaMcp ? { viaMcp: true } : {}),
-      ...(viewer.kind === 'user'
-        ? { author: viewer.userId }
-        : { guestLink: viewer.linkId, guestId: viewer.guestId }),
+      ...authorshipOf(author),
     },
   });
 };

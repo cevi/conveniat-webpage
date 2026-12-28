@@ -33,7 +33,16 @@ const UNIQUE: Record<string, string[]> = { 'concept-items': ['uid', 'numberUid']
 const matches = (row: Row, where: Where = {}): boolean =>
   Object.entries(where).every(([field, condition]) => {
     if (field === 'and') return (condition as Where[]).every((part) => matches(row, part));
-    const { equals, in: list } = condition as { equals?: unknown; in?: unknown[] };
+    const {
+      equals,
+      in: list,
+      greater_than: than,
+    } = condition as {
+      equals?: unknown;
+      in?: unknown[];
+      greater_than?: string;
+    };
+    if (than !== undefined) return String(row[field]) > than;
     return list === undefined ? row[field] === equals : list.includes(row[field]);
   });
 
@@ -63,7 +72,7 @@ export const createInMemoryPayload = (): InMemoryPayload => {
     lastId += 1;
     const now = new Date(1_700_000_000_000 + lastId * 1000).toISOString();
     const id = lastId.toString(16).padStart(24, '0');
-    const row = { id, createdAt: now, updatedAt: now, ...data };
+    const row = { id, createdAt: now, updatedAt: new Date().toISOString(), ...data };
     all(collection).push({ row });
     return row;
   };
@@ -79,6 +88,12 @@ export const createInMemoryPayload = (): InMemoryPayload => {
     const found = all(collection)
       .map((stored) => (draft === true ? (stored.draft ?? stored.row) : stored.row))
       .filter((row) => matches(row, where));
+    if (sort?.endsWith('updatedAt') === true) {
+      const direction = sort.startsWith('-') ? -1 : 1;
+      found.sort(
+        (a, b) => direction * String(a['updatedAt']).localeCompare(String(b['updatedAt'])),
+      );
+    }
     if (sort === '-number') found.sort((a, b) => Number(b['number']) - Number(a['number']));
     return {
       docs: structuredClone(limit === undefined ? found : found.slice(0, limit)),
@@ -86,7 +101,36 @@ export const createInMemoryPayload = (): InMemoryPayload => {
     };
   };
 
+  const storedById = (collection: string, id: string): Stored => {
+    const stored = all(collection).find(({ row }) => row.id === id);
+    if (stored === undefined) throw new Error('There is no such document');
+    return stored;
+  };
+
   const payload = {
+    // the newest version of a document has the id of the document here
+    db: {
+      findVersions: async ({ collection, where }: Arguments): Promise<{ docs: unknown[] }> => {
+        await moment();
+        const [{ parent }] = where?.and as [{ parent: { equals: string } }];
+        const stored = storedById(collection, parent.equals);
+        const version = structuredClone(stored.draft ?? stored.row);
+        return { docs: [{ id: parent.equals, version }] };
+      },
+      updateVersion: async ({
+        collection,
+        id = '',
+        versionData,
+      }: Arguments & { versionData: { version: Row } }): Promise<void> => {
+        await moment();
+        const stored = storedById(collection, id);
+        if (stored.draft !== undefined) stored.draft = structuredClone(versionData.version);
+      },
+      updateOne: async ({ collection, id = '', data }: Arguments): Promise<void> => {
+        await moment();
+        Object.assign(storedById(collection, id).row, structuredClone(data));
+      },
+    },
     find,
     count: find,
     create: async ({ collection, data = {} }: Arguments): Promise<Row> => {
@@ -97,7 +141,11 @@ export const createInMemoryPayload = (): InMemoryPayload => {
       await moment();
       const stored = all(collection).find(({ row }) => row.id === id);
       if (stored === undefined) throw new Error('There is no such document');
-      const updated = { ...(stored.draft ?? stored.row), ...data };
+      const updated = {
+        ...(stored.draft ?? stored.row),
+        updatedAt: new Date().toISOString(),
+        ...data,
+      };
       if (draft === true) stored.draft = updated;
       else Object.assign(stored, { row: updated, draft: undefined });
       return structuredClone(updated);

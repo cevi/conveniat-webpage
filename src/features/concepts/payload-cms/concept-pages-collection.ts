@@ -1,19 +1,22 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { checkConceptText } from '@/features/concepts/api/check-concept-text';
 import { deleteConceptData, syncConceptItems } from '@/features/concepts/api/concept-items';
+import { recordTextChange } from '@/features/concepts/api/concept-text-changes';
 import { CONCEPT_PATH } from '@/features/concepts/constants';
 import type { StoredTopic } from '@/features/concepts/markdown/parse-page';
-import { isConceptKey } from '@/features/concepts/markdown/parse-topic';
+import { isConceptKey, normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
 import { canEditConcepts, hideConcepts } from '@/features/concepts/payload-cms/concept-access';
 import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/role-labels';
 import { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
+import { formatUserFullName } from '@/utils/format-user-name';
 import type {
   ArrayFieldValidation,
   CollectionAfterChangeHook,
   CollectionBeforeChangeHook,
   CollectionBeforeDeleteHook,
+  CollectionBeforeOperationHook,
   CollectionConfig,
   TextFieldSingleValidation,
 } from 'payload';
@@ -41,6 +44,77 @@ const validateTopics: ArrayFieldValidation = async (value, { id, data, req }) =>
   );
   if (problems.length === 0) return true;
   return problems.map(({ message }) => getValidationMessage(req.i18n.language, message)).join(' ');
+};
+
+/**
+ * The text changes on the page while the form here is open, and saving the form would put the old
+ * one back. The form sends along the date of the version it was opened with.
+ */
+const refuseStaleForm: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
+  if (operation !== 'update') return;
+  const { id, data } = args as { id?: string; data?: { publishedAt?: unknown; topics?: unknown } };
+  if (id === undefined || data?.topics === undefined || data.publishedAt === undefined) return;
+  const { docs } = await req.payload.find({
+    collection: 'concept-pages',
+    where: { id: { equals: id } },
+    depth: 0,
+    limit: 1,
+    draft: true,
+  });
+  const current = docs[0]?.publishedAt;
+  const isCurrent =
+    typeof current !== 'string' ||
+    (typeof data.publishedAt === 'string' && Date.parse(data.publishedAt) >= Date.parse(current));
+  if (isCurrent) return;
+  throw new APIError(
+    getValidationMessage(req.i18n.language, {
+      en: 'The text was changed on the page in the meantime. Copy what you wrote and reload.',
+      de: 'Der Text wurde inzwischen auf der Seite geändert. Kopiere, was du geschrieben hast, und lade neu.',
+      fr: 'Le texte a été modifié sur la page entre-temps. Copie ce que tu as écrit et recharge.',
+    }),
+    409,
+    undefined,
+    true,
+  );
+};
+
+/** Whoever publishes a new text is in the history of its topics, like whoever changes it there. */
+const recordPublishing: CollectionBeforeChangeHook = async ({
+  data,
+  originalDoc,
+  req,
+  context,
+}) => {
+  const { _status, topics = [] } = data as { _status?: string; topics?: StoredTopic[] };
+  const { id } = (originalDoc ?? {}) as { id?: string };
+  if (_status !== 'published' || id === undefined || !req.user) return data;
+  const { docs } = await req.payload.find({
+    collection: 'concept-pages',
+    where: { and: [{ id: { equals: id } }, { _status: { equals: 'published' } }] },
+    depth: 0,
+    limit: 1,
+  });
+  const [live] = docs;
+  if (live === undefined) return data;
+  const textOf = (list: readonly StoredTopic[], key: string): string =>
+    normalizeMarkdown(list.find((topic) => topic.key === key)?.markdown ?? '');
+  const { fullName, nickname } = req.user as { fullName?: string | null; nickname?: string | null };
+  const name = formatUserFullName(fullName, nickname);
+  const keys = [...topics, ...(live.topics ?? [])].flatMap(({ key }) => key ?? []);
+  for (const topic of new Set(keys)) {
+    const [before, after] = [textOf(live.topics ?? [], topic), textOf(topics, topic)];
+    if (before === after) continue;
+    await recordTextChange(
+      req.payload,
+      { pageId: id, topic, before, after },
+      {
+        viewer: { kind: 'user', userId: String(req.user.id), name, isFullAdmin: true },
+        name,
+        isViaMcp: context['isViaMcp'] === true,
+      },
+    );
+  }
+  return data;
 };
 
 /** The date a page shows as its version is when its text was last published. */
@@ -110,7 +184,8 @@ export const ConceptPagesCollection: CollectionConfig = {
   disableDuplicate: true,
   versions: { drafts: true, maxPerDoc: 200 },
   hooks: {
-    beforeChange: [datePublishing],
+    beforeOperation: [refuseStaleForm],
+    beforeChange: [recordPublishing, datePublishing],
     afterChange: [syncItems],
     beforeDelete: [refuseWithAnswers],
   },
@@ -208,6 +283,19 @@ export const ConceptPagesCollection: CollectionConfig = {
           en: 'Whoever has one of these roles reads and answers it. Full admins see every page.',
           de: 'Wer eine dieser Rollen hat, liest die Seite und antwortet. Admins sehen jede Seite.',
           fr: 'Qui a un de ces rôles lit la page et répond. Les admins voient toutes les pages.',
+        },
+      },
+    },
+    {
+      name: 'textLocked',
+      type: 'checkbox',
+      label: { en: 'Text is final', de: 'Text ist abgeschlossen', fr: 'Le texte est définitif' },
+      admin: {
+        position: 'sidebar',
+        description: {
+          en: 'Whoever sees the page can change its text there, guests included. With this tick only full admins can. Answers and comments stay open.',
+          de: 'Wer die Seite sieht, kann ihren Text dort ändern, auch Gäste. Mit diesem Häkchen können es nur noch Admins. Antworten und Kommentare bleiben offen.',
+          fr: 'Qui voit la page peut y modifier le texte, les invités aussi. Avec cette coche, seuls les admins le peuvent. Les réponses et commentaires restent ouverts.',
         },
       },
     },

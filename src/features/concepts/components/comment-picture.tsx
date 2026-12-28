@@ -5,19 +5,20 @@ import {
   mutedClassName,
   pinClassName,
   pinColorClassNames,
+  stepNumberClassName,
+  textButtonClassName,
 } from '@/features/concepts/components/concept-styles';
+import { EditableText } from '@/features/concepts/components/editable-text';
+import { PictureDialog } from '@/features/concepts/components/picture-dialog';
 import { conceptText } from '@/features/concepts/texts';
 import type { ConceptMark, ConceptPicture, ConceptPin } from '@/features/concepts/types';
 import { SPOT_DRAFT } from '@/features/concepts/utils/draft-store';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
-export const pictureElementId = (key: string): string => `bild-${key}`;
-export const pinCardId = (id: string): string => `kommentar-${id}`;
-
-export const pictureUrl = (slug: string, key: string, size: 'thumb' | 'page'): string =>
-  `/api/concepts/${slug}/images/${key}${size === 'thumb' ? '?size=thumb' : ''}`;
+export const pictureUrl = (slug: string, key: string, size: 'page' | 'still'): string =>
+  `/api/concepts/${slug}/images/${key}${size === 'page' ? '' : `?size=${size}`}`;
 
 /** How far an arrow key moves the spot, in percent; with Shift in larger steps. */
 const STEP = 2;
@@ -38,8 +39,10 @@ const at = ({ x, y }: { x: number; y: number }): React.CSSProperties => ({
 });
 
 const StepMark: React.FC<{ mark: ConceptMark & { number: number } }> = ({ mark }) => {
-  const badge =
-    'grid h-[22px] w-[22px] place-items-center rounded-full bg-[#003d8f] text-[13px] font-bold text-white shadow-[0_0_0_2px_#fff] max-sm:h-[17px] max-sm:w-[17px] max-sm:text-[11px]';
+  const badge = cn(
+    stepNumberClassName,
+    'shadow-[0_0_0_2px_#fff] max-sm:h-[17px] max-sm:w-[17px] max-sm:text-[11px]',
+  );
   if (mark.width === undefined || mark.height === undefined) {
     return (
       <span
@@ -54,7 +57,7 @@ const StepMark: React.FC<{ mark: ConceptMark & { number: number } }> = ({ mark }
   return (
     <span
       aria-hidden="true"
-      className="pointer-events-none absolute rounded-[7px] border-[2.5px] border-[#003d8f] shadow-[0_0_0_1.5px_#fff]"
+      className="pointer-events-none absolute rounded-[7px] border-2 border-[#5f8bd0] shadow-[0_0_0_1.5px_#fff]"
       style={{ ...at(mark), width: `${mark.width}%`, height: `${mark.height}%` }}
     >
       <span className={cn(badge, 'absolute -top-[11px] -right-[9px]')}>{mark.number}</span>
@@ -62,43 +65,72 @@ const StepMark: React.FC<{ mark: ConceptMark & { number: number } }> = ({ mark }
   );
 };
 
+/** Puts the tip of a bubble on its spot. At the top and the right edge it stays in the picture. */
+const tipAt = ({ x, y }: { x: number; y: number }): React.CSSProperties => ({
+  left: `min(${x}%, 100% - 26px)`,
+  top: `max(${y}%, 26px)`,
+});
+const pinOnPictureClassName = 'absolute -translate-y-full shadow-[0_0_0_2px_#fff,0_2px_6px_#0005]';
+
 const Pin: React.FC<{ pin: ConceptPin; isHighlighted: boolean; label: string }> = ({
   pin,
   isHighlighted,
   label,
-}) => (
-  <button
-    type="button"
-    aria-label={label}
-    onClick={() => {
-      const card = document.querySelector<HTMLElement>(`#${CSS.escape(pinCardId(pin.id))}`);
-      card?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      card?.focus({ preventScroll: true });
-    }}
-    className={cn(
-      pinClassName,
-      pinColorClassNames[pin.closed === undefined ? 'open' : 'closed'],
-      'absolute -translate-x-1/2 -translate-y-1/2 shadow-[0_0_0_2px_#fff,0_2px_6px_#0005]',
-      isHighlighted && 'outline-[3px] outline-offset-[3px] outline-[#003d8f] outline-solid',
-    )}
-    style={at(pin)}
-  >
-    {pin.number}
-  </button>
-);
+}) => {
+  const { showNote } = useConcept();
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={() => showNote(pin.id)}
+      className={cn(
+        pinClassName,
+        pinColorClassNames[pin.closed === undefined ? 'open' : 'closed'],
+        pinOnPictureClassName,
+        // as large as a thumb where there is one
+        'pointer-coarse:before:absolute pointer-coarse:before:-inset-[11px]',
+        isHighlighted && 'outline-[3px] outline-offset-[3px] outline-[#cf6fa3] outline-solid',
+      )}
+      style={tipAt(pin)}
+    >
+      {pin.number}
+    </button>
+  );
+};
 
-/**
- * A picture people comment on: a click puts a numbered comment on the spot. With the keyboard the
- * arrow keys move the spot and Enter places it.
- */
-export const CommentPicture: React.FC<{
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+const onReducedMotion = (onChange: () => void): (() => void) => {
+  const query = globalThis.matchMedia(REDUCED_MOTION);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+};
+
+/** Whether a GIF runs: until somebody says so, it does unless they asked for less motion. */
+const usePlaying = (): { isPlaying: boolean; choice: boolean | undefined; toggle: () => void } => {
+  const [choice, setChoice] = useState<boolean>();
+  const isReduced = useSyncExternalStore(
+    onReducedMotion,
+    () => globalThis.matchMedia(REDUCED_MOTION).matches,
+    () => false,
+  );
+  const isPlaying = choice ?? !isReduced;
+  return { isPlaying, choice, toggle: () => setChoice(!isPlaying) };
+};
+
+type NumberedMark = ConceptMark & { number: number };
+
+/** The picture itself with its marks and comments, and with a button that stops a GIF. */
+const PictureFrame: React.FC<{
   picture: ConceptPicture;
-  marks?: (ConceptMark & { number: number })[];
-  /** a picture that left the page shows its comments and takes no new ones */
-  isFormer?: boolean;
-}> = ({ picture, marks = [], isFormer = false }) => {
-  const { page, feedback, drafts, highlightedPin } = useConcept();
-  const [cursor, setCursor] = useState<{ x: number; y: number }>();
+  marks: NumberedMark[];
+  /** what lies over the picture and takes the clicks beside the comments */
+  renderSurface: (image: React.ReactNode) => React.ReactNode;
+  /** the text for whoever does not see it, unless the button around it says it already */
+  alt: string;
+  children?: React.ReactNode;
+}> = ({ picture, marks, renderSurface, alt, children }) => {
+  const { page, feedback, openNote } = useConcept();
+  const { isPlaying, choice, toggle } = usePlaying();
   const { slug, locale } = page;
   const size = page.dimensions[picture.key];
 
@@ -109,19 +141,107 @@ export const CommentPicture: React.FC<{
       </p>
     );
   }
-
-  const takesComments = !page.isPreview && !isFormer;
-  const image = (
-    // eslint-disable-next-line @next/next/no-img-element -- only for who may see the page
-    <img
-      src={pictureUrl(slug, picture.key, 'page')}
-      alt={takesComments ? '' : picture.caption}
-      width={size.width}
-      height={size.height}
-      loading="lazy"
-      className="block h-auto w-full rounded-[8px] border border-[#cfd9d3]"
-    />
+  return (
+    <>
+      <div className="relative">
+        {renderSurface(
+          <picture>
+            {size.isAnimated && choice === undefined && (
+              <source media={REDUCED_MOTION} srcSet={pictureUrl(slug, picture.key, 'still')} />
+            )}
+            <img
+              src={pictureUrl(
+                slug,
+                picture.key,
+                size.isAnimated && choice === false ? 'still' : 'page',
+              )}
+              alt={alt}
+              width={size.width}
+              height={size.height}
+              loading="lazy"
+              className="block h-auto w-full rounded-[8px] border border-[#cfd9d3]"
+            />
+          </picture>,
+        )}
+        {marks.map((mark, index) => (
+          <StepMark key={index} mark={mark} />
+        ))}
+        {feedback.pins
+          .filter((pin) => pin.picture === picture.key)
+          .map((pin) => (
+            <Pin
+              key={pin.id}
+              pin={pin}
+              isHighlighted={pin.id === openNote}
+              label={conceptText('pin', locale, { n: pin.number })}
+            />
+          ))}
+        {children}
+      </div>
+      {size.isAnimated && (
+        <button
+          type="button"
+          className={cn(textButtonClassName, 'text-left text-[#53655b]')}
+          onClick={toggle}
+        >
+          {conceptText(isPlaying ? 'pauseGif' : 'playGif', locale)}
+        </button>
+      )}
+    </>
   );
+};
+
+/** A picture in the text. A click opens it large, where it can be commented on. */
+export const CommentPicture: React.FC<{
+  picture: ConceptPicture;
+  marks?: NumberedMark[];
+  /** a picture that left the page shows its comments and takes no new ones */
+  isFormer?: boolean;
+}> = ({ picture, marks = [], isFormer = false }) => {
+  const { page, openPicture, shownPicture } = useConcept();
+  const topicKey = page.pictures.find(({ key }) => key === picture.key)?.topicKey ?? '';
+  return (
+    <figure>
+      <PictureFrame
+        picture={picture}
+        marks={marks}
+        alt=""
+        renderSurface={(image) => (
+          <button
+            type="button"
+            aria-label={conceptText('openPicture', page.locale, { caption: picture.caption })}
+            className="block w-full cursor-zoom-in rounded-[8px]"
+            onClick={() => openPicture(picture.key)}
+          >
+            {image}
+          </button>
+        )}
+      />
+      {picture.caption !== '' && (
+        <figcaption className={cn(mutedClassName, 'mt-[5px] text-[14px] leading-[1.45]')}>
+          <EditableText topicKey={topicKey} source={picture.source} kind="line">
+            {picture.caption}
+          </EditableText>
+        </figcaption>
+      )}
+      {shownPicture === picture.key && (
+        <PictureDialog picture={picture} marks={marks} isFormer={isFormer} />
+      )}
+    </figure>
+  );
+};
+
+/**
+ * The open picture people comment on: a click puts a numbered comment on the spot. With the
+ * keyboard the arrow keys move the spot and Enter places it.
+ */
+export const LargePicture: React.FC<{
+  picture: ConceptPicture;
+  marks: NumberedMark[];
+  takesComments: boolean;
+}> = ({ picture, marks, takesComments }) => {
+  const { page, drafts } = useConcept();
+  const [cursor, setCursor] = useState<{ x: number; y: number }>();
 
   const place = (spot: { x: number; y: number }): void => {
     setCursor(undefined);
@@ -151,15 +271,19 @@ export const CommentPicture: React.FC<{
   };
 
   const { spot } = drafts;
-  const isSpotHere = spot?.picture === picture.key && drafts.texts[SPOT_DRAFT] !== undefined;
+  const isSpotHere =
+    takesComments && spot?.picture === picture.key && drafts.texts[SPOT_DRAFT] !== undefined;
 
   return (
-    <figure id={pictureElementId(picture.key)} className="scroll-mt-[20px]">
-      <div className="relative">
-        {takesComments ? (
+    <PictureFrame
+      picture={picture}
+      marks={marks}
+      alt={takesComments ? '' : picture.caption}
+      renderSurface={(image) =>
+        takesComments ? (
           <button
             type="button"
-            aria-label={conceptText('commentPicture', locale, { caption: picture.caption })}
+            aria-label={conceptText('commentPicture', page.locale, { caption: picture.caption })}
             className="block w-full cursor-crosshair! rounded-[8px]"
             onClick={placeByClick}
             onKeyDown={moveCursor}
@@ -169,46 +293,30 @@ export const CommentPicture: React.FC<{
           </button>
         ) : (
           image
-        )}
-        {marks.map((mark, index) => (
-          <StepMark key={index} mark={mark} />
-        ))}
-        {feedback.pins
-          .filter((pin) => pin.picture === picture.key)
-          .map((pin) => (
-            <Pin
-              key={pin.id}
-              pin={pin}
-              isHighlighted={pin.id === highlightedPin}
-              label={conceptText('pin', locale, { n: pin.number })}
-            />
-          ))}
-        {isSpotHere && (
-          <span
-            aria-hidden="true"
-            className={cn(
-              pinClassName,
-              pinColorClassNames.open,
-              'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 shadow-[0_0_0_2px_#fff,0_2px_6px_#0005]',
-            )}
-            style={at(spot)}
-          >
-            +
-          </span>
-        )}
-        {cursor !== undefined && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute h-[26px] w-[26px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#8a4b00] shadow-[0_0_0_2px_#fff]"
-            style={at(cursor)}
-          />
-        )}
-      </div>
-      {picture.caption !== '' && (
-        <figcaption className={cn(mutedClassName, 'mt-[5px] text-[14px] leading-[1.45]')}>
-          {picture.caption}
-        </figcaption>
+        )
+      }
+    >
+      {isSpotHere && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            pinClassName,
+            pinColorClassNames.open,
+            pinOnPictureClassName,
+            'pointer-events-none',
+          )}
+          style={tipAt(spot)}
+        >
+          +
+        </span>
       )}
-    </figure>
+      {cursor !== undefined && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute h-[26px] w-[26px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#cf6fa3] shadow-[0_0_0_2px_#fff]"
+          style={at(cursor)}
+        />
+      )}
+    </PictureFrame>
   );
 };

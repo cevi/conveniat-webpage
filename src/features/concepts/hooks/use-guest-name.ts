@@ -33,7 +33,8 @@ const parse = (raw: string | null): GuestName | undefined => {
   }
 };
 
-const readName = (): GuestName | undefined => {
+/** The name this browser knows, for a text that is sent outside of a component. */
+export const readGuestName = (): GuestName | undefined => {
   let { raw } = read;
   try {
     raw = localStorage.getItem(STORAGE_KEY);
@@ -55,14 +56,14 @@ export const useGuestName = (): {
   name: GuestName | undefined;
   save: (name: GuestName) => void;
 } => {
-  const name = useSyncExternalStore(subscribe, readName, noName);
+  const name = useSyncExternalStore(subscribe, readGuestName, noName);
   const save = (next: GuestName): void => {
     const raw = JSON.stringify(next);
     read = { raw, name: parse(raw) };
     try {
       localStorage.setItem(STORAGE_KEY, raw);
     } catch {
-      // see `readName`
+      // see `readGuestName`
     }
     for (const listener of listeners) listener();
   };

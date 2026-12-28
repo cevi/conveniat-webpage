@@ -95,9 +95,9 @@ export const conceptProblems = {
   }),
   notAPicture: (key: string): ConceptProblem => ({
     message: {
-      de: `Die Datei für das Bild ${quoted(key)} ist kein PNG, JPEG oder WebP bis 15 MB. Lade sie nochmals hoch.`,
-      en: `The file uploaded for ${quoted(key)} is not a PNG, JPEG or WebP of up to 15 MB. Upload it again.`,
-      fr: `Le fichier pour l’image ${quoted(key)} n’est pas un PNG, JPEG ou WebP de 15 Mo au plus. Téléverse-le à nouveau.`,
+      de: `Die Datei für das Bild ${quoted(key)} ist kein PNG, JPEG, WebP oder GIF bis 15 MB. Eine Animation muss ein GIF sein. Lade sie nochmals hoch.`,
+      en: `The file uploaded for ${quoted(key)} is not a PNG, JPEG, WebP or GIF of up to 15 MB. An animation has to be a GIF. Upload it again.`,
+      fr: `Le fichier pour l’image ${quoted(key)} n’est pas un PNG, JPEG, WebP ou GIF de 15 Mo au plus. Une animation doit être un GIF. Téléverse-le à nouveau.`,
     },
   }),
   onlyPictures: (): ConceptProblem => ({

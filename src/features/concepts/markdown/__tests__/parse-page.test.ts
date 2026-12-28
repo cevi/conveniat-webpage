@@ -1,4 +1,6 @@
 import { numberQuestions, parseConcept } from '@/features/concepts/markdown/parse-page';
+import { normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
+import type { ConceptSource } from '@/features/concepts/types';
 
 const problemsOf = (markdown: string): string[] =>
   parseConcept([{ key: 'essen', markdown }]).problems.map((problem) => problem.message.en);
@@ -130,7 +132,55 @@ Farben anpassen
       { key: 'essen', markdown: '## Essen\n\n```\n:::frage{#menu}\n:::\n```' },
     ]);
     expect(page.questions).toEqual([]);
-    expect(page.topics[0]?.blocks).toEqual([{ type: 'code', value: ':::frage{#menu}\n:::' }]);
+    expect(page.topics[0]?.blocks).toMatchObject([{ type: 'code', value: ':::frage{#menu}\n:::' }]);
+  });
+
+  it('knows where every piece of text is written that can be changed on the page', () => {
+    const markdown =
+      '\n## Material **holen**\r\n\nErst der Text.\n\n- eins\n- zwei\n\n:::frage{#wann}\n### Wann?\nAm Abend.\n:::\n\n| Ort | Zeit |\n| --- | --- |\n| Zelt | acht |\n\n![Die Liste](bild:liste)\n\n:::schritte\n![Plan](bild:plan)\n\n1. Öffnen {1,2,3,4}\n:::';
+    const text = normalizeMarkdown(markdown);
+    const { topics } = parseConcept([{ key: 'material', markdown }]);
+    const written = (source: ConceptSource | undefined): string =>
+      text.slice(source?.start, source?.end);
+    const [topic] = topics;
+    expect(written(topic?.titleSource)).toBe('Material **holen**');
+    expect(
+      topic?.blocks.flatMap((block) => {
+        switch (block.type) {
+          case 'question': {
+            return [
+              written(block.titleSource),
+              ...block.children.map((child) => written(child.source)),
+            ];
+          }
+          case 'table': {
+            return [...block.header, ...block.rows.flat()].map((cell) => written(cell.source));
+          }
+          case 'pictures': {
+            return block.pictures.map((picture) => written(picture.source));
+          }
+          case 'steps': {
+            return block.steps.flatMap(({ children }) =>
+              children.map((child) => written(child.source)),
+            );
+          }
+          default: {
+            return [written(block.source)];
+          }
+        }
+      }),
+    ).toEqual([
+      'Erst der Text.',
+      '- eins\n- zwei',
+      'Wann?',
+      'Am Abend.',
+      'Ort',
+      'Zeit',
+      'Zelt',
+      'acht',
+      'Die Liste',
+      'Öffnen',
+    ]);
   });
 });
 

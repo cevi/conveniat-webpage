@@ -25,6 +25,7 @@ import {
 } from '@/features/concepts/texts';
 import type {
   ConceptBlock,
+  ConceptCell,
   ConceptClosing,
   ConceptEntry,
   ConceptFeedback,
@@ -67,13 +68,23 @@ const HEADING = '#2F4037';
 const MUTED = '#53655B';
 const RULE = '#DBE3DE';
 
-const BLUE = { text: '#003D8F', fill: '#EEF3FB', stroke: '#C5D5EE' } as const;
-const BROWN = { text: '#8A4B00', fill: '#FDF5E8', stroke: '#ECD5AE' } as const;
-const GREEN = { text: '#23704A', fill: '#EDF6F0', stroke: '#C3DFCF' } as const;
+const BLUE = { text: '#35598F', fill: '#EEF3FB', stroke: '#C5D5EE', line: '#5F8BD0' } as const;
+const BROWN = { text: '#7D5622', fill: '#FDF5E8', stroke: '#ECD5AE' } as const;
+/** Only for what readers wrote, as on the page, see `concept-styles.ts`. */
+const PINK = {
+  text: '#7D1F55',
+  fill: '#F9DCEA',
+  stroke: '#CF6FA3',
+  card: '#FDF3F8',
+  cardStroke: '#EFC9DC',
+} as const;
+const GREEN = { text: '#33694E', fill: '#EDF6F0', stroke: '#C3DFCF' } as const;
 
 const BODY: TextStyle = { size: 9.5, color: INK };
 const SMALL: TextStyle = { size: 8.5, color: MUTED };
 const PADDING = 10;
+/** Half the size of the bubble of a comment. */
+const BUBBLE = 7;
 
 /** Draws the published text of a concept page, with or without what people wrote on it. */
 export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> => {
@@ -120,14 +131,30 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
       document_.addNamedDestination(name, 'XYZ', PAGE.left, y - 10, null);
     });
 
-  const circle = (text: string, color: string, x: number, y: number, radius = 6.5): void => {
-    document_.circle(x, y, radius).lineWidth(1.2).fillAndStroke(color, '#FFFFFF');
-    document_
-      .font('Helvetica-Bold')
-      .fontSize(radius * 1.2)
-      .fillColor('#FFFFFF');
-    const width = document_.widthOfString(text);
-    document_.text(text, x - width / 2, y - radius * 0.55, { lineBreak: false });
+  const numberAt = (number: number, color: string, x: number, y: number): void => {
+    document_.font('Helvetica-Bold').fontSize(8).fillColor(color);
+    const text = String(number);
+    document_.text(text, x - document_.widthOfString(text) / 2, y - 3.7, { lineBreak: false });
+  };
+  /** The number of a step, a blue square around its middle. */
+  const stepNumber = (number: number, x: number, y: number): void => {
+    document_.roundedRect(x - 7.5, y - 7.5, 15, 15, 4).fill('#FFFFFF');
+    document_.roundedRect(x - 6.5, y - 6.5, 13, 13, 3).lineWidth(0.8);
+    document_.fillAndStroke('#DCE8FA', BLUE.line);
+    numberAt(number, BLUE.text, x, y);
+  };
+  /** The number of a comment, a pink bubble with its tip at the bottom left, hollow when settled. */
+  const bubble = (pin: ConceptPin, x: number, y: number): void => {
+    const [middleX, middleY] = [x + BUBBLE, y - BUBBLE];
+    const isClosed = pin.closed !== undefined;
+    const shape = (radius: number, color: string): void => {
+      document_.circle(middleX, middleY, radius).fill(color);
+      document_.rect(middleX - radius, middleY, radius, radius).fill(color);
+    };
+    shape(BUBBLE + 1, '#FFFFFF');
+    shape(BUBBLE, PINK.stroke);
+    shape(BUBBLE - 0.9, isClosed ? '#FFFFFF' : PINK.fill);
+    numberAt(pin.number, PINK.text, middleX, middleY);
   };
 
   const entryRows = (entries: readonly ConceptEntry[], width: number): PdfRow[] =>
@@ -172,14 +199,16 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
         document_
           .roundedRect(left, top, frameWidth, (mark.height / 100) * height, 3)
           .lineWidth(1.4)
-          .strokeColor(BLUE.text)
+          .strokeColor(BLUE.line)
           .stroke();
       }
-      circle(String(number), BLUE.text, left + frameWidth, top);
+      stepNumber(number, left + frameWidth, top);
     }
     for (const pin of pinsOf(key)) {
-      const color = pin.closed === undefined ? BROWN.text : GREEN.text;
-      circle(String(pin.number), color, x + (pin.x / 100) * width, y + (pin.y / 100) * height, 7);
+      // the tip is on the spot, and the bubble stays in the picture
+      const left = Math.min((pin.x / 100) * width, width - BUBBLE * 2);
+      const top = Math.max((pin.y / 100) * height, BUBBLE * 2);
+      bubble(pin, x + left, y + top);
     }
   };
 
@@ -242,9 +271,9 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
   ): PdfRow[] => {
     const columns = Math.max(1, header.length, ...rows.map((row) => row.length));
     const columnWidth = width / columns;
-    const toRow = (cells: readonly ConceptInline[][], isHeader: boolean): PdfRow => {
-      const content = cells.map((cell) =>
-        rich(cell, columnWidth - 8, { size: 8.5, color: INK, bold: isHeader }),
+    const toRow = (cells: readonly ConceptCell[], isHeader: boolean): PdfRow => {
+      const content = cells.map(({ children }) =>
+        rich(children, columnWidth - 8, { size: 8.5, color: INK, bold: isHeader }),
       );
       const height =
         8 + Math.max(0, ...content.map((lines) => lines.reduce((sum, row) => sum + row.height, 0)));
@@ -350,7 +379,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
             gap(6),
             ...block.steps.flatMap((step, index) => [
               ...withMarker(indent(blockRows(step.children, width - 20), 20), (x, y, height) =>
-                circle(String(index + 1), BLUE.text, x + 7, y + height / 2),
+                stepNumber(index + 1, x + 7, y + height / 2),
               ),
             ]),
           ];
@@ -368,6 +397,13 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
   const label = (text: string, color: string): PdfRow[] =>
     plain(text, innerWidth, { size: 8.5, color, bold: true });
 
+  const readerFrame = (isClosed: boolean): NonNullable<PdfSection['frame']> => ({
+    fill: isClosed ? '#FFFFFF' : PINK.card,
+    stroke: PINK.cardStroke,
+    accent: PINK.stroke,
+    padding: PADDING,
+  });
+
   const questionSection = (question: ConceptQuestion): PdfSection => {
     const state = feedback?.questions.find(({ key }) => key === question.key);
     const isClosed = state?.state === 'closed';
@@ -375,48 +411,52 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
     const number = conceptText('question', locale, { n: input.numbers.get(question.key) ?? '' });
     const suffix =
       state === undefined || state.state === 'open' ? '' : `, ${conceptText(state.state, locale)}`;
-    const entries = state?.entries ?? [];
     return {
       frame: { fill: palette.fill, stroke: palette.stroke, padding: PADDING },
       rows: [
         ...anchored(label(`${number.trim()}${suffix}`, palette.text), questionAnchor(question.key)),
         ...plain(question.title, innerWidth, { size: 11, color: HEADING, bold: true }),
         gap(4),
-        // a settled question keeps its title and its answers
+        // a settled question keeps its title
         ...(isClosed ? [] : blockRows(question.children, innerWidth)),
-        ...(entries.length === 0 || isClosed
-          ? []
-          : [
-              {
-                height: 5,
-                draw: (x: number, y: number): void => {
-                  document_.moveTo(x, y + 2).lineTo(x + innerWidth, y + 2);
-                  document_.lineWidth(0.6).strokeColor(palette.stroke).stroke();
-                },
-              },
-            ]),
-        ...entryRows(entries, innerWidth),
       ],
     };
   };
 
+  /** The answers stand below the question in a box of their own: they are not part of the concept. */
+  const answerSections = ({ key }: ConceptQuestion): PdfSection[] => {
+    const { entries = [], state } = feedback?.questions.find((item) => item.key === key) ?? {};
+    if (entries.length === 0) return [];
+    return [
+      {
+        frame: readerFrame(state === 'closed'),
+        rows: [
+          ...label(
+            conceptText('aboutQuestion', locale, { n: input.numbers.get(key) ?? '' }),
+            PINK.text,
+          ),
+          ...entryRows(entries, innerWidth),
+        ],
+      },
+    ];
+  };
+
   const pinSections = (pins: readonly ConceptPin[]): PdfSection[] =>
     pins.map((pin) => {
-      const palette = pin.closed === undefined ? BROWN : GREEN;
       const caption =
         parsed.pictures.find(({ key }) => key === pin.picture)?.caption ?? pin.picture;
       return {
-        frame: { fill: '#FFFFFF', stroke: RULE, accent: palette.text, padding: PADDING },
+        frame: readerFrame(pin.closed !== undefined),
         rows: [
           ...withMarker(
             indent(
               label(
-                `${conceptText('onPicture', locale, { caption })}${pin.closed === undefined ? '' : `, ${conceptText('closed', locale)}`}`,
-                palette.text,
+                `${conceptText('onPicture', locale, { n: pin.number, caption })}${pin.closed === undefined ? '' : `, ${conceptText('closed', locale)}`}`,
+                PINK.text,
               ),
               18,
             ),
-            (x, y, height) => circle(String(pin.number), palette.text, x + 7, y + height / 2, 7),
+            (x, y, height) => bubble(pin, x, y + height / 2 + BUBBLE),
           ),
           ...entryRows(pin.entries, innerWidth),
         ],
@@ -458,6 +498,9 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
     }),
     gap(6),
     ...plain(version, titleWidth, { size: 9.5, color: HEADING, bold: true }),
+    ...(feedback === undefined
+      ? []
+      : plain(conceptText('legend', locale), titleWidth, { ...SMALL, color: PINK.text })),
     // without the code the link leads to the current version, and it can be typed from paper
     ...(input.qrCode === undefined
       ? textRows(
@@ -499,20 +542,22 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
           const rows = [
             ...rich([{ type: 'strong', children: task.title }], innerWidth - 20),
             ...blockRows(task.children, innerWidth - 20),
-            ...(done === undefined ? [] : plain(doneText(done), innerWidth - 20, SMALL)),
+            ...(done === undefined
+              ? []
+              : plain(doneText(done), innerWidth - 20, { ...SMALL, color: PINK.text })),
           ];
           return [
             gap(5),
             ...withMarker(indent(rows, 20), (x, y) => {
               document_.roundedRect(x, y + 1, 11, 11, 2.5).lineWidth(1.2);
-              if (done === undefined) document_.fillAndStroke('#FFFFFF', BROWN.text);
+              if (done === undefined) document_.fillAndStroke('#FFFFFF', '#B98F5E');
               else {
-                document_.fillAndStroke(BROWN.text, BROWN.text);
+                document_.fillAndStroke('#F3DDB8', '#B98F5E');
                 document_
                   .moveTo(x + 2.8, y + 6.8)
                   .lineTo(x + 4.8, y + 9)
                   .lineTo(x + 8.4, y + 4.4);
-                document_.lineWidth(1.5).strokeColor('#FFFFFF').stroke();
+                document_.lineWidth(1.5).strokeColor(BROWN.text).stroke();
               }
             }),
           ];
@@ -599,6 +644,12 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
                 ],
               },
         );
+        if (block.type === 'question') {
+          for (const section of answerSections(block)) {
+            flow.space(4);
+            flow.add(section);
+          }
+        }
         flow.space(7);
         continue;
       }

@@ -16,5 +16,11 @@ export const MAX_GUEST_NAME_LENGTH = 60;
 /** The part behind `#` that carries the secret of a guest link; a browser never sends it along. */
 export const GUEST_TOKEN_PREFIX = '#gast=';
 
+/** How often it asks while somebody is changing the text. */
+export const LIVE_REFRESH_MS = 1000;
+
+/** How long after a pause in typing the text is sent. */
+export const TEXT_SAVE_DELAY_MS = 500;
+
 /** How often a page in front of somebody asks for what others wrote. */
 export const FEEDBACK_REFRESH_MS = 4000;

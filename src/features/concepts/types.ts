@@ -7,10 +7,18 @@ export type ConceptInline =
   | { type: 'emphasis'; children: ConceptInline[] }
   | { type: 'link'; href: string; children: ConceptInline[] };
 
+/** Where in the Markdown of its topic something stands, from the first letter to behind the last. */
+export interface ConceptSource {
+  start: number;
+  end: number;
+}
+
 /** A picture of the page by its fixed name, with the caption the text gives it. */
 export interface ConceptPicture {
   key: string;
   caption: string;
+  /** where the caption is written */
+  source?: ConceptSource | undefined;
 }
 
 /** Where on a picture a step points, in percent of its width and height. */
@@ -27,11 +35,18 @@ export interface ConceptStep {
   marks: ConceptMark[];
 }
 
-export type ConceptBlock =
+/** A cell of a table with where it is written; an empty one has no place. */
+export interface ConceptCell {
+  children: ConceptInline[];
+  source?: ConceptSource | undefined;
+}
+
+/** A block of a text. One that readers can change on the page knows where it is written. */
+export type ConceptBlock = (
   | { type: 'paragraph'; children: ConceptInline[] }
   | { type: 'heading'; level: 3 | 4; children: ConceptInline[] }
   | { type: 'list'; ordered: boolean; start: number; items: ConceptBlock[][] }
-  | { type: 'table'; header: ConceptInline[][]; rows: ConceptInline[][][] }
+  | { type: 'table'; header: ConceptCell[]; rows: ConceptCell[][] }
   | { type: 'quote'; children: ConceptBlock[] }
   | { type: 'code'; value: string }
   | { type: 'divider' }
@@ -39,7 +54,8 @@ export type ConceptBlock =
   | { type: 'steps'; picture: ConceptPicture; intro: ConceptBlock[]; steps: ConceptStep[] }
   | ConceptQuestion
   | ConceptTask
-  | { type: 'appTeam'; children: ConceptBlock[] };
+  | { type: 'appTeam'; children: ConceptBlock[] }
+) & { source?: ConceptSource | undefined };
 
 export interface ConceptQuestion {
   type: 'question';
@@ -48,6 +64,7 @@ export interface ConceptQuestion {
   fixedNumber?: number;
   archived: boolean;
   title: string;
+  titleSource?: ConceptSource | undefined;
   children: ConceptBlock[];
 }
 
@@ -56,12 +73,14 @@ export interface ConceptTask {
   key: string;
   archived: boolean;
   title: ConceptInline[];
+  titleSource?: ConceptSource | undefined;
   children: ConceptBlock[];
 }
 
 export interface ConceptTopic {
   key: string;
   title: string;
+  titleSource?: ConceptSource | undefined;
   blocks: ConceptBlock[];
 }
 
@@ -104,10 +123,17 @@ export interface ConceptTaskFeedback {
 }
 
 /** A numbered comment on a spot of a picture. */
+export interface PictureDimensions {
+  width: number;
+  height: number;
+  /** a GIF, which can be paused */
+  isAnimated: boolean;
+}
+
 export interface ConceptPin {
   id: string;
   picture: string;
-  /** counted per picture */
+  /** counted over the whole page, so a number is one comment */
   number: number;
   /** in percent of the picture */
   x: number;
@@ -118,6 +144,21 @@ export interface ConceptPin {
   entries: ConceptEntry[];
 }
 
+/** Who last changed the text of a topic. */
+export interface ConceptTextChanger extends ConceptClosing {
+  isGuest: boolean;
+  isOwn: boolean;
+  /** whether they are at it right now */
+  isWriting: boolean;
+}
+
+/** One change in the history of a topic. */
+export interface ConceptTextChangeEntry extends ConceptTextChanger {
+  id: string;
+  /** the text with what was taken out and put in; long parts that stayed are cut */
+  parts: { kind: 'same' | 'added' | 'removed'; text: string }[];
+}
+
 /** Everything people wrote and ticked on a page, as far as the viewer may see it. */
 export interface ConceptFeedback {
   /** when the published text was published, to notice a newer one */
@@ -125,6 +166,8 @@ export interface ConceptFeedback {
   questions: ConceptQuestionFeedback[];
   tasks: ConceptTaskFeedback[];
   pins: ConceptPin[];
+  /** the last change of every topic, by its key */
+  textChanges: Record<string, ConceptTextChanger>;
 }
 
 /** Who looks at a page, resolved on the server for every request. */

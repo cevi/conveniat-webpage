@@ -1,10 +1,9 @@
 import { relationId } from '@/features/concepts/payload-cms/relation-id';
+import type { PictureDimensions } from '@/features/concepts/types';
 import type { ConceptImage } from '@/features/payload-cms/payload-types';
 import { S3_BUCKET_NAME, s3Client } from '@/lib/s3';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import type { BasePayload } from 'payload';
-
-export type PictureSize = 'thumb' | 'page';
 
 /** The picture of a page under a name. */
 export const findConceptPicture = async (
@@ -21,28 +20,35 @@ export const findConceptPicture = async (
   return docs[0];
 };
 
+/** Only a GIF moves: `takeConceptUploads` refuses an animated WebP. */
+export const isAnimated = (image: Pick<ConceptImage, 'mimeType'>): boolean =>
+  image.mimeType === 'image/gif';
+
 /** Width and height of the pictures of a page, by name, so the page keeps their place. */
 export const loadPictureDimensions = async (
   payload: BasePayload,
   pageId: string,
-): Promise<Record<string, { width: number; height: number }>> => {
+): Promise<Record<string, PictureDimensions>> => {
   const { docs } = await payload.find({
     collection: 'concept-images',
     where: { page: { equals: pageId } },
     depth: 0,
     pagination: false,
-    select: { key: true, width: true, height: true, page: true },
+    select: { key: true, width: true, height: true, page: true, mimeType: true },
   });
   return Object.fromEntries(
     docs
       .filter((image) => relationId(image.page) === pageId)
-      .map(({ key, width, height }) => [key, { width: width ?? 4, height: height ?? 3 }]),
+      .map((image) => [
+        image.key,
+        { width: image.width ?? 4, height: image.height ?? 3, isAnimated: isAnimated(image) },
+      ]),
   );
 };
 
-/** The stored file of a picture in a size, or the uploaded one where it was smaller than that. */
-export const pictureFilename = (image: ConceptImage, size: PictureSize): string | undefined =>
-  image.sizes?.[size]?.filename ?? image.filename ?? undefined;
+/** The stored file of a picture in the size of the page, or the uploaded one where it was smaller than that. */
+export const pictureFilename = (image: ConceptImage): string | undefined =>
+  image.sizes?.page?.filename ?? image.filename ?? undefined;
 
 export const readPictureFile = async (
   filename: string,

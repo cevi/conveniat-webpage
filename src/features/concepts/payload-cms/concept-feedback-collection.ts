@@ -1,4 +1,5 @@
 import { MAX_ENTRY_LENGTH } from '@/features/concepts/constants';
+import { authorshipFields } from '@/features/concepts/payload-cms/authorship-fields';
 import { noAccess } from '@/features/concepts/payload-cms/concept-access';
 import type { CollectionConfig } from 'payload';
 
@@ -31,15 +32,7 @@ export const ConceptFeedbackCollection: CollectionConfig = {
       index: true,
     },
     { name: 'text', type: 'textarea', required: true, maxLength: MAX_ENTRY_LENGTH },
-    // none for a guest
-    { name: 'author', type: 'relationship', relationTo: 'users' },
-    // as it was when the entry was written, since the person may be gone by the time it is read
-    { name: 'authorName', type: 'text', required: true },
-    // written by Claude through the author's key
-    { name: 'viaMcp', type: 'checkbox' },
-    { name: 'guestLink', type: 'relationship', relationTo: 'concept-guest-links' },
-    // hash of the secret in the guest's browser
-    { name: 'guestId', type: 'text' },
+    ...authorshipFields,
     { name: 'editedAt', type: 'date' },
   ],
 };

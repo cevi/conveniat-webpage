@@ -1,11 +1,12 @@
 'use client';
 
-import { FEEDBACK_REFRESH_MS } from '@/features/concepts/constants';
-import type { ConceptFeedback } from '@/features/concepts/types';
+import type { ConceptText } from '@/features/concepts/components/concept-context';
+import { FEEDBACK_REFRESH_MS, LIVE_REFRESH_MS } from '@/features/concepts/constants';
+import type { ConceptFeedback, ConceptTextChangeEntry } from '@/features/concepts/types';
 import type { RouterInputs, TrpcError } from '@/trpc/client';
 import { useTRPC } from '@/trpc/client';
 import { errorReasonOf } from '@/utils/user-error-message';
-import type { UseMutationResult } from '@tanstack/react-query';
+import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 /**
@@ -16,6 +17,8 @@ export const useConceptFeedback = (
   slug: string,
   initial: ConceptFeedback,
   isPreview: boolean,
+  /** whether the viewer is changing the text, so others may be too */
+  isEditing: boolean,
 ): { feedback: ConceptFeedback; hasLostAccess: boolean } => {
   const trpc = useTRPC();
   const { data, error } = useQuery({
@@ -26,11 +29,72 @@ export const useConceptFeedback = (
     staleTime: 0,
     // the next round asks again anyway
     retry: false,
-    refetchInterval: (query): number | false =>
-      errorReasonOf(query.state.error)?.reason === 'noAccess' ? false : FEEDBACK_REFRESH_MS,
+    refetchInterval: (query): number | false => {
+      if (errorReasonOf(query.state.error)?.reason === 'noAccess') return false;
+      const isLive =
+        isEditing ||
+        Object.values(query.state.data?.textChanges ?? {}).some(({ isWriting }) => isWriting);
+      return isLive ? LIVE_REFRESH_MS : FEEDBACK_REFRESH_MS;
+    },
     refetchOnWindowFocus: true,
   });
   return { feedback: data, hasLostAccess: errorReasonOf(error)?.reason === 'noAccess' };
+};
+
+/** How soon a text is asked for again once the page knows there is a newer one. */
+const CATCH_UP_MS = 200;
+
+/** The text of a page. It is asked for again when `newest`, from the feedback, is a later one. */
+export const useConceptText = (
+  slug: string,
+  initial: ConceptText,
+  newest: string | undefined,
+): ConceptText => {
+  const trpc = useTRPC();
+  const { data } = useQuery({
+    ...trpc.concept.getText.queryOptions({ slug }),
+    initialData: initial,
+    meta: { persist: false },
+    staleTime: Infinity,
+    retry: false,
+    refetchInterval: (query): number | false =>
+      (query.state.data?.publishedAt ?? '') < (newest ?? '') ? CATCH_UP_MS : false,
+  });
+  return data;
+};
+
+/** The history of a topic, asked for when somebody opens it. */
+export const useTextHistory = (
+  slug: string,
+  topic: string,
+): UseQueryResult<ConceptTextChangeEntry[], TrpcError> => {
+  const trpc = useTRPC();
+  return useQuery({
+    ...trpc.concept.getTextHistory.queryOptions({ slug, topic }),
+    meta: { persist: false },
+    staleTime: 0,
+  });
+};
+
+/** Takes a change of the text back, then shows the text and the history as they are. */
+export const useUndoTextChange = (
+  slug: string,
+): UseMutationResult<ConceptText, TrpcError, RouterInputs['concept']['undoTextChange']> => {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  return useMutation(
+    trpc.concept.undoTextChange.mutationOptions({
+      onSuccess: async (text) => {
+        const queryKey = trpc.concept.getText.queryKey({ slug });
+        await queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData(queryKey, text);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: trpc.concept.getTextHistory.pathKey() }),
+          queryClient.invalidateQueries({ queryKey: trpc.concept.getFeedback.queryKey({ slug }) }),
+        ]);
+      },
+    }),
+  );
 };
 
 type Procedures = 'createEntry' | 'updateEntry' | 'deleteEntry' | 'setItemClosed';

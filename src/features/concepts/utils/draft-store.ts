@@ -17,6 +17,8 @@ export interface ConceptDrafts {
 export const SPOT_DRAFT = 'stelle';
 export const questionDraft = (key: string): string => `frage:${key}`;
 export const pinDraft = (id: string): string => `bild:${id}`;
+/** A piece of the page's own text the server did not take. */
+export const textDraft = (topicKey: string): string => `text:${topicKey}`;
 export const entryDraft = (id: string): string => `eintrag:${id}`;
 
 export const NO_DRAFTS: ConceptDrafts = { texts: {} };

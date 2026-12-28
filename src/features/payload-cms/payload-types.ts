@@ -98,6 +98,7 @@ export interface Config {
     'access-grants': AccessGrant;
     'chat-images': ChatImage;
     'concept-feedback': ConceptFeedbackEntry;
+    'concept-text-changes': ConceptTextChange;
     'concept-guest-links': ConceptGuestLink;
     'concept-items': ConceptItem;
     'hof-dashboard-log': HofDashboardLogEntry;
@@ -199,6 +200,7 @@ export interface Config {
     'access-grants': AccessGrantsSelect<false> | AccessGrantsSelect<true>;
     'chat-images': ChatImagesSelect<false> | ChatImagesSelect<true>;
     'concept-feedback': ConceptFeedbackSelect<false> | ConceptFeedbackSelect<true>;
+    'concept-text-changes': ConceptTextChangesSelect<false> | ConceptTextChangesSelect<true>;
     'concept-guest-links': ConceptGuestLinksSelect<false> | ConceptGuestLinksSelect<true>;
     'concept-items': ConceptItemsSelect<false> | ConceptItemsSelect<true>;
     'hof-dashboard-log': HofDashboardLogSelect<false> | HofDashboardLogSelect<true>;
@@ -5565,6 +5567,10 @@ export interface ConceptPage {
         | 'helper-pool'
       )[]
     | null;
+  /**
+   * Whoever sees the page can change its text there, guests included. With this tick only full admins can. Answers and comments stay open.
+   */
+  textLocked?: boolean | null;
   publishedAt?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -5753,6 +5759,24 @@ export interface ConceptGuestLink {
   createdBy?: (string | null) | User;
   revokedAt?: string | null;
   lastUsedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-text-changes".
+ */
+export interface ConceptTextChange {
+  id: string;
+  page: string | ConceptPage;
+  topic: string;
+  before?: string | null;
+  after?: string | null;
+  author?: (string | null) | User;
+  authorName: string;
+  viaMcp?: boolean | null;
+  guestLink?: (string | null) | ConceptGuestLink;
+  guestId?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -6421,6 +6445,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'concept-feedback';
         value: string | ConceptFeedbackEntry;
+      } | null)
+    | ({
+        relationTo: 'concept-text-changes';
+        value: string | ConceptTextChange;
       } | null)
     | ({
         relationTo: 'concept-guest-links';
@@ -8666,6 +8694,7 @@ export interface ConceptPagesSelect<T extends boolean = true> {
       };
   slug?: T;
   audience?: T;
+  textLocked?: T;
   publishedAt?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -8839,6 +8868,23 @@ export interface ConceptFeedbackSelect<T extends boolean = true> {
   guestLink?: T;
   guestId?: T;
   editedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-text-changes_select".
+ */
+export interface ConceptTextChangesSelect<T extends boolean = true> {
+  page?: T;
+  topic?: T;
+  before?: T;
+  after?: T;
+  author?: T;
+  authorName?: T;
+  viaMcp?: T;
+  guestLink?: T;
+  guestId?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -12245,6 +12291,7 @@ export interface TaskCreateCollectionExport {
       | 'access-grants'
       | 'chat-images'
       | 'concept-feedback'
+      | 'concept-text-changes'
       | 'concept-guest-links'
       | 'concept-items'
       | 'hof-dashboard-log'

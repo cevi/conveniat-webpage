@@ -1,8 +1,10 @@
 'use client';
 
-import { PictureViewer } from '@/features/concepts/components/picture-viewer';
+import { useConcept } from '@/features/concepts/components/concept-context';
+import { EditableText, isInField } from '@/features/concepts/components/editable-text';
+import { PictureRow } from '@/features/concepts/components/picture-row';
 import { StepsBlock } from '@/features/concepts/components/steps-block';
-import type { ConceptBlock, ConceptInline } from '@/features/concepts/types';
+import type { ConceptBlock, ConceptCell, ConceptInline } from '@/features/concepts/types';
 import type React from 'react';
 
 /** Running text. The parser lets through nothing but these nodes and checked links. */
@@ -43,7 +45,7 @@ export const InlineText: React.FC<{ nodes: ConceptInline[] }> = ({ nodes }) =>
           <a
             key={key}
             href={node.href}
-            className="text-[#003d8f] underline underline-offset-2"
+            className="text-[#35598f] underline underline-offset-2"
             {...(isOnThisPage ? {} : { target: '_blank', rel: 'noreferrer' })}
           >
             <InlineText nodes={node.children} />
@@ -53,14 +55,23 @@ export const InlineText: React.FC<{ nodes: ConceptInline[] }> = ({ nodes }) =>
     }
   });
 
-const ConceptTable: React.FC<{ block: Extract<ConceptBlock, { type: 'table' }> }> = ({ block }) => (
+const Cell: React.FC<{ cell: ConceptCell; topicKey: string }> = ({ cell, topicKey }) => (
+  <EditableText topicKey={topicKey} source={cell.source} kind="cell">
+    <InlineText nodes={cell.children} />
+  </EditableText>
+);
+
+const ConceptTable: React.FC<{
+  block: Extract<ConceptBlock, { type: 'table' }>;
+  topicKey: string;
+}> = ({ block, topicKey }) => (
   <div className="border-line mb-[10px] overflow-x-auto rounded-[8px] border">
     <table className="w-full border-collapse text-left text-[14.5px]">
       <thead className="bg-quiet">
         <tr>
           {block.header.map((cell, index) => (
             <th key={index} className="px-[12px] py-[8px] font-bold">
-              <InlineText nodes={cell} />
+              <Cell cell={cell} topicKey={topicKey} />
             </th>
           ))}
         </tr>
@@ -70,7 +81,7 @@ const ConceptTable: React.FC<{ block: Extract<ConceptBlock, { type: 'table' }> }
           <tr key={rowIndex} className="border-line border-t">
             {row.map((cell, index) => (
               <td key={index} className="px-[12px] py-[8px] align-top">
-                <InlineText nodes={cell} />
+                <Cell cell={cell} topicKey={topicKey} />
               </td>
             ))}
           </tr>
@@ -106,19 +117,19 @@ const Block: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, top
         >
           {block.items.map((item, index) => (
             <li key={index} className="mb-[5px] [&>p]:mb-0">
-              <Blocks blocks={item} topicKey={topicKey} />
+              <PlainBlocks blocks={item} topicKey={topicKey} />
             </li>
           ))}
         </List>
       );
     }
     case 'table': {
-      return <ConceptTable block={block} />;
+      return <ConceptTable block={block} topicKey={topicKey} />;
     }
     case 'quote': {
       return (
         <blockquote className="border-line mb-[10px] border-l-[4px] pl-[14px] text-[#53655b]">
-          <Blocks blocks={block.children} topicKey={topicKey} />
+          <PlainBlocks blocks={block.children} topicKey={topicKey} />
         </blockquote>
       );
     }
@@ -133,11 +144,7 @@ const Block: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, top
       return <hr className="border-line my-[16px]" />;
     }
     case 'pictures': {
-      return (
-        <div className="my-[14px] max-w-[270px]">
-          <PictureViewer pictures={block.pictures} topicKey={topicKey} />
-        </div>
-      );
+      return <PictureRow pictures={block.pictures} />;
     }
     case 'steps': {
       return <StepsBlock block={block} topicKey={topicKey} />;
@@ -149,8 +156,43 @@ const Block: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, top
   }
 };
 
-/** The blocks of a text, one below the other. */
-export const Blocks: React.FC<{ blocks: ConceptBlock[]; topicKey: string }> = ({
+/** What is inside of a list or a quote, which is changed as a whole. */
+const PlainBlocks: React.FC<{ blocks: ConceptBlock[]; topicKey: string }> = ({
   blocks,
   topicKey,
 }) => blocks.map((block, index) => <Block key={index} block={block} topicKey={topicKey} />);
+
+/** What cannot be changed in one piece: a table by its cells, pictures by their captions. */
+const HAS_PIECES = new Set<ConceptBlock['type']>(['table', 'pictures', 'steps']);
+
+/**
+ * The blocks of a text, one below the other, each of which can be changed in place. An open field
+ * may hold several of them, once somebody typed a second paragraph; the first gives it its place.
+ */
+export const Blocks: React.FC<{
+  blocks: ConceptBlock[];
+  topicKey: string;
+  /** whether a block has to stay one line, like a step, which is an item of a list */
+  isLine?: boolean;
+}> = ({ blocks, topicKey, isLine = false }) => {
+  const { field } = useConcept().editor;
+  const isOpen = (block: ConceptBlock): boolean =>
+    !HAS_PIECES.has(block.type) && isInField(field, topicKey, block.source);
+  const first = blocks.findIndex((block) => isOpen(block));
+  return blocks.map((block, index) => {
+    const content = <Block key={index} block={block} topicKey={topicKey} />;
+    if (HAS_PIECES.has(block.type)) return content;
+    if (isOpen(block) && index !== first) return;
+    return (
+      <EditableText
+        // the field keeps its place on the page, and with it the cursor
+        key={index === first ? 'field' : index}
+        topicKey={topicKey}
+        source={block.source}
+        kind={isLine || block.type === 'heading' ? 'line' : 'text'}
+      >
+        {content}
+      </EditableText>
+    );
+  });
+};

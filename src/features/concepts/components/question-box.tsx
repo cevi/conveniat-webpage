@@ -7,8 +7,11 @@ import {
   boxTitleClassName,
   labelClassName,
   labelClassNames,
+  readerChipClassName,
   textButtonClassName,
 } from '@/features/concepts/components/concept-styles';
+import { EditableText } from '@/features/concepts/components/editable-text';
+import { answersNote, countText } from '@/features/concepts/components/note';
 import { Blocks } from '@/features/concepts/components/rich-text';
 import { SettleButton } from '@/features/concepts/components/settle-button';
 import { questionAnchor } from '@/features/concepts/markdown/visible-topics';
@@ -16,6 +19,7 @@ import { conceptText } from '@/features/concepts/texts';
 import type { ConceptQuestion } from '@/features/concepts/types';
 import { questionDraft } from '@/features/concepts/utils/draft-store';
 import { cn } from '@/utils/tailwindcss-override';
+import { MessageSquare } from 'lucide-react';
 import type React from 'react';
 
 /** A question to the readers. Once it is "geklärt" it shrinks to its title. */
@@ -24,7 +28,7 @@ export const QuestionBox: React.FC<{ question: ConceptQuestion; topicKey: string
   topicKey,
 }) => {
   const context = useConcept();
-  const { page, drafts } = context;
+  const { page, drafts, setOpenNote, showNote } = context;
   const { locale } = page;
   const { number, state, entries } = questionFeedback(context, question.key);
   const draftKey = questionDraft(question.key);
@@ -39,7 +43,11 @@ export const QuestionBox: React.FC<{ question: ConceptQuestion; topicKey: string
       <p className={cn(labelClassName, labelClassNames[tone])}>
         {state === 'open' ? label : `${label}, ${conceptText(state, locale)}`}
       </p>
-      <h3 className={boxTitleClassName}>{question.title}</h3>
+      <h3 className={boxTitleClassName}>
+        <EditableText topicKey={topicKey} source={question.titleSource} kind="line">
+          {question.title}
+        </EditableText>
+      </h3>
       {state === 'closed' ? (
         <>
           <details>
@@ -61,13 +69,26 @@ export const QuestionBox: React.FC<{ question: ConceptQuestion; topicKey: string
           {entries.length === 0 && !page.isPreview && drafts.texts[draftKey] === undefined && (
             <button
               type="button"
-              className={cn(textButtonClassName, labelClassNames.question)}
-              onClick={() => drafts.open(draftKey)}
+              className={cn(textButtonClassName, labelClassNames.reader)}
+              onClick={() => {
+                setOpenNote(answersNote(question.key));
+                drafts.open(draftKey);
+              }}
             >
               {conceptText('answer', locale)}
             </button>
           )}
         </>
+      )}
+      {entries.length > 0 && (
+        <button
+          type="button"
+          className={cn(readerChipClassName, 'mt-[4px] font-semibold max-sm:min-h-[44px]')}
+          onClick={() => showNote(answersNote(question.key))}
+        >
+          <MessageSquare aria-hidden="true" className="h-[14px] w-[14px] shrink-0" />
+          {countText(['oneAnswer', 'manyAnswers'], entries.length, locale)}
+        </button>
       )}
     </section>
   );

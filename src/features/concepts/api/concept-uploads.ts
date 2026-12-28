@@ -10,11 +10,11 @@ import type { BasePayload, TypedUser } from 'payload';
 
 const logger = createLogger('concepts');
 
-export const CONCEPT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export const CONCEPT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
 export type ConceptImageType = (typeof CONCEPT_IMAGE_TYPES)[number];
 
 export const conceptImagePolicy: UploadPolicy<ConceptImageType> = {
-  extensions: { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' },
+  extensions: { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' },
   maxBytes: 15 * 1024 * 1024,
 };
 
@@ -22,6 +22,7 @@ const TYPE_OF_FORMAT: Record<string, ConceptImageType | undefined> = {
   png: 'image/png',
   jpeg: 'image/jpeg',
   webp: 'image/webp',
+  gif: 'image/gif',
 };
 
 /** Where an upload waits until a text shows it. The storage clears `temp/` after a day. */
