@@ -10,6 +10,7 @@ import { CallCircle, EmergencyRowBody } from '@/features/emergency/components/em
 import { ConfirmationSlider } from '@/features/emergency/components/slide-to-confirm';
 import type { CachedEmergencyCard } from '@/features/emergency/utils/emergency-sections';
 import { sectionOf } from '@/features/emergency/utils/emergency-sections';
+import { startPhoneCall } from '@/features/emergency/utils/start-phone-call';
 import { EMERGENCY_CARD_SECTIONS } from '@/features/payload-cms/payload-cms/collections/emergency-card-sections';
 import { phoneNumberToTelHref } from '@/features/payload-cms/utils/phone-number';
 import { useAuthStatus } from '@/hooks/use-auth-status';
@@ -161,8 +162,8 @@ export const EmergencyComponent: React.FC = () => {
 
   const directAlertSettings = queryClient.getQueryData(trpc.emergency.getAlertSettings.queryKey());
 
-  const operationsCentreNumber =
-    alertSettings?.emergencyPhoneNumber ?? directAlertSettings?.emergencyPhoneNumber;
+  const settings = alertSettings ?? directAlertSettings;
+  const operationsCentreNumber = settings?.emergencyPhoneNumber;
   const emergencyPhoneNumber = operationsCentreNumber ?? '112';
   const emergencyPhoneHref = phoneNumberToTelHref(emergencyPhoneNumber);
   const emergencyPhoneName = (
@@ -191,7 +192,7 @@ export const EmergencyComponent: React.FC = () => {
 
   const cards: CachedEmergencyCard[] = cardsQuery.data ?? [];
 
-  const handleAlarmTrigger = async (): Promise<void> => {
+  const raiseAlarm = async (): Promise<void> => {
     const online = typeof navigator === 'undefined' ? true : navigator.onLine;
     if (!online || status !== 'authenticated') {
       setShowFallback(true);
@@ -280,11 +281,23 @@ export const EmergencyComponent: React.FC = () => {
 
       // Refetch full chat list from server in background while online
       void queryClient.refetchQueries(trpc.chat.chats.pathFilter()).catch(console.warn);
-      router.push(data.redirectUrl);
+      if (settings?.openChatAfterAlert !== false) router.push(data.redirectUrl);
     } catch (error) {
       console.error('Failed to trigger emergency alert:', error);
       setShowFallback(true);
       throw error;
+    }
+  };
+
+  const handleAlarmTrigger = async (): Promise<void> => {
+    try {
+      await raiseAlarm();
+    } finally {
+      // after the alarm, which a phone may cut off once it leaves the app for the call; an alarm
+      // that failed is all the more reason to call. 112 is only ever dialled by hand.
+      if (settings?.callAfterAlert !== false && operationsCentreNumber !== undefined) {
+        startPhoneCall(emergencyPhoneHref);
+      }
     }
   };
 

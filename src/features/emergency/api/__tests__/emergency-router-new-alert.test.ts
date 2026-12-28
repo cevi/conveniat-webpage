@@ -186,6 +186,7 @@ let database: ReturnType<typeof createDatabase>;
 /** The people in the `users` collection, each with the Cevi.DB groups they are in. */
 let people: { id: string; fullName: string; groupIds: number[] }[];
 let failUserLookup: boolean;
+let alertSettings: object;
 /** The language each person last chose a reminder in; someone missing has no user row. */
 let reminderLocales: Record<string, string | null>;
 
@@ -211,11 +212,13 @@ const raiseAlert = async (locale = 'de'): Promise<{ chatId: string }> =>
 const chatMemberIds = (): string[] =>
   database.createdWith?.chatMemberships.create.map(({ user }) => user.connect.uuid) ?? [];
 
+/** What every message of the chat holds. */
+const payloads = (): unknown[] =>
+  database.createdWith?.messages.create.map((message) => message.contentVersions.create.payload) ??
+  [];
+
 /** The lines of the chat that are plain text, which are those about who was alerted. */
-const chatLines = (): unknown[] =>
-  database.createdWith?.messages.create
-    .map((message) => message.contentVersions.create.payload)
-    .filter((payload) => typeof payload === 'string') ?? [];
+const chatLines = (): unknown[] => payloads().filter((payload) => typeof payload === 'string');
 
 /** Everyone a push went to. */
 const pushedIds = (): unknown[] =>
@@ -231,7 +234,7 @@ describe('emergencyRouter.newAlert', () => {
 
     database = createDatabase();
     (getPayload as jest.Mock).mockResolvedValue({
-      findGlobal: jest.fn().mockResolvedValue({ questions: [] }),
+      findGlobal: jest.fn(() => Promise.resolve(alertSettings)),
       find: jest.fn(findUsers),
     });
     people = [
@@ -241,6 +244,7 @@ describe('emergencyRouter.newAlert', () => {
       { id: 'participant-1', fullName: 'Kind Eins', groupIds: [7] },
     ];
     failUserLookup = false;
+    alertSettings = { questions: [] };
     reminderLocales = { 'piket-1': 'de' };
     mockEnabledLocales.splice(0, mockEnabledLocales.length, 'de', 'fr', 'en');
     mockGetActivePiketMembers.mockResolvedValue([{ id: 'piket-1', name: 'Erika Beispiel' }]);
@@ -303,6 +307,40 @@ describe('emergencyRouter.newAlert', () => {
       expect(lock).toBeGreaterThanOrEqual(0);
       expect(database.statements[lock]).toContain('emergency-case:2026-07-28');
       expect(lock).toBeLessThan(database.statements.indexOf('count'));
+    });
+  });
+
+  describe('what the chat says first', () => {
+    const questions = [
+      { id: 'q1', question: 'Was ist passiert?', options: [{ id: 'o1', option: 'Feuer' }] },
+    ];
+    const reply = {
+      finalResponseMessage: 'Ruf jetzt an:',
+      emergencyPhoneNumber: '+41 44 000 00 00',
+    };
+    const callMessage = { message: 'Ruf jetzt an:', phoneNumber: '+41 44 000 00 00' };
+
+    it('shows the number to call, and asks nothing', async () => {
+      alertSettings = { ...reply, questions, askQuestionsAfterAlert: false };
+      await raiseAlert();
+
+      expect(payloads()).toContainEqual(callMessage);
+      expect(payloads()).not.toContainEqual(expect.objectContaining({ questionRefId: 'q1' }));
+    });
+
+    it('asks the first question when the questions are switched on', async () => {
+      alertSettings = { ...reply, questions, askQuestionsAfterAlert: true };
+      await raiseAlert();
+
+      expect(payloads()).toContainEqual(expect.objectContaining({ questionRefId: 'q1' }));
+      expect(payloads()).not.toContainEqual(callMessage);
+    });
+
+    it('shows the number when the questions are switched on but there are none', async () => {
+      alertSettings = { ...reply, questions: [], askQuestionsAfterAlert: true };
+      await raiseAlert();
+
+      expect(payloads()).toContainEqual(callMessage);
     });
   });
 

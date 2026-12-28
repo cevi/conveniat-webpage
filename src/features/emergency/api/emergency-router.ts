@@ -239,8 +239,9 @@ export const emergencyRouter = createTRPCRouter({
         });
       }
 
-      // 3. First Question (if available)
-      const firstQuestion = (alertSettings.questions ?? [])[0];
+      // 3. First question, or right away the number to call when there is nothing to ask
+      const firstQuestion =
+        alertSettings.askQuestionsAfterAlert === true ? alertSettings.questions?.[0] : undefined;
       if (firstQuestion) {
         additionalMessagesToCreate.push({
           contentVersions: {
@@ -258,6 +259,22 @@ export const emergencyRouter = createTRPCRouter({
           },
           type: MessageType.ALERT_QUESTION,
           sender: { connect: { uuid: user.uuid } },
+          createdAt: new Date(baseTime.getTime() + 200), // +200ms
+          messageEvents: {
+            create: [{ type: MessageEventType.STORED }],
+          },
+        });
+      } else {
+        additionalMessagesToCreate.push({
+          contentVersions: {
+            create: {
+              payload: {
+                message: alertSettings.finalResponseMessage,
+                phoneNumber: alertSettings.emergencyPhoneNumber,
+              },
+            },
+          },
+          type: MessageType.ALERT_RESPONSE,
           createdAt: new Date(baseTime.getTime() + 200), // +200ms
           messageEvents: {
             create: [{ type: MessageEventType.STORED }],

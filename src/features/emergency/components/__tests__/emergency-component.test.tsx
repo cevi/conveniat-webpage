@@ -18,7 +18,12 @@ jest.mock(
 jest.mock('@/features/payload-cms/components/content-blocks/lexical-rich-text-section', () => ({
   LexicalRichTextSection: (): null => null,
 }));
-jest.mock('next/navigation', () => ({ useRouter: (): object => ({ push: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: (): object => ({ push: mockPush }) }));
+const mockStartPhoneCall = jest.fn();
+jest.mock('@/features/emergency/utils/start-phone-call', () => ({
+  startPhoneCall: (...args: unknown[]): unknown => mockStartPhoneCall(...args),
+}));
 jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
 jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => 'authenticated' }));
 jest.mock('@/hooks/use-online-status', () => ({
@@ -255,5 +260,66 @@ describe('EmergencyComponent', () => {
     expect(screen.getByText('Infos und Lagerregeln')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Hitzschlag/ }));
     expect(screen.getByRole('dialog', { name: 'Hitzschlag' })).toBeInTheDocument();
+  });
+
+  describe('the slider', () => {
+    /** Slides to the end, once the settings are there; `fail` for settings that cannot be loaded. */
+    const slide = async (
+      getAlertSettings: ProcedureHandler,
+      newAlert: ProcedureHandler = () => ({ success: true, redirectUrl: '/app/chat/c1' }),
+    ): Promise<string[]> => {
+      mockPush.mockClear();
+      mockStartPhoneCall.mockClear();
+      const testTrpc = createTestTrpc({
+        'emergency.getEmergencyCards': () => [card],
+        'emergency.getAlertSettings': getAlertSettings,
+        'emergency.newAlert': newAlert,
+      });
+      render(<EmergencyComponent />, { wrapper: testTrpc.wrapper });
+      await screen.findByText('Verletzte Person');
+      await screen.findByText(getAlertSettings === fail ? 'Notruf' : 'Einsatzzentrale');
+      fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' });
+      await waitFor(() =>
+        expect(testTrpc.calls.map((call) => call.path)).toContain('emergency.newAlert'),
+      );
+      return testTrpc.calls.map((call) => call.path);
+    };
+    const number = { emergencyPhoneNumber: '+41 44 000 00 00' };
+
+    it('raises the alarm, calls the Einsatzzentrale and opens the chat', async () => {
+      await slide(() => number);
+
+      await waitFor(() => expect(mockStartPhoneCall).toHaveBeenCalledWith('tel:+41440000000'));
+      expect(mockPush).toHaveBeenCalledWith('/app/chat/c1');
+    });
+
+    it('only opens the chat when the call is switched off', async () => {
+      await slide(() => ({ ...number, callAfterAlert: false }));
+
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/app/chat/c1'));
+      expect(mockStartPhoneCall).not.toHaveBeenCalled();
+    });
+
+    it('stays on the page when the chat is not to open, and says that the alarm is out', async () => {
+      await slide(() => ({ ...number, openChatAfterAlert: false }));
+
+      expect(await screen.findByText('Alarm wurde ausgelöst')).toBeInTheDocument();
+      expect(mockStartPhoneCall).toHaveBeenCalledTimes(1);
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it('calls also when the alarm could not be sent', async () => {
+      await slide(() => number, fail);
+
+      expect(await screen.findByText('Alarm fehlgeschlagen – bitte anrufen')).toBeInTheDocument();
+      expect(mockStartPhoneCall).toHaveBeenCalledWith('tel:+41440000000');
+    });
+
+    it('never calls 112 by itself', async () => {
+      await slide(fail);
+
+      await waitFor(() => expect(mockPush).toHaveBeenCalled());
+      expect(mockStartPhoneCall).not.toHaveBeenCalled();
+    });
   });
 });
