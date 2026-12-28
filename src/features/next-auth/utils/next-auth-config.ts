@@ -39,12 +39,11 @@ const TokenIdentitySchema = z.object({
 });
 
 /**
- * Custom Undici Agent to manage HTTP connections efficiently.
+ * The agent every request of the server goes through.
  *
- * This agent is configured to handle keep-alive connections with
- * specific timeouts to prevent ECONNRESET errors when the remote
- * server closes idle connections.
- *
+ * `pipelining: 0` turns HTTP keep-alive off: each request opens its own connection, so none is
+ * sent over one that the remote server closed while it was idle. The two keep-alive timeouts
+ * have no effect as long as that is set.
  */
 const customAgent = new Agent({
   keepAliveTimeout: 4000,
@@ -274,34 +273,70 @@ export async function saveAndFetchUserFromPayload(
   });
 }
 
+interface RetryOptions {
+  maxAttempts?: number;
+  isRetryable?: (error: unknown) => boolean;
+}
+
 /**
- * Helper function to perform fetch with retries for network errors.
+ * Runs `request` again when it throws, after a pause of one second, then two. An HTTP error is an
+ * answer and does not throw.
  */
-async function fetchWithRetry(url: string, options: RequestInit, retries = 3): Promise<Response> {
-  let attempt = 0;
-  while (attempt < retries) {
+async function withRetry<T>(
+  url: string,
+  request: () => Promise<T>,
+  { maxAttempts = 3, isRetryable = (): boolean => true }: RetryOptions = {},
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
     try {
-      // Undici Agent is handled globally via setGlobalDispatcher,
-      // but we can also pass specific dispatcher options if needed.
-      // For now, the global agent should suffice.
-      return await measureCeviDatabaseFetch(
-        { channel: 'oauth', method: options.method ?? 'GET', route: routeTemplate(url) },
-        () => fetch(url, { ...withCeviDatabaseUserAgent(options), cache: 'no-store' }),
-      );
+      return await request();
     } catch (error) {
-      attempt++;
       logger.warn('Fetch attempt against Hitobito failed', {
         'http.url': url,
         'retry.attempt': attempt,
-        'retry.max_attempts': retries,
+        'retry.max_attempts': maxAttempts,
         error,
       });
-      if (attempt >= retries) throw error;
-      // Exponential backoff: 500ms, 1000ms, 2000ms
+      if (attempt >= maxAttempts || !isRetryable(error)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 500 * Math.pow(2, attempt)));
     }
   }
-  throw new Error('Unreachable code in fetchWithRetry');
+}
+
+function fetchFromHitobito(url: string, options: RequestInit): Promise<Response> {
+  return measureCeviDatabaseFetch(
+    { channel: 'oauth', method: options.method ?? 'GET', route: routeTemplate(url) },
+    () => fetch(url, { ...withCeviDatabaseUserAgent(options), cache: 'no-store' }),
+  );
+}
+
+/**
+ * Fetches the profile of the user an access token belongs to. The body is read as part of the
+ * attempt, because the connection can still break after the headers arrived. The body of a
+ * refusal is not read: nobody needs it, and a refresh must keep its new tokens without it.
+ */
+async function fetchProfile(
+  accessToken: string,
+): Promise<{ status: number; body: string | undefined }> {
+  const url = `${HITOBITO_BASE_URL}/oauth/profile`;
+  return await withRetry(url, async () => {
+    const response = await fetchFromHitobito(url, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'X-Scope': 'with_roles',
+      },
+    });
+    return { status: response.status, body: response.ok ? await response.text() : undefined };
+  });
+}
+
+const CONNECTION_ERROR_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'UND_ERR_SOCKET']);
+
+/** Whether `fetch` threw because the connection was refused or broke, and not on a timeout. */
+function isConnectionError(error: unknown): boolean {
+  const cause =
+    error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
+  return typeof cause?.code === 'string' && CONNECTION_ERROR_CODES.has(cause.code);
 }
 
 /**
@@ -467,18 +502,20 @@ async function doRefreshAccessToken(
     }
 
     const url = `${HITOBITO_BASE_URL}/oauth/token`;
-    const response = await fetchWithRetry(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({
-        client_id: CEVI_DB_CLIENT_ID,
-        client_secret: CEVI_DB_CLIENT_SECRET,
-        grant_type: 'refresh_token',
-        refresh_token: token.refresh_token ?? '',
+    const response = await withRetry(url, () =>
+      fetchFromHitobito(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams({
+          client_id: CEVI_DB_CLIENT_ID,
+          client_secret: CEVI_DB_CLIENT_SECRET,
+          grant_type: 'refresh_token',
+          refresh_token: token.refresh_token ?? '',
+        }),
       }),
-    });
+    );
 
     const responseText = await response.text();
 
@@ -510,16 +547,10 @@ async function doRefreshAccessToken(
     const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
 
     // After refreshing the token, we re-fetch the user profile to get updated groups
-    const profileUrl = `${HITOBITO_BASE_URL}/oauth/profile`;
-    const profileResponse = await fetchWithRetry(profileUrl, {
-      headers: {
-        Authorization: `Bearer ${refreshedTokens.access_token}`,
-        'X-Scope': 'with_roles',
-      },
-    });
+    const profileResponse = await fetchProfile(refreshedTokens.access_token);
 
-    if (profileResponse.ok) {
-      const profile = (await profileResponse.json()) as HitobitoProfile;
+    if (typeof profileResponse.body === 'string') {
+      const profile = JSON.parse(profileResponse.body) as HitobitoProfile;
 
       // The Payload user is stored before the session answers with the new groups. The admin
       // panel reads its groups from there, so a session that is ahead of it would be refused
@@ -667,15 +698,9 @@ export const authOptions: NextAuthConfig = {
       // As Hitobito uses the 'X-Scopes' header to pass the scopes, and not the 'scope' parameter,
       userinfo: {
         async request({ tokens }: { tokens: { access_token: string } }): Promise<HitobitoProfile> {
-          const url = `${HITOBITO_BASE_URL}/oauth/profile`;
-          const response = await fetchWithRetry(url, {
-            headers: {
-              Authorization: `Bearer ${tokens.access_token}`,
-              'X-Scope': 'with_roles',
-            },
-          });
-
-          return (await response.json()) as HitobitoProfile;
+          const { status, body } = await fetchProfile(tokens.access_token);
+          if (body === undefined) throw new Error(`Cevi.DB refused the profile with ${status}`);
+          return JSON.parse(body) as HitobitoProfile;
         },
       },
 
@@ -684,12 +709,19 @@ export const authOptions: NextAuthConfig = {
 
       // Auth.js exchanges the code for a token itself and would name its own library in
       // the User-Agent. Every other request to Cevi.DB carries ours, and is measured like ours.
+      // The code can be redeemed once. After a broken connection a second attempt succeeds if the
+      // first never reached Cevi.DB, and is refused with `invalid_grant` if it did. A timeout most
+      // likely means that it did, so it is not retried.
       [customFetch]: (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         const url = input instanceof Request ? input.url : input.toString();
         const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-        return measureCeviDatabaseFetch(
-          { channel: 'oauth', method, route: routeTemplate(url) },
-          () => fetch(input, withCeviDatabaseUserAgent(init)),
+        return withRetry(
+          url,
+          () =>
+            measureCeviDatabaseFetch({ channel: 'oauth', method, route: routeTemplate(url) }, () =>
+              fetch(input, withCeviDatabaseUserAgent(init)),
+            ),
+          { maxAttempts: 2, isRetryable: isConnectionError },
         );
       },
     },
