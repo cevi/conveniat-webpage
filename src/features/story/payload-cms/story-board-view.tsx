@@ -1,5 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { isEditor } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { canEditStory } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import { StoryBoard } from '@/features/story/payload-cms/components/story-board';
 import { buildStoryBoard } from '@/features/story/payload-cms/story-board-data';
@@ -41,8 +41,8 @@ const asOfFrom = (searchParameters: AdminViewServerProps['searchParams']): Date 
 
 /**
  * Admin view at `/admin/story-board`, where the story team works: the week in columns, each card
- * a document of the story collections, edited in Payload's own drawer. Editors only, the same
- * people who may read the story collections.
+ * a document of the story collections, edited in Payload's own drawer. Only for the people who
+ * may read the story collections.
  */
 export default async function StoryBoardView({
   initPageResult,
@@ -51,7 +51,7 @@ export default async function StoryBoardView({
 }: AdminViewServerProps): Promise<React.ReactElement> {
   const { req, permissions, visibleEntities, locale: adminLocale } = initPageResult;
   const { payload, i18n, user } = req;
-  if (!isEditor({ req })) redirect(payload.config.routes.admin);
+  if (!canEditStory({ req })) redirect(payload.config.routes.admin);
   const locale = getAdminLocale(i18n);
   const contentLocale = (adminLocale?.code ?? 'de') as Locale;
   const asOf = asOfFrom(searchParams);

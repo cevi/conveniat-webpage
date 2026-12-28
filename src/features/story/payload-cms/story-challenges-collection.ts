@@ -1,3 +1,4 @@
+import { shouldHideStory } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import {
   campDayField,
   storyAccess,
@@ -18,6 +19,7 @@ export const StoryChallengesCollection: CollectionConfig = {
   },
   admin: {
     group: storyAdminGroup,
+    hidden: shouldHideStory,
     useAsTitle: 'title',
     defaultColumns: ['title', 'from', 'day', 'visibleFrom'],
   },

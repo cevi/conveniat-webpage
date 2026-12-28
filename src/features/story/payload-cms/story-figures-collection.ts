@@ -1,3 +1,4 @@
+import { shouldHideStory } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import {
   storyAccess,
   storyAdminGroup,
@@ -21,6 +22,7 @@ export const StoryFiguresCollection: CollectionConfig = {
   },
   admin: {
     group: storyAdminGroup,
+    hidden: shouldHideStory,
     useAsTitle: 'name',
     defaultColumns: ['name', 'role', 'belongsTo', 'visibleFrom'],
     description: {
