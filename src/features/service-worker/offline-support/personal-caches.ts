@@ -32,5 +32,7 @@ export async function clearPersonalCaches(): Promise<void> {
       .map((request) => pagesCache.delete(request)),
   );
   await caches.delete(CACHE_NAMES.RSC);
+  // a document can be limited to some groups
+  await caches.delete(CACHE_NAMES.OFFLINE_FILES);
   await setOfflineSupportEnabled(false);
 }

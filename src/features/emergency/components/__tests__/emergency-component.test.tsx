@@ -209,7 +209,7 @@ describe('EmergencyComponent', () => {
     );
   });
 
-  it('opens the PDF of a card in the language of the app', async () => {
+  it('opens the PDF of a card in the language of the app, also without a connection', async () => {
     renderEmergency(() => [
       {
         ...card,
@@ -220,7 +220,7 @@ describe('EmergencyComponent', () => {
 
     expect(await screen.findByRole('link', { name: 'PDF öffnen' })).toHaveAttribute(
       'href',
-      '/api/documents/plan?locale=de',
+      '/api/documents/plan?locale=de&offline-file=1',
     );
   });
 

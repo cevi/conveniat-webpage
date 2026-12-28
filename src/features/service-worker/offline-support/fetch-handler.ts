@@ -22,6 +22,7 @@ import {
   offlinePageLocale,
   reconnectingPageHtml,
 } from '@/features/service-worker/offline-support/offline-fallback-page';
+import { offlineFiles } from '@/features/service-worker/offline-support/offline-files';
 import {
   findReplayableSiblingKey,
   getCleanAppPath,
@@ -38,6 +39,7 @@ import {
 } from '@/features/service-worker/offline-support/saved-start';
 import { DesignModeTriggers } from '@/utils/design-codes';
 import { isDraftMode } from '@/utils/draft-mode';
+import { isOfflineFile } from '@/utils/offline-file';
 import {
   ANSWERED_BY_SERVICE_WORKER_HEADER,
   ServiceWorkerMessages,
@@ -913,6 +915,16 @@ export const handleFetchEvent =
     const isSubmittedImage = isTrpcRequest && routedPath.includes('upload.completeUserUpload');
     const isApiWithoutOfflineStrategy =
       isSubmittedImage || (routedPath.startsWith('/api/') && !isAuthRequest && !isTrpcRequest);
+
+    // The exception to the rule above: these are small, and people need them without a connection.
+    if (event.request.method === 'GET' && isOfflineFile(url)) {
+      event.respondWith(
+        offlineFiles
+          .handle({ event, request: event.request })
+          .catch(() => offlineFallback(event.request, url, true)),
+      );
+      return;
+    }
 
     // avoid the service worker for admin panel, ingest and plain API requests
     if (isAdminPanel || isIngestRequest || isApiWithoutOfflineStrategy) {
