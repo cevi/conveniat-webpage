@@ -12,6 +12,12 @@ import type {
 /** The search parameter of the access overview that names the person it explains. */
 export const ACCESS_OVERVIEW_USER_PARAMETER = 'user';
 
+/** The search parameter of the access overview that names the open tab. */
+export const ACCESS_OVERVIEW_TAB_PARAMETER = 'tab';
+
+/** The search parameter of the access overview that names the Cevi.DB group it shows. */
+export const ACCESS_OVERVIEW_GROUP_PARAMETER = 'group';
+
 export type AdminEntityType = 'collections' | 'globals';
 
 export type AccessOperation = 'read' | 'create' | 'update' | 'delete' | 'readVersions';
@@ -165,7 +171,7 @@ export interface EntityAccess {
 
 const ACCESS_RANK: Record<AccessStatus, number> = { denied: 0, conditional: 1, granted: 2 };
 
-const rankOf = (access: EntityAccess, operation: AccessOperation): number =>
+export const rankOf = (access: EntityAccess, operation: AccessOperation): number =>
   ACCESS_RANK[access.operations[operation] ?? 'denied'];
 
 /**
@@ -181,12 +187,3 @@ export const findGrantingGroupIds = (
   groups
     .filter(({ access }) => rankOf(access, operation) > rankOf(everyone, operation))
     .map(({ groupId }) => groupId);
-
-/**
- * Whether a person holds nothing on an entity beyond what every logged-in person has: such an
- * entry says nothing about the person and is listed apart.
- */
-export const isOpenToEveryone = (person: EntityAccess, everyone: EntityAccess): boolean =>
-  (Object.keys(person.operations) as AccessOperation[]).every(
-    (operation) => rankOf(person, operation) <= rankOf(everyone, operation),
-  );
