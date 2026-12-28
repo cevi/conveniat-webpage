@@ -24,9 +24,12 @@ const OPERATION_LEVELS = {
  * signed it in, and the sent mails, whose links approve a form submission without a login. The stored
  * exports and imports are here because their files hold the emails and groups of users, which nothing
  * in their name says to whoever gives the right.
+ * The concept pages are written by full admins alone, who also hand out their guest links.
  * The page of the emergency alerts follows the roles alone, because the alerts on it do.
  */
 const NEVER_GRANTED = new Set([
+  'collections/concept-images',
+  'collections/concept-pages',
   'collections/exports',
   'collections/imports',
   'collections/outgoing-emails',

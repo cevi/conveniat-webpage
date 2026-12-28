@@ -74,6 +74,11 @@ export const AdminPanelDashboardGroups = {
     en: 'Höfe & material',
     fr: 'Höfe et matériel',
   }),
+  BackofficeConcepts: defineGroup('backoffice', {
+    de: 'Konzepte',
+    en: 'Concepts',
+    fr: 'Concepts',
+  }),
   BackofficeSystem: defineGroup('backoffice', { de: 'System', en: 'System', fr: 'Système' }),
 } satisfies Record<string, AdminPanelDashboardGroup>;
 

@@ -1,3 +1,6 @@
+import { environmentVariables } from '@/config/environment-variables';
+import { CONCEPT_INSTRUCTIONS } from '@/features/concepts/mcp/concept-format';
+import { conceptTools } from '@/features/concepts/mcp/concept-tools';
 import {
   hasAccessToThisHelper,
   Roles,
@@ -13,6 +16,7 @@ import {
 } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-publishing-tool';
 import { recordMcpEvent } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-telemetry';
 import { mcpWritesDraftsOnly } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-writes-drafts-only';
+import type { StaticTranslationString } from '@/types/types';
 import { mcpPlugin } from '@payloadcms/plugin-mcp';
 import type { CollectionConfig, DefaultValue, Field, Plugin } from 'payload';
 
@@ -27,6 +31,9 @@ import type { CollectionConfig, DefaultValue, Field, Plugin } from 'payload';
  * than its owner already has in the admin panel.
  */
 const isFullAdmin = hasAccessToThisHelper({ requiredRoles: [Roles.FullAdmin] });
+
+/** The group the plugin puts the checkboxes of custom tools in. */
+const TOOL_GROUP_NAME = 'payload-mcp-tool';
 
 /**
  * A key is nearly always minted for the admin creating it, so prefill the owner instead
@@ -76,48 +83,154 @@ const userFieldDescription = {
     'Par défaut, vous-même.',
 };
 
-const publishingToggleLabel = {
-  en: 'Publish and unpublish',
-  de: 'Veröffentlichen und unveröffentlichen',
-  fr: 'Publier et dépublier',
-};
+interface ToolToggle {
+  label: StaticTranslationString;
+  description: StaticTranslationString;
+  /** whether the checkbox is left out, for a tool of a feature that is switched off */
+  isHidden?: boolean;
+}
 
-const publishingToggleDescription = {
-  en:
-    'Lets the client put drafts live and take documents offline, one locale at a time. ' +
-    'Without it, everything the client writes waits as a draft for an editor.',
-  de:
-    'Erlaubt dem Client, Entwürfe live zu schalten und Dokumente offline zu nehmen, je ' +
-    'Sprache einzeln. Ohne diese Berechtigung bleibt alles, was der Client schreibt, ein ' +
-    'Entwurf, bis eine redaktionelle Person es veröffentlicht.',
-  fr:
-    'Permet au client de mettre des brouillons en ligne et de retirer des documents, ' +
-    "langue par langue. Sans cette capacité, tout ce que le client écrit reste un brouillon jusqu'à " +
-    "ce qu'une personne de la rédaction le publie.",
+const areConceptsHidden = !environmentVariables.FEATURE_ENABLE_CONCEPT_PAGES;
+
+/** How the checkbox of each of our own tools reads on a key, by the tool's name. */
+const TOOL_TOGGLES: Record<string, ToolToggle> = {
+  [PUBLISHING_TOOL_NAME]: {
+    label: {
+      en: 'Publish and unpublish',
+      de: 'Veröffentlichen und unveröffentlichen',
+      fr: 'Publier et dépublier',
+    },
+    description: {
+      en:
+        'Lets the client put drafts live and take documents offline, one locale at a time. ' +
+        'Without it, everything the client writes waits as a draft for an editor.',
+      de:
+        'Erlaubt dem Client, Entwürfe live zu schalten und Dokumente offline zu nehmen, je ' +
+        'Sprache einzeln. Ohne diese Berechtigung bleibt alles, was der Client schreibt, ein ' +
+        'Entwurf, bis eine redaktionelle Person es veröffentlicht.',
+      fr:
+        'Permet au client de mettre des brouillons en ligne et de retirer des documents, ' +
+        "langue par langue. Sans cette capacité, tout ce que le client écrit reste un brouillon jusqu'à " +
+        "ce qu'une personne de la rédaction le publie.",
+    },
+  },
+  getConceptList: {
+    label: { en: 'Concepts: list', de: 'Konzepte: auflisten', fr: 'Concepts : lister' },
+    description: {
+      en: 'Lists the concept pages with their open questions and tasks.',
+      de: 'Listet die Konzept-Seiten mit offenen Fragen und Aufgaben auf.',
+      fr: 'Liste les pages de concept avec leurs questions et tâches ouvertes.',
+    },
+    isHidden: areConceptsHidden,
+  },
+  getConcept: {
+    label: { en: 'Concepts: read text', de: 'Konzepte: Text lesen', fr: 'Concepts : lire' },
+    description: {
+      en: 'Reads the text of a concept page, drafts included.',
+      de: 'Liest den Text einer Konzept-Seite, auch Entwürfe.',
+      fr: 'Lit le texte d’une page de concept, brouillons compris.',
+    },
+    isHidden: areConceptsHidden,
+  },
+  getConceptFeedback: {
+    label: {
+      en: 'Concepts: read answers',
+      de: 'Konzepte: Antworten lesen',
+      fr: 'Concepts : lire les réponses',
+    },
+    description: {
+      en: 'Reads answers, picture comments and ticks, with the full names of their authors.',
+      de: 'Liest Antworten, Bildkommentare und Häkchen, mit den vollen Namen der Personen.',
+      fr: 'Lit réponses, commentaires et coches, avec les noms complets de leurs auteurs.',
+    },
+    isHidden: areConceptsHidden,
+  },
+  updateConceptSection: {
+    label: {
+      en: 'Concepts: change text',
+      de: 'Konzepte: Text ändern',
+      fr: 'Concepts : modifier le texte',
+    },
+    description: {
+      en: 'Creates and changes concept pages as drafts. With the publishing right above, the client can also put them live.',
+      de: 'Erstellt und ändert Konzept-Seiten als Entwurf. Zusammen mit dem Veröffentlichen-Recht kann der Client sie auch live schalten.',
+      fr: 'Crée et modifie des pages de concept comme brouillons. Avec le droit de publier, le client peut aussi les mettre en ligne.',
+    },
+    isHidden: areConceptsHidden,
+  },
+  createConceptImage: {
+    label: {
+      en: 'Concepts: upload pictures',
+      de: 'Konzepte: Bilder hochladen',
+      fr: 'Concepts : téléverser des images',
+    },
+    description: {
+      en: 'Uploads pictures for a concept page.',
+      de: 'Lädt Bilder für eine Konzept-Seite hoch.',
+      fr: 'Téléverse des images pour une page de concept.',
+    },
+    isHidden: areConceptsHidden,
+  },
+  createConceptReply: {
+    label: { en: 'Concepts: reply', de: 'Konzepte: antworten', fr: 'Concepts : répondre' },
+    description: {
+      en: 'Replies on a concept page, visible at once as “Claude für” with the name of the key’s owner.',
+      de: 'Antwortet auf einer Konzept-Seite, sofort sichtbar als «Claude für» mit dem Namen der Person, der der Schlüssel gehört.',
+      fr: 'Répond sur une page de concept, visible aussitôt comme « Claude für » suivi du nom de la personne à qui appartient la clé.',
+    },
+    isHidden: areConceptsHidden,
+  },
+  updateConceptItem: {
+    label: {
+      en: 'Concepts: settle questions',
+      de: 'Konzepte: Fragen klären',
+      fr: 'Concepts : clore des questions',
+    },
+    description: {
+      en: 'Marks questions and picture comments as settled or opens them again, visible at once.',
+      de: 'Markiert Fragen und Bildkommentare als geklärt oder öffnet sie wieder, sofort sichtbar.',
+      fr: 'Marque des questions et commentaires comme réglés ou les rouvre, visible aussitôt.',
+    },
+    isHidden: areConceptsHidden,
+  },
+  exportConcept: {
+    label: { en: 'Concepts: PDF', de: 'Konzepte: PDF', fr: 'Concepts : PDF' },
+    description: {
+      en: 'Exports a concept page as a PDF, answers and names included.',
+      de: 'Exportiert eine Konzept-Seite als PDF, mit Antworten und Namen.',
+      fr: 'Exporte une page de concept en PDF, réponses et noms compris.',
+    },
+    isHidden: areConceptsHidden,
+  },
 };
 
 /**
- * The plugin adds one checkbox per custom tool and ticks it by default, which would hand
- * publishing to every existing key on deploy. Untick it and give it a readable label.
+ * The plugin adds one checkbox per custom tool and ticks it by default, which would hand every
+ * tool of ours to every existing key on deploy. Untick them all, whether or not they have a text
+ * here, and give them a readable label.
  *
- * The checkbox sits inside a collapsible holding the `payload-mcp-tool` group, hence the walk.
+ * The checkboxes sit inside a collapsible holding the `payload-mcp-tool` group, hence the walk.
  */
-const publishingToggleOffByDefault = (field: Field): Field => {
+const toolTogglesOffByDefault = (field: Field, isTool = false): Field => {
   if (field.type === 'collapsible' || field.type === 'group') {
+    const isToolGroup = 'name' in field && field.name === TOOL_GROUP_NAME;
     return {
       ...field,
-      fields: field.fields.map((child) => publishingToggleOffByDefault(child)),
+      fields: field.fields.map((child) => toolTogglesOffByDefault(child, isToolGroup)),
     };
   }
-  if (field.type === 'checkbox' && field.name === PUBLISHING_TOOL_NAME) {
-    return {
-      ...field,
-      defaultValue: false,
-      label: publishingToggleLabel,
-      admin: { ...field.admin, description: publishingToggleDescription },
-    };
-  }
-  return field;
+  if (!isTool || field.type !== 'checkbox') return field;
+  const toggle = TOOL_TOGGLES[field.name];
+  return {
+    ...field,
+    defaultValue: false,
+    ...(toggle === undefined ? {} : { label: toggle.label }),
+    admin: {
+      ...field.admin,
+      ...(toggle === undefined ? {} : { description: toggle.description }),
+      ...(toggle?.isHidden === true ? { hidden: true } : {}),
+    },
+  };
 };
 
 /**
@@ -134,7 +247,9 @@ const publishingToggleOffByDefault = (field: Field): Field => {
  * that is ever wanted; the per-key toggles only appear for capabilities enabled here.
  *
  * On top of that, `setPublishingStatus` publishes and unpublishes documents of these
- * collections (see `createPublishingTool`). It is off per key until an admin ticks it.
+ * collections (see `createPublishingTool`), and the tools of `conceptTools` read and write the
+ * concept pages. The generated tools are not used for those: they send a whole page for one
+ * changed word. Each tool is off per key until an admin ticks it.
  *
  * @see https://payloadcms.com/docs/plugins/mcp
  */
@@ -186,7 +301,10 @@ const configuredMcpPlugin = mcpPlugin({
       withFullKeyUser(request, await getDefaultMcpAccessSettings(overrideApiKey)),
     ),
   mcp: {
-    tools: [createPublishingTool(['generic-page', 'forms', 'helper-jobs'])],
+    tools: [
+      createPublishingTool(['generic-page', 'forms', 'helper-jobs', 'concept-pages']),
+      ...conceptTools,
+    ],
     // which method and tool each request ran, on its span (see `recordMcpEvent`)
     handlerOptions: { onEvent: recordMcpEvent },
     serverOptions: {
@@ -196,7 +314,8 @@ const configuredMcpPlugin = mcpPlugin({
         'writing, otherwise the default locale (de) is used. Every collection is ' +
         'draft-enabled: creates and updates are saved as drafts and need to be published ' +
         `before they go live, either by an editor or, if this key allows it, with the ` +
-        `\`${PUBLISHING_TOOL_NAME}\` tool.`,
+        `\`${PUBLISHING_TOOL_NAME}\` tool.` +
+        (environmentVariables.FEATURE_ENABLE_CONCEPT_PAGES ? CONCEPT_INSTRUCTIONS : ''),
       serverInfo: {
         name: 'conveniat27 CMS',
         version: '1.0.0',
@@ -243,7 +362,7 @@ const configuredMcpPlugin = mcpPlugin({
               admin: { description: userFieldDescription },
               defaultValue: defaultToCurrentUser,
             }
-          : publishingToggleOffByDefault(field),
+          : toolTogglesOffByDefault(field),
       ),
       {
         name: 'connectorInstructions',

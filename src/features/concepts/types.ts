@@ -1,0 +1,139 @@
+/** A piece of running text. Links are checked when the text is parsed, see `parse-topic.ts`. */
+export type ConceptInline =
+  | { type: 'text'; value: string }
+  | { type: 'code'; value: string }
+  | { type: 'break' }
+  | { type: 'strong'; children: ConceptInline[] }
+  | { type: 'emphasis'; children: ConceptInline[] }
+  | { type: 'link'; href: string; children: ConceptInline[] };
+
+/** A picture of the page by its fixed name, with the caption the text gives it. */
+export interface ConceptPicture {
+  key: string;
+  caption: string;
+}
+
+/** Where on a picture a step points, in percent of its width and height. */
+export interface ConceptMark {
+  x: number;
+  y: number;
+  /** a frame around an area; without a size the mark is a point */
+  width?: number;
+  height?: number;
+}
+
+export interface ConceptStep {
+  children: ConceptBlock[];
+  marks: ConceptMark[];
+}
+
+export type ConceptBlock =
+  | { type: 'paragraph'; children: ConceptInline[] }
+  | { type: 'heading'; level: 3 | 4; children: ConceptInline[] }
+  | { type: 'list'; ordered: boolean; start: number; items: ConceptBlock[][] }
+  | { type: 'table'; header: ConceptInline[][]; rows: ConceptInline[][][] }
+  | { type: 'quote'; children: ConceptBlock[] }
+  | { type: 'code'; value: string }
+  | { type: 'divider' }
+  | { type: 'pictures'; pictures: ConceptPicture[] }
+  | { type: 'steps'; picture: ConceptPicture; intro: ConceptBlock[]; steps: ConceptStep[] }
+  | ConceptQuestion
+  | ConceptTask
+  | { type: 'appTeam'; children: ConceptBlock[] };
+
+export interface ConceptQuestion {
+  type: 'question';
+  key: string;
+  /** the number a page moved from elsewhere already gave the question, see `nr=` in the format */
+  fixedNumber?: number;
+  archived: boolean;
+  title: string;
+  children: ConceptBlock[];
+}
+
+export interface ConceptTask {
+  type: 'task';
+  key: string;
+  archived: boolean;
+  title: ConceptInline[];
+  children: ConceptBlock[];
+}
+
+export interface ConceptTopic {
+  key: string;
+  title: string;
+  blocks: ConceptBlock[];
+}
+
+export type ConceptQuestionState = 'open' | 'answered' | 'closed';
+
+/** An answer or a comment, as the page shows it to one viewer. */
+export interface ConceptEntry {
+  id: string;
+  /** full name, "Vorname Nachname v/o Ceviname" */
+  by: string;
+  isGuest: boolean;
+  /** written by Claude through the MCP key of the person in `by` */
+  isViaClaude: boolean;
+  at: string;
+  isEdited: boolean;
+  text: string;
+  /** whether the viewer wrote it and may change or delete it */
+  isOwn: boolean;
+}
+
+/** Who ticked a task or marked something as "geklärt", and when. The name may be kept back. */
+export interface ConceptClosing {
+  at: string;
+  by?: string;
+  isViaClaude: boolean;
+}
+
+export interface ConceptQuestionFeedback {
+  id: string;
+  key: string;
+  number: number;
+  state: ConceptQuestionState;
+  closed?: ConceptClosing;
+  entries: ConceptEntry[];
+}
+
+export interface ConceptTaskFeedback {
+  key: string;
+  done?: ConceptClosing;
+}
+
+/** A numbered comment on a spot of a picture. */
+export interface ConceptPin {
+  id: string;
+  picture: string;
+  /** counted per picture */
+  number: number;
+  /** in percent of the picture */
+  x: number;
+  y: number;
+  /** the topic that showed the picture when the comment was written */
+  topic: string;
+  closed?: ConceptClosing;
+  entries: ConceptEntry[];
+}
+
+/** Everything people wrote and ticked on a page, as far as the viewer may see it. */
+export interface ConceptFeedback {
+  /** when the published text was published, to notice a newer one */
+  publishedAt: string | undefined;
+  questions: ConceptQuestionFeedback[];
+  tasks: ConceptTaskFeedback[];
+  pins: ConceptPin[];
+}
+
+/** Who looks at a page, resolved on the server for every request. */
+export type ConceptViewer =
+  | { kind: 'user'; userId: string; name: string; isFullAdmin: boolean }
+  | {
+      kind: 'guest';
+      linkId: string;
+      /** hash of a secret only this browser has, so a guest changes their own entries alone */
+      guestId: string;
+      seesOthers: boolean;
+    };

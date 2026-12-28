@@ -1,3 +1,4 @@
+import { setConceptPublished } from '@/features/concepts/mcp/publish-concept';
 import type { LocaleCode } from '@/features/payload-cms/payload-cms/locales';
 import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
 import type { MCPAccessSettings, MCPPluginConfig } from '@payloadcms/plugin-mcp';
@@ -50,8 +51,16 @@ export const rememberKeyAccessSettings: NonNullable<MCPPluginConfig['overrideAut
 const toKeyGroupName = (slug: string): string =>
   slug.replaceAll(/-(.)/g, (_match, character: string) => character.toUpperCase());
 
+/**
+ * Whether the key may change documents of the collection. The concept pages have none of the
+ * plugin's own toggles, so there it is the checkbox of the tool that writes them.
+ */
 const keyMayUpdate = (request: PayloadRequest, collection: CollectionSlug): boolean => {
   const settings = request.context[KEY_ACCESS_CONTEXT] as MCPAccessSettings | undefined;
+  if (collection === 'concept-pages') {
+    const tools = settings?.['payload-mcp-tool'] as Record<string, boolean> | undefined;
+    return tools?.['updateConceptSection'] === true;
+  }
   const group = settings?.[toKeyGroupName(collection)] as { update?: boolean } | undefined;
   return group?.update === true;
 };
@@ -69,7 +78,9 @@ const keyMayUpdate = (request: PayloadRequest, collection: CollectionSlug): bool
  * key's user with `overrideAccess: false`, so the key can never publish what its owner could
  * not publish in the admin panel.
  *
- * @param collections - slugs of the draft-enabled, localized collections the tool may touch
+ * The concept pages are the one collection without languages, see `setConceptPublished`.
+ *
+ * @param collections - slugs of the draft-enabled collections the tool may touch
  * @returns the tool definition for `mcpPlugin({ mcp: { tools } })`
  */
 export const createPublishingTool = (
@@ -112,6 +123,14 @@ export const createPublishingTool = (
 
       if (!keyMayUpdate(request, collection)) {
         return reply(`Error: this key may not update ${collection}.`);
+      }
+      if (collection === 'concept-pages') {
+        const answer = await setConceptPublished(request, { id, locale, published });
+        payload.logger.info(
+          { collection, id, published, refused: answer.startsWith('Error:'), userId: user?.id },
+          '[mcp] publishing of a concept page',
+        );
+        return reply(answer);
       }
 
       // A fresh local request on purpose: `mcpWritesDraftsOnly` forces every write carrying

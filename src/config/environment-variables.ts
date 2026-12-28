@@ -196,6 +196,11 @@ export const environmentVariables = createEnv({
       .string()
       .transform((value) => value === 'true')
       .default(false),
+    /** the concept pages of the Ressorts at `/konzepte`, see `src/features/concepts` */
+    FEATURE_ENABLE_CONCEPT_PAGES: z
+      .string()
+      .transform((value) => value === 'true')
+      .default(false),
     /**
      * The key the write password of every NFC wristband is derived from. Required once the
      * wristbands are on, and fixed from the first band programmed: changing it locks every

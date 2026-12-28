@@ -1,0 +1,214 @@
+import { isOwnEntry } from '@/features/concepts/api/concept-feedback';
+import { createConceptPin } from '@/features/concepts/api/concept-items';
+import { conceptErrorTexts } from '@/features/concepts/error-texts';
+import { parseConcept } from '@/features/concepts/markdown/parse-page';
+import type { ConceptViewer } from '@/features/concepts/types';
+import type {
+  ConceptFeedbackEntry,
+  ConceptItem,
+  ConceptPage,
+} from '@/features/payload-cms/payload-types';
+import { createErrorThrower, invariantError } from '@/trpc/error-formatter';
+import type { BasePayload } from 'payload';
+
+/*
+What the page and the MCP tools both do to the feedback of a concept page. The caller has checked
+that the viewer may see the page.
+*/
+
+export const conceptError = createErrorThrower(conceptErrorTexts);
+
+/** What an entry is written on. */
+export type EntryTarget =
+  | { kind: 'question'; key: string }
+  | { kind: 'pin'; id: string }
+  /** a new comment on a spot of a picture, in percent */
+  | { kind: 'spot'; picture: string; x: number; y: number };
+
+/** Who an entry is stored under. */
+export interface EntryAuthor {
+  viewer: ConceptViewer;
+  /** the full name shown with the entry */
+  name: string;
+  isViaMcp?: boolean;
+}
+
+const findItem = async (
+  payload: BasePayload,
+  pageId: string,
+  target: { kind: ConceptItem['kind']; key: string } | { id: string },
+): Promise<ConceptItem | undefined> => {
+  const { docs } = await payload.find({
+    collection: 'concept-items',
+    where: {
+      and: [
+        { page: { equals: pageId } },
+        ...('id' in target
+          ? [{ id: { equals: target.id } }]
+          : [{ kind: { equals: target.kind } }, { key: { equals: target.key } }]),
+      ],
+    },
+    depth: 0,
+    limit: 1,
+  });
+  return docs[0];
+};
+
+/** The question, task or comment behind a key, if the published page still shows it. */
+const findShownItem = async (
+  payload: BasePayload,
+  page: ConceptPage,
+  target: { kind: 'question' | 'task'; key: string },
+): Promise<ConceptItem> => {
+  const parsed = parseConcept(page.topics);
+  const shown = target.kind === 'question' ? parsed.questions : parsed.tasks;
+  const isShown = shown.some(({ key, archived }) => key === target.key && !archived);
+  const item = isShown ? await findItem(payload, page.id, target) : undefined;
+  if (item === undefined) throw conceptError('NOT_FOUND', 'gone');
+  return item;
+};
+
+const findPin = async (
+  payload: BasePayload,
+  page: ConceptPage,
+  id: string,
+  viewer: ConceptViewer,
+): Promise<ConceptItem> => {
+  const item = await findItem(payload, page.id, { id });
+  if (item?.kind !== 'pin') throw conceptError('NOT_FOUND', 'gone');
+  if (viewer.kind === 'guest' && !viewer.seesOthers) {
+    const { docs } = await payload.find({
+      collection: 'concept-feedback',
+      where: { item: { equals: id } },
+      depth: 0,
+      pagination: false,
+    });
+    // a comment this guest is not told about
+    if (!docs.some((entry) => isOwnEntry(entry, viewer))) throw conceptError('NOT_FOUND', 'gone');
+  }
+  return item;
+};
+
+/** Writes an answer or a comment, each as a document of its own. */
+export const addConceptEntry = async (
+  payload: BasePayload,
+  page: ConceptPage,
+  target: EntryTarget,
+  text: string,
+  { viewer, name, isViaMcp = false }: EntryAuthor,
+): Promise<ConceptFeedbackEntry> => {
+  let item: ConceptItem;
+  switch (target.kind) {
+    case 'question': {
+      item = await findShownItem(payload, page, target);
+      break;
+    }
+    case 'pin': {
+      item = await findPin(payload, page, target.id, viewer);
+      break;
+    }
+    case 'spot': {
+      const picture = parseConcept(page.topics).pictures.find(({ key }) => key === target.picture);
+      if (picture === undefined) throw conceptError('NOT_FOUND', 'gone');
+      item = await createConceptPin(payload, page.id, { ...target, topic: picture.topicKey });
+      break;
+    }
+  }
+  if (typeof item.closedAt === 'string') throw conceptError('CONFLICT', 'closed');
+
+  return payload.create({
+    collection: 'concept-feedback',
+    depth: 0,
+    data: {
+      page: page.id,
+      item: item.id,
+      text,
+      authorName: name,
+      ...(isViaMcp ? { viaMcp: true } : {}),
+      ...(viewer.kind === 'user'
+        ? { author: viewer.userId }
+        : { guestLink: viewer.linkId, guestId: viewer.guestId }),
+    },
+  });
+};
+
+const findOwnEntry = async (
+  payload: BasePayload,
+  page: ConceptPage,
+  id: string,
+  viewer: ConceptViewer,
+): Promise<ConceptFeedbackEntry> => {
+  const { docs } = await payload.find({
+    collection: 'concept-feedback',
+    where: { and: [{ id: { equals: id } }, { page: { equals: page.id } }] },
+    depth: 0,
+    limit: 1,
+  });
+  const [entry] = docs;
+  if (entry === undefined) throw conceptError('NOT_FOUND', 'entryGone');
+  if (!isOwnEntry(entry, viewer)) {
+    throw invariantError('FORBIDDEN', 'An entry on a concept page belongs to somebody else');
+  }
+  return entry;
+};
+
+export const updateConceptEntry = async (
+  payload: BasePayload,
+  page: ConceptPage,
+  id: string,
+  text: string,
+  viewer: ConceptViewer,
+): Promise<void> => {
+  const entry = await findOwnEntry(payload, page, id, viewer);
+  if (entry.text === text) return;
+  await payload.update({
+    collection: 'concept-feedback',
+    id: entry.id,
+    depth: 0,
+    data: { text, editedAt: new Date().toISOString() },
+  });
+};
+
+export const deleteConceptEntry = async (
+  payload: BasePayload,
+  page: ConceptPage,
+  id: string,
+  viewer: ConceptViewer,
+): Promise<void> => {
+  const entry = await findOwnEntry(payload, page, id, viewer);
+  await payload.delete({ collection: 'concept-feedback', id: entry.id, depth: 0 });
+};
+
+/**
+ * Ticks or unticks a task, or marks a question or comment as "geklärt" and opens it again. Doing
+ * what is already done changes nothing, so the first of two people who tick at once is named.
+ */
+export const setConceptItemClosed = async (
+  payload: BasePayload,
+  page: ConceptPage,
+  target: { kind: 'question' | 'task'; key: string } | { kind: 'pin'; id: string },
+  isClosed: boolean,
+  { viewer, name, isViaMcp = false }: EntryAuthor,
+): Promise<ConceptItem> => {
+  if (viewer.kind !== 'user' || (target.kind !== 'task' && !viewer.isFullAdmin)) {
+    throw invariantError('FORBIDDEN', 'Not allowed to close this on a concept page');
+  }
+  const item =
+    target.kind === 'pin'
+      ? await findPin(payload, page, target.id, viewer)
+      : await findShownItem(payload, page, target);
+  if ((typeof item.closedAt === 'string') === isClosed) return item;
+  return payload.update({
+    collection: 'concept-items',
+    id: item.id,
+    depth: 0,
+    data: isClosed
+      ? {
+          closedAt: new Date().toISOString(),
+          closedBy: viewer.userId,
+          closedByName: name,
+          closedViaMcp: isViaMcp,
+        }
+      : { closedAt: null, closedBy: null, closedByName: null, closedViaMcp: false },
+  });
+};

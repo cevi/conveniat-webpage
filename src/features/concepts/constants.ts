@@ -1,0 +1,20 @@
+/** Where the pages are: `/konzepte/<slug>`. */
+export const CONCEPT_PATH = '/konzepte';
+
+/** Whether the guests of a new link see the answers of others, until its switch is changed. */
+export const GUESTS_SEE_ANSWERS_BY_DEFAULT = true;
+
+/** A guest link lasts at most this long, whatever date is picked. */
+export const MAX_GUEST_LINK_DAYS = 365;
+
+/** Longest answer or comment, in characters. */
+export const MAX_ENTRY_LENGTH = 4000;
+
+/** Longest first name, last name or Cevi name a guest can enter. */
+export const MAX_GUEST_NAME_LENGTH = 60;
+
+/** The part behind `#` that carries the secret of a guest link; a browser never sends it along. */
+export const GUEST_TOKEN_PREFIX = '#gast=';
+
+/** How often a page in front of somebody asks for what others wrote. */
+export const FEEDBACK_REFRESH_MS = 4000;

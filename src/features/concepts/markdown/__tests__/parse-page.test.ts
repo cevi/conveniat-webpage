@@ -1,0 +1,165 @@
+import { numberQuestions, parseConcept } from '@/features/concepts/markdown/parse-page';
+
+const problemsOf = (markdown: string): string[] =>
+  parseConcept([{ key: 'essen', markdown }]).problems.map((problem) => problem.message.en);
+
+describe('parseConcept', () => {
+  it('reads the five blocks of a topic', () => {
+    const page = parseConcept([
+      {
+        key: 'warnstufen',
+        markdown: `## Warnstufen
+
+Künftig schreibt die Zentrale die **Warnung** selbst.
+
+:::bilder
+![Auf der Startseite.](bild:warnung-start)
+![Nach dem Antippen.](bild:warnung-detail)
+:::
+
+:::frage{#warnstufen}
+### Wie sollen die Warnstufen gelten?
+- Stimmt Stufe 2?
+- Dürfen wir Grün nehmen?
+:::
+
+:::aufgabe{#name}
+Überall den gleichen Namen schreiben
+:::
+
+:::schritte
+![Das Adminpanel](bild:admin)
+
+1. Warnung öffnen {3,42.3,94,24.6}
+2. Stufe wählen {50, 10}
+:::
+
+:::uns
+Farben anpassen
+:::`,
+      },
+    ]);
+
+    expect(page.problems).toEqual([]);
+    expect(page.topics[0]?.title).toBe('Warnstufen');
+    expect(page.topics[0]?.blocks.map((block) => block.type)).toEqual([
+      'paragraph',
+      'pictures',
+      'question',
+      'task',
+      'steps',
+      'appTeam',
+    ]);
+    expect(page.questions).toMatchObject([
+      { key: 'warnstufen', title: 'Wie sollen die Warnstufen gelten?', topicKey: 'warnstufen' },
+    ]);
+    expect(page.tasks).toMatchObject([{ key: 'name', archived: false }]);
+    expect(page.pictures.map((picture) => picture.key)).toEqual([
+      'warnung-start',
+      'warnung-detail',
+      'admin',
+    ]);
+    const steps = page.topics[0]?.blocks.find((block) => block.type === 'steps');
+    expect(steps).toMatchObject({
+      steps: [
+        {
+          children: [{ children: [{ value: 'Warnung öffnen' }] }],
+          marks: [{ x: 3, y: 42.3, width: 94, height: 24.6 }],
+        },
+        { marks: [{ x: 50, y: 10 }] },
+      ],
+    });
+  });
+
+  it('never passes on raw HTML or a link that runs code', () => {
+    const page = parseConcept([
+      {
+        key: 'essen',
+        markdown:
+          '## Essen\n\n<script>alert(1)</script>\n\nHallo <b onclick="x()">du</b> [hier](javascript:alert(1)) [dort](//evil.example)',
+      },
+    ]);
+    const rendered = JSON.stringify(page.topics);
+    expect(rendered).not.toContain('script');
+    expect(rendered).not.toContain('onclick');
+    expect(rendered).not.toContain('evil');
+    expect(rendered).toContain('hier');
+    expect(page.problems.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['## Essen\n\n:::frage{#menu}\nWas esst ihr?', 'not closed'],
+    ['## Essen\n\n:::frage\nWas esst ihr?\n:::', 'needs a key'],
+    ['## Essen\n\n:::umfrage{#menu}\nWas esst ihr?\n:::', 'There is no'],
+    ['Kein Titel', 'does not start with a title'],
+    ['## Essen\n\n![Foto](https://example.org/a.png)', 'has to look like'],
+    ['## Essen\n\n:::schritte\n1. Ohne Bild\n:::', 'exactly one picture'],
+    ['## Essen\n\n:::schritte\n![A](bild:a)\n\n1. Weg {200,1}\n:::', 'mark'],
+    ['## Essen\n\n:::frage{#a}\nEins\n:::\n\n:::frage{#a}\nZwei\n:::', 'two “:::frage”'],
+  ])('names what is wrong with %j', (markdown, expected) => {
+    expect(problemsOf(markdown).join('\n')).toContain(expected);
+  });
+
+  it.each([
+    undefined,
+    null,
+    [],
+    [{}],
+    [{ key: null, markdown: null }],
+    [{ key: 'a', markdown: ':::' }, { key: 'a' }],
+    [{ key: 'tief', markdown: `## Tief\n\n${'> '.repeat(500)}x` }],
+  ])('reads a half-finished draft without failing: %j', (stored) => {
+    expect(() => parseConcept(stored)).not.toThrow();
+  });
+
+  it('keeps an archived question out of the page but knows it is still there', () => {
+    const page = parseConcept([
+      { key: 'essen', markdown: '## Essen\n\n:::frage{#menu archiviert}\nWas esst ihr?\n:::' },
+      { key: 'alt', archived: true, markdown: '## Alt\n\n:::frage{#zelt}\nWelches Zelt?\n:::' },
+    ]);
+    expect(page.topics).toHaveLength(1);
+    expect(page.topics[0]?.blocks).toEqual([]);
+    expect(page.questions.map(({ key, archived }) => [key, archived])).toEqual([
+      ['menu', true],
+      ['zelt', true],
+    ]);
+  });
+
+  it('leaves a block that only looks like one in a code fence alone', () => {
+    const page = parseConcept([
+      { key: 'essen', markdown: '## Essen\n\n```\n:::frage{#menu}\n:::\n```' },
+    ]);
+    expect(page.questions).toEqual([]);
+    expect(page.topics[0]?.blocks).toEqual([{ type: 'code', value: ':::frage{#menu}\n:::' }]);
+  });
+});
+
+describe('numberQuestions', () => {
+  it('keeps the number of a question that moves and never reuses one', () => {
+    const first = numberQuestions([{ key: 'a' }, { key: 'b' }, { key: 'c' }], new Map());
+    expect([...first.numbers]).toEqual([
+      ['a', 1],
+      ['b', 2],
+      ['c', 3],
+    ]);
+    // c moved to the front, b is gone from the text and d is new
+    const second = numberQuestions([{ key: 'c' }, { key: 'd' }, { key: 'a' }], first.numbers);
+    expect(second.numbers.get('c')).toBe(3);
+    expect(second.numbers.get('a')).toBe(1);
+    expect(second.numbers.get('d')).toBe(4);
+  });
+
+  it('takes over the numbers of a page that had them before', () => {
+    const { numbers, problems } = numberQuestions(
+      [{ key: 'neu' }, { key: 'a', fixedNumber: 5 }, { key: 'b', fixedNumber: 2 }],
+      new Map(),
+    );
+    expect(problems).toEqual([]);
+    expect(Object.fromEntries(numbers)).toEqual({ a: 5, b: 2, neu: 6 });
+  });
+
+  it('refuses a fixed number that another question has', () => {
+    const { problems } = numberQuestions([{ key: 'a', fixedNumber: 1 }], new Map([['b', 1]]));
+    expect(problems).toHaveLength(1);
+  });
+});
