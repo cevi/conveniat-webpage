@@ -534,10 +534,9 @@ export const createMessage = trpcBaseProcedure
               validatedMessage.chatId,
               createdMessage.uuid,
               {
-                kind:
-                  chat.type === ChatType.EMERGENCY
-                    ? PushNotificationKind.EMERGENCY
-                    : PushNotificationKind.CHAT,
+                ...(chat.type === ChatType.EMERGENCY
+                  ? { kind: PushNotificationKind.EMERGENCY, offSwitch: 'none' }
+                  : { kind: PushNotificationKind.CHAT, offSwitch: 'chats' }),
                 chatName: chat.name,
                 directChat: chat.type === ChatType.ONE_TO_ONE,
                 ...(isHelpChatType(chat.type) ? { ignoreMute: true } : {}),

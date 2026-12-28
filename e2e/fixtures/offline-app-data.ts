@@ -144,6 +144,18 @@ const answers: Record<string, unknown> = {
     campMapAnnotationPolygons: [],
   } satisfies RouterOutputs['map']['getMapAnnotations'],
   'map.getAnnotations': { polygons: [] } satisfies RouterOutputs['map']['getAnnotations'],
+  'pushSwitches.getPushSwitches': {
+    announcements: true,
+    chats: false,
+    forum: true,
+    reminders: true,
+  } satisfies RouterOutputs['pushSwitches']['getPushSwitches'],
+  'schedule.reminders.getReminderSettings': {
+    leadMinutes: 15,
+    atStart: true,
+    hasPushDevice: true,
+  } satisfies RouterOutputs['schedule']['reminders']['getReminderSettings'],
+  'nativePush.registerDevice': { success: true },
   'presence.getPresence': {
     isPresent: true,
     isOutsideTrackingPeriod: false,

@@ -77,6 +77,7 @@ const pushInvite = async (
     undefined,
     {
       kind: PushNotificationKind.CHAT,
+      offSwitch: 'chats',
       title: callerName,
       path: `/app/chat/${chatId}`,
     },

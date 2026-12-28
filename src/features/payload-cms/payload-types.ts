@@ -4497,6 +4497,10 @@ export interface Announcement {
    */
   images?: (string | Image)[] | null;
   channel: string | AnnouncementChannel;
+  /**
+   * Only for real warnings, like a storm, a blocked area or undrinkable water. The push then also reaches those who turned announcements off or muted the channel. Set it before publishing: a change afterwards sends no new push.
+   */
+  isWarning?: boolean | null;
   status: 'scheduled' | 'published';
   scheduledAt?: string | null;
   publishedAt?: string | null;
@@ -7692,6 +7696,7 @@ export interface AnnouncementsSelect<T extends boolean = true> {
       };
   images?: T;
   channel?: T;
+  isWarning?: T;
   status?: T;
   scheduledAt?: T;
   publishedAt?: T;

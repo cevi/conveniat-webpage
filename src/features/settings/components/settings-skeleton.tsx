@@ -18,15 +18,16 @@ const FactRowSkeleton: React.FC<{ value: string }> = ({ value }) => (
   </div>
 );
 
-/** a setting: its name, the line below and its switch; a link row has only its name */
-const SettingRowSkeleton: React.FC<{ title: string; withSwitch?: boolean }> = ({
-  title,
-  withSwitch = true,
-}) => (
+/** a setting: its name, the line below and its switch; a row that opens something has no switch */
+const SettingRowSkeleton: React.FC<{
+  title: string;
+  withState?: boolean;
+  withSwitch?: boolean;
+}> = ({ title, withState = true, withSwitch = withState }) => (
   <div className="flex min-h-[56px] items-center gap-3 px-4 py-2.5">
     <div className="min-w-0 flex-1 space-y-1.5">
       <div className={cn('h-4 rounded', title, pulse)} />
-      {withSwitch && <div className={cn('h-3 w-40 rounded', pulse)} />}
+      {withState && <div className={cn('h-3 w-40 rounded', pulse)} />}
     </div>
     {withSwitch && <div className={cn('h-6 w-11 shrink-0 rounded-full', pulse)} />}
   </div>
@@ -70,7 +71,7 @@ export const SettingsSkeleton: React.FC = () => (
     <section>
       <LabelSkeleton width="w-10" />
       <SettingsCard>
-        <SettingRowSkeleton title="w-48" />
+        <SettingRowSkeleton title="w-48" withSwitch={false} />
         <div className="px-4 py-2.5">
           <div className={cn('h-4 w-20 rounded', pulse)} />
           <div className={cn('mt-1.5 h-3 w-16 rounded', pulse)} />
@@ -83,8 +84,8 @@ export const SettingsSkeleton: React.FC = () => (
     <section>
       <LabelSkeleton width="w-12" />
       <SettingsCard>
-        <SettingRowSkeleton title="w-44" withSwitch={false} />
-        <SettingRowSkeleton title="w-36" withSwitch={false} />
+        <SettingRowSkeleton title="w-44" withState={false} />
+        <SettingRowSkeleton title="w-36" withState={false} />
       </SettingsCard>
     </section>
 
