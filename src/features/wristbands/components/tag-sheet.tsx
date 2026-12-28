@@ -1,12 +1,12 @@
 'use client';
 
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { isBandLink } from '@/features/wristbands/band-link';
 import { tagText } from '@/features/wristbands/tag-texts';
 import { claimAppLinks } from '@/hooks/use-app-webview-navigate';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isBandLink } from '@/utils/band-link';
 import { useRouter } from 'next/navigation';
 import type React from 'react';
 import { useEffect, useState } from 'react';
