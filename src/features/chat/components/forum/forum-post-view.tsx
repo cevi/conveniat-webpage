@@ -4,10 +4,15 @@ import { OfflineBanner } from '@/components/offline-banner';
 import { Button } from '@/components/ui/buttons/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PersonAvatar } from '@/components/ui/person-avatar';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import type { ForumPostDetail } from '@/features/chat/api/forum/forum-queries';
 import type { ChatMessage } from '@/features/chat/api/types';
 import { ChatComposerBar } from '@/features/chat/components/chat-view/chat-client-component';
+import {
+  ComposerSkeleton,
+  ThreadSkeleton,
+} from '@/features/chat/components/chat-view/chat-skeleton';
 import { ChatTextAreaInput } from '@/features/chat/components/chat-view/chat-text-area-input';
 import { MessageList } from '@/features/chat/components/chat-view/message-list';
 import { ChatImage } from '@/features/chat/components/chat-view/message/chat-image';
@@ -32,6 +37,7 @@ import type { ExtraMessageAction } from '@/features/chat/context/chat-actions-co
 import { ChatActionsProvider } from '@/features/chat/context/chat-actions-context';
 import { ChatIdProvider } from '@/features/chat/context/chat-id-context';
 import { useChatSSE } from '@/features/chat/hooks/use-chat-sse';
+import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useToggleForumLike } from '@/hooks/use-toggle-forum-like';
 import { forumErrorTexts } from '@/lib/forum-error-texts';
@@ -46,6 +52,7 @@ import {
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isUnavailable, queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { errorReasonOf, userErrorMessage } from '@/utils/user-error-message';
 import {
@@ -60,7 +67,6 @@ import {
   Flag,
   Forward,
   Hand,
-  Loader2,
   Lock,
   MapPin,
   MessageSquareOff,
@@ -710,6 +716,8 @@ const ForumPostScreen: React.FC<{
   useChatSSE([post.topicId]);
 
   const canOpenSheet = post.viewer.canModerate || post.viewer.canSetStatus || post.viewer.isAuthor;
+  // without its chat there is nothing to write into, and the comments offer the way to try again
+  const isChatMissing = isUnavailable(queryAvailability(useChatDetail(post.topicId)));
   // a closed conversation and a removed post take no more comments
   const takesComments =
     post.mergedInto === null &&
@@ -755,7 +763,7 @@ const ForumPostScreen: React.FC<{
           }
         />
       </div>
-      {takesComments && (
+      {takesComments && !isChatMissing && (
         <ChatComposerBar>
           <ChatTextAreaInput />
         </ChatComposerBar>
@@ -838,48 +846,49 @@ const ForumPostContent: React.FC<{ postId: string | undefined }> = ({ postId }) 
     ),
   );
 
-  if (postId === undefined || query.isError) {
-    return (
-      <div className={screenClassName}>
-        <AppFooterController hideAppFooter />
-        <ScreenHeader title={forumText.title[locale]} locale={locale} />
-        <div className="flex flex-1 items-center justify-center p-6">
-          {errorReasonOf(query.error)?.reason === 'postGone' ? (
-            // a push from yesterday or a link in a chat: whether it was deleted or is no longer
-            // for this person stays unsaid, the way on is the forum
-            <EmptyState
-              icon={MessageSquareOff}
-              title={forumText.postNotFound[locale]}
-              description={forumText.postNotFoundExplain[locale]}
-              action={
-                <Button asChild variant="primary" size="touch">
-                  <Link href="/app/forum">{forumText.toForum[locale]}</Link>
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState
-              icon={MessageSquareOff}
-              title={
-                query.error === null
-                  ? forumText.loadFailed[locale]
-                  : userErrorMessage(query.error, locale, forumErrorTexts, forumText.loadFailed)
-              }
-            />
-          )}
-        </div>
-      </div>
-    );
-  }
+  // A post the server no longer shows goes even if the phone has a copy, an address without a
+  // post never had one. Any other failure keeps the copy.
+  const isGone = postId === undefined || errorReasonOf(query.error)?.reason === 'postGone';
 
-  if (query.data === undefined) {
+  if (isGone || query.data === undefined) {
+    const isLoading = !isGone && queryAvailability(query) === 'loading';
     return (
       <div className={screenClassName}>
         <AppFooterController hideAppFooter />
         <ScreenHeader title={forumText.title[locale]} locale={locale} />
-        <div className="flex flex-1 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-green-700" aria-hidden="true" />
-        </div>
+        {isLoading ? (
+          <>
+            <div className="flex-1 overflow-hidden">
+              <ThreadSkeleton />
+            </div>
+            <ChatComposerBar>
+              <ComposerSkeleton />
+            </ChatComposerBar>
+          </>
+        ) : (
+          <div className="flex flex-1 items-center justify-center p-6">
+            {isGone ? (
+              // a push from yesterday or a link in a chat: whether it was deleted or is no longer
+              // for this person stays unsaid, the way on is the forum
+              <EmptyState
+                icon={MessageSquareOff}
+                title={forumText.postNotFound[locale]}
+                description={forumText.postNotFoundExplain[locale]}
+                action={
+                  <Button asChild variant="primary" size="touch">
+                    <Link href="/app/forum">{forumText.toForum[locale]}</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <QueryUnavailable
+                query={query}
+                errorTitle={forumText.postLoadFailed[locale]}
+                locale={locale}
+              />
+            )}
+          </div>
+        )}
       </div>
     );
   }
