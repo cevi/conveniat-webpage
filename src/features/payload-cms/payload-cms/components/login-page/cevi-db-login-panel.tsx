@@ -5,20 +5,16 @@ import { AdminPanelBackgroundFaker } from '@/features/payload-cms/payload-cms/co
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { handleLogin } from '@/utils/login-handler';
+import { loginFailedTranslation } from '@/utils/shared-translations';
 import { LogIn } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import type React from 'react';
+import { useState } from 'react';
 
 const loginButtonText: StaticTranslationString = {
   en: 'Login with Cevi.DB',
   de: 'Anmelden mit Cevi.DB',
   fr: 'Connexion avec Cevi.DB',
-};
-
-const loginFailedText: StaticTranslationString = {
-  en: 'Signing in with Cevi.DB did not work. Please try again.',
-  de: 'Die Anmeldung mit Cevi.DB hat nicht geklappt. Versuch es bitte noch einmal.',
-  fr: 'La connexion avec Cevi.DB n’a pas abouti. Réessaie s’il te plaît.',
 };
 
 const helpLinkText: StaticTranslationString = {
@@ -28,10 +24,8 @@ const helpLinkText: StaticTranslationString = {
 };
 
 interface CeviDatabaseLoginPanelProperties {
-  /** The page the login returns to; without one it ends in the admin panel. */
+  /** The page of the admin panel the login returns to; without one it is the start page. */
   returnPath: string | undefined;
-  /** Whether the login leads into the admin panel, and not back to a page of the site. */
-  isAdminPanelLogin: boolean;
   /** Whether the person arrives here from a login that failed. */
   hasFailed: boolean;
 }
@@ -42,17 +36,14 @@ interface CeviDatabaseLoginPanelProperties {
  */
 export const CeviDatabaseLoginPanel: React.FC<CeviDatabaseLoginPanelProperties> = ({
   returnPath,
-  isAdminPanelLogin,
   hasFailed,
 }) => {
   const locale = (useCurrentLocale(i18nConfig) ?? 'de') as Locale;
+  const [couldNotStart, setCouldNotStart] = useState(false);
 
   const handleLoginClick = (): void => {
-    signIn('cevi-db', returnPath === undefined ? undefined : { callbackUrl: returnPath }).catch(
-      (error: unknown) => {
-        console.error('Login error', error);
-      },
-    );
+    setCouldNotStart(false);
+    handleLogin(returnPath, () => setCouldNotStart(true));
   };
 
   return (
@@ -62,13 +53,11 @@ export const CeviDatabaseLoginPanel: React.FC<CeviDatabaseLoginPanelProperties> 
       <div className="flex w-full max-w-md flex-col items-center text-center">
         <CenteredConveniatLogo />
 
-        {isAdminPanelLogin && (
-          <h1 className="text-conveniat-green mt-2 text-xl font-bold">Admin Panel</h1>
-        )}
+        <h1 className="text-conveniat-green mt-2 text-xl font-bold">Admin Panel</h1>
 
-        {hasFailed && (
+        {(hasFailed || couldNotStart) && (
           <p role="alert" className="mt-6 max-w-sm text-base font-medium text-red-800">
-            {loginFailedText[locale]}
+            {loginFailedTranslation[locale]}
           </p>
         )}
 

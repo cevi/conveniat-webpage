@@ -6,7 +6,7 @@ import WristbandsLayout from '@/app/(frontend)/[locale]/[design]/(app-pages)/app
 import { act, render, screen } from '@testing-library/react';
 
 let mockSession: unknown;
-const signIn = jest.fn();
+const handleLogin = jest.fn();
 
 jest.mock('@/config/environment-variables', () => ({
   environmentVariables: { FEATURE_ENABLE_NFC_WRISTBANDS: true },
@@ -22,8 +22,8 @@ jest.mock('@/utils/auth-helpers', () => ({
   isValidNextAuthUser: (user: unknown): boolean => user !== undefined,
 }));
 jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
-jest.mock('next-auth/react', () => ({
-  signIn: (...arguments_: unknown[]): unknown => signIn(...arguments_),
+jest.mock('@/utils/login-handler', () => ({
+  handleLogin: (...arguments_: unknown[]): unknown => handleLogin(...arguments_),
 }));
 
 const renderLayout = async (): Promise<void> => {

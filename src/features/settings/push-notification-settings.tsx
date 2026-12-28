@@ -4,10 +4,10 @@ import { useNativePushState } from '@/components/native-push-provider';
 import { Switch } from '@/components/ui/switch';
 import { SettingsRow } from '@/features/settings/components/settings-row';
 import { useAuthStatus } from '@/hooks/use-auth-status';
+import { useLogin } from '@/hooks/use-login';
 import { usePushNotificationState } from '@/hooks/use-push-notification-state';
 import { type Locale, type StaticTranslationString } from '@/types/types';
 import { Bug, Check, Share2, X } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import type React from 'react';
 import { useCallback, useState } from 'react';
 
@@ -80,6 +80,8 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
     Array<{ id: string; timestamp: string; message: string }>
   >([]);
 
+  const { login, isConnecting } = useLogin();
+
   const addLog = useCallback((message: string) => {
     const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
     const entry = {
@@ -141,8 +143,8 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
     );
 
     if (isUnauthenticated) {
-      addLog('User not authenticated, triggering signIn()');
-      void signIn('cevi-db', { callbackUrl: globalThis.location.href });
+      addLog('User not authenticated, triggering the login');
+      login();
       return;
     }
 
@@ -263,7 +265,7 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
             onCheckedChange={handleToggle}
             // a web error other than a denied permission is worth another tap
             disabled={!isSupported || isLoading || (isNativeApp ? !!errorMessage : isWebBlocked)}
-            loading={isLoading}
+            loading={isLoading || isConnecting}
             aria-label={pushNotificationSettingsTitle[locale]}
           />
         }

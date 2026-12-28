@@ -25,7 +25,7 @@ describe('starting the Cevi.DB login', () => {
     jest.mocked(getProviders).mockResolvedValue(providers);
     jest.mocked(getCsrfToken).mockResolvedValue('token');
 
-    handleLogin('/entrypoint');
+    handleLogin('/entrypoint', jest.fn());
 
     await waitFor(() =>
       expect(signIn).toHaveBeenCalledWith('cevi-db', { callbackUrl: '/entrypoint' }),
@@ -45,5 +45,44 @@ describe('starting the Cevi.DB login', () => {
 
     await waitFor(() => expect(onUnreachable).toHaveBeenCalled());
     expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('reports a login whose request to Cevi.DB never got out', async () => {
+    jest.mocked(getProviders).mockResolvedValue(providers);
+    jest.mocked(getCsrfToken).mockResolvedValue('token');
+    jest.mocked(signIn).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const onUnreachable = jest.fn();
+
+    handleLogin('/entrypoint', onUnreachable);
+
+    await waitFor(() => expect(onUnreachable).toHaveBeenCalledTimes(1));
+  });
+
+  it('gives up on a server that never answers, and does not leave the page later', async () => {
+    jest.useFakeTimers();
+    const { promise, resolve: answer } = Promise.withResolvers<typeof providers>();
+    jest.mocked(getProviders).mockReturnValue(promise);
+    jest.mocked(getCsrfToken).mockResolvedValue('token');
+    const onUnreachable = jest.fn();
+
+    handleLogin('/entrypoint', onUnreachable);
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(onUnreachable).toHaveBeenCalledTimes(1);
+
+    answer(providers);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(signIn).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
+  it('starts one login for two quick taps', async () => {
+    jest.mocked(getProviders).mockResolvedValue(providers);
+    jest.mocked(getCsrfToken).mockResolvedValue('token');
+
+    expect(handleLogin('/entrypoint', jest.fn())).toBe(true);
+    expect(handleLogin('/entrypoint', jest.fn())).toBe(false);
+
+    await waitFor(() => expect(signIn).toHaveBeenCalled());
+    expect(getProviders).toHaveBeenCalledTimes(1);
   });
 });
