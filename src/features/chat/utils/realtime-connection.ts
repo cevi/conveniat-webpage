@@ -24,7 +24,8 @@ const RECONNECT_MAX_DELAY_MS = 30_000;
  * every subscribed chat. Firing those the moment the stream reopens points the whole
  * fleet at a process that has just started. The stream is live again when it reopens,
  * so new messages arrive at once; only what was sent during the gap shows up late,
- * by up to this window. See {@link requestResync} for the cause that does not wait.
+ * by up to this window. A gap only one client lived through does not wait, see
+ * `isGapOwn` and {@link requestResync}.
  */
 const RESYNC_JITTER_MS = 30_000;
 
@@ -101,6 +102,14 @@ export const createRealtimeConnection = ({
   let reconnectAttempts = 0;
   let hasConnectedBefore = false;
   let areWakeListenersAttached = false;
+
+  /**
+   * Whether the gap the next `open` ends is this client's own: the tab woke up, its
+   * connection died, or it changed its subscriptions. Its refetch then happens at once.
+   * A stream the server dropped (`error`, or the browser retrying on its own) may have
+   * been dropped for every client together, so that refetch waits out the jitter.
+   */
+  let isGapOwn = false;
 
   /**
    * Anchor for the staleness watchdog: the last moment the stream proved it was
@@ -205,6 +214,8 @@ export const createRealtimeConnection = ({
       connect('wake');
       return;
     }
+    // The stream is still coming back: what is sent until it opens is missing too.
+    if (status !== 'live') isGapOwn = true;
     requestResync(true);
   };
 
@@ -240,6 +251,7 @@ export const createRealtimeConnection = ({
     clearReconnectTimer();
     source?.close();
 
+    if (reason !== 'error') isGapOwn = true;
     aliveAt = Date.now();
     // A first attempt is ordinary; repeated ones mean the user is genuinely cut off.
     setStatus(reconnectAttempts > 1 ? 'offline' : 'connecting');
@@ -252,9 +264,10 @@ export const createRealtimeConnection = ({
       // Anything published while the stream was down was never delivered and is not
       // replayed, so a reconnect is only correct if it is followed by a refetch.
       if (hasConnectedBefore) {
-        requestResync();
+        requestResync(isGapOwn);
       }
       hasConnectedBefore = true;
+      isGapOwn = false;
     });
 
     nextSource.addEventListener('heartbeat', (): void => {

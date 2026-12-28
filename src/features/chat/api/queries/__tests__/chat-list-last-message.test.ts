@@ -114,15 +114,24 @@ const prismaWith = (chats: ChatSetup[]): Record<string, unknown> => ({
           }),
         ),
     ),
+    // the newest message a chat still holds
+    findFirst: jest.fn(({ where }: { where: { chatId: string } }): Promise<unknown> => {
+      const newest = chats
+        .find((candidate) => candidate.id === where.chatId)
+        ?.messages?.toSorted((a, b) => b.seq - a.seq)[0];
+      return Promise.resolve(newest === undefined ? null : messageRow(where.chatId, newest));
+    }),
     // no unread messages; the message count is the number of rows the chat holds
     groupBy: ({ _count }: { _count: { uuid?: true } }): Promise<unknown[]> =>
       Promise.resolve(
         _count.uuid === true
           ? []
-          : chats.map((chat) => ({
-              chatId: chat.id,
-              _count: { _all: chat.messages?.length ?? 0 },
-            })),
+          : chats
+              .filter((chat) => (chat.messages?.length ?? 0) > 0)
+              .map((chat) => ({
+                chatId: chat.id,
+                _count: { _all: chat.messages?.length ?? 0 },
+              })),
       ),
   },
 });
@@ -217,6 +226,31 @@ describe('the chat list’s last message', () => {
     });
   });
 
+  it('shows the message before it once the newest one is removed, as an unpublished announcement', async () => {
+    const chats = await listOf([
+      {
+        id: 'infos-gesamtlager',
+        lastUpdate: 10,
+        lastMessageSeq: 3,
+        messages: [
+          { seq: 1, payload: { text: 'Willkommen' } },
+          { seq: 2, payload: { text: 'Packliste' } },
+        ],
+      },
+    ]);
+
+    expect(chats[0]?.lastMessage).toMatchObject({
+      id: 'infos-gesamtlager-2',
+      messagePreview: 'Packliste',
+    });
+  });
+
+  it('falls back for a chat whose only message was removed', async () => {
+    const chats = await listOf([{ id: 'leer', lastUpdate: 10, lastMessageSeq: 1 }]);
+
+    expect(chats[0]?.lastMessage?.messagePreview).toMatchObject({ de: 'Neuer Chat erstellt' });
+  });
+
   it('falls back for a chat that holds no message', async () => {
     const chats = await listOf([{ id: 'neu', lastUpdate: 10 }]);
 
@@ -248,6 +282,7 @@ describe('the chat list’s last message', () => {
       .findMany;
     // one query over `(chatId, seq)` for all chats, one row per chat, not every message of them
     expect(findMany).toHaveBeenCalledTimes(1);
+    expect((prisma['message'] as { findFirst: jest.Mock }).findFirst).not.toHaveBeenCalled();
     const query = findMany.mock.calls[0]?.[0];
     expect(query?.where.OR).toEqual([
       { chatId: 'a', seq: 50 },

@@ -20,17 +20,22 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 /**
- * The last message of a chat as {@link fetchChatListForUser} reads it: the row's own fields, the
- * sender's name for the preview, the events its ticks read and the newest content version's
- * payload.
+ * What {@link fetchChatListForUser} reads of a chat's last message: the sender's name for the
+ * preview, the events its ticks read and the newest content version's payload.
  */
-type LastMessageRow = Prisma.MessageGetPayload<{
-  include: {
-    sender: { select: { name: true } };
-    messageEvents: true;
-    contentVersions: true;
-  };
-}>;
+const lastMessageInclude = {
+  sender: { select: { name: true } },
+  messageEvents: {
+    where: { type: { in: USER_RELEVANT_MESSAGE_EVENTS } },
+    orderBy: { uuid: 'desc' },
+  },
+  contentVersions: {
+    take: 1, // include only the latest content version
+    orderBy: { revision: 'desc' },
+  },
+} satisfies Prisma.MessageInclude;
+
+type LastMessageRow = Prisma.MessageGetPayload<{ include: typeof lastMessageInclude }>;
 
 /**
  * Puts the chats pinned for everyone first, then the ones the caller pinned, the latest pin
@@ -198,17 +203,7 @@ const fetchChatListForUser = async (
         where: {
           OR: _chats.map((chat) => ({ chatId: chat.uuid, seq: chat.lastMessageSeq })),
         },
-        include: {
-          sender: { select: { name: true } },
-          messageEvents: {
-            where: { type: { in: USER_RELEVANT_MESSAGE_EVENTS } },
-            orderBy: { uuid: 'desc' },
-          },
-          contentVersions: {
-            take: 1, // include only the latest content version
-            orderBy: { revision: 'desc' },
-          },
-        },
+        include: lastMessageInclude,
       }),
     ]);
 
@@ -218,6 +213,25 @@ const fetchChatListForUser = async (
     for (const item of messageCounts) messageCountMap.set(item.chatId, item._count._all);
     for (const item of memberCounts) memberCountMap.set(item.chatId, item._count._all);
     for (const message of lastMessages) lastMessageMap.set(message.chatId, message);
+
+    // `lastMessageSeq` only goes up, so it names no row once the newest message is removed from
+    // the database, as unpublishing an announcement does. Such a chat ends in the newest message
+    // it still holds, read one row per chat.
+    const endingInRemovedMessage = _chats.filter(
+      (chat) => !lastMessageMap.has(chat.uuid) && messageCountMap.has(chat.uuid),
+    );
+    const remainingMessages = await Promise.all(
+      endingInRemovedMessage.map((chat) =>
+        prisma.message.findFirst({
+          where: { chatId: chat.uuid },
+          orderBy: { seq: 'desc' },
+          include: lastMessageInclude,
+        }),
+      ),
+    );
+    for (const message of remainingMessages) {
+      if (message !== null) lastMessageMap.set(message.chatId, message);
+    }
   }
 
   // One-to-one chats are named after, and show the picture of, the other person.
