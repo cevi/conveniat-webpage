@@ -5,9 +5,9 @@ import {
   readPictureFile,
 } from '@/features/concepts/api/concept-pictures';
 import { readConceptRequest } from '@/features/concepts/api/concept-request';
+import { hasShownPicture } from '@/features/concepts/api/concept-text-changes';
 import type { ConceptAccess } from '@/features/concepts/api/concept-viewer';
 import { toStill } from '@/features/concepts/api/convert-picture';
-import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import { createLogger } from '@/utils/server-logger';
 import type { NextRequest } from 'next/server';
 import type { BasePayload } from 'payload';
@@ -18,8 +18,8 @@ const notFound = (): Response =>
   new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
 
 /**
- * Whether somebody sees a picture: the published text shows it, or it stood there when somebody
- * commented on it. A picture that is only in a draft is for full admins.
+ * Whether somebody sees a picture: a published text shows it, today or in the history of the page, or
+ * it has a comment. A picture that is only in a draft is for full admins.
  */
 const isVisible = async (
   payload: BasePayload,
@@ -27,7 +27,7 @@ const isVisible = async (
   key: string,
 ): Promise<boolean> => {
   if (viewer.kind === 'user' && viewer.isFullAdmin) return true;
-  if (parseConcept(page.topics).pictures.some((picture) => picture.key === key)) return true;
+  if (await hasShownPicture(payload, page, key)) return true;
   if (viewer.kind === 'guest' && !viewer.seesOthers) return false;
   const { totalDocs } = await payload.count({
     collection: 'concept-items',

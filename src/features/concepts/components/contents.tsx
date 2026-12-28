@@ -117,7 +117,8 @@ const ContentsRail: React.FC<{ entries: ContentsEntry[]; current: string | undef
   entries,
   current,
 }) => {
-  const { locale } = useConcept().page;
+  const { page, past } = useConcept();
+  const { locale } = page;
   const list = useCurrentInSight(current);
   const label = conceptText('contents', locale);
   return (
@@ -125,7 +126,11 @@ const ContentsRail: React.FC<{ entries: ContentsEntry[]; current: string | undef
       <nav
         ref={list}
         aria-label={label}
-        className="sticky top-[24px] max-h-[calc(100vh-48px)] overflow-y-auto"
+        className={cn(
+          'sticky top-[24px] max-h-[calc(100vh-48px)] overflow-y-auto',
+          // the timeline of the history takes the foot of the window
+          past !== undefined && 'max-h-[calc(100vh-194px)]',
+        )}
       >
         <p className="text-heading mb-[8px] text-[13.5px] font-bold">{label}</p>
         <ContentsList entries={entries} current={current} look="rail" />

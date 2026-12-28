@@ -530,3 +530,26 @@ export const parseTopic = (
     heading === undefined ? undefined : { start: titleStart, end: titleStart + heading.length };
   return { topic: { key, title, titleSource, blocks }, problems };
 };
+
+/** Cuts a question or a task with its `:::` lines out of the Markdown of a topic. */
+export const cutBlock = (
+  markdown: string,
+  name: 'frage' | 'aufgabe',
+  key: string,
+): { block: string; rest: string } | undefined => {
+  const lines = normalizeMarkdown(markdown).split('\n');
+  const start = lines.findIndex((line) => {
+    const [, block, attributes = ''] = BLOCK_START.exec(line) ?? [];
+    return block === name && parseAttributes(attributes).key === key;
+  });
+  const end = lines.findIndex((line, index) => index > start && BLOCK_END.test(line));
+  if (start === -1 || end === -1) return undefined;
+  return {
+    block: lines.slice(start, end + 1).join('\n'),
+    rest: [...lines.slice(0, start), ...lines.slice(end + 1)].join('\n'),
+  };
+};
+
+/** Takes a question off the page and keeps it in the text, and with it its answers. */
+export const archiveBlock = (block: string): string =>
+  block.replace(/^([^\n]*?)(\s+archiviert)?\s*\}/, '$1 archiviert}');

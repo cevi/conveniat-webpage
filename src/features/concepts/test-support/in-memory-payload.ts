@@ -19,9 +19,11 @@ interface Arguments {
   draft?: boolean;
   sort?: string;
   limit?: number;
+  req?: { context: Record<string, unknown> };
 }
 interface Where {
   and?: Where[];
+  or?: Where[];
   [field: string]: unknown;
 }
 
@@ -33,18 +35,34 @@ const UNIQUE: Record<string, string[]> = { 'concept-items': ['uid', 'numberUid']
 const matches = (row: Row, where: Where = {}): boolean =>
   Object.entries(where).every(([field, condition]) => {
     if (field === 'and') return (condition as Where[]).every((part) => matches(row, part));
+    if (field === 'or') return (condition as Where[]).some((part) => matches(row, part));
     const {
       equals,
       in: list,
       greater_than: than,
+      contains,
+      exists,
     } = condition as {
       equals?: unknown;
       in?: unknown[];
       greater_than?: string;
+      contains?: string;
+      exists?: boolean;
     };
+    if (contains !== undefined) return JSON.stringify(row[field] ?? '').includes(contains);
+    if (exists !== undefined) return (typeof row[field] === 'string') === exists;
     if (than !== undefined) return String(row[field]) > than;
     return list === undefined ? row[field] === equals : list.includes(row[field]);
   });
+
+/** Writes as MongoDB does: a value takes the place of the old one, `$push` adds one to a list. */
+const write = (row: Row, data: Record<string, unknown>): void => {
+  for (const [field, value] of Object.entries(structuredClone(data))) {
+    const added = (value as { $push?: unknown } | null | undefined)?.$push;
+    row[field] =
+      added === undefined ? value : [...((row[field] as unknown[] | undefined) ?? []), added];
+  }
+};
 
 /** A request to the database takes a moment, which lets two callers get in each other's way. */
 const moment = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
@@ -59,6 +77,7 @@ export interface InMemoryPayload {
 export const createInMemoryPayload = (): InMemoryPayload => {
   const collections = new Map<string, Stored[]>();
   let lastId = 0;
+  let lastTime = 0;
   const all = (collection: string): Stored[] => {
     const stored = collections.get(collection) ?? [];
     collections.set(collection, stored);
@@ -70,9 +89,11 @@ export const createInMemoryPayload = (): InMemoryPayload => {
     );
     if (isTaken) throw new DuplicateKeyError();
     lastId += 1;
-    const now = new Date(1_700_000_000_000 + lastId * 1000).toISOString();
+    // no two documents are of the same moment, so their order is always known
+    lastTime = Math.max(Date.now(), lastTime + 1);
+    const now = new Date(lastTime).toISOString();
     const id = lastId.toString(16).padStart(24, '0');
-    const row = { id, createdAt: now, updatedAt: new Date().toISOString(), ...data };
+    const row = { id, createdAt: now, updatedAt: now, ...data };
     all(collection).push({ row });
     return row;
   };
@@ -83,7 +104,10 @@ export const createInMemoryPayload = (): InMemoryPayload => {
     draft,
     sort,
     limit,
+    req,
   }: Arguments): Promise<{ docs: Row[]; totalDocs: number }> => {
+    // Payload puts a new context on the request it is given
+    if (req !== undefined) req.context = { ...req.context };
     await moment();
     const found = all(collection)
       .map((stored) => (draft === true ? (stored.draft ?? stored.row) : stored.row))
@@ -126,13 +150,17 @@ export const createInMemoryPayload = (): InMemoryPayload => {
         const stored = storedById(collection, id);
         if (stored.draft !== undefined) stored.draft = structuredClone(versionData.version);
       },
-      updateOne: async ({ collection, id = '', data }: Arguments): Promise<void> => {
+      updateOne: async ({ collection, id = '', data = {} }: Arguments): Promise<void> => {
         await moment();
-        Object.assign(storedById(collection, id).row, structuredClone(data));
+        write(storedById(collection, id).row, data);
       },
     },
     find,
     count: find,
+    findByID: async ({ collection, id = '' }: Arguments): Promise<Row> => {
+      await moment();
+      return structuredClone(storedById(collection, id).row);
+    },
     create: async ({ collection, data = {} }: Arguments): Promise<Row> => {
       await moment();
       return structuredClone(insert(collection, data));

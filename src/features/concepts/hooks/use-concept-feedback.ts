@@ -2,11 +2,11 @@
 
 import type { ConceptText } from '@/features/concepts/components/concept-context';
 import { FEEDBACK_REFRESH_MS, LIVE_REFRESH_MS } from '@/features/concepts/constants';
-import type { ConceptFeedback, ConceptTextChangeEntry } from '@/features/concepts/types';
+import type { ConceptFeedback } from '@/features/concepts/types';
 import type { RouterInputs, TrpcError } from '@/trpc/client';
 import { useTRPC } from '@/trpc/client';
 import { errorReasonOf } from '@/utils/user-error-message';
-import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
+import type { UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 /**
@@ -61,40 +61,6 @@ export const useConceptText = (
       (query.state.data?.publishedAt ?? '') < (newest ?? '') ? CATCH_UP_MS : false,
   });
   return data;
-};
-
-/** The history of a topic, asked for when somebody opens it. */
-export const useTextHistory = (
-  slug: string,
-  topic: string,
-): UseQueryResult<ConceptTextChangeEntry[], TrpcError> => {
-  const trpc = useTRPC();
-  return useQuery({
-    ...trpc.concept.getTextHistory.queryOptions({ slug, topic }),
-    meta: { persist: false },
-    staleTime: 0,
-  });
-};
-
-/** Takes a change of the text back, then shows the text and the history as they are. */
-export const useUndoTextChange = (
-  slug: string,
-): UseMutationResult<ConceptText, TrpcError, RouterInputs['concept']['undoTextChange']> => {
-  const trpc = useTRPC();
-  const queryClient = useQueryClient();
-  return useMutation(
-    trpc.concept.undoTextChange.mutationOptions({
-      onSuccess: async (text) => {
-        const queryKey = trpc.concept.getText.queryKey({ slug });
-        await queryClient.cancelQueries({ queryKey });
-        queryClient.setQueryData(queryKey, text);
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: trpc.concept.getTextHistory.pathKey() }),
-          queryClient.invalidateQueries({ queryKey: trpc.concept.getFeedback.queryKey({ slug }) }),
-        ]);
-      },
-    }),
-  );
 };
 
 type Procedures = 'createEntry' | 'updateEntry' | 'deleteEntry' | 'setItemClosed';

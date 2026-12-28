@@ -97,17 +97,174 @@ export const conceptTexts = {
   isWriting: { de: '{name} schreibt gerade', en: '{name} is writing', fr: '{name} écrit' },
   somebody: { de: 'Jemand', en: 'Somebody', fr: 'Quelqu’un' },
   history: { de: 'Verlauf', en: 'History', fr: 'Historique' },
-  historyEmpty: {
-    de: 'Noch keine Änderungen.',
-    en: 'No changes yet.',
-    fr: 'Pas encore de modifications.',
+  backToToday: { de: 'Zurück zu heute', en: 'Back to today', fr: 'Retour à aujourd’hui' },
+  pastVersion: {
+    de: 'Alter Stand vom {date}',
+    en: 'Old state of {date}',
+    fr: 'Ancien état du {date}',
   },
+  latestVersion: {
+    de: 'Heutiger Stand, letzte Änderung {date}',
+    en: 'Today’s state, last change {date}',
+    fr: 'État actuel, dernière modification {date}',
+  },
+  timeline: { de: 'Zeitpunkt', en: 'Point in time', fr: 'Moment' },
+  earlier: { de: 'Eine Änderung zurück', en: 'One change back', fr: 'Une modification en arrière' },
+  later: { de: 'Eine Änderung weiter', en: 'One change on', fr: 'Une modification plus loin' },
+  today: { de: 'heute', en: 'today', fr: 'aujourd’hui' },
+  historyLoading: {
+    de: 'Verlauf wird geladen …',
+    en: 'Loading the history …',
+    fr: 'Chargement de l’historique …',
+  },
+  historyNotExact: {
+    de: 'Unvollständig vor dem {date}: alte Fassungen von Kommentaren, Titel und Reihenfolge, wieder Geöffnetes und gelöschte Bilder.',
+    en: 'Incomplete before {date}: old versions of comments, title and order, what was reopened, and deleted pictures.',
+    fr: 'Incomplet avant le {date} : anciennes versions des commentaires, titre et ordre, points rouverts et images supprimées.',
+  },
+  stopStart: {
+    de: 'Erste bekannte Fassung',
+    en: 'Oldest known version',
+    fr: 'Plus ancienne version connue',
+  },
+  stopPublished: {
+    de: '{name} hat die Seite veröffentlicht',
+    en: '{name} published the page',
+    fr: '{name} a publié la page',
+  },
+  stopRestored: {
+    de: '{name} hat {topics} auf den Stand vom {date} zurückgesetzt',
+    en: '{name} restored {topics} to the state of {date}',
+    fr: '{name} a rétabli {topics} dans l’état du {date}',
+  },
+  stopTextChanged: {
+    de: '{name} hat {topics} geändert',
+    en: '{name} changed {topics}',
+    fr: '{name} a modifié {topics}',
+  },
+  stopTopicsAdded: {
+    de: '{name} hat {topics} hinzugefügt',
+    en: '{name} added {topics}',
+    fr: '{name} a ajouté {topics}',
+  },
+  stopTopicsRemoved: {
+    de: '{name} hat {topics} entfernt',
+    en: '{name} removed {topics}',
+    fr: '{name} a retiré {topics}',
+  },
+  stopOutlineChanged: {
+    de: '{name} hat den Seitentitel oder die Reihenfolge der Themen geändert',
+    en: '{name} changed the page title or the order of the topics',
+    fr: '{name} a modifié le titre de la page ou l’ordre des thèmes',
+  },
+  stopAnswered: {
+    de: '{name} hat Frage {n} beantwortet',
+    en: '{name} answered question {n}',
+    fr: '{name} a répondu à la question {n}',
+  },
+  stopCommented: {
+    de: '{name} hat Kommentar {n} geschrieben',
+    en: '{name} wrote comment {n}',
+    fr: '{name} a écrit le commentaire {n}',
+  },
+  stopReplied: {
+    de: '{name} hat auf Kommentar {n} geantwortet',
+    en: '{name} replied to comment {n}',
+    fr: '{name} a répondu au commentaire {n}',
+  },
+  stopEntryChanged: {
+    de: '{name} hat einen Text bei {item} geändert',
+    en: '{name} changed a text at {item}',
+    fr: '{name} a modifié un texte ({item})',
+  },
+  stopEntryDeleted: {
+    de: 'Kommentar gelöscht bei {item}',
+    en: 'Comment deleted at {item}',
+    fr: 'Commentaire supprimé ({item})',
+  },
+  stopSettled: {
+    de: '{name} hat {item} als geklärt markiert',
+    en: '{name} marked {item} as settled',
+    fr: '{name} a marqué comme réglé : {item}',
+  },
+  stopReopened: {
+    de: '{name} hat {item} wieder geöffnet',
+    en: '{name} opened {item} again',
+    fr: '{name} a rouvert : {item}',
+  },
+  stopTaskDone: {
+    de: '{name} hat eine Aufgabe erledigt',
+    en: '{name} ticked off a task',
+    fr: '{name} a coché une tâche',
+  },
+  stopTaskReopened: {
+    de: '{name} hat ein Häkchen entfernt',
+    en: '{name} removed a tick',
+    fr: '{name} a retiré une coche',
+  },
+  entryDeleted: { de: 'Kommentar gelöscht', en: 'Comment deleted', fr: 'Commentaire supprimé' },
+  thePage: { de: 'die Seite', en: 'the page', fr: 'la page' },
+  manyTopics: { de: '{n} Themen', en: '{n} topics', fr: '{n} thèmes' },
+  quoted: { de: '«{text}»', en: '“{text}”', fr: '« {text} »' },
+  pictureAdded: { de: 'Neues Bild', en: 'New picture', fr: 'Nouvelle image' },
+  pictureRemoved: { de: 'Entferntes Bild', en: 'Removed picture', fr: 'Image retirée' },
+  restorePage: {
+    de: 'Ganze Seite wiederherstellen',
+    en: 'Restore the whole page',
+    fr: 'Rétablir toute la page',
+  },
+  restoreTopic: {
+    de: 'Dieses Thema wiederherstellen',
+    en: 'Restore this topic',
+    fr: 'Rétablir ce thème',
+  },
+  undoChange: {
+    de: 'Diese Änderung rückgängig machen',
+    en: 'Undo this change',
+    fr: 'Annuler cette modification',
+  },
+  restorePageTitle: {
+    de: 'Ganze Seite wiederherstellen?',
+    en: 'Restore the whole page?',
+    fr: 'Rétablir toute la page ?',
+  },
+  restorePageHint: {
+    de: 'Titel, Texte und Bilder sind danach für alle wieder wie am {date}. Kommentare, Antworten und Häkchen bleiben, wie sie heute sind.',
+    en: 'Titles, texts and pictures will be as they were on {date} again, for everybody. Comments, answers and ticks stay as they are today.',
+    fr: 'Les titres, les textes et les images seront de nouveau comme le {date}, pour tout le monde. Les commentaires, réponses et coches restent tels qu’ils sont aujourd’hui.',
+  },
+  restoreTopicTitle: {
+    de: '{topic} wiederherstellen?',
+    en: 'Restore {topic}?',
+    fr: 'Rétablir {topic} ?',
+  },
+  restoreTopicHint: {
+    de: 'Dieses Thema ist danach für alle wieder wie am {date}. Kommentare und Antworten bleiben, wie sie heute sind.',
+    en: 'This topic will be as it was on {date} again, for everybody. Comments and answers stay as they are today.',
+    fr: 'Ce thème sera de nouveau comme le {date}, pour tout le monde. Les commentaires et réponses restent tels qu’ils sont aujourd’hui.',
+  },
+  undoTitle: {
+    de: 'Änderung an {topic} rückgängig machen?',
+    en: 'Undo the change to {topic}?',
+    fr: 'Annuler la modification de {topic} ?',
+  },
+  undoHint: {
+    de: 'Nur diese Änderung verschwindet. Was seither geschrieben wurde, bleibt.',
+    en: 'Only this change goes away. What was written since stays.',
+    fr: 'Seule cette modification disparaît. Ce qui a été écrit depuis reste.',
+  },
+  restoreIsSafe: {
+    de: 'Der heutige Stand bleibt im Verlauf.',
+    en: 'Today’s state stays in the history.',
+    fr: 'L’état actuel reste dans l’historique.',
+  },
+  restore: { de: 'Wiederherstellen', en: 'Restore', fr: 'Rétablir' },
+  undo: { de: 'Rückgängig machen', en: 'Undo', fr: 'Annuler la modification' },
   historyFailed: {
     de: 'Verlauf konnte nicht geladen werden.',
     en: 'Could not load the history.',
     fr: 'Impossible de charger l’historique.',
   },
-  undoChange: { de: 'Rückgängig machen', en: 'Undo', fr: 'Annuler la modification' },
   processing: {
     de: 'Antworten werden mit Claude, einer KI, verarbeitet.',
     en: 'Answers are processed with Claude, an AI.',
@@ -353,6 +510,24 @@ export const formatConceptTime = (iso: string, locale: Locale): string =>
 /** "28. Dezember 2026, 16:20" */
 export const formatConceptDateTime = (iso: string | Date, locale: Locale): string =>
   `${formatConceptDate(iso, locale)}, ${inZurich(iso, locale, { hour: '2-digit', minute: '2-digit' })}`;
+
+/** "Fr, 18. Dezember, 21:14", with the year when it is another one */
+export const formatHistoryTime = (iso: string, locale: Locale): string => {
+  const yearOf = (time: string | Date): string => inZurich(time, locale, { year: 'numeric' });
+  const day = inZurich(iso, locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+    ...(yearOf(iso) === yearOf(new Date()) ? {} : { year: 'numeric' }),
+  });
+  return `${day}, ${inZurich(iso, locale, { hour: '2-digit', minute: '2-digit' })}`;
+};
+
+/** "18. Dez.", or "heute" */
+export const formatHistoryDay = (iso: string, locale: Locale): string =>
+  formatShortDate(iso, locale) === formatShortDate(new Date().toISOString(), locale)
+    ? conceptText('today', locale)
+    : inZurich(iso, locale, { day: 'numeric', month: 'short' });
 
 /** Who an entry is by, "Claude für …" for a reply through an MCP key. */
 export const entryAuthor = (entry: { by: string; isViaClaude: boolean }, locale: Locale): string =>

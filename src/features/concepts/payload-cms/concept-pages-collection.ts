@@ -1,11 +1,12 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { checkConceptText } from '@/features/concepts/api/check-concept-text';
 import { deleteConceptData, syncConceptItems } from '@/features/concepts/api/concept-items';
-import { recordTextChange } from '@/features/concepts/api/concept-text-changes';
+import { NOBODY, recordPageChange } from '@/features/concepts/api/concept-text-changes';
 import { takeConceptLock } from '@/features/concepts/api/concept-version';
+import { authorshipOf } from '@/features/concepts/api/entry-author';
 import { CONCEPT_PATH } from '@/features/concepts/constants';
 import type { StoredTopic } from '@/features/concepts/markdown/parse-page';
-import { isConceptKey, normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
+import { isConceptKey } from '@/features/concepts/markdown/parse-topic';
 import { canEditConcepts, hideConcepts } from '@/features/concepts/payload-cms/concept-access';
 import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/role-labels';
 import { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
@@ -135,43 +136,51 @@ const refuseStaleForm: CollectionBeforeOperationHook = async ({ args, operation,
   );
 };
 
-/** Whoever publishes a new text is in the history of its topics, like whoever changes it there. */
-const recordPublishing: CollectionBeforeChangeHook = async ({
-  data,
-  originalDoc,
-  req,
-  context,
-}) => {
-  const { _status, topics = [] } = data as { _status?: string; topics?: StoredTopic[] };
-  const { id } = (originalDoc ?? {}) as { id?: string };
-  if (_status !== 'published' || id === undefined || !req.user) return data;
-  const { docs } = await req.payload.find({
+const LIVE_CONTEXT = 'liveConceptBefore';
+
+/** What the readers see or last saw of a page, or undefined when it was never published. */
+const findLive = async (request: PayloadRequest, id: string): Promise<ConceptPage | undefined> => {
+  const { docs } = await request.payload.find({
     collection: 'concept-pages',
-    where: { and: [{ id: { equals: id } }, { _status: { equals: 'published' } }] },
+    where: { id: { equals: id } },
     depth: 0,
     limit: 1,
+    draft: false,
+    req: request,
   });
-  const [live] = docs;
-  if (live === undefined) return data;
-  const textOf = (list: readonly StoredTopic[], key: string): string =>
-    normalizeMarkdown(list.find((topic) => topic.key === key)?.markdown ?? '');
-  const { fullName, nickname } = req.user as { fullName?: string | null; nickname?: string | null };
-  const name = formatUserFullName(fullName, nickname);
-  const keys = [...topics, ...(live.topics ?? [])].flatMap(({ key }) => key ?? []);
-  for (const topic of new Set(keys)) {
-    const [before, after] = [textOf(live.topics ?? [], topic), textOf(topics, topic)];
-    if (before === after) continue;
-    await recordTextChange(
-      req.payload,
-      { pageId: id, topic, before, after },
-      {
-        viewer: { kind: 'user', userId: String(req.user.id), name, isFullAdmin: true },
-        name,
-        isViaMcp: context['isViaMcp'] === true,
-      },
-    );
-  }
+  return typeof docs[0]?.publishedAt === 'string' ? docs[0] : undefined;
+};
+
+const rememberLive: CollectionBeforeChangeHook = async ({ data, originalDoc, req }) => {
+  const { id } = (originalDoc ?? {}) as { id?: string };
+  const live = id === undefined ? undefined : await findLive(req, id);
+  // only now, as Payload puts another context on the request when it is used to read something
+  req.context[LIVE_CONTEXT] = live;
   return data;
+};
+
+/**
+ * Whoever publishes a page is in its history, like whoever changes the text on it. A save as a draft
+ * changes nothing here, as it leaves the live document as it was.
+ */
+const recordPublishing: CollectionAfterChangeHook = async ({ doc, req }) => {
+  const { id } = doc as { id: string };
+  const before = req.context[LIVE_CONTEXT] as ConceptPage | undefined;
+  delete req.context[LIVE_CONTEXT];
+  const after = await findLive(req, id);
+  if (after === undefined) return;
+  const { user } = req;
+  let authorship = NOBODY;
+  if (user) {
+    const { fullName, nickname } = user as { fullName?: string | null; nickname?: string | null };
+    const name = formatUserFullName(fullName, nickname);
+    authorship = authorshipOf({
+      viewer: { kind: 'user', userId: String(user.id), name, isFullAdmin: true },
+      name,
+      isViaMcp: req.context['isViaMcp'] === true,
+    });
+  }
+  await recordPageChange(req.payload, { pageId: id, before, after }, authorship);
 };
 
 /** The date a page shows as its version is when its text was last published. */
@@ -247,8 +256,8 @@ export const ConceptPagesCollection: CollectionConfig = {
   versions: { drafts: true, maxPerDoc: 200 },
   hooks: {
     beforeOperation: [refuseStaleForm],
-    beforeChange: [recordPublishing, datePublishing],
-    afterChange: [syncItems],
+    beforeChange: [rememberLive, datePublishing],
+    afterChange: [recordPublishing, syncItems],
     beforeDelete: [refuseWithAnswers],
     afterDelete: [deleteLateAnswers],
     afterOperation: [unlockAfterSaving],

@@ -49,7 +49,7 @@ const SectionLink: React.FC<{
   );
 };
 
-/** The title of a section of the concept with the link to it, which is gone while it is edited. */
+/** The title of a section with the link to it, which is gone while it is edited and in the history. */
 export const SectionHeading: React.FC<{
   as: 'h2' | 'h3' | 'h4';
   /** the id the link leads to */
@@ -61,7 +61,9 @@ export const SectionHeading: React.FC<{
   wrapperClassName?: string;
   children: React.ReactNode;
 }> = ({ as: Heading, anchor, title, className, isTarget = false, wrapperClassName, children }) => {
-  const { page, editor } = useConcept();
+  const { page, editor, past } = useConcept();
+  // a link leads to the page of today and never to an old state
+  const hasLink = !editor.isOn && past === undefined;
   const { feedback, copy } = useSectionLink(anchor);
   const message =
     feedback === undefined
@@ -73,7 +75,7 @@ export const SectionHeading: React.FC<{
       className={cn(
         'group/heading relative scroll-mt-[12px]',
         Heading === 'h2' ? '[--title-line:28px]' : '[--title-line:22px]',
-        !editor.isOn && 'pr-[36px] lg:pointer-fine:pr-0',
+        hasLink && 'pr-[36px] lg:pointer-fine:pr-0',
         wrapperClassName,
       )}
     >
@@ -93,7 +95,7 @@ export const SectionHeading: React.FC<{
           </span>
         )}
       </Heading>
-      {!editor.isOn && (
+      {hasLink && (
         // the words in here are not a part of the concept somebody could comment on
         <span data-label className="select-none">
           <SectionLink

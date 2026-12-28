@@ -30,7 +30,7 @@ import { useState } from 'react';
 
 const hasAnswers = (context: ConceptContextValue, questionKey: string): boolean =>
   questionFeedback(context, questionKey).entries.length > 0 ||
-  (context.drafts.texts[questionDraft(questionKey)] !== undefined && !context.page.isPreview);
+  (context.drafts.texts[questionDraft(questionKey)] !== undefined && !context.page.isReadOnly);
 
 const boxOf = (sheet: Element, selector: string): DOMRect | undefined =>
   sheet.querySelector(selector)?.getBoundingClientRect();
@@ -73,14 +73,14 @@ export const TopicNotes: React.FC<{
   const [isExpanded, setIsExpanded] = useState(false);
   const { spot, passage } = drafts;
   const begunIn =
-    !page.isPreview &&
+    !page.isReadOnly &&
     spot !== undefined &&
     (drafts.texts[SPOT_DRAFT] ?? '') !== '' &&
     pictureKeys.includes(spot.picture)
       ? spot.picture
       : undefined;
   const newPassage =
-    !page.isPreview && passage?.place === place && drafts.texts[PASSAGE_DRAFT] !== undefined
+    !page.isReadOnly && passage?.place === place && drafts.texts[PASSAGE_DRAFT] !== undefined
       ? passage
       : undefined;
   const comments = [

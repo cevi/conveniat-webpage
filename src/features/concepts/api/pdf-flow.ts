@@ -129,6 +129,10 @@ const toRuns = (
             ...(chapter === undefined ? [] : mark(` ${chapter}`, REFERENCE.chapter, 'Helvetica')),
           ];
         }
+        case 'added':
+        case 'removed': {
+          return walk(node.children, context);
+        }
         default: {
           const weight = context.isBold ? 'Bold' : '';
           const slant = context.isItalic ? 'Oblique' : '';

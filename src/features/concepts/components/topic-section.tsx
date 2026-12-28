@@ -10,7 +10,7 @@ import {
 } from '@/features/concepts/components/concept-styles';
 import { EditableText } from '@/features/concepts/components/editable-text';
 import { QuestionBox } from '@/features/concepts/components/question-box';
-import { Blocks } from '@/features/concepts/components/rich-text';
+import { Blocks, Changed, InlineText } from '@/features/concepts/components/rich-text';
 import { SectionHeading } from '@/features/concepts/components/section-heading';
 import { SheetRow } from '@/features/concepts/components/sheet-row';
 import { TextHistory } from '@/features/concepts/components/text-history';
@@ -38,16 +38,22 @@ const TopicBlocks: React.FC<{ blocks: ConceptBlock[]; topicKey: string }> = ({
   return groups.map((group, index) => {
     const [box] = group;
     if (box?.type === 'question') {
-      return <QuestionBox key={index} question={box} topicKey={topicKey} />;
+      return (
+        <Changed key={index} change={box.change}>
+          <QuestionBox question={box} topicKey={topicKey} />
+        </Changed>
+      );
     }
     if (box?.type === 'appTeam') {
       return (
-        <div key={index} className={cn(boxClassName, boxClassNames.appTeam, 'my-[14px]')}>
-          <p data-label className={cn(labelClassName, labelClassNames.appTeam, 'mb-[4px]')}>
-            {conceptText('appTeam', locale)}
-          </p>
-          <Blocks blocks={box.children} topicKey={topicKey} />
-        </div>
+        <Changed key={index} change={box.change}>
+          <div className={cn(boxClassName, boxClassNames.appTeam, 'my-[14px]')}>
+            <p data-label className={cn(labelClassName, labelClassNames.appTeam, 'mb-[4px]')}>
+              {conceptText('appTeam', locale)}
+            </p>
+            <Blocks blocks={box.children} topicKey={topicKey} />
+          </div>
+        </Changed>
       );
     }
     return <Blocks key={index} blocks={group} topicKey={topicKey} />;
@@ -63,7 +69,7 @@ const picturesIn = (blocks: readonly ConceptBlock[]): string[] =>
 
 /** One topic: its text on the sheet, and next to it what readers wrote about it. */
 export const TopicSection: React.FC<{ topic: ConceptTopic }> = ({ topic }) => {
-  const { key, title, titleSource, blocks } = topic;
+  const { key, title, titleChange, titleSource, blocks } = topic;
   const { isOn: isEditing } = useConcept().editor;
   return (
     <section
@@ -90,7 +96,7 @@ export const TopicSection: React.FC<{ topic: ConceptTopic }> = ({ topic }) => {
             className={topicTitleClassName}
           >
             <EditableText topicKey={key} source={titleSource} kind="line">
-              {title}
+              {titleChange === undefined ? title : <InlineText nodes={titleChange} />}
             </EditableText>
           </SectionHeading>
           <TextHistory topicKey={key} />

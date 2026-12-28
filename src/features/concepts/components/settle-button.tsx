@@ -18,9 +18,9 @@ export const SettleButton: React.FC<{
   target: RouterInputs['concept']['setItemClosed']['target'];
   isClosed: boolean;
 }> = ({ target, isClosed }) => {
-  const { slug, locale, viewer, isPreview } = useConcept().page;
+  const { slug, locale, viewer, isReadOnly } = useConcept().page;
   const setClosed = useSetItemClosed(slug);
-  if (isPreview || viewer.kind !== 'user' || !viewer.isFullAdmin) return;
+  if (isReadOnly || viewer.kind !== 'user' || !viewer.isFullAdmin) return;
   return (
     <>
       <button

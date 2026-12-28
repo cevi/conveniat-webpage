@@ -176,11 +176,17 @@ export const updateConceptEntry = async (
 ): Promise<void> => {
   const entry = await findOwnEntry(payload, page, id, viewer);
   if (entry.text === text) return;
-  await payload.update({
+  const now = new Date().toISOString();
+  await payload.db.updateOne({
     collection: 'concept-feedback',
     id: entry.id,
-    depth: 0,
-    data: { text, editedAt: new Date().toISOString() },
+    returning: false,
+    data: {
+      text,
+      editedAt: now,
+      updatedAt: now,
+      revisions: { $push: { text: entry.text, until: now } },
+    },
   });
 };
 
@@ -192,12 +198,13 @@ export const deleteConceptEntry = async (
 ): Promise<void> => {
   const entry = await findOwnEntry(payload, page, id, viewer);
   await payload.delete({ collection: 'concept-feedback', id: entry.id, depth: 0 });
-  // the date of the item tells whoever reads over MCP that something is gone
-  await payload.update({
+  // the history says that something stood here; the date tells whoever reads over MCP
+  const now = new Date().toISOString();
+  await payload.db.updateOne({
     collection: 'concept-items',
     id: relationId(entry.item),
-    depth: 0,
-    data: {},
+    returning: false,
+    data: { updatedAt: now, deleted: { $push: { from: entry.createdAt, until: now } } },
   });
 };
 
@@ -211,7 +218,7 @@ export const setConceptItemClosed = async (
   target: { kind: 'question' | 'task'; key: string } | { kind: 'pin'; id: string },
   isClosed: boolean,
   { viewer, name, isViaMcp = false }: EntryAuthor,
-): Promise<ConceptItem> => {
+): Promise<void> => {
   if (viewer.kind !== 'user' || (target.kind !== 'task' && !viewer.isFullAdmin)) {
     throw invariantError('FORBIDDEN', 'Not allowed to close this on a concept page');
   }
@@ -219,18 +226,37 @@ export const setConceptItemClosed = async (
     target.kind === 'pin'
       ? await findPin(payload, page, target.id, viewer)
       : await findShownItem(payload, page, target);
-  if ((typeof item.closedAt === 'string') === isClosed) return item;
-  return payload.update({
+  if ((typeof item.closedAt === 'string') === isClosed) return;
+  const now = new Date().toISOString();
+  await payload.db.updateOne({
     collection: 'concept-items',
     id: item.id,
-    depth: 0,
-    data: isClosed
-      ? {
-          closedAt: new Date().toISOString(),
-          closedBy: viewer.userId,
-          closedByName: name,
-          closedViaMcp: isViaMcp,
-        }
-      : { closedAt: null, closedBy: null, closedByName: null, closedViaMcp: false },
+    returning: false,
+    data: {
+      updatedAt: now,
+      ...(isClosed
+        ? {
+            closedAt: now,
+            closedBy: viewer.userId,
+            closedByName: name,
+            closedViaMcp: isViaMcp,
+          }
+        : {
+            closedAt: null,
+            closedBy: null,
+            closedByName: null,
+            closedViaMcp: false,
+            closings: {
+              $push: {
+                at: item.closedAt,
+                byName: item.closedByName,
+                viaMcp: item.closedViaMcp,
+                until: now,
+                untilByName: name,
+                untilViaMcp: isViaMcp,
+              },
+            },
+          }),
+    },
   });
 };

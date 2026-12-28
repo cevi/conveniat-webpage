@@ -1,5 +1,9 @@
 import { loadConceptItems, syncConceptItems } from '@/features/concepts/api/concept-items';
-import { loadLastTextChanges } from '@/features/concepts/api/concept-text-changes';
+import {
+  loadLastTextChanges,
+  recordFirstOutline,
+} from '@/features/concepts/api/concept-text-changes';
+import { withConceptLock } from '@/features/concepts/api/concept-version';
 import type { ParsedConcept } from '@/features/concepts/markdown/parse-page';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import { placeText } from '@/features/concepts/markdown/place-text';
@@ -26,7 +30,10 @@ export const isOwnEntry = (entry: ConceptFeedbackEntry, viewer: ConceptViewer): 
     ? relationId(entry.author) === viewer.userId
     : relationId(entry.guestLink) === viewer.linkId && entry.guestId === viewer.guestId;
 
-const toEntry = (entry: ConceptFeedbackEntry, viewer: ConceptViewer): ConceptEntry => ({
+/** An entry of an old state, or the place where one stood that is deleted. */
+export type StoredEntry = ConceptFeedbackEntry & { isDeleted?: boolean };
+
+const toEntry = (entry: StoredEntry, viewer: ConceptViewer): ConceptEntry => ({
   id: entry.id,
   by: entry.authorName,
   isGuest: relationId(entry.guestLink) !== '',
@@ -35,6 +42,7 @@ const toEntry = (entry: ConceptFeedbackEntry, viewer: ConceptViewer): ConceptEnt
   isEdited: typeof entry.editedAt === 'string',
   text: entry.text,
   isOwn: isOwnEntry(entry, viewer),
+  ...(entry.isDeleted === true ? { isDeleted: true } : {}),
 });
 
 /**
@@ -54,7 +62,7 @@ export const buildConceptFeedback = ({
   page: Pick<ConceptPage, 'publishedAt'>;
   parsed: ParsedConcept;
   items: readonly ConceptItem[];
-  entries: readonly ConceptFeedbackEntry[];
+  entries: readonly StoredEntry[];
   viewer: ConceptViewer;
   /** whether questions and tasks that are off the page count, for the MCP tools */
   includesArchived?: boolean;
@@ -173,12 +181,16 @@ export const loadConceptFeedback = async (
   viewer: ConceptViewer,
 ): Promise<ConceptFeedback> => {
   const parsed = parseConcept(page.topics);
-  const [storedItems, entries, textChanges] = await Promise.all([
+  const [storedItems, entries, { textChanges, hasOutline }] = await Promise.all([
     loadConceptItems(payload, page.id),
     loadConceptEntries(payload, page.id),
     loadLastTextChanges(payload, page.id, viewer),
   ]);
   let items = storedItems;
+  if (!hasOutline && page._status === 'published') {
+    // another request that has the lock may be at it, and the next one asks again
+    await withConceptLock(page.slug, () => recordFirstOutline(payload, page.id));
+  }
 
   const isMissing = [
     ...parsed.questions.map(({ key }) => ['question', key] as const),
