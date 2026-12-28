@@ -374,7 +374,9 @@ Cevi.DB. A private question to a topic's Kernteam is a chat of its own (`FORUM_C
 so who reads it is who is a member of it. Do not hide content inside a chat others belong to:
 the posts of a topic that wait for approval or that a moderator hid are the one exception, and
 every procedure that reads, counts, pushes or publishes them asks `forum-visibility.ts`. A new
-right outside the app is still a role in `roles.ts`.
+right outside the app is still a role in `roles.ts`. Whom someone may start a chat with is
+`getContactFilter`, where one role adds people: the Helferpool reaches everyone enrolled in a
+Schichteinsatz.
 
 `admin.hidden` is not access control. It keeps an entry out of the sidebar and nothing more, so give
 the entry a real rule as well and keep the two saying the same thing.
