@@ -84,7 +84,7 @@ export const environmentVariables = createEnv({
 
     /**
      * optional: Cevi.DB groups of the Helferpool, who plan the Schichteinsätze and the quota of
-     * each Hof. Without it, the full admins and the web core team do.
+     * each Hof. Without it, only the full admins do.
      */
     CEVIDB_GROUP_HELPER_POOL: optionalGroupIds,
 

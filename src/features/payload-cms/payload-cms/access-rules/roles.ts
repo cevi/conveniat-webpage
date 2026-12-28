@@ -205,10 +205,11 @@ export const EDITOR_ROLES: Roles[] = [
 /**
  * Who plans the Schichteinsätze: creates, changes and deletes them, names their Schichtleitung,
  * enrols and removes helpers by hand and exports who did how many hours. They also export the
- * helpers who signed up through a helper form, from the list of Helfende Jobs. The full admins, the
- * web core team, and the Helferpool, which gets this without the web team's other rights.
+ * helpers who signed up through a helper form, from the list of Helfende Jobs. The full admins and
+ * the Helferpool. The web core team is left out on purpose: it writes the Helfende Jobs, but does
+ * not plan who works when.
  */
-export const HELPER_SHIFT_ROLES: Roles[] = [Roles.FullAdmin, Roles.WebCoreTeam, Roles.HelperPool];
+export const HELPER_SHIFT_ROLES: Roles[] = [Roles.FullAdmin, Roles.HelperPool];
 
 /** Whether the user plans the Schichteinsätze, see `HELPER_SHIFT_ROLES`. */
 export const canManageHelperShifts: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
@@ -427,7 +428,7 @@ export const canReadHoefe: Access = (args) => {
  * `/api/users/me`.
  */
 export const canReadUser = ({ req }: { req: PayloadRequest }): boolean | Where => {
-  if (canManageHelperShifts({ req })) return true;
+  if (hasAdminOrWebAccess({ req }) || canManageHelperShifts({ req })) return true;
   const userId = req.user?.id;
   if (userId === undefined) return false;
   return { id: { equals: userId } };
