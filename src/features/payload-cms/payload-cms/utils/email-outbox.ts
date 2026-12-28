@@ -10,7 +10,7 @@ import { redis } from '@/lib/db/redis';
 import { MAIL_ATTACHMENT_BUCKET_NAME, s3Client } from '@/lib/s3';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { randomUUID } from 'node:crypto';
-import type { Payload, PayloadRequest } from 'payload';
+import type { Payload } from 'payload';
 
 /**
  * A mail nobody is waiting at a screen for: a bill, a reminder, a report.
@@ -165,8 +165,9 @@ const storeAttachments = async (
   const folder = randomUUID();
   const stored: StoredAttachment[] = [];
   try {
-    for (const attachment of attachments) {
-      const key = `${folder}/${attachment.filename}`;
+    for (const [index, attachment] of attachments.entries()) {
+      // Two uploads may share a name; the index keeps one from overwriting the other.
+      const key = `${folder}/${String(index)}/${attachment.filename}`;
       await s3Client.send(
         new PutObjectCommand({
           Bucket: MAIL_ATTACHMENT_BUCKET_NAME,
@@ -354,14 +355,15 @@ const recipientsOf = (to: unknown): string => {
  * envelope. A replica that stops before the send is done leaves the row `pending`, and the
  * queue picks it up again, see `requeueAbandonedFormEmails`.
  *
- * @param request the request whose transaction the row belongs to, when there is one
+ * Written outside any request transaction: the send that follows runs outside it too, and
+ * must find the row to claim it.
+ *
  * @returns the id of the row
  */
 export const createFormEmailRecord = async (
   payload: Payload,
   email: SendEmailOptions,
   formSubmissionId: string,
-  request?: PayloadRequest,
 ): Promise<string> => {
   const { to, subject, html } = email as { to?: unknown; subject?: unknown; html?: unknown };
   const stored = await storeAttachments(payload, attachmentsOf(email));
@@ -377,7 +379,6 @@ export const createFormEmailRecord = async (
         queuedAttachments: stored,
         queuedHeaders: readQueuedHeaders(email),
       },
-      ...(request === undefined ? {} : { req: request }),
     });
     return document_.id;
   } catch (error) {
@@ -402,6 +403,21 @@ export const sendFormEmail = async (
   formSubmissionId: string,
   outgoingEmailId?: string,
 ): Promise<TrackedEmailResult> => {
+  if (outgoingEmailId !== undefined) {
+    // Claims the row, which also renews its `updatedAt`: a row the queue already took back
+    // is the queue's to send, and a claimed one is no longer old enough for it to take.
+    const claimed = await payload.update({
+      collection: 'outgoing-emails',
+      where: {
+        and: [{ id: { equals: outgoingEmailId } }, { deliveryStatus: { equals: 'pending' } }],
+      },
+      data: { deliveryStatus: 'pending' },
+      depth: 0,
+    });
+    // `success` here means the mail is in the queue, as for `queueBackgroundEmail`.
+    if (claimed.docs.length === 0) return { success: true, outgoingEmailId };
+  }
+
   const result = await sendTrackedEmail(
     payload,
     email,
@@ -438,14 +454,17 @@ const ABANDONED_UNTIL_MS = 24 * 60 * 60 * 1000;
  * Puts form mails whose send was cut off back into the queue.
  *
  * A form mail is sent after the form has answered, so a replica that stops at that moment
- * leaves its row `pending`. Unlike a bill, a form mail is better sent twice than never:
+ * leaves its row `pending`. The send claims the row when it starts, see `sendFormEmail`, so
+ * a mail still waiting behind slow ones of the same form is not taken. Unlike a bill, a form mail is better sent twice than never:
  * the rare one that did leave before the replica stopped arrives again. Only rows written
  * with their envelope are taken, which `createFormEmailRecord` and a refusal for the
  * server's limit both store; anything older stays for a person to resend.
  */
 const requeueAbandonedFormEmails = async (payload: Payload): Promise<number> => {
   const now = Date.now();
-  const abandoned = await payload.find({
+  // One conditional update rather than a read and a write, so a row the form's own send
+  // claims in the meantime is not taken as well.
+  const abandoned = await payload.update({
     collection: 'outgoing-emails',
     where: {
       and: [
@@ -456,15 +475,10 @@ const requeueAbandonedFormEmails = async (payload: Payload): Promise<number> => 
         { updatedAt: { greater_than: new Date(now - ABANDONED_UNTIL_MS).toISOString() } },
       ],
     },
-    limit: 100,
+    data: { deliveryStatus: 'queued' },
     depth: 0,
   });
   for (const email of abandoned.docs) {
-    await payload.update({
-      collection: 'outgoing-emails',
-      id: email.id,
-      data: { deliveryStatus: 'queued' },
-    });
     payload.logger.warn({
       'outgoing_email.id': email.id,
       'form_submission.id': formSubmissionIdOf(email),

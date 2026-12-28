@@ -72,7 +72,20 @@ const payloadDouble = (rows: Row[] = []): { payload: Payload; rows: Row[] } => {
       rows.push(row);
       return Promise.resolve(row);
     },
-    update: ({ id, data }: { id: string; data: Record<string, unknown> }) => {
+    update: ({
+      id,
+      where,
+      data,
+    }: {
+      id?: string;
+      where?: { and: Record<string, Rule>[] };
+      data: Record<string, unknown>;
+    }) => {
+      if (where !== undefined) {
+        const matching = rows.filter((row) => matches(row, where));
+        for (const row of matching) Object.assign(row, data);
+        return Promise.resolve({ docs: matching, errors: [] });
+      }
       const row = rows.find((candidate) => candidate.id === id);
       Object.assign(row ?? {}, data);
       return Promise.resolve(row);
@@ -411,6 +424,30 @@ describe('sendFormEmail', () => {
     expect((mockSendTrackedEmail.mock.calls[0] as unknown[])[5]).toBe(true);
     expect(s3Calls('delete')).toEqual(s3Calls('put'));
     expect(rows[0]?.['queuedAttachments']).toEqual([]);
+  });
+
+  it('leaves a mail the queue already took back to the queue', async () => {
+    const { payload } = payloadDouble([queuedRow('mail-1', { formSubmission: 'submission-1' })]);
+
+    const result = await sendFormEmail(payload, confirmation, 'submission-1', 'mail-1');
+
+    expect(result.success).toBe(true);
+    expect(mockSendTrackedEmail).not.toHaveBeenCalled();
+  });
+
+  it('sets two attachments of the same name aside as two files', async () => {
+    const { payload } = payloadDouble();
+    const twoScans = {
+      ...confirmation,
+      attachments: [
+        { filename: 'scan.pdf', content: Buffer.from([1]) },
+        { filename: 'scan.pdf', content: Buffer.from([2]) },
+      ],
+    };
+
+    await createFormEmailRecord(payload, twoScans, 'submission-1');
+
+    expect(new Set(s3Calls('put')).size).toBe(2);
   });
 
   it('keeps what a refused mail needs to be sent from the queue, and holds the queue', async () => {

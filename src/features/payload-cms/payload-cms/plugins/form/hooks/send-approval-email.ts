@@ -340,12 +340,7 @@ export const sendApprovalEmail: CollectionAfterChangeHook = async ({
 
     let outgoingEmailId: string | undefined;
     try {
-      outgoingEmailId = await createFormEmailRecord(
-        req.payload,
-        formattedEmail,
-        formSubmissionId,
-        req,
-      );
+      outgoingEmailId = await createFormEmailRecord(req.payload, formattedEmail, formSubmissionId);
     } catch (createError) {
       req.payload.logger.error({
         'form_submission.id': formSubmissionId,
