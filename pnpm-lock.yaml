@@ -31,6 +31,12 @@ importers:
       '@mapbox/mapbox-gl-draw':
         specifier: ^1.5.2
         version: 1.5.2
+      '@mapbox/vector-tile':
+        specifier: ^3.0.0
+        version: 3.0.0
+      '@maplibre/maplibre-gl-style-spec':
+        specifier: ^27.6.0
+        version: 27.6.0
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -256,6 +262,9 @@ importers:
       payload:
         specifier: ^3.97.0
         version: 3.97.0(@typescript/typescript6@6.0.2)(graphql@16.14.0)
+      pbf:
+        specifier: ^5.2.1
+        version: 5.2.1
       pdfkit:
         specifier: ^0.18.0
         version: 0.18.0

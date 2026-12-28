@@ -85,6 +85,8 @@ const renderShell = async (): Promise<void> => {
     'nativePush.unregisterDevice': jest.fn(),
     'pushTracking.markInteracted': mockMarkInteracted,
     'pushTracking.markDelivered': jest.fn(),
+    'pushSwitches.getPushSwitches': jest.fn().mockResolvedValue({}),
+    'schedule.reminders.getReminderSettings': jest.fn().mockResolvedValue({}),
   });
   render(
     <NativePushProvider>
@@ -109,7 +111,7 @@ describe('PushNotificationSettings in the native app', () => {
       globalThis.history.pushState({}, '', target);
       showSettings(false);
     });
-    globalThis.history.replaceState({}, '', '/app/settings');
+    globalThis.history.replaceState({}, '', '/app/settings/push');
     Object.defineProperty(navigator, 'userAgent', { value: 'KonektaApp/1.0', configurable: true });
     globalThis.AppWebViewNativePush = {
       getStatus: jest.fn(),
@@ -129,7 +131,7 @@ describe('PushNotificationSettings in the native app', () => {
     expect(mockPush).toHaveBeenCalledWith('/app/schedule');
 
     await act(async () => {
-      globalThis.history.pushState({}, '', '/app/settings');
+      globalThis.history.pushState({}, '', '/app/settings/push');
       showSettings(true);
       await Promise.resolve();
     });
@@ -158,7 +160,21 @@ describe('PushNotificationSettings in the native app', () => {
     });
     await dispatchNativeEvent('native-push-token', { token: 'token', platform: 'android' });
 
-    expect(screen.getByRole('switch')).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Push erlauben' })).toBeChecked();
+  });
+
+  it('stays on after a start without a network, for a phone the server knows', async () => {
+    writePreference('native-push-registered-token', 'token');
+    mockRegisterDevice.mockRejectedValue(new TypeError('Failed to fetch'));
+    await renderShell();
+
+    await dispatchNativeEvent('native-push-status', {
+      authorizationLabel: 'authorized',
+      hasToken: true,
+    });
+    await dispatchNativeEvent('native-push-token', { token: 'token', platform: 'android' });
+
+    expect(screen.getByText('Auf diesem Gerät an')).toBeInTheDocument();
   });
 
   it('sends a guest who turns push on straight to the Cevi.DB login and back here', async () => {

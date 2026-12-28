@@ -1,19 +1,20 @@
 'use client';
 
 import { SetHideHeader } from '@/components/header/hide-header-context';
-import { forumText } from '@/features/chat/components/forum/forum-texts';
-import type { Locale } from '@/types/types';
+import type { Locale, StaticTranslationString } from '@/types/types';
 import { ArrowLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type React from 'react';
 import { useState } from 'react';
 
+const backText: StaticTranslationString = { de: 'Zurück', en: 'Back', fr: 'Retour' };
+
 /**
- * The bar of a forum page that is a step inside the forum, like writing a post, "Zu tun" or a
- * topic's protocol, in place of the app header: the way out is back to where it started, not
+ * The bar of an app page that is a step inside another one, like writing a post in the forum or
+ * the push settings, in place of the app header: the way out is back to where it started, not
  * the menu. On a desktop the app header stays.
  */
-export const ForumSubpageHeader: React.FC<{
+export const SubpageHeader: React.FC<{
   title: string;
   locale: Locale;
   /** where back leads when the page was opened straight from a link or a push */
@@ -44,7 +45,7 @@ export const ForumSubpageHeader: React.FC<{
       <button
         type="button"
         onClick={goBack}
-        aria-label={forumText.back[locale]}
+        aria-label={backText[locale]}
         className="focus-visible:focus-surface hover:bg-quiet flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-green-900"
       >
         <ArrowLeft className="h-[22px] w-[22px]" aria-hidden="true" />

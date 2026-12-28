@@ -1,46 +1,31 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { CONCEPT_INSTRUCTIONS } from '@/features/concepts/mcp/concept-format';
 import { conceptTools } from '@/features/concepts/mcp/concept-tools';
-import {
-  hasAccessToThisHelper,
-  Roles,
-  shouldHideInAdminPanelIfNotAdmin,
-} from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { awaitMcpResponse } from '@/features/payload-cms/payload-cms/plugins/mcp/await-mcp-response';
+import { campMapDescription } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-camp-map-description';
+import {
+  DELETE_PLACE_TOOL_NAME,
+  deletePlaceTool,
+  RENDER_MAP_TOOL_NAME,
+  renderMapTool,
+} from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-camp-map-tools';
+import { mcpKeyAccess } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-access';
+import { rememberKeyAccessSettings } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import { withFullKeyUser } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-user';
 import {
   createPublishingTool,
   PUBLISHING_TOOL_NAME,
-  rememberKeyAccessSettings,
 } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-publishing-tool';
+import { mcpRefusesIrreversibleWrites } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-refuse-irreversible-writes';
 import { recordMcpEvent } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-telemetry';
 import { mcpWritesDraftsOnly } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-writes-drafts-only';
 import type { StaticTranslationString } from '@/types/types';
 import { mcpPlugin } from '@payloadcms/plugin-mcp';
-import type { CollectionConfig, DefaultValue, Field, Plugin } from 'payload';
-
-/**
- * An MCP API key is a bearer token that lets an external LLM client read and write
- * CMS content on behalf of the user it is bound to, so minting, reading and revoking
- * keys is restricted to full admins — a step above the `hasAdminOrWebAccess` we use
- * for ordinary internal collections.
- *
- * The content operations themselves are still access-checked against the *key's* user
- * (the plugin runs every tool with `overrideAccess: false`), so a key never grants more
- * than its owner already has in the admin panel.
- */
-const isFullAdmin = hasAccessToThisHelper({ requiredRoles: [Roles.FullAdmin] });
+import type { CollectionConfig, Field, Plugin } from 'payload';
 
 /** The group the plugin puts the checkboxes of custom tools in. */
 const TOOL_GROUP_NAME = 'payload-mcp-tool';
-
-/**
- * A key is nearly always minted for the admin creating it, so prefill the owner instead
- * of making them pick themselves out of a relationship list holding every CeviDB account.
- * The field stays editable, so a key can still be issued on someone else's behalf.
- */
-const defaultToCurrentUser: DefaultValue = ({ user }) => user?.id;
 
 /**
  * Shown above the list and on every key.
@@ -54,17 +39,20 @@ const apiKeyCollectionDescription = {
   en:
     `Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. ` +
     `Every capability below is off until you tick it, and the key can never do more than ` +
-    `the user it belongs to. Copy the key before saving — it is shown only once.`,
+    `the user it belongs to. You see and manage your own keys here; full admins see all of ` +
+    `them. Copy the key before saving — it is shown only once.`,
   de:
     `Bearer-Tokens, mit denen ein MCP-Client (Claude, Cursor, …) Inhalte lesen und ` +
     `bearbeiten kann. Alle Berechtigungen unten sind deaktiviert, bis du sie anhakst, ` +
-    `und ein Schlüssel kann nie mehr als die Person, der er gehört. ` +
+    `und ein Schlüssel kann nie mehr als die Person, der er gehört. Du siehst und verwaltest ` +
+    `hier deine eigenen Schlüssel; Admins sehen alle. ` +
     `Schlüssel vor dem Speichern kopieren — er wird nur einmal angezeigt.`,
   fr:
     `Jetons Bearer qui permettent à un client MCP (Claude, Cursor, …) de lire et de ` +
     `modifier du contenu. Toutes les capacités ci-dessous sont désactivées tant ` +
     `que vous ne les cochez pas, et une clé ne peut jamais faire plus ` +
-    `que la personne à qui elle appartient. Copiez la clé avant d'enregistrer — ` +
+    `que la personne à qui elle appartient. Vous voyez et gérez ici vos propres clés ; les ` +
+    `admins les voient toutes. Copiez la clé avant d'enregistrer — ` +
     `elle n'est affichée qu'une seule fois.`,
 };
 
@@ -72,15 +60,15 @@ const userFieldDescription = {
   en:
     'The user this key acts as. Every read and write the MCP client makes is checked ' +
     "against this user's roles, so the key inherits their permissions — and nothing more. " +
-    'Defaults to you.',
+    'A key always belongs to whoever created it.',
   de:
     'Die Person, in deren Namen der Schlüssel handelt. Jeder Lese- und Schreibzugriff des ' +
     'MCP-Clients wird gegen ihre Rollen geprüft; der Schlüssel erbt also genau ihre ' +
-    'Berechtigungen — nicht mehr. Standardmässig du selbst.',
+    'Berechtigungen — nicht mehr. Ein Schlüssel gehört immer der Person, die ihn erstellt hat.',
   fr:
     "L'utilisateur au nom duquel la clé agit. Chaque lecture et écriture du client MCP est " +
     'vérifiée avec ses rôles : la clé hérite donc de ses permissions, et de rien de plus. ' +
-    'Par défaut, vous-même.',
+    'Une clé appartient toujours à la personne qui l’a créée.',
 };
 
 interface ToolToggle {
@@ -112,6 +100,42 @@ const TOOL_TOGGLES: Record<string, ToolToggle> = {
         'Permet au client de mettre des brouillons en ligne et de retirer des documents, ' +
         "langue par langue. Sans cette capacité, tout ce que le client écrit reste un brouillon jusqu'à " +
         "ce qu'une personne de la rédaction le publie.",
+    },
+  },
+  [DELETE_PLACE_TOOL_NAME]: {
+    label: {
+      en: 'Camp map: delete places',
+      de: 'Lagerplatzkarte: Orte löschen',
+      fr: 'Carte du camp : supprimer des lieux',
+    },
+    description: {
+      en:
+        'Lets the client delete places one by one. A deleted place leaves the map in the app at ' +
+        'once and goes to the trash, where it can be restored.',
+      de:
+        'Erlaubt dem Client, Orte einzeln zu löschen. Ein gelöschter Ort verschwindet sofort von ' +
+        'der Karte in der App und liegt im Papierkorb, wo er sich wiederherstellen lässt.',
+      fr:
+        'Permet au client de supprimer des lieux un par un. Un lieu supprimé disparaît tout de ' +
+        "suite de la carte de l'app et va à la corbeille, d'où il peut être restauré.",
+    },
+  },
+  [RENDER_MAP_TOOL_NAME]: {
+    label: {
+      en: 'Camp map: show as a picture',
+      de: 'Lagerplatzkarte: als Bild zeigen',
+      fr: 'Carte du camp : afficher en image',
+    },
+    description: {
+      en:
+        'Lets the client look at the map, also with changes it has not saved yet. Needs “Find” on ' +
+        'the camp map as well.',
+      de:
+        'Erlaubt dem Client, die Karte anzusehen, auch mit Änderungen, die er noch nicht ' +
+        'gespeichert hat. Braucht zusätzlich «Find» bei der Lagerplatzkarte.',
+      fr:
+        "Permet au client de regarder la carte, même avec des modifications qu'il n'a pas encore " +
+        'enregistrées. Nécessite aussi « Find » pour la carte du camp.',
     },
   },
   getConceptList: {
@@ -204,6 +228,39 @@ const TOOL_TOGGLES: Record<string, ToolToggle> = {
   },
 };
 
+const liveMapWritesDescription = {
+  en:
+    'The camp map has no drafts: whatever the client writes is on the map in the app at ' +
+    'once. An earlier state can be restored under “Versions” of the place.',
+  de:
+    'Die Lagerplatzkarte kennt keine Entwürfe: Was der Client schreibt, steht sofort auf der ' +
+    'Karte in der App. Ein früherer Stand lässt sich beim Ort unter «Versionen» wiederherstellen.',
+  fr:
+    'La carte du camp ne connaît pas de brouillons : ce que le client écrit apparaît tout de ' +
+    "suite sur la carte de l'app. Un état antérieur peut être restauré sous « Versions » du lieu.",
+};
+
+/**
+ * Says at the create and update checkbox of the camp map that these writes skip the drafts,
+ * unlike those of every other collection on the key.
+ */
+const withLiveMapWritesWarning = (field: Field): Field => {
+  if (field.type === 'collapsible') {
+    return { ...field, fields: field.fields.map((child) => withLiveMapWritesWarning(child)) };
+  }
+  if (field.type !== 'group' || !('name' in field) || field.name !== 'campMapAnnotations') {
+    return field;
+  }
+  return {
+    ...field,
+    fields: field.fields.map((child) =>
+      child.type === 'checkbox' && (child.name === 'create' || child.name === 'update')
+        ? { ...child, admin: { ...child.admin, description: liveMapWritesDescription } }
+        : child,
+    ),
+  };
+};
+
 /**
  * The plugin adds one checkbox per custom tool and ticks it by default, which would hand every
  * tool of ours to every existing key on deploy. Untick them all, whether or not they have a text
@@ -238,18 +295,23 @@ const toolTogglesOffByDefault = (field: Field, isTool = false): Field => {
  *
  * Exposes the CMS as an MCP server at `POST /api/mcp`, so MCP clients (Claude, Cursor, …)
  * can inspect and edit content. Requests must carry `Authorization: Bearer <api-key>`;
- * keys are managed in the admin panel under the `MCP API Keys` collection, where an admin
- * can additionally allow or disallow every single capability enabled below, per key.
+ * keys are managed in the admin panel under the `MCP API Keys` collection, where everybody who
+ * can open it manages their own and ticks every single capability enabled below, per key.
  *
- * Only the collections requested are exposed: `forms` (the form builder), `generic-page`
- * and `helper-jobs`. `delete` is deliberately left off for all — a deletion through an MCP
- * client is irreversible and cannot be reviewed like a draft can. Flip the flag here if
- * that is ever wanted; the per-key toggles only appear for capabilities enabled here.
+ * Only the collections requested are exposed: `forms` (the form builder), `generic-page`,
+ * `helper-jobs` and `camp-map-annotations`. The plugin's own `delete` stays off for all: it deletes
+ * for good, and takes a `where` that can match a whole collection.
  *
- * On top of that, `setPublishingStatus` publishes and unpublishes documents of these
- * collections (see `createPublishingTool`), and the tools of `conceptTools` read and write the
- * concept pages. The generated tools are not used for those: they send a whole page for one
- * changed word. Each tool is off per key until an admin ticks it.
+ * On top of that come our own tools, each off per key until somebody ticks it:
+ * - `setPublishingStatus` publishes and unpublishes documents of the collections with drafts
+ *   (see `createPublishingTool`).
+ * - `deleteCampMapPlace` moves one place of the camp map to the trash (see `deletePlaceTool`).
+ * - `renderCampMap` answers with a picture of the camp map (see `renderMapTool`).
+ * - the tools of `conceptTools` read and write the concept pages. The generated tools are not used
+ *   for those: they send a whole page for one changed word.
+ *
+ * `camp-map-annotations` has no drafts, so a write to it is live at once. The tools, the server
+ * instructions and the checkboxes on the key all say so.
  *
  * @see https://payloadcms.com/docs/plugins/mcp
  */
@@ -295,6 +357,15 @@ const configuredMcpPlugin = mcpPlugin({
         update: true,
       },
     },
+    'camp-map-annotations': {
+      description: campMapDescription,
+      enabled: {
+        create: true,
+        delete: false,
+        find: true,
+        update: true,
+      },
+    },
   },
   overrideAuth: (request, getDefaultMcpAccessSettings) =>
     rememberKeyAccessSettings(request, async (overrideApiKey) =>
@@ -304,6 +375,8 @@ const configuredMcpPlugin = mcpPlugin({
     tools: [
       createPublishingTool(['generic-page', 'forms', 'helper-jobs', 'concept-pages']),
       ...conceptTools,
+      deletePlaceTool,
+      renderMapTool,
     ],
     // which method and tool each request ran, on its span (see `recordMcpEvent`)
     handlerOptions: { onEvent: recordMcpEvent },
@@ -311,10 +384,12 @@ const configuredMcpPlugin = mcpPlugin({
       instructions:
         'This server exposes the content of the conveniat27 website (a Payload CMS). ' +
         'Content is localized: pass an explicit `locale` (de, fr or en) when reading or ' +
-        'writing, otherwise the default locale (de) is used. Every collection is ' +
-        'draft-enabled: creates and updates are saved as drafts and need to be published ' +
+        'writing, otherwise the default locale (de) is used. Creates and ' +
+        'updates of pages, forms and helper jobs are saved as drafts and need to be published ' +
         `before they go live, either by an editor or, if this key allows it, with the ` +
-        `\`${PUBLISHING_TOOL_NAME}\` tool.` +
+        `\`${PUBLISHING_TOOL_NAME}\` tool. The camp map (camp-map-annotations) has no ` +
+        `drafts: what you write there is live in the app at once. Look at a change with ` +
+        `\`${RENDER_MAP_TOOL_NAME}\` before you save it, if this key allows it.` +
         (environmentVariables.FEATURE_ENABLE_CONCEPT_PAGES ? CONCEPT_INSTRUCTIONS : ''),
       serverInfo: {
         name: 'conveniat27 CMS',
@@ -347,7 +422,6 @@ const configuredMcpPlugin = mcpPlugin({
       ...collection.admin,
       description: apiKeyCollectionDescription,
       group: AdminPanelDashboardGroups.BackofficePeople.label,
-      hidden: shouldHideInAdminPanelIfNotAdmin,
       defaultColumns: ['label', 'user', 'description', 'updatedAt'],
     },
     // `admin` is replaced rather than spread: `RelationshipField` is a union over a single
@@ -360,9 +434,8 @@ const configuredMcpPlugin = mcpPlugin({
           ? {
               ...field,
               admin: { description: userFieldDescription },
-              defaultValue: defaultToCurrentUser,
             }
-          : toolTogglesOffByDefault(field),
+          : withLiveMapWritesWarning(toolTogglesOffByDefault(field)),
       ),
       {
         name: 'connectorInstructions',
@@ -376,21 +449,16 @@ const configuredMcpPlugin = mcpPlugin({
         },
       },
     ],
-    access: {
-      read: isFullAdmin,
-      create: isFullAdmin,
-      update: isFullAdmin,
-      delete: isFullAdmin,
-      unlock: isFullAdmin,
-    },
+    access: mcpKeyAccess,
   }),
 });
 
 /**
  * The configured plugin, with its endpoint made to wait for the tool call so cache
- * revalidation from content hooks is applied (see `awaitMcpResponse`), and with every write
- * saved as a draft (see `mcpWritesDraftsOnly`).
+ * revalidation from content hooks is applied (see `awaitMcpResponse`), with every write to a
+ * collection with drafts saved as one (see `mcpWritesDraftsOnly`), and without the updates that
+ * trash a document or change a whole live collection (see `mcpRefusesIrreversibleWrites`).
  */
-export const mcpPluginConfiguration: Plugin = mcpWritesDraftsOnly(
-  awaitMcpResponse(configuredMcpPlugin),
+export const mcpPluginConfiguration: Plugin = mcpRefusesIrreversibleWrites(
+  mcpWritesDraftsOnly(awaitMcpResponse(configuredMcpPlugin)),
 );

@@ -6,11 +6,9 @@ import {
   createInMemoryRedis,
   DuplicateKeyError,
 } from '@/features/concepts/test-support/in-memory-payload';
+import { rememberKeyAccessSettings } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import { mcpPluginConfiguration } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-plugin-configuration';
-import {
-  createPublishingTool,
-  rememberKeyAccessSettings,
-} from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-publishing-tool';
+import { createPublishingTool } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-publishing-tool';
 import type { CollectionConfig, Config, Field, PayloadRequest } from 'payload';
 
 const mockStore = createInMemoryPayload();
@@ -50,7 +48,10 @@ jest.mock('@/features/payload-cms/payload-cms/audit-log/record-audit-event', () 
   auditActorOf: (): unknown => ({}),
   withAuditEvent: (_event: unknown, run: () => unknown): unknown => run(),
 }));
-jest.mock('@/features/payload-cms/payload-cms/locales', () => ({ enabledLocales: ['de', 'fr'] }));
+jest.mock('@/features/payload-cms/payload-cms/locales', () => ({
+  enabledLocales: ['de', 'fr'],
+  LOCALE: { DE: 'de', EN: 'en', FR: 'fr' },
+}));
 jest.mock('@/lib/presigned-urls', () => ({
   createPresignedDownloadUrl: (key: string): unknown =>
     Promise.resolve(`https://files.test/${key}`),
@@ -204,6 +205,8 @@ describe('the checkboxes on an MCP key', () => {
     ]);
     expect(Object.fromEntries(defaults)).toEqual({
       setPublishingStatus: false,
+      deleteCampMapPlace: false,
+      renderCampMap: false,
       getConceptList: false,
       getConcept: false,
       getConceptFeedback: false,

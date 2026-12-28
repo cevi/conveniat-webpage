@@ -29,6 +29,15 @@ model User {
   /// reminder pushes are written in; null falls back to German
   reminderLocale      String?
 
+  /// which pushes the user wants, one switch each in Einstellungen, see `src/lib/push-switches.ts`.
+  /// They hold for every device; whether a device gets any push is its own switch. Postgres
+  /// only, Payload never sees them
+  pushAnnouncements Boolean @default(true)
+  pushChats         Boolean @default(true)
+  pushForum         Boolean @default(true)
+  /// off keeps the times in `reminderLeadMinutes` and `reminderAtStart`
+  pushReminders     Boolean @default(true)
+
   /// the tiles of the Schnellzugriff on Home the user chose, as an array of tile ids in their
   /// order; null is the default tiles, so a release that changes the default reaches everybody
   /// who never chose. Postgres only, Payload never sees it

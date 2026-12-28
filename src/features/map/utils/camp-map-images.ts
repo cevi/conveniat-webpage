@@ -1,6 +1,7 @@
 import type { QuartierHouse } from '@/components/quartier/quartier-houses';
 import { QUARTIER_ANIMAL_COLOR } from '@/components/quartier/quartier-houses';
 import { getAnnotationIcon } from '@/features/map/components/maplibre-renderer/dynamic-lucid-icon-renderer';
+import { BADGE_SHADOW, HOUSE_BADGE, PIN_BADGE } from '@/features/map/utils/badge-look';
 import type { PinTier } from '@/features/map/utils/pin-tiers';
 import { PIN_DIAMETER } from '@/features/map/utils/pin-tiers';
 import type { CampMapAnnotation } from '@/features/payload-cms/payload-types';
@@ -19,12 +20,6 @@ import { renderToString } from 'react-dom/server';
 export const HOME_SIGN_IMAGE_ID = 'camp-home-sign';
 /** The small one inside of it, for the overview. */
 export const HOME_NAME_IMAGE_ID = 'camp-home-name';
-
-/**
- * The `icon-size` of the pins and the sign. At exactly 1 MapLibre draws an icon without smoothing,
- * which leaves a round one with a jagged edge wherever it does not sit on whole pixels.
- */
-export const SMOOTH_ICON_SIZE = 1.001;
 
 const WHITE = '#ffffff';
 const HOME_COLOR = '#47564C';
@@ -67,9 +62,9 @@ const disc = (
 
 /** What is drawn after this call throws the soft shadow of the pins on the map. */
 const castShadow = (context: CanvasRenderingContext2D): void => {
-  context.shadowColor = 'rgba(20, 30, 24, 0.38)';
-  context.shadowBlur = 5;
-  context.shadowOffsetY = 2;
+  context.shadowColor = BADGE_SHADOW.color;
+  context.shadowBlur = BADGE_SHADOW.blur;
+  context.shadowOffsetY = BADGE_SHADOW.offsetY;
 };
 
 const loadSvg = (svg: string): Promise<HTMLImageElement> =>
@@ -162,7 +157,9 @@ export const addBadgeImage = async (map: MapLibreMap, badge: BadgeImage): Promis
 
   const Icon = getAnnotationIcon(badge.icon);
   const icon = await loadSvg(
-    renderToString(createElement(Icon, { size: 24, color: WHITE, strokeWidth: 2.2 })),
+    renderToString(
+      createElement(Icon, { size: 24, color: WHITE, strokeWidth: PIN_BADGE.iconStroke }),
+    ),
   );
   // the badge may have been added while the icon was loading
   if (map.hasImage(id)) return;
@@ -177,9 +174,9 @@ export const addBadgeImage = async (map: MapLibreMap, badge: BadgeImage): Promis
   castShadow(context);
   disc(context, { x: centre, y: centre, radius, color: WHITE });
   context.shadowColor = 'transparent';
-  disc(context, { x: centre, y: centre, radius: radius - 2.2, color: badge.color });
+  disc(context, { x: centre, y: centre, radius: radius - PIN_BADGE.ring, color: badge.color });
 
-  const iconSize = diameter * 0.56;
+  const iconSize = diameter * PIN_BADGE.iconShare;
   context.drawImage(icon, centre - iconSize / 2, centre - iconSize / 2, iconSize, iconSize);
 
   const corner = radius * 0.74;
@@ -217,13 +214,14 @@ export const addHouseImage = async (map: MapLibreMap, house: QuartierHouse): Pro
   );
   if (map.hasImage(id)) return;
 
-  const size = 30;
+  const { size, radius, ring, animalSize } = HOUSE_BADGE;
   const centre = size / 2;
   const ratio = pixelRatio();
   const { canvas, context } = createCanvas(size, size, ratio);
-  disc(context, { x: centre, y: centre, radius: 13, color: WHITE });
-  disc(context, { x: centre, y: centre, radius: 11.8, color: house.color });
-  context.drawImage(animal, centre - 8, centre - 8, 16, 16);
+  disc(context, { x: centre, y: centre, radius, color: WHITE });
+  disc(context, { x: centre, y: centre, radius: radius - ring, color: house.color });
+  const animalStart = centre - animalSize / 2;
+  context.drawImage(animal, animalStart, animalStart, animalSize, animalSize);
   map.addImage(id, imageData(canvas, context), { pixelRatio: ratio });
 };
 

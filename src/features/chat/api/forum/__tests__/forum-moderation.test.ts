@@ -199,7 +199,11 @@ const prisma = {
       return Promise.resolve();
     },
   },
-  forumPostAssignment: { findFirst: (): Promise<null> => Promise.resolve(null) },
+  forumPostAssignment: {
+    // nobody was asked to look after a post here
+    findMany: (): Promise<unknown[]> => Promise.resolve([]),
+    findFirst: (): Promise<null> => Promise.resolve(null),
+  },
   forumAuditEvent: {
     create: ({ data }: { data: Record<string, unknown> }): Promise<void> => {
       audit.push(data);

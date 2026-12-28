@@ -43,6 +43,7 @@ const createServer = (): {
     'schedule.getLeaderAccess': jest.fn().mockResolvedValue(false),
     'schedule.reminders.getReminders': jest.fn().mockResolvedValue([]),
     'schedule.reminders.getReminderSettings': jest.fn().mockResolvedValue({}),
+    'pushSwitches.getPushSwitches': jest.fn().mockResolvedValue({}),
     'schedule.getHelperShifts': jest.fn().mockResolvedValue([]),
     'shifts.getMyShiftEnrollments': jest.fn().mockResolvedValue([]),
     'shifts.getMyOrganisedShifts': jest.fn().mockResolvedValue([]),
@@ -117,6 +118,7 @@ describe('Offline Sync Helpers', () => {
     expect(handlers['schedule.getLeaderAccess']).toHaveBeenCalled();
     expect(handlers['schedule.reminders.getReminders']).toHaveBeenCalled();
     expect(handlers['schedule.reminders.getReminderSettings']).toHaveBeenCalled();
+    expect(handlers['pushSwitches.getPushSwitches']).toHaveBeenCalled();
   });
 });
 

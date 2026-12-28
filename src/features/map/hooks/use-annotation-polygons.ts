@@ -2,6 +2,15 @@ import { SELECTED_MARKER_COLOR } from '@/features/map/components/maplibre-render
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
 import {
+  AREA_LABELS_SOURCE_ID,
+  areaFillOpacity,
+  areaFilter,
+  areaLayers,
+  AREAS_SOURCE_ID,
+  buildAreaCollection,
+  buildAreaLabelCollection,
+} from '@/features/map/utils/area-layers';
+import {
   addCampLayer,
   AREA_FILL_LAYER_ID,
   AREA_LABELS_LAYER_ID,
@@ -11,16 +20,7 @@ import {
   SELECTED_AREA_OUTLINE_LAYER_ID,
   whenStyleIsReady,
 } from '@/features/map/utils/camp-map-layers';
-import { getMarkerLabelColor } from '@/features/map/utils/marker-label-color';
-import {
-  areaColorOf,
-  centreOfArea,
-  houseOfArea,
-  ringOfArea,
-} from '@/features/map/utils/quartier-areas';
 import type {
-  ExpressionSpecification,
-  FilterSpecification,
   GeoJSONSource,
   MapGeoJSONFeature,
   Map as MapLibreMap,
@@ -33,91 +33,17 @@ interface ClickedFeaturesState {
   currentIndex: number;
 }
 
-const AREAS_SOURCE_ID = 'all-polygons-source';
-const AREA_LABELS_SOURCE_ID = 'polygon-labels-source';
 const SELECTED_AREA_SOURCE_ID = 'selected-polygon-source';
-
-/** Lower keys are placed first, so they win when two names would collide. */
-const LABEL_RANK: Record<CampMapAnnotationPolygon['importance'], number> = {
-  high: 0,
-  medium: 1,
-  low: 2,
-};
-
-/** Shows the less important areas only once the map is zoomed in. */
-const IMPORTANCE_FILTER: FilterSpecification = [
-  'any',
-  ['==', ['get', 'importance'], 'high'],
-  ['all', ['==', ['get', 'importance'], 'medium'], ['>=', ['zoom'], 14]],
-  ['all', ['==', ['get', 'importance'], 'low'], ['>=', ['zoom'], 16]],
-];
 
 /** How much of their strength the areas keep as the ground behind the pins of a filter. */
 const DIMMED = 0.45;
 
-/** A Quartier is drawn stronger than any other area, so a bright one does not outshine it. */
-const fillOpacity = (dimAreas: boolean): ExpressionSpecification => {
-  const strength = dimAreas ? DIMMED : 1;
-  return ['case', ['get', 'isQuartier'], 0.2 * strength, 0.1 * strength];
-};
-
 const applyStrength = (map: MapLibreMap, dimAreas: boolean): void => {
-  map.setPaintProperty(AREA_FILL_LAYER_ID, 'fill-opacity', fillOpacity(dimAreas));
+  map.setPaintProperty(AREA_FILL_LAYER_ID, 'fill-opacity', areaFillOpacity(dimAreas ? DIMMED : 1));
   map.setPaintProperty(AREA_OUTLINE_LAYER_ID, 'line-opacity', dimAreas ? DIMMED : 1);
   // the names of the areas would only be in the way of what was looked for
   map.setPaintProperty(AREA_LABELS_LAYER_ID, 'text-opacity', dimAreas ? 0 : 1);
 };
-
-const areaFilter = (showAllZoomLevels: boolean): FilterSpecification =>
-  showAllZoomLevels ? true : IMPORTANCE_FILTER;
-
-const buildAreaCollection = (
-  annotations: readonly CampMapAnnotationPolygon[],
-): GeoJSON.FeatureCollection<GeoJSON.Polygon> => ({
-  type: 'FeatureCollection',
-  features: annotations
-    .filter((annotation) => annotation.geometry.coordinates.length > 0)
-    .map((annotation) => {
-      const color = areaColorOf(annotation);
-      return {
-        type: 'Feature',
-        properties: {
-          id: annotation.id,
-          title: annotation.title,
-          color,
-          // the same hue, darkened where a thin line of it would be lost on the pale ground
-          outlineColor: color === undefined ? undefined : getMarkerLabelColor(color),
-          isInteractive: annotation.isInteractive,
-          isQuartier: houseOfArea(annotation) !== undefined,
-          importance: annotation.importance,
-        },
-        geometry: { type: 'Polygon', coordinates: ringOfArea(annotation.geometry.coordinates) },
-      };
-    }),
-});
-
-/** The names of the areas, without the Quartiere: those have their house, see `useQuartierLabels`. */
-const buildLabelCollection = (
-  annotations: readonly CampMapAnnotationPolygon[],
-): GeoJSON.FeatureCollection<GeoJSON.Point> => ({
-  type: 'FeatureCollection',
-  features: annotations
-    .filter(
-      (annotation) =>
-        annotation.geometry.coordinates.length > 0 &&
-        annotation.title !== '' &&
-        houseOfArea(annotation) === undefined,
-    )
-    .map((annotation) => ({
-      type: 'Feature',
-      properties: {
-        title: annotation.title,
-        importance: annotation.importance,
-        rank: LABEL_RANK[annotation.importance],
-      },
-      geometry: { type: 'Point', coordinates: centreOfArea(annotation.geometry.coordinates) },
-    })),
-});
 
 export interface AreaOptions {
   /** draws the less important areas on the overview as well, for a map that shows only what was looked for */
@@ -147,7 +73,7 @@ export const useAnnotationPolygons = (
 
     return whenStyleIsReady(map, AREAS_SOURCE_ID, () => {
       const areas = buildAreaCollection(annotations);
-      const labels = buildLabelCollection(annotations);
+      const labels = buildAreaLabelCollection(annotations);
       const filter = areaFilter(showAllZoomLevels);
 
       const source = map.getSource<GeoJSONSource>(AREAS_SOURCE_ID);
@@ -164,36 +90,7 @@ export const useAnnotationPolygons = (
 
       map.addSource(AREAS_SOURCE_ID, { type: 'geojson', data: areas });
       map.addSource(AREA_LABELS_SOURCE_ID, { type: 'geojson', data: labels });
-      addCampLayer(map, {
-        id: AREA_FILL_LAYER_ID,
-        type: 'fill',
-        source: AREAS_SOURCE_ID,
-        filter,
-        paint: { 'fill-color': ['get', 'color'], 'fill-antialias': false },
-      });
-      addCampLayer(map, {
-        id: AREA_OUTLINE_LAYER_ID,
-        type: 'line',
-        source: AREAS_SOURCE_ID,
-        filter,
-        layout: { 'line-join': 'round' },
-        paint: { 'line-color': ['get', 'outlineColor'], 'line-width': 1 },
-      });
-      addCampLayer(map, {
-        id: AREA_LABELS_LAYER_ID,
-        type: 'symbol',
-        source: AREA_LABELS_SOURCE_ID,
-        filter,
-        layout: {
-          'text-field': ['get', 'title'],
-          'text-font': ['Frutiger Neue Condensed Medium'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 12, 17, 15],
-          'text-max-width': 8,
-          'text-padding': 3,
-          'symbol-sort-key': ['get', 'rank'],
-        },
-        paint: { 'text-color': '#2F3B33', 'text-halo-color': '#ffffff', 'text-halo-width': 1.8 },
-      });
+      for (const layer of areaLayers(showAllZoomLevels)) addCampLayer(map, layer);
       applyStrength(map, dimAreas);
     });
   }, [map, annotations, showAllZoomLevels, dimAreas]);

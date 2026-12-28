@@ -18,6 +18,8 @@ let threadSubscribers: string[];
 /** who hid the conversation from their chat list */
 let hiddenFor: string[];
 let piket: string[];
+/** whom the post was forwarded to, or who took it */
+let assignees: string[];
 /** the post the thread belongs to, as the database holds it */
 let storedPost: { approvedAt: Date | null; hidden: boolean };
 
@@ -66,7 +68,8 @@ jest.mock('@/lib/db/prisma', () => ({
         }),
     },
     forumPostAssignment: {
-      findMany: (): Promise<unknown[]> => Promise.resolve([]),
+      findMany: (): Promise<unknown[]> =>
+        Promise.resolve(assignees.map((assigneeId) => ({ assigneeId }))),
     },
   },
 }));
@@ -79,7 +82,11 @@ jest.mock('@/lib/push/send-notification', () => ({
   sendNotification: (...arguments_: unknown[]): unknown => sendNotification(...arguments_),
 }));
 
-import { pushForumThread, pushNewForumPost } from '@/features/chat/api/forum/forum-push';
+import {
+  pushForumPerson,
+  pushForumThread,
+  pushNewForumPost,
+} from '@/features/chat/api/forum/forum-push';
 import { PushNotificationKind } from '@/lib/prisma/enums';
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -89,6 +96,15 @@ const delivered = (): Record<string, string[]> =>
   Object.fromEntries(
     sendNotification.mock.calls.map((call) => [
       (call[4] as { kind: string }).kind,
+      call[1] as string[],
+    ]),
+  );
+
+/** who got a push, by the switch in Einstellungen that turns it off for them */
+const deliveredBySwitch = (): Record<string, string[]> =>
+  Object.fromEntries(
+    sendNotification.mock.calls.map((call) => [
+      (call[4] as { offSwitch: string }).offSwitch,
       call[1] as string[],
     ]),
   );
@@ -113,6 +129,7 @@ beforeEach(() => {
   threadSubscribers = ['noah', 'sina'];
   hiddenFor = [];
   piket = ['lea'];
+  assignees = [];
   storedPost = { approvedAt: new Date(), hidden: false };
   sendNotification.mockClear();
 });
@@ -150,13 +167,67 @@ describe('forum pushes', () => {
     });
     await settle();
 
+    expect(deliveredBySwitch()).toEqual({ forum: ['noah'], none: ['lea'] });
     expect(sendNotification).toHaveBeenCalledWith(
       'Das rechte geht noch.',
-      ['noah', 'lea'],
+      ['noah'],
       'topic',
       'comment',
       expect.objectContaining({ path: '/app/forum/post', chatName: post.title }),
     );
+  });
+
+  it('lets "Forum" turn off a post by the Kernteam', async () => {
+    pushNewForumPost({ ...post, senderId: 'mira', byTopicAdmin: true });
+    await settle();
+
+    expect(deliveredBySwitch()).toEqual({ forum: ['noah', 'sina', 'mats', 'lea'] });
+  });
+
+  it('keeps a new post on for a subscriber of the topic’s Kernteam', async () => {
+    memberships = [
+      { userId: 'sina', subscribed: true },
+      { userId: 'mira', subscribed: true, admin: true },
+    ];
+    piket = [];
+    pushNewForumPost({ ...post, byTopicAdmin: false });
+    await settle();
+
+    expect(deliveredBySwitch()).toEqual({ none: ['mira'], forum: ['sina'] });
+  });
+
+  it('keeps a status change on for the Kernteam, the piket and whoever has the post', async () => {
+    memberships = [{ userId: 'mira', subscribed: false, admin: true }];
+    threadSubscribers = ['noah', 'sina', 'mira', 'lea', 'mats'];
+    assignees = ['mats'];
+    pushForumThread({
+      chatId: 'topic',
+      postId: 'post',
+      postTitle: post.title,
+      text: 'In Arbeit',
+      actorId: 'sina',
+      includePiket: false,
+    });
+    await settle();
+
+    expect(deliveredBySwitch()).toEqual({ none: ['mira', 'lea', 'mats'], forum: ['noah'] });
+  });
+
+  it.each([
+    [true, 'none'],
+    [false, 'forum'],
+  ])('a push to one person who is on duty for it: %s', async (isDuty, offSwitch) => {
+    pushForumPerson({
+      chatId: 'topic',
+      postId: 'post',
+      postTitle: post.title,
+      text: 'Weitergeleitet',
+      recipientId: 'mats',
+      isDuty,
+    });
+    await settle();
+
+    expect(deliveredBySwitch()).toEqual({ [offSwitch]: ['mats'] });
   });
 
   it('sends nothing to a subscriber who still has the conversation hidden', async () => {

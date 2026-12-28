@@ -4,6 +4,7 @@ import { withConceptLock } from '@/features/concepts/api/concept-version';
 import { CONCEPT_PATH } from '@/features/concepts/constants';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import { canEditConcepts } from '@/features/concepts/payload-cms/concept-access';
+import { keyContextOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import type { PayloadRequest } from 'payload';
 
 /**
@@ -48,7 +49,15 @@ export const setConceptPublished = async (
 
   // A fresh local request, like every publishing of this tool: a write that carries the MCP
   // request is always saved as a draft.
-  const write = { collection: 'concept-pages', id, depth: 0, user, overrideAccess: false } as const;
+  const write = {
+    collection: 'concept-pages',
+    id,
+    depth: 0,
+    user,
+    overrideAccess: false,
+    // so the audit log knows the key
+    context: keyContextOf(request),
+  } as const;
   const outcome = await withConceptLock(draft.slug, async () => {
     if (!published) {
       // the text of the draft goes with it, which nobody but a full admin sees offline
@@ -70,7 +79,7 @@ export const setConceptPublished = async (
       ...write,
       draft: false,
       data: { _status: 'published' },
-      context: { isViaMcp: true },
+      context: { ...write.context, isViaMcp: true },
     });
     return `Published concept-pages/${id} at ${CONCEPT_PATH}/${draft.slug}.`;
   });

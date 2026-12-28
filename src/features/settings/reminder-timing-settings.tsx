@@ -1,22 +1,16 @@
 'use client';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
-import { SettingsRow } from '@/features/settings/components/settings-row';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
+import { AlertCircle } from 'lucide-react';
 import type React from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 const labels = {
-  title: { de: 'Erinnerungen', en: 'Reminders', fr: 'Rappels' },
-  explanation: {
-    de: 'Für Blöcke mit Erinnerung und alles, wofür du angemeldet bist.',
-    en: 'For blocks with a reminder and everything you are enrolled in.',
-    fr: 'Pour les blocs avec un rappel et tout ce à quoi tu es inscrit·e.',
-  },
   before: { de: 'Vorher', en: 'Before', fr: 'Avant' },
   off: { de: 'Aus', en: 'Off', fr: 'Non' },
   atStart: { de: 'Beim Start', en: 'At the start', fr: 'Au début' },
@@ -37,7 +31,7 @@ const DEFAULTS = { leadMinutes: 15, atStart: true };
  * reminder, the ones set with "Erinnern" and the automatic ones of enrolments. Only for a
  * logged-in user, who is the only one with reminders.
  */
-export const ReminderSettings: React.FC<{ locale: Locale }> = ({ locale }) => {
+export const ReminderTimingSettings: React.FC<{ locale: Locale }> = ({ locale }) => {
   const trpc = useTRPC();
   const status = useAuthStatus();
   const isAuthenticated = status === 'authenticated';
@@ -84,11 +78,7 @@ export const ReminderSettings: React.FC<{ locale: Locale }> = ({ locale }) => {
     update.mutate({ leadMinutes, atStart, ...next });
 
   return (
-    <SettingsRow
-      title={labels.title[locale]}
-      subtitle={labels.explanation[locale]}
-      error={update.isError ? labels.failed[locale] : undefined}
-    >
+    <>
       <p className="mb-1.5 text-[13px] font-medium text-green-700">{labels.before[locale]}</p>
       <div role="group" aria-label={labels.before[locale]} className={segmentedTrackClassName}>
         {LEAD_OPTIONS.map((minutes) => (
@@ -116,6 +106,15 @@ export const ReminderSettings: React.FC<{ locale: Locale }> = ({ locale }) => {
           aria-label={labels.atStart[locale]}
         />
       </div>
-    </SettingsRow>
+      {update.isError && (
+        <p
+          role="alert"
+          className="text-danger-text flex items-start gap-1 text-[13px] leading-[18px] font-medium"
+        >
+          <AlertCircle className="mt-px h-4 w-4 shrink-0" aria-hidden="true" />
+          {labels.failed[locale]}
+        </p>
+      )}
+    </>
   );
 };

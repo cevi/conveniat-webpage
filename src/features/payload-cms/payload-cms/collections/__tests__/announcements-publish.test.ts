@@ -130,6 +130,28 @@ describe('publishing an announcement', () => {
     expect(mockSendNotification).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['an announcement can be turned off and muted', false, 'announcements'],
+    ['an announcement saved before warnings existed can be too', undefined, 'announcements'],
+    ['a warning reaches everybody in the channel', true, 'none'],
+  ])('%s', async (_, isWarning, offSwitch) => {
+    const data = await beforePublish({
+      status: 'published',
+      ...(isWarning !== undefined && { isWarning }),
+    });
+    mockMessageFindUnique.mockResolvedValue(null);
+
+    await afterSave(data);
+
+    expect(mockSendNotification).toHaveBeenCalledWith(
+      expect.any(String),
+      ['participant'],
+      'chat',
+      data.chatMessageUuid,
+      { kind: 'ANNOUNCEMENT', offSwitch, ignoreMute: isWarning === true },
+    );
+  });
+
   it('keeps the message of an announcement published before', async () => {
     const data = await beforePublish({ status: 'published', chatMessageUuid: 'message' });
 

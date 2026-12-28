@@ -15,6 +15,9 @@ export const AUDIT_ACTIONS = [
   'updated',
   'published',
   'deleted',
+  'trashed',
+  'untrashed',
+  'version-restored',
   'private-chat-opened',
   'guest-link-created',
   'guest-link-revoked',
@@ -50,6 +53,8 @@ export interface AuditDetails {
   /** a private chat: why it was opened, and the explanation the person typed */
   reason?: PrivateChatReason;
   note?: string;
+  /** the MCP key somebody's client used */
+  mcpKey?: string;
 }
 
 export interface AuditActor {
@@ -93,6 +98,12 @@ const BILLING_ENTITIES = new Set([
   'globals/bill-settings',
   'globals/visit-day-bill-settings',
 ]);
+
+/**
+ * Content whose title everybody in the app reads, so an entry may name it, like the pages and
+ * everything else with drafts.
+ */
+export const PUBLIC_TITLE_COLLECTIONS: ReadonlySet<string> = new Set(['camp-map-annotations']);
 
 /** Where a save changes what somebody may do. */
 const ACCESS_ENTITIES = new Set([

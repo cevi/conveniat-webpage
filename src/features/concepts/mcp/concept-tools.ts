@@ -45,6 +45,7 @@ import {
   auditActorOf,
   withAuditEvent,
 } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
+import { keyContextOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import type {
   ConceptFeedbackEntry,
   ConceptItem,
@@ -550,6 +551,7 @@ const updateConceptSection = tool(
           },
           req: request,
           overrideAccess: false,
+          context: keyContextOf(request),
         });
         return { page, uploadProblems: [] };
       }
@@ -591,6 +593,7 @@ const updateConceptSection = tool(
         },
         req: request,
         overrideAccess: false,
+        context: keyContextOf(request),
       });
       return { page, uploadProblems };
     });

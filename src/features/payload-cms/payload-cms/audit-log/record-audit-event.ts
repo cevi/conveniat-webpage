@@ -7,6 +7,7 @@ import type {
   AuditArea,
   NewAuditEvent,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { mcpKeyIdOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import prisma from '@/lib/db/prisma';
 import { defineCounter } from '@/lib/telemetry/metrics';
 import { formatUserFullName } from '@/utils/format-user-name';
@@ -25,15 +26,18 @@ const failedWrites = defineCounter<{ area: AuditArea }>({
 export const auditActorOf = ({
   user,
   payloadAPI,
-}: Pick<PayloadRequest, 'user' | 'payloadAPI'>): AuditActor => ({
+  context,
+}: Pick<PayloadRequest, 'context' | 'payloadAPI' | 'user'>): AuditActor => ({
   actorId: user ? String(user.id) : null,
   actorName:
     user && 'fullName' in user && typeof user.fullName === 'string'
       ? formatUserFullName(user.fullName, user.nickname ?? undefined)
       : '',
   actorRoles: getRolesOfGroups(getUserGroups(user).map((group) => group.id)),
-  // set by the MCP plugin, outside the values Payload types
-  channel: (payloadAPI as string) === 'MCP' ? 'mcp' : 'admin',
+  // `MCP` is set by the plugin, outside the values Payload types. Our own tools write through the
+  // local API, and hand the key on in the context.
+  channel:
+    (payloadAPI as string) === 'MCP' || mcpKeyIdOf({ context }) !== undefined ? 'mcp' : 'admin',
 });
 
 /** An entry could not be written, so what it announces was not done either. */

@@ -418,6 +418,7 @@ export const adminRouter = createTRPCRouter({
 
       sendNotification(pushText, recipientUserIds, input.chatId, message.uuid, {
         kind: PushNotificationKind.EMERGENCY,
+        offSwitch: 'none',
         chatName: chat.name,
         ignoreMute: true,
         ...(isImage ? {} : { senderName: user.name }),
