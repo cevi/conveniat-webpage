@@ -1,6 +1,9 @@
 import type { LocaleCode } from '@/features/payload-cms/payload-cms/locales';
 import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
-import type { MCPAccessSettings, MCPPluginConfig } from '@payloadcms/plugin-mcp';
+import {
+  keyContextOf,
+  keyMay,
+} from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import type { CollectionSlug, PayloadRequest } from 'payload';
 // The MCP plugin is still built on zod 3 and hands a tool's parameters to the MCP SDK next
 // to its own zod 3 schemas, so they come from the same zod 3 the plugin resolves.
@@ -27,34 +30,6 @@ interface PublishingSnapshot {
 export const PUBLISHING_TOOL_NAME = 'setPublishingStatus';
 
 const reply = (text: string): ToolResponse => ({ content: [{ type: 'text', text }] });
-
-const KEY_ACCESS_CONTEXT = 'mcpKeyAccessSettings';
-
-/**
- * Keeps the calling key's settings on the request, for {@link createPublishingTool}.
- *
- * The plugin checks a key's per-collection toggles only when it registers its own tools, and
- * hands a custom tool nothing but the request. Without this, a key limited to `generic-page`
- * could still publish `helper-jobs` as long as its owner may.
- */
-export const rememberKeyAccessSettings: NonNullable<MCPPluginConfig['overrideAuth']> = async (
-  request,
-  getDefaultMcpAccessSettings,
-) => {
-  const settings = await getDefaultMcpAccessSettings();
-  request.context[KEY_ACCESS_CONTEXT] = settings;
-  return settings;
-};
-
-/** The group name the plugin gives a collection's toggles on the key, e.g. `helperJobs`. */
-const toKeyGroupName = (slug: string): string =>
-  slug.replaceAll(/-(.)/g, (_match, character: string) => character.toUpperCase());
-
-const keyMayUpdate = (request: PayloadRequest, collection: CollectionSlug): boolean => {
-  const settings = request.context[KEY_ACCESS_CONTEXT] as MCPAccessSettings | undefined;
-  const group = settings?.[toKeyGroupName(collection)] as { update?: boolean } | undefined;
-  return group?.update === true;
-};
 
 /**
  * Builds the MCP tool that publishes or unpublishes one document in one locale.
@@ -110,13 +85,13 @@ export const createPublishingTool = (
       const { collection, id, locale, published } = parsed.data;
       const { payload, user } = request;
 
-      if (!keyMayUpdate(request, collection)) {
+      if (!keyMay(request, 'update', collection)) {
         return reply(`Error: this key may not update ${collection}.`);
       }
 
       // A fresh local request on purpose: `mcpWritesDraftsOnly` forces every write carrying
       // the MCP request into a draft, and this tool is the one write that must not be.
-      const asKeyUser = { user, overrideAccess: false } as const;
+      const asKeyUser = { user, overrideAccess: false, context: keyContextOf(request) } as const;
 
       let snapshot: PublishingSnapshot;
       try {

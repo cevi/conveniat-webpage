@@ -5781,7 +5781,7 @@ export interface Go {
   deletedAt?: string | null;
 }
 /**
- * Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. Every capability below is off until you tick it, and the key can never do more than the user it belongs to. Copy the key before saving — it is shown only once.
+ * Bearer tokens that let an MCP client (Claude, Cursor, …) read and edit content. Every capability below is off until you tick it, and the key can never do more than the user it belongs to. You see and manage your own keys here; full admins see all of them. Copy the key before saving — it is shown only once.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-mcp-api-keys".
@@ -5789,7 +5789,7 @@ export interface Go {
 export interface PayloadMcpApiKey {
   id: string;
   /**
-   * The user this key acts as. Every read and write the MCP client makes is checked against this user's roles, so the key inherits their permissions — and nothing more. Defaults to you.
+   * The user this key acts as. Every read and write the MCP client makes is checked against this user's roles, so the key inherits their permissions — and nothing more. A key always belongs to whoever created it.
    */
   user: string | User;
   /**
@@ -5848,11 +5848,11 @@ export interface PayloadMcpApiKey {
      */
     find?: boolean | null;
     /**
-     * The camp map has no drafts: whatever the client writes is on the map in the app at once, and the previous state is not kept.
+     * The camp map has no drafts: whatever the client writes is on the map in the app at once. An earlier state can be restored under “Versions” of the place.
      */
     create?: boolean | null;
     /**
-     * The camp map has no drafts: whatever the client writes is on the map in the app at once, and the previous state is not kept.
+     * The camp map has no drafts: whatever the client writes is on the map in the app at once. An earlier state can be restored under “Versions” of the place.
      */
     update?: boolean | null;
   };
@@ -5861,6 +5861,14 @@ export interface PayloadMcpApiKey {
      * Lets the client put drafts live and take documents offline, one locale at a time. Without it, everything the client writes waits as a draft for an editor.
      */
     setPublishingStatus?: boolean | null;
+    /**
+     * Lets the client delete places one by one. A deleted place leaves the map in the app at once and goes to the trash, where it can be restored.
+     */
+    deleteCampMapPlace?: boolean | null;
+    /**
+     * Lets the client look at the map, also with changes it has not saved yet. Needs “Find” on the camp map as well.
+     */
+    renderCampMap?: boolean | null;
   };
   updatedAt: string;
   createdAt: string;
@@ -9380,6 +9388,8 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
     | T
     | {
         setPublishingStatus?: T;
+        deleteCampMapPlace?: T;
+        renderCampMap?: T;
       };
   updatedAt?: T;
   createdAt?: T;

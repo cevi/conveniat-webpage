@@ -6,9 +6,10 @@
 export const campMapDescription = `
 Places and areas on the camp map in the conveniat27 app.
 
-LIVE AT ONCE: this collection has no drafts and no version history. A create or update shows in
-the app immediately and the previous values are gone. Read the document first, keep its values
-until the user has confirmed the change, and update by \`id\`, one document at a time.
+LIVE AT ONCE: this collection has no drafts. A create or update shows in the app immediately. An
+editor can restore an earlier version in the admin panel, you cannot. Read the document first, show
+the user the change with the renderCampMap tool and its \`proposed\` if you have it, and update by
+\`id\`, one document at a time.
 
 Kinds (\`annotationType\`):
 - "marker" is a pin at one point. Always send \`geometry\` as {"longitude": 8.30, "latitude": 46.50};
@@ -27,8 +28,7 @@ water), Stage, Toilet, BriefcaseMedical (first aid).
 zoomed in.
 \`openingHours\`: \`time\` is "HH:mm - HH:mm"; a row without \`day\` counts for every
 day that has no row of its own. The list is replaced as a whole, so send every row.
-\`hiddenOnDefaultMap\`: true takes a place off the main map, links to it keep working. Places cannot
-be deleted here, so this is how to take one down.
+\`hiddenOnDefaultMap\`: true takes a place off the main map, links to it keep working.
 
 Languages: \`title\`, \`description\` and \`icon\` are stored per locale (de, fr, en), everything else
 is shared by all of them. An update changes the given \`locale\` and only the fields you send. The

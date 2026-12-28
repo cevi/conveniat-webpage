@@ -1,7 +1,5 @@
-import {
-  createPublishingTool,
-  rememberKeyAccessSettings,
-} from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-publishing-tool';
+import { rememberKeyAccessSettings } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
+import { createPublishingTool } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-publishing-tool';
 import type { MCPAccessSettings } from '@payloadcms/plugin-mcp';
 import type { PayloadRequest } from 'payload';
 
@@ -61,6 +59,8 @@ describe('setPublishingStatus', () => {
       id: 'job-1',
       locale: 'de',
       draft: false,
+      // the key, for the audit log
+      context: { mcpKeyAccessSettings: { user, ...MAY_UPDATE_HELPER_JOBS } },
       data: { _status: 'published', _localized_status: { published: true }, _locale: 'de' },
     });
   });

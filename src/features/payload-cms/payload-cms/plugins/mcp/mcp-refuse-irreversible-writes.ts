@@ -5,7 +5,7 @@ import { APIError } from 'payload';
  * Refuses the updates of an MCP client that nobody could review or take back.
  *
  * - Moving a document to the trash. The update tools take `deletedAt` like any other field, so a
- *   key could delete although `delete` is off for every collection.
+ *   key could delete without the tool for it (see `deletePlaceTool`).
  * - Changing many documents of a collection without drafts at once. Its writes are live
  *   immediately, and a `where` that matches too much would overwrite all of it.
  *

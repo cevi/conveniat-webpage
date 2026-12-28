@@ -339,7 +339,9 @@ single collection or global, in `/admin/access-overview`. Those rights are docum
 holds a credential, like the MCP keys, the Cevi.DB session and the links in the sent mails, or the
 data of users under another name, like the stored exports, goes on `NEVER_GRANTED` there, next to
 the page of the emergency alerts, whose data follows the roles alone, and the role of the full
-admins stays in the environment. A hook or a component that checks a role to
+admins stays in the environment. Everybody who can open the admin panel manages their own MCP
+keys and a full admin all of them (`mcp-key-access.ts`); a key acts with the rights of whoever
+created it. A hook or a component that checks a role to
 decide what an editor gets has to ask `getGrantedLevel` as well: `hideLeaderNotes` shows why, a
 field that a hook takes away is emptied by the next save. Roles add up: a rule must
 not require two roles at once, because nobody can then tell from a person's groups what they may

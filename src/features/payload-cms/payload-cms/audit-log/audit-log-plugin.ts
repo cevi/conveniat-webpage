@@ -1,8 +1,13 @@
 import { canOpenAdminPanel } from '@/features/payload-cms/payload-cms/access-rules/roles';
-import type { NewAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import type {
+  AuditAction,
+  AuditDetails,
+  NewAuditEvent,
+} from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
   areaOf,
   BILLING_COLLECTIONS,
+  PUBLIC_TITLE_COLLECTIONS,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import { isFirstRead } from '@/features/payload-cms/payload-cms/audit-log/first-read';
 import {
@@ -10,6 +15,7 @@ import {
   recordAuditEvent,
   recordAuditEventIfPossible,
 } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
+import { mcpKeyIdOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import { createHash } from 'node:crypto';
 import type {
   CollectionAfterChangeHook,
@@ -79,15 +85,24 @@ export const changedFields = (
     .filter((name) => !isSame(data[name], previous[name]))
     .toSorted();
 
+const isInTrash = ({ deletedAt }: Record<string, unknown>): boolean =>
+  deletedAt !== undefined && deletedAt !== null;
+
 /**
- * What a save did. The edits of a page are stored as automatic drafts before it is published, so
+ * What a save did. The trash is a save of `deletedAt`, too. The edits of a page are stored as automatic drafts before it is published, so
  * publishing often changes nothing but the status and is worth a name of its own.
  */
 const describeUpdate = (
   data: Record<string, unknown>,
   previous: Record<string, unknown>,
-): { action: 'published' | 'updated'; fields: string[] } => {
+): { action: AuditAction; fields: string[] } => {
   const fields = changedFields(data, previous);
+  if (fields.includes('deletedAt')) {
+    return {
+      action: isInTrash(data) ? 'trashed' : 'untrashed',
+      fields: fields.filter((name) => name !== 'deletedAt'),
+    };
+  }
   return fields.includes('_status') && data['_status'] === 'published'
     ? { action: 'published', fields: fields.filter((name) => name !== '_status') }
     : { action: 'updated', fields };
@@ -115,11 +130,13 @@ const idOf = (document: unknown): string | undefined => {
  * may be a person's name, so those are known by their id alone.
  */
 const titleOf = (
-  config: Pick<CollectionConfig, 'admin' | 'versions'>,
+  config: Pick<CollectionConfig, 'admin' | 'slug' | 'versions'>,
   document: unknown,
 ): string | undefined => {
-  const { versions } = config;
-  const isContent = typeof versions === 'object' && Boolean(versions.drafts);
+  const { slug, versions } = config;
+  const isContent =
+    PUBLIC_TITLE_COLLECTIONS.has(slug) ||
+    (typeof versions === 'object' && Boolean(versions.drafts));
   const field = config.admin?.useAsTitle;
   if (!isContent || field === undefined) return undefined;
   const title = (document as Record<string, unknown> | null)?.[field];
@@ -127,7 +144,7 @@ const titleOf = (
 };
 
 const targetOf = (
-  config: Pick<CollectionConfig, 'admin' | 'versions'>,
+  config: Pick<CollectionConfig, 'admin' | 'slug' | 'versions'>,
   document: unknown,
 ): Pick<NewAuditEvent, 'targetId' | 'targetName'> => {
   const targetId = idOf(document);
@@ -136,6 +153,12 @@ const targetOf = (
     ...(targetId === undefined ? {} : { targetId }),
     ...(targetName === undefined ? {} : { targetName }),
   };
+};
+
+/** The details of a change, with the MCP key that made it. */
+const withKey = (request: PayloadRequest, details: AuditDetails): AuditDetails => {
+  const mcpKey = mcpKeyIdOf(request);
+  return mcpKey === undefined ? details : { ...details, mcpKey };
 };
 
 const recordCollectionSave: CollectionAfterChangeHook = async ({
@@ -148,9 +171,22 @@ const recordCollectionSave: CollectionAfterChangeHook = async ({
   req,
 }) => {
   if (!isByPerson({ overrideAccess, req }) || isAutosave(req)) return;
+  const entity = `collections/${collection.slug}`;
+  if (req.context['isRestoringVersion'] === true) {
+    // the older version is compared with every language of the document, which names fields that
+    // did not change
+    await recordAuditEventIfPossible({
+      ...auditActorOf(req),
+      area: areaOf(entity),
+      action: 'version-restored',
+      entity,
+      ...targetOf(collection, doc),
+      details: withKey(req, {}),
+    });
+    return;
+  }
   const { action, fields } = describeUpdate(data, previousDoc as Record<string, unknown>);
   if (operation === 'update' && action === 'updated' && fields.length === 0) return;
-  const entity = `collections/${collection.slug}`;
   await recordAuditEventIfPossible({
     ...auditActorOf(req),
     area: areaOf(entity),
@@ -158,7 +194,7 @@ const recordCollectionSave: CollectionAfterChangeHook = async ({
     entity,
     ...targetOf(collection, doc),
     // everything is new in a new document
-    details: operation === 'create' ? {} : { fields },
+    details: withKey(req, operation === 'create' ? {} : { fields }),
   });
 };
 
@@ -181,7 +217,7 @@ const recordGlobalSave: GlobalAfterChangeHook = async ({
     area: areaOf(entity),
     action,
     entity,
-    details: { fields },
+    details: withKey(req, { fields }),
   });
 };
 
@@ -207,9 +243,13 @@ const recordDeletion: CollectionAfterOperationHook = async ({
     area: areaOf(entity),
     action: 'deleted',
     entity,
-    ...(deleted.length === 1
-      ? targetOf(collection, deleted[0])
-      : { details: { count: deleted.length, ids: deleted.flatMap((entry) => idOf(entry) ?? []) } }),
+    ...(deleted.length === 1 ? targetOf(collection, deleted[0]) : {}),
+    details: withKey(
+      req,
+      deleted.length === 1
+        ? {}
+        : { count: deleted.length, ids: deleted.flatMap((entry) => idOf(entry) ?? []) },
+    ),
   });
   return result;
 };

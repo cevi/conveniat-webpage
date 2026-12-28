@@ -29,7 +29,7 @@ const togglesOf = async (group: string): Promise<CheckboxField[]> => {
 };
 
 describe('the camp map on an MCP key', () => {
-  it('can be read, created and updated once ticked, and never deleted', async () => {
+  it('can be read, created and updated once ticked, without the delete that is for good', async () => {
     const toggles = await togglesOf('campMapAnnotations');
 
     expect(toggles.map(({ name }) => name)).toStrictEqual(['find', 'create', 'update']);
@@ -47,5 +47,15 @@ describe('the camp map on an MCP key', () => {
     ]);
     const pageToggles = await togglesOf('genericPage');
     expect(JSON.stringify(pageToggles)).not.toContain('no drafts');
+  });
+
+  it('is deleted, drawn and published only by a key that has the tool ticked', async () => {
+    const toggles = await togglesOf('payload-mcp-tool');
+
+    expect(toggles.map(({ name, defaultValue }) => [name, defaultValue])).toStrictEqual([
+      ['setPublishingStatus', false],
+      ['deleteCampMapPlace', false],
+      ['renderCampMap', false],
+    ]);
   });
 });
