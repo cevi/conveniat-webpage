@@ -21,37 +21,20 @@ import prisma from '@/lib/db/prisma';
 import { getAuthenticateUsingCeviDB } from '@/utils/auth-helpers';
 import { formatUserFullName } from '@/utils/format-user-name';
 import { PROFILE_PICTURE_UPLOAD_CONTEXT } from '@/utils/profile-picture-url';
-import type { CollectionConfig } from 'payload';
+import type { CollectionAfterChangeHook, CollectionConfig } from 'payload';
 
-const syncUserToPostgres: NonNullable<
-  NonNullable<CollectionConfig['hooks']>['afterChange']
->[number] = async ({ doc, previousDoc, req }): Promise<void> => {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-  const uuid = doc.id as string | undefined | null;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-  const fullName = doc.fullName as string | undefined;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-  const nickname = doc.nickname as string | undefined | null;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-  const hidden = doc.hidden as boolean | undefined | null;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-  const testAccount = (doc.testAccount as boolean | undefined | null) ?? false;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-  const description = doc.description as string | undefined | null;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-  const presentAtCamp = (doc.presentAtCamp as boolean | undefined | null) ?? false;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+const syncUserToPostgres: CollectionAfterChangeHook<User> = async ({
+  doc,
+  previousDoc,
+  req,
+}): Promise<void> => {
+  const { id: uuid, fullName, nickname, hidden, description } = doc;
+  const testAccount = doc.testAccount ?? false;
+  const presentAtCamp = doc.presentAtCamp ?? false;
   const hofIds = toHofIds(doc.hoefe);
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
   const avpHofIds = toHofIds(doc.avpHoefe);
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
   const funktionIds = toFunktionIds(doc.funktionen);
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-  const profilePictureVersion = (doc.profilePictureVersion as string | undefined | null) ?? null;
-
-  if (uuid === undefined || uuid === null || uuid === '') {
-    throw new Error('UUID is required to update the user in the database.');
-  }
+  const profilePictureVersion = doc.profilePictureVersion ?? null;
 
   const name = formatUserFullName(fullName, nickname);
 
@@ -101,9 +84,7 @@ const syncUserToPostgres: NonNullable<
     // writes, like the background refreshes of the Höfe and functions, carry the Mongo value
     // along and would otherwise undo a presence mutation that has reached Postgres but not yet
     // Payload, logging a transition nobody made.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    const previousPresent = (previousDoc?.presentAtCamp as boolean | undefined | null) ?? false;
-    const writeChangedPresence = previousDoc === undefined || previousPresent !== presentAtCamp;
+    const writeChangedPresence = (previousDoc.presentAtCamp ?? false) !== presentAtCamp;
     if (writeChangedPresence && knownUser !== null && knownUser.presentAtCamp !== presentAtCamp) {
       const timestamp = new Date();
 
@@ -485,6 +466,7 @@ export const UserCollection: CollectionConfig = {
               type: 'relationship',
               relationTo: 'hoefe',
               hasMany: true,
+              index: true,
               label: { en: 'Höfe', de: 'Höfe', fr: 'Hofs' },
               access: {
                 update: () => false,
@@ -503,6 +485,7 @@ export const UserCollection: CollectionConfig = {
               type: 'relationship',
               relationTo: 'hoefe',
               hasMany: true,
+              index: true,
               label: { en: 'AVP of', de: 'AVP von', fr: 'AVP de' },
               access: {
                 update: () => false,

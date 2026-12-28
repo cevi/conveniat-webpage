@@ -363,7 +363,7 @@ export const payloadConfig: RoutableConfig = {
   // (see https://payloadcms.com/docs/authentication/cookies#csrf-prevention)
   csrf: [env.APP_HOST_URL],
   typescript: {
-    autoGenerate: true,
+    autoGenerate: false,
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
   db: dbConfig,
