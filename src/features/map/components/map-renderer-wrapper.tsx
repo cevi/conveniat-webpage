@@ -99,7 +99,8 @@ export const MapLibreRenderer = ({
   const isVisible = useIntersectionObserver(reference);
 
   return (
-    <div ref={reference} className="h-full w-full">
+    // the panel of a place docks to this box on a desktop
+    <div ref={reference} className="relative h-full w-full">
       {isVisible ? (
         <Suspense fallback={<MapLoadingFallback />}>
           <LazyMapLibreRenderer
@@ -148,7 +149,8 @@ export const MiniMapLibreRenderer = ({
   const isVisible = useIntersectionObserver(reference);
 
   return (
-    <div ref={reference} className="h-full w-full">
+    // the panel of a place docks to this box on a desktop
+    <div ref={reference} className="relative h-full w-full">
       {isVisible ? (
         <Suspense fallback={<MiniMapLoadingFallback />}>
           <LazyMiniMapLibreRenderer

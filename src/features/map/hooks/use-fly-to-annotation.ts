@@ -2,12 +2,13 @@
 
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
+import type { Obstruction } from '@/features/map/utils/annotation-focus';
 import {
   ANNOTATION_DRAWER_ATTRIBUTE,
   ANNOTATION_FOCUS_MARGINS,
   getAnnotationFocusCoordinates,
   getFocusTargetPoint,
-  getObstructedBottomHeight,
+  getObstruction,
   getRecenteredMapCenterPoint,
   getUnobstructedRegion,
   isAnnotationComfortablyVisible,
@@ -18,30 +19,28 @@ import { useEffect } from 'react';
 const FLY_TO_DURATION_IN_MS = 1000;
 
 /**
- * Measures how much of the map canvas is covered by the annotation drawer.
+ * Measures how much of the map canvas the place details cover: the lower part under the sheet on a
+ * phone, the left part under the panel on a desktop.
  *
- * The drawer is a sibling of the map container and can be resized by the user, so its actual size
+ * They are a sibling of the map container and the user can resize the sheet, so their actual size
  * is read from the DOM instead of being assumed.
  *
- * @returns the covered height in CSS pixels, `0` if no drawer is open
+ * @returns the covered width and height in CSS pixels, `0` if no place is open
  */
-const measureDrawerObstruction = (map: maplibregl.Map): number => {
-  const drawer = (map.getContainer().parentElement ?? document).querySelector(
+export const measureObstruction = (map: maplibregl.Map): Obstruction => {
+  const details = (map.getContainer().parentElement ?? document).querySelector(
     `[${ANNOTATION_DRAWER_ATTRIBUTE}]`,
   );
-  if (!drawer) return 0;
+  if (!details) return { left: 0, bottom: 0 };
 
-  return getObstructedBottomHeight(
-    map.getCanvas().getBoundingClientRect(),
-    drawer.getBoundingClientRect(),
-  );
+  return getObstruction(map.getCanvas().getBoundingClientRect(), details.getBoundingClientRect());
 };
 
 /**
- * Moves the map so that the currently opened annotation is visible next to the annotation drawer.
+ * Moves the map so that the currently opened annotation is visible beside the place details.
  *
  * Nothing happens as long as the annotation already sits comfortably inside the part of the map
- * that the drawer does not cover — the map is only moved when the annotation would otherwise be
+ * that the details do not cover — the map is only moved when the annotation would otherwise be
  * hidden or clipped.
  *
  * The animation target is computed in screen space and turned back into coordinates with the map's
@@ -49,7 +48,7 @@ const measureDrawerObstruction = (map: maplibregl.Map): number => {
  * offset in degrees (as used previously) is only correct for one specific zoom level and for a
  * north-up map, and pushes the annotation off-screen otherwise.
  *
- * @param annotation the annotation whose details drawer is open
+ * @param annotation the annotation whose details are open
  * @param enabled set to `false` to disable the automatic movement entirely
  */
 export const useFlyToAnnotation = (
@@ -82,7 +81,7 @@ export const useFlyToAnnotation = (
       }
       const canvasSize = { width: canvas.clientWidth, height: canvas.clientHeight };
 
-      const unobstructedRegion = getUnobstructedRegion(canvasSize, measureDrawerObstruction(map));
+      const unobstructedRegion = getUnobstructedRegion(canvasSize, measureObstruction(map));
       const annotationPoint = map.project(coordinates);
 
       if (

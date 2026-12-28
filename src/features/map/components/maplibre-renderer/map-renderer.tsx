@@ -158,6 +158,8 @@ export const MapLibreRenderer = ({
   // address keeps the picker's parameters instead of naming a place.
   const searchParameters = useSearchParams();
   const isPickingForumSpot = enableSearch && searchParameters.get('pickForum') === '1';
+  const showDetails = !hideDrawer && !isPickingForumSpot;
+  const isPlaceOpen = showDetails && openAnnotation !== undefined;
   const noAnnotation = useCallback((): void => {}, []);
 
   useMapUrlSync(
@@ -265,7 +267,7 @@ export const MapLibreRenderer = ({
 
   return (
     <MapContextProvider map={map}>
-      {openAnnotation && !hideDrawer && !isPickingForumSpot && (
+      {isPlaceOpen && (
         <AnnotationDetailsDrawer
           closeDrawer={closeDrawer}
           annotation={openAnnotation}
