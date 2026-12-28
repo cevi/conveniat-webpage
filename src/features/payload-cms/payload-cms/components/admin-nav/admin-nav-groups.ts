@@ -1,5 +1,4 @@
 import {
-  ADMIN_OR_WEB_ROLES,
   EDITOR_ROLES,
   FORUM_ZENTRALE_ROLES,
   getUserGroups,
@@ -88,7 +87,7 @@ const ADMIN_VIEW_LINKS: AdminViewLink[] = [
     path: '/forum-protocol',
     label: { de: 'Forum-Protokoll', en: 'Forum protocol', fr: 'Protocole du forum' },
     group: 'AppOperations',
-    requiredRoles: ADMIN_OR_WEB_ROLES,
+    requiredRoles: FORUM_ZENTRALE_ROLES,
   },
   {
     // the desk works in the app, which the Kernteam uses on its phone too; see AGENTS.md

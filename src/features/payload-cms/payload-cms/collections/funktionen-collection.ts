@@ -1,4 +1,5 @@
 import {
+  canManageForum,
   hasAdminOrWebAccess,
   isEditor,
   isFullAdmin,
@@ -72,8 +73,8 @@ export const FunktionenCollection: CollectionConfig = {
   hooks: { afterDelete: [refreshUsersOfDeletedFunktion] },
   access: {
     // the labels reach every participant through the chat, which reads them server-side;
-    // the collection itself is for the editors
-    read: isEditor,
+    // the collection itself is for the editors, and for the LVZ, which picks them on a forum topic
+    read: ({ req }): boolean => isEditor({ req }) || canManageForum({ req }),
     // only the sync creates a function
     create: (): boolean => false,
     update: hasAdminOrWebAccess,

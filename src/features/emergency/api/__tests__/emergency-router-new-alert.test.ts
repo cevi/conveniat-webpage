@@ -15,6 +15,8 @@ jest.mock('@/config/environment-variables', () => ({
   environmentVariables: {
     CEVIDB_GROUP_FULL_ADMIN: [541],
     CEVIDB_GROUP_EMERGENCY_CENTER: [113],
+    CEVIDB_GROUP_LVZ: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
   },
 }));
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));

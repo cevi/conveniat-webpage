@@ -148,13 +148,13 @@ const loadAssignmentRights = async (personId: string, locale: Locale): Promise<F
 };
 
 /**
- * The forum's rights of one person: through the Forum-Zentrale role, as Kernteam of a topic, on
+ * The forum's rights of one person: through a role that runs the forum, as Kernteam of a topic, on
  * piket duty now, and on the posts forwarded to them. Read from the same places
  * `resolveForumModerator` reads, so the page shows what the app decides.
  */
 export const AccessOverviewAppRights: React.FC<{
   personId: string;
-  /** The groups that make the person Forum-Zentrale; undefined when they are not. */
+  /** The groups through which the person runs the forum; undefined when they do not. */
   zentraleReason: React.ReactNode;
   adminRoute: string;
   locale: Locale;

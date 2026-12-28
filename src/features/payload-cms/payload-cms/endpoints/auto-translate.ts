@@ -1,4 +1,4 @@
-import { isEditor } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { canUseWritingAids } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import {
   getLocalizedFieldPaths,
   type LocalizedFieldReference,
@@ -92,7 +92,7 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
   try {
     request.context['autoTranslating'] = true;
 
-    const hasAccess = isEditor({ req: request });
+    const hasAccess = canUseWritingAids({ req: request });
     if (!hasAccess) {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }

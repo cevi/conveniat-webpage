@@ -88,7 +88,7 @@ export const trpcBaseProcedure = publicProcedure.use(isAuthed);
 
 /** Lets a request through only if the user belongs to one of `requiredRoles`. */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- tRPC narrows `ctx.user` only through the inferred middleware type
-const requireRoles = (requiredRoles: Roles[]) =>
+export const requireRoles = (requiredRoles: Roles[]) =>
   t.middleware(({ ctx, next }) => {
     // not signed in at all -> 401, see `isAuthed`
     if (!ctx.user) {

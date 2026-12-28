@@ -73,7 +73,14 @@ SELECTABLE_GROUPS = [
         "group_name": "Safety Team",
         "role_name": "Safety Team",
         "role_class": "editor",
-        "description": "Security and first aid, reads the NFC wristbands.",
+        "description": "Writes the emergency cards, reads the alerts and the NFC wristbands.",
+    },
+    {
+        "id": get_env_int("CEVIDB_GROUP_LVZ", 111),
+        "group_name": "LVZ",
+        "role_name": "LVZ",
+        "role_class": "editor",
+        "description": "Runs the forum and its piket, reads the emergency alerts.",
     },
     {
         "id": get_env_int("CEVIDB_GROUP_HELPER_POOL", 112),
@@ -87,7 +94,7 @@ SELECTABLE_GROUPS = [
         "group_name": "Notfallzentrale",
         "role_name": "Notfallzentrale",
         "role_class": "editor",
-        "description": "Is alerted about an emergency while nobody is on emergency piket.",
+        "description": "Handles the emergency alerts and plans the emergency piket.",
     },
     {
         "id": 120,

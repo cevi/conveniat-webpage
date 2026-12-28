@@ -1,6 +1,7 @@
 import {
-  isFullAdmin,
-  shouldHideInAdminPanelIfNotAdmin,
+  canEditEmergencyInfo,
+  EMERGENCY_INFO_ROLES,
+  hiddenUnlessRole,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { AlertSettingsNextKeyField } from '@/features/payload-cms/payload-cms/shared-fields/alert-settings-key-field';
@@ -13,11 +14,11 @@ export const AlertSettingsGlobal: GlobalConfig = {
   label: { en: 'Alert Settings', de: 'Alert Einstellungen', fr: 'Paramètres Alert' },
   access: {
     read: () => true,
-    update: isFullAdmin,
+    update: canEditEmergencyInfo,
   },
   admin: {
     group: AdminPanelDashboardGroups.AppOperations.label,
-    hidden: shouldHideInAdminPanelIfNotAdmin,
+    hidden: hiddenUnlessRole(EMERGENCY_INFO_ROLES),
   },
   hooks: {
     afterChange: [flushPageCacheOnChangeGlobal],

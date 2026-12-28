@@ -337,7 +337,8 @@ single collection or global, in `/admin/access-overview`. Those rights are docum
 `access-grants`, only ever add to what the rules allow, and never open what no role opens.
 `applyAccessGrants` puts them in front of every rule, so a collection needs nothing for it. What
 holds a credential, like the MCP keys, the Cevi.DB session and the links in the sent mails, goes on
-`NEVER_GRANTED` there, and the role of the full admins stays in the environment. A hook or a component that checks a role to
+`NEVER_GRANTED` there, next to the page of the emergency alerts, whose data follows the roles
+alone, and the role of the full admins stays in the environment. A hook or a component that checks a role to
 decide what an editor gets has to ask `getGrantedLevel` as well: `hideLeaderNotes` shows why, a
 field that a hook takes away is emptied by the next save. Roles add up: a rule must
 not require two roles at once, because nobody can then tell from a person's groups what they may
@@ -366,7 +367,7 @@ deliberately: the piket schedule, whose entries for forum chats let whoever is o
 posts for the length of the shift, and a forward, which lets whoever a post was forwarded to, a
 person or the holders of a function, see it, reply and change its status until it is done or
 handed back. All three are decided in `resolveForumModerator`, next to the one role among them,
-the Forum-Zentrale in `roles.ts`; every change they allow is written to the forum protocol, and
+the LVZ in `roles.ts`; every change they allow is written to the forum protocol, and
 `/admin/access-overview` lists them as their own rows. The Kernteam of a forum topic is its
 admins, and editors do not name them: they pick functions from "Funktionen und Adressbuch" on
 the topic, and whoever holds one is made admin by `forum-kernteam.ts`, so the Kernteam follows

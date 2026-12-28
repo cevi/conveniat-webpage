@@ -10,7 +10,7 @@ import {
 import type { RealtimeConnectionStatus } from '@/features/chat/utils/realtime-connection';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT, SYSTEM_SENDER_ID } from '@/lib/chat-shared';
 import type { ChatRealtimeEvent } from '@/lib/db/chat-pubsub';
-import { ChatStatus, ChatType, MessageEventType, MessageType } from '@/lib/prisma/enums';
+import { ChatStatus, MessageEventType, MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import { useCallback, useEffect, useRef } from 'react';
 import superjson from 'superjson';
@@ -32,7 +32,8 @@ const isEmergencyAlertCreationEvent = (chatEvent: ChatRealtimeEvent): boolean =>
 };
 
 interface UseAdminChatManagementOptions {
-  chatType: ChatType;
+  /** Whether the user handles the alerts; whoever only reads one does not mark it as read. */
+  canHandle: boolean;
   selectedChatId: string | undefined | null;
   showClosed: boolean;
   debouncedSearch: string;
@@ -40,7 +41,7 @@ interface UseAdminChatManagementOptions {
 }
 
 export const useAdminChatManagement = ({
-  chatType,
+  canHandle,
   selectedChatId,
   showClosed,
   debouncedSearch,
@@ -79,9 +80,8 @@ export const useAdminChatManagement = ({
     isLoading: loadingChats,
     refetch: refetchChats,
   } = useQuery(
-    trpc.admin.listSupportChats.queryOptions(
+    trpc.admin.listAlertChats.queryOptions(
       {
-        type: chatType,
         status: ChatStatus.OPEN,
         search,
         includeId: selectedChatId ?? undefined,
@@ -102,8 +102,8 @@ export const useAdminChatManagement = ({
     isLoading: loadingClosedChats,
     refetch: refetchClosedChats,
   } = useQuery(
-    trpc.admin.listSupportChats.queryOptions(
-      { type: chatType, status: ChatStatus.CLOSED, search },
+    trpc.admin.listAlertChats.queryOptions(
+      { status: ChatStatus.CLOSED, search },
       { enabled: showClosed, placeholderData: (previousData) => previousData, staleTime: 0 },
     ),
   );
@@ -130,7 +130,7 @@ export const useAdminChatManagement = ({
       networkMode: 'online', // a receipt holds offline, see `useMessageReadStatus`
       onMutate({ chatId }) {
         queryClient.setQueriesData(
-          trpc.admin.listSupportChats.queryFilter(),
+          trpc.admin.listAlertChats.queryFilter(),
           (oldChats?: ChatWithMessagePreview[]) => {
             if (!oldChats) return oldChats;
             return oldChats.map((chat) =>
@@ -140,9 +140,7 @@ export const useAdminChatManagement = ({
         );
       },
       onSettled() {
-        queryClient
-          .invalidateQueries(trpc.admin.listSupportChats.pathFilter())
-          .catch(console.error);
+        queryClient.invalidateQueries(trpc.admin.listAlertChats.pathFilter()).catch(console.error);
       },
     }),
   );
@@ -150,10 +148,10 @@ export const useAdminChatManagement = ({
   const hasUnread = selectedChat ? selectedChat.unreadCount > 0 : false;
 
   useEffect(() => {
-    if (selectedChatId && hasUnread) {
+    if (canHandle && selectedChatId && hasUnread) {
       markChatAsRead({ chatId: selectedChatId });
     }
-  }, [selectedChatId, hasUnread, markChatAsRead]);
+  }, [canHandle, selectedChatId, hasUnread, markChatAsRead]);
 
   const sendMessageMutation = useMutation(
     trpc.admin.postAdminMessage.mutationOptions({
@@ -227,7 +225,7 @@ export const useAdminChatManagement = ({
             ),
           };
         });
-        void queryClient.invalidateQueries(trpc.admin.listSupportChats.pathFilter());
+        void queryClient.invalidateQueries(trpc.admin.listAlertChats.pathFilter());
       },
     }),
   );
@@ -235,7 +233,7 @@ export const useAdminChatManagement = ({
   const closeChatMutation = useMutation(
     trpc.admin.closeChat.mutationOptions({
       onSuccess: () => {
-        void queryClient.invalidateQueries(trpc.admin.listSupportChats.pathFilter());
+        void queryClient.invalidateQueries(trpc.admin.listAlertChats.pathFilter());
         if (selectedChatId) {
           void queryClient.invalidateQueries(
             trpc.admin.getChatMessages.queryFilter({ chatId: selectedChatId }),
@@ -261,11 +259,6 @@ export const useAdminChatManagement = ({
   // first interaction so alert/message tones can play later.
   useEffect(() => unlockNotificationSounds(), []);
 
-  const chatTypeReference = useRef(chatType);
-  useEffect(() => {
-    chatTypeReference.current = chatType;
-  }, [chatType]);
-
   // Timestamp of the last message sent from THIS admin panel session. Used to
   // tell the admin's own sends (no tone) apart from messages the same user
   // account sent elsewhere, e.g. from the app on another device (tone).
@@ -282,7 +275,7 @@ export const useAdminChatManagement = ({
         if (chatEvent.type === 'typing') return;
 
         // Invalidate chats to instantly update new/unread list in the sidebar
-        void queryClient.invalidateQueries(trpc.admin.listSupportChats.pathFilter());
+        void queryClient.invalidateQueries(trpc.admin.listAlertChats.pathFilter());
 
         // If the event is for the active chat and it's a new or updated message, refresh messages.
         // We explicitly ignore 'chat_read_by_admin' events to prevent an infinite feedback loop,
@@ -304,10 +297,7 @@ export const useAdminChatManagement = ({
         // tone (its push notification is suppressed because this chat is open).
         const isOwnRecentPanelSend =
           chatEvent.message?.id && recentLocalMessageIdsReference.current.has(chatEvent.message.id);
-        if (
-          chatTypeReference.current === ChatType.EMERGENCY &&
-          isEmergencyAlertCreationEvent(chatEvent)
-        ) {
+        if (isEmergencyAlertCreationEvent(chatEvent)) {
           playAlertRingTone();
         } else if (
           chatEvent.type === 'new_message' &&
@@ -328,7 +318,7 @@ export const useAdminChatManagement = ({
   // Whatever was published while the stream was down is not replayed, so a
   // reconnect has to be followed by a refetch or the panel silently stays stale.
   const handleRealtimeResync = useCallback((): void => {
-    void queryClient.invalidateQueries(trpc.admin.listSupportChats.pathFilter());
+    void queryClient.invalidateQueries(trpc.admin.listAlertChats.pathFilter());
     const currentSelectedChatId = selectedChatIdReference.current;
     if (currentSelectedChatId !== undefined && currentSelectedChatId !== null) {
       void queryClient.invalidateQueries(
@@ -350,7 +340,7 @@ export const useAdminChatManagement = ({
   const reopenChatMutation = useMutation(
     trpc.admin.reopenChat.mutationOptions({
       onSuccess: () => {
-        void queryClient.invalidateQueries(trpc.admin.listSupportChats.pathFilter());
+        void queryClient.invalidateQueries(trpc.admin.listAlertChats.pathFilter());
         if (selectedChatId) {
           void queryClient.invalidateQueries(
             trpc.admin.getChatMessages.queryFilter({ chatId: selectedChatId }),

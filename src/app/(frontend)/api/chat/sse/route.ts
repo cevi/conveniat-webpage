@@ -1,4 +1,4 @@
-import { canRunSupportDesk, isSupportDeskChat } from '@/lib/chat-admin-access';
+import { canReadAlerts, isAlertChat } from '@/lib/chat-admin-access';
 import {
   recordSseEventDelivered,
   recordSseStreamClosed,
@@ -74,11 +74,11 @@ export async function GET(request: NextRequest): Promise<Response> {
   // Filter out user.uuid as they automatically subscribe to their own channel
   const requestedChatIds = rawChatIds.filter((id) => id !== user.uuid);
 
-  // The support desk gets the `all` channel narrowed to its own chats, see below.
-  const isAdmin = canRunSupportDesk(user);
+  // Whoever reads the alerts gets the `all` channel narrowed to them, see below.
+  const mayReadAlerts = canReadAlerts(user);
 
   const containsAll = rawChatIds.includes('all');
-  if (containsAll && !isAdmin) {
+  if (containsAll && !mayReadAlerts) {
     recordSseStreamRejected('forbidden');
     logger.warn('Non-admin requested the all channel', { 'chat.user.id': user.uuid });
     return new Response('Forbidden: Non-admins cannot subscribe to the all channel', {
@@ -127,7 +127,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   trace.getActiveSpan()?.setAttributes({
     'chat.user.id': user.uuid,
     'chat.sse.channel_count': chatIds.length + 1,
-    'chat.sse.is_admin': isAdmin,
+    'chat.sse.is_admin': mayReadAlerts,
     'chat.sse.open_reason': openReason,
   });
 
@@ -234,18 +234,18 @@ export async function GET(request: NextRequest): Promise<Response> {
         }
       };
 
-      // The `all` channel carries every chat's events, message bodies included. The support
-      // desk is handed those of its own chats only. The lookup is asynchronous, so events
+      // The `all` channel carries every chat's events, message bodies included. Whoever
+      // reads the alerts is handed those of the alerts only. The lookup is asynchronous, so events
       // are chained to reach the client in the order they were published.
-      let supportDeskQueue: Promise<void> = Promise.resolve();
-      const supportDeskListener = (event: ChatRealtimeEvent): void => {
-        supportDeskQueue = supportDeskQueue
+      let alertQueue: Promise<void> = Promise.resolve();
+      const alertListener = (event: ChatRealtimeEvent): void => {
+        alertQueue = alertQueue
           .then(async (): Promise<void> => {
             if (isCleanedUp()) return;
-            if (await isSupportDeskChat(prisma, event.chatId)) listener(event);
+            if (await isAlertChat(prisma, event.chatId)) listener(event);
           })
           .catch((error: unknown) => {
-            logger.error('Failed to check an event of the all channel against the support desk', {
+            logger.error('Failed to check whether an event of the all channel is of an alert', {
               error,
               'chat.user.id': user.uuid,
               'chat.event.type': event.type,
@@ -315,7 +315,7 @@ export async function GET(request: NextRequest): Promise<Response> {
         try {
           const unsubscribe = await chatPubSub.subscribe(
             chatId,
-            chatId === 'all' ? supportDeskListener : listener,
+            chatId === 'all' ? alertListener : listener,
           );
 
           // Guard against race conditions if client aborted during the await

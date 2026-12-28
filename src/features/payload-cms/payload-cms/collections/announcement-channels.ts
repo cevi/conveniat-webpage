@@ -61,7 +61,7 @@ export const AnnouncementChannelsCollection: CollectionConfig = {
     update: hasAdminOrWebAccess,
     delete: hasAdminOrWebAccess,
   },
-  endpoints: channelEndpoints(),
+  endpoints: channelEndpoints(hasAdminOrWebAccess),
   hooks: {
     afterChange: [chatHooks.afterChange],
     afterDelete: [chatHooks.afterDelete],

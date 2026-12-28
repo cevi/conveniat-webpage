@@ -19,13 +19,15 @@ const OPERATION_LEVELS = {
 } as const satisfies Record<string, AccessLevel>;
 
 /**
- * What no right given in the admin panel opens, because each of them holds a credential that acts
- * as somebody else: the MCP keys as the person they belong to, the Cevi.DB session as whoever
- * signed it in, and the sent mails, whose links approve a form submission without a login.
+ * What no right given in the admin panel opens. Most hold a credential that acts as somebody
+ * else: the MCP keys as the person they belong to, the Cevi.DB session as whoever signed it in,
+ * and the sent mails, whose links approve a form submission without a login. The page of the
+ * emergency alerts follows the roles alone, because the alerts on it do.
  */
 const NEVER_GRANTED = new Set([
   'collections/outgoing-emails',
   'collections/payload-mcp-api-keys',
+  'globals/alert-management',
   'globals/registration-management',
 ]);
 
