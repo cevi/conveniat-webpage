@@ -513,6 +513,9 @@ const config = defineConfig([
     'public/maplibre-gl-worker*.js',
     'public/heic-to-*.js',
     'serwist.config.js',
+
+    // release script, installed apart from the app
+    '.github/release-please/**',
   ]),
 ]);
 
