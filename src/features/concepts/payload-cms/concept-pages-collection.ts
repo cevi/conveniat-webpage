@@ -2,6 +2,7 @@ import { environmentVariables } from '@/config/environment-variables';
 import { checkConceptText } from '@/features/concepts/api/check-concept-text';
 import { deleteConceptData, syncConceptItems } from '@/features/concepts/api/concept-items';
 import { recordTextChange } from '@/features/concepts/api/concept-text-changes';
+import { takeConceptLock } from '@/features/concepts/api/concept-version';
 import { CONCEPT_PATH } from '@/features/concepts/constants';
 import type { StoredTopic } from '@/features/concepts/markdown/parse-page';
 import { isConceptKey, normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
@@ -10,14 +11,19 @@ import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/rol
 import { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
+import type { ConceptPage } from '@/features/payload-cms/payload-types';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type {
   ArrayFieldValidation,
   CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
+  CollectionAfterErrorHook,
+  CollectionAfterOperationHook,
   CollectionBeforeChangeHook,
   CollectionBeforeDeleteHook,
   CollectionBeforeOperationHook,
   CollectionConfig,
+  PayloadRequest,
   TextFieldSingleValidation,
 } from 'payload';
 import { APIError } from 'payload';
@@ -46,26 +52,77 @@ const validateTopics: ArrayFieldValidation = async (value, { id, data, req }) =>
   return problems.map(({ message }) => getValidationMessage(req.i18n.language, message)).join(' ');
 };
 
+const LOCK_CONTEXT = 'releaseConceptLock';
+const LOCK_ATTEMPTS = 20;
+const LOCK_RETRY_MS = 150;
+
+/**
+ * Lets nobody change the text on the page while it is saved here. A change there takes a moment
+ * only, so the save waits for it.
+ */
+const lockPage = async (request: PayloadRequest, slug: string): Promise<void> => {
+  for (let attempt = 1; attempt <= LOCK_ATTEMPTS; attempt += 1) {
+    const release = await takeConceptLock(slug);
+    if (release !== undefined) {
+      request.context[LOCK_CONTEXT] = release;
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
+  }
+  throw new APIError(
+    getValidationMessage(request.i18n.language, {
+      en: 'Somebody is changing this page right now. Try again in a moment.',
+      de: 'Jemand ändert diese Seite gerade. Versuche es gleich noch einmal.',
+      fr: 'Quelqu’un modifie cette page en ce moment. Réessaie dans un instant.',
+    }),
+    409,
+    undefined,
+    true,
+  );
+};
+
+const unlockPage = async ({ context }: Pick<PayloadRequest, 'context'>): Promise<void> => {
+  const release = context[LOCK_CONTEXT] as (() => Promise<void>) | undefined;
+  if (release === undefined) return;
+  delete context[LOCK_CONTEXT];
+  await release();
+};
+
+const unlockAfterSaving: CollectionAfterOperationHook = async ({ req, result }) => {
+  await unlockPage(req);
+  return result;
+};
+
+const unlockAfterError: CollectionAfterErrorHook = ({ req }) => unlockPage(req);
+
 /**
  * The text changes on the page while the form here is open, and saving the form would put the old
  * one back. The form sends along the date of the version it was opened with.
  */
 const refuseStaleForm: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
-  if (operation !== 'update') return;
+  if (operation !== 'update' || req.context['holdsConceptLock'] === true) return;
   const { id, data } = args as { id?: string; data?: { publishedAt?: unknown; topics?: unknown } };
   if (id === undefined || data?.topics === undefined || data.publishedAt === undefined) return;
-  const { docs } = await req.payload.find({
-    collection: 'concept-pages',
-    where: { id: { equals: id } },
-    depth: 0,
-    limit: 1,
-    draft: true,
-  });
-  const current = docs[0]?.publishedAt;
+  const findNewest = async (): Promise<ConceptPage | undefined> => {
+    const { docs } = await req.payload.find({
+      collection: 'concept-pages',
+      where: { id: { equals: id } },
+      depth: 0,
+      limit: 1,
+      draft: true,
+    });
+    return docs[0];
+  };
+  const page = await findNewest();
+  if (page === undefined) return;
+  await lockPage(req, page.slug);
+  const newest = await findNewest();
+  const current = newest?.publishedAt;
   const isCurrent =
     typeof current !== 'string' ||
     (typeof data.publishedAt === 'string' && Date.parse(data.publishedAt) >= Date.parse(current));
   if (isCurrent) return;
+  await unlockPage(req);
   throw new APIError(
     getValidationMessage(req.i18n.language, {
       en: 'The text was changed on the page in the meantime. Copy what you wrote and reload.',
@@ -151,6 +208,11 @@ const refuseWithAnswers: CollectionBeforeDeleteHook = async ({ id, req }) => {
   await deleteConceptData(req.payload, String(id));
 };
 
+/** An answer that was written between the check above and now belongs to nothing any more. */
+const deleteLateAnswers: CollectionAfterDeleteHook = async ({ id, req }) => {
+  await req.payload.delete({ collection: 'concept-feedback', where: { page: { equals: id } } });
+};
+
 /**
  * The concept pages at `/konzepte/<slug>`, on which a Ressort reads what the app does for it and
  * answers questions. One document per page, in German only, with its text as Markdown per topic;
@@ -188,6 +250,9 @@ export const ConceptPagesCollection: CollectionConfig = {
     beforeChange: [recordPublishing, datePublishing],
     afterChange: [syncItems],
     beforeDelete: [refuseWithAnswers],
+    afterDelete: [deleteLateAnswers],
+    afterOperation: [unlockAfterSaving],
+    afterError: [unlockAfterError],
   },
   fields: [
     {

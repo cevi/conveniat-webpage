@@ -69,7 +69,8 @@ export const useTextEditor = (
   useUnsentTextWarning(field !== undefined && hasUnsentText(field));
 
   return {
-    isOn,
+    // until the last words are saved, or they and the reason they are not would be out of sight
+    isOn: isOn || field !== undefined,
     setIsOn: (next): void => {
       if (!next) session.close();
       setIsOn(next);

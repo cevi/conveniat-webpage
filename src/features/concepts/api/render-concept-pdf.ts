@@ -11,6 +11,7 @@ import {
   withMarker,
 } from '@/features/concepts/api/pdf-flow';
 import type { ParsedConcept } from '@/features/concepts/markdown/parse-page';
+import { pictureKeysIn } from '@/features/concepts/markdown/parse-page';
 import {
   questionAnchor,
   topicAnchor,
@@ -598,14 +599,18 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
     });
   }
 
-  /** Title, text and pictures up to the next box go on one page, the comments right below. */
-  const addPart = (rows: PdfRow[], pictures: readonly string[]): void => {
-    flow.add({ rows });
+  const addPins = (pictures: readonly string[]): void => {
     const pins = feedback?.pins.filter(({ picture }) => pictures.includes(picture)) ?? [];
     for (const section of pinSections(pins)) {
       flow.space(4);
       flow.add(section);
     }
+  };
+
+  /** Title, text and pictures up to the next box go on one page, the comments right below. */
+  const addPart = (rows: PdfRow[], pictures: readonly string[]): void => {
+    flow.add({ rows });
+    addPins(pictures);
   };
 
   // ── The topics ─────────────────────────────────────────────────────────────
@@ -650,11 +655,11 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
             flow.add(section);
           }
         }
+        addPins(pictureKeysIn(block.children));
         flow.space(7);
         continue;
       }
-      if (block.type === 'pictures') pictures.push(...block.pictures.map(({ key }) => key));
-      if (block.type === 'steps') pictures.push(block.picture.key);
+      pictures.push(...pictureKeysIn([block]));
       rows.push(...blockRows([block], PAGE.width));
     }
     addPart(rows, pictures);

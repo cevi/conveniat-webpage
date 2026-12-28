@@ -19,7 +19,11 @@ import {
   createConceptUpload,
   takeConceptUploads,
 } from '@/features/concepts/api/concept-uploads';
-import { conceptVersion, withConceptLock } from '@/features/concepts/api/concept-version';
+import {
+  conceptVersion,
+  HOLDS_CONCEPT_LOCK,
+  withConceptLock,
+} from '@/features/concepts/api/concept-version';
 import type { ConceptUser } from '@/features/concepts/api/concept-viewer';
 import {
   findLatestConcept,
@@ -305,7 +309,7 @@ const toThread = (entries: readonly ConceptEntry[]): Record<string, unknown>[] =
     text,
   }));
 
-/** When something about an item last changed: a new or edited text, or its state. */
+/** When something about an item last changed: a new, edited or deleted text, or its state. */
 const changedAt = (
   id: string | undefined,
   items: readonly ConceptItem[],
@@ -315,7 +319,8 @@ const changedAt = (
     0,
     ...items
       .filter((item) => item.id === id)
-      .map((item) => (typeof item.closedAt === 'string' ? Date.parse(item.closedAt) : 0)),
+      // settling, reopening and deleting an entry change the item, creating it is no news
+      .map(({ createdAt, updatedAt }) => (updatedAt === createdAt ? 0 : Date.parse(updatedAt))),
     ...entries
       .filter((entry) => relationId(entry.item) === id)
       .map((entry) => Date.parse(entry.updatedAt)),
@@ -551,7 +556,7 @@ const updateConceptSection = tool(
           },
           req: request,
           overrideAccess: false,
-          context: keyContextOf(request),
+          context: { ...keyContextOf(request), ...HOLDS_CONCEPT_LOCK },
         });
         return { page, uploadProblems: [] };
       }
@@ -593,7 +598,7 @@ const updateConceptSection = tool(
         },
         req: request,
         overrideAccess: false,
-        context: keyContextOf(request),
+        context: { ...keyContextOf(request), ...HOLDS_CONCEPT_LOCK },
       });
       return { page, uploadProblems };
     });

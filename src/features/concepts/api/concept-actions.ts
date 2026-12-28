@@ -4,6 +4,7 @@ import type { EntryAuthor } from '@/features/concepts/api/entry-author';
 import { authorshipOf } from '@/features/concepts/api/entry-author';
 import { conceptErrorTexts } from '@/features/concepts/error-texts';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
+import { relationId } from '@/features/concepts/payload-cms/relation-id';
 import type { ConceptViewer } from '@/features/concepts/types';
 import type {
   ConceptFeedbackEntry,
@@ -111,7 +112,7 @@ export const addConceptEntry = async (
   }
   if (typeof item.closedAt === 'string') throw conceptError('CONFLICT', 'closed');
 
-  return payload.create({
+  const entry = await payload.create({
     collection: 'concept-feedback',
     depth: 0,
     data: {
@@ -121,6 +122,16 @@ export const addConceptEntry = async (
       ...authorshipOf(author),
     },
   });
+  // the page may have been deleted since the access was checked
+  const { totalDocs } = await payload.count({
+    collection: 'concept-pages',
+    where: { id: { equals: page.id } },
+  });
+  if (totalDocs === 0) {
+    await payload.delete({ collection: 'concept-feedback', id: entry.id, depth: 0 });
+    throw conceptError('NOT_FOUND', 'gone');
+  }
+  return entry;
 };
 
 const findOwnEntry = async (
@@ -168,6 +179,13 @@ export const deleteConceptEntry = async (
 ): Promise<void> => {
   const entry = await findOwnEntry(payload, page, id, viewer);
   await payload.delete({ collection: 'concept-feedback', id: entry.id, depth: 0 });
+  // the date of the item tells whoever reads over MCP that something is gone
+  await payload.update({
+    collection: 'concept-items',
+    id: relationId(entry.item),
+    depth: 0,
+    data: {},
+  });
 };
 
 /**
