@@ -13,15 +13,20 @@ import { previewSenderPrefix } from '@/features/chat/utils/preview-sender-prefix
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { SYSTEM_SENDER_ID } from '@/lib/chat-shared';
 import { forumPostPath } from '@/lib/forum-shared';
-import { ChatMembershipPermission, ChatType, MessageEventType } from '@/lib/prisma/enums';
+import {
+  ChatMembershipPermission,
+  ChatStatus,
+  ChatType,
+  MessageEventType,
+} from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import { i18nConfig, type Locale, type StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { BellOff, Check, Clock, Pin } from 'lucide-react';
+import { BellOff, Check, Clock, Lock, Pin } from 'lucide-react';
 import Link, { useLinkStatus } from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type React from 'react';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -120,15 +125,32 @@ const mutedText: StaticTranslationString = {
   fr: 'En sourdine',
 };
 
+const closedText: StaticTranslationString = {
+  de: 'Geschlossen',
+  en: 'Closed',
+  fr: 'Fermé',
+};
+
+const hiddenText: StaticTranslationString = {
+  de: 'Ausgeblendet',
+  en: 'Hidden',
+  fr: 'Masqué',
+};
+
 export const ChatPreview: React.FC<{
   chat: ChatWithMessagePreview;
-  /** opens the chat's actions on a long press, a right click or the context-menu key */
-  onOpenActions?: (chat: ChatWithMessagePreview) => void;
+  /**
+   * opens the chat's actions on a long press, a right click or the context-menu key; gets the
+   * row too, for a desktop to open them under it
+   */
+  onOpenActions?: (chat: ChatWithMessagePreview, row: HTMLElement | null) => void;
   /** the element that tells a screen reader how to reach those actions */
   actionsHintId?: string;
   /** the chat open beside the list, on a desktop */
   isSelected?: boolean;
-}> = ({ chat, onOpenActions, actionsHintId, isSelected = false }) => {
+  /** found by the search among the chats the user hid, which it then says */
+  isHiddenResult?: boolean;
+}> = ({ chat, onOpenActions, actionsHintId, isSelected = false, isHiddenResult = false }) => {
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const searchParameters = useSearchParams();
@@ -176,7 +198,8 @@ export const ChatPreview: React.FC<{
     if (isOpenChatPathname(globalThis.location.pathname)) openingChat?.showOpeningChat(chat.id);
   };
 
-  const longPress = useLongPress(() => onOpenActions?.(chat));
+  const rowReference = useRef<HTMLAnchorElement>(null);
+  const longPress = useLongPress(() => onOpenActions?.(chat, rowReference.current));
   const hasUnread = chat.unreadCount > 0 || chat.isMarkedUnread === true;
   // a chat marked unread counts as one, also in a cached list from before the mark existed
   const unreadCount = Math.max(chat.unreadCount, hasUnread ? 1 : 0);
@@ -208,9 +231,11 @@ export const ChatPreview: React.FC<{
   }
 
   const isEmergency = chat.chatType === ChatType.EMERGENCY;
+  const isClosed = chat.isArchived === true || chat.status === ChatStatus.CLOSED;
 
   return (
     <Link
+      ref={rowReference}
       href={chatDetailLink}
       // an emergency chat is the one row that may be red, so it stands out of the list
       className={cn(
@@ -269,6 +294,13 @@ export const ChatPreview: React.FC<{
                   role="img"
                 />
               )}
+              {isClosed && (
+                <Lock
+                  className="h-3.5 w-3.5 shrink-0 text-green-500"
+                  aria-label={closedText[locale]}
+                  role="img"
+                />
+              )}
               <ChatTimestamp
                 timestamp={timestamp}
                 locale={locale}
@@ -282,6 +314,11 @@ export const ChatPreview: React.FC<{
           </div>
 
           <div className="mt-0.5 flex items-center gap-2">
+            {isHiddenResult && (
+              <span className="bg-chip shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-green-900">
+                {hiddenText[locale]}
+              </span>
+            )}
             {chat.caseNumber != undefined && chat.caseNumber !== '' && (
               <span
                 className={cn(

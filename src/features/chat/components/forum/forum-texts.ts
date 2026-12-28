@@ -76,6 +76,11 @@ export const forumText = {
     en: 'The forum could not be loaded',
     fr: 'Le forum n’a pas pu être chargé',
   },
+  searchFailed: {
+    de: 'Die Suche hat nicht geklappt',
+    en: 'The search did not work',
+    fr: 'La recherche n’a pas fonctionné',
+  },
   pendingPill: { de: 'Wartet auf Freigabe', en: 'Awaiting approval', fr: 'En attente' },
   filterPending: { de: 'Zur Freigabe', en: 'To approve', fr: 'À approuver' },
   filterFlagged: {

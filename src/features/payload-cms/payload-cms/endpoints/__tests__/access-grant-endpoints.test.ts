@@ -21,6 +21,16 @@ jest.mock('@/features/payload-cms/payload-cms/utils/email-outbox', () => ({
   queueBackgroundEmail: (...parameters: unknown[]): unknown =>
     queueBackgroundEmail(...parameters) as unknown,
 }));
+const createAuditEvent = jest.fn();
+jest.mock('@/lib/db/prisma', () => ({
+  __esModule: true,
+  default: {
+    auditEvent: { create: (...input: unknown[]): unknown => createAuditEvent(...input) as unknown },
+  },
+}));
+jest.mock('@/utils/server-logger', () => ({
+  createLogger: (): object => ({ error: jest.fn() }),
+}));
 const findCeviDatabaseGroup = jest.fn();
 jest.mock('@/features/payload-cms/payload-cms/utils/cevidb-group', () => ({
   findCeviDatabaseGroup: (...parameters: unknown[]): unknown =>
@@ -63,10 +73,14 @@ const payload = {
   db: { collections: {} as Record<string, unknown> },
   jobs: { queue: jest.fn() },
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
-  find: jest.fn(({ collection }: { collection: string }) =>
-    Promise.resolve({
-      docs: collection === 'users' ? [{ id: 'u2', email: 'admin@example.org' }] : stored,
-    }),
+  find: jest.fn(
+    ({ collection, where }: { collection: string; where?: { id?: { equals: string } } }) =>
+      Promise.resolve({
+        docs:
+          collection === 'users'
+            ? [{ id: 'u2', email: 'admin@example.org' }]
+            : stored.filter((grant) => where?.id === undefined || grant.id === where.id.equals),
+      }),
   ),
   create: jest.fn(({ data }: { data: Omit<Stored, 'id'> }) => {
     stored.push({ id: String(stored.length + 1), ...data });
@@ -111,6 +125,7 @@ beforeEach(() => {
   setAccessGrants([]);
   jest.clearAllMocks();
   payload.db.collections = {};
+  createAuditEvent.mockResolvedValue({});
   findCeviDatabaseGroup.mockResolvedValue({ groupId: 4087, name: 'Infrastruktur', memberCount: 2 });
 });
 
@@ -212,10 +227,12 @@ describe('taking a right away', () => {
   });
 
   it('fails when the right could not be deleted', async () => {
+    await giveAccessGrantsHandler(requestFrom(541, mapRight('view')));
     payload.delete.mockResolvedValueOnce({ docs: [], errors: [{ id: '1', message: 'locked' }] });
     await expect(removeAccessGrantHandler(requestFrom(541, undefined, '1'))).rejects.toThrow(
       'Could not take an access right away',
     );
+    expect(entries().at(-1)).toMatchObject({ action: 'right-removed', outcome: 'failed' });
   });
 });
 
@@ -252,5 +269,37 @@ describe('the chats of a group', () => {
   it('stay as they are for a right on an entry, which no chat is for', async () => {
     await giveAccessGrantsHandler(requestFrom(541, mapRight('manage')));
     expect(payload.jobs.queue).not.toHaveBeenCalled();
+  });
+});
+
+const entries = (): Record<string, unknown>[] =>
+  createAuditEvent.mock.calls.map(([{ data }]: [{ data: Record<string, unknown> }]) => data);
+
+describe('the audit log of the rights', () => {
+  const right = 'collections/camp-map-annotations';
+
+  it('holds what a group got, what changed and what it lost', async () => {
+    await giveAccessGrantsHandler(requestFrom(541, mapRight('view')));
+    await giveAccessGrantsHandler(requestFrom(541, mapRight('manage')));
+    await removeAccessGrantHandler(requestFrom(541, undefined, '1'));
+    expect(
+      entries().map(({ action, targetId, details }) => ({ action, targetId, details })),
+    ).toEqual([
+      { action: 'right-given', targetId: '4087', details: { right, to: 'view' } },
+      { action: 'right-given', targetId: '4087', details: { right, from: 'view', to: 'manage' } },
+      { action: 'right-removed', targetId: '4087', details: { right, from: 'manage' } },
+    ]);
+  });
+
+  it('is written first: no entry, no change', async () => {
+    createAuditEvent.mockRejectedValue(new Error('no database'));
+    await expect(giveAccessGrantsHandler(requestFrom(541, mapRight('manage')))).rejects.toThrow();
+    expect(stored).toEqual([]);
+  });
+
+  it('says when an announced change failed', async () => {
+    payload.create.mockRejectedValueOnce(new Error('no MongoDB'));
+    await expect(giveAccessGrantsHandler(requestFrom(541, mapRight('manage')))).rejects.toThrow();
+    expect(entries().map((entry) => entry['outcome'])).toEqual(['done', 'failed']);
   });
 });

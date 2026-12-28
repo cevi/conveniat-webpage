@@ -147,5 +147,6 @@ export const getChat = trpcBaseProcedure
       })),
       capabilities: chat.capabilities,
       description: chat.description,
+      isHidden: chat.chatMemberships.some((m) => m.userId === user.uuid && m.hasDeleted),
     };
   });

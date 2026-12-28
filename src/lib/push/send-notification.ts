@@ -19,18 +19,21 @@ interface SendNotificationOptions {
   notificationType?: NotificationType;
   /** where the push leads, below the app host; the chat by default */
   path?: string;
+  /** also push to those who muted the chat, for one where somebody waits for help */
+  ignoreMute?: boolean;
 }
 
 /**
  * Drops the people who muted the chat. An emergency is never muted: its pushes have to wake
- * people up, and `muteChat` refuses an emergency chat for the same reason.
+ * people up, and `muteChat` refuses an emergency chat for the same reason. A support chat muted
+ * before `muteChat` refused it too still gets its messages through `ignoreMute`.
  */
 const withoutMutedMembers = async (
   recipientUserIds: string[],
   chatId: string,
-  kind: PushNotificationKind,
+  { kind, ignoreMute = false }: SendNotificationOptions,
 ): Promise<string[]> => {
-  if (kind === PushNotificationKind.EMERGENCY || recipientUserIds.length === 0) {
+  if (kind === PushNotificationKind.EMERGENCY || ignoreMute || recipientUserIds.length === 0) {
     return recipientUserIds;
   }
 
@@ -73,11 +76,7 @@ export async function sendNotification(
   options: SendNotificationOptions,
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const unmutedRecipientUserIds = await withoutMutedMembers(
-      recipientUserIds,
-      chatId,
-      options.kind,
-    );
+    const unmutedRecipientUserIds = await withoutMutedMembers(recipientUserIds, chatId, options);
     if (unmutedRecipientUserIds.length === 0 && recipientUserIds.length > 0) {
       return { success: true, error: 'Every recipient muted the chat.' };
     }

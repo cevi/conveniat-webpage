@@ -69,6 +69,12 @@ const ADMIN_VIEW_LINKS: AdminViewLink[] = [
     requiredRoles: [Roles.FullAdmin],
   },
   {
+    path: '/audit-log',
+    label: { de: 'Protokoll', en: 'Audit log', fr: 'Journal d’audit' },
+    group: 'BackofficePeople',
+    requiredRoles: [Roles.FullAdmin],
+  },
+  {
     path: '/merge-users',
     label: {
       de: 'Benutzer zusammenführen',

@@ -135,11 +135,26 @@ const createCaller = createCallerFactory(createTRPCRouter({ getChat, getMessage 
 const callerAs = (user: unknown): ReturnType<typeof createCaller> =>
   createCaller({ user, prisma, locale: 'de' } as unknown as Context);
 
+const hiddenBy = (userId: string): void => {
+  for (const m of chatMemberships) Object.assign(m, { hasDeleted: m.userId === userId });
+};
+
 describe('chat reads are limited to members', () => {
   it('shows the chat details to a member', async () => {
     const details = await callerAs(member).getChat({ chatId: CHAT_ID });
 
     expect(details.participants.map((p) => p.id)).toEqual([member.uuid, 'someone-else']);
+  });
+
+  it('tells a member whether they hid the chat, not whether somebody else did', async () => {
+    const details = (): Promise<{ isHidden?: boolean }> =>
+      callerAs(member).getChat({ chatId: CHAT_ID });
+
+    hiddenBy('someone-else');
+    await expect(details()).resolves.toMatchObject({ isHidden: false });
+    hiddenBy(member.uuid);
+    await expect(details()).resolves.toMatchObject({ isHidden: true });
+    hiddenBy('');
   });
 
   it('answers not found to someone who only knows the chat id', async () => {

@@ -66,6 +66,8 @@ let chat: { type: ChatType; archivedAt: Date | null; capabilities: ChatCapabilit
 
 /** The system messages written into the chat, by their German text. */
 let writtenMessages: string[];
+/** Who hid the chat from their list. */
+let hiddenFor: string[];
 
 const mockPrisma = {
   chat: {
@@ -79,6 +81,13 @@ const mockPrisma = {
     }): Promise<unknown> => {
       writtenMessages.push(arguments_.data.contentVersions.create[0]?.payload.de ?? '');
       return Promise.resolve({ uuid: 'message-1', createdAt: new Date() });
+    },
+  },
+  chatMembership: {
+    updateManyAndReturn: (): Promise<{ userId: string }[]> => {
+      const returned = hiddenFor.map((userId) => ({ userId }));
+      hiddenFor = [];
+      return Promise.resolve(returned);
     },
   },
   user: { findUnique: (): Promise<unknown> => Promise.resolve({ reminderLocale: 'fr' }) },
@@ -112,6 +121,7 @@ describe('sendCallSignal', () => {
     mockRedis.clear();
     chat = { type: ChatType.ONE_TO_ONE, archivedAt: null, capabilities: [] };
     writtenMessages = [];
+    hiddenFor = [];
   });
 
   it('refuses to ring in a chat whose calls are not switched on, with a reason to show', async () => {
@@ -187,6 +197,16 @@ describe('sendCallSignal', () => {
       await asAnna().sendCallSignal(signal('hangup'));
 
       expect(writtenMessages).toEqual(['Verpasster Anruf von Fuchs']);
+    });
+
+    it('brings the chat back to a partner who hid it, so they find the missed call', async () => {
+      hiddenFor = [BEN];
+
+      await asAnna().sendCallSignal(signal('invite'));
+      await asAnna().sendCallSignal(signal('hangup'));
+
+      expect(hiddenFor).toEqual([]);
+      expect(mockPublish).toHaveBeenCalledWith(BEN, expect.objectContaining({ type: 'new_chat' }));
     });
 
     it('writes a declined call as declined', async () => {

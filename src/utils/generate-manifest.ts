@@ -60,16 +60,13 @@ export const cachedManifestGenerator = async (): Promise<MetadataRoute.Manifest>
       background_color: '#f8fafc',
       theme_color: '#FFF',
       icons: manifestIconDefinitions,
+      // The one screenshot this deployment has, a phone one, at its real dimensions. `sizes:
+      // 'any'` describes a vector image, and the portrait file declared as `wide` stood in for a
+      // landscape screenshot that does not exist; both made Chrome drop the entry (#2193).
       screenshots: [
         {
           src: '/screenshots/main-screenshot.png',
-          sizes: 'any',
-          type: 'image/png',
-          form_factor: 'wide',
-        },
-        {
-          src: '/screenshots/main-screenshot.png',
-          sizes: 'any',
+          sizes: '1165x2526',
           type: 'image/png',
           form_factor: 'narrow',
         },

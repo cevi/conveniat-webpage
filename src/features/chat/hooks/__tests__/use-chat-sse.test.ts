@@ -152,6 +152,99 @@ describe('useChatSSE', () => {
     jest.advanceTimersByTime(1);
   });
 
+  it.each([
+    ['closes', '2027-07-24T09:00:00.000Z', true],
+    ['reopens', null, false],
+  ])('%s a chat for everyone, also where the user hid it', (_, archivedAt, isArchived) => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const { trpc, queryClient } = testTrpc;
+    const hiddenKey = trpc.chat.hiddenChats.queryKey({});
+    const detailsKey = trpc.chat.chatDetails.queryKey({ chatId });
+    queryClient.setQueryData(hiddenKey, [
+      { id: chatId, isArchived: !isArchived, isMuted: true },
+    ] as never);
+    queryClient.setQueryData(detailsKey, {
+      archivedAt: isArchived ? null : new Date(0),
+      status: 'OPEN',
+    } as never);
+    const { unmount } = renderSSE([chatId]);
+    jest.advanceTimersByTime(1);
+
+    streamListener('message')?.({
+      data: JSON.stringify({
+        type: 'chat_updated',
+        chatId,
+        senderId: 'system',
+        chat: { status: 'OPEN', capabilities: [], archivedAt },
+      }),
+    });
+
+    expect(queryClient.getQueryData(hiddenKey)).toEqual([
+      { id: chatId, isArchived, isMuted: true, status: 'OPEN' },
+    ]);
+    expect(queryClient.getQueryData(detailsKey)?.archivedAt).toEqual(
+      archivedAt === null ? null : new Date(archivedAt),
+    );
+
+    unmount();
+    jest.advanceTimersByTime(1);
+  });
+
+  it('refetches both lists and the details when a hidden chat comes back', () => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const { trpc, queryClient } = testTrpc;
+    const chatsKey = trpc.chat.chats.queryKey({});
+    const hiddenKey = trpc.chat.hiddenChats.queryKey({});
+    const detailsKey = trpc.chat.chatDetails.queryKey({ chatId });
+    queryClient.setQueryData(chatsKey, []);
+    queryClient.setQueryData(hiddenKey, [{ id: chatId }] as never);
+    queryClient.setQueryData(detailsKey, { isHidden: true } as never);
+    const { unmount } = renderSSE([]);
+    jest.advanceTimersByTime(1);
+    const invalidations = countInvalidations();
+
+    // it comes on the user's own channel, as nobody listens for a hidden chat
+    streamListener('message')?.({
+      data: JSON.stringify({
+        type: 'new_chat',
+        chatId,
+        channel: 'user-uuid-123',
+        senderId: 'someone-else',
+      }),
+    });
+
+    expect([chatsKey, hiddenKey, detailsKey].map((key) => invalidations(key))).toEqual([1, 1, 1]);
+
+    unmount();
+    jest.advanceTimersByTime(1);
+  });
+
+  it('drops a chat the user is no longer in from both lists', () => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const { trpc, queryClient } = testTrpc;
+    const chatsKey = trpc.chat.chats.queryKey({});
+    const hiddenKey = trpc.chat.hiddenChats.queryKey({});
+    queryClient.setQueryData(chatsKey, [{ id: 'other' }] as never);
+    queryClient.setQueryData(hiddenKey, [{ id: chatId }] as never);
+    const { unmount } = renderSSE([]);
+    jest.advanceTimersByTime(1);
+
+    streamListener('message')?.({
+      data: JSON.stringify({
+        type: 'membership_revoked',
+        chatId,
+        channel: 'user-uuid-123',
+        senderId: 'system',
+      }),
+    });
+
+    expect(queryClient.getQueryData(chatsKey)).toEqual([{ id: 'other' }]);
+    expect(queryClient.getQueryData(hiddenKey)).toEqual([]);
+
+    unmount();
+    jest.advanceTimersByTime(1);
+  });
+
   it('patches the chat list for a new message instead of refetching it', () => {
     const chatId = '550e8400-e29b-41d4-a716-446655440000';
     const otherChatId = '550e8400-e29b-41d4-a716-446655440001';

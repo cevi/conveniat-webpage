@@ -82,8 +82,11 @@ async function matchCachedPage(originalUrl: string): Promise<Response | undefine
   const urlObject = new URL(originalUrl);
   const cleanPath = getCleanAppPath(urlObject.pathname);
 
-  // 1. Exact Match
-  let match = await pagesCache.match(originalUrl, { ignoreVary: true, ignoreSearch: true });
+  // 1. Exact Match, then the same path with any query. The query can decide what the page shows:
+  // `/app/schedule` is the list and `/app/schedule?id=…` a block.
+  let match =
+    (await pagesCache.match(originalUrl, { ignoreVary: true })) ??
+    (await pagesCache.match(originalUrl, { ignoreVary: true, ignoreSearch: true }));
   if (match) return match;
 
   // 2. Clean Path Match
@@ -359,10 +362,13 @@ async function offlineFallback(
       (await caches.match('/manifest.webmanifest', { ignoreSearch: true, ignoreVary: true }));
     if (cachedManifest) return cachedManifest;
 
+    // The worker cannot read the PWA settings the real manifest is built from, so this stands
+    // in for it with the name of this deployment. The konekta build renames that name in every
+    // source file, this one included.
     return new Response(
       JSON.stringify({
-        name: 'conveniat',
-        short_name: 'conveniat',
+        name: 'conveniat27',
+        short_name: 'conveniat27',
         start_url: '/app/dashboard',
         display: 'standalone',
         background_color: '#090d16',

@@ -1,6 +1,7 @@
 import { readBillPdf } from '@/features/billing-core/bill-pdf-storage';
 import { describeActor } from '@/features/billing-core/describe-actor';
 import { canAccessBilling } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { auditedBillingEndpoints } from '@/features/payload-cms/payload-cms/audit-log/audited-endpoint';
 import type { VisitDayBill } from '@/features/payload-cms/payload-types';
 import {
   cancelVisitDayBill,
@@ -206,7 +207,7 @@ const storedPdfHandler = guarded(async (request) => {
   });
 });
 
-export const visitDayBillEndpoints: Endpoint[] = [
+const endpoints: Endpoint[] = [
   { path: '/summary', method: 'get', handler: summaryHandler },
   { path: '/export-xlsx', method: 'get', handler: exportBillsHandler },
   { path: '/export-addresses', method: 'get', handler: exportAddressesHandler },
@@ -215,3 +216,10 @@ export const visitDayBillEndpoints: Endpoint[] = [
   { path: '/:id/action', method: 'post', handler: actionHandler },
   { path: '/:id/pdf', method: 'get', handler: storedPdfHandler },
 ];
+
+export const visitDayBillEndpoints: Endpoint[] = auditedBillingEndpoints(endpoints, {
+  entity: `collections/${VISIT_DAY_BILL_COLLECTION}`,
+  access: canAccessBilling,
+  // totals without a name, and a sample bill
+  silent: ['/summary', '/preview-pdf'],
+});

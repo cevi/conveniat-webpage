@@ -113,7 +113,8 @@ export const MapLibreRenderer = ({
   // The places come from the query cache: restored from the device at once, offline as well,
   // and refreshed in the background, see `query-client.ts`. The props only stand in until the
   // cache holds a copy.
-  const { data: mapData } = useQuery(trpc.map.getMapAnnotations.queryOptions({ locale }));
+  const placesQuery = useQuery(trpc.map.getMapAnnotations.queryOptions({ locale }));
+  const { data: mapData } = placesQuery;
   // the persisted query cache may hold anything an older version stored under this key
   const annotationPoints = useMemo(
     () =>
@@ -255,7 +256,12 @@ export const MapLibreRenderer = ({
       <div className="h-full w-full" ref={(element) => setMapContainer(element ?? undefined)} />
       {/* the picker brings its own bar, with the way back and the locate button */}
       {enableSearch && !isPickingForumSpot && (
-        <MapSearchRow value={searchTerm} onSearch={handleSearch} results={searchResults} />
+        <MapSearchRow
+          value={searchTerm}
+          onSearch={handleSearch}
+          results={searchResults}
+          placesQuery={placesQuery}
+        />
       )}
       {/* the forum belongs to the camp map, not to the small maps of a block or a message */}
       {enableSearch && (

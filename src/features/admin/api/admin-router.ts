@@ -1,6 +1,9 @@
+import { openPrivateChat } from '@/features/admin/api/open-private-chat';
+import { isHelpChatType } from '@/lib/chat-action-permissions';
 import { imageSentText } from '@/lib/chat-images';
 import {
   getStatusFromMessageEvents,
+  isChatArchived,
   SYSTEM_SENDER_ID,
   USER_RELEVANT_MESSAGE_EVENTS,
 } from '@/lib/chat-shared';
@@ -14,6 +17,10 @@ import { getMessagePreviewText } from '@/features/chat/api/utils/get-message-pre
 import { getJoinGroupMessagePayload } from '@/features/chat/api/utils/system-message-helpers';
 // eslint-disable-next-line import/no-restricted-paths
 import { resolveChatName } from '@/features/chat/api/utils/resolve-chat-name';
+import {
+  unhideAllMemberships,
+  unhideMembershipsOnNewMessage,
+} from '@/lib/db/unhide-chat-memberships';
 import { sendNotification } from '@/lib/push/send-notification';
 // eslint-disable-next-line import/no-restricted-paths
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
@@ -28,7 +35,11 @@ import {
   getHofDirectory,
 } from '@/features/payload-cms/payload-cms/utils/hof-directory';
 import { toHofIds } from '@/features/payload-cms/payload-cms/utils/hof-membership';
-import { canManageChatOfType, SUPPORT_DESK_CHAT_TYPES } from '@/lib/chat-admin-access';
+import {
+  canManageChatOfType,
+  canOverseeAllChats,
+  PRIVATE_CHAT_TYPES,
+} from '@/lib/chat-admin-access';
 import { createChatImageUploadUrl } from '@/lib/chat-image-upload';
 import { chatImageUploadInputSchema } from '@/lib/chat-images';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
@@ -42,7 +53,12 @@ import {
   MessageType,
   PushNotificationKind,
 } from '@/lib/prisma/enums';
-import { createTRPCRouter, trpcBaseProcedure, trpcFullAdminProcedure } from '@/trpc/init';
+import {
+  type Context,
+  createTRPCRouter,
+  trpcBaseProcedure,
+  trpcFullAdminProcedure,
+} from '@/trpc/init';
 import { formatUserFullName } from '@/utils/format-user-name';
 import { createLogger } from '@/utils/server-logger';
 import { TRPCError } from '@trpc/server';
@@ -61,42 +77,46 @@ const adminProcedure = trpcBaseProcedure.use(async ({ ctx, next }) => {
   return next({ ctx });
 });
 
+/** Refuses a call about a chat that is not there, or of a type the caller may not reach. */
+const assertReachableChat = async (
+  { prisma, user }: Pick<Context, 'prisma'> & { user: { uuid: string; group_ids?: number[] } },
+  chatId: string,
+  path: string,
+  mayReach: typeof canManageChatOfType,
+): Promise<void> => {
+  const chat = await prisma.chat.findUnique({ where: { uuid: chatId }, select: { type: true } });
+  if (!chat) throw new TRPCError({ code: 'NOT_FOUND', message: 'Chat not found' });
+  if (mayReach(user, chat.type)) return;
+  logger.warn('Admin chat access rejected: chat is outside the support desk', {
+    'chat.id': chatId,
+    'chat.type': chat.type,
+    'user.id': user.uuid,
+    'trpc.path': path,
+  });
+  throw new TRPCError({ code: 'FORBIDDEN' });
+};
+
 /**
- * For everything that reads or changes one chat. The support desk reaches the support chats
- * and the emergency alerts; a chat between participants is for the chat oversight alone.
+ * For everything that reads a chat, writes into it or adds somebody to it: the support chats and
+ * the emergency alerts alone. A private chat is read through `openPrivateChat`.
  */
 const adminChatProcedure = adminProcedure
   .input(z.object({ chatId: z.uuid() }))
   .use(async ({ ctx, input, path, next }) => {
-    const chat = await ctx.prisma.chat.findUnique({
-      where: { uuid: input.chatId },
-      select: { type: true },
-    });
-    if (!chat) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Chat not found' });
-    }
+    await assertReachableChat(ctx, input.chatId, path, canManageChatOfType);
+    return next({ ctx });
+  });
 
-    if (!canManageChatOfType(ctx.user, chat.type)) {
-      logger.warn('Admin chat access rejected: chat is outside the support desk', {
-        'chat.id': input.chatId,
-        'chat.type': chat.type,
-        'user.id': ctx.user.uuid,
-        'trpc.path': path,
-      });
-      throw new TRPCError({ code: 'FORBIDDEN' });
-    }
-
-    // The one trace of somebody reading or changing a chat they are not part of. Info: the
-    // admin panel offers no view for these chats, so this fires on a deliberate request only.
-    if (!SUPPORT_DESK_CHAT_TYPES.includes(chat.type)) {
-      logger.info('Chat outside the support desk accessed through the chat oversight', {
-        'chat.id': input.chatId,
-        'chat.type': chat.type,
-        'user.id': ctx.user.uuid,
-        'trpc.path': path,
-      });
-    }
-
+/** For what changes a chat without showing its messages: the chat oversight reaches every chat. */
+const chatSettingsProcedure = adminProcedure
+  .input(z.object({ chatId: z.uuid() }))
+  .use(async ({ ctx, input, path, next }) => {
+    await assertReachableChat(
+      ctx,
+      input.chatId,
+      path,
+      (user, type) => canOverseeAllChats(user) || canManageChatOfType(user, type),
+    );
     return next({ ctx });
   });
 
@@ -114,7 +134,7 @@ export const adminRouter = createTRPCRouter({
         .optional(),
     )
     .query(async ({ ctx, input }) => {
-      const { prisma } = ctx;
+      const { prisma, user } = ctx;
 
       const filters: Prisma.ChatWhereInput[] = [];
 
@@ -179,6 +199,7 @@ export const adminRouter = createTRPCRouter({
           name: chat.name,
           description: chat.description,
           status: chat.status,
+          isArchived: isChatArchived(chat),
           type: chat.type,
           caseNumber: formatCaseNumber(chat.caseNumber),
           capabilities: chat.capabilities,
@@ -188,12 +209,18 @@ export const adminRouter = createTRPCRouter({
             name: m.user.name,
             uuid: m.userId,
           })),
+          // a member reads the chat in the app
+          canBeOpened:
+            PRIVATE_CHAT_TYPES.includes(chat.type) &&
+            !chat.chatMemberships.some((m) => m.userId === user.uuid),
         })),
         total,
         page,
         limit,
       };
     }),
+
+  openPrivateChat,
 
   // Support Chats
   listSupportChats: adminProcedure
@@ -326,6 +353,7 @@ export const adminRouter = createTRPCRouter({
             ),
             description: chat.description,
             status: chat.status,
+            isArchived: isChatArchived(chat),
             chatType: chat.type,
             caseNumber: formatCaseNumber(chat.caseNumber),
             lastUpdate: chat.lastUpdate,
@@ -365,6 +393,7 @@ export const adminRouter = createTRPCRouter({
           ),
           description: chat.description,
           status: chat.status,
+          isArchived: isChatArchived(chat),
           chatType: chat.type,
           caseNumber: formatCaseNumber(chat.caseNumber),
           id: chat.uuid,
@@ -384,7 +413,7 @@ export const adminRouter = createTRPCRouter({
       });
     }),
 
-  toggleChatCapability: adminChatProcedure
+  toggleChatCapability: chatSettingsProcedure
     .input(
       z.object({
         chatId: z.uuid(),
@@ -634,10 +663,22 @@ export const adminRouter = createTRPCRouter({
         .filter((membership) => membership.userId !== user.uuid)
         .map((membership) => membership.userId);
 
-      // A member who deleted the chat never sees it in their list again, so a push for it
-      // would lead nowhere.
+      const returnedToUserIds = new Set(
+        await unhideMembershipsOnNewMessage({
+          prisma,
+          chatId: input.chatId,
+          chatType: chat.type,
+          senderId: user.uuid,
+        }),
+      );
+      // Who keeps the chat hidden also muted it, and hears nothing; as in `createMessage`.
+      const isHelpChat = isHelpChatType(chat.type);
       const pushRecipientUserIds = chat.chatMemberships
-        .filter((membership) => membership.userId !== user.uuid && !membership.hasDeleted)
+        .filter(
+          (membership) =>
+            membership.userId !== user.uuid &&
+            (isHelpChat || !membership.hasDeleted || returnedToUserIds.has(membership.userId)),
+        )
         .map((membership) => membership.userId);
 
       // the same push text as `createMessage`: an image's content is its storage key
@@ -650,6 +691,7 @@ export const adminRouter = createTRPCRouter({
             ? PushNotificationKind.EMERGENCY
             : PushNotificationKind.CHAT,
         chatName: chat.name,
+        ...(isHelpChat ? { ignoreMute: true } : {}),
         ...(isImage ? {} : { senderName: user.name }),
         // No notificationType, like the in-app send in `create-message`: a reply from the
         // CMS Alert Management view rings like any chat message. Only the alert that
@@ -707,7 +749,7 @@ export const adminRouter = createTRPCRouter({
     .input(chatImageUploadInputSchema)
     .mutation(({ input }) => createChatImageUploadUrl(input)),
 
-  closeChat: adminChatProcedure
+  closeChat: chatSettingsProcedure
     .input(z.object({ chatId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
       const { prisma, user } = ctx;
@@ -838,7 +880,7 @@ export const adminRouter = createTRPCRouter({
       return updatedChat;
     }),
 
-  reopenChat: adminChatProcedure
+  reopenChat: chatSettingsProcedure
     .input(z.object({ chatId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
       const { prisma, user } = ctx;
@@ -923,6 +965,7 @@ export const adminRouter = createTRPCRouter({
           lastUpdate: new Date(),
         },
       });
+      await unhideAllMemberships({ prisma, chatId: input.chatId, actorId: SYSTEM_SENDER_ID });
 
       // Publish real-time system message event via PostgreSQL NOTIFY
       chatPubSub
@@ -960,6 +1003,7 @@ export const adminRouter = createTRPCRouter({
           chat: {
             status: ChatStatus.OPEN,
             capabilities: chat.capabilities,
+            archivedAt: null,
           },
         })
         .catch((error: unknown) => {
@@ -1115,7 +1159,8 @@ export const adminRouter = createTRPCRouter({
           chatId,
           chatPermission: ChatMembershipPermission.MEMBER,
         },
-        update: {},
+        // already a member who hid the chat: it returns with the new_chat event below
+        update: { hasDeleted: false },
       });
 
       // Create a SYSTEM_MSG so it gets stored in history and displayed in the UI

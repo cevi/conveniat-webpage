@@ -1,14 +1,17 @@
 'use client';
 import { AppFooterController } from '@/components/footer/hide-footer-context';
 import type { ChatDetails as ChatDetailsData } from '@/features/chat/api/types';
+import { chatAvailability } from '@/features/chat/utils/chat-availability';
 import { chatErrorTexts } from '@/lib/chat-error-texts';
 import { userErrorMessage } from '@/utils/user-error-message';
 import type React from 'react';
 import { useMemo, useState } from 'react';
 
 import { IconTile } from '@/components/ui/icon-tile';
+import { SectionLabel } from '@/components/ui/section-label';
 import type { Contact } from '@/features/chat/api/queries/list-contacts';
-import { DeleteChat } from '@/features/chat/components/chat-details-view/delete-chat';
+import { CloseChat } from '@/features/chat/components/chat-details-view/close-chat';
+import { HideChat } from '@/features/chat/components/chat-details-view/hide-chat';
 import { LeaveChat } from '@/features/chat/components/chat-details-view/leave-chat';
 import { AddParticipants } from '@/features/chat/components/chat-details-view/sections/add-participants';
 import { ChatCapabilities } from '@/features/chat/components/chat-details-view/sections/chat-capabilities';
@@ -21,31 +24,31 @@ import { ParticipantsList } from '@/features/chat/components/chat-details-view/s
 import { PartnerPicture } from '@/features/chat/components/chat-details-view/sections/partner-picture';
 import { chatScreenClassName } from '@/features/chat/components/chat-view/chat-client-component';
 import { ChatDetailsPageSkeleton } from '@/features/chat/components/chat-view/chat-details-skeleton';
-import {
-  chatErrorTitleText,
-  chatOfflineDescriptionText,
-  QueryUnavailable,
-} from '@/features/chat/components/ui/query-unavailable';
+import { ChatQueryUnavailable } from '@/features/chat/components/ui/chat-query-unavailable';
 import { useChatId } from '@/features/chat/context/chat-id-context';
+import { useHideChatContext } from '@/features/chat/context/hide-chat-context';
 import { useAddParticipants } from '@/features/chat/hooks/use-add-participants';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useCreateChat } from '@/features/chat/hooks/use-create-chat';
 import { useRemoveParticipants } from '@/features/chat/hooks/use-remove-participant';
 import { useUpdateChatMutation } from '@/features/chat/hooks/use-update-chat-mutation';
+import { useUserCanArchiveChat } from '@/features/chat/hooks/use-user-can-archive';
+import { findCachedChat } from '@/features/chat/utils/cached-chat-lists';
+import { describeChatType } from '@/features/chat/utils/chat-type-text';
 import {
   describeContactFunktionen,
   describeContactHof,
   matchesContactSearch,
 } from '@/features/chat/utils/contact-search';
-import { queryAvailability } from '@/features/chat/utils/query-availability';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
+import { canHideChat, canLeaveChat, isHelpChatType } from '@/lib/chat-action-permissions';
 import { isChatArchived } from '@/lib/chat-shared';
 import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { Megaphone, Siren, Users } from 'lucide-react';
+import { Info, Megaphone, Siren, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { useCurrentLocale } from '@/hooks/use-current-locale';
@@ -66,14 +69,44 @@ const addFailedText: StaticTranslationString = {
   fr: "Les personnes sélectionnées n'ont pas pu être ajoutées.",
 };
 
-const chatTypeText: Record<string, StaticTranslationString | undefined> = {
-  GROUP: { de: 'Gruppe', en: 'Group', fr: 'Groupe' },
-  ONE_TO_ONE: { de: 'Privater Chat', en: 'Private chat', fr: 'Chat privé' },
-  COURSE_GROUP: { de: 'Workshop-Chat', en: 'Workshop chat', fr: "Chat d'atelier" },
-  SUPPORT_GROUP: { de: 'Support', en: 'Support', fr: 'Support' },
-  EMERGENCY: { de: 'Notfall', en: 'Emergency', fr: 'Urgence' },
-  ANNOUNCEMENT: { de: 'Ankündigungen', en: 'Announcements', fr: 'Annonces' },
+const forYouText: StaticTranslationString = { de: 'Für dich', en: 'For you', fr: 'Pour toi' };
+
+const leaveLabelText: StaticTranslationString = {
+  de: 'Verlassen',
+  en: 'Leave',
+  fr: 'Quitter',
 };
+
+const leaveAndCloseLabelText: StaticTranslationString = {
+  de: 'Verlassen & Schliessen',
+  en: 'Leave & close',
+  fr: 'Quitter & fermer',
+};
+
+const openEmergencyText: StaticTranslationString = {
+  de: 'Offene Notfall-Chats können nicht ausgeblendet werden. Sobald das Piket den Fall abschliesst, kannst du ihn ausblenden.',
+  en: 'Open emergency chats cannot be hidden. As soon as the on-call team closes the case, you can hide it.',
+  fr: 'Les chats d’urgence ouverts ne peuvent pas être masqués. Dès que le piquet clôt le cas, tu pourras le masquer.',
+};
+
+const openSupportText: StaticTranslationString = {
+  de: 'Offene Support-Chats können nicht ausgeblendet werden. Sobald dein Anliegen abgeschlossen ist, kannst du den Chat ausblenden.',
+  en: 'Open support chats cannot be hidden. As soon as your request is closed, you can hide the chat.',
+  fr: 'Les chats de support ouverts ne peuvent pas être masqués. Dès que ta demande est close, tu pourras masquer le chat.',
+};
+
+const actionCardClassName = 'border-line overflow-hidden rounded-[14px] border bg-white';
+
+/** Why there is no "Chat ausblenden" while somebody waits for help in the chat. */
+const OpenHelpChatNotice: React.FC<{ isEmergency: boolean; locale: Locale }> = ({
+  isEmergency,
+  locale,
+}) => (
+  <div className="bg-quiet flex items-start gap-3 rounded-[14px] px-4 py-3 text-[13px] text-green-700">
+    <Info className="h-5 w-5 shrink-0" aria-hidden="true" />
+    <p>{(isEmergency ? openEmergencyText : openSupportText)[locale]}</p>
+  </div>
+);
 
 const createdByYouText: StaticTranslationString = {
   de: 'erstellt von dir',
@@ -158,15 +191,14 @@ export const ChatDetails: React.FC = () => {
   const router = useRouter();
   const chatDetailQuery = useChatDetail(chatId);
   const { data: chatDetails } = chatDetailQuery;
-  const availability = queryAvailability(chatDetailQuery);
+  const availability = chatAvailability(chatDetailQuery);
 
   const [isAddSheetOpen, setIsAddSheetOpen] = useState(false);
   const [memberInSheet, setMemberInSheet] = useState<DetailsParticipant | undefined>();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedContactsToAdd, setSelectedContactsToAdd] = useState<Contact[]>([]);
-  const { data: allContacts, isLoading: isLoadingContacts } = useQuery(
-    trpc.chat.contacts.queryOptions({}),
-  );
+  const contactsQuery = useQuery(trpc.chat.contacts.queryOptions({}));
+  const { data: allContacts } = contactsQuery;
   const updateChatMutation = useUpdateChatMutation();
   const addParticipantsMutation = useAddParticipants();
   const removeParticipantMutation = useRemoveParticipants();
@@ -174,6 +206,8 @@ export const ChatDetails: React.FC = () => {
   const { data: maxGroupMembers } = useQuery(trpc.chat.getGroupMemberLimit.queryOptions());
   const { createChat } = useCreateChat();
   const queryClient = useQueryClient();
+  const { unhideChat } = useHideChatContext();
+  const canClose = useUserCanArchiveChat(chatId);
 
   const isGroupChat = (chatDetails?.participants.length ?? 0) > 2;
   const isAnnouncement = chatDetails?.type === ChatType.ANNOUNCEMENT;
@@ -203,14 +237,7 @@ export const ChatDetails: React.FC = () => {
         <AppFooterController hideAppFooter />
         <ChatDetailsHeader chatId={chatId} locale={locale} />
         <div className="flex flex-1 items-center justify-center">
-          <QueryUnavailable
-            availability={availability}
-            offlineDescription={chatOfflineDescriptionText[locale]}
-            errorTitle={chatErrorTitleText[locale]}
-            onRetry={() => void chatDetailQuery.refetch()}
-            isRetrying={chatDetailQuery.isFetching}
-            locale={locale}
-          />
+          <ChatQueryUnavailable query={chatDetailQuery} locale={locale} />
         </div>
       </div>
     );
@@ -220,8 +247,14 @@ export const ChatDetails: React.FC = () => {
   const currentUserMembership = chatDetails.participants.find((p) => p.id === currentUser);
   const isAdmin = isChatAdmin(currentUserMembership?.chatPermission);
   const isGroup = chatDetails.type === ChatType.GROUP;
-  // mirrors the checks in `leaveChat`
-  const canLeave = isGroup && !isChatArchived(chatDetails);
+  const chatState = {
+    chatType: chatDetails.type,
+    status: chatDetails.status,
+    isArchived: isChatArchived(chatDetails),
+  };
+  const canLeave = canLeaveChat(chatState);
+  // a hidden chat can always be put back, whatever became of it since
+  const canChangeHidden = chatDetails.isHidden === true || canHideChat(chatState);
   // mirrors `addParticipants` and `removeParticipant`: a group's admins, and never its owner
   const canManage = isGroup && isAdmin && !isChatArchived(chatDetails);
   // mirrors the check in `addParticipants`: only groups created by participants are capped
@@ -240,7 +273,7 @@ export const ChatDetails: React.FC = () => {
   const owner = chatDetails.participants.find(
     (p) => p.chatPermission === ChatMembershipPermission.OWNER,
   );
-  let meta = chatTypeText[chatDetails.type]?.[locale] ?? '';
+  let meta = describeChatType(chatDetails, locale);
   const createdOn = formatCreationDate(chatDetails.createdAt, locale);
   if (isGroup && owner !== undefined) {
     const createdBy =
@@ -288,16 +321,17 @@ export const ChatDetails: React.FC = () => {
     const contact = contactById.get(participantId);
     if (contact === undefined) return undefined;
     return (): void => {
-      const existing = queryClient
-        .getQueryData(trpc.chat.chats.queryKey({}))
-        ?.find(
-          (chat) =>
-            chat.chatType === ChatType.ONE_TO_ONE &&
-            chat.partner?.userId === participantId &&
-            chat.isArchived !== true,
-        );
+      const existing = findCachedChat(
+        { trpc, queryClient },
+        (chat) =>
+          chat.chatType === ChatType.ONE_TO_ONE &&
+          chat.partner?.userId === participantId &&
+          chat.isArchived !== true,
+      );
+      // writing to somebody brings their chat back, as starting one from the contacts does
+      if (existing?.isHidden === true) unhideChat(existing.chat.id);
       router.push(
-        `/app/chat/${existing?.id ?? createChat({ chatName: undefined, members: [contact] })}`,
+        `/app/chat/${existing?.chat.id ?? createChat({ chatName: undefined, members: [contact] })}`,
       );
     };
   };
@@ -367,11 +401,31 @@ export const ChatDetails: React.FC = () => {
             locale={locale}
           />
 
-          {(canLeave || !isAnnouncement) && (
-            <div className="border-line divide-line divide-y overflow-hidden rounded-[14px] border bg-white">
-              {canLeave && <LeaveChat />}
-              {!isAnnouncement && <DeleteChat />}
-            </div>
+          {canChangeHidden && (
+            <section>
+              <SectionLabel className="px-1 pb-2">{forYouText[locale]}</SectionLabel>
+              <div className={actionCardClassName}>
+                <HideChat />
+              </div>
+            </section>
+          )}
+          {!canChangeHidden && isHelpChatType(chatDetails.type) && (
+            <OpenHelpChatNotice
+              isEmergency={chatDetails.type === ChatType.EMERGENCY}
+              locale={locale}
+            />
+          )}
+
+          {(canLeave || canClose) && (
+            <section>
+              <SectionLabel className="px-1 pb-2">
+                {(canClose ? leaveAndCloseLabelText : leaveLabelText)[locale]}
+              </SectionLabel>
+              <div className={cn(actionCardClassName, 'divide-line divide-y')}>
+                {canLeave && <LeaveChat />}
+                {canClose && <CloseChat />}
+              </div>
+            </section>
           )}
         </div>
       </div>
@@ -386,7 +440,7 @@ export const ChatDetails: React.FC = () => {
           addableContacts={addableContacts}
           onToggleSelection={handleToggleContactSelection}
           onAddParticipants={handleAddParticipants}
-          isLoadingContacts={isLoadingContacts}
+          contactsQuery={contactsQuery}
           isAdding={addParticipantsMutation.isPending}
           addError={addError}
           isAtGroupLimit={isAtGroupLimit}

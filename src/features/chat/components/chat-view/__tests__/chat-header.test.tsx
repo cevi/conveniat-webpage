@@ -140,6 +140,39 @@ describe('ChatHeader', () => {
     expect(container.querySelector('.animate-pulse')).not.toBeNull();
   });
 
+  it('says in its label that a chat is closed, before and once the details are there', async () => {
+    const { container } = renderHeader([
+      listEntry({ name: 'Hofleitung Züri 11', chatType: 'GROUP', isArchived: true }),
+    ]);
+    const label = 'Hofleitung Züri 11, Geschlossen, Chat-Details öffnen';
+    expect(detailsLink()).toHaveAccessibleName(label);
+    expect(container.querySelector('.lucide-lock')).not.toBeNull();
+
+    await detailsArrive({
+      id: CHAT_ID,
+      name: 'Hofleitung Züri 11',
+      type: 'GROUP',
+      archivedAt: new Date(0),
+      capabilities: [] as string[],
+      participants: [participant(ME, 'Max Muster v/o Igel')],
+    } as ChatDetails);
+
+    expect(detailsLink()).toHaveAccessibleName(label);
+  });
+
+  it('names a chat the user hid from the hidden chats', async () => {
+    renderHeader([]);
+    await act(async () => {
+      const { trpc, queryClient } = testTrpc;
+      queryClient.setQueryData(trpc.chat.hiddenChats.queryKey({}), [
+        listEntry({ name: 'Cevi Uster', chatType: 'GROUP' }),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(detailsLink()).toHaveAccessibleName('Cevi Uster, Chat-Details öffnen');
+  });
+
   it('goes back in the history where the list is the previous entry', () => {
     renderHeader(
       undefined,

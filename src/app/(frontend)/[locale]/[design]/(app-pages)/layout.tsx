@@ -1,4 +1,5 @@
 import { AppWebViewNavigation } from '@/components/app-webview-navigation';
+import { PlainBackground } from '@/components/ui/plain-background';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { DesignCodes } from '@/utils/design-codes';
@@ -28,6 +29,8 @@ const AppLayout: React.FC<LayoutProperties> = ({ children, modal }) => {
           ones too. A full-bleed page like the Karte covers the band and moves only its
           controls down by --app-logo-overhang. */}
       <div className="max-xl:site:[--app-content-top:calc(90px+var(--app-top-inset))] max-xl:site:[--app-logo-overhang:28px] mb-(--app-tab-bar-height) [--app-logo-overhang:0px]">
+        {/* an app screen has no background mark, also when opened in the website design */}
+        <PlainBackground />
         <div aria-hidden="true" className="h-(--app-logo-overhang) bg-white" />
         {children}
       </div>

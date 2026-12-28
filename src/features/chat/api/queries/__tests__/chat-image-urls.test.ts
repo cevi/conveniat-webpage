@@ -198,10 +198,10 @@ describe('chat image downloads', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it('lets an admin see the images of a chat they are not in', async () => {
+  it('answers not found to an admin for a private chat they are not in', async () => {
     await expect(
       callerAs(admin).getDownloadUrl({ chatId: CHAT_ID, key: ownImage }),
-    ).resolves.toHaveProperty('url');
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('lets the web core team see the images of a support chat it is not in', async () => {
@@ -269,7 +269,7 @@ describe('chat image downloads', () => {
 
   it('refuses an admin a key outside the chat as well', async () => {
     await expect(
-      callerAs(admin).getDownloadUrl({ chatId: CHAT_ID, key: 'exports/participants.csv' }),
+      callerAs(admin).getDownloadUrl({ chatId: SUPPORT_CHAT_ID, key: 'exports/participants.csv' }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });
