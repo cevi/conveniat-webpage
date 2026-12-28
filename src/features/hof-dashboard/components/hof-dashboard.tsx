@@ -1,4 +1,5 @@
 'use client';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
 import { REGION_NAMES } from '@/config/regions';
 import type { HofDashboardData } from '@/features/hof-dashboard/api/hof-dashboard-data';
@@ -73,11 +74,11 @@ import {
 import { waitingEntries } from '@/features/hof-dashboard/utils/waiting-entries';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useLogin } from '@/hooks/use-login';
 import { useTRPC } from '@/trpc/client';
 import { HitobitoNextAuthUserSchema } from '@/types/hitobito-next-auth-user';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { handleLogin } from '@/utils/login-handler';
 import { cn } from '@/utils/tailwindcss-override';
 import { CheckCheck } from 'lucide-react';
 import { useSession } from 'next-auth/react';
@@ -783,14 +784,22 @@ const HofDashboardContent: React.FC = () => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const { data: session } = useSession();
   const status = useAuthStatus();
+  const { login, isConnecting } = useLogin();
 
   if (status === 'loading') return <DashboardSkeleton locale={locale} />;
   if (status === 'unauthenticated') {
     return (
       <Message>
         <p>{translate('loginRequired', locale)}</p>
-        <button type="button" className={PRIMARY_BUTTON_CLASS} onClick={() => handleLogin()}>
-          {translate('login', locale)}
+        <button
+          type="button"
+          className={PRIMARY_BUTTON_CLASS}
+          disabled={isConnecting}
+          onClick={() => login()}
+        >
+          <LoginButtonContent isConnecting={isConnecting} locale={locale}>
+            {translate('login', locale)}
+          </LoginButtonContent>
         </button>
       </Message>
     );

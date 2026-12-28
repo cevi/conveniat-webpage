@@ -1,7 +1,6 @@
 /**
  * @jest-environment jsdom
  */
-import { toast } from '@/components/ui/toast';
 import { handleLogin } from '@/utils/login-handler';
 import { waitFor } from '@testing-library/react';
 import { getCsrfToken, getProviders, signIn } from 'next-auth/react';
@@ -12,7 +11,6 @@ jest.mock('next-auth/react', () => ({
   signIn: jest.fn(() => Promise.resolve()),
   signOut: jest.fn(),
 }));
-jest.mock('@/components/ui/toast', () => ({ toast: { error: jest.fn() } }));
 jest.mock('@/lib/flush-personal-data', () => ({ flushPersonalData: jest.fn() }));
 
 describe('starting the Cevi.DB login', () => {
@@ -27,7 +25,7 @@ describe('starting the Cevi.DB login', () => {
     jest.mocked(getProviders).mockResolvedValue(providers);
     jest.mocked(getCsrfToken).mockResolvedValue('token');
 
-    handleLogin('/entrypoint');
+    handleLogin('/entrypoint', jest.fn());
 
     await waitFor(() =>
       expect(signIn).toHaveBeenCalledWith('cevi-db', { callbackUrl: '/entrypoint' }),
@@ -60,24 +58,6 @@ describe('starting the Cevi.DB login', () => {
     await waitFor(() => expect(onUnreachable).toHaveBeenCalledTimes(1));
   });
 
-  it('says so on the page, in its language, and tries again from there', async () => {
-    document.documentElement.lang = 'fr';
-    jest.mocked(getProviders).mockResolvedValueOnce(null).mockResolvedValue(providers);
-    jest.mocked(getCsrfToken).mockResolvedValue('token');
-
-    handleLogin('/app/story');
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    const [message, options] = jest.mocked(toast.error).mock.calls[0] ?? [];
-    expect(message).toContain('n’a pas abouti');
-    expect(signIn).not.toHaveBeenCalled();
-
-    options?.action?.onClick();
-    await waitFor(() =>
-      expect(signIn).toHaveBeenCalledWith('cevi-db', { callbackUrl: '/app/story' }),
-    );
-  });
-
   it('gives up on a server that never answers, and does not leave the page later', async () => {
     jest.useFakeTimers();
     const { promise, resolve: answer } = Promise.withResolvers<typeof providers>();
@@ -99,8 +79,8 @@ describe('starting the Cevi.DB login', () => {
     jest.mocked(getProviders).mockResolvedValue(providers);
     jest.mocked(getCsrfToken).mockResolvedValue('token');
 
-    handleLogin('/entrypoint');
-    handleLogin('/entrypoint');
+    expect(handleLogin('/entrypoint', jest.fn())).toBe(true);
+    expect(handleLogin('/entrypoint', jest.fn())).toBe(false);
 
     await waitFor(() => expect(signIn).toHaveBeenCalled());
     expect(getProviders).toHaveBeenCalledTimes(1);

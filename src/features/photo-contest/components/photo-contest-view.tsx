@@ -1,14 +1,15 @@
 'use client';
 import { Button } from '@/components/ui/buttons/button';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { EmptyState } from '@/components/ui/empty-state';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
 import { toast } from '@/components/ui/toast';
 import { photoContestErrorTexts } from '@/features/photo-contest/error-texts';
 import { useAuthStatus } from '@/hooks/use-auth-status';
+import { useLogin } from '@/hooks/use-login';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
-import { handleLogin } from '@/utils/login-handler';
 import { isUnavailable, queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { userErrorMessage } from '@/utils/user-error-message';
@@ -236,6 +237,7 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
   );
 
   const authStatus = useAuthStatus();
+  const { login, isConnecting } = useLogin();
   const isAuthenticated = authStatus === 'authenticated';
 
   const [selectedSlug, setSelectedSlug] = useState<string | undefined>(initialContestSlug);
@@ -365,7 +367,7 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
   const handleAddPoint = (imageId: string): void => {
     if (!isAuthenticated) {
       toast.error(t('loginRequiredToast'));
-      handleLogin();
+      login();
       return;
     }
 
@@ -510,8 +512,16 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
                 <LogIn className="text-conveniat-green size-4 shrink-0" />
                 <span>{t('loginHint')}</span>
               </div>
-              <Button type="button" variant="primary" size="touch" onClick={() => handleLogin()}>
-                {t('login')}
+              <Button
+                type="button"
+                variant="primary"
+                size="touch"
+                disabled={isConnecting}
+                onClick={() => login()}
+              >
+                <LoginButtonContent isConnecting={isConnecting} locale={locale}>
+                  {t('login')}
+                </LoginButtonContent>
               </Button>
             </div>
           )}

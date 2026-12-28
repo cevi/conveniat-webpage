@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { useNativeAppLoginEvents } from '@/features/onboarding/hooks/use-native-app-login-events';
+import { useNativeAppLoginEvents } from '@/hooks/use-native-app-login-events';
 import { act, renderHook } from '@testing-library/react';
 
 let visibilityState: DocumentVisibilityState = 'visible';

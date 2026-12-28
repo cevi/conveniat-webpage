@@ -1,13 +1,14 @@
 'use client';
 
 import { Button } from '@/components/ui/buttons/button';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { storyTexts } from '@/features/story/story-texts';
 import type { StoryAccess, StoryFigureSummary } from '@/features/story/types';
+import { useLogin } from '@/hooks/use-login';
 import type { Locale } from '@/types/types';
-import { handleLogin } from '@/utils/login-handler';
 import { cn } from '@/utils/tailwindcss-override';
 import { Lock, LogIn } from 'lucide-react';
 import type React from 'react';
@@ -94,6 +95,7 @@ export const StoryAccessGate: React.FC<{ access: StoryAccess; locale: Locale }> 
   access,
   locale,
 }) => {
+  const { login, isConnecting } = useLogin();
   if (access === 'signedOut') {
     return (
       <EmptyState
@@ -101,9 +103,10 @@ export const StoryAccessGate: React.FC<{ access: StoryAccess; locale: Locale }> 
         title={storyTexts.signInTitle[locale]}
         description={storyTexts.leadersOnlyText[locale]}
         action={
-          <Button variant="primary" size="touch" onClick={() => handleLogin()}>
-            <LogIn aria-hidden />
-            {storyTexts.signIn[locale]}
+          <Button variant="primary" size="touch" disabled={isConnecting} onClick={() => login()}>
+            <LoginButtonContent isConnecting={isConnecting} locale={locale} icon={LogIn}>
+              {storyTexts.signIn[locale]}
+            </LoginButtonContent>
           </Button>
         }
       />
