@@ -98,3 +98,56 @@ describe('GroupService.listPeopleWithRole across pages', () => {
     );
   });
 });
+
+/** A Cevi.DB client whose `people.json` answers with a status and whose roles API has pages. */
+const clientWithRoles = (status: number, pages: unknown[]): HitobitoClient => {
+  const apiRequest = jest.fn();
+  for (const page of pages) apiRequest.mockResolvedValueOnce(page);
+  return {
+    config: { apiToken: 'token', baseUrl: 'https://db.cevi.ch' },
+    getFrontendHeaders: (): Record<string, string> => ({}),
+    frontendRequest: jest
+      .fn()
+      .mockResolvedValue({ response: { ok: status === 200, status }, body: '{}' }),
+    apiRequest,
+  } as unknown as HitobitoClient;
+};
+
+const roleResource = (personId: number, groupId = 5001): unknown => ({
+  attributes: { person_id: personId, group_id: groupId, name: 'Externe/-r', type: 'Externer' },
+});
+
+describe('GroupService.listRoles', () => {
+  it('reads the roles of every page', async () => {
+    const client = clientWithRoles(200, [
+      { data: [roleResource(11)], links: { next: '/api/roles?page=2' } },
+      { data: [roleResource(12)], links: {} },
+    ]);
+
+    await expect(new GroupService(client).listRoles('5001')).resolves.toEqual([
+      { personId: 11, roleName: 'Externe/-r', roleClass: 'Externer' },
+      { personId: 12, roleName: 'Externe/-r', roleClass: 'Externer' },
+    ]);
+  });
+
+  it('knows no roles of a group the token may not see in full', async () => {
+    // the roles API would answer with the few people the token happens to see
+    const client = clientWithRoles(403, [{ data: [roleResource(11)] }]);
+
+    await expect(new GroupService(client).listRoles('5001')).resolves.toBeUndefined();
+  });
+
+  it('throws on an outage, another shape or roles of another group', async () => {
+    await expect(new GroupService(clientWithRoles(502, [])).listRoles('5001')).rejects.toThrow(
+      '502',
+    );
+    await expect(new GroupService(clientWithRoles(200, [{}])).listRoles('5001')).rejects.toThrow(
+      'unexpected shape',
+    );
+    await expect(
+      new GroupService(clientWithRoles(200, [{ data: [roleResource(11, 6001)] }])).listRoles(
+        '5001',
+      ),
+    ).rejects.toThrow('unexpected shape');
+  });
+});

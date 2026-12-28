@@ -340,6 +340,9 @@ decide what an editor gets has to ask `getGrantedLevel` as well: `hideLeaderNote
 field that a hook takes away is emptied by the next save. Roles add up: a rule must
 not require two roles at once, because nobody can then tell from a person's groups what they may
 do. `canOpenAdminPanel` decides who gets into `/admin` and grants nothing else.
+A person's groups are stored at login and with every session renewal, and `syncAccessGroupMembers`
+reads the members of the groups with rights every hour. It covers only the groups the API token may
+read in full, those in the layer of "conveniat27" (4331), so put a new group with rights there.
 `/admin/access-overview` renders every Cevi.DB group and any person against the real rules, so
 open it after you change one and check the group you meant to change, and no other.
 

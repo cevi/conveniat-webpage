@@ -67,6 +67,28 @@ const PeopleJsonSchema = z.object({
     .nullish(),
 });
 
+/** A role somebody holds in a group. */
+export interface GroupRole {
+  personId: number;
+  roleName: string;
+  roleClass: string;
+}
+
+/** Read strictly: a role that lost its person would otherwise count as a role that ended. */
+const RolesResponseSchema = z.object({
+  data: z.array(
+    z.object({
+      attributes: z.object({
+        person_id: z.coerce.number().int().positive(),
+        group_id: z.coerce.number().int().positive(),
+        name: z.string(),
+        type: z.string(),
+      }),
+    }),
+  ),
+  links: z.object({ next: z.string().nullish() }).nullish(),
+});
+
 /** A safety stop for `people.json`, far above any real group. */
 const MAX_PEOPLE_PAGES = 100;
 
@@ -159,6 +181,63 @@ export class GroupService {
       nextPage = link === '' ? undefined : link;
     }
     return holders;
+  }
+
+  /**
+   * Every role held in a group itself, not in its subgroups, or `undefined` when the API token
+   * may not see all of its people.
+   *
+   * `/api/roles` answers for any group, but leaves out whoever the token may not see without
+   * saying so. `people.json` refuses such a group with a 403, so it is asked first.
+   */
+  async listRoles(groupId: string): Promise<GroupRole[] | undefined> {
+    assertGroupId(groupId);
+    const { response } = await this.client.frontendRequest(
+      'GET',
+      `/groups/${groupId}/people.json`,
+      {
+        headers: {
+          ...this.client.getFrontendHeaders(),
+          'X-Token': this.client.config.apiToken,
+        },
+      },
+    );
+    if (response.status === 403) return undefined;
+    if (!response.ok) {
+      throw new Error(
+        `Failed to fetch the people of group ${groupId}: status ${String(response.status)}`,
+      );
+    }
+
+    const roles: GroupRole[] = [];
+    let nextUrl: string | undefined = '/api/roles';
+    let isFirstPage = true;
+    while (nextUrl !== undefined) {
+      const parsed = RolesResponseSchema.safeParse(
+        await this.client.apiRequest<unknown>(
+          'GET',
+          nextUrl,
+          isFirstPage ? { params: { 'filter[group_id][eq]': groupId, 'page[size]': '100' } } : {},
+        ),
+      );
+      if (
+        !parsed.success ||
+        parsed.data.data.some(({ attributes }) => String(attributes.group_id) !== groupId)
+      ) {
+        throw new Error(`Cevi.DB answered the roles of group ${groupId} in an unexpected shape`);
+      }
+      for (const { attributes } of parsed.data.data) {
+        roles.push({
+          personId: attributes.person_id,
+          roleName: attributes.name,
+          roleClass: attributes.type,
+        });
+      }
+      const next: string = parsed.data.links?.next ?? '';
+      nextUrl = next === '' ? undefined : next;
+      isFirstPage = false;
+    }
+    return roles;
   }
 
   /** One page of `people.json`; the client refuses a next-page link on another origin. */
