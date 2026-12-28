@@ -15,6 +15,7 @@ group may hold several roles.
   admin panel
 - region managers: see on the Hof dashboard where the Höfe of their region stand, and nothing
   more; the one role whose group also says what for, its region
+- Notfallzentrale: is alerted about an emergency while nobody is on emergency piket
 - safety team: security and first aid, who read the NFC wristbands in the app
 - Forum-Zentrale: moderates every topic of the forum in the app all year, from its Zentrale
 - Helferpool: plans the Schichteinsätze, their Schichtleitung and what each Hof owes, and exports
@@ -42,6 +43,7 @@ export enum Roles {
   MaterialTeam = 'material-team',
   HofDashboardReviewer = 'hof-dashboard-reviewer',
   RegionManager = 'region-manager',
+  EmergencyCenter = 'emergency-center',
   SafetyTeam = 'safety-team',
   ForumZentrale = 'forum-zentrale',
   HelperPool = 'helper-pool',
@@ -57,6 +59,7 @@ export const ROLE_ENVIRONMENT_VARIABLES = {
   [Roles.MaterialTeam]: 'CEVIDB_GROUP_MATERIAL_TEAM',
   [Roles.HofDashboardReviewer]: 'CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS',
   [Roles.RegionManager]: 'CEVIDB_GROUP_REGION_MANAGERS',
+  [Roles.EmergencyCenter]: 'CEVIDB_GROUP_EMERGENCY_CENTER',
   [Roles.SafetyTeam]: 'CEVIDB_GROUP_SAFETY_TEAM',
   [Roles.ForumZentrale]: 'CEVIDB_GROUP_FORUM_ZENTRALE',
   [Roles.HelperPool]: 'CEVIDB_GROUP_HELPER_POOL',

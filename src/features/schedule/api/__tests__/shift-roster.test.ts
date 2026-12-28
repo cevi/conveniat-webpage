@@ -2,6 +2,7 @@ jest.mock('@/config/environment-variables', () => ({
   environmentVariables: {
     CEVIDB_GROUP_FULL_ADMIN: [541],
     CEVIDB_GROUP_WEB_CORE_TEAM: [105],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
     CEVIDB_GROUP_HELPER_POOL: [112],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },

@@ -1,6 +1,9 @@
+import type { AlertedTeam } from '@/features/emergency/api/alert-recipients';
+import { findAlertRecipients } from '@/features/emergency/api/alert-recipients';
 import type { EmergencyCardDto } from '@/features/emergency/api/emergency-card-dto';
 import { toEmergencyCardDto } from '@/features/emergency/api/emergency-card-dto';
 import { getAlertSettingsCached } from '@/features/payload-cms/api/cached-globals';
+import { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { AlertSetting } from '@/features/payload-cms/payload-types';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT } from '@/lib/chat-shared';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
@@ -16,12 +19,11 @@ import {
 import { sendNotification } from '@/lib/push/send-notification';
 import { createTRPCRouter, publicProcedure, trpcBaseProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
+import type { Locale, StaticTranslationString } from '@/types/types';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
 import { getPayload } from 'payload';
 import { z } from 'zod';
-// eslint-disable-next-line import/no-restricted-paths
-import { getActivePiketMembers } from '@/features/chat/api/utils/piket-service';
 
 const logger = createLogger('emergency:router');
 
@@ -62,6 +64,40 @@ const resolveEmergencyChatName = (locale: string, nickname: string): string => {
     return `Urgence de ${nickname}`;
   }
   return `Emergency from ${nickname}`;
+};
+
+const STAND_IN_ALERTED: Record<Exclude<AlertedTeam, 'piket'>, StaticTranslationString> = {
+  [Roles.EmergencyCenter]: {
+    de: 'Die Notfallzentrale wurde alarmiert',
+    en: 'The emergency centre was alerted',
+    fr: 'La centrale d’urgence a été alertée',
+  },
+  [Roles.FullAdmin]: {
+    de: 'Das Admin-Team wurde alarmiert',
+    en: 'The admin team was alerted',
+    fr: 'L’équipe d’administration a été alertée',
+  },
+};
+
+/**
+ * Says in the chat who was alerted: whoever is on piket by name, a team that stands in for them
+ * in one line. The reporter reads it, so it does not say that nobody was on duty.
+ */
+const describeAlertedMembers = (locale: Locale, team: AlertedTeam, names: string[]): string[] => {
+  if (names.length === 0) return [];
+  if (team !== 'piket') {
+    const person: StaticTranslationString =
+      names.length === 1
+        ? { de: 'Person', en: 'person', fr: 'personne' }
+        : { de: 'Personen', en: 'people', fr: 'personnes' };
+    return [`${STAND_IN_ALERTED[team][locale]} (${names.length} ${person[locale]})`];
+  }
+  const added: StaticTranslationString = {
+    de: 'wurde automatisch hinzugefügt (Piket-Dienst)',
+    en: 'was automatically added (Piket service)',
+    fr: 'a été ajouté automatiquement (Service de piquet)',
+  };
+  return names.map((name) => `${name} ${added[locale]}`);
 };
 
 export const emergencyRouter = createTRPCRouter({
@@ -149,20 +185,14 @@ export const emergencyRouter = createTRPCRouter({
         fallbackLocale: 'de',
       });
 
-      // Fetch currently active piket members for emergency
-      let activePiketMembers = await getActivePiketMembers(ChatType.EMERGENCY, baseTime).catch(
-        (error: unknown) => {
-          logger.error('Failed to query the active emergency piket members', { error });
-          return [];
-        },
+      const { team: alertedTeam, members: alertedMembers } = await findAlertRecipients(
+        payloadAPI,
+        user.uuid,
+        baseTime,
       );
 
-      // Filter out the user creating the alert so they don't get auto-added system messages
-      // or push notifications for their own alert.
-      activePiketMembers = activePiketMembers.filter((member) => member.id !== user.uuid);
-
-      // Ensure all active piket members exist in Postgres User table
-      for (const member of activePiketMembers) {
+      // Ensure everyone who is alerted exists in Postgres User table
+      for (const member of alertedMembers) {
         await prisma.user.upsert({
           where: { uuid: member.id },
           create: {
@@ -226,16 +256,12 @@ export const emergencyRouter = createTRPCRouter({
         });
       }
 
-      // 4. System messages for each auto-added Piket member
-      let piketIndex = 1;
-      for (const member of activePiketMembers) {
-        let messageText = `${member.name} was automatically added (Piket service)`;
-        if (ctx.locale === 'de') {
-          messageText = `${member.name} wurde automatisch hinzugefügt (Piket-Dienst)`;
-        } else if (ctx.locale === 'fr') {
-          messageText = `${member.name} a été ajouté automatiquement (Service de piquet)`;
-        }
-
+      // 4. System messages that say who was alerted
+      for (const [index, messageText] of describeAlertedMembers(
+        ctx.locale,
+        alertedTeam,
+        alertedMembers.map((member) => member.name),
+      ).entries()) {
         additionalMessagesToCreate.push({
           contentVersions: {
             create: {
@@ -243,12 +269,11 @@ export const emergencyRouter = createTRPCRouter({
             },
           },
           type: MessageType.SYSTEM_MSG,
-          createdAt: new Date(baseTime.getTime() + 200 + piketIndex * 10), // +210ms, +220ms, etc.
+          createdAt: new Date(baseTime.getTime() + 210 + index * 10), // +210ms, +220ms, etc.
           messageEvents: {
             create: [{ type: MessageEventType.STORED }],
           },
         });
-        piketIndex++;
       }
 
       const emergencyAlertSystemMessage = {
@@ -289,7 +314,7 @@ export const emergencyRouter = createTRPCRouter({
                 user: { connect: { uuid: user.uuid } },
                 chatPermission: ChatMembershipPermission.MEMBER,
               },
-              ...activePiketMembers.map((member) => ({
+              ...alertedMembers.map((member) => ({
                 user: { connect: { uuid: member.id } },
                 chatPermission: ChatMembershipPermission.MEMBER,
               })),
@@ -300,14 +325,27 @@ export const emergencyRouter = createTRPCRouter({
       });
 
       // Everything after the insert tells someone about the chat, so it waits for the commit:
-      // before it, a rollback would leave the piket woken up for a chat that never existed, and
-      // a piket member tapping the push fast enough would open a chat that is not visible yet.
+      // before it, a rollback would leave people woken up for a chat that never existed, and
+      // someone tapping the push fast enough would open a chat that is not visible yet.
       const chatUuid = chat.uuid;
       const chatName = chat.name;
 
-      // Send push notification to all piket members
-      if (activePiketMembers.length > 0) {
-        const piketRecipientIds = activePiketMembers.map((m) => m.id);
+      // Logged once the alert exists, so a rolled back one leaves no trace of a missing piket.
+      ctx.afterTransactionCommit(() => {
+        if (alertedMembers.length === 0) {
+          logger.error('An emergency alert reached nobody', { 'chat.id': chatUuid });
+        } else if (alertedTeam !== 'piket') {
+          logger.warn('Nobody is on emergency piket, the alert went to the team standing in', {
+            'chat.id': chatUuid,
+            'alert.team': alertedTeam,
+            'alert.recipient.count': alertedMembers.length,
+          });
+        }
+      });
+
+      // Wake up everyone who is alerted
+      if (alertedMembers.length > 0) {
+        const recipientIds = alertedMembers.map((m) => m.id);
 
         let localizedAlertMessage = `Emergency from ${user.name}! (${caseNumber})`;
         if (ctx.locale === 'de') {
@@ -317,29 +355,29 @@ export const emergencyRouter = createTRPCRouter({
         }
 
         ctx.afterTransactionCommit(() => {
-          sendNotification(localizedAlertMessage, piketRecipientIds, chatUuid, undefined, {
+          sendNotification(localizedAlertMessage, recipientIds, chatUuid, undefined, {
             kind: PushNotificationKind.EMERGENCY,
             chatName,
             // The alert that starts the emergency chat is the one push that has to wake a
-            // piket member up, so it goes out on the siren channel rather than the regular
+            // person up, so it goes out on the siren channel rather than the regular
             // chat channel.
             notificationType: 'emergency',
           }).catch((error: unknown) => {
-            logger.error('Failed to send the emergency push notification to the piket members', {
+            logger.error('Failed to send the emergency push notification', {
               error,
-              'notification.recipient.count': piketRecipientIds.length,
+              'notification.recipient.count': recipientIds.length,
             });
           });
         });
       }
 
       // Announce the new chat on the personal channels of everyone who was just
-      // added (alerting user + auto-added piket members): their SSE connections
+      // added (alerting user + everyone alerted): their SSE connections
       // are not subscribed to the freshly created chat, so without this their
       // open chat overviews would only learn about the chat after a reload.
       // Deferred until after the transaction commits so the refetch it triggers
       // cannot read the pre-membership state.
-      const memberIdsToAnnounce = [user.uuid, ...activePiketMembers.map((member) => member.id)];
+      const memberIdsToAnnounce = [user.uuid, ...alertedMembers.map((member) => member.id)];
       ctx.afterTransactionCommit(() => {
         for (const memberId of memberIdsToAnnounce) {
           chatPubSub
