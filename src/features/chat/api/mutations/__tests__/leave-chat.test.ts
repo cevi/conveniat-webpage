@@ -419,7 +419,6 @@ describe('chats that cannot be left', () => {
     ChatType.ANNOUNCEMENT,
     ChatType.COURSE_GROUP,
     ChatType.EMERGENCY,
-    ChatType.SUPPORT_GROUP,
     ChatType.FORUM,
     ChatType.FORUM_CONVERSATION,
   ])('refuses to leave a %s chat', async (type) => {

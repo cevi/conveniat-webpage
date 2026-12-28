@@ -96,22 +96,13 @@ const openEmergencyText: StaticTranslationString = {
   fr: 'Les chats d’urgence ouverts ne peuvent pas être masqués. Dès que le piquet clôt le cas, tu pourras le masquer.',
 };
 
-const openSupportText: StaticTranslationString = {
-  de: 'Offene Support-Chats können nicht ausgeblendet werden. Sobald dein Anliegen abgeschlossen ist, kannst du den Chat ausblenden.',
-  en: 'Open support chats cannot be hidden. As soon as your request is closed, you can hide the chat.',
-  fr: 'Les chats de support ouverts ne peuvent pas être masqués. Dès que ta demande est close, tu pourras masquer le chat.',
-};
-
 const actionCardClassName = 'border-line overflow-hidden rounded-[14px] border bg-white';
 
 /** Why there is no "Chat ausblenden" while somebody waits for help in the chat. */
-const OpenHelpChatNotice: React.FC<{ isEmergency: boolean; locale: Locale }> = ({
-  isEmergency,
-  locale,
-}) => (
+const OpenHelpChatNotice: React.FC<{ locale: Locale }> = ({ locale }) => (
   <div className="bg-quiet flex items-start gap-3 rounded-[14px] px-4 py-3 text-[13px] text-green-700">
     <Info className="h-5 w-5 shrink-0" aria-hidden="true" />
-    <p>{(isEmergency ? openEmergencyText : openSupportText)[locale]}</p>
+    <p>{openEmergencyText[locale]}</p>
   </div>
 );
 
@@ -434,10 +425,7 @@ export const ChatDetails: React.FC = () => {
             </section>
           )}
           {!canChangeHidden && isHelpChatType(chatDetails.type) && (
-            <OpenHelpChatNotice
-              isEmergency={chatDetails.type === ChatType.EMERGENCY}
-              locale={locale}
-            />
+            <OpenHelpChatNotice locale={locale} />
           )}
 
           {(canLeave || canClose) && (

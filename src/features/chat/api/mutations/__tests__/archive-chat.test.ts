@@ -196,7 +196,6 @@ describe('chats nobody closes for the others', () => {
     ChatType.ONE_TO_ONE,
     ChatType.COURSE_GROUP,
     ChatType.EMERGENCY,
-    ChatType.SUPPORT_GROUP,
     ChatType.FORUM_CONVERSATION,
   ])('refuses the owner of a %s chat with a reason', async (type) => {
     chat.type = type;

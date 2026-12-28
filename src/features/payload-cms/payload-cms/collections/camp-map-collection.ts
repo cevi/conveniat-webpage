@@ -403,17 +403,17 @@ export const CampMapAnnotationsCollection: CollectionConfig = {
             {
               name: 'enableSupportChat',
               label: {
-                en: 'Enable Support Chat',
-                de: 'Support-Chat aktivieren',
-                fr: 'Activer le chat de support',
+                en: 'Allow reporting problems',
+                de: 'Problem melden ermöglichen',
+                fr: 'Permettre de signaler un problème',
               },
               type: 'checkbox',
               defaultValue: true,
               admin: {
                 description: {
-                  en: 'If checked, users will be able to report issues and start a support chat from this location.',
-                  de: 'Wenn aktiviert, können Benutzer Probleme melden und einen Support-Chat von diesem Ort aus starten.',
-                  fr: 'Si coché, les utilisateurs pourront signaler des problèmes et démarrer un chat de support depuis cet emplacement.',
+                  en: 'If checked, users can report a problem from this location in the forum of the app.',
+                  de: 'Wenn aktiviert, können Benutzer von diesem Ort aus ein Problem im Forum der App melden.',
+                  fr: 'Si coché, les utilisateurs peuvent signaler un problème depuis cet emplacement dans le forum de l’app.',
                 },
               },
             },

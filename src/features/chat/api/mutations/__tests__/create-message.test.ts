@@ -703,19 +703,16 @@ describe('who a message reaches', () => {
     expect(mockMembers.find((member) => member.userId === 'carla')?.hasDeleted).toBe(true);
   });
 
-  it.each([ChatType.EMERGENCY, ChatType.SUPPORT_GROUP])(
-    'reaches a member of a %s chat even if they muted and hid it',
-    async (type) => {
-      chatType = type;
+  it('reaches a member of an emergency chat even if they muted and hid it', async () => {
+    chatType = ChatType.EMERGENCY;
 
-      await send();
-      await afterCommitSettled();
+    await send();
+    await afterCommitSettled();
 
-      expect(returnedTo).toEqual([{ userId: 'carla', committed: true }]);
-      expect(pushedRecipients).toEqual([['ben', 'carla', 'gast']]);
-      expect(pushedDespiteMute).toEqual([true]);
-    },
-  );
+    expect(returnedTo).toEqual([{ userId: 'carla', committed: true }]);
+    expect(pushedRecipients).toEqual([['ben', 'carla', 'gast']]);
+    expect(pushedDespiteMute).toEqual([true]);
+  });
 
   it('pushes a message to every other member who still has the chat', async () => {
     await send();

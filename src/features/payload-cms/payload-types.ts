@@ -826,7 +826,7 @@ export interface CampMapAnnotation {
    */
   hiddenOnDefaultMap?: boolean | null;
   /**
-   * If checked, users will be able to report issues and start a support chat from this location.
+   * If checked, users can report a problem from this location in the forum of the app.
    */
   enableSupportChat?: boolean | null;
   /**
@@ -10310,7 +10310,7 @@ export interface AppFeatureFlag {
    */
   globalMessagingEnabled?: boolean | null;
   /**
-   * Toggles the ability for users to create new chats (1-on-1 and Group). Emergency/Support chats are excluded.
+   * Toggles the ability for users to create new chats (1-on-1 and Group). Emergency chats are excluded.
    */
   createChatsEnabled?: boolean | null;
   /**

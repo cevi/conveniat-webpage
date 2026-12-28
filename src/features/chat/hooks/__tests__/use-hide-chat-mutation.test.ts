@@ -130,14 +130,14 @@ describe('useHideChatMutation', () => {
 
   it('offers no second try for a chat that cannot be hidden', async () => {
     const { setHidden, lists } = setup({ visible: [chat('a', 9)], hidden: [] }, () => {
-      throw testTrpcError('BAD_REQUEST', { reason: 'cannotHideOpenSupport' });
+      throw testTrpcError('BAD_REQUEST', { reason: 'cannotHideOpenEmergency' });
     });
 
     setHidden('a', true);
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Offene Support-Chats können nicht ausgeblendet werden.',
+        'Offene Notfall-Chats können nicht ausgeblendet werden.',
         { action: undefined },
       ),
     );

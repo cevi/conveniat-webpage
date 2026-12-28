@@ -8,7 +8,7 @@ enum ChatType {
   /// a chat created after triggering an emergency
   EMERGENCY
 
-  /// a support chat for reporting problems
+  /// a type no code creates: problems are reported in the forum, see `FORUM_CONVERSATION`
   SUPPORT_GROUP
 
   /// an automatically managed group chat for a schedule entry (workshop)

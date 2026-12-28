@@ -33,7 +33,7 @@ const flagFieldTexts: Record<FeatureFlagName, FlagFieldText> = {
   createChatsEnabled: {
     label: 'Enable Chat Creation',
     description:
-      'Toggles the ability for users to create new chats (1-on-1 and Group). Emergency/Support chats are excluded.',
+      'Toggles the ability for users to create new chats (1-on-1 and Group). Emergency chats are excluded.',
   },
   restrictContactList: {
     label: {

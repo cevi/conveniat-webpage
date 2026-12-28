@@ -57,15 +57,10 @@ export const chatErrorTexts = {
     en: 'Open emergency chats cannot be hidden.',
     fr: 'Les chats d’urgence ouverts ne peuvent pas être masqués.',
   },
-  cannotHideOpenSupport: {
-    de: 'Offene Support-Chats können nicht ausgeblendet werden.',
-    en: 'Open support chats cannot be hidden.',
-    fr: 'Les chats de support ouverts ne peuvent pas être masqués.',
-  },
   cannotMuteHelpChat: {
-    de: 'Notfall- und Support-Chats können nicht stummgeschaltet werden.',
-    en: 'Emergency and support chats cannot be muted.',
-    fr: 'Les chats d’urgence et de support ne peuvent pas être mis en sourdine.',
+    de: 'Notfall-Chats können nicht stummgeschaltet werden.',
+    en: 'Emergency chats cannot be muted.',
+    fr: 'Les chats d’urgence ne peuvent pas être mis en sourdine.',
   },
   cannotCloseChat: {
     de: 'Nur Admins und Besitzer/-innen können eine Gruppe für alle schliessen.',
