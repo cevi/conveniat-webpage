@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 const notificationsBlockedText: StaticTranslationString = {
   en: 'Notifications blocked. Please enable them in your browser settings.',
-  de: 'Benachrichtigungen blockiert. Bitte in den Browsereinstellungen aktivieren.',
+  de: 'Benachrichtigungen sind blockiert. Erlaube sie in den Browsereinstellungen.',
   fr: 'Notifications bloquées. Autorise-les dans les réglages du navigateur.',
 };
 
