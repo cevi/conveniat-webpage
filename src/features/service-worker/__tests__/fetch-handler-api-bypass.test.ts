@@ -52,6 +52,8 @@ describe('service worker API routing', () => {
       '/api/trpc/upload.completeUserUpload?batch=1',
       'POST',
     ],
+    // it may hold what a guest reads through a link, which can be revoked at any time
+    ['a concept page', '/konzepte/sicherheit', 'GET'],
     // Next.js redirects it to /api/users; answering it would cache that response.
     ['an API path with repeated slashes', '//api/users', 'GET'],
   ])('leaves %s to the browser', (_label, path, method) => {
@@ -62,6 +64,10 @@ describe('service worker API routing', () => {
   test('leaves the router connectivity probe to the browser', () => {
     const probe = dispatch('/app/dashboard', { method: 'HEAD', headers: { RSC: '1' } });
     expect(probe.respondWith).not.toHaveBeenCalled();
+  });
+
+  test('still answers a CMS page whose address only starts alike', () => {
+    expect(dispatch('/konzepte-archiv').respondWith).toHaveBeenCalledTimes(1);
   });
 
   test.each([

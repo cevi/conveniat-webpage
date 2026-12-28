@@ -75,6 +75,7 @@ const features_folder = [
   'visit-day',
   'wristbands',
   'story',
+  'concepts',
 ];
 
 const featuresDirectory = path.join(__dirname, 'src', 'features');

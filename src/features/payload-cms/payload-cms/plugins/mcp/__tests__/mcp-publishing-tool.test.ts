@@ -3,6 +3,9 @@ import { createPublishingTool } from '@/features/payload-cms/payload-cms/plugins
 import type { MCPAccessSettings } from '@payloadcms/plugin-mcp';
 import type { PayloadRequest } from 'payload';
 
+// it loads Payload itself, which Jest cannot, and has no part in the other collections
+jest.mock('@/features/concepts/mcp/publish-concept', () => ({ setConceptPublished: jest.fn() }));
+
 interface Snapshot {
   publishingStatus?: Record<string, { published: boolean; pendingChanges: boolean }>;
   _disable_unpublishing?: boolean;

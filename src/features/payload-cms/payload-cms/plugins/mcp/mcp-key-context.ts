@@ -52,3 +52,10 @@ export const keyMay = (
   const group = settings?.[toKeyGroupName(collection)] as Record<string, unknown> | undefined;
   return group?.[operation] === true;
 };
+
+/** Whether the key behind a request has one of our own tools ticked. */
+export const keyMayUseTool = (request: WithContext, tool: string): boolean => {
+  const settings = keySettingsOf(request) as Record<string, unknown> | undefined;
+  const tools = settings?.['payload-mcp-tool'] as Record<string, unknown> | undefined;
+  return tools?.[tool] === true;
+};

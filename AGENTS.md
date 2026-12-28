@@ -518,6 +518,27 @@ builds nothing. The release then opens a pull request that merges `main` back in
 carries the new version and the next release pull request is not out of date with its base. It
 auto-merges once the checks are green and only wants you when the merge conflicts.
 
+The concept pages and the Anleitungen at `/konzepte` live in the CMS, so no check notices when the
+code moves away from them. Before a release, go through what changed since the last tag and compare
+it with every page that shows or explains a changed screen, in the app or in `/admin`. Read the
+pages with the MCP tools `getConceptList` and `getConcept`. Where a screenshot, a GIF or a step no
+longer fits, take the picture again from the code of the release with invented content, and correct
+the text. Save it as a draft: it goes live when I say so, once the release is on production. Write
+into the description of the release pull request which pages you checked and which wait as a draft,
+or that no page is affected. A release without that line is not ready to merge.
+
+Pictures for a concept page or an Anleitung follow one rule, which `CONCEPT_FORMAT` in
+`src/features/concepts/mcp/concept-format.ts` spells out for whoever writes through MCP: a blue
+square is a step the page explains, a pink bubble is a comment a reader wrote. Take the screenshot
+bare and let `:::schritte` draw the numbers, never the picture itself. A GIF carries no steps, shows
+one action in at most ten seconds, and starts on a frame that makes sense alone. Pink stands for
+what readers wrote, their comments, answers and ticks, and for nothing else, on the page and in the
+PDF: the white sheet is the concept, the pink notes beside it are not. What a reader wrote never goes
+into the sheet as a quote; the decision it led to does, as text of the concept. Readers change the text
+of a published page themselves, several at once, so read a topic again before you change it. All colours of the page are
+pastels with darker text of the same tone; a full colour is for the one primary button. Change the rule there and
+in `concept-styles.ts` together.
+
 Write conventional commit titles in plain language, like `fix(chat): unread badge clears on
 reopen`.
 

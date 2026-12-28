@@ -90,11 +90,17 @@ export interface Config {
     'hof-regions': HofRegion;
     wristbands: Wristband;
     'wristband-helpers': WristbandHelper;
+    'concept-pages': ConceptPage;
+    'concept-images': ConceptImage;
     'outgoing-emails': OutgoingEmail;
     'email-suppressions': EmailSuppression;
     'payload-workers': PayloadWorker;
     'access-grants': AccessGrant;
     'chat-images': ChatImage;
+    'concept-feedback': ConceptFeedbackEntry;
+    'concept-text-changes': ConceptTextChange;
+    'concept-guest-links': ConceptGuestLink;
+    'concept-items': ConceptItem;
     'hof-dashboard-log': HofDashboardLogEntry;
     'smtp-bounce-mail-tracking': SmtpBounceMailTracking;
     forms: Form;
@@ -186,11 +192,17 @@ export interface Config {
     'hof-regions': HofRegionsSelect<false> | HofRegionsSelect<true>;
     wristbands: WristbandsSelect<false> | WristbandsSelect<true>;
     'wristband-helpers': WristbandHelpersSelect<false> | WristbandHelpersSelect<true>;
+    'concept-pages': ConceptPagesSelect<false> | ConceptPagesSelect<true>;
+    'concept-images': ConceptImagesSelect<false> | ConceptImagesSelect<true>;
     'outgoing-emails': OutgoingEmailsSelect<false> | OutgoingEmailsSelect<true>;
     'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'payload-workers': PayloadWorkersSelect<false> | PayloadWorkersSelect<true>;
     'access-grants': AccessGrantsSelect<false> | AccessGrantsSelect<true>;
     'chat-images': ChatImagesSelect<false> | ChatImagesSelect<true>;
+    'concept-feedback': ConceptFeedbackSelect<false> | ConceptFeedbackSelect<true>;
+    'concept-text-changes': ConceptTextChangesSelect<false> | ConceptTextChangesSelect<true>;
+    'concept-guest-links': ConceptGuestLinksSelect<false> | ConceptGuestLinksSelect<true>;
+    'concept-items': ConceptItemsSelect<false> | ConceptItemsSelect<true>;
     'hof-dashboard-log': HofDashboardLogSelect<false> | HofDashboardLogSelect<true>;
     'smtp-bounce-mail-tracking': SmtpBounceMailTrackingSelect<false> | SmtpBounceMailTrackingSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
@@ -5512,6 +5524,104 @@ export interface WristbandHelper {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-pages".
+ */
+export interface ConceptPage {
+  id: string;
+  title: string;
+  topics?:
+    | {
+        /**
+         * Links to the topic use it, so it stays the same when the title changes.
+         */
+        key: string;
+        /**
+         * Starts with “## Title”. Blocks: :::bilder, :::frage{#key}, :::aufgabe{#key}, :::schritte and :::uns, each closed with :::
+         */
+        markdown: string;
+        /**
+         * Takes the topic off the page. Its answers are kept.
+         */
+        archived?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * The page is at /konzepte/ followed by this name.
+   */
+  slug: string;
+  /**
+   * Whoever has one of these roles reads and answers it. Full admins see every page.
+   */
+  audience?:
+    | (
+        | 'web-core-team'
+        | 'translation-team'
+        | 'program-team'
+        | 'billing-team'
+        | 'material-team'
+        | 'hof-dashboard-reviewer'
+        | 'region-manager'
+        | 'emergency-center'
+        | 'safety-team'
+        | 'forum-zentrale'
+        | 'helper-pool'
+      )[]
+    | null;
+  /**
+   * Whoever sees the page can change its text there, guests included. With this tick only full admins can. Answers and comments stay open.
+   */
+  textLocked?: boolean | null;
+  publishedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-images".
+ */
+export interface ConceptImage {
+  id: string;
+  page: string | ConceptPage;
+  /**
+   * The text shows the picture under this name: ![Caption](bild:name)
+   */
+  key: string;
+  uid?: string | null;
+  _objectKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+  sizes?: {
+    thumb?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+    page?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+  };
+}
+/**
  * Mail to these addresses came back because the address does not exist, or kept coming back for two weeks or more. Nothing is sent to them until the entry is deleted.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -5596,6 +5706,81 @@ export interface ChatImage {
       filename?: string | null;
     };
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-feedback".
+ */
+export interface ConceptFeedbackEntry {
+  id: string;
+  page: string | ConceptPage;
+  item: string | ConceptItem;
+  text: string;
+  author?: (string | null) | User;
+  authorName: string;
+  viaMcp?: boolean | null;
+  guestLink?: (string | null) | ConceptGuestLink;
+  guestId?: string | null;
+  editedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-items".
+ */
+export interface ConceptItem {
+  id: string;
+  page: string | ConceptPage;
+  kind: 'question' | 'task' | 'pin';
+  key: string;
+  number?: number | null;
+  uid: string;
+  numberUid: string;
+  x?: number | null;
+  y?: number | null;
+  topic?: string | null;
+  closedAt?: string | null;
+  closedBy?: (string | null) | User;
+  closedByName?: string | null;
+  closedViaMcp?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-guest-links".
+ */
+export interface ConceptGuestLink {
+  id: string;
+  page: string | ConceptPage;
+  label: string;
+  tokenHash: string;
+  expiresAt: string;
+  showAnswers: boolean;
+  createdBy?: (string | null) | User;
+  revokedAt?: string | null;
+  lastUsedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-text-changes".
+ */
+export interface ConceptTextChange {
+  id: string;
+  page: string | ConceptPage;
+  topic: string;
+  before?: string | null;
+  after?: string | null;
+  author?: (string | null) | User;
+  authorName: string;
+  viaMcp?: boolean | null;
+  guestLink?: (string | null) | ConceptGuestLink;
+  guestId?: string | null;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -5865,6 +6050,38 @@ export interface PayloadMcpApiKey {
      * Lets the client put drafts live and take documents offline, one locale at a time. Without it, everything the client writes waits as a draft for an editor.
      */
     setPublishingStatus?: boolean | null;
+    /**
+     * Lists the concept pages with their open questions and tasks.
+     */
+    getConceptList?: boolean | null;
+    /**
+     * Reads the text of a concept page, drafts included.
+     */
+    getConcept?: boolean | null;
+    /**
+     * Reads answers, picture comments and ticks, with the full names of their authors.
+     */
+    getConceptFeedback?: boolean | null;
+    /**
+     * Creates and changes concept pages as drafts. With the publishing right above, the client can also put them live.
+     */
+    updateConceptSection?: boolean | null;
+    /**
+     * Uploads pictures for a concept page.
+     */
+    createConceptImage?: boolean | null;
+    /**
+     * Replies on a concept page, visible at once as “Claude für” with the name of the key’s owner.
+     */
+    createConceptReply?: boolean | null;
+    /**
+     * Marks questions and picture comments as settled or opens them again, visible at once.
+     */
+    updateConceptItem?: boolean | null;
+    /**
+     * Exports a concept page as a PDF, answers and names included.
+     */
+    exportConcept?: boolean | null;
     /**
      * Lets the client delete places one by one. A deleted place leaves the map in the app at once and goes to the trash, where it can be restored.
      */
@@ -6222,6 +6439,14 @@ export interface PayloadLockedDocument {
         value: string | WristbandHelper;
       } | null)
     | ({
+        relationTo: 'concept-pages';
+        value: string | ConceptPage;
+      } | null)
+    | ({
+        relationTo: 'concept-images';
+        value: string | ConceptImage;
+      } | null)
+    | ({
         relationTo: 'outgoing-emails';
         value: string | OutgoingEmail;
       } | null)
@@ -6240,6 +6465,22 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'chat-images';
         value: string | ChatImage;
+      } | null)
+    | ({
+        relationTo: 'concept-feedback';
+        value: string | ConceptFeedbackEntry;
+      } | null)
+    | ({
+        relationTo: 'concept-text-changes';
+        value: string | ConceptTextChange;
+      } | null)
+    | ({
+        relationTo: 'concept-guest-links';
+        value: string | ConceptGuestLink;
+      } | null)
+    | ({
+        relationTo: 'concept-items';
+        value: string | ConceptItem;
       } | null)
     | ({
         relationTo: 'hof-dashboard-log';
@@ -8464,6 +8705,73 @@ export interface WristbandHelpersSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-pages_select".
+ */
+export interface ConceptPagesSelect<T extends boolean = true> {
+  title?: T;
+  topics?:
+    | T
+    | {
+        key?: T;
+        markdown?: T;
+        archived?: T;
+        id?: T;
+      };
+  slug?: T;
+  audience?: T;
+  textLocked?: T;
+  publishedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-images_select".
+ */
+export interface ConceptImagesSelect<T extends boolean = true> {
+  page?: T;
+  key?: T;
+  uid?: T;
+  _objectKey?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
+  sizes?:
+    | T
+    | {
+        thumb?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        page?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+      };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "outgoing-emails_select".
  */
 export interface OutgoingEmailsSelect<T extends boolean = true> {
@@ -8570,6 +8878,77 @@ export interface ChatImagesSelect<T extends boolean = true> {
               filename?: T;
             };
       };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-feedback_select".
+ */
+export interface ConceptFeedbackSelect<T extends boolean = true> {
+  page?: T;
+  item?: T;
+  text?: T;
+  author?: T;
+  authorName?: T;
+  viaMcp?: T;
+  guestLink?: T;
+  guestId?: T;
+  editedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-text-changes_select".
+ */
+export interface ConceptTextChangesSelect<T extends boolean = true> {
+  page?: T;
+  topic?: T;
+  before?: T;
+  after?: T;
+  author?: T;
+  authorName?: T;
+  viaMcp?: T;
+  guestLink?: T;
+  guestId?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-guest-links_select".
+ */
+export interface ConceptGuestLinksSelect<T extends boolean = true> {
+  page?: T;
+  label?: T;
+  tokenHash?: T;
+  expiresAt?: T;
+  showAnswers?: T;
+  createdBy?: T;
+  revokedAt?: T;
+  lastUsedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "concept-items_select".
+ */
+export interface ConceptItemsSelect<T extends boolean = true> {
+  page?: T;
+  kind?: T;
+  key?: T;
+  number?: T;
+  uid?: T;
+  numberUid?: T;
+  x?: T;
+  y?: T;
+  topic?: T;
+  closedAt?: T;
+  closedBy?: T;
+  closedByName?: T;
+  closedViaMcp?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -9393,6 +9772,14 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
     | T
     | {
         setPublishingStatus?: T;
+        getConceptList?: T;
+        getConcept?: T;
+        getConceptFeedback?: T;
+        updateConceptSection?: T;
+        createConceptImage?: T;
+        createConceptReply?: T;
+        updateConceptItem?: T;
+        exportConcept?: T;
         deleteCampMapPlace?: T;
         renderCampMap?: T;
       };
@@ -11930,11 +12317,17 @@ export interface TaskCreateCollectionExport {
       | 'hof-regions'
       | 'wristbands'
       | 'wristband-helpers'
+      | 'concept-pages'
+      | 'concept-images'
       | 'outgoing-emails'
       | 'email-suppressions'
       | 'payload-workers'
       | 'access-grants'
       | 'chat-images'
+      | 'concept-feedback'
+      | 'concept-text-changes'
+      | 'concept-guest-links'
+      | 'concept-items'
       | 'hof-dashboard-log'
       | 'smtp-bounce-mail-tracking'
       | 'forms'

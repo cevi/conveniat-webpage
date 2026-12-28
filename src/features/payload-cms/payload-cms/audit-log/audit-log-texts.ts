@@ -110,6 +110,16 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     en: 'Private chat opened',
     fr: 'Chat privé ouvert',
   },
+  'guest-link-created': {
+    de: 'Gast-Link erstellt',
+    en: 'Guest link created',
+    fr: 'Lien invité créé',
+  },
+  'guest-link-revoked': {
+    de: 'Gast-Link widerrufen',
+    en: 'Guest link revoked',
+    fr: 'Lien invité révoqué',
+  },
 };
 
 export const privateChatReasonLabels: Record<PrivateChatReason, StaticTranslationString> = {

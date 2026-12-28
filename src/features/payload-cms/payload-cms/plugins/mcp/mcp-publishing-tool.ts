@@ -1,8 +1,10 @@
+import { setConceptPublished } from '@/features/concepts/mcp/publish-concept';
 import type { LocaleCode } from '@/features/payload-cms/payload-cms/locales';
 import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
 import {
   keyContextOf,
   keyMay,
+  keyMayUseTool,
 } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import type { CollectionSlug, PayloadRequest } from 'payload';
 // The MCP plugin is still built on zod 3 and hands a tool's parameters to the MCP SDK next
@@ -32,6 +34,15 @@ export const PUBLISHING_TOOL_NAME = 'setPublishingStatus';
 const reply = (text: string): ToolResponse => ({ content: [{ type: 'text', text }] });
 
 /**
+ * Whether the key may change documents of the collection. The concept pages have none of the
+ * plugin's own toggles, so there it is the checkbox of the tool that writes them.
+ */
+const keyMayPublish = (request: PayloadRequest, collection: CollectionSlug): boolean =>
+  collection === 'concept-pages'
+    ? keyMayUseTool(request, 'updateConceptSection')
+    : keyMay(request, 'update', collection);
+
+/**
  * Builds the MCP tool that publishes or unpublishes one document in one locale.
  *
  * Every other MCP write is forced into a draft (see `mcpWritesDraftsOnly`), so without this
@@ -44,7 +55,9 @@ const reply = (text: string): ToolResponse => ({ content: [{ type: 'text', text 
  * key's user with `overrideAccess: false`, so the key can never publish what its owner could
  * not publish in the admin panel.
  *
- * @param collections - slugs of the draft-enabled, localized collections the tool may touch
+ * The concept pages are the one collection without languages, see `setConceptPublished`.
+ *
+ * @param collections - slugs of the draft-enabled collections the tool may touch
  * @returns the tool definition for `mcpPlugin({ mcp: { tools } })`
  */
 export const createPublishingTool = (
@@ -85,8 +98,16 @@ export const createPublishingTool = (
       const { collection, id, locale, published } = parsed.data;
       const { payload, user } = request;
 
-      if (!keyMay(request, 'update', collection)) {
+      if (!keyMayPublish(request, collection)) {
         return reply(`Error: this key may not update ${collection}.`);
+      }
+      if (collection === 'concept-pages') {
+        const answer = await setConceptPublished(request, { id, locale, published });
+        payload.logger.info(
+          { collection, id, published, refused: answer.startsWith('Error:'), userId: user?.id },
+          '[mcp] publishing of a concept page',
+        );
+        return reply(answer);
       }
 
       // A fresh local request on purpose: `mcpWritesDraftsOnly` forces every write carrying

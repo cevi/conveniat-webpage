@@ -52,10 +52,13 @@ describe('the camp map on an MCP key', () => {
   it('is deleted, drawn and published only by a key that has the tool ticked', async () => {
     const toggles = await togglesOf('payload-mcp-tool');
 
-    expect(toggles.map(({ name, defaultValue }) => [name, defaultValue])).toStrictEqual([
-      ['setPublishingStatus', false],
-      ['deleteCampMapPlace', false],
-      ['renderCampMap', false],
-    ]);
+    expect(toggles.map(({ name, defaultValue }) => [name, defaultValue])).toStrictEqual(
+      expect.arrayContaining([
+        ['setPublishingStatus', false],
+        ['deleteCampMapPlace', false],
+        ['renderCampMap', false],
+      ]),
+    );
+    expect(toggles.every(({ defaultValue }) => defaultValue === false)).toBe(true);
   });
 });

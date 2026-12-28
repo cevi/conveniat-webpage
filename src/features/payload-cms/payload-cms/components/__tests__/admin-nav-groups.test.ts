@@ -10,6 +10,7 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
+    FEATURE_ENABLE_CONCEPT_PAGES: false,
   },
 }));
 

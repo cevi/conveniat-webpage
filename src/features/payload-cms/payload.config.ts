@@ -146,6 +146,11 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
         path: '/audit-log',
         exact: true,
       },
+      conceptOverview: {
+        Component: '@/features/concepts/payload-cms/concept-overview-view#default',
+        path: '/concept-overview',
+        exact: true,
+      },
       forumProtocol: {
         Component: '@/features/payload-cms/payload-cms/views/forum-protocol-view#default',
         path: '/forum-protocol',

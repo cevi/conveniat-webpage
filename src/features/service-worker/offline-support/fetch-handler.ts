@@ -902,6 +902,8 @@ export const handleFetchEvent =
     // so the raw path would slip past the API bypass and into the runtime caches.
     const routedPath = url.pathname.replaceAll(/\/{2,}/g, '/');
     const isAdminPanel = routedPath.startsWith('/admin');
+    // what stands there is for one person or guest and ends when their access does
+    const isConceptPage = /^\/konzepte(?:\/|$)/.test(routedPath);
     const isAuthRequest = routedPath.startsWith('/api/auth/');
     const isIngestRequest = routedPath.startsWith('/ingest');
     const isTrpcRequest = routedPath.startsWith('/api/trpc/');
@@ -926,8 +928,8 @@ export const handleFetchEvent =
       return;
     }
 
-    // avoid the service worker for admin panel, ingest and plain API requests
-    if (isAdminPanel || isIngestRequest || isApiWithoutOfflineStrategy) {
+    // avoid the service worker for admin panel, concept pages, ingest and plain API requests
+    if (isAdminPanel || isConceptPage || isIngestRequest || isApiWithoutOfflineStrategy) {
       return;
     }
 

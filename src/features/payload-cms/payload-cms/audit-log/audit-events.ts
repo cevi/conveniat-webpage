@@ -19,6 +19,8 @@ export const AUDIT_ACTIONS = [
   'untrashed',
   'version-restored',
   'private-chat-opened',
+  'guest-link-created',
+  'guest-link-revoked',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

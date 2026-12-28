@@ -1,0 +1,323 @@
+import { environmentVariables } from '@/config/environment-variables';
+import { checkConceptText } from '@/features/concepts/api/check-concept-text';
+import { deleteConceptData, syncConceptItems } from '@/features/concepts/api/concept-items';
+import { recordTextChange } from '@/features/concepts/api/concept-text-changes';
+import { CONCEPT_PATH } from '@/features/concepts/constants';
+import type { StoredTopic } from '@/features/concepts/markdown/parse-page';
+import { isConceptKey, normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
+import { canEditConcepts, hideConcepts } from '@/features/concepts/payload-cms/concept-access';
+import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/role-labels';
+import { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
+import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
+import { formatUserFullName } from '@/utils/format-user-name';
+import type {
+  ArrayFieldValidation,
+  CollectionAfterChangeHook,
+  CollectionBeforeChangeHook,
+  CollectionBeforeDeleteHook,
+  CollectionBeforeOperationHook,
+  CollectionConfig,
+  TextFieldSingleValidation,
+} from 'payload';
+import { APIError } from 'payload';
+
+const validateSlug: TextFieldSingleValidation = (value, { req }) =>
+  (typeof value === 'string' && isConceptKey(value)) ||
+  getValidationMessage(req.i18n.language, {
+    en: 'The address has lowercase letters, digits and hyphens, like sicherheit.',
+    de: 'Die Adresse besteht aus Kleinbuchstaben, Zahlen und Bindestrichen, z.B. sicherheit.',
+    fr: 'L’adresse contient des minuscules, des chiffres et des tirets, p. ex. sicherheit.',
+  });
+
+/**
+ * Refuses to publish a text with a mistake in it, or one that lost a question with answers.
+ * Payload skips it for a draft, which may hold anything.
+ */
+const validateTopics: ArrayFieldValidation = async (value, { id, data, req }) => {
+  if (!Array.isArray(value)) return true;
+  const problems = await checkConceptText(
+    req.payload,
+    id === undefined ? undefined : String(id),
+    // the form sends the rows of the list as they are typed
+    ((data as { topics?: unknown }).topics ?? value) as StoredTopic[],
+  );
+  if (problems.length === 0) return true;
+  return problems.map(({ message }) => getValidationMessage(req.i18n.language, message)).join(' ');
+};
+
+/**
+ * The text changes on the page while the form here is open, and saving the form would put the old
+ * one back. The form sends along the date of the version it was opened with.
+ */
+const refuseStaleForm: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
+  if (operation !== 'update') return;
+  const { id, data } = args as { id?: string; data?: { publishedAt?: unknown; topics?: unknown } };
+  if (id === undefined || data?.topics === undefined || data.publishedAt === undefined) return;
+  const { docs } = await req.payload.find({
+    collection: 'concept-pages',
+    where: { id: { equals: id } },
+    depth: 0,
+    limit: 1,
+    draft: true,
+  });
+  const current = docs[0]?.publishedAt;
+  const isCurrent =
+    typeof current !== 'string' ||
+    (typeof data.publishedAt === 'string' && Date.parse(data.publishedAt) >= Date.parse(current));
+  if (isCurrent) return;
+  throw new APIError(
+    getValidationMessage(req.i18n.language, {
+      en: 'The text was changed on the page in the meantime. Copy what you wrote and reload.',
+      de: 'Der Text wurde inzwischen auf der Seite geändert. Kopiere, was du geschrieben hast, und lade neu.',
+      fr: 'Le texte a été modifié sur la page entre-temps. Copie ce que tu as écrit et recharge.',
+    }),
+    409,
+    undefined,
+    true,
+  );
+};
+
+/** Whoever publishes a new text is in the history of its topics, like whoever changes it there. */
+const recordPublishing: CollectionBeforeChangeHook = async ({
+  data,
+  originalDoc,
+  req,
+  context,
+}) => {
+  const { _status, topics = [] } = data as { _status?: string; topics?: StoredTopic[] };
+  const { id } = (originalDoc ?? {}) as { id?: string };
+  if (_status !== 'published' || id === undefined || !req.user) return data;
+  const { docs } = await req.payload.find({
+    collection: 'concept-pages',
+    where: { and: [{ id: { equals: id } }, { _status: { equals: 'published' } }] },
+    depth: 0,
+    limit: 1,
+  });
+  const [live] = docs;
+  if (live === undefined) return data;
+  const textOf = (list: readonly StoredTopic[], key: string): string =>
+    normalizeMarkdown(list.find((topic) => topic.key === key)?.markdown ?? '');
+  const { fullName, nickname } = req.user as { fullName?: string | null; nickname?: string | null };
+  const name = formatUserFullName(fullName, nickname);
+  const keys = [...topics, ...(live.topics ?? [])].flatMap(({ key }) => key ?? []);
+  for (const topic of new Set(keys)) {
+    const [before, after] = [textOf(live.topics ?? [], topic), textOf(topics, topic)];
+    if (before === after) continue;
+    await recordTextChange(
+      req.payload,
+      { pageId: id, topic, before, after },
+      {
+        viewer: { kind: 'user', userId: String(req.user.id), name, isFullAdmin: true },
+        name,
+        isViaMcp: context['isViaMcp'] === true,
+      },
+    );
+  }
+  return data;
+};
+
+/** The date a page shows as its version is when its text was last published. */
+const datePublishing: CollectionBeforeChangeHook = ({ data }) =>
+  (data as { _status?: string })._status === 'published'
+    ? { ...data, publishedAt: new Date().toISOString() }
+    : data;
+
+/** Gives the questions and tasks that are new on the published page their number and their place. */
+const syncItems: CollectionAfterChangeHook = async ({ doc, req }) => {
+  const page = doc as { id: string; _status?: string; topics?: StoredTopic[] };
+  if (page._status === 'published') await syncConceptItems(req.payload, page);
+  return page;
+};
+
+/** Answers are kept: a page that has some is taken offline by unpublishing it. */
+const refuseWithAnswers: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  const { totalDocs } = await req.payload.count({
+    collection: 'concept-feedback',
+    where: { page: { equals: id } },
+  });
+  if (totalDocs > 0) {
+    throw new APIError(
+      getValidationMessage(req.i18n.language, {
+        en: 'This page has answers and cannot be deleted. Unpublish it instead.',
+        de: 'Diese Seite hat Antworten und kann nicht gelöscht werden. Nimm sie stattdessen offline.',
+        fr: 'Cette page a des réponses et ne peut pas être supprimée. Dépublie-la plutôt.',
+      }),
+      409,
+      undefined,
+      true,
+    );
+  }
+  await deleteConceptData(req.payload, String(id));
+};
+
+/**
+ * The concept pages at `/konzepte/<slug>`, on which a Ressort reads what the app does for it and
+ * answers questions. One document per page, in German only, with its text as Markdown per topic;
+ * `mcp/concept-format.ts` describes the format. Drafts are Payload's own and not saved while
+ * somebody types, so every version is one somebody meant to save.
+ */
+export const ConceptPagesCollection: CollectionConfig = {
+  slug: 'concept-pages',
+  labels: {
+    singular: { en: 'Concept page', de: 'Konzept-Seite', fr: 'Page de concept' },
+    plural: { en: 'Concept pages', de: 'Konzept-Seiten', fr: 'Pages de concept' },
+  },
+  admin: {
+    group: AdminPanelDashboardGroups.BackofficeConcepts.label,
+    hidden: hideConcepts,
+    useAsTitle: 'title',
+    defaultColumns: ['title', 'slug', 'audience', '_status', 'publishedAt'],
+    preview: (document_) =>
+      typeof document_['slug'] === 'string' && document_['slug'] !== ''
+        ? `${environmentVariables.APP_HOST_URL}${CONCEPT_PATH}/${document_['slug']}?preview=true`
+        : null,
+  },
+  access: {
+    read: canEditConcepts,
+    create: canEditConcepts,
+    update: canEditConcepts,
+    delete: canEditConcepts,
+    readVersions: canEditConcepts,
+  },
+  // a copy would have the address of the original
+  disableDuplicate: true,
+  versions: { drafts: true, maxPerDoc: 200 },
+  hooks: {
+    beforeOperation: [refuseStaleForm],
+    beforeChange: [recordPublishing, datePublishing],
+    afterChange: [syncItems],
+    beforeDelete: [refuseWithAnswers],
+  },
+  fields: [
+    {
+      name: 'title',
+      type: 'text',
+      label: { en: 'Title', de: 'Titel', fr: 'Titre' },
+      required: true,
+    },
+    {
+      name: 'topics',
+      type: 'array',
+      label: { en: 'Topics', de: 'Themen', fr: 'Thèmes' },
+      labels: {
+        singular: { en: 'Topic', de: 'Thema', fr: 'Thème' },
+        plural: { en: 'Topics', de: 'Themen', fr: 'Thèmes' },
+      },
+      validate: validateTopics,
+      admin: {
+        initCollapsed: true,
+        components: {
+          RowLabel: '@/features/concepts/payload-cms/components/concept-topic-row-label',
+        },
+      },
+      fields: [
+        {
+          name: 'key',
+          type: 'text',
+          label: { en: 'Key', de: 'Schlüssel', fr: 'Clé' },
+          required: true,
+          admin: {
+            description: {
+              en: 'Links to the topic use it, so it stays the same when the title changes.',
+              de: 'Links auf das Thema benutzen ihn, darum bleibt er gleich, wenn der Titel ändert.',
+              fr: 'Les liens vers le thème l’utilisent, elle reste donc la même si le titre change.',
+            },
+          },
+        },
+        {
+          name: 'markdown',
+          type: 'textarea',
+          label: { en: 'Text (Markdown)', de: 'Text (Markdown)', fr: 'Texte (Markdown)' },
+          required: true,
+          admin: {
+            rows: 18,
+            description: {
+              en: 'Starts with “## Title”. Blocks: :::bilder, :::frage{#key}, :::aufgabe{#key}, :::schritte and :::uns, each closed with :::',
+              de: 'Beginnt mit «## Titel». Blöcke: :::bilder, :::frage{#schluessel}, :::aufgabe{#schluessel}, :::schritte und :::uns, jeder mit ::: abgeschlossen',
+              fr: 'Commence par « ## Titre ». Blocs : :::bilder, :::frage{#cle}, :::aufgabe{#cle}, :::schritte et :::uns, chacun fermé par :::',
+            },
+          },
+        },
+        {
+          name: 'archived',
+          type: 'checkbox',
+          label: { en: 'Archived', de: 'Archiviert', fr: 'Archivé' },
+          admin: {
+            description: {
+              en: 'Takes the topic off the page. Its answers are kept.',
+              de: 'Nimmt das Thema von der Seite. Die Antworten dazu bleiben gespeichert.',
+              fr: 'Retire le thème de la page. Les réponses sont conservées.',
+            },
+          },
+        },
+      ],
+    },
+    {
+      name: 'slug',
+      type: 'text',
+      label: { en: 'Address', de: 'Adresse', fr: 'Adresse' },
+      required: true,
+      unique: true,
+      validate: validateSlug,
+      admin: {
+        position: 'sidebar',
+        description: {
+          en: 'The page is at /konzepte/ followed by this name.',
+          de: 'Die Seite steht unter /konzepte/ und diesem Namen.',
+          fr: 'La page se trouve sous /konzepte/ suivi de ce nom.',
+        },
+      },
+    },
+    {
+      name: 'audience',
+      type: 'select',
+      hasMany: true,
+      label: { en: 'Who sees the page', de: 'Wer die Seite sieht', fr: 'Qui voit la page' },
+      options: Object.values(Roles)
+        .filter((role) => role !== Roles.FullAdmin)
+        .map((role) => ({ value: role, label: { ...ROLE_LABELS[role] } })),
+      admin: {
+        position: 'sidebar',
+        description: {
+          en: 'Whoever has one of these roles reads and answers it. Full admins see every page.',
+          de: 'Wer eine dieser Rollen hat, liest die Seite und antwortet. Admins sehen jede Seite.',
+          fr: 'Qui a un de ces rôles lit la page et répond. Les admins voient toutes les pages.',
+        },
+      },
+    },
+    {
+      name: 'textLocked',
+      type: 'checkbox',
+      label: { en: 'Text is final', de: 'Text ist abgeschlossen', fr: 'Le texte est définitif' },
+      admin: {
+        position: 'sidebar',
+        description: {
+          en: 'Whoever sees the page can change its text there, guests included. With this tick only full admins can. Answers and comments stay open.',
+          de: 'Wer die Seite sieht, kann ihren Text dort ändern, auch Gäste. Mit diesem Häkchen können es nur noch Admins. Antworten und Kommentare bleiben offen.',
+          fr: 'Qui voit la page peut y modifier le texte, les invités aussi. Avec cette coche, seuls les admins le peuvent. Les réponses et commentaires restent ouverts.',
+        },
+      },
+    },
+    {
+      name: 'publishedAt',
+      type: 'date',
+      label: { en: 'Version of', de: 'Version vom', fr: 'Version du' },
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        date: { pickerAppearance: 'dayAndTime', displayFormat: 'dd.MM.yyyy HH:mm' },
+      },
+    },
+    {
+      name: 'guestLinks',
+      type: 'ui',
+      admin: {
+        disableListColumn: true,
+        components: {
+          Field: '@/features/concepts/payload-cms/components/concept-guest-links-field',
+        },
+      },
+    },
+  ],
+};

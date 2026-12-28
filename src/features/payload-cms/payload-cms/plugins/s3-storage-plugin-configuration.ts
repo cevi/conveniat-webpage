@@ -63,6 +63,8 @@ export const s3StorageConfiguration = s3Storage({
     'chat-images': true,
     // served through Payload's read access, which keeps a figure's picture back until it appears
     'story-images': true,
+    // served through Payload to full admins only, see `concept-images-collection.ts`
+    'concept-images': true,
 
     // The import/export plugin registers these two as upload collections without a staticDir, so
     // Payload defaults it to the collection slug - a *relative* path resolved against the process
