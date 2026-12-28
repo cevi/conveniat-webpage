@@ -522,6 +522,9 @@ reopen`.
 Never open a pull request unless I asked for one. One concern per pull request. If the description
 says "also", split it.
 
+Request a second Greptile review of a pull request only when a human explicitly tells you to.
+Pushing fixes for the findings of the first one is not a reason to ask for another.
+
 The test workflow runs on every pull request, whatever it is based on, because a required check
 that never reports would leave a stacked pull request pending forever. For the same reason a
 check is never filtered by path: a pull request that changes only the changelog, the release-please
