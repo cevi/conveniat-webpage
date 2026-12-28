@@ -59,7 +59,7 @@ const payload = {
     collections: [entity('camp-map-annotations', true), entity('payload-mcp-api-keys', false)],
     globals: [],
   },
-  db: { collections: {} },
+  db: { collections: {} as Record<string, unknown> },
   logger: { info: jest.fn(), error: jest.fn() },
   find: jest.fn(({ collection }: { collection: string }) =>
     Promise.resolve({
@@ -99,6 +99,7 @@ beforeEach(() => {
   stored = [];
   setAccessGrants([]);
   jest.clearAllMocks();
+  payload.db.collections = {};
   findCeviDatabaseGroup.mockResolvedValue({ groupId: 4087, name: 'Infrastruktur', memberCount: 2 });
 });
 
@@ -138,10 +139,44 @@ describe('giving a right', () => {
     [{ groupId: 4087, rights: [{ entry: 'collections/unknown', level: 'view' }] }],
     [{ groupId: 4087, rights: [{ role: 'full-admin' }] }],
     [{ groupId: 4087, rights: [] }],
+    [{ groupId: 4087, rights: [{ role: 'billing-team' }, { role: 'billing-team' }] }],
   ])('refuses %j', async (body) => {
     const response = await giveAccessGrantsHandler(requestFrom(541, body));
     expect(response.status).toBe(400);
     expect(stored).toEqual([]);
+  });
+
+  it('logs and mails the rights it stored before a write failed', async () => {
+    payload.create.mockImplementationOnce(({ data }) => {
+      stored.push({ id: '1', ...data });
+      return Promise.resolve({});
+    });
+    payload.create.mockImplementationOnce(() => Promise.reject(new Error('database is gone')));
+    const body = { groupId: 4087, rights: [{ role: 'billing-team' }, { role: 'program-team' }] };
+
+    await expect(giveAccessGrantsHandler(requestFrom(541, body))).rejects.toThrow(
+      'database is gone',
+    );
+
+    expect(stored).toHaveLength(1);
+    expect(payload.logger.info).toHaveBeenCalledTimes(1);
+    expect(payload.logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ 'access_grant.target': 'role/billing-team' }),
+      expect.any(String),
+    );
+    expect(queueBackgroundEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('mails the change also when the users cannot be updated', async () => {
+    payload.db.collections = {
+      users: {
+        collection: {
+          updateMany: (): Promise<never> => Promise.reject(new Error('database is gone')),
+        },
+      },
+    };
+    await expect(giveAccessGrantsHandler(requestFrom(541, mapRight('manage')))).rejects.toThrow();
+    expect(queueBackgroundEmail).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a group Cevi.DB does not know', async () => {

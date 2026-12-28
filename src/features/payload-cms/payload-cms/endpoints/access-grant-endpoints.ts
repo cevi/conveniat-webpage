@@ -144,8 +144,9 @@ const applyChange = async (
     );
   }
   await refreshAccessGrants(payload);
-  await refreshAdminPanelAccess(payload);
+  // before the write to the users, which can fail while the right already works
   await tellFullAdmins(request, action, group, changes);
+  await refreshAdminPanelAccess(payload);
 };
 
 /** `GET /api/access-grants/group/:groupId`: the group an admin is about to give a right. */
@@ -172,7 +173,8 @@ export const giveAccessGrantsHandler: PayloadHandler = async (request) => {
       : { target: right.entry, level: right.level },
   );
   const areKnown = rights.every((right) => 'role' in right || isKnownEntry(right.entry, request));
-  if (!areKnown) return refuse('invalid', 400);
+  const isRepeated = new Set(changes.map(({ target }) => target)).size < changes.length;
+  if (!areKnown || isRepeated) return refuse('invalid', 400);
 
   const group = await findCeviDatabaseGroup(groupId, payload);
   if (group === undefined) return refuse('unknown_group', 404);
@@ -184,22 +186,26 @@ export const giveAccessGrantsHandler: PayloadHandler = async (request) => {
     pagination: false,
   });
   const changed: GrantChange[] = [];
-  for (const { target, level } of changes) {
-    const current = existing.find((grant) => grant.target === target);
-    if (current !== undefined && (current.level ?? undefined) === level) continue;
-    const data = {
-      groupId,
-      groupName: group.name,
-      target,
-      ...(level === undefined ? {} : { level }),
-      grantedBy: String(user.id),
-    };
-    await (current === undefined
-      ? payload.create({ collection: 'access-grants', data })
-      : payload.update({ collection: 'access-grants', id: current.id, data }));
-    changed.push({ target, level });
+  try {
+    for (const { target, level } of changes) {
+      const current = existing.find((grant) => grant.target === target);
+      if (current !== undefined && (current.level ?? undefined) === level) continue;
+      const data = {
+        groupId,
+        groupName: group.name,
+        target,
+        ...(level === undefined ? {} : { level }),
+        grantedBy: String(user.id),
+      };
+      await (current === undefined
+        ? payload.create({ collection: 'access-grants', data })
+        : payload.update({ collection: 'access-grants', id: current.id, data }));
+      changed.push({ target, level });
+    }
+  } finally {
+    // the rights stored before a write that failed work as well, so they are logged and mailed too
+    if (changed.length > 0) await applyChange(request, 'given', group, changed);
   }
-  if (changed.length > 0) await applyChange(request, 'given', group, changed);
   return Response.json({ changed: changed.length });
 };
 
