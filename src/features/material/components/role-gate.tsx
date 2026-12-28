@@ -5,6 +5,7 @@ import { MaterialQueryError } from '@/features/material/components/material-quer
 import { LoadingState } from '@/features/material/components/material-ui';
 import { useMaterialLocale } from '@/features/material/hooks/use-material';
 import { type MaterialRole, useRoleRoute } from '@/features/material/hooks/use-material-role';
+import { useIsHydrated } from '@/hooks/use-is-hydrated';
 import type React from 'react';
 
 /**
@@ -18,7 +19,10 @@ export const RoleGate: React.FC<{
 }> = ({ role, elsewhere, children }) => {
   const locale = useMaterialLocale();
   const { allowed, error } = useRoleRoute(role, elsewhere);
+  // the server never knows the role; a cached answer may be there before its HTML is hydrated, and
+  // the lists' Activity must not hydrate from the loading state
+  const isHydrated = useIsHydrated();
   if (error !== undefined) return <MaterialQueryError error={error} />;
-  if (!allowed) return <LoadingState text={labels.loading[locale]} />;
+  if (!allowed || !isHydrated) return <LoadingState text={labels.loading[locale]} />;
   return children;
 };
