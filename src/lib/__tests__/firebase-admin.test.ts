@@ -2,7 +2,10 @@
 jest.mock('server-only', () => ({}));
 
 jest.mock('@/config/environment-variables', () => ({
-  environmentVariables: { FIREBASE_SERVICE_ACCOUNT_KEY_PATH: '/tmp/service-account.json' },
+  environmentVariables: {
+    FIREBASE_SERVICE_ACCOUNT_KEY_PATH: '/tmp/service-account.json',
+    NEXT_PUBLIC_APP_HOST_URL: 'https://conveniat27.cevi.tools',
+  },
 }));
 
 jest.mock('node:fs', () => ({
@@ -262,6 +265,39 @@ describe('sendFcmNotification', () => {
           isGroup: 'true',
         }),
       );
+    });
+
+    it('tells the app that draws a chat where to report its delivery', async () => {
+      const chat = {
+        title: 'Cevi Uster',
+        body: 'Anna: Hoi zäme',
+        conversation: { senderName: 'Anna', text: 'Hoi zäme', isGroup: true },
+      };
+
+      await sendFcmNotification('token-1', {
+        ...chat,
+        data: { notificationId: 'log-1', tag: 'chat:chat-1', stack: 'true' },
+      });
+      // the deployment that sent it, which holds the log row
+      expect(lastSentMessage().android?.data?.['deliveryReportUrl']).toBe(
+        'https://conveniat27.cevi.tools/api/trpc/pushTracking.markDelivered?batch=1',
+      );
+
+      // without a log row there is nothing to report
+      await sendFcmNotification('token-1', {
+        ...chat,
+        data: { tag: 'chat:chat-1', stack: 'true' },
+      });
+      expect(lastSentMessage().android?.data?.['deliveryReportUrl']).toBeUndefined();
+
+      // a push Android draws itself runs no app code, and the page reports it in the foreground
+      await sendFcmNotification('token-1', {
+        title: 'Lagerinfo',
+        body: 'Znacht verschoben',
+        data: { notificationId: 'log-2' },
+      });
+      expect(lastSentMessage().android?.data?.['deliveryReportUrl']).toBeUndefined();
+      expect(lastSentMessage().data?.['deliveryReportUrl']).toBeUndefined();
     });
 
     it('leaves a push without a tag untagged everywhere', async () => {

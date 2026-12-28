@@ -600,7 +600,7 @@ describe('useNativePush', () => {
     });
   });
 
-  /** A 401 signs out and leads to the login step, so a guest must not cause one. */
+  /** A 401 signs out and leads to the login step, so a page without a session must not cause one. */
   describe('without a login', () => {
     beforeEach(() => {
       sessionStorage.removeItem('pending_push_redirect');
@@ -650,12 +650,20 @@ describe('useNativePush', () => {
       expect(mockUnregisterDevice).not.toHaveBeenCalled();
     });
 
-    it('still asks the server when a session is missing that nobody skipped', async () => {
-      renderNativePush();
+    it('registers the token after a logout only once someone logs in again', async () => {
+      const { rerender } = renderNativePush();
 
-      await dispatchToken('token-expired-session');
+      await dispatchToken('token-after-logout');
+      expect(mockRegisterDevice).not.toHaveBeenCalled();
+
+      mockAuthStatus = 'authenticated';
+      rerender();
+      await flushCalls();
 
       expect(mockRegisterDevice).toHaveBeenCalledTimes(1);
+      expect(mockRegisterDevice).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'token-after-logout' }),
+      );
     });
   });
 
