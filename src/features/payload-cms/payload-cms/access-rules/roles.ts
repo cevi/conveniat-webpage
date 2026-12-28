@@ -370,6 +370,14 @@ export const canEditEmergencyInfo: ({ req }: { req: PayloadRequest }) => boolean
   hasAccessToThis({ req, requiredRoles: EMERGENCY_INFO_ROLES });
 
 /**
+ * Whether the user may add an image or a document: the full admins and the web core team, and the
+ * Ressort Sicherheit for its emergency cards. Only the first two change or delete one, because the
+ * same file can stand on any page.
+ */
+export const canUploadMedia: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
+  hasAdminOrWebAccess({ req }) || canEditEmergencyInfo({ req });
+
+/**
  * Who runs the forum all year: the full admins and the LVZ. They moderate every topic like the
  * piket on duty, see `resolveForumModerator`, write the topics and the introduction, plan the
  * forum piket and read the protocol. Checked in Payload and, with the session user, in tRPC.

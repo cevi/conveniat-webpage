@@ -27,6 +27,7 @@ import {
   canReadHoefe,
   canReadOutgoingEmail,
   canReadUser,
+  canUploadMedia,
   canUseWritingAids,
   EMERGENCY_HANDLER_ROLES,
   EMERGENCY_READER_ROLES,
@@ -327,6 +328,11 @@ describe('who does what in an emergency and in the forum', () => {
       EMERGENCY_CENTER,
     ]);
     expect(holdersOf(EMERGENCY_HANDLER_ROLES)).toEqual([FULL_ADMIN, EMERGENCY_CENTER]);
+  });
+
+  it('lets the Ressort Sicherheit add files for its cards, and change none', () => {
+    expect(holders(canUploadMedia)).toEqual([FULL_ADMIN, WEB_CORE_TEAM, SAFETY_TEAM]);
+    expect(holders(hasAdminOrWebAccess)).toEqual([FULL_ADMIN, WEB_CORE_TEAM]);
   });
 
   it('lets the Ressort Sicherheit write the emergency cards, and have them translated', () => {
