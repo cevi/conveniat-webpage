@@ -150,9 +150,11 @@ describe('a right on a single entry', () => {
   });
 
   it('never opens an entry that holds a credential or is kept internal', async () => {
-    const keys = secured(collection('payload-mcp-api-keys'));
-    give('collections/payload-mcp-api-keys', 'manage');
-    expect(await allowed(keys)).toEqual([]);
+    for (const slug of ['payload-mcp-api-keys', 'outgoing-emails']) {
+      const holder = secured(collection(slug));
+      give(`collections/${slug}`, 'manage');
+      expect(await allowed(holder)).toEqual([]);
+    }
 
     const internal = secured(collection('access-grants', { admin: { hidden: true } }));
     give('collections/access-grants', 'manage');

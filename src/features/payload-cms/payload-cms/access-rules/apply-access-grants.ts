@@ -21,9 +21,10 @@ const OPERATION_LEVELS = {
 /**
  * What no right given in the admin panel opens, because each of them holds a credential that acts
  * as somebody else: the MCP keys as the person they belong to, the Cevi.DB session as whoever
- * signed it in.
+ * signed it in, and the sent mails, whose links approve a form submission without a login.
  */
 const NEVER_GRANTED = new Set([
+  'collections/outgoing-emails',
   'collections/payload-mcp-api-keys',
   'globals/registration-management',
 ]);

@@ -61,7 +61,7 @@ const payload = {
   },
   db: { collections: {} as Record<string, unknown> },
   jobs: { queue: jest.fn() },
-  logger: { info: jest.fn(), error: jest.fn() },
+  logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
   find: jest.fn(({ collection }: { collection: string }) =>
     Promise.resolve({
       docs: collection === 'users' ? [{ id: 'u2', email: 'admin@example.org' }] : stored,
@@ -78,13 +78,22 @@ const payload = {
   delete: jest.fn(({ where }: { where: { id: { equals: string } } }) => {
     const removed = stored.filter((grant) => grant.id === where.id.equals);
     stored = stored.filter((grant) => grant.id !== where.id.equals);
-    return Promise.resolve({ docs: removed });
+    return Promise.resolve({ docs: removed, errors: [] as object[] });
   }),
 };
 
-const requestFrom = (groupId: number, body?: unknown, id?: string): PayloadRequest =>
+/** What a browser sends along from a page of this site. */
+const OWN_PAGE: Record<string, string> = { origin: 'https://example.org' };
+
+const requestFrom = (
+  groupId: number,
+  body?: unknown,
+  id?: string,
+  headers = OWN_PAGE,
+): PayloadRequest =>
   ({
     payload,
+    headers: new Headers(headers),
     i18n: { language: 'de' },
     user: { id: 'u1', collection: 'users', fullName: 'Admin', groups: [{ id: groupId }] },
     json: () => Promise.resolve(body),
@@ -200,6 +209,28 @@ describe('taking a right away', () => {
     expect(getAccessGrants()).toEqual([]);
     expect(queueBackgroundEmail).toHaveBeenCalledTimes(2);
   });
+
+  it('fails when the right could not be deleted', async () => {
+    payload.delete.mockResolvedValueOnce({ docs: [], errors: [{ id: '1', message: 'locked' }] });
+    await expect(removeAccessGrantHandler(requestFrom(541, undefined, '1'))).rejects.toThrow(
+      'Could not take an access right away',
+    );
+  });
+});
+
+describe('a request of another site', () => {
+  it.each([[{ origin: 'https://other.example.org' }], [{ origin: 'null' }], [{}]])(
+    'changes nothing with %j, also with the login of a full admin',
+    async (headers: Record<string, string>) => {
+      const give = await giveAccessGrantsHandler(
+        requestFrom(541, mapRight('manage'), undefined, headers),
+      );
+      const remove = await removeAccessGrantHandler(requestFrom(541, undefined, '1', headers));
+      expect([give.status, remove.status]).toEqual([403, 403]);
+      expect(payload.create.mock.calls).toEqual([]);
+      expect(payload.delete.mock.calls).toEqual([]);
+    },
+  );
 });
 
 describe('the chats of a group', () => {
