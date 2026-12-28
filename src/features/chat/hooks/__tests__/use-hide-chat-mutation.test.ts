@@ -165,4 +165,90 @@ describe('useHideChatMutation', () => {
     expect(calls[1]?.input).toEqual({ chatId: 'a', hidden: false });
     expect(lists()).toEqual({ visible: ['a'], hidden: [] });
   });
+
+  describe('while the hidden chats were never loaded', () => {
+    const visible = [chat('a', 9), chat('b', 8), chat('c', 7)];
+
+    it('brings the chat back at once when the hide is undone in flight', async () => {
+      let finishHide: (() => void) | undefined;
+      const { setHidden, lists, calls } = setup({ visible }, (input) =>
+        (input as { hidden: boolean }).hidden
+          ? new Promise<void>((resolve) => {
+              finishHide = resolve;
+            })
+          : undefined,
+      );
+
+      setHidden('b', true);
+      await waitFor(() => expect(calls).toHaveLength(1));
+      expect(lists()).toEqual({ visible: ['a', 'c'], hidden: undefined });
+      setHidden('b', false);
+
+      await waitFor(() => expect(lists()).toEqual({ visible: ['a', 'b', 'c'], hidden: undefined }));
+      expect(calls).toHaveLength(1);
+      act(() => finishHide?.());
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls.map(({ input }) => input)).toEqual([
+        { chatId: 'b', hidden: true },
+        { chatId: 'b', hidden: false },
+      ]);
+      expect(lists()).toEqual({ visible: ['a', 'b', 'c'], hidden: undefined });
+    });
+
+    it('brings the chat back at once when the undo follows a finished hide', async () => {
+      const { setHidden, lists, queryClient } = setup({ visible }, (input) =>
+        (input as { hidden: boolean }).hidden ? undefined : never(),
+      );
+
+      setHidden('b', true);
+      await waitFor(() => expect(lists().visible).toEqual(['a', 'c']));
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+      setHidden('b', false);
+
+      await waitFor(() => expect(lists()).toEqual({ visible: ['a', 'b', 'c'], hidden: undefined }));
+    });
+
+    it('hides the chat again when the undo fails, and a second try still finds it', async () => {
+      let undos = 0;
+      const { setHidden, lists, queryClient } = setup({ visible }, (input) => {
+        if ((input as { hidden: boolean }).hidden) return;
+        undos += 1;
+        if (undos === 1) throw testTrpcError('INTERNAL_SERVER_ERROR');
+      });
+      setHidden('b', true);
+      await waitFor(() => expect(lists().visible).toEqual(['a', 'c']));
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+      setHidden('b', false);
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+      expect(lists()).toEqual({ visible: ['a', 'c'], hidden: undefined });
+
+      const [, options] = jest.mocked(toast.error).mock.calls[0] ?? [];
+      act(() => (options as { action: { onClick: () => void } }).action.onClick());
+      await waitFor(() => expect(lists()).toEqual({ visible: ['a', 'b', 'c'], hidden: undefined }));
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+      expect(undos).toBe(2);
+      expect(lists()).toEqual({ visible: ['a', 'b', 'c'], hidden: undefined });
+    });
+
+    it('trusts the hidden chats over the remembered one once they have loaded', async () => {
+      const { setHidden, lists, calls, trpc, queryClient } = setup({ visible }, () => {});
+      const hiddenKey = trpc.chat.hiddenChats.queryKey({});
+      setHidden('b', true);
+      await waitFor(() => expect(lists().visible).toEqual(['a', 'c']));
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+      queryClient.setQueryData(hiddenKey, []);
+      setHidden('b', false);
+      await waitFor(() => expect(calls).toHaveLength(2));
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+      expect(lists()).toEqual({ visible: ['a', 'c'], hidden: [] });
+
+      // forgotten for good, not only while the list is there
+      queryClient.removeQueries({ queryKey: hiddenKey });
+      setHidden('b', false);
+      await waitFor(() => expect(calls).toHaveLength(3));
+      expect(lists()).toEqual({ visible: ['a', 'c'], hidden: undefined });
+    });
+  });
 });

@@ -5,7 +5,7 @@ import { useTRPC } from '@/trpc/client';
 import type { AppRouter } from '@/trpc/routers/_app';
 import type { TRPCClientErrorLike } from '@trpc/client';
 import type { inferProcedureOutput } from '@trpc/server';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 
 import type { UseQueryResult, UseSuspenseQueryResult } from '@tanstack/react-query';
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
@@ -71,12 +71,29 @@ export const useChats = (): UseQueryResult<
   );
 };
 
-/** The chats the user hid from their list, see `hideChat`; `useChats` keeps them fresh on a push. */
-export const useHiddenChats = (): UseQueryResult<
+/** how often the hidden chats are fetched again while the user looks at them */
+export const HIDDEN_CHATS_REFRESH_MS = 60_000;
+
+/**
+ * The chats the user hid from their list, see `hideChat`. `useChats` keeps them fresh on a push,
+ * but a muted chat sends none and the stream covers only the visible chats. So they are fetched
+ * again when the user opens them, and regularly while they are open.
+ *
+ * @param isVisible whether the user is looking at the hidden chats
+ */
+export const useHiddenChats = (
+  isVisible: boolean = false,
+): UseQueryResult<
   inferProcedureOutput<AppRouter['chat']['hiddenChats']>,
   TRPCClientErrorLike<AppRouter>
 > => {
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!isVisible) return;
+    queryClient.invalidateQueries(trpc.chat.hiddenChats.pathFilter()).catch(console.error);
+  }, [isVisible, queryClient, trpc]);
 
   return useQuery(
     trpc.chat.hiddenChats.queryOptions(
@@ -86,7 +103,9 @@ export const useHiddenChats = (): UseQueryResult<
         staleTime: 1000 * 60,
         gcTime: 1000 * 60 * 60 * 24 * 7,
         refetchOnMount: true,
-        refetchOnWindowFocus: false,
+        refetchOnWindowFocus: isVisible,
+        refetchInterval: isVisible ? HIDDEN_CHATS_REFRESH_MS : false,
+        refetchIntervalInBackground: false,
         placeholderData: (previousData) => previousData,
       },
     ),

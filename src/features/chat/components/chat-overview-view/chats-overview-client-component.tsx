@@ -296,7 +296,8 @@ export const ChatsOverviewClientComponent: React.FC<{
   const trpc = useTRPC();
   const chatsQuery = useChats();
   const { data: chats } = chatsQuery;
-  const { data: cachedHiddenChats } = useHiddenChats();
+  const [showsHiddenChats, setShowsHiddenChats] = useState(false);
+  const { data: cachedHiddenChats } = useHiddenChats(showsHiddenChats);
   const availability = queryAvailability(chatsQuery);
   const queryClient = useQueryClient();
 
@@ -339,7 +340,6 @@ export const ChatsOverviewClientComponent: React.FC<{
   const openChatId = useChatId();
   const isDesktop = useIsDesktop();
   const hiding = useHideChatContext();
-  const [showsHiddenChats, setShowsHiddenChats] = useState(false);
 
   // The two lists are fetched apart, so one can be behind: a chat that is back in the list is
   // not hidden any more.

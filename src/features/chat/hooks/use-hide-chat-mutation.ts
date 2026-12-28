@@ -17,7 +17,7 @@ import { i18nConfig } from '@/types/types';
 import { tryAgainTranslation } from '@/utils/shared-translations';
 import { userErrorMessage } from '@/utils/user-error-message';
 
-import type { UseMutationResult } from '@tanstack/react-query';
+import type { QueryClient, UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 const hideFailedText: StaticTranslationString = {
@@ -30,6 +30,40 @@ const unhideFailedText: StaticTranslationString = {
   de: 'Chat konnte nicht eingeblendet werden.',
   en: 'The chat could not be unhidden.',
   fr: 'Le chat n’a pas pu être réaffiché.',
+};
+
+interface DisplacedChat {
+  chat: ChatWithMessagePreview;
+  isHidden: boolean;
+}
+
+/**
+ * The chats moved into a list that was not loaded yet, by chat id. They are in neither cached
+ * list, and are kept here so an undo can still bring them back. They stay out of the query cache,
+ * where a list with one chat in it would look complete.
+ */
+const displacedChats = new WeakMap<QueryClient, Map<string, DisplacedChat>>();
+
+const getDisplacedChats = (queryClient: QueryClient): Map<string, DisplacedChat> => {
+  const displaced = displacedChats.get(queryClient) ?? new Map<string, DisplacedChat>();
+  displacedChats.set(queryClient, displaced);
+  return displaced;
+};
+
+/** The entry of a displaced chat, until the list it belongs to has loaded and knows better. */
+const findDisplacedChat = (
+  { trpc, queryClient }: TrpcQueries,
+  chatId: string,
+): DisplacedChat | undefined => {
+  const displaced = getDisplacedChats(queryClient);
+  const entry = displaced.get(chatId);
+  if (entry === undefined) return undefined;
+  const listKey = entry.isHidden
+    ? trpc.chat.hiddenChats.queryKey({})
+    : trpc.chat.chats.queryKey({});
+  if (queryClient.getQueryData(listKey) === undefined) return entry;
+  displaced.delete(chatId);
+  return undefined;
 };
 
 /** Puts a chat where the list's order, the latest first, has it; once, if it is there already. */
@@ -72,6 +106,14 @@ const moveCachedChat = (
   } else {
     queryClient.setQueryData(chatsKey, (chats) => chats && insertByDate(chats, chat));
   }
+
+  const displaced = getDisplacedChats(queryClient);
+  const destinationKey = hidden ? hiddenChatsKey : chatsKey;
+  if (queryClient.getQueryData(destinationKey) === undefined) {
+    displaced.set(chatId, { chat, isHidden: hidden });
+  } else {
+    displaced.delete(chatId);
+  }
 };
 
 const setDetailsHidden = (
@@ -112,7 +154,9 @@ export const useHideChatMutation = (): UseMutationResult<
           queryClient.cancelQueries(trpc.chat.chatDetails.queryFilter({ chatId })),
         ]);
 
-        const previous = findCachedChat(queries, (chat) => chat.id === chatId);
+        const previous =
+          findCachedChat(queries, (chat) => chat.id === chatId) ??
+          findDisplacedChat(queries, chatId);
         if (previous !== undefined && previous.isHidden !== hidden) {
           const chat = hidden ? asHidden(previous.chat) : previous.chat;
           moveCachedChat(queries, { chatId, hidden, chat });
