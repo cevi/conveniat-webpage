@@ -1,3 +1,4 @@
+import { forumChangeFailedText } from '@/lib/forum-error-texts';
 import type { ForumPostKindValue } from '@/lib/forum-shared';
 import type { Locale, StaticTranslationString } from '@/types/types';
 
@@ -295,11 +296,7 @@ export const forumText = {
     en: 'Saved. It will be sent once you are back online.',
     fr: 'Enregistré. Envoyé dès que tu as de nouveau du réseau.',
   },
-  changeFailed: {
-    de: 'Das hat nicht geklappt. Versuche es nochmals.',
-    en: 'That did not work. Please try again.',
-    fr: 'Cela n’a pas fonctionné. Réessaie.',
-  },
+  changeFailed: forumChangeFailedText,
   // composer
   topic: { de: 'Thema', en: 'Topic', fr: 'Thème' },
   postTitle: { de: 'Titel', en: 'Title', fr: 'Titre' },

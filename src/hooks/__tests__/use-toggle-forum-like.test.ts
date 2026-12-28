@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { toast } from '@/components/ui/toast';
 import { useToggleForumLike } from '@/hooks/use-toggle-forum-like';
 import { FORUM_LIKE_EMOJI } from '@/lib/forum-shared';
 import { createTestTrpc } from '@/trpc/test-trpc';
@@ -12,6 +13,9 @@ jest.mock(
   () =>
     jest.requireActual<typeof import('@/trpc/test-trpc')>('@/trpc/test-trpc').mockTrpcClientModule,
 );
+
+jest.mock('@/components/ui/toast', () => ({ toast: { error: jest.fn() } }));
+jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
 
 describe('useToggleForumLike', () => {
   it('a like given on the map shows on the post and in the composer suggestions', async () => {
@@ -42,7 +46,7 @@ describe('useToggleForumLike', () => {
     expect(queryClient.getQueryState(suggestionsKey)?.isInvalidated).toBe(true);
   });
 
-  it('puts the post back when the like fails', async () => {
+  it('puts the post back and says so when the like fails', async () => {
     const toggleReaction = jest.fn().mockRejectedValueOnce(new Error('offline'));
     const { trpc, queryClient, wrapper } = createTestTrpc({
       'chat.toggleReaction': toggleReaction,
@@ -57,5 +61,6 @@ describe('useToggleForumLike', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(queryClient.getQueryData(postKey)).toMatchObject({ likedByMe: false, likeCount: 2 });
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 });
