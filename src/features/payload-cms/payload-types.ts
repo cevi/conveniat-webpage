@@ -10310,7 +10310,7 @@ export interface AppFeatureFlag {
    */
   createChatsEnabled?: boolean | null;
   /**
-   * When on, the contact list for new chats shows only the people in the own address book, that is whose chat QR code or wristband was scanned (or who scanned one’s own), and the groups switched on below. Nobody is removed from an existing chat. When off, it shows everyone.
+   * When on, the contact list for new chats shows only the people in the own address book, that is whose chat QR code or wristband was scanned (or who scanned one’s own), and the groups switched on below. The helper pool also sees everyone enrolled in a shift. Nobody is removed from an existing chat. When off, it shows everyone.
    */
   restrictContactList?: boolean | null;
   /**

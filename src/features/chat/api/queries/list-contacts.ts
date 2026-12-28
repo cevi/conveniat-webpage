@@ -51,7 +51,7 @@ export const listContacts = trpcBaseProcedure
     const { user, prisma } = ctx;
 
     const _contacts = await prisma.user.findMany({
-      where: await getContactFilter(prisma, user.uuid),
+      where: await getContactFilter(prisma, user),
       select: {
         uuid: true,
         name: true,

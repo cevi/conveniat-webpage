@@ -69,7 +69,7 @@ export const addParticipants = trpcBaseProcedure
       (id) => !existingMemberIds.has(id),
     );
 
-    await assertContactable({ prisma, userId: user.uuid, userIds: newParticipantIds });
+    await assertContactable({ prisma, user, userIds: newParticipantIds });
 
     if (chat.type === ChatType.GROUP) {
       await assertGroupSize(chat.chatMemberships.length + newParticipantIds.length);
