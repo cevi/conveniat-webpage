@@ -1,5 +1,6 @@
 import { canAccessDocuments } from '@/features/payload-cms/payload-cms/access-rules/can-access-id-in-collection';
 import {
+  canUploadMedia,
   hasAdminOrWebAccess,
   shouldHideInAdminPanel,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
@@ -161,7 +162,7 @@ export const DocumentsCollection: CollectionConfig = {
   access: {
     read: canAccessDocuments,
     update: hasAdminOrWebAccess,
-    create: hasAdminOrWebAccess,
+    create: canUploadMedia,
     delete: hasAdminOrWebAccess,
   },
   fields: [
