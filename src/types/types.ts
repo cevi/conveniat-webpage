@@ -91,4 +91,5 @@ export interface StarContextType {
   isStarred: (id: string) => boolean;
   toggleStar: (id: string) => void;
   starredEntries: Set<string>;
+  syncStars: () => Promise<void>;
 }

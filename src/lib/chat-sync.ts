@@ -30,6 +30,9 @@ export const syncChatsOffline = async ({ trpc, queryClient }: TrpcQueries): Prom
     const chats = await queryClient.query(trpc.chat.chats.queryOptions({}));
     console.log(`[Offline Sync] Found ${chats.length} chats to sync.`);
 
+    // the list leads to them, and the search finds them; their messages stay online only
+    await queryClient.query(trpc.chat.hiddenChats.queryOptions({})).catch(console.warn);
+
     // 3. Concurrently prefetch details and infinite message history for each chat
     const chatUrlsToCache: string[] = [];
     await Promise.all(

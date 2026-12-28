@@ -1,12 +1,14 @@
 // hooks/use-message-input-logic.ts
 import { Button } from '@/components/ui/buttons/button';
 import { formFieldClassName } from '@/components/ui/field';
+import type { ChatDetails } from '@/features/chat/api/types';
 import { useComposerEdit } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-composer-edit';
 import { useMessageInput } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-message-input';
 import { useStagedImage } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-staged-image';
 import { MessagePreviewIcon } from '@/features/chat/components/ui/message-preview-icon';
 import { useChatActions } from '@/features/chat/context/chat-actions-context';
 import { useChatId } from '@/features/chat/context/chat-id-context';
+import { useOptionalHideChatContext } from '@/features/chat/context/hide-chat-context';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useImageUpload } from '@/features/chat/hooks/use-image-upload';
 import { useMessageSend } from '@/features/chat/hooks/use-message-send';
@@ -18,7 +20,9 @@ import { describeQuotedMessage } from '@/features/chat/utils/quoted-snippet';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useOnlineStatus } from '@/hooks/use-online-status';
+import { canHideChat } from '@/lib/chat-action-permissions';
 import { chatErrorTexts } from '@/lib/chat-error-texts';
+import { isChatArchived } from '@/lib/chat-shared';
 
 import { ChatCapability, ChatMembershipPermission, ChatStatus, ChatType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
@@ -29,7 +33,6 @@ import { cn } from '@/utils/tailwindcss-override';
 import { userErrorMessage } from '@/utils/user-error-message';
 import type { LucideIcon } from 'lucide-react';
 import {
-  Archive,
   Check,
   Image as ImageIcon,
   Lock,
@@ -101,10 +104,16 @@ const attachImageText: StaticTranslationString = {
   fr: 'Joindre une image',
 };
 
-const chatIsArchivedMessage: StaticTranslationString = {
-  de: 'Dieser Chat ist archiviert. Du kannst keine Nachrichten senden.',
-  en: 'This chat is archived. You cannot send messages.',
-  fr: 'Ce chat est archivé. Tu ne peux pas envoyer de messages.',
+const chatClosedText: StaticTranslationString = {
+  de: 'Dieser Chat ist geschlossen. Du kannst ihn weiterhin lesen.',
+  en: 'This chat is closed. You can still read it.',
+  fr: 'Ce chat est fermé. Tu peux toujours le lire.',
+};
+
+const hideText: StaticTranslationString = {
+  de: 'Ausblenden',
+  en: 'Hide',
+  fr: 'Masquer',
 };
 
 const isGuestMessage: StaticTranslationString = {
@@ -179,12 +188,6 @@ const replyingText: StaticTranslationString = {
   fr: 'Réponse',
 };
 
-const chatLockedText: StaticTranslationString = {
-  de: 'Dieser Chat wurde geschlossen. Es können keine Nachrichten mehr gesendet werden.',
-  en: 'This chat has been locked. No further messages can be sent.',
-  fr: 'Ce chat a été verrouillé. Plus aucun message ne peut être envoyé.',
-};
-
 const emergencyLockedText: StaticTranslationString = {
   de: 'Dieser Notfall wurde als abgeschlossen markiert. Es können keine Nachrichten mehr gesendet werden.',
   en: 'This emergency alert has been marked as completed. No further messages can be sent.',
@@ -213,12 +216,6 @@ const editOfflineHintText: StaticTranslationString = {
   de: 'Zum Bearbeiten brauchst du eine Verbindung',
   en: 'You need a connection to edit',
   fr: 'Il te faut une connexion pour modifier',
-};
-
-const messagingDisabledErrorText: StaticTranslationString = {
-  de: 'Nachrichten sind derzeit deaktiviert. Bitte versuche es später erneut.',
-  en: 'Messaging is currently disabled. Please try again later.',
-  fr: 'La messagerie est actuellement désactivée. Veuillez réessayer plus tard.',
 };
 
 export const ChatTextAreaInput: React.FC = () => {
@@ -257,18 +254,6 @@ export const ChatTextAreaInput: React.FC = () => {
   });
   const isEditing = edit.editingMessage !== undefined;
 
-  const getLocalizedError = (error: string | undefined): string | undefined => {
-    if (error === undefined || error === '') return undefined;
-    if (error.includes('disabled')) {
-      if (chatDetails?.type === ChatType.EMERGENCY) {
-        return emergencyLockedText[locale];
-      }
-      return messagingDisabledErrorText[locale];
-    }
-    // anything else is a server message that already comes in the user's language
-    return error;
-  };
-
   const isGuest =
     chatDetails?.participants.some(
       (participant: { id: string; chatPermission: ChatMembershipPermission }) =>
@@ -290,8 +275,7 @@ export const ChatTextAreaInput: React.FC = () => {
     chatDetails?.capabilities.includes(ChatCapability.PICTURE_UPLOAD) ?? false;
 
   const canSendMessagesInChat =
-    (chatDetails?.capabilities.includes(ChatCapability.CAN_SEND_MESSAGES) ?? true) &&
-    chatDetails?.status !== ChatStatus.CLOSED;
+    chatDetails?.capabilities.includes(ChatCapability.CAN_SEND_MESSAGES) ?? true;
 
   const isOnline = useOnlineStatus();
   // why the staged image was not sent, shown next to it
@@ -426,32 +410,38 @@ export const ChatTextAreaInput: React.FC = () => {
     }
   };
 
-  if (isGuest && !isAllowedGuestThreadReplies) {
-    return chatDetails?.type === ChatType.ANNOUNCEMENT ? (
-      <AnnouncementComposerNotice locale={locale} />
-    ) : (
-      <ComposerNotice icon={Lock} text={isGuestMessage[locale]} />
+  const cannotWriteAsGuest = isGuest && !isAllowedGuestThreadReplies;
+  if (cannotWriteAsGuest && chatDetails?.type === ChatType.ANNOUNCEMENT) {
+    return <AnnouncementComposerNotice locale={locale} />;
+  }
+
+  // before the guest's notice and the switched-off messaging: neither is why nobody writes here
+  if (chatDetails?.archivedAt !== null || chatDetails.status === ChatStatus.CLOSED) {
+    // red belongs to Notfall, so only the closed emergency chat keeps it
+    const isClosedEmergency =
+      chatDetails?.type === ChatType.EMERGENCY && chatDetails.status === ChatStatus.CLOSED;
+    return (
+      <ComposerNotice
+        icon={Lock}
+        text={(isClosedEmergency ? emergencyLockedText : chatClosedText)[locale]}
+        isEmergency={isClosedEmergency}
+        action={chatDetails && <HideClosedChatButton chat={chatDetails} locale={locale} />}
+      />
     );
   }
 
-  if (chatDetails?.archivedAt !== null) {
-    return <ComposerNotice icon={Archive} text={chatIsArchivedMessage[locale]} />;
-  }
+  if (cannotWriteAsGuest) return <ComposerNotice icon={Lock} text={isGuestMessage[locale]} />;
 
-  if (isGlobalMessagingDisabled) {
+  // for all chats or in this one alone; either way the chat itself is still open
+  if (isGlobalMessagingDisabled || !canSendMessagesInChat) {
     return <ComposerNotice icon={MessageSquareOff} text={messagingDisabledText[locale]} />;
   }
 
-  if (!canSendMessagesInChat) {
-    // red belongs to Notfall, so only the locked emergency chat keeps it
-    return chatDetails.type === ChatType.EMERGENCY ? (
-      <ComposerNotice icon={Lock} text={emergencyLockedText[locale]} isEmergency />
-    ) : (
-      <ComposerNotice icon={Lock} text={chatLockedText[locale]} />
-    );
-  }
-
-  const localizedError = getLocalizedError(sendError);
+  // until the details arrive that turn the composer into the notice above
+  const localizedError =
+    sendError?.isChatClosed === true && chatDetails.type === ChatType.EMERGENCY
+      ? emergencyLockedText[locale]
+      : sendError?.text;
   let placeholder = messagePlaceholder[locale];
   if (activeThreadId !== undefined) {
     placeholder = threadReplyPlaceholder[locale];
@@ -463,7 +453,7 @@ export const ChatTextAreaInput: React.FC = () => {
   return (
     <div className="group flex flex-col gap-2">
       {/* Error message when sending fails */}
-      {localizedError !== undefined && localizedError !== '' && (
+      {localizedError !== undefined && (
         <div
           className="bg-danger-soft text-danger-text rounded-[12px] px-3 py-2 text-sm font-semibold"
           role="alert"
@@ -669,22 +659,57 @@ export const AnnouncementComposerNotice: React.FC<{ locale: Locale }> = ({ local
 /**
  * Why the composer is not there: a neutral notice with an icon, red only in a locked Notfall chat.
  */
-const ComposerNotice: React.FC<{ icon: LucideIcon; text: string; isEmergency?: boolean }> = ({
-  icon: Icon,
-  text,
-  isEmergency = false,
-}) => (
+const ComposerNotice: React.FC<{
+  icon: LucideIcon;
+  text: string;
+  isEmergency?: boolean;
+  /** what the user can do about it, at the end of the notice */
+  action?: React.ReactNode;
+}> = ({ icon: Icon, text, isEmergency = false, action }) => (
   <div
     className={cn(
-      'flex w-full items-center gap-3 rounded-[14px] px-4 py-3 text-sm text-balance',
+      'flex w-full items-center rounded-[14px] text-balance',
+      // beside a button a phone leaves the text little room, and this keeps it to two lines
+      action === undefined
+        ? 'gap-3 px-4 py-3 text-sm'
+        : 'gap-2.5 px-3 py-2.5 text-[13px] leading-[18px]',
       isEmergency ? 'bg-red-50 text-red-700' : 'bg-quiet text-green-700',
     )}
     data-allow-red={isEmergency ? '' : undefined}
   >
     <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-    <span>{text}</span>
+    <span className="min-w-0 flex-1">{text}</span>
+    {action}
   </div>
 );
+
+/**
+ * Takes a closed chat, which only takes up room now, out of the user's own list. Nothing for a
+ * chat that is hidden already, or outside the chat layout, where no list offers the undo.
+ */
+const HideClosedChatButton: React.FC<{ chat: ChatDetails; locale: Locale }> = ({
+  chat,
+  locale,
+}) => {
+  const hiding = useOptionalHideChatContext();
+  const canHide = canHideChat({
+    chatType: chat.type,
+    status: chat.status,
+    isArchived: isChatArchived(chat),
+  });
+  if (hiding === undefined || !canHide || chat.isHidden === true) return <></>;
+
+  return (
+    <Button
+      variant="outlined"
+      size="touch"
+      className="min-h-11 shrink-0 px-3"
+      onClick={() => hiding.hideChat(chat.id)}
+    >
+      {hideText[locale]}
+    </Button>
+  );
+};
 
 /**
  * Above the composer while it changes a message: what is being changed, the text as it was,

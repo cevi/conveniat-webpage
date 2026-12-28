@@ -1,4 +1,9 @@
-import { isRateLimitError, isRetryableSendError } from '@/features/chat/utils/send-errors';
+import {
+  isChatClosedError,
+  isRateLimitError,
+  isRetryableSendError,
+} from '@/features/chat/utils/send-errors';
+import { testTrpcError } from '@/trpc/test-trpc';
 import { isTransportError } from '@/utils/user-error-message';
 import { createTRPCClient, httpBatchLink, routerType } from '@trpc/client';
 import { initTRPC, TRPCError } from '@trpc/server';
@@ -130,5 +135,16 @@ describe('isTransportError / isRetryableSendError', () => {
 
     expect(isTransportError(error)).toBe(false);
     expect(isRetryableSendError(error)).toBe(false);
+  });
+});
+
+describe('isChatClosedError', () => {
+  it.each([
+    ['closed for everyone', testTrpcError('BAD_REQUEST', { reason: 'chatArchived' }), true],
+    ['closed with its case', testTrpcError('BAD_REQUEST', { reason: 'chatClosed' }), true],
+    ['of another reason', testTrpcError('FORBIDDEN', { reason: 'messagingDisabled' }), false],
+    ['without a reason', new Error('This chat is closed.'), false],
+  ])('knows a chat %s by the reason, not the message', (_, error, isClosed) => {
+    expect(isChatClosedError(error)).toBe(isClosed);
   });
 });

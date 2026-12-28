@@ -4,8 +4,11 @@
 
 import { toast } from '@/components/ui/toast';
 import { useArchiveChatMutation } from '@/features/chat/hooks/use-archive-chat-mutation';
-import { createTestTrpc } from '@/trpc/test-trpc';
+import type { ProcedureHandler, TestTrpc } from '@/trpc/test-trpc';
+import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { act, renderHook, waitFor } from '@testing-library/react';
+
+const CHAT_ID = 'chat-avp-zueri-11';
 
 jest.mock(
   '@/trpc/client',
@@ -20,31 +23,76 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 
-describe('useArchiveChatMutation', () => {
-  it('brings the chat back, says the delete failed and sends it again on "Nochmals"', async () => {
-    const archiveChat = jest.fn().mockRejectedValueOnce(new Error('offline'));
-    const { trpc, queryClient, wrapper } = createTestTrpc({ 'chat.archiveChat': archiveChat });
-    const previousChats = [{ id: 'chat-avp-zueri-11' }];
-    queryClient.setQueryData(trpc.chat.chats.queryKey({}), previousChats as never);
-    const { result } = renderHook(() => useArchiveChatMutation(), { wrapper });
+/** the hook beside a cached list and details of an open group */
+const setup = (
+  archiveChat: ProcedureHandler,
+): TestTrpc & {
+  close: () => void;
+  isClosedInList: () => boolean | undefined;
+  archivedAt: () => Date | null | undefined;
+} => {
+  const testTrpc = createTestTrpc({ 'chat.archiveChat': archiveChat });
+  const { trpc, queryClient, wrapper } = testTrpc;
+  const chatsKey = trpc.chat.chats.queryKey({});
+  const detailsKey = trpc.chat.chatDetails.queryKey({ chatId: CHAT_ID });
+  queryClient.setQueryData(chatsKey, [{ id: CHAT_ID }, { id: 'other' }] as never);
+  queryClient.setQueryData(detailsKey, { id: CHAT_ID, archivedAt: null } as never);
+  const { result } = renderHook(() => useArchiveChatMutation(), { wrapper });
+  return {
+    ...testTrpc,
+    close: () => act(() => result.current.mutate({ chatUuid: CHAT_ID })),
+    isClosedInList: () =>
+      queryClient.getQueryData(chatsKey)?.find((chat) => chat.id === CHAT_ID)?.isArchived,
+    archivedAt: () => queryClient.getQueryData(detailsKey)?.archivedAt,
+  };
+};
 
-    act(() => {
-      result.current.mutate({ chatUuid: 'chat-avp-zueri-11' });
-    });
+describe('useArchiveChatMutation', () => {
+  it('shows the chat as closed at once and keeps it in the list', async () => {
+    const { close, isClosedInList, archivedAt, trpc, queryClient, calls } = setup(
+      () => new Promise(() => {}),
+    );
+
+    close();
+
+    await waitFor(() => expect(isClosedInList()).toBe(true));
+    expect(archivedAt()).toBeInstanceOf(Date);
+    expect(queryClient.getQueryData(trpc.chat.chats.queryKey({}))).toHaveLength(2);
+    expect(calls).toEqual([{ path: 'chat.archiveChat', input: { chatUuid: CHAT_ID } }]);
+  });
+
+  it('opens the chat again, says why and sends it again on "Nochmals"', async () => {
+    const archiveChat = jest.fn().mockRejectedValueOnce(testTrpcError('INTERNAL_SERVER_ERROR'));
+    const { close, isClosedInList, archivedAt } = setup(archiveChat);
+
+    close();
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(queryClient.getQueryData(trpc.chat.chats.queryKey({}))).toEqual(previousChats);
+    expect(isClosedInList()).toBe(false);
+    expect(archivedAt()).toBeNull();
     const [[message, { action }]] = jest.mocked(toast.error).mock.calls as unknown as [
       [string, { action: { label: string; onClick: () => void } }],
     ];
-    expect(message).toBe('Chat konnte nicht gelöscht werden.');
+    expect(message).toBe('Chat konnte nicht geschlossen werden.');
     expect(action.label).toBe('Nochmals');
 
     archiveChat.mockImplementationOnce(async () => {});
-    act(() => {
-      action.onClick();
-    });
+    act(() => action.onClick());
     await waitFor(() => expect(archiveChat).toHaveBeenCalledTimes(2));
-    expect(archiveChat).toHaveBeenLastCalledWith({ chatUuid: 'chat-avp-zueri-11' });
+    expect(archiveChat).toHaveBeenLastCalledWith({ chatUuid: CHAT_ID });
+  });
+
+  it('offers no second try once somebody else closed the chat', async () => {
+    const { close } = setup(() => {
+      throw testTrpcError('BAD_REQUEST', { reason: 'chatAlreadyClosed' });
+    });
+
+    close();
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Dieser Chat ist bereits geschlossen.', {
+        action: undefined,
+      }),
+    );
   });
 });
