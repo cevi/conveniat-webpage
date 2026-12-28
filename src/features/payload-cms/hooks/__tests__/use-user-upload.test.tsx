@@ -112,3 +112,17 @@ it('goes on with the batch after an image that was turned away itself', async ()
   expect(results.map(({ error }) => error)).toEqual([true, false, false]);
   expect(results[0]?.isRetryable).toBe(false);
 });
+
+it('hands a refusal of the image itself over in the page’s language, not in the server’s English', async () => {
+  complete.mockImplementationOnce(() => {
+    throw testTrpcError('CONFLICT', { reason: 'alreadyUploaded' });
+  });
+
+  const results = await setup()();
+
+  expect(results[0]).toEqual({
+    error: true,
+    message: uploadErrorTexts.alreadyUploaded.de,
+    isRetryable: false,
+  });
+});
