@@ -110,8 +110,11 @@ export interface PushMessage {
 /** How this one delivery travels. */
 export interface PushDeliveryOptions {
   /**
-   * The push log row, which the device reports back to. It also serves as the collapse key,
-   * so a retry of a push the device already got replaces it instead of showing it twice.
+   * The push log row, which the device reports back to. On Web Push it is the `Topic` and on
+   * iOS the `apns-collapse-id`, so a retry replaces the push it repeats. An Android
+   * notification message has no such key: FCM collapses all of them under one key per app
+   * and ignores a custom one, so a phone that was offline gets only the newest. The chat
+   * messages an Android app draws itself are data only and are each kept.
    */
   logId?: string | undefined;
   /** How long the push service keeps the push for a device that is offline. */
