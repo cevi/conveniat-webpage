@@ -1,7 +1,8 @@
 import {
+  hasAccessToThisHelper,
   hasAdminOrWebAccess,
-  isEditor,
   isFullAdmin,
+  USER_NAME_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { funktionenSyncStreamHandler } from '@/features/payload-cms/payload-cms/endpoints/funktionen-sync-stream';
@@ -72,8 +73,9 @@ export const FunktionenCollection: CollectionConfig = {
   hooks: { afterDelete: [refreshUsersOfDeletedFunktion] },
   access: {
     // the labels reach every participant through the chat, which reads them server-side;
-    // the collection itself is for the editors
-    read: isEditor,
+    // the collection itself is for the editors, and for the Helferpool, which sees the functions
+    // of a user
+    read: hasAccessToThisHelper({ requiredRoles: USER_NAME_ROLES }),
     // only the sync creates a function
     create: (): boolean => false,
     update: hasAdminOrWebAccess,
@@ -135,7 +137,7 @@ export const FunktionenCollection: CollectionConfig = {
         de: 'Leitung (Cevi.DB-Personen-IDs)',
         fr: 'Responsables (ID de personnes Cevi.DB)',
       },
-      access: syncedFromCeviDatabase,
+      access: { ...syncedFromCeviDatabase, read: isFullAdmin },
       admin: {
         readOnly: true,
         position: 'sidebar',

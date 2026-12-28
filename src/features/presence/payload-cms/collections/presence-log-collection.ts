@@ -1,5 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { isFullAdmin } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import type { CollectionConfig } from 'payload';
 
@@ -18,8 +18,8 @@ export const PresenceLogCollection: CollectionConfig = {
     },
   },
   access: {
-    // Only Admin and WebCoreTeam can view the logs
-    read: hasAdminOrWebAccess,
+    // who was at the camp and when, like the presence on the user, is for the full admins
+    read: isFullAdmin,
     create: () => false,
     update: () => false,
     delete: () => false,

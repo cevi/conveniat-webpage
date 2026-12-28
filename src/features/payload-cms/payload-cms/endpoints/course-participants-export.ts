@@ -77,7 +77,15 @@ export const courseParticipantsExportHandler: PayloadHandler = async (request) =
     });
 
     if (format === 'json') {
-      return Response.json({ participants: participantData });
+      // the list in the admin panel; the email is only in the files
+      const participants = participantData.map(({ uuid, fullName, nickname, hof, quartier }) => ({
+        uuid,
+        fullName,
+        nickname,
+        hof,
+        quartier,
+      }));
+      return Response.json({ participants });
     }
 
     if (format === 'csv') {

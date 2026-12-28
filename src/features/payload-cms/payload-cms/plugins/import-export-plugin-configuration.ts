@@ -1,7 +1,21 @@
-import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import {
+  hasAdminOrWebAccess,
+  isFullAdmin,
+} from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { importExportPlugin } from '@payloadcms/plugin-import-export';
-import type { CollectionConfig } from 'payload';
+import type { CollectionConfig, PayloadRequest, Where } from 'payload';
+
+/**
+ * Who opens a stored export or import: the full admins all of them, the web core team those that
+ * are not of users. The file of a user export holds what whoever made it could read, so opening
+ * it would show the web core team emails and groups the rules of the user fields keep from them.
+ */
+export const canOpenStoredFile = ({ req }: { req: PayloadRequest }): boolean | Where => {
+  if (isFullAdmin({ req })) return true;
+  if (!hasAdminOrWebAccess({ req })) return false;
+  return { collectionSlug: { not_equals: 'users' } };
+};
 
 /**
  * Configuration for the Payload CMS Import/Export plugin.
@@ -46,10 +60,10 @@ export const importExportConfiguration = importExportPlugin({
     },
     access: {
       ...collection.access,
-      read: hasAdminOrWebAccess,
+      read: canOpenStoredFile,
       create: hasAdminOrWebAccess,
-      update: hasAdminOrWebAccess,
-      delete: hasAdminOrWebAccess,
+      update: canOpenStoredFile,
+      delete: canOpenStoredFile,
     },
   }),
   overrideImportCollection: ({
@@ -64,10 +78,10 @@ export const importExportConfiguration = importExportPlugin({
     },
     access: {
       ...collection.access,
-      read: hasAdminOrWebAccess,
-      update: hasAdminOrWebAccess,
+      read: canOpenStoredFile,
+      update: canOpenStoredFile,
       create: hasAdminOrWebAccess,
-      delete: hasAdminOrWebAccess,
+      delete: canOpenStoredFile,
     },
   }),
 });

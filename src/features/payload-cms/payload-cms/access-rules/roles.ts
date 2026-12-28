@@ -417,9 +417,15 @@ export const canReadHoefe: Access = (args) => {
 };
 
 /**
- * Who reads a user: the full admins, the web core team and the Helferpool read everyone, every
- * other person their own user document and nobody else's. The Helferpool picks the
- * Schichtleitung and enrols helpers by hand, both from the list of every user.
+ * Who reads the name of every user: the editors, who see in the admin panel who wrote and last
+ * edited what, and the Helferpool, which picks the Schichtleitung and enrols helpers by hand.
+ * Everything beyond the name has a rule of its own on the field, see `userFieldAccess`.
+ */
+export const USER_NAME_ROLES: Roles[] = [...EDITOR_ROLES, Roles.HelperPool];
+
+/**
+ * Who reads a user: `USER_NAME_ROLES` everyone, every other person their own user document and
+ * nobody else's.
  *
  * Payload's account page in the admin panel and `/api/users/me` both load the signed-in
  * person's own document. Without the second half the billing and material teams, who may open
@@ -427,11 +433,23 @@ export const canReadHoefe: Access = (args) => {
  * `/api/users/me`.
  */
 export const canReadUser = ({ req }: { req: PayloadRequest }): boolean | Where => {
-  if (canManageHelperShifts({ req })) return true;
+  if (hasAccessToThis({ req, requiredRoles: USER_NAME_ROLES })) return true;
   const userId = req.user?.id;
   if (userId === undefined) return false;
   return { id: { equals: userId } };
 };
+
+/**
+ * The read rule of a user field that is not the name: the full admins, the given roles, and each
+ * person on their own user document. Payload asks without an id when a list is filtered or sorted
+ * by the field, so nobody else finds out by a search what the field hides from them.
+ */
+export const userFieldAccess =
+  (...roles: Roles[]): FieldAccess =>
+  ({ req, id }) => {
+    if (id !== undefined && id === req.user?.id) return true;
+    return hasAccessToThis({ req, requiredRoles: [Roles.FullAdmin, ...roles] });
+  };
 
 export const hasAccessToThisHelper = ({
   requiredRoles,
