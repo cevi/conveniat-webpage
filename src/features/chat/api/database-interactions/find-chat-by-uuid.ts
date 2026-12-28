@@ -1,4 +1,4 @@
-import type { ChatMembershipPermission } from '@/lib/prisma/enums';
+import type { ChatCapability, ChatMembershipPermission, ChatStatus } from '@/lib/prisma/enums';
 import type { PrismaClientOrTransaction } from '@/types/types';
 
 export const findChatByUuid = async (
@@ -19,6 +19,8 @@ export const findChatByUuid = async (
     createdAt: Date;
     archivedAt: Date | null;
     type: string;
+    status: ChatStatus;
+    capabilities: ChatCapability[];
   }
 > => {
   if (chatId === '') {

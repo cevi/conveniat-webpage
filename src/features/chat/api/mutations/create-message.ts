@@ -8,10 +8,12 @@ import { chatMessageContentSchema } from '@/features/chat/limits';
 import { quotedSnippetOf } from '@/features/chat/utils/quoted-snippet';
 import { Ability } from '@/lib/ability';
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
+import { isHelpChatType } from '@/lib/chat-action-permissions';
 import { imageSentText, isImageKeyOfChat } from '@/lib/chat-images';
 import { LARGE_CHAT_THRESHOLD } from '@/lib/chat-shared';
 import { type ChatRealtimeEvent, chatPubSub } from '@/lib/db/chat-pubsub';
 import poolPrisma from '@/lib/db/prisma';
+import { unhideMembershipsOnNewMessage } from '@/lib/db/unhide-chat-memberships';
 import { ChatType, MessageEventType, MessageType, PushNotificationKind } from '@/lib/prisma/enums';
 import { sendNotification } from '@/lib/push/send-notification';
 import { invariantError } from '@/trpc/error-formatter';
@@ -85,8 +87,9 @@ const findThreadParticipantIds = async (chatId: string, parentId: string): Promi
  *
  * A thread reply concerns the thread, not the whole chat: it pushes only to those who wrote
  * in it. Everyone else still sees it live and in the thread counter. In an announcement
- * channel guests may reply, and no reply there may wake the whole camp. A member who deleted
- * the chat never sees it in their list again, so a push for it would lead nowhere.
+ * channel guests may reply, and no reply there may wake the whole camp. Who still has the chat
+ * hidden after the send brought it back, see `unhideMembershipsOnNewMessage`, also muted it and
+ * hears nothing; a help chat reaches everybody.
  */
 const findPushRecipientIds = async (
   chatType: ChatType,
@@ -103,7 +106,7 @@ const findPushRecipientIds = async (
   const memberships = await poolPrisma.chatMembership.findMany({
     where: {
       chatId,
-      hasDeleted: false,
+      ...(isHelpChatType(chatType) ? {} : { hasDeleted: false }),
       userId:
         threadParticipantIds === undefined
           ? { not: senderId }
@@ -381,6 +384,14 @@ export const createMessage = trpcBaseProcedure
       where: { uuid: validatedMessage.chatId },
       data: { lastUpdate: new Date() },
     });
+    // before the commit, so the push below already counts those it came back to
+    await unhideMembershipsOnNewMessage({
+      prisma,
+      chatId: validatedMessage.chatId,
+      chatType: chat.type,
+      senderId: user.uuid,
+      afterCommit: ctx.afterTransactionCommit,
+    });
 
     // A comment on a forum post subscribes its author to the post, like writing the post does.
     // The comments of a post all answer the post itself, so the thread's parent is the post.
@@ -520,6 +531,7 @@ export const createMessage = trpcBaseProcedure
                     : PushNotificationKind.CHAT,
                 chatName: chat.name,
                 directChat: chat.type === ChatType.ONE_TO_ONE,
+                ...(isHelpChatType(chat.type) ? { ignoreMute: true } : {}),
                 // the image line already names the sender
                 ...(isImage ? {} : { senderName: user.name }),
                 // No notificationType: only the alert that opens an emergency chat sirens (see

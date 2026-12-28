@@ -13,9 +13,8 @@ jest.mock('@/features/chat/context/chat-id-context', () => ({
   ChatIdProvider: ({ children }: { children: React.ReactNode }): React.ReactNode => children,
   OpeningChatProvider: ({ children }: { children: React.ReactNode }): React.ReactNode => children,
 }));
-jest.mock('@/features/chat/context/pending-chat-deletion-context', () => ({
-  PendingChatDeletionProvider: ({ children }: { children: React.ReactNode }): React.ReactNode =>
-    children,
+jest.mock('@/features/chat/context/hide-chat-context', () => ({
+  HideChatProvider: ({ children }: { children: React.ReactNode }): React.ReactNode => children,
 }));
 
 const Probe: React.FC = () => <span>{useListIsPrevious() ? 'list before' : 'no list before'}</span>;

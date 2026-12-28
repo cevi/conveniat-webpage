@@ -6,12 +6,14 @@ jest.mock('@payload-config', () => ({}), { virtual: true });
 jest.mock('payload', () => ({ getPayload: jest.fn() }));
 jest.mock('@/utils/auth', () => ({ auth: jest.fn() }));
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
+const mockPublish = jest.fn<Promise<void>, unknown[]>(() => Promise.resolve());
 jest.mock('@/lib/db/chat-pubsub', () => ({
-  chatPubSub: { publish: (): Promise<void> => Promise.resolve() },
+  chatPubSub: { publish: (...arguments_: unknown[]): unknown => mockPublish(...arguments_) },
 }));
 jest.mock('@/lib/s3', () => ({ S3_BUCKET_NAME: 'bucket', s3ClientPublic: {} }));
+const mockSendNotification = jest.fn<Promise<unknown>, unknown[]>(() => Promise.resolve({}));
 jest.mock('@/lib/push/send-notification', () => ({
-  sendNotification: jest.fn(),
+  sendNotification: (...arguments_: unknown[]): unknown => mockSendNotification(...arguments_),
 }));
 jest.mock('@/utils/get-locale-from-cookies', () => ({
   getLocaleFromCookies: jest.fn().mockResolvedValue('de'),
@@ -57,6 +59,13 @@ const mockChatCount = jest.fn();
 const mockMessageFindMany = jest.fn();
 const mockMessageCreate = jest.fn();
 const mockChatUpdate = jest.fn();
+interface Member {
+  userId: string;
+  hasDeleted: boolean;
+  mutedAt: Date | null;
+}
+/** The members of every chat. */
+let members: Member[] = [];
 const prisma = {
   chat: {
     findMany: mockChatFindMany,
@@ -65,10 +74,31 @@ const prisma = {
     findUnique: jest.fn(({ where }: { where: { uuid: string } }) => {
       const type = CHAT_TYPES[where.uuid];
       return Promise.resolve(
-        type === undefined ? null : { type, capabilities: [], chatMemberships: [] },
+        type === undefined
+          ? null
+          : { type, capabilities: [], chatMemberships: members.map((m) => ({ ...m })) },
       );
     }),
   },
+  chatMembership: {
+    updateManyAndReturn: ({
+      where,
+    }: {
+      where: { OR?: ({ userId: string } | { mutedAt: null })[] };
+    }): Promise<{ userId: string }[]> => {
+      const returned = members.filter(
+        (m) =>
+          m.hasDeleted &&
+          (where.OR === undefined ||
+            where.OR.some((condition) =>
+              'userId' in condition ? condition.userId === m.userId : m.mutedAt === null,
+            )),
+      );
+      for (const member of returned) member.hasDeleted = false;
+      return Promise.resolve(returned.map(({ userId }) => ({ userId })));
+    },
+  },
+  messageEvent: { createMany: jest.fn().mockResolvedValue({}) },
   message: {
     findMany: mockMessageFindMany,
     create: mockMessageCreate,
@@ -244,5 +274,58 @@ describe('the chat oversight of the full admins', () => {
     await expect(
       callerAs(fullAdmin).getChatMessages({ chatId: '0190a5b2-0000-7000-8000-00000000ffff' }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+const whoStillHides = (): string[] => members.filter((m) => m.hasDeleted).map((m) => m.userId);
+const pushedTo = (): unknown => mockSendNotification.mock.calls[0]?.[1];
+
+describe('members who hid a chat the admin panel writes in', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockMessageCreate.mockResolvedValue({ uuid: 'message-1', createdAt: new Date(0) });
+    mockChatUpdate.mockResolvedValue({});
+    members = [
+      { userId: 'visible', hasDeleted: false, mutedAt: null },
+      { userId: 'hidden', hasDeleted: true, mutedAt: null },
+      { userId: 'hidden-and-muted', hasDeleted: true, mutedAt: new Date(0) },
+    ];
+  });
+  afterEach(() => {
+    members = [];
+  });
+
+  it('get a group back with a message, except those who muted it as well', async () => {
+    await callerAs(fullAdmin).postAdminMessage({ chatId: GROUP_CHAT_ID, content: 'Hoi' });
+
+    expect(whoStillHides()).toEqual(['hidden-and-muted']);
+    expect(pushedTo()).toEqual(['visible', 'hidden']);
+  });
+
+  it.each([
+    ['an emergency chat', ALERT_CHAT_ID],
+    ['a support chat', SUPPORT_CHAT_ID],
+  ])('all get %s back with a message, and its push', async (_, chatId) => {
+    await callerAs(webCoreTeam).postAdminMessage({ chatId, content: 'Wir kommen' });
+
+    expect(whoStillHides()).toEqual([]);
+    expect(pushedTo()).toEqual(['visible', 'hidden', 'hidden-and-muted']);
+    expect(mockSendNotification.mock.calls[0]?.[4]).toMatchObject({ ignoreMute: true });
+  });
+
+  it('all get a chat back that is reopened, and open clients drop its archive', async () => {
+    await callerAs(webCoreTeam).reopenChat({ chatId: ALERT_CHAT_ID });
+
+    expect(whoStillHides()).toEqual([]);
+    expect(mockPublish).toHaveBeenCalledWith(
+      'hidden-and-muted',
+      expect.objectContaining({ type: 'new_chat', chatId: ALERT_CHAT_ID }),
+    );
+    expect(mockPublish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'chat_updated',
+        chat: { status: 'OPEN', capabilities: [], archivedAt: null },
+      }),
+    );
   });
 });

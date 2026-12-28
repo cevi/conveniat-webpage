@@ -1,4 +1,5 @@
 'use client';
+import { invalidateChatLists } from '@/features/chat/utils/cached-chat-lists';
 import { useServiceWorkerListener } from '@/hooks/use-service-worker-listener';
 import { useTRPC } from '@/trpc/client';
 import type { AppRouter } from '@/trpc/routers/_app';
@@ -45,7 +46,7 @@ export const useChats = (): UseQueryResult<
       console.log(
         `[Chat][WebPush] Service worker forwarded a push message (chat: ${broadcast.chatId ?? 'unknown'}), refreshing chat list...`,
       );
-      queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+      invalidateChatLists({ trpc, queryClient });
     },
     [queryClient, trpc],
   );
@@ -62,6 +63,28 @@ export const useChats = (): UseQueryResult<
         staleTime: 1000 * 60,
         gcTime: 1000 * 60 * 60 * 24 * 7,
 
+        refetchOnMount: true,
+        refetchOnWindowFocus: false,
+        placeholderData: (previousData) => previousData,
+      },
+    ),
+  );
+};
+
+/** The chats the user hid from their list, see `hideChat`; `useChats` keeps them fresh on a push. */
+export const useHiddenChats = (): UseQueryResult<
+  inferProcedureOutput<AppRouter['chat']['hiddenChats']>,
+  TRPCClientErrorLike<AppRouter>
+> => {
+  const trpc = useTRPC();
+
+  return useQuery(
+    trpc.chat.hiddenChats.queryOptions(
+      {},
+      {
+        // see `useChats`
+        staleTime: 1000 * 60,
+        gcTime: 1000 * 60 * 60 * 24 * 7,
         refetchOnMount: true,
         refetchOnWindowFocus: false,
         placeholderData: (previousData) => previousData,

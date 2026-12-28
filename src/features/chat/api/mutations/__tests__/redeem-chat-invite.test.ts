@@ -23,6 +23,11 @@ jest.mock('@/features/chat/api/database-interactions/find-or-create-private-chat
     findOrCreatePrivateChat(...arguments_),
 }));
 
+const publish = jest.fn<Promise<void>, unknown[]>(() => Promise.resolve());
+jest.mock('@/lib/db/chat-pubsub', () => ({
+  chatPubSub: { publish: (...arguments_: unknown[]): unknown => publish(...arguments_) },
+}));
+
 import { redeemChatInvite } from '@/features/chat/api/mutations/redeem-chat-invite';
 
 interface Invite {
@@ -35,10 +40,23 @@ interface Invite {
 
 let invites: Invite[];
 let addressBook: { ownerId: string; contactId: string }[];
+/** Who hid the chat the invite opened. */
+let hiddenFor: string[];
 
 /** The ChatInvite table, with the conditional update behaving like Postgres. */
 const prisma = {
   $transaction: <T>(callback: (tx: unknown) => Promise<T>): Promise<T> => callback(prisma),
+  chatMembership: {
+    updateManyAndReturn: ({
+      where,
+    }: {
+      where: { userId: string };
+    }): Promise<{ userId: string }[]> => {
+      const returned = hiddenFor.filter((userId) => userId === where.userId);
+      hiddenFor = hiddenFor.filter((userId) => userId !== where.userId);
+      return Promise.resolve(returned.map((userId) => ({ userId })));
+    },
+  },
   addressBookEntry: {
     createMany: ({ data }: { data: { ownerId: string; contactId: string }[] }): Promise<void> => {
       for (const entry of data) {
@@ -108,6 +126,8 @@ beforeEach(() => {
   findOrCreatePrivateChat.mockClear();
   invites = [unredeemed('fresh', 60_000), unredeemed('expired', -1000)];
   addressBook = [];
+  hiddenFor = [];
+  publish.mockClear();
 });
 
 describe('redeeming a chat invite', () => {
@@ -148,6 +168,20 @@ describe('redeeming a chat invite', () => {
     });
 
     expect(findOrCreatePrivateChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('brings the chat back when somebody who hid it scans the code again', async () => {
+    await redeemAs('scanner', 'fresh');
+    hiddenFor = ['scanner', 'issuer'];
+
+    await redeemAs('scanner', 'fresh');
+
+    expect(hiddenFor).toEqual(['issuer']);
+    expect(publish).toHaveBeenCalledWith('scanner', {
+      type: 'new_chat',
+      chatId: 'chat-with-issuer',
+      senderId: 'scanner',
+    });
   });
 
   it('does not let a second person use a code someone already scanned', async () => {

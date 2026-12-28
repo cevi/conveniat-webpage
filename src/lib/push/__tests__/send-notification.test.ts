@@ -111,6 +111,17 @@ describe('sendNotification', () => {
     expect(lastQueuedPush()['recipientUserIds']).toEqual(['anna']);
   });
 
+  it('reaches those who muted the chat when the caller says it has to', async () => {
+    mutedMembers.set('chat-1', ['ben']);
+
+    await sendNotification('Wir sind unterwegs', ['anna', 'ben'], 'chat-1', 'message-1', {
+      kind: 'CHAT',
+      ignoreMute: true,
+    });
+
+    expect(lastQueuedPush()['recipientUserIds']).toEqual(['anna', 'ben']);
+  });
+
   it('queues nothing when everybody muted the chat', async () => {
     mutedMembers.set('chat-1', ['anna', 'ben']);
 

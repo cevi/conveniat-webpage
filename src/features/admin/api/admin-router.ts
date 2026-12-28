@@ -1,6 +1,8 @@
+import { isHelpChatType } from '@/lib/chat-action-permissions';
 import { imageSentText } from '@/lib/chat-images';
 import {
   getStatusFromMessageEvents,
+  isChatArchived,
   SYSTEM_SENDER_ID,
   USER_RELEVANT_MESSAGE_EVENTS,
 } from '@/lib/chat-shared';
@@ -14,6 +16,10 @@ import { getMessagePreviewText } from '@/features/chat/api/utils/get-message-pre
 import { getJoinGroupMessagePayload } from '@/features/chat/api/utils/system-message-helpers';
 // eslint-disable-next-line import/no-restricted-paths
 import { resolveChatName } from '@/features/chat/api/utils/resolve-chat-name';
+import {
+  unhideAllMemberships,
+  unhideMembershipsOnNewMessage,
+} from '@/lib/db/unhide-chat-memberships';
 import { sendNotification } from '@/lib/push/send-notification';
 // eslint-disable-next-line import/no-restricted-paths
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
@@ -179,6 +185,7 @@ export const adminRouter = createTRPCRouter({
           name: chat.name,
           description: chat.description,
           status: chat.status,
+          isArchived: isChatArchived(chat),
           type: chat.type,
           caseNumber: formatCaseNumber(chat.caseNumber),
           capabilities: chat.capabilities,
@@ -326,6 +333,7 @@ export const adminRouter = createTRPCRouter({
             ),
             description: chat.description,
             status: chat.status,
+            isArchived: isChatArchived(chat),
             chatType: chat.type,
             caseNumber: formatCaseNumber(chat.caseNumber),
             lastUpdate: chat.lastUpdate,
@@ -365,6 +373,7 @@ export const adminRouter = createTRPCRouter({
           ),
           description: chat.description,
           status: chat.status,
+          isArchived: isChatArchived(chat),
           chatType: chat.type,
           caseNumber: formatCaseNumber(chat.caseNumber),
           id: chat.uuid,
@@ -634,10 +643,22 @@ export const adminRouter = createTRPCRouter({
         .filter((membership) => membership.userId !== user.uuid)
         .map((membership) => membership.userId);
 
-      // A member who deleted the chat never sees it in their list again, so a push for it
-      // would lead nowhere.
+      const returnedToUserIds = new Set(
+        await unhideMembershipsOnNewMessage({
+          prisma,
+          chatId: input.chatId,
+          chatType: chat.type,
+          senderId: user.uuid,
+        }),
+      );
+      // Who keeps the chat hidden also muted it, and hears nothing; as in `createMessage`.
+      const isHelpChat = isHelpChatType(chat.type);
       const pushRecipientUserIds = chat.chatMemberships
-        .filter((membership) => membership.userId !== user.uuid && !membership.hasDeleted)
+        .filter(
+          (membership) =>
+            membership.userId !== user.uuid &&
+            (isHelpChat || !membership.hasDeleted || returnedToUserIds.has(membership.userId)),
+        )
         .map((membership) => membership.userId);
 
       // the same push text as `createMessage`: an image's content is its storage key
@@ -650,6 +671,7 @@ export const adminRouter = createTRPCRouter({
             ? PushNotificationKind.EMERGENCY
             : PushNotificationKind.CHAT,
         chatName: chat.name,
+        ...(isHelpChat ? { ignoreMute: true } : {}),
         ...(isImage ? {} : { senderName: user.name }),
         // No notificationType, like the in-app send in `create-message`: a reply from the
         // CMS Alert Management view rings like any chat message. Only the alert that
@@ -923,6 +945,7 @@ export const adminRouter = createTRPCRouter({
           lastUpdate: new Date(),
         },
       });
+      await unhideAllMemberships({ prisma, chatId: input.chatId, actorId: SYSTEM_SENDER_ID });
 
       // Publish real-time system message event via PostgreSQL NOTIFY
       chatPubSub
@@ -960,6 +983,7 @@ export const adminRouter = createTRPCRouter({
           chat: {
             status: ChatStatus.OPEN,
             capabilities: chat.capabilities,
+            archivedAt: null,
           },
         })
         .catch((error: unknown) => {
@@ -1115,7 +1139,8 @@ export const adminRouter = createTRPCRouter({
           chatId,
           chatPermission: ChatMembershipPermission.MEMBER,
         },
-        update: {},
+        // already a member who hid the chat: it returns with the new_chat event below
+        update: { hasDeleted: false },
       });
 
       // Create a SYSTEM_MSG so it gets stored in history and displayed in the UI

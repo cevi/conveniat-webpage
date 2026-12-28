@@ -1,6 +1,8 @@
+import { isHelpChatType } from '@/lib/chat-action-permissions';
 import { SYSTEM_SENDER_ID } from '@/lib/chat-shared';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import prisma from '@/lib/db/prisma';
+import { unhideMembershipForUser } from '@/lib/db/unhide-chat-memberships';
 import {
   ChatMembershipPermission,
   ChatType,
@@ -195,8 +197,18 @@ export async function syncPiketMembersToOpenChats(payload: Payload): Promise<voi
     for (const chat of openChats) {
       for (const member of membersToSync) {
         // Check if user is already a member
-        const isMember = chat.chatMemberships.some((m) => m.userId === member.id);
-        if (isMember) {
+        const membership = chat.chatMemberships.find((m) => m.userId === member.id);
+        if (membership !== undefined) {
+          // Whoever is on duty sees every open case, also one they hid while it was closed. Not
+          // a forum conversation: that may be hidden while open, and this runs again and again.
+          if (membership.hasDeleted && isHelpChatType(chat.type)) {
+            await unhideMembershipForUser({
+              prisma,
+              chatId: chat.uuid,
+              userId: member.id,
+              actorId: SYSTEM_SENDER_ID,
+            });
+          }
           continue;
         }
 
