@@ -30,6 +30,14 @@ export const COMMAND_TIMEOUT_MS = 1000;
  */
 export const SOCKET_TIMEOUT_MS = 5000;
 
+/**
+ * Connection errors repeat on every reconnect attempt — about every 2 s during an outage — and
+ * at error level they would drown the log the alerts read (#2161). The first one is logged at
+ * error, the ones within a minute at debug, which production switches on with `LOG_LEVEL`.
+ */
+const ERROR_LOG_INTERVAL_MS = 60_000;
+let lastErrorLoggedAt = Number.NEGATIVE_INFINITY;
+
 const cacheInvalidationCounter = defineCounter<{ type: 'tag'; tag: string }>({
   scope: 'nextjs-redis-cache',
   name: 'cache_invalidation_total',
@@ -52,9 +60,14 @@ export const createCacheRedisClient = ({ lazyConnect = true } = {}): Redis => {
   });
 
   redis.on('error', (error: { code: string }) => {
-    if (error.code !== 'EAI_AGAIN') {
-      logger.error('Connection error', { error });
+    if (error.code === 'EAI_AGAIN') return;
+    const now = Math.round(performance.timeOrigin + performance.now());
+    if (now - lastErrorLoggedAt < ERROR_LOG_INTERVAL_MS) {
+      logger.debug('Connection error', { error });
+      return;
     }
+    lastErrorLoggedAt = now;
+    logger.error('Connection error', { error });
   });
   return redis;
 };
