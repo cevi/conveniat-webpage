@@ -6,7 +6,6 @@ const FINAL_REASONS: ReadonlySet<string> = new Set<keyof typeof chatErrorTexts>(
   'cannotCloseChat',
   'cannotHideAnnouncement',
   'cannotHideOpenEmergency',
-  'cannotHideOpenSupport',
 ]);
 
 /**

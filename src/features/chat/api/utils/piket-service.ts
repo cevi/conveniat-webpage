@@ -106,7 +106,7 @@ export async function getActivePiketMembers(
 /**
  * Syncs currently active piket members to all matching open chats that are not archived.
  * Note: Piket members are intentionally kept in the chat once added, even after their shift ends,
- * to ensure continuity of context and conversation history for the emergency/support ticket they responded to.
+ * to ensure continuity of context and conversation history for the emergency they responded to.
  */
 export async function syncPiketMembersToOpenChats(payload: Payload): Promise<void> {
   const now = new Date();

@@ -14,14 +14,13 @@ interface SessionUser {
 
 /**
  * The chats that only `openPrivateChat` shows to somebody who is not a member: those between
- * participants, and the closed support chats, which nobody works on.
+ * participants.
  */
 export const PRIVATE_CHAT_TYPES: ChatType[] = [
   ChatType.ONE_TO_ONE,
   ChatType.GROUP,
   ChatType.COURSE_GROUP,
   ChatType.FORUM_CONVERSATION,
-  ChatType.SUPPORT_GROUP,
 ];
 
 /** Whether the user may manage every chat without reading it, see `CHAT_OVERSIGHT_ROLES`. */

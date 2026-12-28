@@ -1,5 +1,6 @@
 import { chatError } from '@/features/chat/api/chat-errors';
 import { assertWriteAbilities } from '@/features/chat/api/checks/assert-can-write-in-chat';
+import { bumpChatContentChangeSeq } from '@/features/chat/api/utils/bump-chat-content-seq';
 import { chatMessageContentSchema } from '@/features/chat/limits';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import poolPrisma from '@/lib/db/prisma';
@@ -91,6 +92,7 @@ export const editMessage = trpcBaseProcedure
       },
     });
     await prisma.message.update({ where: { uuid: message.uuid }, data: { editedAt } });
+    await bumpChatContentChangeSeq(prisma, message.chatId);
 
     ctx.afterTransactionCommit(() => {
       logger.info('Message edited by its sender', {

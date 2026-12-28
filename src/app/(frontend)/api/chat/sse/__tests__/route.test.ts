@@ -112,7 +112,7 @@ describe('GET /api/chat/sse', () => {
     mockHasAccess.mockReturnValue(false);
     (prisma.chat.findUnique as unknown as jest.Mock).mockImplementation(
       ({ where }: { where: { uuid: string } }) =>
-        Promise.resolve({ type: where.uuid.startsWith('alert') ? 'EMERGENCY' : 'SUPPORT_GROUP' }),
+        Promise.resolve({ type: where.uuid.startsWith('alert') ? 'EMERGENCY' : 'GROUP' }),
     );
   });
 

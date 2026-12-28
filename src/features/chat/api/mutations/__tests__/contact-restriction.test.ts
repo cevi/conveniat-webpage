@@ -180,6 +180,10 @@ const mockPrisma = {
       writes.push('chat.create');
       return Promise.resolve({ uuid: CHAT_ID });
     },
+    update: (): Promise<unknown> => {
+      writes.push('chat.update');
+      return Promise.resolve();
+    },
   },
   chatMembership: {
     createMany: ({ data }: { data: unknown[] }): Promise<unknown> => {
@@ -299,7 +303,8 @@ describe('adding participants while the contact list is restricted', () => {
   it('adds contacts', async () => {
     await add(HOF_MATE, AVP);
 
-    expect(writes).toEqual(['chatMembership.createMany(2)']);
+    // the chat counts the addition as the content change it is, so a resync sees it
+    expect(writes).toEqual(['chatMembership.createMany(2)', 'chat.update']);
   });
 
   it('refuses someone outside the contact list, also next to a contact', async () => {
@@ -418,7 +423,7 @@ describe('with the contact list open to everyone', () => {
   it('adds anyone to a group', async () => {
     await add(STRANGER);
 
-    expect(writes).toEqual(['chatMembership.createMany(1)']);
+    expect(writes).toEqual(['chatMembership.createMany(1)', 'chat.update']);
   });
 
   it('still refuses a hidden person', async () => {

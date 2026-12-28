@@ -1,6 +1,7 @@
 import { isUserMemberOfChat } from '@/features/chat/api/checks/is-user-member-of-chat';
 import { chatChangeLimit } from '@/features/chat/api/checks/limit-chat-changes';
 import { findChatByUuid } from '@/features/chat/api/database-interactions/find-chat-by-uuid';
+import { bumpChatContentChangeSeq } from '@/features/chat/api/utils/bump-chat-content-seq';
 import { publishMembershipRevoked } from '@/lib/db/publish-membership-revoked';
 import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
 import { invariantError } from '@/trpc/error-formatter';
@@ -78,6 +79,9 @@ export const removeParticipant = trpcBaseProcedure
       where: { chatId: chat.uuid, userId: participantId },
     });
     if (count === 0) return { success: true };
+    // no system message marks the removal, so the counter is what a resync of the chat sees,
+    // see `Chat.contentChangeSeq`
+    await bumpChatContentChangeSeq(prisma, chat.uuid);
 
     // Ends the removed user's live subscription to the chat on every device, see the SSE route.
     ctx.afterTransactionCommit(() => {

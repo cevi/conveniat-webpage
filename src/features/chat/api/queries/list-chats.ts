@@ -280,6 +280,8 @@ const fetchChatListForUser = async (
     return {
       unreadCount,
       lastUpdate: chat.lastUpdate,
+      lastMessageSeq: chat.lastMessageSeq,
+      contentChangeSeq: chat.contentChangeSeq,
       name: resolveChatName(
         chat.name,
         partnerUser === undefined
