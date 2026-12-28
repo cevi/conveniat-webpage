@@ -1,50 +1,55 @@
 import { canUserArchiveChat } from '@/features/chat/api/checks/can-user-archive-chat';
-import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
+import { ChatMembershipPermission, ChatStatus, ChatType } from '@/lib/prisma/enums';
 import type { HitobitoNextAuthUser } from '@/types/hitobito-next-auth-user';
 
 const user = { uuid: 'user-1' } as HitobitoNextAuthUser;
+const { OWNER, ADMIN, MEMBER, GUEST } = ChatMembershipPermission;
 
 const chatWith = (
   permission: ChatMembershipPermission,
-  archivedAt: Date | null,
-  type: ChatType = ChatType.GROUP,
+  {
+    archivedAt = null,
+    status = ChatStatus.OPEN,
+    type = ChatType.GROUP,
+  }: { archivedAt?: Date | null; status?: ChatStatus; type?: ChatType } = {},
 ): Parameters<typeof canUserArchiveChat>[1] => ({
   type,
+  status,
   archivedAt,
-  chatMemberships: [{ userId: 'user-1', chatPermission: permission }],
+  chatMemberships: [
+    { userId: 'user-3', chatPermission: OWNER },
+    { userId: 'user-1', chatPermission: permission },
+  ],
 });
 
-const open = null;
-const archived = new Date(Date.now() - 1000);
-
 describe('canUserArchiveChat', () => {
-  test('only owners and admins may archive an open chat', () => {
-    expect(canUserArchiveChat(user, chatWith(ChatMembershipPermission.OWNER, open))).toBe(true);
-    expect(canUserArchiveChat(user, chatWith(ChatMembershipPermission.ADMIN, open))).toBe(true);
-    expect(canUserArchiveChat(user, chatWith(ChatMembershipPermission.MEMBER, open))).toBe(false);
-    expect(canUserArchiveChat(user, chatWith(ChatMembershipPermission.GUEST, open))).toBe(false);
+  test('only owners and admins may close an open group', () => {
+    expect(canUserArchiveChat(user, chatWith(OWNER))).toBe(true);
+    expect(canUserArchiveChat(user, chatWith(ADMIN))).toBe(true);
+    expect(canUserArchiveChat(user, chatWith(MEMBER))).toBe(false);
+    expect(canUserArchiveChat(user, chatWith(GUEST))).toBe(false);
   });
 
-  test('every member may remove an archived chat from their view', () => {
-    expect(canUserArchiveChat(user, chatWith(ChatMembershipPermission.MEMBER, archived))).toBe(
-      true,
-    );
-    expect(canUserArchiveChat(user, chatWith(ChatMembershipPermission.GUEST, archived))).toBe(true);
+  test('nobody closes a group twice, but one whose archive date is still ahead', () => {
+    const past = new Date(Date.now() - 1000);
+    const future = new Date(Date.now() + 60_000);
+    expect(canUserArchiveChat(user, chatWith(OWNER, { archivedAt: past }))).toBe(false);
+    expect(canUserArchiveChat(user, chatWith(OWNER, { archivedAt: future }))).toBe(true);
   });
 
-  test('a stranger may not, even once the chat is archived', () => {
+  test('nobody closes a group that the admin panel closed', () => {
+    expect(canUserArchiveChat(user, chatWith(OWNER, { status: ChatStatus.CLOSED }))).toBe(false);
+  });
+
+  test('a stranger may not, whoever else is an owner', () => {
     const stranger = { uuid: 'user-2' } as HitobitoNextAuthUser;
-    expect(canUserArchiveChat(stranger, chatWith(ChatMembershipPermission.OWNER, archived))).toBe(
-      false,
-    );
+    expect(canUserArchiveChat(stranger, chatWith(OWNER))).toBe(false);
   });
 
-  test('announcements stay, archived or not', () => {
-    expect(
-      canUserArchiveChat(
-        user,
-        chatWith(ChatMembershipPermission.MEMBER, archived, ChatType.ANNOUNCEMENT),
-      ),
-    ).toBe(false);
-  });
+  test.each(Object.values(ChatType).filter((type) => type !== ChatType.GROUP))(
+    'the owner of a %s chat may not close it for the others',
+    (type) => {
+      expect(canUserArchiveChat(user, chatWith(OWNER, { type }))).toBe(false);
+    },
+  );
 });

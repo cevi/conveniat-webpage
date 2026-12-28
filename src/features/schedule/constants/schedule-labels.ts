@@ -23,6 +23,11 @@ export const scheduleLabels = {
 
 export const programmeLabels = {
   wholeCamp: { de: 'Gesamtlager', en: 'Whole camp', fr: 'Tout le camp' },
+  loadFailed: {
+    de: 'Das Programm konnte nicht geladen werden',
+    en: 'The programme could not be loaded',
+    fr: 'Le programme n’a pas pu être chargé',
+  },
   now: { de: 'Jetzt', en: 'Now', fr: 'Maintenant' },
   upNext: { de: 'Als Nächstes', en: 'Up next', fr: 'Ensuite' },
   inMinutes: { de: 'in {{duration}}', en: 'in {{duration}}', fr: 'dans {{duration}}' },

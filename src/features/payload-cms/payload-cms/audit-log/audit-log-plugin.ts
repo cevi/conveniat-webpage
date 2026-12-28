@@ -1,0 +1,317 @@
+import { canOpenAdminPanel } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import type { NewAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import {
+  areaOf,
+  BILLING_COLLECTIONS,
+} from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { isFirstRead } from '@/features/payload-cms/payload-cms/audit-log/first-read';
+import {
+  auditActorOf,
+  recordAuditEvent,
+  recordAuditEventIfPossible,
+} from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
+import { createHash } from 'node:crypto';
+import type {
+  CollectionAfterChangeHook,
+  CollectionAfterOperationHook,
+  CollectionConfig,
+  GlobalAfterChangeHook,
+  PayloadRequest,
+  Plugin,
+  Where,
+} from 'payload';
+
+/*
+The audit log for every collection and global: who saved or deleted something, and who opened
+billing data. Our own code reads and writes with `overrideAccess`, which the hooks see, so only
+what a person did themselves is recorded. `payloadAPI` cannot tell the two apart, the pages of the
+admin panel use the local API as well.
+*/
+
+/** Most documents of a list an entry names. */
+const MAX_LISTED_IDS = 100;
+
+/** Written with every save, so they say nothing about what somebody changed. */
+const BOOKKEEPING_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'globalType']);
+
+interface PersonalRequest {
+  overrideAccess?: boolean | undefined;
+  req: PayloadRequest;
+}
+
+/** Whether somebody working in the admin panel did this, rather than our code or a participant. */
+const isByPerson = ({ overrideAccess, req }: PersonalRequest): boolean =>
+  overrideAccess !== true && req.context['internal'] !== true && canOpenAdminPanel({ req });
+
+const isAutosave = (request: PayloadRequest): boolean =>
+  String(request.query['autosave']) === 'true';
+
+/**
+ * A value in a form two versions of a document can be compared in. A form sends an untouched field
+ * as empty where the stored document has none, and the keys of an object in another order.
+ */
+const normalised = (value: unknown): unknown => {
+  if (value === null || value === '' || value === false) return undefined;
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) {
+    return value.length === 0 ? undefined : value.map((entry) => normalised(entry));
+  }
+  if (typeof value !== 'object') return value;
+  const entries = Object.entries(value)
+    .map(([key, entry]) => [key, normalised(entry)] as const)
+    .filter(([, entry]) => entry !== undefined);
+  if (entries.length === 0) return undefined;
+  return Object.fromEntries(entries.toSorted(([one], [other]) => one.localeCompare(other)));
+};
+
+const isSame = (one: unknown, other: unknown): boolean =>
+  JSON.stringify(normalised(one)) === JSON.stringify(normalised(other));
+
+/** The names of the top-level fields a save changed. */
+export const changedFields = (
+  data: Record<string, unknown>,
+  previous: Record<string, unknown>,
+): string[] =>
+  Object.keys(data)
+    .filter((name) => !BOOKKEEPING_FIELDS.has(name))
+    // the publishing keeps notes of its own in fields like `_locale`
+    .filter((name) => name === '_status' || !name.startsWith('_'))
+    .filter((name) => !isSame(data[name], previous[name]))
+    .toSorted();
+
+/**
+ * What a save did. The edits of a page are stored as automatic drafts before it is published, so
+ * publishing often changes nothing but the status and is worth a name of its own.
+ */
+const describeUpdate = (
+  data: Record<string, unknown>,
+  previous: Record<string, unknown>,
+): { action: 'published' | 'updated'; fields: string[] } => {
+  const fields = changedFields(data, previous);
+  return fields.includes('_status') && data['_status'] === 'published'
+    ? { action: 'published', fields: fields.filter((name) => name !== '_status') }
+    : { action: 'updated', fields };
+};
+
+/** The fields a list was filtered by. Their values may be a name somebody searched for. */
+export const filteredFields = (where: unknown): string[] => {
+  if (typeof where !== 'object' || where === null) return [];
+  const names = Object.entries(where as Where).flatMap(([name, condition]) =>
+    ['and', 'or'].includes(name.toLowerCase()) && Array.isArray(condition)
+      ? condition.flatMap((part) => filteredFields(part))
+      : [name],
+  );
+  return [...new Set(names)].toSorted();
+};
+
+const idOf = (document: unknown): string | undefined => {
+  if (typeof document !== 'object' || document === null || !('id' in document)) return undefined;
+  const { id } = document;
+  return typeof id === 'string' || typeof id === 'number' ? String(id) : undefined;
+};
+
+/**
+ * What a document is called, for content that is made to be published. The title of anything else
+ * may be a person's name, so those are known by their id alone.
+ */
+const titleOf = (
+  config: Pick<CollectionConfig, 'admin' | 'versions'>,
+  document: unknown,
+): string | undefined => {
+  const { versions } = config;
+  const isContent = typeof versions === 'object' && Boolean(versions.drafts);
+  const field = config.admin?.useAsTitle;
+  if (!isContent || field === undefined) return undefined;
+  const title = (document as Record<string, unknown> | null)?.[field];
+  return typeof title === 'string' && title !== '' ? title : undefined;
+};
+
+const targetOf = (
+  config: Pick<CollectionConfig, 'admin' | 'versions'>,
+  document: unknown,
+): Pick<NewAuditEvent, 'targetId' | 'targetName'> => {
+  const targetId = idOf(document);
+  const targetName = titleOf(config, document);
+  return {
+    ...(targetId === undefined ? {} : { targetId }),
+    ...(targetName === undefined ? {} : { targetName }),
+  };
+};
+
+const recordCollectionSave: CollectionAfterChangeHook = async ({
+  collection,
+  data,
+  doc,
+  operation,
+  overrideAccess,
+  previousDoc,
+  req,
+}) => {
+  if (!isByPerson({ overrideAccess, req }) || isAutosave(req)) return;
+  const { action, fields } = describeUpdate(data, previousDoc as Record<string, unknown>);
+  if (operation === 'update' && action === 'updated' && fields.length === 0) return;
+  const entity = `collections/${collection.slug}`;
+  await recordAuditEventIfPossible({
+    ...auditActorOf(req),
+    area: areaOf(entity),
+    action: operation === 'create' ? 'created' : action,
+    entity,
+    ...targetOf(collection, doc),
+    // everything is new in a new document
+    details: operation === 'create' ? {} : { fields },
+  });
+};
+
+const recordGlobalSave: GlobalAfterChangeHook = async ({
+  data,
+  global,
+  overrideAccess,
+  previousDoc,
+  req,
+}) => {
+  if (!isByPerson({ overrideAccess, req }) || isAutosave(req)) return;
+  const { action, fields } = describeUpdate(
+    data as Record<string, unknown>,
+    previousDoc as Record<string, unknown>,
+  );
+  if (action === 'updated' && fields.length === 0) return;
+  const entity = `globals/${global.slug}`;
+  await recordAuditEventIfPossible({
+    ...auditActorOf(req),
+    area: areaOf(entity),
+    action,
+    entity,
+    details: { fields },
+  });
+};
+
+const documentsOf = (result: unknown): unknown[] =>
+  typeof result === 'object' && result !== null && 'docs' in result && Array.isArray(result.docs)
+    ? result.docs
+    : [];
+
+const recordDeletion: CollectionAfterOperationHook = async ({
+  collection,
+  operation,
+  overrideAccess,
+  req,
+  result,
+}) => {
+  const isDeletion = operation === 'delete' || operation === 'deleteByID';
+  if (!isDeletion || !isByPerson({ overrideAccess, req })) return result;
+  const entity = `collections/${collection.slug}`;
+  const deleted = operation === 'delete' ? documentsOf(result) : [result];
+  if (deleted.length === 0) return result;
+  await recordAuditEventIfPossible({
+    ...auditActorOf(req),
+    area: areaOf(entity),
+    action: 'deleted',
+    entity,
+    ...(deleted.length === 1
+      ? targetOf(collection, deleted[0])
+      : { details: { count: deleted.length, ids: deleted.flatMap((entry) => idOf(entry) ?? []) } }),
+  });
+  return result;
+};
+
+const recordRead: CollectionAfterOperationHook = async ({
+  args,
+  collection,
+  operation,
+  overrideAccess,
+  req,
+  result,
+}) => {
+  if (operation !== 'find' && operation !== 'findByID') return result;
+  if (!isByPerson({ overrideAccess, req })) return result;
+  // the page behind a link the browser loads ahead is not one somebody opened
+  if (req.headers.get('next-router-prefetch') !== null) return result;
+  // the documents another one points to are read along with it
+  if ('currentDepth' in args && (args.currentDepth ?? 0) > 0) return result;
+
+  const entity = `collections/${collection.slug}`;
+  const actor = auditActorOf(req);
+  const shared = { ...actor, area: areaOf(entity), entity };
+  if (operation === 'findByID') {
+    const target = targetOf(collection, result);
+    if (target.targetId === undefined) return result;
+    if (await isFirstRead(actor.actorId, `${entity}:${target.targetId}`)) {
+      await recordAuditEventIfPossible({ ...shared, action: 'opened', ...target });
+    }
+    return result;
+  }
+
+  const ids = documentsOf(result).flatMap((entry) => idOf(entry) ?? []);
+  if (ids.length === 0) return result;
+  // the hash keeps a searched name out of Redis
+  const shown = createHash('sha256').update(ids.join(',')).digest('hex');
+  if (await isFirstRead(actor.actorId, `${entity}:list:${shown}`)) {
+    await recordAuditEventIfPossible({
+      ...shared,
+      action: 'listed',
+      details: {
+        count: ids.length,
+        ids: ids.slice(0, MAX_LISTED_IDS),
+        fields: 'where' in args ? filteredFields(args.where) : [],
+      },
+    });
+  }
+  return result;
+};
+
+type UploadHandler = NonNullable<
+  Exclude<NonNullable<CollectionConfig['upload']>, boolean>['handlers']
+>[number];
+
+/** Runs before the handler that sends the file, which is not reached when the entry fails. */
+const recordFile = (entity: string): UploadHandler =>
+  (async (request, { doc }): Promise<Response | undefined> => {
+    if (!request.user) return undefined;
+    const targetId = idOf(doc);
+    try {
+      await recordAuditEvent({
+        ...auditActorOf(request),
+        area: areaOf(entity),
+        action: 'opened',
+        entity,
+        ...(targetId === undefined ? {} : { targetId }),
+      });
+      return undefined;
+    } catch {
+      return Response.json({ error: 'The audit log is not available.' }, { status: 503 });
+    }
+  }) as UploadHandler;
+
+const append = <T>(hooks: T[] | undefined, ...added: T[]): T[] => [...(hooks ?? []), ...added];
+
+/** Attaches the audit log to every collection and global of the config. */
+export const auditLogPlugin: Plugin = (config) => {
+  for (const global of config.globals ?? []) {
+    global.hooks = {
+      ...global.hooks,
+      afterChange: append(global.hooks?.afterChange, recordGlobalSave),
+    };
+  }
+  for (const collection of config.collections ?? []) {
+    const isBilling = BILLING_COLLECTIONS.includes(collection.slug);
+    collection.hooks = {
+      ...collection.hooks,
+      afterChange: append(collection.hooks?.afterChange, recordCollectionSave),
+      afterOperation: append(
+        collection.hooks?.afterOperation,
+        recordDeletion,
+        ...(isBilling ? [recordRead] : []),
+      ),
+    };
+    if (isBilling && typeof collection.upload === 'object') {
+      collection.upload = {
+        ...collection.upload,
+        handlers: [
+          recordFile(`collections/${collection.slug}`),
+          ...(collection.upload.handlers ?? []),
+        ],
+      };
+    }
+  }
+  return config;
+};

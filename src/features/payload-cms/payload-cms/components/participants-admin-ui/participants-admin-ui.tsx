@@ -2,7 +2,9 @@
 
 import { resolveAdminLocale } from '@/features/payload-cms/payload-cms/components/shared/resolve-admin-locale';
 import type { StaticTranslationString } from '@/types/types';
+import { formatUserFullName } from '@/utils/format-user-name';
 import { useDocumentInfo, useTranslation } from '@payloadcms/ui';
+import { stringify } from 'qs-esm';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import Select from 'react-select';
@@ -29,7 +31,6 @@ const texts = {
   },
   name: { de: 'Name', en: 'Name', fr: 'Nom' },
   nickname: { de: 'Ceviname', en: 'Ceviname', fr: 'Nom Cevi' },
-  email: { de: 'E-Mail', en: 'Email', fr: 'E-mail' },
   hof: { de: 'Hof', en: 'Hof', fr: 'Hof' },
   quartier: { de: 'Quartier', en: 'Quartier', fr: 'Quartier' },
   actions: { de: 'Aktionen', en: 'Actions', fr: 'Actions' },
@@ -70,7 +71,6 @@ interface Participant {
   uuid: string;
   fullName: string;
   nickname: string;
-  email: string;
   hof: string;
   quartier: string;
 }
@@ -84,7 +84,17 @@ interface PayloadUserResponse {
   id: string;
   fullName?: string;
   nickname?: string;
+  /** The names of the Höfe, which tell two people of the same name apart. */
+  hoefe?: { name?: string }[];
 }
+
+/** Names and Höfe only, not the whole user documents. */
+const USERS_QUERY = stringify({
+  limit: 1000,
+  depth: 1,
+  select: { fullName: true, nickname: true, hoefe: true },
+  populate: { hoefe: { name: true } },
+});
 
 export const ParticipantsAdminUI: React.FC = () => {
   const { id, collectionSlug } = useDocumentInfo();
@@ -94,7 +104,7 @@ export const ParticipantsAdminUI: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(id !== undefined && collectionSlug !== undefined);
   const [error, setError] = useState<string | undefined>();
 
-  const [users, setUsers] = useState<UserOption[]>([]);
+  const [users, setUsers] = useState<PayloadUserResponse[]>([]);
   const [selectedUser, setSelectedUser] = useState<UserOption | undefined>();
   const [mutating, setMutating] = useState<boolean>(false);
   const [hideHofAndQuartier, setHideHofAndQuartier] = useState<boolean>(false);
@@ -119,25 +129,17 @@ export const ParticipantsAdminUI: React.FC = () => {
 
   const fetchUsers = useCallback(async (): Promise<void> => {
     try {
-      const response = await fetch(`/api/users?limit=1000`);
+      const response = await fetch(`/api/users?${USERS_QUERY}`);
       if (!response.ok) {
         throw new Error('Failed to fetch available users');
       }
 
       const data = (await response.json()) as { docs?: PayloadUserResponse[] };
-      const options = (data.docs ?? []).map((u) => {
-        const namePart = u.fullName ?? texts.unknownName[locale];
-        const nickPart = u.nickname !== undefined && u.nickname !== '' ? `(${u.nickname})` : '';
-        return {
-          value: u.id,
-          label: `${namePart} ${nickPart}`,
-        };
-      });
-      setUsers(options);
+      setUsers(data.docs ?? []);
     } catch (error_) {
       console.warn('Could not load user list for manual enrollment.', error_);
     }
-  }, [locale]);
+  }, []);
 
   const fetchFeatureFlag = useCallback(async (): Promise<void> => {
     try {
@@ -216,6 +218,15 @@ export const ParticipantsAdminUI: React.FC = () => {
     return null;
   }
 
+  const userOptions = users.map((user): UserOption => {
+    const name = formatUserFullName(user.fullName, user.nickname);
+    const hoefe = hideHofAndQuartier ? [] : (user.hoefe ?? []).flatMap((hof) => hof.name ?? []);
+    return {
+      value: user.id,
+      label: [name === '' ? texts.unknownName[locale] : name, ...hoefe].join(', '),
+    };
+  });
+
   return (
     <div className="field-type" style={{ marginTop: '2rem', marginBottom: '2rem' }}>
       <header
@@ -284,7 +295,6 @@ export const ParticipantsAdminUI: React.FC = () => {
                 <tr style={{ borderBottom: '1px solid var(--theme-elevation-150)' }}>
                   <th style={{ padding: '0.5rem' }}>{texts.name[locale]}</th>
                   <th style={{ padding: '0.5rem' }}>{texts.nickname[locale]}</th>
-                  <th style={{ padding: '0.5rem' }}>{texts.email[locale]}</th>
                   {hideHofAndQuartier ? undefined : (
                     <>
                       <th style={{ padding: '0.5rem' }}>{texts.hof[locale]}</th>
@@ -299,7 +309,6 @@ export const ParticipantsAdminUI: React.FC = () => {
                   <tr key={p.uuid} style={{ borderBottom: '1px solid var(--theme-elevation-100)' }}>
                     <td style={{ padding: '0.5rem' }}>{p.fullName}</td>
                     <td style={{ padding: '0.5rem' }}>{p.nickname}</td>
-                    <td style={{ padding: '0.5rem' }}>{p.email}</td>
                     {hideHofAndQuartier ? undefined : (
                       <>
                         <td style={{ padding: '0.5rem' }}>{p.hof}</td>
@@ -337,7 +346,7 @@ export const ParticipantsAdminUI: React.FC = () => {
           <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
             <div style={{ flex: 1, maxWidth: '400px' }}>
               <Select
-                options={users}
+                options={userOptions}
                 value={selectedUser}
                 onChange={(option): void => {
                   setSelectedUser((option as UserOption | undefined) ?? undefined);

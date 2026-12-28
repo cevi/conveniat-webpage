@@ -115,7 +115,6 @@
     "firebase-admin": "^14.7.0",
     "framer-motion": "^15.0.3",
     "heic-to": "1.6.7",
-    "image-size": "^2.4.0",
     "ioredis": "^6.2.0",
     "js-cookie": "^3.0.8",
     "json-schema": "^0.4.0",

@@ -11,6 +11,7 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_WEB_CORE_TEAM: [4243],
     CEVIDB_GROUP_TRANSLATION_TEAM: [],
     CEVIDB_GROUP_PROGRAM_TEAM: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
     CEVIDB_GROUP_MATERIAL_TEAM: [],
@@ -197,10 +198,10 @@ describe('chat image downloads', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it('lets an admin see the images of a chat they are not in', async () => {
+  it('answers not found to an admin for a private chat they are not in', async () => {
     await expect(
       callerAs(admin).getDownloadUrl({ chatId: CHAT_ID, key: ownImage }),
-    ).resolves.toHaveProperty('url');
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('lets the web core team see the images of a support chat it is not in', async () => {
@@ -268,7 +269,7 @@ describe('chat image downloads', () => {
 
   it('refuses an admin a key outside the chat as well', async () => {
     await expect(
-      callerAs(admin).getDownloadUrl({ chatId: CHAT_ID, key: 'exports/participants.csv' }),
+      callerAs(admin).getDownloadUrl({ chatId: SUPPORT_CHAT_ID, key: 'exports/participants.csv' }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

@@ -42,6 +42,6 @@ describe('LeaveChatDialog', () => {
 
   it('asks without a name while the group is not loaded yet', () => {
     renderDialog();
-    expect(screen.getByRole('alertdialog', { name: 'Chat verlassen' })).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'Gruppe verlassen' })).toBeTruthy();
   });
 });

@@ -29,6 +29,7 @@ import {
   isHiddenInAdmin,
 } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import { fetchCeviDatabaseGroupName } from '@/features/payload-cms/payload-cms/utils/cevidb-group';
+import { toNameWithEmail } from '@/features/payload-cms/payload-cms/utils/user-display-name';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type { PayloadRequest, TypedUser } from 'payload';
 import { createLocalReq } from 'payload';
@@ -274,7 +275,7 @@ export const loadPerson = async (
   return {
     id: user.id,
     name: personName(user),
-    label: user.displayName ?? personName(user),
+    label: toNameWithEmail(user),
     groups: groups.map((group) => ({ id: group.id, name: group.name ?? undefined })),
     hofDashboardHoefe: hoefe.map((hof) => hof.name),
     access,

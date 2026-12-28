@@ -3,6 +3,7 @@ import { AccessOverviewUserPicker } from '@/features/payload-cms/payload-cms/com
 import { MergeUsersButton } from '@/features/payload-cms/payload-cms/components/merge-users/merge-users-button';
 import { FactRow } from '@/features/payload-cms/payload-cms/components/shared/facts-panel';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
+import { toNameWithEmail } from '@/features/payload-cms/payload-cms/utils/user-display-name';
 import type { ReferenceCount } from '@/features/payload-cms/payload-cms/views/merge-users-data';
 import { countUserReferences } from '@/features/payload-cms/payload-cms/views/merge-users-data';
 import type { User } from '@/features/payload-cms/payload-types';
@@ -212,9 +213,7 @@ const UserPanel: React.FC<{
         apiRoute={apiRoute}
         parameter={parameter}
         inputId={`merge-users-${parameter}`}
-        selected={
-          user === undefined ? undefined : { id: user.id, label: user.displayName ?? user.id }
-        }
+        selected={user === undefined ? undefined : { id: user.id, label: toNameWithEmail(user) }}
         placeholder={pickerPlaceholder[locale]}
         noResults={pickerNoResults[locale]}
         searchFailed={pickerSearchFailed[locale]}
@@ -324,8 +323,8 @@ export default async function MergeUsersView({
   const canMerge = source !== undefined && target !== undefined && !isSamePerson && !isOwnAccount;
   const describe = (text: string): string =>
     text
-      .replace('{source}', source?.displayName ?? '')
-      .replace('{target}', target?.displayName ?? '');
+      .replace('{source}', source === undefined ? '' : toNameWithEmail(source))
+      .replace('{target}', target === undefined ? '' : toNameWithEmail(target));
 
   return (
     <DefaultTemplate

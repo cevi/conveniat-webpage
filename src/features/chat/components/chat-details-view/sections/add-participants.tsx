@@ -3,6 +3,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/buttons/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import type { Contact } from '@/features/chat/api/queries/list-contacts';
 import {
   ChosenPeople,
@@ -12,7 +13,9 @@ import {
   SelectionMark,
 } from '@/features/chat/components/chat-overview-view/contact-row';
 import { newChatText } from '@/features/chat/components/chat-overview-view/create-chat-skeleton';
+import { ContactsUnavailable } from '@/features/chat/components/ui/contacts-unavailable';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { Loader2, UserPlus, Users } from 'lucide-react';
 import type React from 'react';
@@ -27,7 +30,7 @@ interface AddParticipantsProperties {
   addableContacts: Contact[];
   onToggleSelection: (contact: Contact) => void;
   onAddParticipants: () => void;
-  isLoadingContacts: boolean;
+  contactsQuery: UnavailableQuery;
   isAdding: boolean;
   /** Why the last add failed, shown above the button. */
   addError: string | undefined;
@@ -103,7 +106,7 @@ export const AddParticipants: React.FC<AddParticipantsProperties> = ({
   addableContacts,
   onToggleSelection,
   onAddParticipants,
-  isLoadingContacts,
+  contactsQuery,
   isAdding,
   addError,
   isAtGroupLimit,
@@ -164,21 +167,22 @@ export const AddParticipants: React.FC<AddParticipantsProperties> = ({
           onClear={() => onSearchChange('')}
         />
 
-        {isLoadingContacts && (
+        {queryAvailability(contactsQuery) === 'loading' && (
           // the skeleton's rows have 16px of their own, the sheet's rows 20px
           <div role="status" className="-mx-4">
             <span className="sr-only">{loadingContactsText[locale]}</span>
             <ContactRowsSkeleton count={4} withMark />
           </div>
         )}
-        {!isLoadingContacts && addableContacts.length === 0 && (
+        <ContactsUnavailable query={contactsQuery} locale={locale} />
+        {contactsQuery.data !== undefined && addableContacts.length === 0 && (
           <EmptyState
             icon={Users}
             title={searchQuery === '' ? noContactsToAddText[locale] : noContactsFoundText[locale]}
             className="py-8"
           />
         )}
-        {!isLoadingContacts && addableContacts.length > 0 && (
+        {addableContacts.length > 0 && (
           // rows on the white sheet, divided by a line from the text on, as in Neue Gruppe
           <ul className="-mx-5">
             {addableContacts.map((contact) => {

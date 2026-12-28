@@ -27,6 +27,8 @@ import {
 } from '@/features/payload-cms/payload-cms/tasks/active-job-tracking';
 import { visitDayPaymentImporter } from '@/features/visit-day/billing/visit-day-payment-import';
 
+import { auditLogExportHandler } from '@/features/payload-cms/payload-cms/audit-log/audit-log-export-endpoint';
+import { cleanupAuditLogTask } from '@/features/payload-cms/payload-cms/audit-log/cleanup-audit-log-task';
 import { cleanupTemporaryFormFilesTask } from '@/features/payload-cms/payload-cms/tasks/cleanup-temporary-form-files';
 import { drainEmailOutboxTask } from '@/features/payload-cms/payload-cms/tasks/drain-email-outbox';
 import { drainPushQueueTask } from '@/features/payload-cms/payload-cms/tasks/drain-push-queue';
@@ -128,11 +130,20 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       },
     ],
     Nav: '@/features/payload-cms/payload-cms/components/admin-nav/admin-nav',
-    providers: ['@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard'],
+    providers: [
+      '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
+      '@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads',
+      '@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles',
+    ],
     views: {
       accessOverview: {
         Component: '@/features/payload-cms/payload-cms/views/access-overview-view#default',
         path: '/access-overview',
+        exact: true,
+      },
+      auditLog: {
+        Component: '@/features/payload-cms/payload-cms/audit-log/audit-log-view#default',
+        path: '/audit-log',
         exact: true,
       },
       forumProtocol: {
@@ -302,6 +313,7 @@ const jobsConfig: JobsConfig = {
       writeBackPaymentsTask,
       sendVisitDayBillTask,
       cleanupTemporaryFormFilesTask,
+      cleanupAuditLogTask,
       refreshUserHoefeTask,
       syncFunktionenTask,
       syncAccessGroupMembersTask,
@@ -323,6 +335,7 @@ const customEndpoints: Endpoint[] = [
     method: 'post',
     handler: proofreadHandler,
   },
+  { path: '/audit-log/export-csv', method: 'get', handler: auditLogExportHandler },
   ...billingEndpoints,
   // the Besuchstag claims its payments by their reference; the camp bills take the rest
   createImportPaymentsEndpoint([visitDayPaymentImporter, campPaymentImporter]),

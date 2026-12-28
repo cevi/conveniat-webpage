@@ -4,11 +4,8 @@ import { NativePushSubscriptionManager } from '@/features/onboarding/components/
 import { PushNotificationActions } from '@/features/onboarding/components/push-notification-actions';
 import { PushNotificationNotSupported } from '@/features/onboarding/components/push-notification-not-supported';
 import { usePushNotificationState } from '@/hooks/use-push-notification-state';
-import { Cookie } from '@/types/types';
 import { isNativeAppWebView } from '@/utils/standalone-check';
 
-import { writePreference } from '@/lib/preferences';
-import Cookies from 'js-cookie';
 import type React from 'react';
 import { useSyncExternalStore } from 'react';
 
@@ -24,40 +21,40 @@ const getServerIsNative = (): boolean => false;
 export const PushNotificationSubscriptionManager: React.FC<{
   callback: () => void;
   locale: 'de' | 'fr' | 'en';
-}> = ({ callback, locale }) => {
+  /** where push was turned on, for the device list in the admin panel */
+  registrationSource?: '/entrypoint';
+}> = ({ callback, locale, registrationSource }) => {
   const isNative = useSyncExternalStore(subscribeToNothing, isNativeAppWebView, getServerIsNative);
 
   // Always call the web push hook so hook call order is stable across renders.
   // The result is intentionally unused in native mode.
-  const { isSupported, isSubscribed, isLoading, errorMessage, isBlocked, toggleSubscription } =
-    usePushNotificationState({ registrationSource: '/entrypoint', locale });
+  const {
+    isChecked,
+    isSupported,
+    isSubscribed,
+    isLoading,
+    errorMessage,
+    isBlocked,
+    toggleSubscription,
+  } = usePushNotificationState({
+    ...(registrationSource !== undefined && { registrationSource }),
+    locale,
+  });
 
   if (isNative) {
     return <NativePushSubscriptionManager callback={callback} locale={locale} />;
   }
 
-  if (!isSupported) {
-    // Skipping here stores the same choice as the step's own skip, or the flow stays put.
-    return (
-      <PushNotificationNotSupported
-        locale={locale}
-        onSkip={() => {
-          Cookies.set(Cookie.SKIP_PUSH_NOTIFICATION, 'true', { expires: 7 });
-          writePreference('web-push-opted-out', true);
-          callback();
-        }}
-      />
-    );
-  }
+  if (isChecked && !isSupported) return <PushNotificationNotSupported locale={locale} />;
 
   return (
     <PushNotificationActions
       locale={locale}
       isSubscribed={isSubscribed}
-      isLoading={isLoading}
+      isLoading={isLoading || !isChecked}
       errorMessage={errorMessage}
       isBlocked={isBlocked}
-      onToggle={toggleSubscription}
+      onSubscribe={toggleSubscription}
       onContinue={callback}
     />
   );

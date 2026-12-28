@@ -6,7 +6,7 @@ import { toast } from '@/components/ui/toast';
 import { SectionTitle, Stepper } from '@/features/material/components/counter-ui';
 import { MaterialItemImage } from '@/features/material/components/material-item-image';
 import { format, formatDay, labels } from '@/features/material/components/material-labels';
-import { MaterialQueryError } from '@/features/material/components/material-query-error';
+import { MaterialQueryPlaceholder } from '@/features/material/components/material-query-placeholder';
 import {
   chip,
   chipTone,
@@ -17,7 +17,6 @@ import {
   EmptyState,
   Field,
   inputClass,
-  LoadingState,
   MaterialButton,
   MaterialSheet,
   Panel,
@@ -462,8 +461,12 @@ const ScannedLoanSheet: React.FC<{ number: number; onClose: () => void }> = ({
       }}
       title={format(labels.loanNumber, locale, { n: number })}
     >
-      {loan.isLoading && <LoadingState text={labels.loading[locale]} />}
-      {!loan.isLoading && data === undefined && <EmptyState text={text.loanNotVisible[locale]} />}
+      {data === undefined &&
+        (loan.error?.data?.code === 'NOT_FOUND' ? (
+          <EmptyState text={text.loanNotVisible[locale]} />
+        ) : (
+          <MaterialQueryPlaceholder query={loan} />
+        ))}
       {data !== undefined && (
         <>
           <div className="flex items-center gap-3">
@@ -537,8 +540,7 @@ export const MyLoansView: React.FC = () => {
   );
   const [editing, setEditing] = useState<MyLoan | undefined>();
 
-  if (loans.isLoading) return <LoadingState text={labels.loading[locale]} />;
-  if (!loans.data) return <MaterialQueryError error={loans.error} />;
+  if (!loans.data) return <MaterialQueryPlaceholder query={loans} />;
   const { hoefe, mine } = loans.data;
   const all = [
     ...hoefe.flatMap((hof) => hof.loans.map((loan) => ({ hofName: hof.name, loan }))),

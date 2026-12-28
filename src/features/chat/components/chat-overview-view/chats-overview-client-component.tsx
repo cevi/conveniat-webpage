@@ -2,11 +2,15 @@
 import { SetHeaderActions } from '@/components/header/header-actions';
 import { Button } from '@/components/ui/buttons/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { IconTile } from '@/components/ui/icon-tile';
+import { ListRow } from '@/components/ui/list-row';
 import { PullToRefresh } from '@/components/ui/pull-to-refresh';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import { ChatActionsSheet } from '@/features/chat/components/chat-overview-view/chat-actions-sheet';
-import { ChatDeletedBanner } from '@/features/chat/components/chat-overview-view/chat-deleted-banner';
 import { ChatFilterChips } from '@/features/chat/components/chat-overview-view/chat-filter-chips';
+import { ChatHiddenBanner } from '@/features/chat/components/chat-overview-view/chat-hidden-banner';
+import { ChatListItem } from '@/features/chat/components/chat-overview-view/chat-list-item';
 import { ChatPreview } from '@/features/chat/components/chat-overview-view/chat-preview';
 import { ChatSearchContacts } from '@/features/chat/components/chat-overview-view/chat-search-contacts';
 import {
@@ -14,27 +18,39 @@ import {
   NewChatButtonSkeleton,
 } from '@/features/chat/components/chat-overview-view/chats-overview-skeleton';
 import { chatListBleedClassName } from '@/features/chat/components/chat-overview-view/contact-row';
-import { SwipeToDeleteChat } from '@/features/chat/components/chat-overview-view/swipe-to-delete-chat';
+import {
+  hiddenChatsText,
+  HiddenChatsView,
+} from '@/features/chat/components/chat-overview-view/hidden-chats-view';
+import { SwipeToHideChat } from '@/features/chat/components/chat-overview-view/swipe-to-hide-chat';
 import { RealtimeSyncBanner } from '@/features/chat/components/realtime-sync-banner';
 import { ChatSearchField } from '@/features/chat/components/ui/chat-search-field';
-import { QueryUnavailable } from '@/features/chat/components/ui/query-unavailable';
 import { useChatId } from '@/features/chat/context/chat-id-context';
-import { usePendingChatDeletionContext } from '@/features/chat/context/pending-chat-deletion-context';
+import { useHideChatContext } from '@/features/chat/context/hide-chat-context';
 import { useChatListActions } from '@/features/chat/hooks/use-chat-list-actions';
 import { useChatSSE } from '@/features/chat/hooks/use-chat-sse';
-import { useChats } from '@/features/chat/hooks/use-chats';
+import { useChats, useHiddenChats } from '@/features/chat/hooks/use-chats';
 import { useSearchClearedOnLeave } from '@/features/chat/hooks/use-search-cleared-on-leave';
+import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
 import type { ChatListFilter } from '@/features/chat/utils/chat-list-filter';
 import { matchesChatListFilter } from '@/features/chat/utils/chat-list-filter';
-import { queryAvailability } from '@/features/chat/utils/query-availability';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
-import { CheckCheck, MessageSquare, MessageSquarePlus, Users, X } from 'lucide-react';
+import {
+  CheckCheck,
+  ChevronRight,
+  EyeOff,
+  MessageSquare,
+  MessageSquarePlus,
+  Users,
+  X,
+} from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
 import { useId, useMemo, useState } from 'react';
@@ -217,6 +233,54 @@ const EmptyChatsState: React.FC<{
   );
 };
 
+/** What a screen reader hears of the row to the hidden chats: how many there are, and unread. */
+const describeHiddenChats = (count: number, unreadCount: number, locale: Locale): string => {
+  const label = `${hiddenChatsText[locale]}, ${count}`;
+  if (unreadCount === 0) return label;
+  if (locale === 'de') return `${label}, davon ${unreadCount} ungelesen`;
+  if (locale === 'fr') return `${label}, dont ${unreadCount} non lus`;
+  return `${label}, ${unreadCount} of them unread`;
+};
+
+/** The quiet last row of the chat list, which leads to the chats the user hid. */
+const HiddenChatsRow: React.FC<{
+  chats: ChatWithMessagePreview[];
+  onOpen: () => void;
+  locale: Locale;
+}> = ({ chats, onOpen, locale }) => (
+  <ListRow
+    onClick={onOpen}
+    aria-label={describeHiddenChats(
+      chats.length,
+      chats.filter((chat) => matchesChatListFilter(chat, 'unread')).length,
+      locale,
+    )}
+    className="min-h-16"
+  >
+    {/* as wide as the avatars above, so the labels line up */}
+    <IconTile icon={EyeOff} className="border-tint-line h-11 w-11 border" />
+    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-green-900">
+      {hiddenChatsText[locale]}
+    </span>
+    <span className="bg-chip rounded-full px-2.5 py-0.5 text-xs font-semibold text-green-900 tabular-nums">
+      {chats.length}
+    </span>
+    <ChevronRight className="h-4 w-4 shrink-0 text-green-500" aria-hidden="true" />
+  </ListRow>
+);
+
+/** Whether a chat's name or the preview of its last message contains the search. */
+const matchesSearch = (
+  chat: ChatWithMessagePreview,
+  searchQuery: string,
+  locale: Locale,
+): boolean => {
+  const rawPreview = chat.lastMessage?.messagePreview;
+  const previewText = typeof rawPreview === 'string' ? rawPreview : (rawPreview?.[locale] ?? '');
+  const query = searchQuery.toLowerCase();
+  return chat.name.toLowerCase().includes(query) || previewText.toLowerCase().includes(query);
+};
+
 /**
  * Chat overview list.
  *
@@ -232,6 +296,8 @@ export const ChatsOverviewClientComponent: React.FC<{
   const trpc = useTRPC();
   const chatsQuery = useChats();
   const { data: chats } = chatsQuery;
+  const [showsHiddenChats, setShowsHiddenChats] = useState(false);
+  const { data: cachedHiddenChats } = useHiddenChats(showsHiddenChats);
   const availability = queryAvailability(chatsQuery);
   const queryClient = useQueryClient();
 
@@ -260,7 +326,10 @@ export const ChatsOverviewClientComponent: React.FC<{
   );
 
   const handleRefresh = async (): Promise<void> => {
-    await queryClient.invalidateQueries(trpc.chat.chats.pathFilter(), { throwOnError: true });
+    await Promise.all([
+      queryClient.invalidateQueries(trpc.chat.chats.pathFilter(), { throwOnError: true }),
+      queryClient.invalidateQueries(trpc.chat.hiddenChats.pathFilter(), { throwOnError: true }),
+    ]);
   };
 
   const [searchQuery, setSearchQuery] = useSearchClearedOnLeave();
@@ -270,46 +339,55 @@ export const ChatsOverviewClientComponent: React.FC<{
   // the chat open beside the list on a desktop
   const openChatId = useChatId();
   const isDesktop = useIsDesktop();
-  const pendingDeletion = usePendingChatDeletionContext();
+  const hiding = useHideChatContext();
+
+  // The two lists are fetched apart, so one can be behind: a chat that is back in the list is
+  // not hidden any more.
+  const hiddenChats = useMemo(() => {
+    const visibleIds = new Set(chatIds);
+    return cachedHiddenChats?.filter((chat) => !visibleIds.has(chat.id)) ?? [];
+  }, [cachedHiddenChats, chatIds]);
 
   // Filter chats based on a search query. Pinned chats go first; the sort is stable, so both
   // groups keep the server's most-recent-first order, and chats added optimistically at the
   // head of the cached list still land below the pinned ones.
   const filteredChats =
     chats
-      ?.filter((chat): boolean => {
-        const rawPreview = chat.lastMessage?.messagePreview;
-        let previewText = '';
-        if (typeof rawPreview === 'string') {
-          previewText = rawPreview;
-        } else if (rawPreview) {
-          previewText = rawPreview[locale];
-        }
-
-        // deleted, though the server only hears of it once the moment to undo has passed
-        if (chat.id === pendingDeletion.pending?.chatId) return false;
-        if (!matchesChatListFilter(chat, listFilter)) return false;
-        const chatName = chat.name;
-        return (
-          chatName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          previewText.toLowerCase().includes(searchQuery.toLowerCase())
-        );
-      })
+      ?.filter(
+        (chat) =>
+          matchesChatListFilter(chat, listFilter) && matchesSearch(chat, searchQuery, locale),
+      )
       .sort((a, b) => Number(b.isPinned === true) - Number(a.isPinned === true)) ?? [];
 
-  const hasChats = (chats?.length ?? 0) > 0 || searchQuery !== '';
+  // only a search looks among the hidden chats too; they follow the others and say what they are
+  const foundHiddenChats =
+    searchQuery === ''
+      ? []
+      : hiddenChats.filter(
+          (chat) =>
+            matchesChatListFilter(chat, listFilter) && matchesSearch(chat, searchQuery, locale),
+        );
+  const foundChats = [...filteredChats, ...foundHiddenChats];
+  const showsHiddenChatsRow = listFilter === 'all' && searchQuery === '' && hiddenChats.length > 0;
+
+  const hasChats = (chats?.length ?? 0) > 0 || hiddenChats.length > 0 || searchQuery !== '';
   // a chip narrows the chats, not the people one could start a chat with
   const searchesContacts =
     createChatsEnabled === true && listFilter === 'all' && searchQuery.trim() !== '';
   const unreadChats = chats?.filter((chat) => matchesChatListFilter(chat, 'unread')).length ?? 0;
   const listActions = useChatListActions();
-  const [actionsChatId, setActionsChatId] = useState<string | undefined>();
-  // read from the list, so the sheet follows an optimistic change and closes if the chat goes
-  const actionsChat = chats?.find((chat) => chat.id === actionsChatId);
+  const [actionsFor, setActionsFor] = useState<
+    { chatId: string; row: HTMLElement | null } | undefined
+  >();
+  const openActions = (chat: ChatWithMessagePreview, row: HTMLElement | null): void =>
+    setActionsFor({ chatId: chat.id, row });
+  // read from the lists, so the sheet follows an optimistic change and closes if the chat goes
+  const hiddenActionsChat = hiddenChats.find((chat) => chat.id === actionsFor?.chatId);
+  const actionsChat = hiddenActionsChat ?? chats?.find((chat) => chat.id === actionsFor?.chatId);
   const actionsHintId = useId();
 
   const emptyState =
-    filteredChats.length === 0 ? (
+    foundChats.length === 0 && !showsHiddenChatsRow ? (
       <EmptyChatsState
         searchQuery={searchQuery}
         listFilter={listFilter}
@@ -321,6 +399,8 @@ export const ChatsOverviewClientComponent: React.FC<{
       />
     ) : undefined;
 
+  const showsNewChatButton = !isDesktop && !showsHiddenChats && hiding.undoableChatId === undefined;
+
   return (
     <div className="flex flex-col gap-4">
       {/* The own code needs no right to create chats: a scanned code opens a private chat. It
@@ -331,7 +411,7 @@ export const ChatsOverviewClientComponent: React.FC<{
       {/* The search, once there is something to search, and on a desktop the list's actions
           beside it, at the top of the list the way WhatsApp Web has them, first so it can take
           over the room above it. */}
-      {(hasChats || isDesktop) && (
+      {!showsHiddenChats && (hasChats || isDesktop) && (
         <div
           className={cn(
             // Kept under the header while the chats scroll beneath it, and in place while a pull
@@ -401,7 +481,9 @@ export const ChatsOverviewClientComponent: React.FC<{
       )}
       <ChatActionsSheet
         chat={actionsChat}
-        onClose={() => setActionsChatId(undefined)}
+        isHidden={hiddenActionsChat !== undefined}
+        anchor={actionsFor?.row ?? null}
+        onClose={() => setActionsFor(undefined)}
         actions={listActions}
         locale={locale}
       />
@@ -416,56 +498,70 @@ export const ChatsOverviewClientComponent: React.FC<{
       {availability === 'loading' && <ChatsOverviewSkeleton />}
 
       {/* nothing cached, and no answer to say the list is empty */}
-      {(availability === 'offline' || availability === 'error') && (
-        <QueryUnavailable
-          availability={availability}
-          offlineDescription={chatsOfflineDescriptionText[locale]}
-          errorTitle={chatsErrorTitleText[locale]}
-          onRetry={() => {
-            void chatsQuery.refetch();
-            // failed with the chats, as they share a request; without it the button stays away
-            void refetchCreateChats();
-          }}
-          isRetrying={chatsQuery.isFetching}
-          locale={locale}
-        />
+      <QueryUnavailable
+        query={chatsQuery}
+        offlineDescription={chatsOfflineDescriptionText[locale]}
+        errorTitle={chatsErrorTitleText[locale]}
+        // failed with the chats, as they share a request; without it the button stays away
+        onRetry={() => void refetchCreateChats()}
+        locale={locale}
+      />
+
+      {availability === 'ready' && showsHiddenChats && (
+        <PullToRefresh onRefresh={handleRefresh}>
+          <HiddenChatsView
+            chats={hiddenChats}
+            onBack={() => setShowsHiddenChats(false)}
+            onOpenActions={openActions}
+            actionsHintId={actionsHintId}
+            openChatId={openChatId}
+            locale={locale}
+          />
+        </PullToRefresh>
       )}
 
-      {availability === 'ready' && (
+      {availability === 'ready' && !showsHiddenChats && (
         <PullToRefresh onRefresh={handleRefresh}>
-          {filteredChats.length > 0 && (
+          {(foundChats.length > 0 || showsHiddenChatsRow) && (
             <div className={cn(chatListBleedClassName, 'border-line border-t bg-white')}>
               {/* under a search the people to start a chat with follow, each part under its label */}
               {searchesContacts && (
                 <SectionLabel className="px-4 pt-4 pb-2">{chatsFoundText[locale]}</SectionLabel>
               )}
-              <ul>
-                {filteredChats.map((chat) => (
-                  <li
-                    key={chat.id}
-                    // the line between rows starts at the text, as the avatar marks each row. It sits
-                    // in a pixel of its own below the row, so a swipe's red ends at the same height
-                    // left and right of where the line starts.
-                    className="after:bg-line relative pb-px after:absolute after:right-0 after:bottom-0 after:left-[72px] after:h-px last:pb-0 last:after:hidden"
-                  >
-                    <SwipeToDeleteChat chat={chat}>
-                      <ChatPreview
-                        chat={chat}
-                        onOpenActions={(pressed) => setActionsChatId(pressed.id)}
-                        actionsHintId={actionsHintId}
-                        isSelected={chat.id === openChatId}
-                      />
-                    </SwipeToDeleteChat>
-                  </li>
-                ))}
-              </ul>
+              {foundChats.length > 0 && (
+                <ul className={cn(showsHiddenChatsRow && 'border-line border-b')}>
+                  {foundChats.map((chat, index) => {
+                    const isHiddenResult = index >= filteredChats.length;
+                    return (
+                      <ChatListItem key={chat.id}>
+                        <SwipeToHideChat chat={chat} mode={isHiddenResult ? 'unhide' : 'hide'}>
+                          <ChatPreview
+                            chat={chat}
+                            onOpenActions={openActions}
+                            actionsHintId={actionsHintId}
+                            isSelected={chat.id === openChatId}
+                            isHiddenResult={isHiddenResult}
+                          />
+                        </SwipeToHideChat>
+                      </ChatListItem>
+                    );
+                  })}
+                </ul>
+              )}
+              {showsHiddenChatsRow && (
+                <HiddenChatsRow
+                  chats={hiddenChats}
+                  onOpen={() => setShowsHiddenChats(true)}
+                  locale={locale}
+                />
+              )}
             </div>
           )}
           {/* the people one could start a chat with come last, under every chat found */}
           {searchesContacts ? (
             <ChatSearchContacts
               searchQuery={searchQuery}
-              foundChats={filteredChats}
+              foundChats={foundChats}
               fallback={emptyState}
               locale={locale}
             />
@@ -476,21 +572,18 @@ export const ChatsOverviewClientComponent: React.FC<{
       )}
 
       {/* the screen's main action floats over the list, above the tab bar, and gives its place
-          to the undo of a delete for the moment it lasts */}
-      {pendingDeletion.pending !== undefined && (
-        <ChatDeletedBanner
-          key={pendingDeletion.pending.chatId}
-          forEveryone={pendingDeletion.pending.forEveryone}
-          onUndo={pendingDeletion.undo}
-          onHold={pendingDeletion.hold}
+          to the undo of a hidden chat for the moment it lasts */}
+      {hiding.undoableChatId !== undefined && (
+        <ChatHiddenBanner
+          key={hiding.undoableChatId}
+          onUndo={hiding.undo}
+          onHold={hiding.hold}
           locale={locale}
         />
       )}
       {/* only while the answer is on its way: offline or after a failure it would pulse forever */}
-      {!isDesktop && pendingDeletion.pending === undefined && isLoadingCreateChats && (
-        <NewChatButtonSkeleton />
-      )}
-      {!isDesktop && pendingDeletion.pending === undefined && createChatsEnabled === true && (
+      {showsNewChatButton && isLoadingCreateChats && <NewChatButtonSkeleton />}
+      {showsNewChatButton && createChatsEnabled === true && (
         <Link
           href="/app/chat/new"
           className="focus-visible:focus-surface-filled bg-conveniat-green fixed right-4 bottom-[calc(var(--app-tab-bar-height)+16px)] z-30 flex h-12 items-center gap-2 rounded-2xl px-5 text-[15px] font-semibold text-white shadow-lg hover:bg-green-700"

@@ -10,6 +10,7 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [109],
     CEVIDB_GROUP_SAFETY_TEAM: [110],
     CEVIDB_GROUP_FORUM_ZENTRALE: [111],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
     CEVIDB_GROUP_HELPER_POOL: [112],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -218,14 +219,14 @@ const readsHoefe = (groupId: number): unknown =>
   canReadHoefe({ req: requestFor(groupId) } as never);
 
 describe('canReadUser', () => {
-  it('lets the admins, the web core team and the Helferpool read every user', () => {
-    expect(canReadUser({ req: requestFor(FULL_ADMIN) })).toBe(true);
-    expect(canReadUser({ req: requestFor(WEB_CORE_TEAM) })).toBe(true);
-    expect(canReadUser({ req: requestFor(HELPER_POOL) })).toBe(true);
+  it('lets the editors and the Helferpool read every user', () => {
+    for (const group of [FULL_ADMIN, WEB_CORE_TEAM, TRANSLATION_TEAM, PROGRAM_TEAM, HELPER_POOL]) {
+      expect(canReadUser({ req: requestFor(group) })).toBe(true);
+    }
   });
 
   it('narrows everyone else to their own user document', () => {
-    for (const group of [BILLING, MATERIAL_TEAM, PROGRAM_TEAM, TRANSLATION_TEAM, PARTICIPANT]) {
+    for (const group of [BILLING, MATERIAL_TEAM, PARTICIPANT]) {
       expect(canReadUser({ req: requestFor(group) })).toEqual({ id: { equals: 'u1' } });
     }
   });

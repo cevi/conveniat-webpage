@@ -11,7 +11,7 @@ import { toast as sonnerToast, Toaster as SonnerToaster } from 'sonner';
 export type ToastTone = 'info' | 'success' | 'error';
 
 /**
- * The surface of a short notice floating above the tab bar: a toast, and the "Chat gelöscht"
+ * The surface of a short notice floating above the tab bar: a toast, and the "Chat ausgeblendet"
  * banner, which is one that waits for its undo. Neutral for what is good to know, red for what
  * went wrong; brand green stays with the primary action of the screen.
  */

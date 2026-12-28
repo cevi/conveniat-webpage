@@ -15,6 +15,7 @@ group may hold several roles.
   admin panel
 - region managers: see on the Hof dashboard where the Höfe of their region stand, and nothing
   more; the one role whose group also says what for, its region
+- Notfallzentrale: is alerted about an emergency while nobody is on emergency piket
 - safety team: security and first aid, who read the NFC wristbands in the app
 - Forum-Zentrale: moderates every topic of the forum in the app all year, from its Zentrale
 - Helferpool: plans the Schichteinsätze, their Schichtleitung and what each Hof owes, and exports
@@ -42,6 +43,7 @@ export enum Roles {
   MaterialTeam = 'material-team',
   HofDashboardReviewer = 'hof-dashboard-reviewer',
   RegionManager = 'region-manager',
+  EmergencyCenter = 'emergency-center',
   SafetyTeam = 'safety-team',
   ForumZentrale = 'forum-zentrale',
   HelperPool = 'helper-pool',
@@ -57,6 +59,7 @@ export const ROLE_ENVIRONMENT_VARIABLES = {
   [Roles.MaterialTeam]: 'CEVIDB_GROUP_MATERIAL_TEAM',
   [Roles.HofDashboardReviewer]: 'CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS',
   [Roles.RegionManager]: 'CEVIDB_GROUP_REGION_MANAGERS',
+  [Roles.EmergencyCenter]: 'CEVIDB_GROUP_EMERGENCY_CENTER',
   [Roles.SafetyTeam]: 'CEVIDB_GROUP_SAFETY_TEAM',
   [Roles.ForumZentrale]: 'CEVIDB_GROUP_FORUM_ZENTRALE',
   [Roles.HelperPool]: 'CEVIDB_GROUP_HELPER_POOL',
@@ -325,8 +328,9 @@ export const FORUM_ZENTRALE_ROLES: Roles[] = [
 ];
 
 /**
- * Who may read and manage every chat, the private ones between participants included: the
- * full admins alone. The web core team is left out on purpose, it gets the support desk.
+ * Who sees the list of every chat, closes one or changes what it allows, and may open a private
+ * one: the full admins alone. Opening takes a reason and is an entry of the audit log, see
+ * `openPrivateChat`. The web core team is left out on purpose, it gets the support desk.
  */
 export const CHAT_OVERSIGHT_ROLES: Roles[] = [Roles.FullAdmin];
 
@@ -418,9 +422,15 @@ export const canReadHoefe: Access = (args) => {
 };
 
 /**
- * Who reads a user: the full admins, the web core team and the Helferpool read everyone, every
- * other person their own user document and nobody else's. The Helferpool picks the
- * Schichtleitung and enrols helpers by hand, both from the list of every user.
+ * Who reads the name of every user: the editors, who see in the admin panel who wrote and last
+ * edited what, and the Helferpool, which picks the Schichtleitung and enrols helpers by hand.
+ * Everything beyond the name has a rule of its own on the field, see `userFieldAccess`.
+ */
+export const USER_NAME_ROLES: Roles[] = [...EDITOR_ROLES, Roles.HelperPool];
+
+/**
+ * Who reads a user: `USER_NAME_ROLES` everyone, every other person their own user document and
+ * nobody else's.
  *
  * Payload's account page in the admin panel and `/api/users/me` both load the signed-in
  * person's own document. Without the second half the billing and material teams, who may open
@@ -428,11 +438,23 @@ export const canReadHoefe: Access = (args) => {
  * `/api/users/me`.
  */
 export const canReadUser = ({ req }: { req: PayloadRequest }): boolean | Where => {
-  if (hasAdminOrWebAccess({ req }) || canManageHelperShifts({ req })) return true;
+  if (hasAccessToThis({ req, requiredRoles: USER_NAME_ROLES })) return true;
   const userId = req.user?.id;
   if (userId === undefined) return false;
   return { id: { equals: userId } };
 };
+
+/**
+ * The read rule of a user field that is not the name: the full admins, the given roles, and each
+ * person on their own user document. Payload asks without an id when a list is filtered or sorted
+ * by the field, so nobody else finds out by a search what the field hides from them.
+ */
+export const userFieldAccess =
+  (...roles: Roles[]): FieldAccess =>
+  ({ req, id }) => {
+    if (id !== undefined && id === req.user?.id) return true;
+    return hasAccessToThis({ req, requiredRoles: [Roles.FullAdmin, ...roles] });
+  };
 
 export const hasAccessToThisHelper = ({
   requiredRoles,

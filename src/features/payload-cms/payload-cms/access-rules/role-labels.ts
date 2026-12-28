@@ -23,6 +23,11 @@ export const ROLE_LABELS: Record<Roles, StaticTranslationString> = {
     en: 'Region managers',
     fr: 'Responsables de région',
   },
+  [Roles.EmergencyCenter]: {
+    de: 'Notfallzentrale',
+    en: 'Emergency centre',
+    fr: 'Centrale d’urgence',
+  },
   [Roles.SafetyTeam]: {
     de: 'Sicherheit & Sanität',
     en: 'Security & first aid',
@@ -74,6 +79,11 @@ export const ROLE_DESCRIPTIONS: Record<Roles, StaticTranslationString> = {
     en: 'See where the Höfe of their region stand',
     fr: 'Voir où en sont les Hofs de leur région',
   },
+  [Roles.EmergencyCenter]: {
+    de: 'Wird bei einem Notfall alarmiert, wenn niemand Piket hat',
+    en: 'Is alerted about an emergency while nobody is on piket duty',
+    fr: 'Est alertée en cas d’urgence lorsque personne n’est de piquet',
+  },
   [Roles.SafetyTeam]: {
     de: 'NFC-Armbänder in der App lesen und sehen, wem sie gehören',
     en: 'Read NFC wristbands in the app and see whose they are',
@@ -85,8 +95,8 @@ export const ROLE_DESCRIPTIONS: Record<Roles, StaticTranslationString> = {
     fr: 'Modérer tous les thèmes du forum dans l’app',
   },
   [Roles.HelperPool]: {
-    de: 'Schichteinsätze planen und Helfende exportieren',
-    en: 'Plan the shifts and export the helpers',
-    fr: 'Planifier les engagements et exporter les helpers',
+    de: 'Schichteinsätze planen, Helfende exportieren und im Chat anschreiben',
+    en: 'Plan the shifts, export the helpers and write to them in the chat',
+    fr: 'Planifier les engagements, exporter les helpers et leur écrire dans le chat',
   },
 };

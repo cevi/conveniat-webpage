@@ -71,7 +71,9 @@ export const ThreadSummary: React.FC<{
               name={replier.name}
               pictureUrl={
                 replier.pictureUrl ??
-                chatDetails?.participants.find((participant) => participant.id === replier.id)
+                // a picture the live update could not know yet is still in a chat's member
+                // list, for caches persisted before the summary replaced it
+                chatDetails?.participants?.find((participant) => participant.id === replier.id)
                   ?.pictureUrl
               }
               className="font-body h-6 w-6 text-[9px] ring-2 ring-white"

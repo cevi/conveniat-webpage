@@ -5,25 +5,27 @@ import { LeaveChatDialog } from '@/features/chat/components/chat-details-view/le
 import { ChatAvatar } from '@/features/chat/components/ui/chat-avatar';
 import { SheetActionRow } from '@/features/chat/components/ui/sheet-action-row';
 import { ChatIdProvider } from '@/features/chat/context/chat-id-context';
-import { usePendingChatDeletionContext } from '@/features/chat/context/pending-chat-deletion-context';
+import { useHideChatContext } from '@/features/chat/context/hide-chat-context';
 import type { ChatListActions } from '@/features/chat/hooks/use-chat-list-actions';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
-import { canDeleteChat, isDeletedForEveryone } from '@/features/chat/utils/can-delete-chat';
+import { describeChatType } from '@/features/chat/utils/chat-type-text';
+import { canHideChat, canLeaveChat, isHelpChatType } from '@/lib/chat-action-permissions';
 import { ChatType } from '@/lib/prisma/enums';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import {
   Bell,
   BellOff,
+  Eye,
+  EyeOff,
   Info,
   LogOut,
   MessageSquareDot,
   MessageSquareText,
   Pin,
   PinOff,
-  Trash2,
 } from 'lucide-react';
 import type React from 'react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 const text = {
   pin: { de: 'Oben anheften', en: 'Pin to top', fr: 'Épingler en haut' },
@@ -35,38 +37,29 @@ const text = {
   groupInfo: { de: 'Gruppen-Infos', en: 'Group info', fr: 'Infos du groupe' },
   chatInfo: { de: 'Chat-Infos', en: 'Chat info', fr: 'Infos du chat' },
   leave: { de: 'Gruppe verlassen', en: 'Leave group', fr: 'Quitter le groupe' },
-  delete: { de: 'Chat löschen', en: 'Delete chat', fr: 'Supprimer le chat' },
+  hide: { de: 'Ausblenden', en: 'Hide', fr: 'Masquer' },
+  unhide: { de: 'Einblenden', en: 'Unhide', fr: 'Réafficher' },
   muted: { de: 'stummgeschaltet', en: 'muted', fr: 'en sourdine' },
   pinned: { de: 'angeheftet', en: 'pinned', fr: 'épinglé' },
 } satisfies Record<string, StaticTranslationString>;
 
-const typeText: Record<ChatType, StaticTranslationString> = {
-  [ChatType.ONE_TO_ONE]: { de: 'Privater Chat', en: 'Private chat', fr: 'Chat privé' },
-  [ChatType.GROUP]: { de: 'Gruppe', en: 'Group', fr: 'Groupe' },
-  [ChatType.COURSE_GROUP]: { de: 'Gruppe', en: 'Group', fr: 'Groupe' },
-  [ChatType.ANNOUNCEMENT]: { de: 'Ankündigungen', en: 'Announcements', fr: 'Annonces' },
-  [ChatType.SUPPORT_GROUP]: { de: 'Support', en: 'Support', fr: 'Support' },
-  [ChatType.EMERGENCY]: { de: 'Notfall', en: 'Emergency', fr: 'Urgence' },
-  [ChatType.FORUM]: { de: 'Forum', en: 'Forum', fr: 'Forum' },
-  [ChatType.FORUM_CONVERSATION]: {
-    de: 'Privates Gespräch',
-    en: 'Private conversation',
-    fr: 'Conversation privée',
-  },
-};
-
 /**
- * What a long press on a chat of the list offers: pin, mute, mark (un)read, its details, and
- * leaving it with the same question the details ask, or deleting it with a moment to undo, as a
- * swipe does. Leaving and deleting are red, as every destructive action is.
+ * What a long press on a chat of the list offers: pin, mute, mark (un)read, hide, as a
+ * swipe does, and its details; and in red, leaving a group, with the same question the details
+ * ask. Closing a group for everyone is left to the details, where it says what it does.
  */
 export const ChatActionsSheet: React.FC<{
   chat: ChatWithMessagePreview | undefined;
+  /** the chat is one the user hid; it can be put back, and a pin would show nowhere */
+  isHidden?: boolean;
+  /** the row the actions belong to; on a desktop they open under it */
+  anchor?: HTMLElement | null;
   onClose: () => void;
   actions: ChatListActions;
   locale: Locale;
-}> = ({ chat, onClose, actions, locale }) => {
-  const { deleteChat } = usePendingChatDeletionContext();
+}> = ({ chat, isHidden = false, anchor, onClose, actions, locale }) => {
+  const { hideChat, unhideChat } = useHideChatContext();
+  const anchorReference = useMemo(() => ({ current: anchor ?? null }), [anchor]);
   const [leaving, setLeaving] = useState<ChatWithMessagePreview>();
 
   const act = (action: () => void): void => {
@@ -80,11 +73,10 @@ export const ChatActionsSheet: React.FC<{
     const isMuted = chat.isMuted === true;
     const isPinnedByMe = chat.isPinnedByMe === true;
     const isUnread = chat.unreadCount > 0 || chat.isMarkedUnread === true;
-    // mirrors `leaveChat`: only a group chat that is not archived can be left
-    const canLeave = chat.chatType === ChatType.GROUP && chat.isArchived !== true;
-    const canDelete = !canLeave && canDeleteChat(chat);
+    const canHide = canHideChat(chat);
+    const canLeave = canLeaveChat(chat);
     const description = [
-      typeText[chat.chatType][locale],
+      describeChatType({ type: chat.chatType }, locale),
       ...(isMuted ? [text.muted[locale]] : []),
       ...(chat.isPinned === true ? [text.pinned[locale]] : []),
     ].join(' · ');
@@ -99,18 +91,19 @@ export const ChatActionsSheet: React.FC<{
         description={description}
         leading={<ChatAvatar chat={chat} />}
         showClose={false}
+        {...(anchor == undefined ? {} : { anchor: anchorReference })}
       >
         <ul className="border-line -mx-5 border-t px-2 pt-2">
           {/* a pin set for everyone from the CMS is not the user's to take away */}
-          {chat.isPinnedForEveryone !== true && (
+          {!isHidden && chat.isPinnedForEveryone !== true && (
             <SheetActionRow
               icon={isPinnedByMe ? PinOff : Pin}
               label={isPinnedByMe ? text.unpin[locale] : text.pin[locale]}
               onClick={() => act(() => actions.pin(chat, !isPinnedByMe))}
             />
           )}
-          {/* an emergency chat has to reach people */}
-          {chat.chatType !== ChatType.EMERGENCY && (
+          {/* somebody waits for help there: its messages have to reach people */}
+          {!isHelpChatType(chat.chatType) && (
             <SheetActionRow
               icon={isMuted ? Bell : BellOff}
               label={isMuted ? text.unmute[locale] : text.mute[locale]}
@@ -122,6 +115,20 @@ export const ChatActionsSheet: React.FC<{
             label={isUnread ? text.markRead[locale] : text.markUnread[locale]}
             onClick={() => act(() => actions.markUnread(chat, !isUnread))}
           />
+          {isHidden && (
+            <SheetActionRow
+              icon={Eye}
+              label={text.unhide[locale]}
+              onClick={() => act(() => unhideChat(chat.id))}
+            />
+          )}
+          {!isHidden && canHide && (
+            <SheetActionRow
+              icon={EyeOff}
+              label={text.hide[locale]}
+              onClick={() => act(() => hideChat(chat.id))}
+            />
+          )}
           <SheetActionRow
             icon={Info}
             label={isGroup ? text.groupInfo[locale] : text.chatInfo[locale]}
@@ -129,17 +136,13 @@ export const ChatActionsSheet: React.FC<{
             onClick={onClose}
           />
         </ul>
-        {(canLeave || canDelete) && (
+        {canLeave && (
           <ul className="border-line -mx-5 mt-2 border-t px-2 pt-2">
             <SheetActionRow
-              icon={canLeave ? LogOut : Trash2}
-              label={canLeave ? text.leave[locale] : text.delete[locale]}
+              icon={LogOut}
+              label={text.leave[locale]}
               destructive
-              onClick={() => {
-                if (canLeave) setLeaving(chat);
-                else deleteChat({ chatId: chat.id, forEveryone: isDeletedForEveryone(chat) });
-                onClose();
-              }}
+              onClick={() => act(() => setLeaving(chat))}
             />
           </ul>
         )}

@@ -6,6 +6,7 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_FULL_ADMIN: [],
     CEVIDB_GROUP_WEB_CORE_TEAM: [],
     CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -13,6 +14,8 @@ jest.mock('@/config/environment-variables', () => ({
 
 let memberships: { userId: string; subscribed: boolean; admin?: boolean }[];
 let threadSubscribers: string[];
+/** who hid the conversation from their chat list */
+let hiddenFor: string[];
 let piket: string[];
 /** the post the thread belongs to, as the database holds it */
 let storedPost: { approvedAt: Date | null; hidden: boolean };
@@ -35,8 +38,19 @@ jest.mock('@/lib/db/prisma', () => ({
         ),
     },
     threadSubscription: {
-      findMany: (): Promise<unknown[]> =>
-        Promise.resolve(threadSubscribers.map((userId) => ({ userId }))),
+      findMany: ({
+        where,
+      }: {
+        where: { user: { chatMemberships: { some: { hasDeleted?: boolean } } } };
+      }): Promise<unknown[]> =>
+        Promise.resolve(
+          threadSubscribers
+            .filter(
+              (userId) =>
+                where.user.chatMemberships.some.hasDeleted !== false || !hiddenFor.includes(userId),
+            )
+            .map((userId) => ({ userId })),
+        ),
     },
     forumPost: {
       findUnique: (): Promise<unknown> =>
@@ -96,6 +110,7 @@ beforeEach(() => {
     { userId: 'lea', subscribed: true },
   ];
   threadSubscribers = ['noah', 'sina'];
+  hiddenFor = [];
   piket = ['lea'];
   storedPost = { approvedAt: new Date(), hidden: false };
   sendNotification.mockClear();
@@ -141,6 +156,22 @@ describe('forum pushes', () => {
       'comment',
       expect.objectContaining({ path: '/app/forum/post', chatName: post.title }),
     );
+  });
+
+  it('sends nothing to a subscriber who still has the conversation hidden', async () => {
+    hiddenFor = ['sina'];
+    pushForumThread({
+      chatId: 'conversation',
+      postId: 'post',
+      messageId: 'comment',
+      postTitle: post.title,
+      text: 'Wir kümmern uns darum.',
+      actorId: 'lea',
+      includePiket: false,
+    });
+    await settle();
+
+    expect(delivered()).toEqual({ [PushNotificationKind.CHAT]: ['noah'] });
   });
 
   it.each([

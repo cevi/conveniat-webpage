@@ -285,6 +285,7 @@ export interface Config {
       writeBackPayments: TaskWriteBackPayments;
       sendVisitDayBill: TaskSendVisitDayBill;
       cleanupTemporaryFormFiles: TaskCleanupTemporaryFormFiles;
+      cleanupAuditLog: TaskCleanupAuditLog;
       refreshUserHoefe: TaskRefreshUserHoefe;
       syncFunktionen: TaskSyncFunktionen;
       syncAccessGroupMembers: TaskSyncAccessGroupMembers;
@@ -4339,6 +4340,7 @@ export interface AnnouncementChannel {
         | 'material-team'
         | 'hof-dashboard-reviewer'
         | 'region-manager'
+        | 'emergency-center'
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
@@ -4409,6 +4411,7 @@ export interface ForumTopic {
         | 'material-team'
         | 'hof-dashboard-reviewer'
         | 'region-manager'
+        | 'emergency-center'
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
@@ -5892,6 +5895,7 @@ export interface PayloadJob {
           | 'writeBackPayments'
           | 'sendVisitDayBill'
           | 'cleanupTemporaryFormFiles'
+          | 'cleanupAuditLog'
           | 'refreshUserHoefe'
           | 'syncFunktionen'
           | 'syncAccessGroupMembers'
@@ -5953,6 +5957,7 @@ export interface PayloadJob {
         | 'writeBackPayments'
         | 'sendVisitDayBill'
         | 'cleanupTemporaryFormFiles'
+        | 'cleanupAuditLog'
         | 'refreshUserHoefe'
         | 'syncFunktionen'
         | 'syncAccessGroupMembers'
@@ -10307,7 +10312,7 @@ export interface AppFeatureFlag {
    */
   createChatsEnabled?: boolean | null;
   /**
-   * When on, the contact list for new chats shows only the people in the own address book, that is whose chat QR code or wristband was scanned (or who scanned one’s own), and the groups switched on below. Nobody is removed from an existing chat. When off, it shows everyone.
+   * When on, the contact list for new chats shows only the people in the own address book, that is whose chat QR code or wristband was scanned (or who scanned one’s own), and the groups switched on below. The helper pool also sees everyone enrolled in a shift. Nobody is removed from an existing chat. When off, it shows everyone.
    */
   restrictContactList?: boolean | null;
   /**
@@ -11728,6 +11733,14 @@ export interface TaskSendVisitDayBill {
  * via the `definition` "TaskCleanupTemporaryFormFiles".
  */
 export interface TaskCleanupTemporaryFormFiles {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskCleanupAuditLog".
+ */
+export interface TaskCleanupAuditLog {
   input?: unknown;
   output?: unknown;
 }

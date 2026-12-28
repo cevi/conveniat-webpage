@@ -1,5 +1,6 @@
 'use client';
 import { SetHeaderActions } from '@/components/header/header-actions';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { useScheduleEntries } from '@/context/schedule-entries-context';
 import { DateCarouselViewWrapper } from '@/features/schedule/components/date-carousel-view-wrapper';
 import { NoProgramPlaceholder } from '@/features/schedule/components/no-program-placeholder';
@@ -35,6 +36,7 @@ import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { campClockOf } from '@/utils/camp-clock';
+import { queryAvailability } from '@/utils/query-availability';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -84,9 +86,9 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
 
   // rendered from the persisted query cache at once, and refreshed as `query-client.ts` sets
 
-  const { data: scheduleEntries, isLoading } = useQuery(
-    trpc.schedule.getScheduleEntries.queryOptions(),
-  );
+  const entriesQuery = useQuery(trpc.schedule.getScheduleEntries.queryOptions());
+  const { data: scheduleEntries } = entriesQuery;
+  const availability = queryAvailability(entriesQuery);
 
   // Sync fresh server entries into local offline storage
   useEffect(() => {
@@ -237,7 +239,7 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
   }, [queryClient, syncStars, trpc]);
 
   // Show loading skeleton while fetching data
-  if (isLoading && effectiveScheduleEntries.length === 0) {
+  if (availability === 'loading' && effectiveScheduleEntries.length === 0) {
     return (
       <>
         {headerActions}
@@ -313,7 +315,16 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
           </div>
         )}
 
-        {hasProgram ? (
+        {/* neither loaded nor kept on the phone: a day without programme would be a guess */}
+        {effectiveScheduleEntries.length === 0 && (
+          <QueryUnavailable
+            query={entriesQuery}
+            errorTitle={programmeLabels.loadFailed[locale]}
+            locale={locale}
+          />
+        )}
+
+        {hasProgram && (
           <ScheduleStatusProvider courseIds={visibleCourseIds} isOnline={isOnline}>
             <ScheduleList
               entries={currentProgram}
@@ -326,7 +337,9 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
               openId={openId ?? suggestedId}
             />
           </ScheduleStatusProvider>
-        ) : (
+        )}
+
+        {!hasProgram && (availability === 'ready' || effectiveScheduleEntries.length > 0) && (
           <NoProgramPlaceholder filters={filters} onFiltersChange={handleFiltersChange} />
         )}
       </DateCarouselViewWrapper>

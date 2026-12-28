@@ -1,31 +1,11 @@
 import { Button } from '@/components/ui/buttons/button';
-import type { StaticTranslationString } from '@/types/types';
-import { CircleAlert } from 'lucide-react';
+import {
+  PushError,
+  turnOnPushText,
+  WhyPush,
+  WithoutPushNotice,
+} from '@/features/onboarding/components/push-step-texts';
 import type React from 'react';
-
-const notYetSubscribed: StaticTranslationString = {
-  en: 'You are not subscribed to push notifications.',
-  de: 'Du bist nicht für Push-Benachrichtigungen angemeldet.',
-  fr: "Vous n'êtes pas abonné aux notifications push.",
-};
-
-const subscribedText: StaticTranslationString = {
-  en: 'You are subscribed to push notifications.',
-  de: 'Du bist für Push-Benachrichtigungen angemeldet.',
-  fr: 'Vous êtes abonné aux notifications push.',
-};
-
-const subscribeAcceptedText: StaticTranslationString = {
-  en: 'Enable Notifications',
-  de: 'Benachrichtigungen aktivieren',
-  fr: 'Activer les notifications',
-};
-
-const unsubscribeAcceptedText: StaticTranslationString = {
-  en: 'Disable Notifications',
-  de: 'Benachrichtigungen deaktivieren',
-  fr: 'Désactiver les notifications',
-};
 
 interface PushNotificationActionsProperties {
   locale: 'de' | 'fr' | 'en';
@@ -35,7 +15,7 @@ interface PushNotificationActionsProperties {
   /** a denied permission; any other error leaves the button on for a retry */
   isBlocked: boolean;
 
-  onToggle: () => Promise<boolean>;
+  onSubscribe: () => Promise<boolean>;
   onContinue: () => void;
 }
 
@@ -45,37 +25,34 @@ export const PushNotificationActions: React.FC<PushNotificationActionsProperties
   isLoading,
   errorMessage,
   isBlocked,
-  onToggle,
+  onSubscribe,
   onContinue,
 }) => {
-  return (
-    <div className="mb-0 flex flex-col items-center">
-      <p className="mb-4 text-[15px] leading-normal text-balance text-green-700">
-        {isSubscribed ? subscribedText[locale] : notYetSubscribed[locale]}
-      </p>
+  const handleClick = async (): Promise<void> => {
+    if (isSubscribed || (await onSubscribe())) onContinue();
+  };
 
-      {errorMessage && (
-        <p className="bg-danger-soft text-danger-text mb-4 flex items-start gap-2.5 rounded-xl p-3 text-left text-[15px] leading-normal">
-          <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          {errorMessage}
-        </p>
+  return (
+    <div className="flex flex-col">
+      <WhyPush locale={locale} />
+
+      {errorMessage === undefined ? (
+        <WithoutPushNotice locale={locale} />
+      ) : (
+        <PushError>{errorMessage}</PushError>
       )}
 
       <Button
         variant="primary"
         size="touch"
-        className="w-full"
-        onClick={() => {
-          void onToggle().then((success) => {
-            if (success) onContinue();
-          });
-        }}
+        className="mt-4 w-full"
+        onClick={() => void handleClick()}
         disabled={isLoading || isBlocked}
       >
         {isLoading && (
           <div className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-white border-t-transparent" />
         )}
-        {isSubscribed ? unsubscribeAcceptedText[locale] : subscribeAcceptedText[locale]}
+        {turnOnPushText[locale]}
       </Button>
     </div>
   );

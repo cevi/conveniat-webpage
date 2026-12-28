@@ -151,13 +151,20 @@ self.addEventListener('message', (event) => {
             payload: { total, current },
           });
         };
-        await prefetchOfflinePages(
+        const isComplete = await prefetchOfflinePages(
           clientId,
           onProgress,
           typeof locale === 'string' ? locale : undefined,
-        );
+        ).catch((error: unknown) => {
+          console.error('[SW] Offline download failed:', error);
+          return false;
+        });
 
-        client.postMessage({ type: ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE });
+        client.postMessage({
+          type: isComplete
+            ? ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE
+            : ServiceWorkerMessages.OFFLINE_DOWNLOAD_FAILED,
+        });
       })(),
     );
   }
