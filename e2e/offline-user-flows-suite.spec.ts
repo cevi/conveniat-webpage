@@ -112,14 +112,8 @@ test.describe('Exhaustive Offline User Flows & Screenshot Verification Suite', (
                     name: 'Lagerleitung Support',
                     type: 'ONE_TO_ONE',
                     messages: [],
-                    participants: [
-                      {
-                        id: 'user-123',
-                        name: 'Test User',
-                        isOnline: true,
-                        chatPermission: 'ADMIN',
-                      },
-                    ],
+                    self: { chatPermission: 'ADMIN' },
+                    memberCount: 1,
                     capabilities: ['CAN_SEND_MESSAGES'],
                   },
                 },

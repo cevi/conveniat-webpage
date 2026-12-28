@@ -1,21 +1,30 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { exec } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream } from 'node:stream/web';
 import { promisify } from 'node:util';
 import type { Payload, PayloadRequest, TaskConfig } from 'payload';
 
 const execAsync = promisify(exec);
 
-/** Downloads a document's file to a local path, for the command line tools of poppler. */
+/**
+ * Downloads a document's file to a local path, for the command line tools of poppler. It streams,
+ * because a document can be larger than the memory of the container.
+ */
 export const downloadPdf = async (documentUrl: string, destinationPath: string): Promise<void> => {
   const response = await fetch(documentUrl);
-  if (!response.ok) {
+  if (!response.ok || response.body === null) {
     throw new Error(`Failed to fetch PDF: ${response.status} ${response.statusText}`);
   }
-  const arrayBuffer = await response.arrayBuffer();
-  await fs.writeFile(destinationPath, Buffer.from(arrayBuffer));
+  await pipeline(
+    Readable.fromWeb(response.body as ReadableStream),
+    createWriteStream(destinationPath),
+  );
 };
 
 /** The file URL of a document, which Payload stores relative to the app, as an absolute URL. */

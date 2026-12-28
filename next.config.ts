@@ -119,7 +119,9 @@ const nextConfig: NextConfig = {
     // a little above MAX_UPLOAD_REQUEST_BYTES in payload-cms/utils/upload-size-limit.ts, so the proxy passes an upload whole
     proxyClientMaxBodySize: '110mb',
     serverActions: {
-      bodySizeLimit: '50mb',
+      // The admin panel sends its form state through a server action, below 1 MB even for the longest
+      // pages. Files stay out of it, see payload-cms/components/form-state-without-files.tsx.
+      bodySizeLimit: '4mb',
     },
     authInterrupts: true,
 

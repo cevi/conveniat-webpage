@@ -14,6 +14,10 @@ const OPEN_CHAT_PATHNAME = /\/app\/chat\/(?!new\/?$)[^/]+\/?$/;
 /** Whether the pathname is the screen of an open chat, the one every chat shares. */
 export const isOpenChatPathname = (pathname: string): boolean => OPEN_CHAT_PATHNAME.test(pathname);
 
+/** Whether the pathname is a screen of this chat: the chat itself or a step under it. */
+export const isUnderChat = (pathname: string, chatId: string): boolean =>
+  CHAT_ID_FROM_PATHNAME.exec(pathname)?.[1] === chatId;
+
 interface OpeningChat {
   /** the chat tapped while another is open, until the router has navigated to it */
   openingChatId: string | undefined;

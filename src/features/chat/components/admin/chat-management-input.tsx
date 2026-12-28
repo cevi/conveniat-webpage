@@ -64,6 +64,13 @@ const lockedText: StaticTranslationString = {
   fr: 'Ce chat est clos et verrouillé.',
 };
 
+/** A line in the place of the input, for a chat nobody can write into here. */
+export const ChatManagementNotice: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <p className="m-0 border-0 border-t border-solid border-(--theme-elevation-150) p-[16px] text-center text-[14px] text-(--theme-elevation-600)">
+    {children}
+  </p>
+);
+
 export const ChatManagementInput: React.FC<ChatManagementInputProperties> = ({
   chatId,
   recipient,
@@ -172,11 +179,7 @@ export const ChatManagementInput: React.FC<ChatManagementInputProperties> = ({
   };
 
   if (disabled) {
-    return (
-      <p className="m-0 border-0 border-t border-solid border-(--theme-elevation-150) p-[16px] text-center text-[14px] text-(--theme-elevation-600)">
-        {lockedText[locale]}
-      </p>
-    );
+    return <ChatManagementNotice>{lockedText[locale]}</ChatManagementNotice>;
   }
 
   const placeholder = messagePlaceholder[locale].replace('{name}', recipient);

@@ -205,9 +205,6 @@ importers:
       heic-to:
         specifier: 1.6.7
         version: 1.6.7
-      image-size:
-        specifier: ^2.4.0
-        version: 2.4.0
       ioredis:
         specifier: ^6.2.0
         version: 6.2.0
@@ -6392,11 +6389,6 @@ packages:
   image-dimensions@2.5.1:
     resolution: {integrity: sha512-It7CkTNp7IYA8jhvGgz8K18OAbHF3/Juk8RNEyTyMFfolJOIU1Y2wGDnzDQPbGCjyxVF/++pwIZE0BKJUEOb1g==}
     engines: {node: '>=18'}
-    hasBin: true
-
-  image-size@2.4.0:
-    resolution: {integrity: sha512-eGePLgMFrKqI7uDdbn961p+yrb1UbpU2pB/918H+FEhUc9Vtsh59x7hfBN+oa0rpxeTo3tiNOmR5O47AWbWwTw==}
-    engines: {node: '>=22'}
     hasBin: true
 
   immediate@3.0.6:
@@ -16367,8 +16359,6 @@ snapshots:
   ignore@7.0.14: {}
 
   image-dimensions@2.5.1: {}
-
-  image-size@2.4.0: {}
 
   immediate@3.0.6: {}
 

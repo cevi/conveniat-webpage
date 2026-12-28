@@ -114,7 +114,11 @@ const chatDetails = {
   // not archived, as Prisma sends it
   archivedAt: null,
   messages: [chatMessage],
-  participants: [{ id: USER_ID, name: 'Test User', isOnline: true, chatPermission: 'MEMBER' }],
+  // the summary the server sends: the caller's own membership and a count, not the member list
+  self: { chatPermission: 'MEMBER' },
+  memberCount: 1,
+  owners: [],
+  heroes: [],
   capabilities: ['CAN_SEND_MESSAGES'],
 } satisfies RouterOutputs['chat']['chatDetails'];
 

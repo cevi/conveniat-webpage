@@ -4,6 +4,12 @@ import { CHAT_PAGE_SIZE } from '@/features/chat/constants';
 import { applyMessageDeletion } from '@/features/chat/hooks/use-delete-message';
 import { mergeStoredMessage, mergeStoredMessageAcrossPages } from '@/features/chat/utils';
 import { applyMessageToChatList } from '@/features/chat/utils/apply-message-to-chat-list';
+import {
+  findCachedChat,
+  invalidateChatLists,
+  patchCachedChat,
+  removeCachedChat,
+} from '@/features/chat/utils/cached-chat-lists';
 import type {
   RealtimeConnection,
   RealtimeConnectionStatus,
@@ -40,6 +46,8 @@ export interface ChatRealtimeEvent {
   chat?: {
     status: string;
     capabilities: string[];
+    /** Set when the event archives the chat (ISO date) or takes that back (null). */
+    archivedAt?: string | null;
   };
   typing?: {
     name: string;
@@ -251,17 +259,19 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
 
     const listener = (data: ChatRealtimeEvent): void => {
       if (data.type === 'new_chat') {
-        queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+        invalidateChatLists({ trpc, queryClient });
+        // also a chat the user had hidden and that came back, whose details still say so
+        queryClient
+          .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: data.chatId }))
+          .catch(console.error);
         return;
       }
 
       // The user left or was removed from the chat, possibly on another device: drop it from
       // the overview, and let an open chat view find out through the refetch that fails.
       if (data.type === 'membership_revoked') {
-        queryClient.setQueryData(trpc.chat.chats.queryKey({}), (chats) =>
-          chats?.filter((c) => c.id !== data.chatId),
-        );
-        queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+        removeCachedChat({ trpc, queryClient }, data.chatId);
+        invalidateChatLists({ trpc, queryClient });
         queryClient
           .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: data.chatId }))
           .catch(console.error);
@@ -277,7 +287,7 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
         queryClient
           .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: data.chatId }))
           .catch(console.error);
-        queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+        invalidateChatLists({ trpc, queryClient });
         return;
       }
 
@@ -285,7 +295,14 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
         const updatedChatStatus = data.chat.status as ChatStatus;
         const updatedCapabilities = data.chat.capabilities;
         const detailsKey = trpc.chat.chatDetails.queryKey({ chatId: data.chatId });
-        // reopening also takes back an archive, which the event does not carry
+        const { archivedAt } = data.chat;
+        // missing where the event says nothing about it; the details then keep what they had
+        const archived =
+          archivedAt === undefined
+            ? {}
+            : { archivedAt: archivedAt === null ? null : new Date(archivedAt) };
+        // a chat that was or is now closed for everyone is asked for again, as a server from
+        // before `archivedAt` was sent reopens one without saying so
         const wasArchived = Boolean(queryClient.getQueryData(detailsKey)?.archivedAt);
         queryClient.setQueryData(detailsKey, (old) => {
           if (!old) return old;
@@ -293,12 +310,18 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
             ...old,
             status: updatedChatStatus,
             capabilities: updatedCapabilities,
+            ...archived,
           };
         });
-        if (wasArchived) {
+        patchCachedChat({ trpc, queryClient }, data.chatId, (chat) => ({
+          ...chat,
+          status: updatedChatStatus,
+          ...(archivedAt === undefined ? {} : { isArchived: archivedAt !== null }),
+        }));
+        if (wasArchived || typeof archivedAt === 'string') {
           queryClient.invalidateQueries({ queryKey: detailsKey }).catch(console.error);
         }
-        queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+        invalidateChatLists({ trpc, queryClient });
         return;
       }
 
@@ -324,9 +347,10 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
         // is not currently looking at. Inside the native app Firebase does not
         // render anything while the app is open, so this is the only signal the
         // user gets; de-duplicated against the FCM bridge event by message id.
-        const cachedChat = queryClient
-          .getQueryData(trpc.chat.chats.queryKey({}))
-          ?.find((chat) => chat.id === data.chatId);
+        const cachedChat = findCachedChat(
+          { trpc, queryClient },
+          (chat) => chat.id === data.chatId,
+        )?.chat;
 
         notifyRealtimeChatMessage({
           chatId: data.chatId,
@@ -388,7 +412,7 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
             currentUser,
           );
           if (patchedChats === undefined) {
-            queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+            invalidateChatLists({ trpc, queryClient });
           } else {
             queryClient.setQueryData(trpc.chat.chats.queryKey({}), patchedChats);
           }
@@ -475,6 +499,13 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
           queryClient
             .invalidateQueries(trpc.chat.chatDetails.queryFilter({ chatId: data.chatId }))
             .catch(console.error);
+          // members joining and leaving arrive as system messages, and the details screen's
+          // member list pages through its own query, see #2796
+          queryClient
+            .invalidateQueries(
+              trpc.chat.getChatMemberList.infiniteQueryFilter({ chatId: data.chatId }),
+            )
+            .catch(console.error);
         }
 
         // Direct TanStack cache injection for chatDetails instead of hard invalidation
@@ -552,7 +583,7 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
     }
 
     const reconnectListener = (): void => {
-      queryClient.invalidateQueries(trpc.chat.chats.pathFilter()).catch(console.error);
+      invalidateChatLists({ trpc, queryClient });
       // Without an argument, because the gap could have covered any message: an open
       // thread's parent and the quoted-message preview read from `getMessage`, whose
       // only realtime update is the reply-count patch below. Missing that would leave

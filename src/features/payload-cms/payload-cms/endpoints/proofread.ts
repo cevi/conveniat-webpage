@@ -1,5 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { isEditor } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { canUseWritingAids } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { getLocalizedFieldPaths } from '@/features/payload-cms/payload-cms/services/field-introspection';
 import {
   collectProofreadSegments,
@@ -61,7 +61,7 @@ const fieldsOf = (
  * and the dialog shows nothing.
  */
 export const proofreadHandler: PayloadHandler = async (request) => {
-  if (!isEditor({ req: request })) {
+  if (!canUseWritingAids({ req: request })) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

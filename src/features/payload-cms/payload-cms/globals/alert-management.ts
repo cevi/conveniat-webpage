@@ -1,10 +1,17 @@
 import {
-  hasAdminOrWebAccess,
-  shouldHideInAdminPanel,
+  EMERGENCY_HANDLER_ROLES,
+  EMERGENCY_READER_ROLES,
+  hasAccessToThisHelper,
+  hiddenUnlessRole,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import type { GlobalConfig } from 'payload';
 
+/**
+ * The page of the emergency alerts. The global stores nothing: its rules say who opens the page
+ * and who handles an alert there, and the alerts themselves come from tRPC, which checks the
+ * same roles.
+ */
 export const AlertManagement: GlobalConfig = {
   slug: 'alert-management',
   label: {
@@ -13,8 +20,8 @@ export const AlertManagement: GlobalConfig = {
     fr: "Alertes d'urgence",
   },
   access: {
-    read: () => true,
-    update: hasAdminOrWebAccess,
+    read: hasAccessToThisHelper({ requiredRoles: EMERGENCY_READER_ROLES }),
+    update: hasAccessToThisHelper({ requiredRoles: EMERGENCY_HANDLER_ROLES }),
   },
   admin: {
     group: AdminPanelDashboardGroups.AppOperations.label,
@@ -29,7 +36,7 @@ export const AlertManagement: GlobalConfig = {
         },
       },
     },
-    hidden: shouldHideInAdminPanel,
+    hidden: hiddenUnlessRole(EMERGENCY_READER_ROLES),
   },
   fields: [
     {

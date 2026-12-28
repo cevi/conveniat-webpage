@@ -416,7 +416,7 @@ export const getForumZentraleList = trpcBaseProcedure
   });
 
 /**
- * Makes the Forum-Zentrale a member of every topic, which reading and commenting ask for. Like
+ * Makes whoever runs the forum a member of every topic, which reading and commenting ask for. Like
  * the piket's own sync, since the audience sync knows nothing of the role and takes them out
  * again, until they open the forum the next time.
  */

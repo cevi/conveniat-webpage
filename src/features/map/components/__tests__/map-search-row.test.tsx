@@ -11,6 +11,7 @@ jest.mock('@/features/map/hooks/use-locate-control', () => ({
   useLocateOnArrival: jest.fn(),
 }));
 
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import { MapSearchRow } from '@/features/map/components/map-search-row';
 import { useMapFilter } from '@/features/map/hooks/use-map-filter';
 import type { CampMapAnnotationPoint } from '@/features/map/types/types';
@@ -38,19 +39,33 @@ const places = [
   marker('Infopoint', 'HelpCircle'),
 ];
 
-const Karte: React.FC<{ starred?: ReadonlySet<string>; extraChips?: React.ReactNode }> = ({
-  starred = new Set<string>(),
-  extraChips,
-}) => {
+const loaded: UnavailableQuery = {
+  data: { campMapAnnotationPoints: places, campMapAnnotationPolygons: [] },
+  isLoading: false,
+  isPaused: false,
+  isPending: false,
+  isError: false,
+  errorUpdateCount: 0,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+
+const Karte: React.FC<{
+  starred?: ReadonlySet<string>;
+  extraChips?: React.ReactNode;
+  loadedPlaces?: CampMapAnnotationPoint[];
+  placesQuery?: UnavailableQuery;
+}> = ({ starred = new Set<string>(), extraChips, loadedPlaces = places, placesQuery = loaded }) => {
   const [term, setTerm] = useState('');
-  const { filters, activeFilter, setActiveFilter } = useMapFilter(places, starred);
+  const { filters, activeFilter, setActiveFilter } = useMapFilter(loadedPlaces, starred);
   return (
     <MapSearchRow
       value={term}
       onSearch={setTerm}
-      results={places.filter(
+      results={loadedPlaces.filter(
         (place) => matchesFilter(place, activeFilter, starred) && matchesSearch(place, term),
       )}
+      placesQuery={placesQuery}
       filters={filters}
       activeFilter={activeFilter}
       onFilter={setActiveFilter}
@@ -137,5 +152,39 @@ describe('MapSearchRow', () => {
     const row = screen.getByRole('group', { name: 'Orte filtern' });
 
     expect(row.lastElementChild).toHaveTextContent('Meldungen');
+  });
+
+  describe('when the places are not there', () => {
+    const failed = { ...loaded, data: undefined, isError: true, errorUpdateCount: 1 };
+
+    it('does not claim that a search found nothing, and tries again', () => {
+      const refetch = jest.fn();
+      render(<Karte loadedPlaces={[]} placesQuery={{ ...failed, refetch }} />);
+      search('Greif');
+
+      expect(screen.queryByText(/Kein Ort gefunden/)).not.toBeInTheDocument();
+      expect(screen.getByText('Die Orte konnten nicht geladen werden.')).toBeInTheDocument();
+      fireEvent.click(chip('Erneut versuchen'));
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('says so offline without saved places', () => {
+      render(
+        <Karte
+          loadedPlaces={[]}
+          placesQuery={{ ...loaded, data: undefined, isPaused: true, isPending: true }}
+        />,
+      );
+      search('Greif');
+
+      expect(screen.queryByText(/Kein Ort gefunden/)).not.toBeInTheDocument();
+      expect(screen.getByText('Offline: Die Orte sind nicht geladen.')).toBeInTheDocument();
+    });
+
+    it('keeps quiet when only the refresh of saved places failed', () => {
+      render(<Karte placesQuery={{ ...failed, data: loaded.data }} />);
+
+      expect(screen.queryByText('Die Orte konnten nicht geladen werden.')).not.toBeInTheDocument();
+    });
   });
 });

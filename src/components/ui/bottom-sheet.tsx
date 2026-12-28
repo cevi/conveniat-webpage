@@ -182,7 +182,8 @@ const ModalSheet: React.FC<ModalSheetProperties> = ({
             className={cn(
               'fixed z-[201] flex flex-col bg-white focus:outline-none',
               popup
-                ? 'border-line w-[min(30rem,calc(100vw-1rem))] rounded-[14px] border pt-3 shadow-xl'
+                ? // as wide as `POPUP_WIDTH_REM` in `useAnchoredPosition` says
+                  'border-line w-[min(30rem,calc(100vw-1rem))] rounded-[14px] border pt-3 shadow-xl'
                 : 'inset-x-0 bottom-[var(--visual-viewport-bottom,0px)] mx-auto max-h-[calc(var(--visual-viewport-height,100dvh)*0.9)] w-full max-w-xl rounded-t-[24px] pb-[env(safe-area-inset-bottom)]',
               !popup && fullHeight && 'h-[calc(var(--visual-viewport-height,100dvh)*0.9)]',
               // measured once it is open: unseen until it knows where its button is

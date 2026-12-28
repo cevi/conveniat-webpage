@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import { MapSearchRow } from '@/features/map/components/map-search-row';
 import { MapContextProvider } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -105,6 +106,17 @@ const dismiss = (): void => {
   fireEvent.click(screen.getByRole('button', { name: 'Hinweis schliessen' }));
 };
 
+const loaded: UnavailableQuery = {
+  data: { campMapAnnotationPoints: [], campMapAnnotationPolygons: [] },
+  isLoading: false,
+  isPaused: false,
+  isPending: false,
+  isError: false,
+  errorUpdateCount: 0,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+
 describe('MapSearchRow locating the user', () => {
   beforeEach(() => {
     mockMoveToUser.mockClear();
@@ -115,6 +127,7 @@ describe('MapSearchRow locating the user', () => {
           value=""
           onSearch={jest.fn()}
           results={[]}
+          placesQuery={loaded}
           filters={[]}
           activeFilter={undefined}
           onFilter={jest.fn()}

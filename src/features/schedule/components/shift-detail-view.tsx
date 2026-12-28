@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/buttons/button';
 import { floatingButtonClassName } from '@/components/ui/buttons/floating-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FactRow } from '@/components/ui/fact-row';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import { OrganiserContacts } from '@/features/schedule/components/organiser-contacts';
 import { ReminderButton, ReminderHint } from '@/features/schedule/components/reminder-button';
@@ -32,6 +33,7 @@ import { useNow } from '@/hooks/use-now';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { formatScheduleDateTime } from '@/utils/format-schedule-date-time';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowLeft, CalendarX, Clock, Flag, Lock, LockOpen, MapPin, Users } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -82,6 +84,12 @@ const notFoundLabel: StaticTranslationString = {
   fr: 'Service introuvable',
 };
 
+const loadFailedLabel: StaticTranslationString = {
+  en: 'The shift could not be loaded',
+  de: 'Der Schichteinsatz konnte nicht geladen werden',
+  fr: 'Le service n’a pas pu être chargé',
+};
+
 const containerClassName =
   'bg-page fixed inset-x-0 top-(--app-top-inset) bottom-0 z-[110] flex flex-col overflow-hidden';
 
@@ -106,7 +114,7 @@ export const ShiftDetailView: React.FC<{
   const pathname = usePathname();
   const searchParameters = useSearchParams();
 
-  const { data: shifts, isLoading } = useQuery(
+  const shiftsQuery = useQuery(
     trpc.schedule.getHelperShifts.queryOptions(undefined, {
       staleTime: 1000 * 60 * 5,
       refetchOnMount: true,
@@ -114,18 +122,20 @@ export const ShiftDetailView: React.FC<{
     }),
   );
 
+  const { data: shifts } = shiftsQuery;
   const listedShift = shifts?.find((entry) => entry.id === shiftId);
   // The feed hides a full shift from helpers who are not on it, but a link still opens it: asked
   // for on its own, and only once the feed has loaded without it, so a shift scrolled past keeps
   // opening offline from the feed's cache.
   const isMissingFromFeed = shifts !== undefined && listedShift === undefined;
-  const { data: linkedShift, isLoading: isLoadingLinkedShift } = useQuery(
+  const mayBeLinked = isMissingFromFeed && /^[\da-f]{24}$/i.test(shiftId);
+  const linkedShiftQuery = useQuery(
     trpc.schedule.getHelperShift.queryOptions(
       { id: shiftId },
-      { enabled: isMissingFromFeed && /^[\da-f]{24}$/i.test(shiftId), staleTime: 1000 * 60 * 5 },
+      { enabled: mayBeLinked, staleTime: 1000 * 60 * 5 },
     ),
   );
-  const shift = listedShift ?? linkedShift ?? undefined;
+  const shift = listedShift ?? linkedShiftQuery.data ?? undefined;
 
   const now = useNow();
   const isOver = shift !== undefined && isShiftOver(shift.timeslot, now);
@@ -179,8 +189,10 @@ export const ShiftDetailView: React.FC<{
 
   if (shift === undefined) {
     // Only a shift that is genuinely absent from a loaded feed is missing; while the feed is still
-    // coming in, the same state would be a wrong answer rendered over a right one.
-    if (isLoading || (isMissingFromFeed && isLoadingLinkedShift)) {
+    // coming in, or did not come, the same state would be a wrong answer rendered over a right one.
+    const lookup = mayBeLinked ? linkedShiftQuery : shiftsQuery;
+    const availability = queryAvailability(lookup);
+    if (availability === 'loading') {
       return (
         <>
           {chrome}
@@ -190,6 +202,18 @@ export const ShiftDetailView: React.FC<{
             <div className="flex-1 overflow-y-auto">
               <ScheduleDetailSkeleton />
             </div>
+          </div>
+        </>
+      );
+    }
+
+    if (availability !== 'ready') {
+      return (
+        <>
+          {chrome}
+          <div className={cn(containerClassName, 'justify-center p-4')}>
+            <div className="absolute inset-x-0 top-0 z-20 flex p-3">{backButton}</div>
+            <QueryUnavailable query={lookup} errorTitle={loadFailedLabel[locale]} locale={locale} />
           </div>
         </>
       );

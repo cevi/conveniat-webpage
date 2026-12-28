@@ -1,9 +1,9 @@
 'use client';
 
 import { ChatIdProvider, OpeningChatProvider } from '@/features/chat/context/chat-id-context';
+import { HideChatProvider } from '@/features/chat/context/hide-chat-context';
 import { InAppDesignContext } from '@/features/chat/context/in-app-design-context';
 import { ListIsPreviousContext } from '@/features/chat/context/list-is-previous-context';
-import { PendingChatDeletionProvider } from '@/features/chat/context/pending-chat-deletion-context';
 import { cn } from '@/utils/tailwindcss-override';
 import { usePathname } from 'next/navigation';
 import type React from 'react';
@@ -42,7 +42,7 @@ export const ChatSplitView: React.FC<{
   return (
     <InAppDesignContext value={inAppDesign}>
       <ListIsPreviousContext value={isListPrevious}>
-        <PendingChatDeletionProvider>
+        <HideChatProvider>
           <OpeningChatProvider>
             {/* relative so the overview page's empty box on a phone sits at the top, see NoChatSelected */}
             <div className="xl:h-app-content relative xl:flex">
@@ -73,7 +73,7 @@ export const ChatSplitView: React.FC<{
               <div className="xl:relative xl:min-w-0 xl:flex-1">{children}</div>
             </div>
           </OpeningChatProvider>
-        </PendingChatDeletionProvider>
+        </HideChatProvider>
       </ListIsPreviousContext>
     </InAppDesignContext>
   );

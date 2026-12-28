@@ -21,3 +21,21 @@ export const isSafariOnAppleDevice = (): boolean => {
   const isIpadDesktopMode = isMac && maxTouchPoints > 1;
   return isSafari && isNotOtherBrowser && (isIosMobile || isMac || isIpadDesktopMode);
 };
+
+/**
+ * Whether this runs on an iPhone or an iPad, in any browser. Only these can add a web app to the
+ * Home Screen, which is where iOS delivers push from (#2193). iPadOS 13+ asks for the desktop
+ * site and reports itself as a Mac, which the touch screen gives away.
+ */
+export const isIosDevice = (): boolean => {
+  // Safety check for SSR or environments without navigator
+  if (typeof navigator === 'undefined') return false;
+
+  const { userAgent, platform, maxTouchPoints } = navigator;
+
+  // iOS (iPhone, iPod, or iPad in "Mobile" view)
+  if (/iP(ad|hone|od)/.test(userAgent)) return true;
+
+  // iPadOS in desktop view: it presents as macOS but has a touch screen
+  return (platform === 'MacIntel' || /Macintosh/.test(userAgent)) && maxTouchPoints > 1;
+};

@@ -5,6 +5,7 @@ import { AppSearchBar } from '@/components/ui/app-search-bar';
 import { Button } from '@/components/ui/buttons/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import {
   countFilters,
@@ -21,6 +22,7 @@ import {
   hasForumIntro,
 } from '@/features/chat/components/forum/forum-intro';
 import { ForumPostRow } from '@/features/chat/components/forum/forum-post-row';
+import { ForumSearchUnavailable } from '@/features/chat/components/forum/forum-search-unavailable';
 import { forumText } from '@/features/chat/components/forum/forum-texts';
 import { TopicCard, TopicSettingsSheet } from '@/features/chat/components/forum/forum-topic-parts';
 import { ZentraleLink } from '@/features/chat/components/forum/zentrale-link';
@@ -30,13 +32,13 @@ import { FORUM_POST_KINDS, forumKindLabel, type ForumPostKindValue } from '@/lib
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import {
   Bell,
   BellOff,
   Loader2,
   Megaphone,
-  MessageCircleQuestion,
   Pin,
   Plus,
   Settings2,
@@ -321,6 +323,7 @@ const ForumTopicFeed: React.FC<{ topicId: string }> = ({ topicId }) => {
                 <Loader2 className="h-5 w-5 animate-spin text-green-700" aria-hidden="true" />
               </li>
             )}
+            <ForumSearchUnavailable query={results} locale={locale} />
             {/* the search is there to find a post before writing it; finding none leads on to
                 writing it, with what was searched for as its title */}
             {results.data?.length === 0 && (
@@ -368,16 +371,17 @@ const ForumTopicFeed: React.FC<{ topicId: string }> = ({ topicId }) => {
             )}
 
             <section className="flex flex-col gap-2">
-              {list.isLoading && (
+              {queryAvailability(list) === 'loading' && (
                 <Card className="flex justify-center p-6">
                   <Loader2 className="h-6 w-6 animate-spin text-green-700" aria-hidden="true" />
                 </Card>
               )}
-              {list.isError && posts.length === 0 && (
-                <EmptyState icon={MessageCircleQuestion} title={forumText.loadFailed[locale]} />
-              )}
-              {!list.isLoading &&
-                !list.isError &&
+              <QueryUnavailable
+                query={list}
+                errorTitle={forumText.loadFailed[locale]}
+                locale={locale}
+              />
+              {list.data !== undefined &&
                 !list.hasNextPage &&
                 feedPosts.length === 0 &&
                 (topics.data?.length ?? 0) > 0 && (

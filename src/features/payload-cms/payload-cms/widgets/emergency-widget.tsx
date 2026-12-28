@@ -1,51 +1,15 @@
-'use client';
-import { useAdminChatManagement } from '@/features/chat/hooks/use-admin-chat-management';
-import { DashboardStatCard } from '@/features/payload-cms/payload-cms/widgets/dashboard-stat-card';
-import { ChatType } from '@/lib/prisma/enums';
-import { TRPCProvider } from '@/trpc/client';
-import type { Locale, StaticTranslationString } from '@/types/types';
-import { useLocale } from '@payloadcms/ui';
-import Link from 'next/link';
+import {
+  EMERGENCY_READER_ROLES,
+  hasAccessToThis,
+} from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { EmergencyCounter } from '@/features/payload-cms/payload-cms/widgets/emergency-counter';
+import type { WidgetServerProps } from 'payload';
 
-const title: StaticTranslationString = {
-  en: 'Emergency Alerts',
-  de: 'Notfall Alarme',
-  fr: "Alertes d'urgence",
-};
-
-const actionButton: StaticTranslationString = {
-  en: 'View',
-  de: 'Ansehen',
-  fr: 'Voir',
-};
-
-function InternalEmergencyCounter(): React.ReactElement {
-  const { code: locale } = useLocale();
-
-  const { chats } = useAdminChatManagement({
-    chatType: ChatType.EMERGENCY,
-    showClosed: false,
-    debouncedSearch: '',
-    selectedChatId: undefined,
-    locale,
-  });
-
-  const hasOpenAlerts = chats.length > 0;
-
-  return (
-    <DashboardStatCard
-      title={title[locale as Locale]}
-      stats={[{ value: chats.length, isAlert: hasOpenAlerts }]}
-      isAlert={hasOpenAlerts}
-      footer={<Link href="/admin/globals/alert-management">{actionButton[locale as Locale]}</Link>}
-    />
-  );
-}
-
-export default function EmergencyCounterWidget(): React.ReactElement {
-  return (
-    <TRPCProvider>
-      <InternalEmergencyCounter />
-    </TRPCProvider>
-  );
+/**
+ * The open emergency alerts. Whoever may not read them gets no card, also when a dashboard they
+ * once arranged names it: a zero would read as «no alert is open».
+ */
+export default function EmergencyWidget({ req }: WidgetServerProps): React.ReactElement | null {
+  if (!hasAccessToThis({ req, requiredRoles: EMERGENCY_READER_ROLES })) return null;
+  return <EmergencyCounter />;
 }

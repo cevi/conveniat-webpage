@@ -5,7 +5,9 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_TRANSLATION_TEAM: [],
     CEVIDB_GROUP_PROGRAM_TEAM: [],
     CEVIDB_GROUP_MATERIAL_TEAM: [108],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_LVZ: [111],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -21,6 +23,7 @@ import type { TypedUser } from 'payload';
 const FULL_ADMIN = 541;
 const WEB_CORE_TEAM = 105;
 const MATERIAL_TEAM = 108;
+const LVZ = 111;
 
 const userIn = (...groupIds: number[]): TypedUser =>
   ({ id: 'u1', groups: groupIds.map((id) => ({ id })) }) as unknown as TypedUser;
@@ -65,6 +68,7 @@ describe('buildAdminNavGroups', () => {
       'Backoffice · Personen & Zugriff': [
         '/admin/collections/users',
         '/admin/access-overview',
+        '/admin/audit-log',
         '/admin/merge-users',
       ],
       'Backoffice · Höfe & Material': [
@@ -79,6 +83,7 @@ describe('buildAdminNavGroups', () => {
     expect(groups.flatMap((group) => group.links.map((link) => link.label))).toEqual([
       'Benutzer',
       'Zugriff nach Cevi.DB-Gruppe',
+      'Protokoll',
       'Benutzer zusammenführen',
       'Hof-Dashboard Einstellungen',
       'Materialdepot einrichten',
@@ -98,7 +103,7 @@ describe('buildAdminNavGroups', () => {
     });
 
     expect(groups.map((group) => group.links.map((link) => link.label))).toEqual([
-      ['Utilisateurs', 'Accès par groupe Cevi.DB', 'Fusionner des utilisateurs'],
+      ['Utilisateurs', 'Accès par groupe Cevi.DB', 'Journal d’audit', 'Fusionner des utilisateurs'],
       ['Paramètres du tableau de bord des Hofs', 'Configurer le dépôt de matériel'],
       ['Story-Board'],
       ['Protocole du forum', 'Zentrale du forum'],
@@ -106,7 +111,7 @@ describe('buildAdminNavGroups', () => {
     ]);
   });
 
-  it('shows the web core team the forum protocol, the Zentrale and the shift quotas, and no other custom view', () => {
+  it('shows the web core team the Story-Board and nothing of the forum', () => {
     const groups = buildAdminNavGroups({
       entityGroups: entityGroups(),
       user: userIn(WEB_CORE_TEAM),
@@ -117,9 +122,20 @@ describe('buildAdminNavGroups', () => {
     expect(linksByGroup(groups)).toEqual({
       'Backoffice · Personen & Zugriff': ['/admin/collections/users'],
       'Backoffice · Höfe & Material': ['/admin/globals/hof-dashboard-settings'],
-      'App · Betrieb': ['/admin/forum-protocol', '/app/forum/zentrale'],
       'App · Story': ['/admin/story-board'],
-      'App · Helfende': ['/admin/schicht-kontingente'],
+    });
+  });
+
+  it('shows the LVZ the forum protocol and the Zentrale, and no other custom view', () => {
+    const groups = buildAdminNavGroups({
+      entityGroups: [],
+      user: userIn(LVZ),
+      locale: 'de',
+      adminRoute: '/admin',
+    });
+
+    expect(linksByGroup(groups)).toEqual({
+      'App · Betrieb': ['/admin/forum-protocol', '/app/forum/zentrale'],
     });
   });
 
@@ -145,7 +161,7 @@ describe('buildAdminNavGroups', () => {
   it('opens the Zentrale in a new tab, since it leaves the admin panel', () => {
     const groups = buildAdminNavGroups({
       entityGroups: entityGroups(),
-      user: userIn(WEB_CORE_TEAM),
+      user: userIn(LVZ),
       locale: 'de',
       adminRoute: '/admin',
     });

@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 const loginText: StaticTranslationString = {
   en: 'Some app functionality require authentication, please log in.',
   de: 'Einige Funktionen der App erfordern eine Authentifizierung, bitte melde dich an.',
-  fr: 'Cette application nécessite une authentification pour certaines fonctionnalités. Veuillez vous connecter.',
+  fr: 'Certaines fonctions de l’app demandent une authentification, connecte-toi s’il te plaît.',
 };
 
 const loginButtonText: StaticTranslationString = {
@@ -29,13 +29,25 @@ const loadingText: StaticTranslationString = {
 const errorText: StaticTranslationString = {
   en: 'Connection failed. Please try again.',
   de: 'Verbindung fehlgeschlagen. Bitte erneut versuchen.',
-  fr: 'Échec de la connexion. Veuillez réessayer.',
+  fr: 'Échec de la connexion. Réessaie s’il te plaît.',
 };
 
 export const loginDismissText: StaticTranslationString = {
   en: 'Skip for now',
   de: 'Überspringen',
   fr: "Passer pour l'instant",
+};
+
+/** What a link or a share asked the entrypoint to open; the login has to bring it back. */
+const TARGET_PARAMETERS = new Set(['redirectTo', 'url', 'path', 'chatId', 'text', 'title']);
+
+const entrypointWithTarget = (): string => {
+  const parameters = new URLSearchParams(
+    [...new URLSearchParams(globalThis.location.search)].filter(([name]) =>
+      TARGET_PARAMETERS.has(name),
+    ),
+  );
+  return parameters.size === 0 ? '/entrypoint' : `/entrypoint?${parameters.toString()}`;
 };
 
 /** Timeout for the redirect to hitobito (not the full OAuth flow) */
@@ -55,25 +67,26 @@ export const LoginScreen: React.FC<{ locale: 'de' | 'fr' | 'en' }> = ({ locale }
     };
   }, []);
 
+  const clearRedirectTimeout = useCallback((): void => {
+    if (timeoutReference.current) clearTimeout(timeoutReference.current);
+  }, []);
+
   const handleLoginClick = useCallback(() => {
     // Reset error state and start loading
     setHasError(false);
     setIsLoading(true);
 
-    timeoutReference.current = setTimeout(() => {
-      // Only show error if we're still mounted and loading
-      // (if redirect succeeded, this component would be unmounted)
+    const showError = (): void => {
+      clearRedirectTimeout();
       setIsLoading(false);
       setHasError(true);
-    }, REDIRECT_TIMEOUT_MS);
+    };
+    // if the redirect succeeded, this component would be unmounted
+    timeoutReference.current = setTimeout(showError, REDIRECT_TIMEOUT_MS);
 
     // Trigger the OAuth redirect
-    handleLogin('/entrypoint');
-  }, []);
-
-  const clearRedirectTimeout = useCallback((): void => {
-    if (timeoutReference.current) clearTimeout(timeoutReference.current);
-  }, []);
+    handleLogin(entrypointWithTarget(), showError);
+  }, [clearRedirectTimeout]);
 
   const stopWaiting = useCallback((): void => {
     clearRedirectTimeout();

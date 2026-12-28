@@ -105,8 +105,8 @@ export const findHiddenFromUser = async (
 
 /**
  * Everyone who sees a restricted post: its author, the topic's Kernteam, the piket on duty, and
- * whoever it was forwarded to. The Forum-Zentrale sees it too, but holds no membership to find
- * it by; it reads the post again when it opens it.
+ * whoever it was forwarded to. Whoever runs the forum sees it too, but holds no membership
+ * to find them by; they read the post again when they open it.
  */
 export const findRestrictedPostAudience = async (
   prisma: PrismaClientOrTransaction,

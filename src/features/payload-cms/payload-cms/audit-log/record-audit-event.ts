@@ -1,0 +1,89 @@
+import {
+  getRolesOfGroups,
+  getUserGroups,
+} from '@/features/payload-cms/payload-cms/access-rules/roles';
+import type {
+  AuditActor,
+  AuditArea,
+  NewAuditEvent,
+} from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import prisma from '@/lib/db/prisma';
+import { defineCounter } from '@/lib/telemetry/metrics';
+import { formatUserFullName } from '@/utils/format-user-name';
+import { createLogger } from '@/utils/server-logger';
+import type { PayloadRequest } from 'payload';
+
+const logger = createLogger('audit-log');
+
+const failedWrites = defineCounter<{ area: AuditArea }>({
+  scope: 'audit-log',
+  name: 'audit_log_write_failures_total',
+  description: 'Entries of the audit log that could not be written',
+});
+
+/** The person behind a request, as an entry keeps them. */
+export const auditActorOf = ({
+  user,
+  payloadAPI,
+}: Pick<PayloadRequest, 'user' | 'payloadAPI'>): AuditActor => ({
+  actorId: user ? String(user.id) : null,
+  actorName:
+    user && 'fullName' in user && typeof user.fullName === 'string'
+      ? formatUserFullName(user.fullName, user.nickname ?? undefined)
+      : '',
+  actorRoles: getRolesOfGroups(getUserGroups(user).map((group) => group.id)),
+  // set by the MCP plugin, outside the values Payload types
+  channel: (payloadAPI as string) === 'MCP' ? 'mcp' : 'admin',
+});
+
+/** An entry could not be written, so what it announces was not done either. */
+export class AuditLogUnavailableError extends Error {
+  override name = 'AuditLogUnavailableError';
+}
+
+const write = async (event: NewAuditEvent, outcome: 'done' | 'failed'): Promise<void> => {
+  const { details, ...rest } = event;
+  try {
+    await prisma.auditEvent.create({ data: { ...rest, outcome, details: { ...details } } });
+  } catch (error: unknown) {
+    failedWrites.add(1, { area: event.area });
+    logger.error('Could not write an entry of the audit log', {
+      error,
+      'audit.area': event.area,
+      'audit.action': event.action,
+      'audit.entity': event.entity,
+      'audit.target_id': event.targetId,
+      'user.id': event.actorId,
+    });
+    throw new AuditLogUnavailableError('The audit log is not available', { cause: error });
+  }
+};
+
+/** Writes an entry and throws if it cannot: for what must not happen unrecorded. */
+export const recordAuditEvent = async (event: NewAuditEvent): Promise<void> => write(event, 'done');
+
+/** Writes an entry, or logs that it could not: for what has happened already, and for reads. */
+export const recordAuditEventIfPossible = async (event: NewAuditEvent): Promise<void> => {
+  await write(event, 'done').catch(() => {});
+};
+
+/**
+ * Makes a change only once its entry is written. The documents are in MongoDB and the log is in
+ * Postgres, so no transaction holds both: a change that fails after its entry gets a second one
+ * that says so.
+ */
+export const withAuditEvent = async <T>(
+  event: NewAuditEvent,
+  change: () => Promise<T>,
+  hasFailed: (result: T) => boolean = () => false,
+): Promise<T> => {
+  await recordAuditEvent(event);
+  try {
+    const result = await change();
+    if (hasFailed(result)) await write(event, 'failed').catch(() => {});
+    return result;
+  } catch (error: unknown) {
+    await write(event, 'failed').catch(() => {});
+    throw error;
+  }
+};

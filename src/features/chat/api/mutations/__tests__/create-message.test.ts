@@ -28,8 +28,9 @@ interface MockMembership {
   userId: string;
   chatPermission: string;
   hasDeleted: boolean;
+  mutedAt?: Date;
 }
-/** The members of the chat. Anna sends; Carla deleted the chat; Gast is a guest. */
+/** The members of the chat. Anna sends; Carla muted and hid the chat; Gast is a guest. */
 let mockMembers: MockMembership[];
 /** Who wrote in the thread a reply answers. */
 let mockThreadSenderIds: string[];
@@ -70,7 +71,9 @@ jest.mock('@/config/environment-variables', () => ({
     // the groups the forum's rights read, none of them held here
     CEVIDB_GROUP_FULL_ADMIN: [],
     CEVIDB_GROUP_WEB_CORE_TEAM: [],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_LVZ: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -105,11 +108,15 @@ jest.mock('@/lib/db/redis', () => ({
 let committed: boolean;
 let failCommit: boolean;
 const publishedAt: boolean[] = [];
+/** Whose personal channel heard that the chat is back in their list, and whether it was committed. */
+const returnedTo: { userId: string; committed: boolean }[] = [];
 const pushedAt: boolean[] = [];
 /** What each push would say: its text and the sender it is prefixed with. */
 const pushedTexts: { message: string; senderName: string | undefined }[] = [];
 /** Whom each push would reach. */
 const pushedRecipients: string[][] = [];
+/** Whether each push also goes to those who muted the chat. */
+const pushedDespiteMute: boolean[] = [];
 /** The members each send recorded a DISTRIBUTED event for. */
 const distributedTo: string[][] = [];
 /** The channel each push asks for, undefined being the regular chat channel. */
@@ -117,7 +124,11 @@ const pushedChannels: (string | undefined)[] = [];
 
 jest.mock('@/lib/db/chat-pubsub', () => ({
   chatPubSub: {
-    publish: (): Promise<void> => {
+    publish: (channelOrEvent: unknown): Promise<void> => {
+      if (typeof channelOrEvent === 'string') {
+        returnedTo.push({ userId: channelOrEvent, committed });
+        return Promise.resolve();
+      }
       publishedAt.push(committed);
       return Promise.resolve();
     },
@@ -129,10 +140,11 @@ jest.mock('@/lib/push/send-notification', () => ({
     recipients: string[],
     _chatId: string,
     _messageId: string,
-    options: { senderName?: string; notificationType?: string },
+    options: { senderName?: string; notificationType?: string; ignoreMute?: boolean },
   ): Promise<{ success: boolean }> => {
     pushedAt.push(committed);
     pushedRecipients.push(recipients);
+    pushedDespiteMute.push(options.ignoreMute === true);
     pushedTexts.push({ message, senderName: options.senderName });
     pushedChannels.push(options.notificationType);
     return Promise.resolve({ success: true });
@@ -262,6 +274,24 @@ const prisma = {
     update: (): Promise<void> => Promise.resolve(),
   },
   chatMembership: {
+    updateManyAndReturn: ({
+      where,
+    }: {
+      where: { OR?: ({ userId: string } | { mutedAt: null })[] };
+    }): Promise<{ userId: string }[]> => {
+      const returned = mockMembers.filter(
+        (member) =>
+          member.hasDeleted &&
+          (where.OR === undefined ||
+            where.OR.some((condition) =>
+              'userId' in condition
+                ? condition.userId === member.userId
+                : member.mutedAt === undefined,
+            )),
+      );
+      for (const member of returned) member.hasDeleted = false;
+      return Promise.resolve(returned.map(({ userId }) => ({ userId })));
+    },
     findUnique: ({ where }: { where: { userId_chatId: { userId: string } } }): Promise<unknown> => {
       const member = mockMembers.find((m) => m.userId === where.userId_chatId.userId);
       return Promise.resolve(
@@ -386,9 +416,11 @@ beforeEach(() => {
   committed = false;
   failCommit = false;
   publishedAt.length = 0;
+  returnedTo.length = 0;
   pushedAt.length = 0;
   pushedTexts.length = 0;
   pushedRecipients.length = 0;
+  pushedDespiteMute.length = 0;
   pushedChannels.length = 0;
   distributedTo.length = 0;
   mockPoolReadsCommitted.length = 0;
@@ -407,7 +439,12 @@ beforeEach(() => {
   mockMembers = [
     { userId: 'anna', chatPermission: ChatMembershipPermission.MEMBER, hasDeleted: false },
     { userId: 'ben', chatPermission: ChatMembershipPermission.MEMBER, hasDeleted: false },
-    { userId: 'carla', chatPermission: ChatMembershipPermission.MEMBER, hasDeleted: true },
+    {
+      userId: 'carla',
+      chatPermission: ChatMembershipPermission.MEMBER,
+      hasDeleted: true,
+      mutedAt: new Date(0),
+    },
     { userId: 'gast', chatPermission: ChatMembershipPermission.GUEST, hasDeleted: false },
   ];
 });
@@ -633,7 +670,53 @@ describe('who may send', () => {
   });
 });
 
+/** Carla only hid the chat, she did not mute it. */
+const unmuteCarla = (): void => {
+  for (const member of mockMembers) delete member.mutedAt;
+};
+
 describe('who a message reaches', () => {
+  it('brings the chat back to a member who hid it, and pushes to them too', async () => {
+    unmuteCarla();
+
+    await send();
+    await afterCommitSettled();
+
+    expect(returnedTo).toEqual([{ userId: 'carla', committed: true }]);
+    expect(pushedRecipients).toEqual([['ben', 'carla', 'gast']]);
+  });
+
+  it('brings nothing back when the send rolls back', async () => {
+    unmuteCarla();
+    failCommit = true;
+
+    await expect(send()).rejects.toThrow('Transaction already closed');
+
+    expect(returnedTo).toEqual([]);
+  });
+
+  it('leaves the chat hidden for a member who muted it as well', async () => {
+    await send();
+    await afterCommitSettled();
+
+    expect(returnedTo).toEqual([]);
+    expect(mockMembers.find((member) => member.userId === 'carla')?.hasDeleted).toBe(true);
+  });
+
+  it.each([ChatType.EMERGENCY, ChatType.SUPPORT_GROUP])(
+    'reaches a member of a %s chat even if they muted and hid it',
+    async (type) => {
+      chatType = type;
+
+      await send();
+      await afterCommitSettled();
+
+      expect(returnedTo).toEqual([{ userId: 'carla', committed: true }]);
+      expect(pushedRecipients).toEqual([['ben', 'carla', 'gast']]);
+      expect(pushedDespiteMute).toEqual([true]);
+    },
+  );
+
   it('pushes a message to every other member who still has the chat', async () => {
     await send();
     await afterCommitSettled();

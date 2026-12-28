@@ -1,4 +1,4 @@
-import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { canManageForum } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import prisma from '@/lib/db/prisma';
 import {
@@ -159,7 +159,7 @@ const midnightOf = (day: string | undefined, edge: 'start' | 'end'): Date | unde
 /**
  * Admin view at `/admin/forum-protocol`: the forum's protocol, newest first, filtered by topic,
  * person, capacity, action and time. Read only; the table refuses every write but an insert.
- * For the same people who manage the forum topics, `hasAdminOrWebAccess`.
+ * For the same people who manage the forum topics, `canManageForum`.
  */
 export default async function ForumProtocolView({
   initPageResult,
@@ -169,7 +169,7 @@ export default async function ForumProtocolView({
   const { req, permissions, visibleEntities, locale: adminLocale } = initPageResult;
   const { payload, i18n, user } = req;
   const adminRoute = payload.config.routes.admin;
-  if (!user || !hasAdminOrWebAccess({ req })) redirect(adminRoute);
+  if (!user || !canManageForum({ req })) redirect(adminRoute);
   const locale: Locale = getAdminLocale(i18n);
 
   const parameter = (name: string): string | undefined => {

@@ -4,6 +4,7 @@ import { scheduleEntryFingerprint } from '@/lib/schedule-entry-fingerprint';
 import type { TrpcQueries } from '@/trpc/client';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 import { onlineManager } from '@tanstack/react-query';
+import { isTRPCClientError } from '@trpc/client';
 
 /**
  * Prefetches all chats, chat details, and recent messages (first page) for the current user.
@@ -28,6 +29,9 @@ export const syncChatsOffline = async ({ trpc, queryClient }: TrpcQueries): Prom
     // 2. Fetch the list of chats and cache it
     const chats = await queryClient.query(trpc.chat.chats.queryOptions({}));
     console.log(`[Offline Sync] Found ${chats.length} chats to sync.`);
+
+    // the list leads to them, and the search finds them; their messages stay online only
+    await queryClient.query(trpc.chat.hiddenChats.queryOptions({})).catch(console.warn);
 
     // 3. Concurrently prefetch details and infinite message history for each chat
     const chatUrlsToCache: string[] = [];
@@ -150,20 +154,87 @@ const safePrefetch = async <T>(promise: Promise<T>): Promise<T | undefined> => {
   }
 };
 
+/** How long the essential data may take, on a connection that answers but hardly delivers. */
+const ESSENTIAL_DATA_TIMEOUT_MS = 120_000;
+/** How long to wait for the rest once the essential data is there. It goes on loading after. */
+const OTHER_DATA_WAIT_MS = 30_000;
+
+/** Waits for a promise, but not longer than `ms`. Resolves to whether it settled in time. */
+const isSettledWithin = async (promise: Promise<unknown>, ms: number): Promise<boolean> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooLate = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  try {
+    return await Promise.race([promise.then(() => true), tooLate]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** Whether the server refused a call for who is asking, not logged in or without the right. */
+const isRefusal = (error: unknown): boolean => {
+  if (!isTRPCClientError(error)) return false;
+  const { code } = (error.data ?? {}) as { code?: unknown };
+  return code === 'UNAUTHORIZED' || code === 'FORBIDDEN';
+};
+
+/**
+ * Loads what a participant must have at camp without signal: the programme, the emergency cards
+ * and numbers, the places on the map and the list of their chats. Rejects when one of them could
+ * not be had; a refusal is an answer, there is nothing to save for this person.
+ */
+const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<void> => {
+  // `always`: a query otherwise waits for the connection to return, and the download with it
+  const essential = {
+    networkMode: 'always',
+    retry: (failures: number, error: unknown): boolean => failures < 2 && !isRefusal(error),
+  } as const;
+  const loaded = Promise.all(
+    [
+      queryClient.query(trpc.schedule.getScheduleEntries.queryOptions(undefined, essential)),
+      queryClient.query(trpc.emergency.getAlertSettings.queryOptions(undefined, essential)),
+      queryClient.query(trpc.emergency.getEmergencyCards.queryOptions(undefined, essential)),
+      queryClient.query(trpc.chat.chats.queryOptions({}, essential)),
+      ...(['de', 'en', 'fr'] as const).map((locale) =>
+        queryClient.query(trpc.map.getMapAnnotations.queryOptions({ locale }, essential)),
+      ),
+    ].map((query: Promise<unknown>) =>
+      query.catch((error: unknown) => {
+        if (!isRefusal(error)) throw error;
+      }),
+    ),
+  );
+  if (!(await isSettledWithin(loaded, ESSENTIAL_DATA_TIMEOUT_MS))) {
+    // or the next try would wait for the same unanswered requests instead of sending its own
+    for (const queryKey of [
+      trpc.schedule.getScheduleEntries.queryKey(),
+      trpc.emergency.getAlertSettings.queryKey(),
+      trpc.emergency.getEmergencyCards.queryKey(),
+      trpc.chat.chats.queryKey({}),
+      trpc.map.getMapAnnotations.queryKey(),
+    ]) {
+      void queryClient.cancelQueries({ queryKey });
+    }
+    throw new Error('The essential data took too long');
+  }
+};
+
 /**
  * Syncs all offline application data (chats, emergency cards, schedule, map, presence, photo contest).
+ * Always ends, and rejects when the data of {@link syncEssentialData} could not be loaded. The rest
+ * may be missing: the messages of a single chat or the seats left in a course are no reason to
+ * call the whole download failed.
  */
 export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Promise<void> => {
-  // Without a connection every fetch below would wait for one, and the download would spin until
-  // the device is back online. What is cached already is all an offline device can have.
-  if (!onlineManager.isOnline()) return;
-
   // A download is the user asking for the current state, so everything cached counts as stale and
   // each `fetch` below goes to the server. `refetchType: 'none'` leaves the fetching to them
   // instead of also refetching whatever happens to be mounted.
   await queryClient.invalidateQueries({ ...trpc.pathFilter(), refetchType: 'none' });
 
-  await Promise.all([
+  // First, so what asks for the same data below shares these requests and their retries.
+  const essentialData = syncEssentialData({ trpc, queryClient });
+  const otherData = Promise.all([
     safePrefetch(syncChatsOffline({ trpc, queryClient })),
     safePrefetch(syncEmergencyOffline({ trpc, queryClient })),
     (async (): Promise<void> => {
@@ -350,4 +421,7 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
     // eslint-disable-next-line unicorn/no-useless-undefined
     safePrefetch(queryClient.query(trpc.chat.getFeatureFlags.queryOptions(undefined))),
   ]);
+  await essentialData;
+  // Offline, these queries are held until the connection returns.
+  if (onlineManager.isOnline()) await isSettledWithin(otherData, OTHER_DATA_WAIT_MS);
 };

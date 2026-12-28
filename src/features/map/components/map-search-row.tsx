@@ -1,6 +1,7 @@
 'use client';
 
 import { AppSearchBar } from '@/components/ui/app-search-bar';
+import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import { MapCornerButtons } from '@/features/map/components/map-corner-buttons';
 import { MapFilterChip } from '@/features/map/components/map-filter-chip';
 import { MapLocateNotice } from '@/features/map/components/map-locate-notice';
@@ -14,8 +15,11 @@ import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/feature
 import { MAP_SEARCH_ATTRIBUTE } from '@/features/map/utils/annotation-focus';
 import type { MapFilter, MapFilterId } from '@/features/map/utils/map-filters';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { recheckNetwork } from '@/hooks/use-online-status';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isUnavailable, queryAvailability } from '@/utils/query-availability';
+import { retryButtonTranslation } from '@/utils/shared-translations';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -62,7 +66,26 @@ const noResultsLabel: StaticTranslationString = {
   fr: 'Aucun lieu trouvé pour « {{term}} »',
 };
 
+const placesLoadFailedLabel: StaticTranslationString = {
+  de: 'Die Orte konnten nicht geladen werden.',
+  en: 'The places could not be loaded.',
+  fr: "Les lieux n'ont pas pu être chargés.",
+};
+
+const placesOfflineLabel: StaticTranslationString = {
+  de: 'Offline: Die Orte sind nicht geladen.',
+  en: 'Offline: the places are not loaded.',
+  fr: 'Hors ligne : lieux non chargés.',
+};
+
 const floatingClassName = 'bg-white shadow-[0_2px_10px_rgba(0,0,0,0.15)]';
+
+interface StatusAction {
+  label: string;
+  onClick: () => void;
+  /** it is at work already */
+  isBusy?: boolean;
+}
 
 /**
  * A line floating under the chips, with the way out next to it. The status stays in the page
@@ -70,7 +93,7 @@ const floatingClassName = 'bg-white shadow-[0_2px_10px_rgba(0,0,0,0.15)]';
  */
 const FloatingStatus: React.FC<{
   message: string | undefined;
-  action?: { label: string; onClick: () => void } | undefined;
+  action?: StatusAction | undefined;
 }> = ({ message, action }) => (
   <div
     className={cn(
@@ -90,7 +113,8 @@ const FloatingStatus: React.FC<{
         <button
           type="button"
           onClick={action.onClick}
-          className="text-conveniat-green focus-visible:focus-text relative shrink-0 cursor-pointer underline underline-offset-[3px] before:absolute before:-inset-x-[6px] before:-inset-y-[12px]"
+          disabled={action.isBusy}
+          className="text-conveniat-green focus-visible:focus-text relative shrink-0 cursor-pointer underline underline-offset-[3px] before:absolute before:-inset-x-[6px] before:-inset-y-[12px] disabled:cursor-default disabled:opacity-50"
         >
           {action.label}
         </button>
@@ -128,12 +152,15 @@ const useSearchBottomVariable = (): React.RefObject<HTMLDivElement | null> => {
 /**
  * Over the map: the search for a place or a Quartier, the filters under it, and the buttons in
  * the corner. The map moves to what the search or a filter finds. A filter says how many places
- * it found, a search that finds nothing says so, and both offer the way back.
+ * it found, a search that finds nothing says so, and both offer the way back. Places that could
+ * not be loaded are said as well: a map without them would look like a camp without any.
  */
 export const MapSearchRow: React.FC<{
   value: string;
   onSearch: (searchTerm: string) => void;
   results: readonly (CampMapAnnotationPoint | CampMapAnnotationPolygon)[];
+  /** the query of the places on the map, all of which the search looks through */
+  placesQuery: UnavailableQuery;
   filters: readonly MapFilter[];
   activeFilter: MapFilterId | undefined;
   onFilter: (filterId?: MapFilterId) => void;
@@ -147,6 +174,7 @@ export const MapSearchRow: React.FC<{
   value,
   onSearch,
   results,
+  placesQuery,
   filters,
   activeFilter,
   onFilter,
@@ -164,10 +192,22 @@ export const MapSearchRow: React.FC<{
   useFitToSearchResults(value, results, activeFilter);
 
   const term = value.trim();
-  const resetFilter = { label: resetLabel[locale], onClick: (): void => onFilter() };
+  const placesAvailability = queryAvailability(placesQuery);
+  const resetFilter: StatusAction = { label: resetLabel[locale], onClick: (): void => onFilter() };
   let message: string | undefined;
   let action = resetFilter;
-  if (term !== '' && results.length === 0) {
+  if (isUnavailable(placesAvailability)) {
+    const isOffline = placesAvailability === 'offline';
+    message = (isOffline ? placesOfflineLabel : placesLoadFailedLabel)[locale];
+    action = {
+      label: retryButtonTranslation[locale],
+      onClick: (): void => {
+        if (isOffline) recheckNetwork();
+        void placesQuery.refetch();
+      },
+      isBusy: placesQuery.isFetching,
+    };
+  } else if (placesAvailability === 'ready' && term !== '' && results.length === 0) {
     message = noResultsLabel[locale].replace('{{term}}', () => term);
     action =
       activeFilter === undefined

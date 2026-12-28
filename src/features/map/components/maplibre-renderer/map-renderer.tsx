@@ -116,9 +116,10 @@ export const MapLibreRenderer = ({
   // in the background, see `query-client.ts`.
   const showsWholeCamp =
     campMapAnnotationPoints === undefined && campMapAnnotationPolygons === undefined;
-  const { data: mapData } = useQuery(
+  const placesQuery = useQuery(
     trpc.map.getMapAnnotations.queryOptions({ locale }, { enabled: showsWholeCamp }),
   );
+  const { data: mapData } = placesQuery;
   // the persisted query cache may hold anything an older version stored under this key
   const annotationPoints = useMemo(() => {
     if (!showsWholeCamp) return campMapAnnotationPoints ?? [];
@@ -299,6 +300,7 @@ export const MapLibreRenderer = ({
             value={searchTerm}
             onSearch={handleSearch}
             results={searchResults}
+            placesQuery={placesQuery}
             filters={filters}
             activeFilter={activeFilter}
             onFilter={handleFilter}

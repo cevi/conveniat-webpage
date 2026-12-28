@@ -63,7 +63,7 @@ describe('preferences', () => {
     const { readPreference } = await restartApp();
 
     expect(readPreference('native-push-opted-out')).toBe(false);
-    expect(readPreference('offline-content-accepted')).toBe(false);
+    expect(readPreference('push-step-answered')).toBe(false);
   });
 
   it('keeps device preferences on logout and removes the personal and unknown ones', async () => {
@@ -80,7 +80,7 @@ describe('preferences', () => {
     writePreference('native-push-opted-out', true);
     writePreference('offline-content-handled', true);
 
-    clearPersonalPreferences();
+    clearPersonalPreferences({ isLogout: true });
 
     const stored = JSON.parse(
       localStorage.getItem('tanstack-db-user-preferences') ?? '{}',
@@ -89,5 +89,16 @@ describe('preferences', () => {
     const afterRestart = await restartApp();
     expect(afterRestart.readPreference('native-push-opted-out')).toBe(true);
     expect(afterRestart.readPreference('offline-content-handled')).toBe(false);
+  });
+
+  it('keeps the answers of the onboarding when the session only expired', async () => {
+    const { writePreference, readPreference, clearPersonalPreferences } = await restartApp();
+    writePreference('push-step-answered', true);
+    writePreference('recent-searches', ['Uster']);
+
+    clearPersonalPreferences({ isLogout: false });
+
+    expect(readPreference('push-step-answered')).toBe(true);
+    expect(readPreference('recent-searches')).toEqual([]);
   });
 });

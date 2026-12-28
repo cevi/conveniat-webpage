@@ -9,15 +9,17 @@ import { LinkPendingSpinner } from '@/features/chat/components/ui/link-pending-s
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useListIsPrevious } from '@/features/chat/context/list-is-previous-context';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
+import { heroMembersOf, otherMemberCountOf, partnerOf } from '@/features/chat/utils/chat-summary';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useOnlineStatus } from '@/hooks/use-online-status';
-import { ChatCapability, ChatType } from '@/lib/prisma/enums';
+import { isChatArchived } from '@/lib/chat-shared';
+import { ChatCapability, ChatStatus, ChatType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -41,16 +43,24 @@ const openDetailsText: StaticTranslationString = {
   fr: 'Ouvrir les détails du chat',
 };
 
+const closedText: StaticTranslationString = {
+  de: 'Geschlossen',
+  en: 'Closed',
+  fr: 'Fermé',
+};
+
 /** How many names the subtitle spells out before it counts the rest. */
 const NAMED_MEMBERS = 2;
 
 /**
  * "John, Samantha und du", or "John, Samantha und 5 weitere" in a bigger group: the people of
- * the chat by their Ceviname, as they know each other at camp.
+ * the chat by their Ceviname, as they know each other at camp. `names` are the heroes the
+ * details send, at most five of them; `otherCount` is how many members there are beside the
+ * caller, which the count runs past when the chat is bigger than the heroes.
  */
-export const describeMembers = (names: string[], locale: Locale): string => {
+export const describeMembers = (names: string[], otherCount: number, locale: Locale): string => {
   const named = names.slice(0, NAMED_MEMBERS).join(', ');
-  const rest = names.length - NAMED_MEMBERS;
+  const rest = otherCount - NAMED_MEMBERS;
   if (rest > 0) {
     if (locale === 'de') return `${named} und ${rest} ${rest === 1 ? 'weitere Person' : 'weitere'}`;
     if (locale === 'fr') return `${named} et ${rest} ${rest === 1 ? 'autre' : 'autres'}`;
@@ -113,7 +123,11 @@ export const ChatHeaderSkeleton: React.FC = () => (
 );
 
 /** Who the chat is with, as far as its header shows it. */
-export type HeaderChat = ChatAvatarChat & Pick<ChatWithMessagePreview, 'caseNumber'>;
+export type HeaderChat = ChatAvatarChat &
+  Pick<ChatWithMessagePreview, 'caseNumber'> & {
+    /** nobody writes there any more, which a small lock beside the name shows */
+    isClosed?: boolean;
+  };
 
 /**
  * The chat for the header: from its details once they are there, before that from the chat
@@ -127,25 +141,30 @@ const useHeaderChat = (
 ): HeaderChat | undefined => {
   const trpc = useTRPC();
   // only reads what the list loaded; a chat opened from a push has no list entry yet
-  const { data: listEntry } = useQuery(
-    trpc.chat.chats.queryOptions(
-      {},
-      { enabled: false, select: (chats) => chats.find((chat) => chat.id === chatId) },
-    ),
-  );
+  const fromList = {
+    enabled: false,
+    select: (chats: ChatWithMessagePreview[]): ChatWithMessagePreview | undefined =>
+      chats.find((chat) => chat.id === chatId),
+  };
+  const { data: visibleEntry } = useQuery(trpc.chat.chats.queryOptions({}, fromList));
+  const { data: hiddenEntry } = useQuery(trpc.chat.hiddenChats.queryOptions({}, fromList));
 
-  if (chatDetails === undefined) return listEntry;
+  if (chatDetails === undefined) {
+    const listEntry = visibleEntry ?? hiddenEntry;
+    if (listEntry === undefined) return undefined;
+    const isClosed = listEntry.isArchived === true || listEntry.status === ChatStatus.CLOSED;
+    return { ...listEntry, isClosed };
+  }
 
   const chatType = chatDetails.type as ChatType;
   const partner =
-    chatType === ChatType.ONE_TO_ONE
-      ? chatDetails.participants.find((participant) => participant.id !== currentUser)
-      : undefined;
+    chatType === ChatType.ONE_TO_ONE ? partnerOf(chatDetails, currentUser) : undefined;
   return {
     id: chatId,
     name: chatDetails.name,
     chatType,
     caseNumber: chatDetails.caseNumber,
+    isClosed: isChatArchived(chatDetails) || chatDetails.status === ChatStatus.CLOSED,
     partner:
       partner === undefined ? undefined : { userId: partner.id, pictureUrl: partner.pictureUrl },
   };
@@ -185,6 +204,10 @@ export const ChatHeaderBar: React.FC<ChatHeaderBarProperties> = ({
           <span className="font-heading text-heading truncate text-[17px] leading-tight font-bold">
             {chat.name}
           </span>
+          {/* the link around it says so in its label */}
+          {chat.isClosed === true && (
+            <Lock className="h-3.5 w-3.5 shrink-0 text-green-500" aria-hidden="true" />
+          )}
           {chat.caseNumber != undefined && chat.caseNumber !== '' && (
             <span
               className={cn(
@@ -253,8 +276,7 @@ export const ChatHeader: React.FC = () => {
   if (chatDetails !== undefined && isOneToOne) {
     // Only a partner who is online is shown, as a label saying "Offline" read as if it were
     // about the user, and while the user is offline the presence it would show is stale.
-    const isPartnerOnline =
-      isOnline && chatDetails.participants.some((p) => p.id !== user && p.isOnline);
+    const isPartnerOnline = isOnline && partnerOf(chatDetails, user)?.isOnline === true;
     subtitle = isPartnerOnline && (
       <span className="text-conveniat-green flex items-center gap-1.5 font-semibold">
         <span className="bg-conveniat-green h-1.5 w-1.5 rounded-full" aria-hidden="true" />
@@ -262,10 +284,10 @@ export const ChatHeader: React.FC = () => {
       </span>
     );
   } else if (chatDetails !== undefined && hasMemberLine) {
+    const others = heroMembersOf(chatDetails, user);
     subtitle = describeMembers(
-      chatDetails.participants
-        .filter((participant) => participant.id !== user)
-        .map((participant) => splitDisplayName(participant.name).primary),
+      others.map((participant) => splitDisplayName(participant.name).primary),
+      otherMemberCountOf(chatDetails) ?? others.length,
       locale,
     );
   }
@@ -279,7 +301,11 @@ export const ChatHeader: React.FC = () => {
       hasMemberLine={hasMemberLine}
       details={{
         href: `/app/chat/${chatId}/details`,
-        label: `${chat.name}, ${openDetailsText[locale]}`,
+        label: [
+          chat.name,
+          ...(chat.isClosed === true ? [closedText[locale]] : []),
+          openDetailsText[locale],
+        ].join(', '),
       }}
       actions={
         isOneToOne && chatDetails?.capabilities.includes(ChatCapability.VOICE_CALLS) === true ? (

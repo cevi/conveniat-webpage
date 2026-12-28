@@ -9,7 +9,9 @@ jest.mock('@/config/environment-variables', () => ({
     // the groups the forum's rights read, none of them held here
     CEVIDB_GROUP_FULL_ADMIN: [],
     CEVIDB_GROUP_WEB_CORE_TEAM: [],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_LVZ: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -37,8 +39,9 @@ jest.mock('@/lib/read-feature-flags', () => ({
 jest.mock('@/lib/db/redis', () => ({
   redis: { eval: (): Promise<number> => Promise.resolve(1) },
 }));
+const publish = jest.fn<Promise<void>, unknown[]>(() => Promise.resolve());
 jest.mock('@/lib/db/chat-pubsub', () => ({
-  chatPubSub: { publish: (): Promise<void> => Promise.resolve() },
+  chatPubSub: { publish: (...arguments_: unknown[]): unknown => publish(...arguments_) },
 }));
 
 /** who is on forum piket duty right now, by user id */
@@ -53,7 +56,10 @@ jest.mock('@/lib/push/send-notification', () => ({
   sendNotification: (...arguments_: unknown[]): unknown => sendNotification(...arguments_),
 }));
 
-import { updateForumPostStatus } from '@/features/chat/api/forum/forum-mutations';
+import {
+  createForumPostAssignment,
+  updateForumPostStatus,
+} from '@/features/chat/api/forum/forum-mutations';
 import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
 
 const TOPIC = '0193f1a0-0000-7000-8000-000000000001';
@@ -75,11 +81,21 @@ let assignments: Assignment[];
 let audit: Record<string, unknown>[];
 let subscriptions: { userId: string; messageId: string }[];
 let reactedAt: Date | undefined;
+/** the type of the chat the post is in, and who hid it from their chat list */
+let chatType: ChatType;
+let hiddenFor: string[];
+let chatStatus: string | undefined;
 
 const prisma = {
   $transaction: <T>(callback: (tx: unknown) => Promise<T>): Promise<T> => callback(prisma),
   $executeRaw: (): Promise<number> => Promise.resolve(0),
-  chat: { findUnique: (): Promise<unknown> => Promise.resolve({ type: ChatType.FORUM }) },
+  chat: {
+    findUnique: (): Promise<unknown> => Promise.resolve({ type: chatType }),
+    update: ({ data }: { data: { status: string } }): Promise<void> => {
+      chatStatus = data.status;
+      return Promise.resolve();
+    },
+  },
   forumPost: {
     // the first reaction, which takes the post out of the Zentrale's queue
     updateManyAndReturn: ({ data }: { data: { reactedAt: Date } }): Promise<unknown[]> => {
@@ -97,7 +113,7 @@ const prisma = {
         mergedIntoId: post.mergedIntoId,
         pinnedAt: null,
         answerMessageId: null,
-        chat: { name: 'Platz & Infrastruktur', type: ChatType.FORUM },
+        chat: { name: 'Platz & Infrastruktur', type: chatType },
         message: { senderId: 'noah', deletedAt: null },
       }),
     update: ({ data }: { data: { status: string; statusChangedById: string } }): Promise<void> => {
@@ -106,6 +122,16 @@ const prisma = {
     },
   },
   chatMembership: {
+    // for one person when it names them, else for all
+    updateManyAndReturn: ({
+      where,
+    }: {
+      where: { userId?: string };
+    }): Promise<{ userId: string }[]> => {
+      const returned = hiddenFor.filter((id) => where.userId === undefined || id === where.userId);
+      hiddenFor = hiddenFor.filter((id) => !returned.includes(id));
+      return Promise.resolve(returned.map((userId) => ({ userId })));
+    },
     findUnique: ({
       where,
     }: {
@@ -117,7 +143,7 @@ const prisma = {
       return Promise.resolve(
         membership === undefined
           ? null
-          : { chatPermission: membership.chatPermission, chat: { type: ChatType.FORUM } },
+          : { chatPermission: membership.chatPermission, chat: { type: chatType } },
       );
     },
     deleteMany: ({ where }: { where: { userId: string; chatId: string } }): Promise<void> => {
@@ -132,7 +158,20 @@ const prisma = {
       return Promise.resolve();
     },
   },
+  user: {
+    findUnique: ({ where }: { where: { uuid: string } }): Promise<unknown> =>
+      Promise.resolve({ uuid: where.uuid, name: `${where.uuid} v/o Test` }),
+  },
   forumPostAssignment: {
+    create: ({
+      data,
+    }: {
+      data: Pick<Assignment, 'messageId' | 'assigneeId' | 'assignedById' | 'addedMembership'>;
+    }): Promise<{ id: string }> => {
+      const id = `assignment-${data.assigneeId}`;
+      assignments.push({ ...data, id, endedAt: null, endedById: null });
+      return Promise.resolve({ id });
+    },
     findFirst: ({ where }: { where: { assigneeId: string } }): Promise<unknown> => {
       const open = assignments.find((a) => a.assigneeId === where.assigneeId && a.endedAt === null);
       return Promise.resolve(
@@ -172,10 +211,16 @@ const prisma = {
   },
   threadSubscription: {
     findMany: (): Promise<unknown[]> => Promise.resolve(subscriptions),
+    createMany: ({ data }: { data: typeof subscriptions }): Promise<void> => {
+      subscriptions.push(...data);
+      return Promise.resolve();
+    },
   },
 };
 
-const createCaller = createCallerFactory(createTRPCRouter({ updateForumPostStatus }));
+const createCaller = createCallerFactory(
+  createTRPCRouter({ createForumPostAssignment, updateForumPostStatus }),
+);
 const as = (uuid: string): ReturnType<typeof createCaller> =>
   createCaller({
     user: { uuid, group_ids: [], name: `${uuid} v/o Test`, email: `${uuid}@example.test` },
@@ -211,6 +256,10 @@ beforeEach(() => {
   audit = [];
   subscriptions = [{ userId: 'noah', messageId: POST }];
   reactedAt = undefined;
+  chatType = ChatType.FORUM;
+  chatStatus = undefined;
+  hiddenFor = [];
+  publish.mockClear();
   shifts.clear();
   shifts.set('lea', {
     scheduleId: 'shift-27-07',
@@ -327,6 +376,23 @@ describe('updateForumPostStatus', () => {
     );
   });
 
+  it('brings a private conversation back to who hid it once it is open again', async () => {
+    chatType = ChatType.FORUM_CONVERSATION;
+    hiddenFor = ['noah'];
+
+    await as('mira').updateForumPostStatus({ postId: POST, status: 'DONE' });
+    expect(chatStatus).toBe('CLOSED');
+    expect(hiddenFor).toEqual(['noah']);
+
+    await as('mira').updateForumPostStatus({ postId: POST, status: 'IN_PROGRESS' });
+    expect(chatStatus).toBe('OPEN');
+    expect(hiddenFor).toEqual([]);
+    expect(publish).toHaveBeenCalledWith(
+      'noah',
+      expect.objectContaining({ type: 'new_chat', chatId: TOPIC }),
+    );
+  });
+
   it('pushes the new status to the post’s subscribers, not to the one who changed it', async () => {
     subscriptions = [
       { userId: 'noah', messageId: POST },
@@ -342,5 +408,20 @@ describe('updateForumPostStatus', () => {
       undefined,
       expect.objectContaining({ path: `/app/forum/${POST}`, senderName: 'tim v/o Test' }),
     );
+  });
+});
+
+describe('createForumPostAssignment', () => {
+  it('brings a private conversation back to a member who hid it and now looks after it', async () => {
+    chatType = ChatType.FORUM_CONVERSATION;
+    hiddenFor = ['noah', 'lea'];
+
+    await as('mira').createForumPostAssignment({ postId: POST, assigneeId: 'lea' });
+
+    expect(assignments.at(-1)).toMatchObject({ assigneeId: 'lea', addedMembership: false });
+    expect(hiddenFor).toEqual(['noah']);
+    expect(publish.mock.calls).toEqual([
+      ['lea', { type: 'new_chat', chatId: TOPIC, senderId: 'mira' }],
+    ]);
   });
 });

@@ -1,5 +1,9 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { hasAccessToThisUser, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import {
+  EMERGENCY_READER_ROLES,
+  hasAccessToThisUser,
+  Roles,
+} from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { auth } from '@/utils/auth';
 import { isValidNextAuthUser } from '@/utils/auth-helpers';
 import type { Widget, WidgetInstance } from 'payload';
@@ -33,34 +37,28 @@ export const widgetDefaultLayout = async (): Promise<WidgetInstance[]> => {
   const session = await auth();
   const user = isValidNextAuthUser(session?.user) ? session.user : undefined;
 
-  const userGroups = user?.group_ids ?? [];
-
-  const hasAccessToWidgets = hasAccessToThisUser({
-    user: { group_ids: userGroups },
+  const sessionUser = { group_ids: user?.group_ids ?? [] };
+  const seesAlerts = hasAccessToThisUser({
+    user: sessionUser,
+    requiredRoles: EMERGENCY_READER_ROLES,
+  });
+  const seesStatistics = hasAccessToThisUser({
+    user: sessionUser,
     requiredRoles: [Roles.FullAdmin, Roles.WebCoreTeam],
   });
 
-  if (!hasAccessToWidgets) {
-    // translation and program team get the areas, no statistics
-    return [{ widgetSlug: 'admin-areas', width: 'full' }];
-  }
-
-  // the statistics share one row: four quarters with presence tracking, three thirds without
-  const showPresence = environmentVariables.FEATURE_ENABLE_PRESENCE_TRACKING;
-  const statWidth = showPresence ? 'x-small' : 'small';
+  const cards = [
+    ...(seesAlerts ? ['emergency-alerts'] : []),
+    ...(seesStatistics && environmentVariables.FEATURE_ENABLE_PRESENCE_TRACKING
+      ? ['presence-count']
+      : []),
+    ...(seesStatistics ? ['user-count', 'email-stats'] : []),
+  ];
+  // the cards share one row: four quarters with every card, three thirds with one less
+  const width = cards.length > 3 ? 'x-small' : 'small';
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const layout: WidgetInstance<any>[] = [{ widgetSlug: 'emergency-alerts', width: statWidth }];
-
-  if (showPresence) {
-    layout.push({ widgetSlug: 'presence-count', width: statWidth });
-  }
-
-  layout.push(
-    { widgetSlug: 'user-count', width: statWidth },
-    { widgetSlug: 'email-stats', width: statWidth },
-    { widgetSlug: 'admin-areas', width: 'full' },
-  );
-
+  const layout: WidgetInstance<any>[] = cards.map((widgetSlug) => ({ widgetSlug, width }));
+  layout.push({ widgetSlug: 'admin-areas', width: 'full' });
   return layout;
 };
