@@ -1,3 +1,4 @@
+import { openPrivateChat } from '@/features/admin/api/open-private-chat';
 import { imageSentText } from '@/lib/chat-images';
 import {
   getStatusFromMessageEvents,
@@ -28,7 +29,11 @@ import {
   getHofDirectory,
 } from '@/features/payload-cms/payload-cms/utils/hof-directory';
 import { toHofIds } from '@/features/payload-cms/payload-cms/utils/hof-membership';
-import { canManageChatOfType, SUPPORT_DESK_CHAT_TYPES } from '@/lib/chat-admin-access';
+import {
+  canManageChatOfType,
+  canOverseeAllChats,
+  PRIVATE_CHAT_TYPES,
+} from '@/lib/chat-admin-access';
 import { createChatImageUploadUrl } from '@/lib/chat-image-upload';
 import { chatImageUploadInputSchema } from '@/lib/chat-images';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
@@ -42,7 +47,12 @@ import {
   MessageType,
   PushNotificationKind,
 } from '@/lib/prisma/enums';
-import { createTRPCRouter, trpcBaseProcedure, trpcFullAdminProcedure } from '@/trpc/init';
+import {
+  type Context,
+  createTRPCRouter,
+  trpcBaseProcedure,
+  trpcFullAdminProcedure,
+} from '@/trpc/init';
 import { formatUserFullName } from '@/utils/format-user-name';
 import { createLogger } from '@/utils/server-logger';
 import { TRPCError } from '@trpc/server';
@@ -61,42 +71,46 @@ const adminProcedure = trpcBaseProcedure.use(async ({ ctx, next }) => {
   return next({ ctx });
 });
 
+/** Refuses a call about a chat that is not there, or of a type the caller may not reach. */
+const assertReachableChat = async (
+  { prisma, user }: Pick<Context, 'prisma'> & { user: { uuid: string; group_ids?: number[] } },
+  chatId: string,
+  path: string,
+  mayReach: typeof canManageChatOfType,
+): Promise<void> => {
+  const chat = await prisma.chat.findUnique({ where: { uuid: chatId }, select: { type: true } });
+  if (!chat) throw new TRPCError({ code: 'NOT_FOUND', message: 'Chat not found' });
+  if (mayReach(user, chat.type)) return;
+  logger.warn('Admin chat access rejected: chat is outside the support desk', {
+    'chat.id': chatId,
+    'chat.type': chat.type,
+    'user.id': user.uuid,
+    'trpc.path': path,
+  });
+  throw new TRPCError({ code: 'FORBIDDEN' });
+};
+
 /**
- * For everything that reads or changes one chat. The support desk reaches the support chats
- * and the emergency alerts; a chat between participants is for the chat oversight alone.
+ * For everything that reads a chat, writes into it or adds somebody to it: the support chats and
+ * the emergency alerts alone. A private chat is read through `openPrivateChat`.
  */
 const adminChatProcedure = adminProcedure
   .input(z.object({ chatId: z.uuid() }))
   .use(async ({ ctx, input, path, next }) => {
-    const chat = await ctx.prisma.chat.findUnique({
-      where: { uuid: input.chatId },
-      select: { type: true },
-    });
-    if (!chat) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Chat not found' });
-    }
+    await assertReachableChat(ctx, input.chatId, path, canManageChatOfType);
+    return next({ ctx });
+  });
 
-    if (!canManageChatOfType(ctx.user, chat.type)) {
-      logger.warn('Admin chat access rejected: chat is outside the support desk', {
-        'chat.id': input.chatId,
-        'chat.type': chat.type,
-        'user.id': ctx.user.uuid,
-        'trpc.path': path,
-      });
-      throw new TRPCError({ code: 'FORBIDDEN' });
-    }
-
-    // The one trace of somebody reading or changing a chat they are not part of. Info: the
-    // admin panel offers no view for these chats, so this fires on a deliberate request only.
-    if (!SUPPORT_DESK_CHAT_TYPES.includes(chat.type)) {
-      logger.info('Chat outside the support desk accessed through the chat oversight', {
-        'chat.id': input.chatId,
-        'chat.type': chat.type,
-        'user.id': ctx.user.uuid,
-        'trpc.path': path,
-      });
-    }
-
+/** For what changes a chat without showing its messages: the chat oversight reaches every chat. */
+const chatSettingsProcedure = adminProcedure
+  .input(z.object({ chatId: z.uuid() }))
+  .use(async ({ ctx, input, path, next }) => {
+    await assertReachableChat(
+      ctx,
+      input.chatId,
+      path,
+      (user, type) => canOverseeAllChats(user) || canManageChatOfType(user, type),
+    );
     return next({ ctx });
   });
 
@@ -114,7 +128,7 @@ export const adminRouter = createTRPCRouter({
         .optional(),
     )
     .query(async ({ ctx, input }) => {
-      const { prisma } = ctx;
+      const { prisma, user } = ctx;
 
       const filters: Prisma.ChatWhereInput[] = [];
 
@@ -188,12 +202,18 @@ export const adminRouter = createTRPCRouter({
             name: m.user.name,
             uuid: m.userId,
           })),
+          // a member reads the chat in the app
+          canBeOpened:
+            PRIVATE_CHAT_TYPES.includes(chat.type) &&
+            !chat.chatMemberships.some((m) => m.userId === user.uuid),
         })),
         total,
         page,
         limit,
       };
     }),
+
+  openPrivateChat,
 
   // Support Chats
   listSupportChats: adminProcedure
@@ -384,7 +404,7 @@ export const adminRouter = createTRPCRouter({
       });
     }),
 
-  toggleChatCapability: adminChatProcedure
+  toggleChatCapability: chatSettingsProcedure
     .input(
       z.object({
         chatId: z.uuid(),
@@ -707,7 +727,7 @@ export const adminRouter = createTRPCRouter({
     .input(chatImageUploadInputSchema)
     .mutation(({ input }) => createChatImageUploadUrl(input)),
 
-  closeChat: adminChatProcedure
+  closeChat: chatSettingsProcedure
     .input(z.object({ chatId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
       const { prisma, user } = ctx;
@@ -838,7 +858,7 @@ export const adminRouter = createTRPCRouter({
       return updatedChat;
     }),
 
-  reopenChat: adminChatProcedure
+  reopenChat: chatSettingsProcedure
     .input(z.object({ chatId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
       const { prisma, user } = ctx;

@@ -1,6 +1,10 @@
 'use server';
 
 import { isFullAdmin } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import {
+  auditActorOf,
+  withAuditEvent,
+} from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
 import { mergeUsers } from '@/features/payload-cms/payload-cms/views/merge-users-data';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
@@ -46,7 +50,17 @@ export const mergeUsersAction = async (
     'auth.user_uuid': String(user.id),
   };
   try {
-    await mergeUsers(payload, sourceId, targetId);
+    await withAuditEvent(
+      {
+        ...auditActorOf(request),
+        area: 'access',
+        action: 'users-merged',
+        entity: 'collections/users',
+        targetId,
+        details: { mergedUser: sourceId },
+      },
+      async () => mergeUsers(payload, sourceId, targetId),
+    );
     logger.info('Merged two users', attributes);
     return { ok: true };
   } catch (error: unknown) {
