@@ -312,11 +312,12 @@ function fetchFromHitobito(url: string, options: RequestInit): Promise<Response>
 
 /**
  * Fetches the profile of the user an access token belongs to. The body is read as part of the
- * attempt, because the connection can still break after the headers arrived.
+ * attempt, because the connection can still break after the headers arrived. The body of a
+ * refusal is not read: nobody needs it, and a refresh must keep its new tokens without it.
  */
 async function fetchProfile(
   accessToken: string,
-): Promise<{ ok: boolean; status: number; body: string }> {
+): Promise<{ status: number; body: string | undefined }> {
   const url = `${HITOBITO_BASE_URL}/oauth/profile`;
   return await withRetry(url, async () => {
     const response = await fetchFromHitobito(url, {
@@ -325,7 +326,7 @@ async function fetchProfile(
         'X-Scope': 'with_roles',
       },
     });
-    return { ok: response.ok, status: response.status, body: await response.text() };
+    return { status: response.status, body: response.ok ? await response.text() : undefined };
   });
 }
 
@@ -548,7 +549,7 @@ async function doRefreshAccessToken(
     // After refreshing the token, we re-fetch the user profile to get updated groups
     const profileResponse = await fetchProfile(refreshedTokens.access_token);
 
-    if (profileResponse.ok) {
+    if (typeof profileResponse.body === 'string') {
       const profile = JSON.parse(profileResponse.body) as HitobitoProfile;
 
       // The Payload user is stored before the session answers with the new groups. The admin
@@ -697,7 +698,8 @@ export const authOptions: NextAuthConfig = {
       // As Hitobito uses the 'X-Scopes' header to pass the scopes, and not the 'scope' parameter,
       userinfo: {
         async request({ tokens }: { tokens: { access_token: string } }): Promise<HitobitoProfile> {
-          const { body } = await fetchProfile(tokens.access_token);
+          const { status, body } = await fetchProfile(tokens.access_token);
+          if (body === undefined) throw new Error(`Cevi.DB refused the profile with ${status}`);
           return JSON.parse(body) as HitobitoProfile;
         },
       },
