@@ -52,6 +52,8 @@ describe('service worker API routing', () => {
       '/api/trpc/upload.completeUserUpload?batch=1',
       'POST',
     ],
+    // it redirects to the native app's own URL scheme, which Brave refuses to a worker's fetch
+    ['the Cevi.DB login callback', '/api/auth/callback/cevi-db?code=abc&state=xyz', 'GET'],
     // it may hold what a guest reads through a link, which can be revoked at any time
     ['a concept page', '/konzepte/sicherheit', 'GET'],
     // Next.js redirects it to /api/users; answering it would cache that response.
