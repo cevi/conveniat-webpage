@@ -37,6 +37,13 @@ export const retryButtonTranslation: StaticTranslationString = {
   fr: 'Réessayer',
 };
 
+/** A login that could not start, or that came back from Cevi.DB with an error. */
+export const loginFailedTranslation: StaticTranslationString = {
+  de: 'Die Anmeldung mit Cevi.DB hat nicht geklappt. Versuch es bitte noch einmal.',
+  en: 'Signing in with Cevi.DB did not work. Please try again.',
+  fr: 'La connexion avec Cevi.DB n’a pas abouti. Réessaie s’il te plaît.',
+};
+
 export const offlineLongTextTranslation: StaticTranslationString = {
   en: "It looks like you've lost your internet connection. Please check your network settings or try again later.",
   de: 'Es sieht so aus, als hätten Sie Ihre Internetverbindung verloren. Bitte überprüfen Sie Ihre Netzwerkeinstellungen oder versuchen Sie es später erneut.',

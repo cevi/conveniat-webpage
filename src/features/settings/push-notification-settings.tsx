@@ -6,8 +6,8 @@ import { SettingsRow } from '@/features/settings/components/settings-row';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { usePushNotificationState } from '@/hooks/use-push-notification-state';
 import { type Locale, type StaticTranslationString } from '@/types/types';
+import { handleLogin } from '@/utils/login-handler';
 import { Bug, Check, Share2, X } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import type React from 'react';
 import { useCallback, useState } from 'react';
 
@@ -141,8 +141,8 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
     );
 
     if (isUnauthenticated) {
-      addLog('User not authenticated, triggering signIn()');
-      void signIn('cevi-db', { callbackUrl: globalThis.location.href });
+      addLog('User not authenticated, triggering the login');
+      handleLogin();
       return;
     }
 

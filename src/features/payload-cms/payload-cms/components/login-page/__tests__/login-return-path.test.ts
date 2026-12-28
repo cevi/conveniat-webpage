@@ -18,7 +18,7 @@ describe('resolveLoginReturnPath', () => {
 
   it('has no return page when the login started on the login page', () => {
     expect(
-      resolveLoginReturnPath(['https://conveniat27.ch/admin/login?error=Configuration']),
+      resolveLoginReturnPath(['https://conveniat27.ch/login?error=Configuration']),
     ).toBeUndefined();
     expect(resolveLoginReturnPath([undefined, ''])).toBeUndefined();
   });
@@ -32,14 +32,15 @@ describe('resolveLoginReturnPath', () => {
 });
 
 describe('returnsToAdminPanel', () => {
-  it('is the admin panel for a login without a return page and for admin pages', () => {
-    expect(returnsToAdminPanel(resolveLoginReturnPath([]))).toBe(true);
+  it('is the admin panel for its pages, its login page included', () => {
     expect(returnsToAdminPanel('/admin')).toBe(true);
     expect(returnsToAdminPanel('/admin/collections/forms')).toBe(true);
+    expect(returnsToAdminPanel('/admin/login?redirect=%2Fadmin%2Fcollections%2Fforms')).toBe(true);
   });
 
-  it('is not the admin panel for a page of the site', () => {
+  it('is not the admin panel for a page of the site or an unknown one', () => {
     expect(returnsToAdminPanel('/hof-dashboard')).toBe(false);
     expect(returnsToAdminPanel('/administration')).toBe(false);
+    expect(returnsToAdminPanel(resolveLoginReturnPath([]))).toBe(false);
   });
 });

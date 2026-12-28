@@ -18,6 +18,8 @@ jest.mock('next-auth/react', () => ({
   useSession: (): object => ({
     data: { user: { name: 'Lena Muster', email: 'lena@example.ch', uuid: 'user-a' } },
   }),
+  getProviders: jest.fn(() => Promise.resolve({ 'cevi-db': {} })),
+  getCsrfToken: jest.fn(() => Promise.resolve('token')),
   signIn: jest.fn(() => Promise.resolve()),
   signOut: jest.fn(() => Promise.resolve()),
 }));

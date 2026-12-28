@@ -6,8 +6,8 @@ import { readerText } from '@/features/wristbands/reader-texts';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { handleLogin } from '@/utils/login-handler';
 import { LogIn } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import type React from 'react';
 
 /**
@@ -32,9 +32,7 @@ export const SignInToWristbands: React.FC<{
             variant="primary"
             size="touch"
             className="w-full"
-            onClick={() =>
-              void signIn('cevi-db', { callbackUrl: callbackUrl ?? globalThis.location.href })
-            }
+            onClick={() => handleLogin(callbackUrl)}
           >
             <LogIn aria-hidden />
             {readerText('signIn', locale)}

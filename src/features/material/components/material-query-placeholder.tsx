@@ -14,22 +14,15 @@ import {
   type MaterialQueryErrorLike,
 } from '@/features/material/utils/query-errors';
 import type { StaticTranslationString } from '@/types/types';
+import { handleLogin } from '@/utils/login-handler';
 import { queryAvailability } from '@/utils/query-availability';
 import { LogIn } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import type React from 'react';
-import { useCallback } from 'react';
 
 const messages: Record<'forbidden' | 'notFound', StaticTranslationString> = {
   forbidden: labels.teamOnly,
   notFound: labels.notFound,
 };
-
-/** Signs in through Cevi.DB and comes back to the page the reader was on. */
-const useSignIn = (): (() => void) =>
-  useCallback((): void => {
-    void signIn('cevi-db', { callbackUrl: globalThis.location.href });
-  }, []);
 
 /**
  * What stands in for the data of a material query that has none: that it loads, or why it did
@@ -40,14 +33,13 @@ export const MaterialQueryPlaceholder: React.FC<{
   query: UnavailableQuery & { error: Pick<MaterialQueryErrorLike, 'data'> | null };
 }> = ({ query }) => {
   const locale = useMaterialLocale();
-  const login = useSignIn();
   const kind = getMaterialErrorKind(query.error);
 
   if (kind === 'signedOut') {
     return (
       <div className="flex flex-col items-center gap-3 px-4 py-8 text-center text-sm text-green-700">
         {labels.notSignedIn[locale]}
-        <MaterialButton onClick={login}>
+        <MaterialButton onClick={() => handleLogin()}>
           <LogIn aria-hidden />
           {labels.signIn[locale]}
         </MaterialButton>

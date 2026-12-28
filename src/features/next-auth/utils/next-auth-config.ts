@@ -855,7 +855,9 @@ export const authOptions: NextAuthConfig = {
   },
 
   pages: {
-    signIn: '/admin/login',
-    error: '/admin/login',
+    // The login page of the app and the website; it sends a login from the admin panel on to
+    // `/admin/login`.
+    signIn: '/login',
+    error: '/login',
   },
 };

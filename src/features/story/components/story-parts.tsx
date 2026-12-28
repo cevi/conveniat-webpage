@@ -7,9 +7,9 @@ import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { storyTexts } from '@/features/story/story-texts';
 import type { StoryAccess, StoryFigureSummary } from '@/features/story/types';
 import type { Locale } from '@/types/types';
+import { handleLogin } from '@/utils/login-handler';
 import { cn } from '@/utils/tailwindcss-override';
 import { Lock, LogIn } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import type React from 'react';
 
 const initialsOf = (name: string): string => {
@@ -101,11 +101,7 @@ export const StoryAccessGate: React.FC<{ access: StoryAccess; locale: Locale }> 
         title={storyTexts.signInTitle[locale]}
         description={storyTexts.leadersOnlyText[locale]}
         action={
-          <Button
-            variant="primary"
-            size="touch"
-            onClick={() => void signIn('cevi-db', { callbackUrl: globalThis.location.href })}
-          >
+          <Button variant="primary" size="touch" onClick={() => handleLogin()}>
             <LogIn aria-hidden />
             {storyTexts.signIn[locale]}
           </Button>

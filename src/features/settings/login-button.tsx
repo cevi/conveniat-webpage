@@ -3,8 +3,8 @@ import { Button } from '@/components/ui/buttons/button';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { handleLogin } from '@/utils/login-handler';
 import { LogIn } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import type React from 'react';
 
 const loginText: StaticTranslationString = {
@@ -21,9 +21,7 @@ export const LoginButton: React.FC = () => {
       variant="primary"
       size="touch"
       className="w-full"
-      onClick={() => {
-        void signIn('cevi-db', { callbackUrl: '/entrypoint' });
-      }}
+      onClick={() => handleLogin('/entrypoint')}
     >
       <LogIn aria-hidden="true" />
       {loginText[locale]}

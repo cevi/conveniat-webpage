@@ -7,9 +7,9 @@ import { PushNotificationSettings } from '@/features/settings/push-notification-
 import { writePreference } from '@/lib/preferences';
 import { createTestTrpc } from '@/trpc/test-trpc';
 import { assignLocation } from '@/utils/assign-location';
+import { handleLogin } from '@/utils/login-handler';
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { signIn } from 'next-auth/react';
 import React, { Activity } from 'react';
 
 jest.mock('@/utils/assign-location', () => ({ assignLocation: jest.fn() }));
@@ -26,7 +26,7 @@ jest.mock('next/navigation', () => ({
   useRouter: (): { push: jest.Mock } => mockRouter,
 }));
 
-jest.mock('next-auth/react', () => ({ signIn: jest.fn() }));
+jest.mock('@/utils/login-handler', () => ({ handleLogin: jest.fn() }));
 let mockAuthStatus = 'authenticated';
 jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => mockAuthStatus }));
 jest.mock('@/hooks/use-push-notification-state', () => ({
@@ -171,7 +171,7 @@ describe('PushNotificationSettings in the native app', () => {
 
     fireEvent.click(screen.getByRole('switch'));
 
-    expect(signIn).toHaveBeenCalledWith('cevi-db', { callbackUrl: globalThis.location.href });
+    expect(handleLogin).toHaveBeenCalledWith();
   });
 
   it('asks the app for the status again every time it is shown', async () => {

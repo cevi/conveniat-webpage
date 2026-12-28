@@ -19,9 +19,10 @@ import { useLeaderAccess } from '@/hooks/use-leader-access';
 import { useWristbandAccess } from '@/hooks/use-wristband-access';
 import { HitobitoNextAuthUserSchema } from '@/types/hitobito-next-auth-user';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { handleLogin } from '@/utils/login-handler';
 import type { LucideIcon } from 'lucide-react';
 import { LogIn, SlidersHorizontal } from 'lucide-react';
-import { signIn, useSession } from 'next-auth/react';
+import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import type React from 'react';
 import { useRef, useState } from 'react';
@@ -133,7 +134,7 @@ export const DashboardQuickAccess: React.FC<{
               <button
                 type="button"
                 className={tileClassName}
-                onClick={() => void signIn('cevi-db', { callbackUrl: '/entrypoint' })}
+                onClick={() => handleLogin('/entrypoint')}
               >
                 <TileContent icon={LogIn} label={signInLabel[locale]} />
               </button>

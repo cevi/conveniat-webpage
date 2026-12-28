@@ -8,6 +8,7 @@ import { photoContestErrorTexts } from '@/features/photo-contest/error-texts';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { handleLogin } from '@/utils/login-handler';
 import { isUnavailable, queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { userErrorMessage } from '@/utils/user-error-message';
@@ -24,7 +25,6 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { signIn } from 'next-auth/react';
 import Image from 'next/image';
 import { useParams } from 'next/navigation';
 import type React from 'react';
@@ -304,10 +304,6 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
     return false;
   }, [savedVotes, localVotes]);
 
-  const handleLogin = useCallback((): void => {
-    void signIn('cevi-db', { callbackUrl: globalThis.location.href });
-  }, []);
-
   const contestId = contest?.id;
 
   // Every tap writes through. The short delay coalesces a burst of taps into one request
@@ -514,7 +510,7 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
                 <LogIn className="text-conveniat-green size-4 shrink-0" />
                 <span>{t('loginHint')}</span>
               </div>
-              <Button type="button" variant="primary" size="touch" onClick={handleLogin}>
+              <Button type="button" variant="primary" size="touch" onClick={() => handleLogin()}>
                 {t('login')}
               </Button>
             </div>
