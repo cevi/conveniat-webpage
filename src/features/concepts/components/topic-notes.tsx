@@ -18,9 +18,12 @@ import {
   PassageNote,
   PinNote,
 } from '@/features/concepts/components/note';
+import type { PlacedNote } from '@/features/concepts/hooks/use-fitting-notes';
 import { useFittingNotes } from '@/features/concepts/hooks/use-fitting-notes';
+import { questionAnchor } from '@/features/concepts/markdown/visible-topics';
 import { conceptText } from '@/features/concepts/texts';
 import { PASSAGE_DRAFT, questionDraft, SPOT_DRAFT } from '@/features/concepts/utils/draft-store';
+import { lineOfPassage } from '@/features/concepts/utils/page-text';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
 import { useState } from 'react';
@@ -28,6 +31,9 @@ import { useState } from 'react';
 const hasAnswers = (context: ConceptContextValue, questionKey: string): boolean =>
   questionFeedback(context, questionKey).entries.length > 0 ||
   (context.drafts.texts[questionDraft(questionKey)] !== undefined && !context.page.isPreview);
+
+const boxOf = (sheet: Element, selector: string): DOMRect | undefined =>
+  sheet.querySelector(selector)?.getBoundingClientRect();
 
 /** A comment that was begun in a picture that is closed again, and leads back to it. */
 const BegunNote: React.FC<{ picture: string }> = ({ picture }) => {
@@ -50,9 +56,10 @@ const BegunNote: React.FC<{ picture: string }> = ({ picture }) => {
 };
 
 /**
- * What readers wrote about a topic, a line each: the comments on its text and pictures by their
- * number, then the answers to its questions. Beside the sheet it takes no more room than the sheet has, so the text of the
- * concept stays together; the rest is behind a button.
+ * What readers wrote about a topic, a line each: the comments on its text and pictures and the
+ * answers to its questions. Beside the sheet each stands next to what it is about, and together
+ * they never make the topic higher, so the text of the concept stays together; the rest is behind a
+ * button. On a phone they follow the topic, the comments by their number.
  */
 export const TopicNotes: React.FC<{
   /** the key of the topic, or `TASKS_PLACE` */
@@ -79,24 +86,56 @@ export const TopicNotes: React.FC<{
   const comments = [
     ...feedback.pins
       .filter(({ picture }) => pictureKeys.includes(picture))
-      .map((pin) => ({ ...pin, content: <PinNote pin={pin} /> })),
+      .map((pin) => ({
+        ...pin,
+        content: <PinNote pin={pin} />,
+        findLine: (sheet: Element): DOMRect | undefined =>
+          boxOf(sheet, `[data-pin="${CSS.escape(pin.id)}"]`),
+      })),
     ...feedback.passages
       .filter((comment) => comment.place === place)
-      .map((comment) => ({ ...comment, content: <PassageNote passage={comment} /> })),
+      .map((comment) => ({
+        ...comment,
+        content: <PassageNote passage={comment} />,
+        findLine: (): DOMRect | undefined => lineOfPassage(place, comment),
+      })),
   ].toSorted((one, other) => one.number - other.number);
-  const notes = [
+  const notes: (PlacedNote & { content: React.ReactNode })[] = [
     ...(newPassage === undefined
       ? []
-      : [{ name: PASSAGE_DRAFT, content: <NewPassageNote passage={newPassage} /> }]),
+      : [
+          {
+            name: PASSAGE_DRAFT,
+            content: <NewPassageNote passage={newPassage} />,
+            findLine: () => lineOfPassage(place, newPassage),
+          },
+        ]),
     ...(begunIn === undefined
       ? []
-      : [{ name: SPOT_DRAFT, content: <BegunNote picture={begunIn} /> }]),
-    ...comments.map(({ id, content }) => ({ name: id, content })),
+      : [
+          {
+            name: SPOT_DRAFT,
+            content: <BegunNote picture={begunIn} />,
+            findLine: (sheet: Element) => boxOf(sheet, `[data-picture="${CSS.escape(begunIn)}"]`),
+          },
+        ]),
+    ...comments.map(({ id, content, findLine }) => ({ name: id, content, findLine })),
     ...questionKeys
       .filter((key) => hasAnswers(context, key))
-      .map((key) => ({ name: answersNote(key), content: <AnswersNote questionKey={key} /> })),
+      .map((key) => ({
+        name: answersNote(key),
+        content: <AnswersNote questionKey={key} />,
+        findLine: (sheet: Element) =>
+          boxOf(sheet, `#${CSS.escape(questionAnchor(key))} [data-label]`),
+      })),
   ];
-  const { column, list, fitting } = useFittingNotes(notes.length, NOTE_LINE_HEIGHT);
+  const { column, list, fitting, places } = useFittingNotes(
+    notes,
+    NOTE_LINE_HEIGHT,
+    newPassage === undefined ? openNote : PASSAGE_DRAFT,
+  );
+  // the label goes with the first note
+  const first = Object.values(places).find(({ order }) => order === 0)?.space ?? 0;
 
   // the open note always stays, so it takes the place of the last one that fits
   const shown = new Set(notes.slice(0, fitting).map(({ name }) => name));
@@ -114,7 +153,12 @@ export const TopicNotes: React.FC<{
   return (
     <div
       ref={column}
-      className={cn('py-[18px]', !isFree && 'sm:absolute sm:inset-x-0 sm:top-0')}
+      data-notes
+      className={cn(
+        'py-[18px] sm:pt-(--space) sm:pb-[10px]',
+        !isFree && 'sm:absolute sm:inset-x-0 sm:top-0 sm:z-1',
+      )}
+      style={{ '--space': `${first}px` } as React.CSSProperties}
       hidden={notes.length === 0}
     >
       <aside aria-label={conceptText('fromReaders', locale)}>
@@ -125,7 +169,20 @@ export const TopicNotes: React.FC<{
         </p>
         <div ref={list} className="grid grid-cols-[minmax(0,1fr)] gap-[6px]">
           {notes.map(({ name, content }) => (
-            <div key={name} className={cn(!isFree && !shown.has(name) && 'sm:hidden')}>
+            <div
+              key={name}
+              data-name={name}
+              style={
+                {
+                  '--order': places[name]?.order ?? 0,
+                  '--space': `${places[name]?.order === 0 ? 0 : (places[name]?.space ?? 0)}px`,
+                } as React.CSSProperties
+              }
+              className={cn(
+                'sm:order-(--order) sm:mt-(--space)',
+                !isFree && !shown.has(name) && 'sm:hidden',
+              )}
+            >
               {/* the open picture shows its comments itself, and a field exists only once */}
               {shownPicture === undefined && content}
             </div>

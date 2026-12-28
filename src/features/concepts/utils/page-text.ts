@@ -88,6 +88,18 @@ export const rangesOf = (place: string, passage: PassageQuote): Range[] => {
   return ranges;
 };
 
+/** Where the first line of a passage is, or of the closed part of a settled question it is in. */
+export const lineOfPassage = (place: string, passage: PassageQuote): DOMRect | undefined => {
+  const [range] = rangesOf(place, passage);
+  return (
+    range?.getClientRects()[0] ??
+    range?.startContainer.parentElement
+      ?.closest('details')
+      ?.querySelector('summary')
+      ?.getBoundingClientRect()
+  );
+};
+
 /** Goes to a passage, or to its topic when the page hides it, like in a settled question. */
 export const scrollToPassage = (place: string, passage: PassageQuote): void => {
   const target = rangesOf(place, passage)[0]?.startContainer.parentElement ?? scopeOf(place);

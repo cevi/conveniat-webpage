@@ -81,6 +81,7 @@ const Pin: React.FC<{ pin: ConceptPin; isHighlighted: boolean; label: string }> 
   return (
     <button
       type="button"
+      data-pin={pin.id}
       aria-label={label}
       onClick={() => showNote(pin.id)}
       className={cn(
@@ -204,7 +205,7 @@ export const CommentPicture: React.FC<{
   const { page, openPicture, shownPicture } = useConcept();
   const topicKey = page.pictures.find(({ key }) => key === picture.key)?.topicKey ?? '';
   return (
-    <figure>
+    <figure data-picture={picture.key}>
       <PictureFrame
         picture={picture}
         marks={marks}
