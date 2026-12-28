@@ -1,6 +1,7 @@
 'use client';
 
 import { ACCESS_OVERVIEW_USER_PARAMETER } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
+import { toNameWithEmail } from '@/features/payload-cms/payload-cms/utils/user-display-name';
 import type { ReactSelectOption } from '@payloadcms/ui';
 import { ReactSelect, toast } from '@payloadcms/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -17,7 +18,9 @@ interface UserOption extends ReactSelectOption<string> {
 
 interface FoundUser {
   id: string;
-  displayName?: string | null;
+  fullName?: string;
+  nickname?: string | null;
+  email?: string;
 }
 
 /**
@@ -49,7 +52,7 @@ const useUserSearch = (
         const query = stringify({
           depth: 0,
           limit: MAX_RESULTS,
-          select: { displayName: true },
+          select: { fullName: true, nickname: true, email: true },
           sort: 'fullName',
           where: {
             or: ['fullName', 'nickname', 'email'].map((field) => ({ [field]: { like: trimmed } })),
@@ -63,7 +66,7 @@ const useUserSearch = (
             setOptions(
               (result.docs ?? []).map((user) => ({
                 value: user.id,
-                label: user.displayName ?? user.id,
+                label: toNameWithEmail(user),
               })),
             );
             setIsLoading(false);

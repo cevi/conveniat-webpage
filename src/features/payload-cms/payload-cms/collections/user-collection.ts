@@ -2,8 +2,11 @@ import {
   canOpenAdminPanel,
   canReadUser,
   getAdminPanelGroupIds,
-  hasAdminOrWebAccess,
+  isFullAdmin,
   isFullAdminUser,
+  Roles,
+  USER_NAME_ROLES,
+  userFieldAccess,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { syncForumKernteamOfUser } from '@/features/payload-cms/payload-cms/chat-channels/forum-kernteam';
@@ -16,12 +19,16 @@ import {
   findRegisteredHoefe,
   toHofIds,
 } from '@/features/payload-cms/payload-cms/utils/hof-membership';
+import {
+  toDisplayName,
+  UNNAMED_USER,
+} from '@/features/payload-cms/payload-cms/utils/user-display-name';
 import type { User } from '@/features/payload-cms/payload-types';
 import prisma from '@/lib/db/prisma';
 import { getAuthenticateUsingCeviDB } from '@/utils/auth-helpers';
 import { formatUserFullName } from '@/utils/format-user-name';
 import { PROFILE_PICTURE_UPLOAD_CONTEXT } from '@/utils/profile-picture-url';
-import type { CollectionAfterChangeHook, CollectionConfig } from 'payload';
+import type { CollectionAfterChangeHook, CollectionConfig, Field } from 'payload';
 
 const syncUserToPostgres: CollectionAfterChangeHook<User> = async ({
   doc,
@@ -209,7 +216,8 @@ export const UserCollection: CollectionConfig = {
     read: canReadUser,
     create: () => false,
     delete: () => false,
-    update: hasAdminOrWebAccess,
+    // the fields say it again: a right given in the admin panel widens this rule, not theirs
+    update: isFullAdmin,
   },
   /**
    * What a user becomes when another document populates it. The local API skips access checks,
@@ -230,8 +238,11 @@ export const UserCollection: CollectionConfig = {
     groupBy: true,
     /** this is broken with our localized versions */
     disableCopyToLocale: true,
-    defaultColumns: ['nickname', 'fullName', 'email', 'presentAtCamp', 'adminPanelAccess'],
-    listSearchableFields: ['nickname', 'fullName', 'email'],
+    // Payload leaves out the columns a person may not read
+    defaultColumns: ['nickname', 'fullName', 'hoefe', 'email', 'presentAtCamp', 'adminPanelAccess'],
+    // Only fields everyone in `USER_NAME_ROLES` reads: Payload refuses the whole search over one
+    // that is not. Full admins find an email with a filter.
+    listSearchableFields: ['nickname', 'fullName'],
   },
   auth: {
     disableLocalStrategy: true,
@@ -257,70 +268,26 @@ export const UserCollection: CollectionConfig = {
                 hidden: true,
               },
               hooks: {
-                beforeChange: [
-                  ({ data, siblingData }): string => {
-                    const rawData = siblingData as Record<string, unknown> | undefined;
-                    const fallbackData = data as Record<string, unknown> | undefined;
-                    const userData = rawData ?? fallbackData ?? {};
-                    const email =
-                      typeof userData['email'] === 'string' ? userData['email'] : undefined;
-                    const fullName =
-                      typeof userData['fullName'] === 'string' ? userData['fullName'] : undefined;
-                    const nickname =
-                      typeof userData['nickname'] === 'string' ? userData['nickname'] : undefined;
-
-                    const nameString = formatUserFullName(fullName, nickname);
-                    if (typeof email === 'string' && email !== '') {
-                      return nameString === '' ? email : `${nameString} (${email})`;
-                    }
-                    return nameString === '' ? 'Unnamed User' : nameString;
-                  },
-                ],
+                beforeChange: [({ siblingData }): string => toDisplayName(siblingData)],
                 afterRead: [
                   async ({ value, data, req }): Promise<string> => {
-                    if (typeof value === 'string' && value !== '') {
+                    // A stored title can hold the email: a server of the previous release still
+                    // running during a rollout writes one, and the cleanup on start can fail.
+                    if (typeof value === 'string' && value !== '' && !value.includes('@')) {
                       return value;
                     }
-                    if (!data) return 'Unnamed User';
+                    const user = (data ?? {}) as Partial<User>;
+                    if ('fullName' in user || 'nickname' in user) return toDisplayName(user);
+                    if (user.id === undefined) return UNNAMED_USER;
 
-                    const user = data as Record<string, unknown>;
-                    const email = typeof user['email'] === 'string' ? user['email'] : undefined;
-                    const fullName =
-                      typeof user['fullName'] === 'string' ? user['fullName'] : undefined;
-                    const nickname =
-                      typeof user['nickname'] === 'string' ? user['nickname'] : undefined;
-
-                    if ('email' in user || 'fullName' in user || 'nickname' in user) {
-                      const nameString = formatUserFullName(fullName, nickname);
-                      if (typeof email === 'string' && email !== '') {
-                        return nameString === '' ? email : `${nameString} (${email})`;
-                      }
-                      if (nameString !== '') return nameString;
-                    }
-
-                    const id = user['id'];
-                    if (typeof id === 'string' && id !== '') {
-                      try {
-                        const fullUser = await req.payload.findByID({
-                          collection: 'users',
-                          id: id,
-                          depth: 0,
-                        });
-                        const dbEmail = fullUser.email as string | undefined;
-                        const dbFullName = fullUser.fullName as string | undefined;
-                        const dbNickname = fullUser.nickname as string | undefined;
-                        const nameString = formatUserFullName(dbFullName, dbNickname);
-                        if (typeof dbEmail === 'string' && dbEmail !== '') {
-                          return nameString === '' ? dbEmail : `${nameString} (${dbEmail})`;
-                        }
-                        if (nameString !== '') return nameString;
-                      } catch {
-                        // Fall back if user not found or db error
-                      }
-                      return `User ${id}`;
-                    }
-
-                    return 'Unnamed User';
+                    const stored = await req.payload.findByID({
+                      collection: 'users',
+                      id: user.id,
+                      depth: 0,
+                      disableErrors: true,
+                      select: { fullName: true, nickname: true },
+                    });
+                    return toDisplayName(stored ?? {});
                   },
                 ],
               },
@@ -331,6 +298,7 @@ export const UserCollection: CollectionConfig = {
               type: 'number',
               required: false,
               access: {
+                read: userFieldAccess(),
                 update: () => false,
               },
               admin: {
@@ -342,6 +310,7 @@ export const UserCollection: CollectionConfig = {
             },
             {
               name: 'adminPanelAccess',
+              access: { read: userFieldAccess() },
               label: 'Admin Panel Access',
               type: 'checkbox',
               defaultValue: false,
@@ -375,6 +344,7 @@ export const UserCollection: CollectionConfig = {
               type: 'email',
               required: true,
               access: {
+                read: userFieldAccess(),
                 update: () => false,
               },
               admin: {
@@ -417,6 +387,7 @@ export const UserCollection: CollectionConfig = {
               required: false,
               defaultValue: [],
               access: {
+                read: userFieldAccess(),
                 update: () => false,
               },
               admin: {
@@ -469,6 +440,7 @@ export const UserCollection: CollectionConfig = {
               index: true,
               label: { en: 'Höfe', de: 'Höfe', fr: 'Hofs' },
               access: {
+                read: userFieldAccess(Roles.WebCoreTeam, Roles.HelperPool),
                 update: () => false,
               },
               admin: {
@@ -488,6 +460,7 @@ export const UserCollection: CollectionConfig = {
               index: true,
               label: { en: 'AVP of', de: 'AVP von', fr: 'AVP de' },
               access: {
+                read: userFieldAccess(),
                 update: () => false,
               },
               admin: {
@@ -506,6 +479,8 @@ export const UserCollection: CollectionConfig = {
               hasMany: true,
               label: { en: 'Functions', de: 'Funktionen', fr: 'Fonctions' },
               access: {
+                // the list of functions shows its holders to the same roles, and filters the users by this
+                read: userFieldAccess(...USER_NAME_ROLES),
                 update: () => false,
               },
               admin: {
@@ -519,6 +494,7 @@ export const UserCollection: CollectionConfig = {
             },
             {
               name: 'description',
+              access: { read: userFieldAccess(), update: isFullAdmin },
               label: 'Description',
               type: 'text',
               required: false,
@@ -528,6 +504,7 @@ export const UserCollection: CollectionConfig = {
             },
             {
               name: 'presentAtCamp',
+              access: { read: userFieldAccess(Roles.HelperPool), update: isFullAdmin },
               label: {
                 en: 'Present at Campsite',
                 de: 'Auf dem Lagerplatz anwesend',
@@ -541,6 +518,7 @@ export const UserCollection: CollectionConfig = {
             },
             {
               name: 'presenceLogs',
+              access: { read: userFieldAccess() },
               type: 'join',
               collection: 'presence-logs',
               on: 'user',
@@ -578,6 +556,7 @@ export const UserCollection: CollectionConfig = {
     },
     {
       name: 'profilePictureVersion',
+      access: { read: userFieldAccess(), update: isFullAdmin },
       type: 'text',
       label: { en: 'Profile picture', de: 'Profilbild', fr: 'Photo de profil' },
       hooks: {
@@ -612,6 +591,7 @@ export const UserCollection: CollectionConfig = {
       fields: [
         {
           name: 'hidden',
+          access: { read: userFieldAccess(), update: isFullAdmin },
           label: {
             en: 'Not findable in the chat',
             de: 'Im Chat nicht auffindbar',
@@ -629,6 +609,7 @@ export const UserCollection: CollectionConfig = {
         },
         {
           name: 'testAccount',
+          access: { read: userFieldAccess(), update: isFullAdmin },
           label: { en: 'Test account', de: 'Testkonto', fr: 'Compte de test' },
           type: 'checkbox',
           defaultValue: false,
@@ -642,6 +623,6 @@ export const UserCollection: CollectionConfig = {
         },
       ],
     },
-    LastEditedByUserField,
+    { ...LastEditedByUserField, access: { read: userFieldAccess() } } as Field,
   ],
 };
