@@ -36,14 +36,20 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { campClockOf } from '@/utils/camp-clock';
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 const foundEventsText: StaticTranslationString = {
   en: 'Found {{count}} event{{plural}} for ',
   de: '{{count}} Veranstaltung{{plural}} gefunden für ',
   fr: '{{count}} événement{{plural}} trouvé{{plural}} pour ',
+};
+
+const refreshFailedText: StaticTranslationString = {
+  en: 'Could not refresh the programme.',
+  de: 'Das Programm konnte nicht aktualisiert werden.',
+  fr: 'Impossible d’actualiser le programme.',
 };
 
 interface ScheduleComponentProperties {
@@ -66,8 +72,9 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
   renderBesideList,
 }) => {
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const locale = useCurrentLocale(i18nConfig) as Locale;
-  const { starredEntries, toggleStar } = useStar();
+  const { starredEntries, toggleStar, syncStars } = useStar();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const isOnline = useOnlineStatus();
@@ -219,6 +226,16 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
     </SetHeaderActions>
   );
 
+  const handleRefresh = useCallback(async (): Promise<void> => {
+    await Promise.all([
+      queryClient.invalidateQueries(
+        { queryKey: trpc.schedule.pathKey(), refetchType: 'active' },
+        { throwOnError: true },
+      ),
+      syncStars(),
+    ]);
+  }, [queryClient, syncStars, trpc]);
+
   // Show loading skeleton while fetching data
   if (isLoading && effectiveScheduleEntries.length === 0) {
     return (
@@ -239,6 +256,8 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
         currentDate={currentDate}
         locale={locale}
         onDateSelect={actions.handleDateSelect}
+        onRefresh={handleRefresh}
+        refreshErrorMessage={refreshFailedText[locale]}
       >
         {headerActions}
 
