@@ -242,6 +242,7 @@ export const conceptTexts = {
     fr: 'Avec tes propres réponses.',
   },
   downloadPdf: { de: 'PDF herunterladen', en: 'Download PDF', fr: 'Télécharger le PDF' },
+  creatingPdf: { de: 'PDF wird erstellt …', en: 'Creating the PDF …', fr: 'Création du PDF …' },
   exportFailed: {
     de: 'Das PDF konnte nicht erstellt werden. Versuche es nochmals.',
     en: 'The PDF could not be created. Try again.',

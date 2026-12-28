@@ -10,7 +10,7 @@ import { Intro } from '@/features/concepts/components/intro';
 import { Leftovers } from '@/features/concepts/components/leftovers';
 import { PageNotices } from '@/features/concepts/components/page-notices';
 import { Passages } from '@/features/concepts/components/passages';
-import { PdfButton, PdfPanel } from '@/features/concepts/components/pdf-export';
+import { PdfExport } from '@/features/concepts/components/pdf-export';
 import { QuestionLinks } from '@/features/concepts/components/question-links';
 import { SheetRow } from '@/features/concepts/components/sheet-row';
 import { TaskList } from '@/features/concepts/components/task-list';
@@ -52,7 +52,6 @@ const useOpened = (): Opened => {
 };
 
 const PageHead: React.FC<{ page: ConceptPageData }> = ({ page }) => {
-  const [isExporting, setIsExporting] = useState(false);
   const { title, locale, publishedAt, viewer, isPreview } = page;
   const seesOthers = viewer.kind === 'user' || viewer.seesOthers;
   return (
@@ -62,19 +61,19 @@ const PageHead: React.FC<{ page: ConceptPageData }> = ({ page }) => {
           {conceptText('preview', locale)}
         </p>
       )}
-      <header className="flex items-start justify-between gap-x-[18px] gap-y-[4px] max-lg:mb-[12px] max-lg:flex-wrap">
-        <h1 className="text-heading font-body mb-[8px] text-[24px] leading-[1.18] font-bold text-balance sm:text-[28px]">
+      {/* the buttons go below a title they would squeeze into a narrow column */}
+      <header className="mb-[12px] flex flex-wrap items-start justify-between gap-x-[18px] gap-y-[4px]">
+        <h1 className="text-heading font-body mb-[8px] min-w-[min(100%,340px)] flex-1 text-[24px] leading-[1.18] font-bold text-balance sm:text-[28px]">
           {title}
         </h1>
         {!isPreview && (
           <div className="flex shrink-0 flex-wrap gap-[8px]">
             <Intro />
             <EditButton />
-            <PdfButton isOpen={isExporting} onToggle={() => setIsExporting((isOpen) => !isOpen)} />
+            <PdfExport />
           </div>
         )}
       </header>
-      {isExporting && <PdfPanel />}
       <p className="text-heading mb-[14px] inline-block rounded-full border border-[#cfd9d3] px-[11px] py-[4px] text-[14px] font-semibold">
         {publishedAt === undefined
           ? conceptText('notPublished', locale)

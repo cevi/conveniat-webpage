@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/buttons/button';
 import { useConcept } from '@/features/concepts/components/concept-context';
+import { ConceptDialog, dialogTitleClassName } from '@/features/concepts/components/concept-dialog';
 import { mutedClassName } from '@/features/concepts/components/concept-styles';
 import { useMayEdit } from '@/features/concepts/components/edit-bar';
 import { useIntro } from '@/features/concepts/hooks/use-intro';
@@ -68,41 +69,30 @@ const IntroDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { locale, viewer, pictures, tasks } = page;
   const title = conceptText('introTitle', locale);
   return (
-    <dialog
-      ref={dialog}
-      aria-label={title}
-      onClose={onClose}
-      onClick={(event) => {
-        // the dark ground around the dialog
-        if (event.target === event.currentTarget) event.currentTarget.close();
-      }}
-      className="m-auto max-h-[94dvh] w-[460px] max-w-[94vw] overflow-y-auto overscroll-contain rounded-[16px] bg-white text-[15px] leading-[1.5] text-[#22322a] shadow-2xl backdrop:bg-[#1c2923]/60 max-sm:mb-0 max-sm:w-screen max-sm:max-w-none max-sm:rounded-b-none"
-    >
-      <div className="grid gap-[16px] p-[18px] max-sm:pb-[max(18px,env(safe-area-inset-bottom))] sm:p-[24px]">
-        {pictures.length > 0 && <IntroPicture />}
-        <h2 className="text-heading font-body text-[21px] leading-[1.25] font-bold">{title}</h2>
-        <ul className="grid gap-[13px]">
-          <Row icon={Highlighter} title="introPassages" hint="introPassagesHint" />
-          {pictures.length > 0 && (
-            <Row icon={MessageSquarePlus} title="introPictures" hint="introPicturesHint" />
-          )}
-          {tasks.length > 0 && viewer.kind === 'user' && (
-            <Row icon={ClipboardCheck} title="introTasks" hint="introTasksHint" />
-          )}
-          {mayEdit && <Row icon={PencilLine} title="introText" hint="introTextHint" />}
-        </ul>
-        <p className={mutedClassName}>{conceptText('processing', locale)}</p>
-        <Button
-          variant="primary"
-          size="touch"
-          className="h-[46px] w-full"
-          autoFocus
-          onClick={() => dialog.current?.close()}
-        >
-          {conceptText('introStart', locale)}
-        </Button>
-      </div>
-    </dialog>
+    <ConceptDialog dialog={dialog} title={title} onClose={onClose}>
+      {pictures.length > 0 && <IntroPicture />}
+      <h2 className={dialogTitleClassName}>{title}</h2>
+      <ul className="grid gap-[13px]">
+        <Row icon={Highlighter} title="introPassages" hint="introPassagesHint" />
+        {pictures.length > 0 && (
+          <Row icon={MessageSquarePlus} title="introPictures" hint="introPicturesHint" />
+        )}
+        {tasks.length > 0 && viewer.kind === 'user' && (
+          <Row icon={ClipboardCheck} title="introTasks" hint="introTasksHint" />
+        )}
+        {mayEdit && <Row icon={PencilLine} title="introText" hint="introTextHint" />}
+      </ul>
+      <p className={mutedClassName}>{conceptText('processing', locale)}</p>
+      <Button
+        variant="primary"
+        size="touch"
+        className="h-[46px] w-full"
+        autoFocus
+        onClick={() => dialog.current?.close()}
+      >
+        {conceptText('introStart', locale)}
+      </Button>
+    </ConceptDialog>
   );
 };
 
