@@ -5,12 +5,14 @@ import {
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { awaitMcpResponse } from '@/features/payload-cms/payload-cms/plugins/mcp/await-mcp-response';
+import { campMapDescription } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-camp-map-description';
 import { withFullKeyUser } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-user';
 import {
   createPublishingTool,
   PUBLISHING_TOOL_NAME,
   rememberKeyAccessSettings,
 } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-publishing-tool';
+import { mcpRefusesIrreversibleWrites } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-refuse-irreversible-writes';
 import { recordMcpEvent } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-telemetry';
 import { mcpWritesDraftsOnly } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-writes-drafts-only';
 import { mcpPlugin } from '@payloadcms/plugin-mcp';
@@ -96,6 +98,39 @@ const publishingToggleDescription = {
     "ce qu'une personne de la rédaction le publie.",
 };
 
+const liveMapWritesDescription = {
+  en:
+    'The camp map has no drafts: whatever the client writes is on the map in the app at ' +
+    'once, and the previous state is not kept.',
+  de:
+    'Die Lagerplatzkarte kennt keine Entwürfe: Was der Client schreibt, steht sofort auf der ' +
+    'Karte in der App, und der vorherige Stand bleibt nicht erhalten.',
+  fr:
+    'La carte du camp ne connaît pas de brouillons : ce que le client écrit apparaît tout de ' +
+    "suite sur la carte de l'app, et l'état précédent n'est pas conservé.",
+};
+
+/**
+ * Says at the create and update checkbox of the camp map that these writes skip the drafts,
+ * unlike those of every other collection on the key.
+ */
+const withLiveMapWritesWarning = (field: Field): Field => {
+  if (field.type === 'collapsible') {
+    return { ...field, fields: field.fields.map((child) => withLiveMapWritesWarning(child)) };
+  }
+  if (field.type !== 'group' || !('name' in field) || field.name !== 'campMapAnnotations') {
+    return field;
+  }
+  return {
+    ...field,
+    fields: field.fields.map((child) =>
+      child.type === 'checkbox' && (child.name === 'create' || child.name === 'update')
+        ? { ...child, admin: { ...child.admin, description: liveMapWritesDescription } }
+        : child,
+    ),
+  };
+};
+
 /**
  * The plugin adds one checkbox per custom tool and ticks it by default, which would hand
  * publishing to every existing key on deploy. Untick it and give it a readable label.
@@ -128,13 +163,17 @@ const publishingToggleOffByDefault = (field: Field): Field => {
  * keys are managed in the admin panel under the `MCP API Keys` collection, where an admin
  * can additionally allow or disallow every single capability enabled below, per key.
  *
- * Only the collections requested are exposed: `forms` (the form builder), `generic-page`
- * and `helper-jobs`. `delete` is deliberately left off for all — a deletion through an MCP
- * client is irreversible and cannot be reviewed like a draft can. Flip the flag here if
- * that is ever wanted; the per-key toggles only appear for capabilities enabled here.
+ * Only the collections requested are exposed: `forms` (the form builder), `generic-page`,
+ * `helper-jobs` and `camp-map-annotations`. `delete` is deliberately left off for all — a
+ * deletion through an MCP client is irreversible and cannot be reviewed like a draft can. Flip
+ * the flag here if that is ever wanted; the per-key toggles only appear for capabilities enabled
+ * here.
  *
- * On top of that, `setPublishingStatus` publishes and unpublishes documents of these
- * collections (see `createPublishingTool`). It is off per key until an admin ticks it.
+ * On top of that, `setPublishingStatus` publishes and unpublishes documents of the collections
+ * with drafts (see `createPublishingTool`). It is off per key until an admin ticks it.
+ *
+ * `camp-map-annotations` has no drafts, so a write to it is live at once. The tools, the server
+ * instructions and the checkboxes on the key all say so.
  *
  * @see https://payloadcms.com/docs/plugins/mcp
  */
@@ -180,6 +219,15 @@ const configuredMcpPlugin = mcpPlugin({
         update: true,
       },
     },
+    'camp-map-annotations': {
+      description: campMapDescription,
+      enabled: {
+        create: true,
+        delete: false,
+        find: true,
+        update: true,
+      },
+    },
   },
   overrideAuth: (request, getDefaultMcpAccessSettings) =>
     rememberKeyAccessSettings(request, async (overrideApiKey) =>
@@ -193,10 +241,11 @@ const configuredMcpPlugin = mcpPlugin({
       instructions:
         'This server exposes the content of the conveniat27 website (a Payload CMS). ' +
         'Content is localized: pass an explicit `locale` (de, fr or en) when reading or ' +
-        'writing, otherwise the default locale (de) is used. Every collection is ' +
-        'draft-enabled: creates and updates are saved as drafts and need to be published ' +
+        'writing, otherwise the default locale (de) is used. Creates and ' +
+        'updates of pages, forms and helper jobs are saved as drafts and need to be published ' +
         `before they go live, either by an editor or, if this key allows it, with the ` +
-        `\`${PUBLISHING_TOOL_NAME}\` tool.`,
+        `\`${PUBLISHING_TOOL_NAME}\` tool. The camp map (camp-map-annotations) has no ` +
+        'drafts: what you write there is live in the app at once and cannot be undone.',
       serverInfo: {
         name: 'conveniat27 CMS',
         version: '1.0.0',
@@ -243,7 +292,7 @@ const configuredMcpPlugin = mcpPlugin({
               admin: { description: userFieldDescription },
               defaultValue: defaultToCurrentUser,
             }
-          : publishingToggleOffByDefault(field),
+          : withLiveMapWritesWarning(publishingToggleOffByDefault(field)),
       ),
       {
         name: 'connectorInstructions',
@@ -269,9 +318,10 @@ const configuredMcpPlugin = mcpPlugin({
 
 /**
  * The configured plugin, with its endpoint made to wait for the tool call so cache
- * revalidation from content hooks is applied (see `awaitMcpResponse`), and with every write
- * saved as a draft (see `mcpWritesDraftsOnly`).
+ * revalidation from content hooks is applied (see `awaitMcpResponse`), with every write to a
+ * collection with drafts saved as one (see `mcpWritesDraftsOnly`), and without the updates that
+ * trash a document or change a whole live collection (see `mcpRefusesIrreversibleWrites`).
  */
-export const mcpPluginConfiguration: Plugin = mcpWritesDraftsOnly(
-  awaitMcpResponse(configuredMcpPlugin),
+export const mcpPluginConfiguration: Plugin = mcpRefusesIrreversibleWrites(
+  mcpWritesDraftsOnly(awaitMcpResponse(configuredMcpPlugin)),
 );

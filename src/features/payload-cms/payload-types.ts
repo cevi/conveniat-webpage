@@ -802,16 +802,14 @@ export interface CampMapAnnotation {
    */
   geometry?: [number, number] | null;
   /**
-   * Enter the coordinates for the polygon. A closed polygon requires at least 3 points.
+   * The corners of the area in order along its outline, at least 3. The outline closes by itself, so the first corner is not repeated at the end.
    */
   polygonCoordinates?:
     | {
+        longitude: number;
+        latitude: number;
         [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
+      }[]
     | null;
   /**
    * If checked, the title is shown next to the marker as soon as the map is zoomed in far enough.
@@ -5844,6 +5842,20 @@ export interface PayloadMcpApiKey {
      */
     update?: boolean | null;
   };
+  campMapAnnotations?: {
+    /**
+     * Allow clients to find camp-map-annotations.
+     */
+    find?: boolean | null;
+    /**
+     * The camp map has no drafts: whatever the client writes is on the map in the app at once, and the previous state is not kept.
+     */
+    create?: boolean | null;
+    /**
+     * The camp map has no drafts: whatever the client writes is on the map in the app at once, and the previous state is not kept.
+     */
+    update?: boolean | null;
+  };
   'payload-mcp-tool'?: {
     /**
      * Lets the client put drafts live and take documents offline, one locale at a time. Without it, everything the client writes waits as a draft for an editor.
@@ -9351,6 +9363,13 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         update?: T;
       };
   helperJobs?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
+      };
+  campMapAnnotations?:
     | T
     | {
         find?: T;
