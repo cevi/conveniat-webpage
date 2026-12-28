@@ -20,18 +20,6 @@ export interface PiketMember {
   name: string;
 }
 
-interface PiketScheduleDocument {
-  id: string;
-  startTime: string;
-  endTime: string;
-  chatTypes: string[];
-  users?:
-    | Array<string | { id: string; fullName?: string; nickname?: string }>
-    | string
-    | { id: string; fullName?: string; nickname?: string }
-    | null;
-}
-
 /** The shift that puts someone on duty, as the forum protocol records it. */
 export interface PiketShift {
   scheduleId: string;
@@ -50,8 +38,8 @@ export async function findActivePiketShift(
 ): Promise<PiketShift | undefined> {
   const payload = await getPayload({ config });
   const dateString = date.toISOString();
-  const entriesResult = (await payload.find({
-    collection: 'piket-schedules' as never,
+  const entriesResult = await payload.find({
+    collection: 'piket-schedules',
     where: {
       and: [
         { startTime: { less_than_equal: dateString } },
@@ -63,7 +51,7 @@ export async function findActivePiketShift(
     depth: 0,
     sort: '-endTime',
     limit: 1,
-  })) as unknown as { docs: PiketScheduleDocument[] };
+  });
 
   const entry = entriesResult.docs[0];
   if (entry === undefined) return undefined;
@@ -77,9 +65,8 @@ export async function getActivePiketMembers(
   const payload = await getPayload({ config });
   const dateString = date.toISOString();
 
-  // Cast collection to 'never' to bypass CMS auto-types constraint cleanly without using 'any'
-  const entriesResult = (await payload.find({
-    collection: 'piket-schedules' as never,
+  const entriesResult = await payload.find({
+    collection: 'piket-schedules',
     where: {
       and: [
         { startTime: { less_than_equal: dateString } },
@@ -89,20 +76,13 @@ export async function getActivePiketMembers(
     },
     depth: 1,
     pagination: false,
-  })) as unknown as { docs: PiketScheduleDocument[] };
+  });
 
   const entries = entriesResult.docs;
   const uniqueUsers = new Map<string, PiketMember>();
 
   for (const entry of entries) {
-    const users = entry.users;
-    if (users === null || users === undefined) {
-      continue;
-    }
-
-    const usersList = Array.isArray(users) ? users : [users];
-
-    for (const u of usersList) {
+    for (const u of entry.users) {
       if (typeof u === 'object') {
         const formatted = formatUserFullName(u.fullName, u.nickname);
         uniqueUsers.set(u.id, {
@@ -131,8 +111,8 @@ export async function syncPiketMembersToOpenChats(payload: Payload): Promise<voi
   const dateString = now.toISOString();
 
   // Find all currently active schedules
-  const activeSchedules = (await payload.find({
-    collection: 'piket-schedules' as never,
+  const activeSchedules = await payload.find({
+    collection: 'piket-schedules',
     where: {
       and: [
         { startTime: { less_than_equal: dateString } },
@@ -141,30 +121,24 @@ export async function syncPiketMembersToOpenChats(payload: Payload): Promise<voi
     },
     depth: 1,
     pagination: false,
-  })) as unknown as { docs: PiketScheduleDocument[] };
+  });
 
   for (const schedule of activeSchedules.docs) {
-    const users = schedule.users;
-    if (users === null || users === undefined) {
+    const types: ChatType[] = schedule.chatTypes;
+    if (types.length === 0) {
       continue;
     }
-    const chatTypes = schedule.chatTypes;
-    if (chatTypes.length === 0) {
-      continue;
-    }
-
-    const usersList = Array.isArray(users) ? users : [users];
 
     // Normalize user list
     const membersToSync: PiketMember[] = [];
-    for (const u of usersList) {
+    for (const u of schedule.users) {
       if (typeof u === 'object') {
         const formatted = formatUserFullName(u.fullName, u.nickname);
         membersToSync.push({
           id: u.id,
           name: formatted === '' ? 'Piket Member' : formatted,
         });
-      } else if (typeof u === 'string') {
+      } else {
         membersToSync.push({
           id: u,
           name: 'Piket Member',
@@ -178,7 +152,6 @@ export async function syncPiketMembersToOpenChats(payload: Payload): Promise<voi
 
     // Find all open, unarchived chats matching the schedule target types; forum duty covers
     // the private conversations of the topics as well
-    const types = chatTypes as ChatType[];
     const openChats = await prisma.chat.findMany({
       where: {
         status: 'OPEN',

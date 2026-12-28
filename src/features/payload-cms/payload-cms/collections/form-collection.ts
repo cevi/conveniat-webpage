@@ -70,6 +70,7 @@ export const FormCollection: CollectionConfig = {
       type: 'relationship',
       relationTo: 'form-submissions',
       required: false,
+      index: true,
       label: {
         en: 'Form Submission',
         de: 'Formular-Antwort',
