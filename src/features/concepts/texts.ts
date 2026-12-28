@@ -302,6 +302,19 @@ export const conceptTexts = {
     en: 'Picture “{key}” is still missing.',
     fr: 'L’image « {key} » manque encore.',
   },
+  contents: { de: 'Inhalt', en: 'Contents', fr: 'Sommaire' },
+  copyLink: { de: 'Link kopieren', en: 'Copy link', fr: 'Copier le lien' },
+  copySectionLink: {
+    de: 'Link zu «{title}» kopieren',
+    en: 'Copy link to “{title}”',
+    fr: 'Copier le lien vers « {title} »',
+  },
+  linkCopied: { de: 'Link kopiert', en: 'Link copied', fr: 'Lien copié' },
+  linkNotCopied: {
+    de: 'Link nicht kopiert',
+    en: 'Could not copy the link',
+    fr: 'Lien non copié',
+  },
   linkOpening: {
     de: 'Seite wird geöffnet …',
     en: 'Opening the page …',

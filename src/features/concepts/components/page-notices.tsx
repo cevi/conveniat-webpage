@@ -45,7 +45,7 @@ export const PageNotices: React.FC<{ hasLostAccess: boolean }> = ({ hasLostAcces
   const isOnline = useOnlineStatus();
   if (isOnline && !editor.isOn && !hasLostAccess) return;
   return (
-    <div className="sticky top-[10px] z-10 mb-[14px] grid gap-[8px]">
+    <div className="sticky top-[10px] z-10 mb-[14px] grid gap-[8px] max-xl:top-[58px]">
       {hasLostAccess && (
         <Notice isError canReload>
           {conceptErrorTexts.noAccess[locale]}

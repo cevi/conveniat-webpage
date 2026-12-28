@@ -2,7 +2,7 @@
 
 import { questionFeedback, useConcept } from '@/features/concepts/components/concept-context';
 import { boxClassNames, labelClassNames } from '@/features/concepts/components/concept-styles';
-import { questionAnchor } from '@/features/concepts/markdown/visible-topics';
+import { questionAnchor } from '@/features/concepts/markdown/anchors';
 import { conceptText } from '@/features/concepts/texts';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';

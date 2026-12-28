@@ -7,7 +7,7 @@ import { groupByCategory } from '@/features/payload-cms/components/accordion/gro
 import { TeamLeaderPortrait } from '@/features/payload-cms/components/accordion/team-members/team-leader-portrait';
 import type { AccordionBlocks, Image } from '@/features/payload-cms/payload-types';
 import type { Locale, StaticTranslationString } from '@/types/types';
-import { replaceUmlautsAndAccents } from '@/utils/node-to-anchor-reference';
+import { replaceUmlautsAndAccents } from '@/utils/replace-umlauts-and-accents';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
