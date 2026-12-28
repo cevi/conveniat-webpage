@@ -15,6 +15,7 @@ import { LexicalRichTextSection } from '@/features/payload-cms/components/conten
 import { withLocaleParameter } from '@/features/payload-cms/payload-cms/utils/document-download-name';
 import { phoneNumberToTelHref } from '@/features/payload-cms/utils/phone-number';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { asOfflineFile } from '@/utils/offline-file';
 import { cn } from '@/utils/tailwindcss-override';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -114,6 +115,7 @@ const CardImages: React.FC<{ images: EmergencyCardDto['images']; locale: Locale 
 }) => (
   <div className={cn('grid gap-3', images.length > 1 && 'grid-cols-2')}>
     {images.map((image) => {
+      const url = image.url === undefined ? undefined : asOfflineFile(image.url);
       const alt = { de: image.alt_de, en: image.alt_en, fr: image.alt_fr }[locale];
       const caption = {
         de: image.imageCaption_de,
@@ -122,8 +124,8 @@ const CardImages: React.FC<{ images: EmergencyCardDto['images']; locale: Locale 
       }[locale];
       return (
         <figure key={image.id} className="border-line overflow-hidden rounded-xl border">
-          <a href={image.url} target="_blank" rel="noopener noreferrer" className="block">
-            <img src={image.url} alt={alt} className="bg-quiet w-full" />
+          <a href={url} target="_blank" rel="noopener noreferrer" className="block">
+            <img src={url} alt={alt} className="bg-quiet w-full" />
           </a>
           {caption !== undefined && caption !== '' && (
             <figcaption className="border-line border-t px-3 py-1.5 text-[13px] text-green-700">
@@ -202,7 +204,7 @@ export const EmergencyCardRow: React.FC<{ card: CachedEmergencyCard; locale: Loc
                     href={
                       document_.url === undefined
                         ? undefined
-                        : withLocaleParameter(document_.url, locale)
+                        : asOfflineFile(withLocaleParameter(document_.url, locale))
                     }
                     target="_blank"
                     rel="noopener noreferrer"

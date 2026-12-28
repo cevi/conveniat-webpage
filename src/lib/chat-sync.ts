@@ -2,6 +2,7 @@ import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
 import { CHAT_PAGE_SIZE } from '@/lib/chat-shared';
 import { scheduleEntryFingerprint } from '@/lib/schedule-entry-fingerprint';
 import type { TrpcQueries } from '@/trpc/client';
+import { asOfflineFile } from '@/utils/offline-file';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 import { onlineManager } from '@tanstack/react-query';
 import { isTRPCClientError } from '@trpc/client';
@@ -124,7 +125,8 @@ export const syncEmergencyOffline = async ({ trpc, queryClient }: TrpcQueries): 
       await Promise.all(
         [...assetUrls].map(async (url) => {
           try {
-            await fetch(url, { mode: 'cors' });
+            // the service worker keeps the answer
+            await fetch(asOfflineFile(url), { mode: 'cors' });
           } catch (error) {
             console.warn(`[Offline Sync] Failed to pre-fetch asset ${url}:`, error);
           }

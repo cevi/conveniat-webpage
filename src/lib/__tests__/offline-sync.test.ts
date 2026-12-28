@@ -86,10 +86,10 @@ describe('Offline Sync Helpers', () => {
 
     expect(handlers['emergency.getAlertSettings']).toHaveBeenCalled();
     expect(handlers['emergency.getEmergencyCards']).toHaveBeenCalled();
-    expect(mockFetch).toHaveBeenCalledWith('https://example.com/doc1.pdf', {
+    expect(mockFetch).toHaveBeenCalledWith('https://example.com/doc1.pdf?offline-file=1', {
       mode: 'cors',
     });
-    expect(mockFetch).toHaveBeenCalledWith('https://example.com/img1.jpg', {
+    expect(mockFetch).toHaveBeenCalledWith('https://example.com/img1.jpg?offline-file=1', {
       mode: 'cors',
     });
   });

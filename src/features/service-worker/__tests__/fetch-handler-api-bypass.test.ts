@@ -45,6 +45,7 @@ describe('service worker API routing', () => {
     ['the NDJSON Hof walk', '/api/confidential/billing/populate-subevents', 'POST'],
     ['the chat event stream', '/api/chat/sse', 'GET'],
     ['a Hof files zip download', '/api/hof-dashboard/000000000000000000000001/files', 'GET'],
+    ['a document that is not marked for offline use', '/api/documents/file/plan.pdf', 'GET'],
     ['a Payload REST call from the admin panel', '/api/form-submissions', 'POST'],
     [
       'a submitted image waiting for its turn',

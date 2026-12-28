@@ -64,6 +64,8 @@ describe('clearing personal caches on logout', () => {
     }
     const rsc = await caches.open(CACHE_NAMES.RSC);
     await rsc.put(`${ORIGIN}/app/settings?_rsc`, new Response('settings payload'));
+    const files = await caches.open(CACHE_NAMES.OFFLINE_FILES);
+    await files.put(`${ORIGIN}/api/documents/file/plan.pdf`, new Response('plan'));
     const tiles = await caches.open(CACHE_NAMES.MAP_TILES);
     await tiles.put(`${ORIGIN}/tile.pbf`, new Response('tile'));
     await setOfflineSupportEnabled(true);
@@ -84,6 +86,7 @@ describe('clearing personal caches on logout', () => {
 
     expect(pathsIn(entries, CACHE_NAMES.PAGES).sort()).toEqual(['/entrypoint', '/~offline']);
     expect(entries.has(CACHE_NAMES.RSC)).toBe(false);
+    expect(entries.has(CACHE_NAMES.OFFLINE_FILES)).toBe(false);
     // nothing personal in these, and the map tiles are expensive to download again
     expect(pathsIn(entries, CACHE_NAMES.MAP_TILES)).toEqual(['/tile.pbf']);
   });
