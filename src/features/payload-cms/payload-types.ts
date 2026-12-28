@@ -6061,7 +6061,7 @@ export interface PayloadMcpApiKey {
      */
     getConcept?: boolean | null;
     /**
-     * Reads answers, picture comments and ticks, with the full names of their authors.
+     * Reads answers, picture comments and ticks, without the names of their authors.
      */
     getConceptFeedback?: boolean | null;
     /**
@@ -6081,7 +6081,7 @@ export interface PayloadMcpApiKey {
      */
     updateConceptItem?: boolean | null;
     /**
-     * Exports a concept page as a PDF, answers and names included.
+     * Exports a concept page as a PDF, without the answers.
      */
     exportConcept?: boolean | null;
     /**

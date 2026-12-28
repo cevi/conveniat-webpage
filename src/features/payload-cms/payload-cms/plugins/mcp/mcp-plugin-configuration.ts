@@ -14,6 +14,7 @@ import {
   RENDER_MAP_TOOL_NAME,
   renderMapTool,
 } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-camp-map-tools';
+import { mcpHidesPeople } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-hides-people';
 import { mcpKeyAccess } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-access';
 import { rememberKeyAccessSettings } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import { withFullKeyUser } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-user';
@@ -167,9 +168,9 @@ const TOOL_TOGGLES: Record<string, ToolToggle> = {
       fr: 'Concepts : lire les réponses',
     },
     description: {
-      en: 'Reads answers, picture comments and ticks, with the full names of their authors.',
-      de: 'Liest Antworten, Bildkommentare und Häkchen, mit den vollen Namen der Personen.',
-      fr: 'Lit réponses, commentaires et coches, avec les noms complets de leurs auteurs.',
+      en: 'Reads answers, picture comments and ticks, without the names of their authors.',
+      de: 'Liest Antworten, Bildkommentare und Häkchen, ohne die Namen der Personen.',
+      fr: 'Lit réponses, commentaires et coches, sans les noms de leurs auteurs.',
     },
     isHidden: areConceptsHidden,
   },
@@ -224,9 +225,9 @@ const TOOL_TOGGLES: Record<string, ToolToggle> = {
   exportConcept: {
     label: { en: 'Concepts: PDF', de: 'Konzepte: PDF', fr: 'Concepts : PDF' },
     description: {
-      en: 'Exports a concept page as a PDF, answers and names included.',
-      de: 'Exportiert eine Konzept-Seite als PDF, mit Antworten und Namen.',
-      fr: 'Exporte une page de concept en PDF, réponses et noms compris.',
+      en: 'Exports a concept page as a PDF, without the answers.',
+      de: 'Exportiert eine Konzept-Seite als PDF, ohne die Antworten.',
+      fr: 'Exporte une page de concept en PDF, sans les réponses.',
     },
     isHidden: areConceptsHidden,
   },
@@ -338,8 +339,10 @@ const configuredMcpPlugin = mcpPlugin({
       description:
         'Forms built with the Payload form builder (registration, feedback and contact ' +
         'forms of the conveniat27 website), including their fields, confirmation ' +
-        'settings and emails. The title is an internal name, one for all languages: writing it ' +
-        'in any locale changes it for every locale. Does not expose the submitted answers.',
+        'settings. The title is an internal name, one for all languages: writing it ' +
+        'in any locale changes it for every locale. The emails of a form are shown without their ' +
+        'addresses and are changed in the admin panel only: what you send for `emails` and ' +
+        '`approvalEmails` in an update is ignored. Does not expose the submitted answers.',
       enabled: {
         create: true,
         delete: false,
@@ -396,7 +399,9 @@ const configuredMcpPlugin = mcpPlugin({
         `before they go live, either by an editor or, if this key allows it, with the ` +
         `\`${PUBLISHING_TOOL_NAME}\` tool. The camp map (camp-map-annotations) has no ` +
         `drafts: what you write there is live in the app at once. Look at a change with ` +
-        `\`${RENDER_MAP_TOOL_NAME}\` before you save it, if this key allows it.` +
+        `\`${RENDER_MAP_TOOL_NAME}\` before you save it, if this key allows it. ` +
+        'Nothing here tells you about a person: submitted answers, users and email addresses are ' +
+        'left out, so send the user to the admin panel for those.' +
         (environmentVariables.FEATURE_ENABLE_CONCEPT_PAGES ? CONCEPT_INSTRUCTIONS : ''),
       serverInfo: {
         name: 'conveniat27 CMS',
@@ -463,10 +468,13 @@ const configuredMcpPlugin = mcpPlugin({
 /**
  * The configured plugin, with its endpoint made to wait for the tool call so cache
  * revalidation from content hooks is applied (see `awaitMcpResponse`), with what failed in the
- * audit log (see `mcpRecordsFailures`), with every write to a
- * collection with drafts saved as one (see `mcpWritesDraftsOnly`), and without the updates that
- * trash a document or change a whole live collection (see `mcpRefusesIrreversibleWrites`).
+ * audit log (see `mcpRecordsFailures`), with every write to a collection with drafts saved as one
+ * (see `mcpWritesDraftsOnly`), without the updates that trash a document or change a whole live
+ * collection (see `mcpRefusesIrreversibleWrites`), and without anything about a person (see
+ * `mcpHidesPeople`).
  */
-export const mcpPluginConfiguration: Plugin = mcpRefusesIrreversibleWrites(
-  mcpWritesDraftsOnly(mcpRecordsFailures(awaitMcpResponse(configuredMcpPlugin))),
+export const mcpPluginConfiguration: Plugin = mcpHidesPeople(
+  mcpRefusesIrreversibleWrites(
+    mcpWritesDraftsOnly(mcpRecordsFailures(awaitMcpResponse(configuredMcpPlugin))),
+  ),
 );
