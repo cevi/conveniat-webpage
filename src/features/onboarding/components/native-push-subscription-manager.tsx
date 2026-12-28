@@ -1,50 +1,49 @@
 'use client';
 
 import { Button } from '@/components/ui/buttons/button';
+import {
+  PushError,
+  turnOnPushText,
+  WhyPush,
+  WithoutPushNotice,
+} from '@/features/onboarding/components/push-step-texts';
+import { readPreference, writePreference } from '@/lib/preferences';
 import type { StaticTranslationString } from '@/types/types';
-import { Cookie } from '@/types/types';
-import Cookies from 'js-cookie';
-import { BellOff } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const descriptionText: StaticTranslationString = {
-  en: 'You are not subscribed to push notifications.',
-  de: 'Du bist nicht für Push-Benachrichtigungen angemeldet.',
-  fr: "Vous n'êtes pas abonné aux notifications push.",
-};
-
-const enableButtonText: StaticTranslationString = {
-  en: 'Enable Notifications',
-  de: 'Benachrichtigungen aktivieren',
-  fr: 'Activer les notifications',
-};
-
 const deniedText: StaticTranslationString = {
-  en: 'Push notifications are blocked. Enable them in your device settings.',
-  de: 'Push-Benachrichtigungen sind gesperrt. Bitte in den Geräteeinstellungen aktivieren.',
-  fr: 'Les notifications push sont bloquées. Activez-les dans les paramètres de votre appareil.',
+  en: 'Push is blocked in your phone’s settings. Allow notifications for this app there.',
+  de: 'Push ist in den Einstellungen deines Handys gesperrt. Erlaube dort die Mitteilungen für diese App.',
+  fr: 'Le push est bloqué dans les réglages de ton téléphone. Autorise les notifications pour cette app.',
 };
 
 const openSettingsButtonText: StaticTranslationString = {
   en: 'Open Settings',
   de: 'Einstellungen öffnen',
-  fr: 'Ouvrir les paramètres',
+  fr: 'Ouvrir les réglages',
 };
+
+export const pushFailedText: StaticTranslationString = {
+  en: 'Push could not be turned on. Try again, or later in the settings.',
+  de: 'Push liess sich nicht einschalten. Versuche es nochmals oder später in den Einstellungen.',
+  fr: 'Le push n’a pas pu être activé. Réessaie, ou plus tard dans les réglages.',
+};
+
+/**
+ * How long the app may take to answer. The system's own prompt can stay open for longer: an
+ * answer that comes later still counts and removes the error.
+ */
+export const ANSWER_TIMEOUT_MS = 15_000;
 
 /**
  * Enabling push here overrides an opt-out made earlier in the settings, which is kept
  * across logouts. Left in place, the app would never register the token the user just
- * allowed. Imported on demand to keep the database library out of the onboarding bundle.
+ * allowed.
  */
-const clearPushOptOut = (): void => {
-  void import('@/lib/preferences')
-    .then(({ writePreference }) => writePreference('native-push-opted-out', false))
-    .catch((error: unknown) => console.warn('Failed to clear the push opt-out', error));
-};
+const clearPushOptOut = (): void => writePreference('native-push-opted-out', false);
 
 const handleOpenSettings = (): void => {
-  Cookies.remove(Cookie.SKIP_PUSH_NOTIFICATION);
   clearPushOptOut();
   globalThis.AppWebViewNativePush?.openSettings();
 };
@@ -60,6 +59,7 @@ export const NativePushSubscriptionManager: React.FC<{
 }> = ({ callback, locale }) => {
   const [isRequesting, setIsRequesting] = useState(false);
   const [isDenied, setIsDenied] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
   const [isAuthorized, setIsAuthorized] = useState(false);
   const callbackReference = useRef(callback);
   const hasAdvancedReference = useRef(false);
@@ -78,7 +78,7 @@ export const NativePushSubscriptionManager: React.FC<{
 
   // Track whether this is the initial mount check vs returning from settings
   const isInitialMountReference = useRef(true);
-  // Track whether the user explicitly tapped "Benachrichtigungen aktivieren"
+  // Track whether the user explicitly tapped "Push einschalten"
   const userRequestedEnableReference = useRef(false);
 
   useEffect(() => {
@@ -91,20 +91,30 @@ export const NativePushSubscriptionManager: React.FC<{
       const type = detail.type;
       const payload = detail.payload ?? {};
 
-      if (type === 'native-push-status') {
+      // Already on when the step opened, and not turned off by whoever used the device before.
+      const isOnFromTheStart =
+        isInitialMountReference.current && !readPreference('native-push-opted-out');
+
+      if (type === 'native-push-error') {
+        setIsRequesting(false);
+        setHasFailed(userRequestedEnableReference.current);
+      } else if (type === 'native-push-status') {
+        setHasFailed(false);
         const label = payload['authorizationLabel'] ?? payload['status'];
         if (label === 'authorized' || label === 'granted' || label === 'provisional') {
           setIsDenied(false);
           setIsAuthorized(true);
           // Only auto-advance if it's initial mount check (already granted before onboarding)
-          // OR if the user explicitly clicked "Benachrichtigungen aktivieren".
+          // OR if the user explicitly clicked "Push einschalten".
           // NEVER auto-advance when returning from Android system settings.
-          if (isInitialMountReference.current || userRequestedEnableReference.current) {
+          if (isOnFromTheStart || userRequestedEnableReference.current) {
             advance();
           }
         } else if (label === 'denied') {
           setIsRequesting(false);
-          setIsDenied(true);
+          // Android also says `denied` before it ever asked. Only after a tap does it mean that
+          // the prompt cannot help any more.
+          setIsDenied(userRequestedEnableReference.current);
           setIsAuthorized(false);
         } else {
           // not-determined or unknown — permission dialog dismissed without granting
@@ -113,12 +123,13 @@ export const NativePushSubscriptionManager: React.FC<{
           setIsAuthorized(false);
         }
         isInitialMountReference.current = false;
-      } else if (type === 'native-push-token' && typeof payload['token'] === 'string') {
-        setIsAuthorized(true);
-        if (isInitialMountReference.current || userRequestedEnableReference.current) {
-          advance();
-        }
-        isInitialMountReference.current = false;
+      } else if (
+        // A token alone does not say that push is allowed: Android issues one without permission.
+        type === 'native-push-token' &&
+        typeof payload['token'] === 'string' &&
+        userRequestedEnableReference.current
+      ) {
+        globalThis.AppWebViewNativePush?.getStatus();
       }
     };
 
@@ -139,30 +150,39 @@ export const NativePushSubscriptionManager: React.FC<{
 
     return (): void => {
       globalThis.removeEventListener('app-webview-native-push-event', handleEvent);
+      document.removeEventListener('app-webview-native-push-event', handleEvent);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleFocus);
     };
   }, [advance]);
 
+  useEffect(() => {
+    if (!isRequesting) return;
+    const timer = setTimeout(() => {
+      setIsRequesting(false);
+      setHasFailed(true);
+    }, ANSWER_TIMEOUT_MS);
+    return (): void => clearTimeout(timer);
+  }, [isRequesting]);
+
   const handleEnable = (): void => {
-    Cookies.remove(Cookie.SKIP_PUSH_NOTIFICATION);
     clearPushOptOut();
+    setHasFailed(false);
     userRequestedEnableReference.current = true;
     if (isAuthorized) {
       advance();
+    } else if (globalThis.AppWebViewNativePush === undefined) {
+      setHasFailed(true);
     } else {
       setIsRequesting(true);
-      globalThis.AppWebViewNativePush?.requestPermission();
+      globalThis.AppWebViewNativePush.requestPermission();
     }
   };
 
   if (isDenied) {
     return (
-      <div className="flex flex-col items-center gap-4">
-        <div className="bg-quiet flex items-start gap-2.5 rounded-xl p-3 text-left text-[15px] leading-normal text-green-700">
-          <BellOff className="text-conveniat-green mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>{deniedText[locale]}</span>
-        </div>
+      <div className="flex flex-col gap-4">
+        <WithoutPushNotice locale={locale}>{deniedText[locale]}</WithoutPushNotice>
         <Button variant="primary" size="touch" className="w-full" onClick={handleOpenSettings}>
           {openSettingsButtonText[locale]}
         </Button>
@@ -171,21 +191,24 @@ export const NativePushSubscriptionManager: React.FC<{
   }
 
   return (
-    <div className="mb-0 flex flex-col items-center">
-      <p className="mb-4 text-[15px] leading-normal text-balance text-green-700">
-        {descriptionText[locale]}
-      </p>
+    <div className="flex flex-col">
+      <WhyPush locale={locale} />
+      {hasFailed ? (
+        <PushError>{pushFailedText[locale]}</PushError>
+      ) : (
+        <WithoutPushNotice locale={locale} />
+      )}
       <Button
         variant="primary"
         size="touch"
-        className="w-full"
+        className="mt-4 w-full"
         onClick={handleEnable}
         disabled={isRequesting}
       >
         {isRequesting && (
           <div className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-white border-t-transparent" />
         )}
-        {enableButtonText[locale]}
+        {turnOnPushText[locale]}
       </Button>
     </div>
   );

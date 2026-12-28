@@ -170,6 +170,45 @@ describe('useNativePush', () => {
     globalThis.AppWebViewNativePush = undefined;
   });
 
+  it('keeps push blocked when Android reports a token without the permission', async () => {
+    const { result } = renderNativePush();
+    act(() => {
+      globalThis.dispatchEvent(
+        new CustomEvent('app-webview-native-push-event', {
+          detail: {
+            type: 'native-push-status',
+            payload: { authorizationLabel: 'denied', token: 'token-1' },
+          },
+        }),
+      );
+    });
+    await dispatchToken('token-1');
+
+    expect(result.current.status).toBe('denied');
+    expect(result.current.hasToken).toBe(true);
+  });
+
+  it('counts a failed registration only for a token the server never stored', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    writePreference('native-push-registered-token', '');
+    mockRegisterDevice.mockRejectedValueOnce(new Error('no connection'));
+    const first = renderNativePush();
+    await dispatchToken('token-1');
+    await waitFor(() => expect(first.result.current.hasRegistrationFailed).toBe(true));
+
+    await dispatchToken('token-1');
+    await waitFor(() => expect(first.result.current.isRegisteredOnBackend).toBe(true));
+    expect(first.result.current.hasRegistrationFailed).toBe(false);
+    first.unmount();
+
+    // the next start, on a bad connection
+    mockRegisterDevice.mockRejectedValueOnce(new Error('no connection'));
+    const second = renderNativePush();
+    await dispatchToken('token-1');
+    await waitFor(() => expect(second.result.current.lastError).toContain('no connection'));
+    expect(second.result.current.hasRegistrationFailed).toBe(false);
+  });
+
   it('navigates to relative URL on native-push-open event', () => {
     renderNativePush();
 

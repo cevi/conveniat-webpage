@@ -6,11 +6,13 @@ interface PreferenceDefinition<Value> {
   /** What reading returns while nothing is stored, or what is stored no longer parses. */
   fallback: Value;
   /**
-   * Whether the preference belongs to this device rather than to whoever is logged in.
-   * `flushPersonalData` keeps these. It also runs when a session merely expires, so a
-   * device setting that is not kept resets itself without the user ever logging out.
+   * When `flushPersonalData` removes it:
+   * - `session`: whenever a session ends, also one that merely expired or was never there.
+   * - `account`: on a logout, so the next person is asked again. An expired session keeps the
+   *   answer, as it is nearly always the same person who logs in again.
+   * - `device`: never.
    */
-  keepOnLogout: boolean;
+  scope: 'session' | 'account' | 'device';
 }
 
 const definePreference = <Value>(
@@ -23,15 +25,26 @@ const definePreference = <Value>(
  * back instead of reaching the UI in a shape it does not expect.
  */
 const preferences = {
+  /** The offline step of the onboarding was answered, with a download or without. */
   'offline-content-handled': definePreference({
     schema: z.boolean(),
     fallback: false,
-    keepOnLogout: false,
+    scope: 'account',
   }),
-  'offline-content-accepted': definePreference({
+  /** The push step of the onboarding was answered, with push or without. It shows only once. */
+  'push-step-answered': definePreference({
     schema: z.boolean(),
     fallback: false,
-    keepOnLogout: false,
+    scope: 'account',
+  }),
+  /**
+   * When the user last went on without push at the reminder on Home, in milliseconds since the
+   * epoch, 0 for never. See `isPushReminderDue`.
+   */
+  'push-reminder-declined-at': definePreference({
+    schema: z.number(),
+    fallback: 0,
+    scope: 'account',
   }),
   /**
    * The user turned native push off on this device. Whether a token exists says nothing
@@ -41,7 +54,7 @@ const preferences = {
   'native-push-opted-out': definePreference({
     schema: z.boolean(),
     fallback: false,
-    keepOnLogout: true,
+    scope: 'device',
   }),
   /**
    * The user turned web push off on this device. A missing subscription says nothing about
@@ -52,7 +65,7 @@ const preferences = {
   'web-push-opted-out': definePreference({
     schema: z.boolean(),
     fallback: false,
-    keepOnLogout: true,
+    scope: 'device',
   }),
   /**
    * When this browser last told the server its push subscription is still in use, in
@@ -62,13 +75,32 @@ const preferences = {
   'web-push-checked-in-at': definePreference({
     schema: z.number(),
     fallback: 0,
-    keepOnLogout: false,
+    scope: 'session',
+  }),
+  /**
+   * The token of this phone the server last stored for the native push. While it is current, a
+   * registration that fails on a bad connection does not mean that push is off. Belongs to the
+   * session, because the server stores it for the user who is logged in.
+   */
+  'native-push-registered-token': definePreference({
+    schema: z.string(),
+    fallback: '',
+    scope: 'session',
+  }),
+  /**
+   * The onboarding was left while its download still fetched the chats, the programme and the
+   * other data into the query cache. The app fetches them on its next start (`useOnboardingRecheck`).
+   */
+  'offline-data-sync-pending': definePreference({
+    schema: z.boolean(),
+    fallback: false,
+    scope: 'session',
   }),
   /** The last queries of the site search, newest first, offered while its field is empty. */
   'recent-searches': definePreference({
     schema: z.array(z.string()),
     fallback: [] as string[],
-    keepOnLogout: false,
+    scope: 'session',
   }),
 };
 
@@ -124,17 +156,15 @@ export function subscribeToPreferences(onChange: () => void): () => void {
 }
 
 /**
- * Removes every preference that belongs to the logged-in user, and any key no longer
- * declared above, and keeps the ones that belong to the device.
+ * Removes the preferences whose scope has ended, and any key no longer declared above. Without
+ * `isLogout` the session only expired, which keeps what belongs to the account.
  */
-export function clearPersonalPreferences(): void {
+export function clearPersonalPreferences({ isLogout }: { isLogout: boolean }): void {
   const keys = [...userPreferencesCollection.state.keys()];
   for (const key of keys) {
-    const definition = (preferences as Record<string, PreferenceDefinition<unknown> | undefined>)[
-      key
-    ];
-    if (definition?.keepOnLogout !== true) {
-      userPreferencesCollection.delete(key);
-    }
+    const scope = (preferences as Record<string, PreferenceDefinition<unknown> | undefined>)[key]
+      ?.scope;
+    if (scope === 'device' || (scope === 'account' && !isLogout)) continue;
+    userPreferencesCollection.delete(key);
   }
 }

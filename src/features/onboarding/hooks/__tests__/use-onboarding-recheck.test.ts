@@ -3,11 +3,11 @@
  */
 
 import { useOnboardingRecheck } from '@/features/onboarding/hooks/use-onboarding-recheck';
+import { syncAllOfflineData } from '@/lib/chat-sync';
 import { ONBOARDING_COMPLETE_KEY } from '@/lib/onboarding-complete';
 import type { TestTrpc } from '@/trpc/test-trpc';
 import { createTestTrpc } from '@/trpc/test-trpc';
 import type { Locale } from '@/types/types';
-import { Cookie } from '@/types/types';
 import { replaceLocation } from '@/utils/assign-location';
 import { getPushSubscription } from '@/utils/push-notifications/push-manager-utils';
 import {
@@ -16,8 +16,8 @@ import {
 } from '@/utils/push-notifications/push-subscription';
 import { ANSWERED_BY_SERVICE_WORKER_HEADER } from '@/utils/service-worker-messages';
 import { renderHook, waitFor } from '@testing-library/react';
-import Cookies from 'js-cookie';
 
+jest.mock('@/lib/chat-sync', () => ({ syncAllOfflineData: jest.fn(() => Promise.resolve()) }));
 jest.mock('@/utils/assign-location', () => ({ replaceLocation: jest.fn() }));
 jest.mock('@/utils/push-notifications/push-subscription', () => ({
   restoreLostPushSubscription: jest.fn(() => Promise.resolve(false)),
@@ -151,7 +151,6 @@ describe('the background push check of an installed web app started past the onb
   afterEach(() => {
     localStorage.clear();
     mockStoredPreferences.clear();
-    Cookies.remove(Cookie.SKIP_PUSH_NOTIFICATION);
     globalThis.fetch = originalFetch;
   });
 
@@ -166,10 +165,22 @@ describe('the background push check of an installed web app started past the onb
     expect(restore).not.toHaveBeenCalled();
   });
 
-  it('respects a user who skipped the push step', () => {
-    Cookies.set(Cookie.SKIP_PUSH_NOTIFICATION, 'true');
+  it('removes a subscription that finished after the user went on without push', async () => {
+    mockStoredPreferences.set('web-push-opted-out', { key: 'web-push-opted-out', value: true });
+    jest.mocked(getPushSubscription).mockResolvedValueOnce({} as PushSubscription);
     renderRecheck('fr');
+    await waitFor(() => expect(unsubscribeFromPushNotifications).toHaveBeenCalled());
     expect(restore).not.toHaveBeenCalled();
+  });
+
+  it('does not bring the push step back when the permission was withdrawn', () => {
+    Object.defineProperty(globalThis, 'Notification', {
+      value: { permission: 'denied' },
+      configurable: true,
+    });
+    renderRecheck('fr');
+    expect(localStorage.getItem(ONBOARDING_COMPLETE_KEY)).toBe('true');
+    Reflect.deleteProperty(globalThis, 'Notification');
   });
 
   it('takes a restore back when the user turned push off while it ran', async () => {
@@ -276,5 +287,28 @@ describe('the daily push check-in of an installed web app', () => {
 
     await waitFor(() => expect(checkedInAt()).toEqual(expect.any(Number)));
     expect(mockConfirmPushSubscription).not.toHaveBeenCalled();
+  });
+});
+
+describe('an offline download left running in the onboarding', () => {
+  const key = 'offline-data-sync-pending';
+
+  beforeEach(() => {
+    mockStoredPreferences.clear();
+    jest.mocked(syncAllOfflineData).mockClear();
+  });
+
+  it('is finished by the app, once', async () => {
+    mockStoredPreferences.set(key, { key, value: true });
+    renderRecheck('de');
+
+    await waitFor(() => expect(mockStoredPreferences.get(key)?.value).toBe(false));
+    expect(syncAllOfflineData).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not make every start fetch everything', () => {
+    renderRecheck('de');
+
+    expect(syncAllOfflineData).not.toHaveBeenCalled();
   });
 });

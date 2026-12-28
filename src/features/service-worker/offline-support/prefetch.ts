@@ -57,9 +57,17 @@ function cleanHeaders(headers: Headers): Headers {
   return newHeaders;
 }
 
+const isUsable = (response: Response): boolean => response.ok || response.type === 'opaque';
+
+/** Told about every answer of the server, by the downloads in progress. */
+const answerListeners = new Set<() => void>();
+
 /**
  * Robust fetch wrapper with timeout, retries, and exponential backoff.
  * Optionally load-balances across map tile servers (vectortiles0-4).
+ *
+ * @returns the answer, which is not ok when the resource is missing or not for this reader, or
+ *   undefined when no usable answer came
  */
 async function fetchWithRetryAndTimeout(
   url: string,
@@ -98,15 +106,15 @@ async function fetchWithRetryAndTimeout(
       );
       const response = await fetch(targetUrl, { ...options, signal: controller.signal });
 
-      if (response.ok || response.type === 'opaque') {
+      for (const onAnswer of answerListeners) onAnswer();
+
+      if (isUsable(response)) {
         return response;
       }
 
       console.warn(`[SW] Fetch failed with status ${response.status} for ${targetUrl}`);
-      // Don't retry 404s - the resource doesn't exist
-      if (response.status === 404) {
-        return undefined;
-      }
+      // The server's final word: there is nothing here for this reader, so a retry is no use
+      if ([401, 403, 404].includes(response.status)) return response;
       // Throw to trigger retry for other errors (5xx, etc.)
       throw new Error(`HTTP ${response.status}`);
     } catch (error) {
@@ -148,7 +156,7 @@ export async function setOfflineSupportEnabled(enabled: boolean): Promise<void> 
 let downloadGeneration = 0;
 
 /** Page fetches in progress, shared by concurrent requests for the same page. */
-const inFlightPageRequests = new Map<string, Promise<void>>();
+const inFlightPageRequests = new Map<string, Promise<boolean>>();
 
 /** Stops a running offline download from writing any further pages or setting its flag. */
 export function cancelRunningDownload(): void {
@@ -203,7 +211,7 @@ async function cacheAsset(url: string): Promise<void> {
       isMapTile,
     );
 
-    if (response === undefined) {
+    if (response === undefined || !isUsable(response)) {
       console.warn(`[SW] Skipping cache for failed asset: ${url}`);
       return;
     }
@@ -284,12 +292,12 @@ function extractAssetUrls(htmlText: string, rscText?: string): string[] {
   return [...assets];
 }
 
-async function cacheSinglePageAndScrape(pageUrl: string): Promise<void> {
-  if (inFlightPageRequests.has(pageUrl)) {
-    return inFlightPageRequests.get(pageUrl);
-  }
+/** @returns whether the server answered for the page; one it does not have needs no copy */
+async function cacheSinglePageAndScrape(pageUrl: string): Promise<boolean> {
+  const running = inFlightPageRequests.get(pageUrl);
+  if (running !== undefined) return running;
 
-  const doPageCache = async (): Promise<void> => {
+  const doPageCache = async (): Promise<boolean> => {
     const generation = downloadGeneration;
     console.log(`[SW] Fetching HTML for: ${pageUrl}`);
     const pagesCache = await caches.open(CACHE_NAMES.PAGES);
@@ -310,15 +318,15 @@ async function cacheSinglePageAndScrape(pageUrl: string): Promise<void> {
       false, // No load balancing for pages
     );
 
-    if (response === undefined) {
+    if (response === undefined || !isUsable(response)) {
       console.warn(`[SW] Skipping page prefetch for failed URL: ${pageUrl}`);
-      return;
+      return response !== undefined;
     }
 
     const htmlText = await response.text();
     const safeHeaders = cleanHeaders(response.headers);
 
-    if (generation !== downloadGeneration) return;
+    if (generation !== downloadGeneration) return false;
     await pagesCache.put(
       pageUrl,
       new Response(htmlText, {
@@ -389,7 +397,7 @@ async function cacheSinglePageAndScrape(pageUrl: string): Promise<void> {
               headers: safeRscHeaders,
             });
 
-            if (generation !== downloadGeneration) return;
+            if (generation !== downloadGeneration) return false;
             await rscCache.put(rscUrl, safeRscResponse.clone());
             // Also store under clean path variant for fast O(1) matching
             const cleanUrl = `${urlObject.origin}${getCleanAppPath(pageUrl)}`;
@@ -424,35 +432,39 @@ async function cacheSinglePageAndScrape(pageUrl: string): Promise<void> {
         ),
       );
     }
+    return true;
   };
 
   const promise = doPageCache();
   inFlightPageRequests.set(pageUrl, promise);
 
   try {
-    await promise;
+    return await promise;
   } finally {
     if (inFlightPageRequests.get(pageUrl) === promise) inFlightPageRequests.delete(pageUrl);
   }
 }
 
-export async function cachePageAndScrape(pageUrl: string): Promise<void> {
-  await cacheSinglePageAndScrape(pageUrl);
+export async function cachePageAndScrape(pageUrl: string): Promise<boolean> {
+  return cacheSinglePageAndScrape(pageUrl);
 }
 
 /**
  * Downloads every page and asset kept for offline use.
  *
  * @param clientId the page that asked, to report progress to
- * @param onProgress called after each page or asset
+ * @param onProgress called after each page or asset, and with an unchanged count for every answer
+ *   in between: a page counts only with all its chunks, which takes long on a slow connection
  * @param savedLocale the language the reader chose, as the page read it from the locale cookie:
  *   a worker sees that cookie only where the browser has the Cookie Store API
+ * @returns whether the download is complete. A page the server did not answer for, or a
+ *   connection that is gone, leaves the app incomplete offline, so it is not recorded as done.
  */
 export async function prefetchOfflinePages(
   clientId?: string,
   onProgress?: (total: number, current: number) => void,
   savedLocale?: string,
-): Promise<void> {
+): Promise<boolean> {
   const generation = downloadGeneration;
   // Use Type assertion for global Serwist config (injected by Webpack)
   const swManifest =
@@ -473,25 +485,33 @@ export async function prefetchOfflinePages(
 
   const totalItems = pagesToPrefetch.size + allAssetsToPrefetch.size;
   let processedItems = 0;
+  let failedPages = 0;
 
   console.log(
     `[SW] Prefetching ${pagesToPrefetch.size} pages and ${allAssetsToPrefetch.size} assets (total: ${totalItems})`,
   );
 
-  const updateProgress = (): void => {
-    processedItems++;
+  const reportProgress = (): void => {
     if (clientId !== undefined && clientId !== '' && onProgress !== undefined) {
       onProgress(totalItems, Math.min(processedItems, totalItems));
     }
   };
+
+  const updateProgress = (): void => {
+    processedItems++;
+    reportProgress();
+  };
+
+  answerListeners.add(reportProgress);
 
   // 1. Prefetch Core HTML Pages FIRST so page shells are immediately available offline
   await Promise.all(
     [...pagesToPrefetch].map((pageUrl) =>
       pageLimit(async () => {
         try {
-          await cachePageAndScrape(pageUrl);
+          if (!(await cachePageAndScrape(pageUrl))) failedPages++;
         } catch (error) {
+          failedPages++;
           console.error(`Page prefetch failed: ${pageUrl}`, error);
         } finally {
           updateProgress();
@@ -515,13 +535,21 @@ export async function prefetchOfflinePages(
     ),
   );
 
+  answerListeners.delete(reportProgress);
+
   if (generation !== downloadGeneration) {
     console.log('[SW] Offline download was cancelled by a logout.');
-    return;
+    return false;
+  }
+
+  if (failedPages > 0 || !navigator.onLine) {
+    console.warn('[SW] Offline download is incomplete.');
+    return false;
   }
 
   // Set the "offline enabled" flag after successful prefetch
   await setOfflineSupportEnabled(true);
 
   console.log('[SW] Prefetching complete.');
+  return true;
 }
