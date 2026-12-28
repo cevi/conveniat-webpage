@@ -19,11 +19,15 @@ const OPERATION_LEVELS = {
 } as const satisfies Record<string, AccessLevel>;
 
 /**
- * What no right given in the admin panel opens, because each of them holds a credential that acts
+ * What no right given in the admin panel opens. Most hold a credential that acts
  * as somebody else: the MCP keys as the person they belong to, the Cevi.DB session as whoever
- * signed it in, and the sent mails, whose links approve a form submission without a login.
+ * signed it in, and the sent mails, whose links approve a form submission without a login. The stored
+ * exports and imports are here because their files hold the emails and groups of users, which nothing
+ * in their name says to whoever gives the right.
  */
 const NEVER_GRANTED = new Set([
+  'collections/exports',
+  'collections/imports',
   'collections/outgoing-emails',
   'collections/payload-mcp-api-keys',
   'globals/registration-management',
