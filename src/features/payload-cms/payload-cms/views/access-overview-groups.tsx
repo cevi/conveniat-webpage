@@ -2,6 +2,7 @@ import { toRoleTarget } from '@/features/payload-cms/payload-cms/access-rules/ac
 import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/role-labels';
 import type { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { getFixedRoleGroupIds } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { AccessGrantHistory } from '@/features/payload-cms/payload-cms/audit-log/access-grant-history';
 import { AccessGrantDrawer } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-drawer';
 import type { ListedGrant } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-list';
 import { AccessGrantList } from '@/features/payload-cms/payload-cms/components/access-overview/access-grant-list';
@@ -288,6 +289,13 @@ const GroupDetail: React.FC<{ data: OverviewPageData; column: GroupColumn }> = (
           locale={locale}
         />
       </section>
+
+      <AccessGrantHistory
+        groupId={column.groupId}
+        adminRoute={data.adminRoute}
+        entities={data.entities}
+        locale={locale}
+      />
     </div>
   );
 };

@@ -149,6 +149,7 @@ import { default as default_a79319ae20aa3b9aa7415044aaf68603 } from '@/features/
 import { UploadSizeGuard as UploadSizeGuard_eaeb4abe4034540768dce4d0ae049678 } from '@/features/payload-cms/payload-cms/components/upload-size-guard'
 import { ImportExportProvider as ImportExportProvider_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { default as default_1e4b7ed358a9b39713ba1bd44bbcc1f1 } from '@/features/payload-cms/payload-cms/views/access-overview-view'
+import { default as default_192499a171d622819bcdb206e6914963 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-view'
 import { default as default_817448654e157f5910ed2cdc349d2477 } from '@/features/payload-cms/payload-cms/views/forum-protocol-view'
 import { default as default_dbd7fa7f7e394074f3d89896acb3145a } from '@/features/payload-cms/payload-cms/views/merge-users-view'
 import { default as default_bddf5124e0a255102b491a3f76a08f03 } from '@/features/payload-cms/payload-cms/views/hof-shift-quota-view'
@@ -315,6 +316,7 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard": UploadSizeGuard_eaeb4abe4034540768dce4d0ae049678,
   "@payloadcms/plugin-import-export/rsc#ImportExportProvider": ImportExportProvider_cdf7e044479f899a31f804427d568b36,
   "@/features/payload-cms/payload-cms/views/access-overview-view#default": default_1e4b7ed358a9b39713ba1bd44bbcc1f1,
+  "@/features/payload-cms/payload-cms/audit-log/audit-log-view#default": default_192499a171d622819bcdb206e6914963,
   "@/features/payload-cms/payload-cms/views/forum-protocol-view#default": default_817448654e157f5910ed2cdc349d2477,
   "@/features/payload-cms/payload-cms/views/merge-users-view#default": default_dbd7fa7f7e394074f3d89896acb3145a,
   "@/features/payload-cms/payload-cms/views/hof-shift-quota-view#default": default_bddf5124e0a255102b491a3f76a08f03,

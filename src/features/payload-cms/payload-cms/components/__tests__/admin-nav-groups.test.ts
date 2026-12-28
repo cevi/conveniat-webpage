@@ -65,6 +65,7 @@ describe('buildAdminNavGroups', () => {
       'Backoffice · Personen & Zugriff': [
         '/admin/collections/users',
         '/admin/access-overview',
+        '/admin/audit-log',
         '/admin/merge-users',
       ],
       'Backoffice · Höfe & Material': [
@@ -79,6 +80,7 @@ describe('buildAdminNavGroups', () => {
     expect(groups.flatMap((group) => group.links.map((link) => link.label))).toEqual([
       'Benutzer',
       'Zugriff nach Cevi.DB-Gruppe',
+      'Protokoll',
       'Benutzer zusammenführen',
       'Hof-Dashboard Einstellungen',
       'Materialdepot einrichten',
@@ -98,7 +100,7 @@ describe('buildAdminNavGroups', () => {
     });
 
     expect(groups.map((group) => group.links.map((link) => link.label))).toEqual([
-      ['Utilisateurs', 'Accès par groupe Cevi.DB', 'Fusionner des utilisateurs'],
+      ['Utilisateurs', 'Accès par groupe Cevi.DB', 'Journal d’audit', 'Fusionner des utilisateurs'],
       ['Paramètres du tableau de bord des Hofs', 'Configurer le dépôt de matériel'],
       ['Story-Board'],
       ['Protocole du forum', 'Zentrale du forum'],

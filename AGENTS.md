@@ -348,6 +348,15 @@ read in full, those in the layer of "conveniat27" (4331), so put a new group wit
 `/admin/access-overview` renders every Cevi.DB group and any person against the real rules, so
 open it after you change one and check the group you meant to change, and no other.
 
+Who changed a right, opened or exported billing data, or saved something in the admin panel is in
+the audit log, `payload-cms/audit-log`, read at `/admin/audit-log`. `auditLogPlugin` covers every
+collection and global, so a new one needs nothing. What goes around Payload's own operations does:
+an endpoint that hands out billing data goes through `auditedBillingEndpoints`, and a change of
+rights through `withAuditEvent`, which writes the entry first and refuses the change when it
+cannot. An entry holds ids and the names of fields, never a value, an address or a search text.
+The table refuses updates, and deletes before two years; a new kind of entry is a new literal in
+`audit-events.ts`, not a migration.
+
 Inside the app, chat membership is the other source of rights: what someone may do in a chat
 comes from their membership of it, not from a role. The forum adds two more of the same kind,
 deliberately: the piket schedule, whose entries for forum chats let whoever is on duty change

@@ -6,6 +6,7 @@ import {
   isEditor,
   isFullAdmin,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { auditLogPlugin } from '@/features/payload-cms/payload-cms/audit-log/audit-log-plugin';
 import { stripControlCharactersPlugin } from '@/features/payload-cms/payload-cms/plugins/strip-control-characters-plugin';
 import type {
   Access,
@@ -217,16 +218,21 @@ export const restrictInternalEntities = (config: {
  * to the page, but they should not be able to access the admin panel or the API.
  *
  * It also registers `stripControlCharactersPlugin`, which strips unrenderable control
- * characters from everything that is saved.
+ * characters from everything that is saved, and `auditLogPlugin`, which records who saved it.
  *
  * This function will also apply the default buildConfig function to the config.
  *
  * @param config the payload configuration to secure
  */
 export const buildSecureConfig = async (config: Config): Promise<SanitizedConfig> => {
-  // both plugins have to see the collections the other plugins add, so they are registered here
+  // these plugins have to see the collections the other plugins add, so they are registered here
   // instead of walking `config.collections` directly
-  config.plugins = [...(config.plugins ?? []), defaultAccessPlugin, stripControlCharactersPlugin];
+  config.plugins = [
+    ...(config.plugins ?? []),
+    defaultAccessPlugin,
+    auditLogPlugin,
+    stripControlCharactersPlugin,
+  ];
 
   const sanitizedConfig = await buildConfig(config);
   restrictInternalEntities(sanitizedConfig);

@@ -3,6 +3,7 @@ import type { HitobitoProfile } from '@/features/next-auth/types/hitobito-profil
 import { createAuthJsLogger } from '@/features/next-auth/utils/auth-js-logger';
 import { reportSessionTokenKept } from '@/features/next-auth/utils/session-token-change';
 import { shareRefreshAcrossReplicas } from '@/features/next-auth/utils/shared-refresh';
+import { recordGroupChanges } from '@/features/payload-cms/payload-cms/audit-log/record-group-changes';
 import type { User } from '@/features/payload-cms/payload-types';
 import { measureCeviDatabaseFetch, routeTemplate } from '@/lib/hitobito/request-metrics';
 import { withCeviDatabaseUserAgent } from '@/lib/hitobito/user-agent';
@@ -208,6 +209,7 @@ export async function saveAndFetchUserFromPayload(
           nickname: userProfile.nickname,
         },
       });
+      await recordGroupChanges(existingUser.id, existingUser.groups, updatedUser.groups);
 
       // Queue background job to sync announcement channels if groups, nickname or name changed
       if (shouldSyncAnnouncementChats(existingUser, userProfile)) {
@@ -248,6 +250,7 @@ export async function saveAndFetchUserFromPayload(
         id: userWithSameEmail.id,
         data: userData,
       });
+      await recordGroupChanges(updatedUser.id, userWithSameEmail.groups, updatedUser.groups);
 
       // Queue background job to sync announcement channels for first-time login
       await payload.jobs.queue({
@@ -263,6 +266,7 @@ export async function saveAndFetchUserFromPayload(
       collection: 'users',
       data: userData,
     });
+    await recordGroupChanges(newUser.id, [], newUser.groups);
 
     // Queue background job to sync announcement channels for first-time login
     await payload.jobs.queue({
