@@ -157,6 +157,18 @@ export const releaseQueuedAttachments = async (
   });
 };
 
+/**
+ * Deletes the set-aside attachments of a mail once its row says it was sent.
+ *
+ * The send reports success as soon as the server took the mail, even when the result could
+ * not be written onto the row. Such a row is still `pending`: a person may resend it, and a
+ * form mail goes back into the queue, and both need the attachments.
+ */
+const releaseAttachmentsOfSentEmail = async (payload: Payload, id: string): Promise<void> => {
+  const row = await payload.findByID({ collection: 'outgoing-emails', id, depth: 0 });
+  if (row.deliveryStatus === 'success') await releaseQueuedAttachments(payload, row);
+};
+
 /** Copies attachments to the bucket where a queued mail's attachments wait. */
 const storeAttachments = async (
   payload: Payload,
@@ -432,11 +444,9 @@ export const sendFormEmail = async (
       : true,
   );
   if (result.rateLimited === true) await holdQueue(payload, result.outgoingEmailId);
-  // Kept after a failed send, so that "resend" on the row still carries them, and while the
-  // row is not recorded as sent, because the queue would then send it again.
+  // Kept after a failed send, so that "resend" on the row still carries them.
   if (result.success && outgoingEmailId !== undefined && attachmentsOf(email).length > 0) {
-    const row = await payload.findByID({ collection: 'outgoing-emails', id: outgoingEmailId });
-    if (row.deliveryStatus === 'success') await releaseQueuedAttachments(payload, row);
+    await releaseAttachmentsOfSentEmail(payload, outgoingEmailId);
   }
   return result;
 };
@@ -641,7 +651,9 @@ export const drainEmailOutbox = async (
 
       // Kept after a failed send, so that "resend" on the row still carries them.
       if (delivered) {
-        await releaseQueuedAttachments(payload, email);
+        if (readStoredAttachments(email.queuedAttachments).length > 0) {
+          await releaseAttachmentsOfSentEmail(payload, email.id);
+        }
         summary.sent++;
       } else {
         summary.failed++;

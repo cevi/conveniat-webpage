@@ -199,6 +199,10 @@ describe('drainEmailOutbox', () => {
   it('sends the mail with the attachments it was queued with, then deletes them', async () => {
     const attachment = { filename: 'rechnung.pdf', key: 'folder/rechnung.pdf' };
     const { payload, rows } = payloadDouble([queuedRow('a', { queuedAttachments: [attachment] })]);
+    mockSendTrackedEmail.mockImplementation(() => {
+      Object.assign(rows[0] ?? {}, { deliveryStatus: 'success' });
+      return Promise.resolve({ success: true, outgoingEmailId: 'a' });
+    });
 
     await drainEmailOutbox(payload, 50);
 
@@ -211,6 +215,17 @@ describe('drainEmailOutbox', () => {
     expect(existingId).toBe('a');
     expect(s3Calls('delete')).toEqual(['folder/rechnung.pdf']);
     expect(rows[0]?.['queuedAttachments']).toEqual([]);
+  });
+
+  it('keeps the attachments of a sent mail whose result could not be recorded', async () => {
+    const attachment = { filename: 'rechnung.pdf', key: 'folder/rechnung.pdf' };
+    const { payload, rows } = payloadDouble([queuedRow('a', { queuedAttachments: [attachment] })]);
+
+    // the server took it, but the row still says pending
+    await drainEmailOutbox(payload, 50);
+
+    expect(s3Calls('delete')).toEqual([]);
+    expect(rows[0]?.['queuedAttachments']).toEqual([attachment]);
   });
 
   it('keeps the attachments of a mail the server refused, so it can be resent', async () => {
