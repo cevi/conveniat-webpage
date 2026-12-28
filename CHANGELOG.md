@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.74.0](https://github.com/cevi/conveniat-webpage/compare/v1.73.0...v1.74.0) (2026-12-28)
+
+
+### Features
+
+* **concepts:** a Ressort reads its concept page, answers, comments on pictures and ticks tasks ([6393f83](https://github.com/cevi/conveniat-webpage/commit/6393f83fbf676b2b0757a3cd61fa1ed7e149e28a))
+* **concepts:** concept pages the Ressorts read, answer and edit together ([f980850](https://github.com/cevi/conveniat-webpage/commit/f980850fb52224a9abf9a73b1fa590902f5cb598))
+* **concepts:** everybody edits the text of a concept page together, on a white sheet with the notes beside it ([d47b8f5](https://github.com/cevi/conveniat-webpage/commit/d47b8f5f5fd508ec189c2b2a2d7a628abd2f1566))
+* **concepts:** server side, PDF export, MCP tools and admin panel of the concept pages ([d9cbd3a](https://github.com/cevi/conveniat-webpage/commit/d9cbd3a5f25a46b0c59cb24af49a84d3096eb025))
+* **emergency:** the emergency page lists its cards in three sections ([506cb3e](https://github.com/cevi/conveniat-webpage/commit/506cb3eebf8ba5795a87866f127f1f7e049fb0f0))
+* **mcp:** places on the camp map can be deleted, seen as a picture and restored ([8fa58f8](https://github.com/cevi/conveniat-webpage/commit/8fa58f8c2e56c60533541efe421c990a8e21b894))
+* **mcp:** places on the camp map can be read and edited over MCP ([cc3b8cd](https://github.com/cevi/conveniat-webpage/commit/cc3b8cd310188a69d8d0c5c3db5716cd72e8381b))
+* **mcp:** the picture of the camp map looks like the map in the app ([13701ec](https://github.com/cevi/conveniat-webpage/commit/13701ecaa36946a7dfa9de65e34b1255db2c180d))
+* **mcp:** the Ressort Infrastruktur can edit the camp map with an MCP client ([c88bc89](https://github.com/cevi/conveniat-webpage/commit/c88bc89bd49e30ae4c7a86e7c8db83cda9125c60))
+* **push:** people choose which kinds of push they get ([86f2973](https://github.com/cevi/conveniat-webpage/commit/86f29733d339f8c3efe49c84f45f4fc21bda4e6a))
+
+
+### Bug Fixes
+
+* **concepts:** plainer words on the page and in its introduction ([afdbb20](https://github.com/cevi/conveniat-webpage/commit/afdbb20da00852b6d0b95abfd08c64d1476518d9))
+* **emergency:** PDFs and images of the emergency cards open without a connection ([e5dc6df](https://github.com/cevi/conveniat-webpage/commit/e5dc6dfb322077823aa72053578bac942c0df5ea))
+* **emergency:** the Einsatzzentrale has the same name as in the camp's concepts ([cd05419](https://github.com/cevi/conveniat-webpage/commit/cd0541960639981ef5260b5a0f99441841e3a409))
+* **helper-shifts:** help text no longer says a shift is in the leads' daily programme ([d9da029](https://github.com/cevi/conveniat-webpage/commit/d9da029fc3a7c96939d732bc6d5aad81481f2aee))
+
 ## [1.73.0](https://github.com/cevi/conveniat-webpage/compare/v1.72.3...v1.73.0) (2026-12-28)
 
 
