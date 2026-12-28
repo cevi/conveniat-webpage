@@ -9,6 +9,7 @@ import * as migration_20261103_120000_bill_payments_point_to_bills from './20261
 import * as migration_20261107_120000_store_publishing_status from './20261107_120000_store_publishing_status';
 import * as migration_20261215_090000_localize_form_redirect_url from './20261215_090000_localize_form_redirect_url';
 import * as migration_20261228_120000_single_form_title from './20261228_120000_single_form_title';
+import * as migration_20261228_160000_single_form_title_again from './20261228_160000_single_form_title_again';
 
 export const migrations = [
   {
@@ -65,5 +66,10 @@ export const migrations = [
     up: migration_20261228_120000_single_form_title.up,
     down: migration_20261228_120000_single_form_title.down,
     name: '20261228_120000_single_form_title',
+  },
+  {
+    up: migration_20261228_160000_single_form_title_again.up,
+    down: migration_20261228_160000_single_form_title_again.down,
+    name: '20261228_160000_single_form_title_again',
   },
 ];
