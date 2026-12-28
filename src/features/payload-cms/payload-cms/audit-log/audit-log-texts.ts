@@ -9,9 +9,9 @@ import type { StaticTranslationString } from '@/types/types';
 export const auditLogTexts = {
   title: { de: 'Protokoll', en: 'Audit log', fr: 'Journal d’audit' },
   intro: {
-    de: 'Wer Rechte geändert, Rechnungsdaten geöffnet oder exportiert, private Chats geöffnet und im Adminpanel etwas gespeichert oder gelöscht hat. Einträge lassen sich nicht ändern und werden nach zwei Jahren automatisch gelöscht. Auch das Öffnen dieser Seite wird festgehalten.',
-    en: 'Who changed rights, opened or exported billing data, opened private chats, and saved or deleted something in the admin panel. Entries cannot be changed and are deleted automatically after two years. Opening this page is recorded as well.',
-    fr: 'Qui a modifié des droits, ouvert ou exporté des données de facturation, ouvert des chats privés, et enregistré ou supprimé quelque chose dans le panneau d’administration. Les entrées ne peuvent pas être modifiées et sont supprimées automatiquement après deux ans. L’ouverture de cette page est elle aussi enregistrée.',
+    de: 'Wer Rechte geändert, Rechnungsdaten geöffnet oder exportiert, private Chats geöffnet und im Adminpanel etwas gespeichert oder gelöscht hat. Einträge lassen sich nicht ändern und verschwinden nach zwei Jahren; auch das Öffnen dieser Seite wird festgehalten.',
+    en: 'Who changed rights, opened or exported billing data, opened private chats, and saved or deleted something in the admin panel. Entries cannot be changed and disappear after two years; opening this page is recorded as well.',
+    fr: 'Qui a modifié des droits, ouvert ou exporté des données de facturation, ouvert des chats privés, et enregistré ou supprimé quelque chose dans le panneau d’administration. Les entrées ne peuvent pas être modifiées et disparaissent après deux ans ; l’ouverture de cette page est elle aussi enregistrée.',
   },
   all: { de: 'Alles', en: 'Everything', fr: 'Tout' },
   time: { de: 'Zeit', en: 'Time', fr: 'Heure' },
@@ -24,7 +24,12 @@ export const auditLogTexts = {
   filter: { de: 'Filtern', en: 'Filter', fr: 'Filtrer' },
   reset: { de: 'Zurücksetzen', en: 'Reset', fr: 'Réinitialiser' },
   exportCsv: { de: 'Als CSV exportieren', en: 'Export as CSV', fr: 'Exporter en CSV' },
-  empty: { de: 'Keine Einträge.', en: 'No entries.', fr: 'Aucune entrée.' },
+  empty: { de: 'Noch keine Einträge.', en: 'No entries yet.', fr: 'Aucune entrée pour l’instant.' },
+  emptyFiltered: {
+    de: 'Kein Eintrag passt zu diesen Filtern. Setze sie zurück oder wähle einen längeren Zeitraum.',
+    en: 'No entry matches these filters. Reset them or choose a longer period.',
+    fr: 'Aucune entrée ne correspond à ces filtres. Réinitialise-les ou choisis une période plus longue.',
+  },
   older: { de: 'Ältere Einträge', en: 'Older entries', fr: 'Entrées plus anciennes' },
   newest: { de: 'Neueste Einträge', en: 'Newest entries', fr: 'Entrées les plus récentes' },
   failed: { de: 'fehlgeschlagen', en: 'failed', fr: 'échoué' },
