@@ -10,12 +10,17 @@ import { OrganiserContacts } from '@/features/schedule/components/organiser-cont
 import { ReminderButton, ReminderHint } from '@/features/schedule/components/reminder-button';
 import { ScheduleDetailSkeleton } from '@/features/schedule/components/schedule-detail-skeleton';
 import { mapCenterOf, ScheduleMiniMap } from '@/features/schedule/components/schedule-mini-map';
-import { formatSpotsFilled, ShiftCapacity } from '@/features/schedule/components/shift-capacity';
+import {
+  formatSpotsFilled,
+  localizedPast,
+  ShiftCapacity,
+} from '@/features/schedule/components/shift-capacity';
 import { ShiftEnrollmentAction } from '@/features/schedule/components/shift-enrollment-action';
 import { ShiftMainContent } from '@/features/schedule/components/shift-main-content';
 import { ShiftRoster } from '@/features/schedule/components/shift-roster';
 import { ShiftShareButton } from '@/features/schedule/components/shift-share-button';
 import { programmeLabels } from '@/features/schedule/constants/schedule-labels';
+import { useNow } from '@/features/schedule/hooks/use-now';
 import { useShiftStatus } from '@/features/schedule/hooks/use-shift-status';
 import { useIsUnenrollmentClosed } from '@/features/schedule/hooks/use-unenrollment-window';
 import { getCategoryAccent } from '@/features/schedule/utils/category-utils';
@@ -23,7 +28,7 @@ import { hasShiftMainContent } from '@/features/schedule/utils/has-shift-main-co
 import { resolveLocation } from '@/features/schedule/utils/location-utils';
 import { slotOf } from '@/features/schedule/utils/programme-utils';
 import { formatDuration } from '@/features/schedule/utils/time-utils';
-import { formatCampDateTime } from '@/features/schedule/utils/unenrollment-deadline';
+import { formatCampDateTime, isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { formatScheduleDateTime } from '@/utils/format-schedule-date-time';
@@ -122,6 +127,9 @@ export const ShiftDetailView: React.FC<{
   );
   const shift = listedShift ?? linkedShift ?? undefined;
 
+  const now = useNow();
+  const isOver = shift !== undefined && isShiftOver(shift.timeslot, now);
+
   const { status } = useShiftStatus(shiftId);
   const isFullForMe =
     status !== undefined &&
@@ -206,6 +214,12 @@ export const ShiftDetailView: React.FC<{
     );
   }
 
+  const canUseEnrolment =
+    shift.enable_enrolment !== false &&
+    !isFullForMe &&
+    !isLeadOfShift &&
+    (!isOver || status?.isEnrolled === true);
+
   const accent = getCategoryAccent(shift.category);
 
   /*
@@ -216,6 +230,12 @@ export const ShiftDetailView: React.FC<{
   const hasMap = location !== undefined && mapCenterOf(location) !== undefined;
 
   const slot = slotOf(shift);
+  const timeNote = [
+    slot !== undefined && slot.end > slot.start ? formatDuration(slot.end - slot.start) : '',
+    isOver ? localizedPast[locale] : '',
+  ]
+    .filter((part) => part !== '')
+    .join(' · ');
   // "So., 25. Juli" reads "So, 25. Juli" in a line that already has its separators
   const date = formatScheduleDateTime(
     locale,
@@ -296,9 +316,7 @@ export const ShiftDetailView: React.FC<{
                       {shift.timeslot.time.replace(' - ', '–')}
                     </span>
                   }
-                  {...(slot !== undefined && slot.end > slot.start
-                    ? { sub: formatDuration(slot.end - slot.start) }
-                    : {})}
+                  {...(timeNote === '' ? {} : { sub: timeNote })}
                 />
 
                 {shift.meetingPoint !== undefined && shift.meetingPoint !== '' && (
@@ -372,8 +390,11 @@ export const ShiftDetailView: React.FC<{
           organisers, so a shift with a long description or a handful of contacts pushed the one
           thing this screen exists for below the fold.
         */}
-        {/* a full shift the user is not on has nothing to do here: the capacity says it */}
-        {shift.enable_enrolment !== false && !isFullForMe && !isLeadOfShift && (
+        {/*
+          A shift that is full or over has nothing to do here for a user who is not on it: the
+          facts say it.
+        */}
+        {canUseEnrolment && (
           <div className="border-line shrink-0 border-t bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="mx-auto w-full max-w-xl">
               <ShiftEnrollmentAction

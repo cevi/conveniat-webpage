@@ -154,7 +154,7 @@ export const getShiftEnd = (timeslot: ShiftTimeslot): Date | undefined => {
 };
 
 /**
- * Whether a shift has already finished at `now`.
+ * Whether a shift, or a block of the programme, has already finished at `now`.
  *
  * An unreadable timeslot counts as not over. Greying out a shift nobody can place in time would
  * hide it from the helpers who still have to turn up for it.

@@ -204,6 +204,29 @@ describe('scheduleRouter and the shift withdrawal deadline', () => {
     });
     expect(enrollment.create).not.toHaveBeenCalled();
   });
+
+  describe.each([
+    ['enrollInCourse', (): Promise<unknown> => caller().enrollInCourse({ courseId: 'workshop-1' })],
+    [
+      'switchEnrollment',
+      (): Promise<unknown> =>
+        caller().switchEnrollment({ fromCourseId: 'workshop-2', toCourseId: 'workshop-1' }),
+    ],
+  ])('%s and a block that is over', (_name, enrol) => {
+    it('refuses it once it has ended', async () => {
+      jest.setSystemTime(new Date('2027-07-24T08:00:00.000Z')); // 10:00 in Zurich
+
+      await expect(enrol()).rejects.toMatchObject({ reason: 'workshopOver' });
+      expect(enrollment.delete).not.toHaveBeenCalled();
+      expect(enrollment.create).not.toHaveBeenCalled();
+    });
+
+    it('still takes someone in while it is running', async () => {
+      jest.setSystemTime(new Date('2027-07-24T07:59:00.000Z')); // 09:59 in Zurich
+
+      await expect(enrol()).resolves.toMatchObject({ success: true });
+    });
+  });
 });
 
 /**

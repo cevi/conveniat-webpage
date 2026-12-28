@@ -13,8 +13,11 @@ import { useAuthStatus } from '@/hooks/use-auth-status';
 
 import { Button } from '@/components/ui/buttons/button';
 import { EnrolmentFailure, isFullRefusal } from '@/features/schedule/components/enrolment-failure';
+import { localizedPast } from '@/features/schedule/components/shift-capacity';
 import { useCourseStatus } from '@/features/schedule/context/schedule-status-context';
+import { useNow } from '@/features/schedule/hooks/use-now';
 import { isDeadlinePassed, timeConflictOf } from '@/features/schedule/utils/time-conflict';
+import { isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useStar } from '@/hooks/use-star';
 import { useTRPC } from '@/trpc/client';
@@ -163,13 +166,15 @@ interface ConflictInfo {
 
 export const EnrollmentAction: React.FC<{
   courseId: string;
-}> = ({ courseId }) => {
+  timeslot: { date: string; time: string };
+}> = ({ courseId, timeslot }) => {
   const trpc = useTRPC();
   const authStatus = useAuthStatus();
   const isAuthorized = authStatus === 'authenticated';
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const { status, isLoading, isOnline } = useCourseStatus(courseId);
   const queryClient = useQueryClient();
+  const isOver = isShiftOver(timeslot, useNow());
   const { isStarred, toggleStar } = useStar();
   const [conflictDialogOpen, setConflictDialogOpen] = useState(false);
   const [conflictType, setConflictType] = useState<'workshop' | 'shift'>('workshop');
@@ -307,7 +312,8 @@ export const EnrollmentAction: React.FC<{
     undefined;
 
   let capacity = localizedEnrolledCount[locale].replace('{{count}}', String(enrolledCount));
-  if (isFull) capacity = localizedFull[locale];
+  if (isOver) capacity = localizedPast[locale];
+  else if (isFull) capacity = localizedFull[locale];
   else if (spotsLeft !== undefined && maxParticipants !== undefined) {
     capacity = (spotsLeft === 1 ? localizedSpotOf : localizedSpotsOf)[locale]
       .replace('{{left}}', String(spotsLeft))
@@ -366,8 +372,8 @@ export const EnrollmentAction: React.FC<{
       {localizedEnroll[locale]}
     </Button>
   );
-  // a full block is a state to read, so its line says so and there is no dead button
-  if (isFull) action = undefined;
+  // a full block or one that is over is a state to read: its line says so, without a dead button
+  if (isFull || isOver) action = undefined;
   else if (!isAuthorized) {
     action = (
       <Button variant="primary" size="touch" className="w-full" onClick={() => handleLogin()}>
@@ -383,7 +389,7 @@ export const EnrollmentAction: React.FC<{
         <p
           className={cn(
             'flex items-center gap-2 text-[15px] text-green-700',
-            isFull && 'text-danger-text font-semibold',
+            isFull && !isOver && 'text-danger-text font-semibold',
           )}
         >
           <Users className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
@@ -396,7 +402,7 @@ export const EnrollmentAction: React.FC<{
             className="flex min-h-11 items-center justify-between gap-2 text-[13px] text-green-700"
           >
             {localizedLeft[locale]}
-            {!isFull && (
+            {!isFull && !isOver && (
               <Button
                 variant="quiet"
                 size="touch"
