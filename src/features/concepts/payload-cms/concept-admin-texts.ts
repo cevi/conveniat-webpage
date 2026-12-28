@@ -4,9 +4,9 @@ import type { StaticTranslationString } from '@/types/types';
 export const conceptOverviewTexts = {
   title: { de: 'Konzepte im Überblick', en: 'Concepts at a glance', fr: 'Concepts en bref' },
   intro: {
-    de: 'Jede Konzept-Seite mit dem, was noch offen ist, und darunter die neusten Antworten und Kommentare.',
-    en: 'Every concept page with what is still open, and the newest answers and comments below.',
-    fr: 'Chaque page de concept avec ce qui est encore ouvert, puis les réponses et commentaires les plus récents.',
+    de: 'Offene Punkte pro Konzept-Seite und die neusten Rückmeldungen.',
+    en: 'Open items per concept page and the latest feedback.',
+    fr: 'Points ouverts par page de concept et derniers retours.',
   },
   pages: { de: 'Seiten', en: 'Pages', fr: 'Pages' },
   newPage: { de: 'Neue Konzept-Seite', en: 'New concept page', fr: 'Nouvelle page de concept' },
@@ -39,9 +39,9 @@ export const conceptOverviewTexts = {
 export const guestLinkTexts = {
   title: { de: 'Gast-Links', en: 'Guest links', fr: 'Liens invités' },
   intro: {
-    de: 'Wer einen Link hat, liest die veröffentlichte Seite ohne Login, antwortet, kommentiert und kann den Text ändern. Entwürfe und andere Seiten sieht ein Gast nicht.',
-    en: 'Whoever has a link reads the published page without a login, answers, comments and may change the text. A guest sees no drafts and no other pages.',
-    fr: 'Qui a un lien lit la page publiée sans connexion, répond, commente et peut modifier le texte. Un invité ne voit ni brouillons ni autres pages.',
+    de: 'Mit einem Gast-Link lässt sich die veröffentlichte Seite ohne Login lesen, kommentieren und bearbeiten. Entwürfe und andere Seiten bleiben unsichtbar.',
+    en: 'A guest link lets people read, comment on and edit the published page without logging in. Drafts and other pages stay hidden.',
+    fr: 'Un lien invité permet de lire, commenter et modifier la page publiée sans connexion. Les brouillons et les autres pages restent cachés.',
   },
   saveFirst: {
     de: 'Speichere die Seite, dann kannst du sie mit Gästen teilen.',
@@ -88,9 +88,9 @@ export const guestLinkTexts = {
     fr: 'Le lien pour « {label} »',
   },
   onlyOnce: {
-    de: 'Kopiere den Link jetzt, er wird nur dieses eine Mal angezeigt. Wer ihn hat, kommt auf die Seite.',
-    en: 'Copy the link now, it is shown this once only. Whoever has it gets to the page.',
-    fr: 'Copie le lien maintenant, il ne s’affiche qu’une fois. Qui l’a accède à la page.',
+    de: 'Kopiere den Link jetzt. Er wird nur einmal angezeigt.',
+    en: 'Copy the link now. It is only shown once.',
+    fr: 'Copie le lien maintenant. Il ne s’affiche qu’une fois.',
   },
   copy: { de: 'Link kopieren', en: 'Copy link', fr: 'Copier le lien' },
   copied: { de: 'Link kopiert', en: 'Link copied', fr: 'Lien copié' },
@@ -102,9 +102,9 @@ export const guestLinkTexts = {
     fr: 'Révoquer le lien pour « {label} » ?',
   },
   revokeMessage: {
-    de: 'Der Link öffnet die Seite sofort nicht mehr, auch nicht für Gäste, die sie gerade offen haben. Ihre Antworten bleiben.',
-    en: 'The link stops opening the page at once, also for guests who have it open. Their answers stay.',
-    fr: 'Le lien n’ouvre plus la page immédiatement, même pour les invités qui l’ont ouverte. Leurs réponses restent.',
+    de: 'Der Link wird sofort ungültig, auch für Gäste, die die Seite gerade offen haben. Bisherige Antworten bleiben erhalten.',
+    en: 'The link stops working immediately, even for guests who have the page open. Existing answers stay.',
+    fr: 'Le lien cesse de fonctionner immédiatement, même pour les invités qui ont la page ouverte. Les réponses existantes restent.',
   },
   wasRevoked: { de: 'Link widerrufen', en: 'Link revoked', fr: 'Lien révoqué' },
 } as const satisfies Record<string, StaticTranslationString>;

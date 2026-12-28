@@ -3,9 +3,9 @@ import type { ErrorTexts } from '@/utils/user-error-message';
 /** Why something on a concept page was refused. */
 export const conceptErrorTexts = {
   noAccess: {
-    de: 'Du hast keinen Zugriff mehr auf diese Seite. Dein Text bleibt hier stehen: kopiere ihn, bevor du die Seite neu lädst.',
-    en: 'You no longer have access to this page. Your text stays here: copy it before you reload.',
-    fr: 'Tu n’as plus accès à cette page. Ton texte reste ici : copie-le avant de recharger.',
+    de: 'Du hast keinen Zugriff mehr auf diese Seite. Kopiere deinen Text, bevor du neu lädst.',
+    en: 'You no longer have access to this page. Copy your text before you reload.',
+    fr: 'Tu n’as plus accès à cette page. Copie ton texte avant de recharger.',
   },
   closed: {
     de: 'Das wurde inzwischen als geklärt markiert. Dein Text ist nicht gespeichert.',
@@ -33,9 +33,9 @@ export const conceptErrorTexts = {
     fr: 'Le texte de cette page est définitif. Écris plutôt un commentaire ou une réponse.',
   },
   badText: {
-    de: 'So lässt sich der Text nicht speichern. Titel dürfen nicht leer sein, und Zeilen mit «:::», HTML und eingefügte Bilder gehen nicht.',
-    en: 'The text cannot be saved like this. Titles cannot be empty, and lines with “:::”, HTML and pasted pictures do not work.',
-    fr: 'Le texte ne peut pas être enregistré ainsi. Les titres ne peuvent pas être vides, et les lignes avec « ::: », le HTML et les images collées ne fonctionnent pas.',
+    de: 'Text konnte nicht gespeichert werden. Titel dürfen nicht leer sein, und «:::», HTML und eingefügte Bilder sind nicht erlaubt.',
+    en: 'Could not save the text. Titles cannot be empty, and “:::”, HTML and pasted pictures are not allowed.',
+    fr: 'Impossible d’enregistrer le texte. Les titres ne peuvent pas être vides, et « ::: », le HTML et les images collées ne sont pas autorisés.',
   },
   busy: {
     de: 'Gerade schreiben viele an dieser Seite. Dein Text wird gleich nochmals gesendet.',

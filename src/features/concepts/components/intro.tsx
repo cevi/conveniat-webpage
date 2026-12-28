@@ -10,13 +10,7 @@ import type { ConceptTextKey } from '@/features/concepts/texts';
 import { conceptText } from '@/features/concepts/texts';
 import { cn } from '@/utils/tailwindcss-override';
 import type { LucideIcon } from 'lucide-react';
-import {
-  CircleHelp,
-  ClipboardCheck,
-  MessageCircleQuestion,
-  MessageSquarePlus,
-  PencilLine,
-} from 'lucide-react';
+import { CircleHelp, ClipboardCheck, MessageSquarePlus, PencilLine } from 'lucide-react';
 import type React from 'react';
 
 /** A screenshot with a comment on it, in the colours the page uses for both. */
@@ -65,7 +59,7 @@ const IntroDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { page } = useConcept();
   const mayEdit = useMayEdit();
   const dialog = useModal();
-  const { locale, viewer, pictures, numbers, tasks } = page;
+  const { locale, viewer, pictures, tasks } = page;
   const title = conceptText('introTitle', locale);
   return (
     <dialog
@@ -84,9 +78,6 @@ const IntroDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         <ul className="grid gap-[13px]">
           {pictures.length > 0 && (
             <Row icon={MessageSquarePlus} title="introPictures" hint="introPicturesHint" />
-          )}
-          {Object.keys(numbers).length > 0 && (
-            <Row icon={MessageCircleQuestion} title="introQuestions" hint="introQuestionsHint" />
           )}
           {tasks.length > 0 && viewer.kind === 'user' && (
             <Row icon={ClipboardCheck} title="introTasks" hint="introTasksHint" />
