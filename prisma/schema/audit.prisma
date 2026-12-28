@@ -20,11 +20,12 @@ model AuditEvent {
   /// `admin`, `mcp` or `login`
   channel    String
 
-  /// `collections/<slug>` or `globals/<slug>`
+  /// `collections/<slug>`, `globals/<slug>`, `chats` or `audit-log`
   entity     String
   targetId   String?
   targetName String?
-  /// names of changed fields, levels of a right, counts; never the values of personal data
+  /// names of changed fields, levels of a right, counts, why a private chat was opened; never the
+  /// values of personal data
   details    Json     @default("{}")
 
   @@index([createdAt, id])

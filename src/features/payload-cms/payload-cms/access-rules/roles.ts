@@ -324,8 +324,9 @@ export const FORUM_ZENTRALE_ROLES: Roles[] = [
 ];
 
 /**
- * Who may read and manage every chat, the private ones between participants included: the
- * full admins alone. The web core team is left out on purpose, it gets the support desk.
+ * Who sees the list of every chat, closes one or changes what it allows, and may open a private
+ * one: the full admins alone. Opening takes a reason and is an entry of the audit log, see
+ * `openPrivateChat`. The web core team is left out on purpose, it gets the support desk.
  */
 export const CHAT_OVERSIGHT_ROLES: Roles[] = [Roles.FullAdmin];
 

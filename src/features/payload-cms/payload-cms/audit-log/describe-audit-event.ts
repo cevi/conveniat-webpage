@@ -6,12 +6,15 @@ import {
   AUDIT_ACTIONS,
   AUDIT_AREAS,
   AUDIT_LOG_ENTITY,
+  CHAT_ENTITY,
+  PRIVATE_CHAT_REASONS,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
   actionLabels,
   areaLabels,
   channelLabels,
   operationLabels,
+  privateChatReasonLabels,
   auditLogTexts as texts,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
 import { ACCESS_LEVELS } from '@/features/payload-cms/payload-cms/utils/access-levels';
@@ -57,8 +60,14 @@ const levelName = (level: string | undefined, locale: Locale): string | undefine
   return known === undefined ? level : levelLabels[known][locale];
 };
 
+const reasonName = (reason: string, locale: Locale): string => {
+  const known = PRIVATE_CHAT_REASONS.find((candidate) => candidate === reason);
+  return known === undefined ? reason : privateChatReasonLabels[known][locale];
+};
+
 const entityLabel = (entity: string, { entities, locale }: DescriptionContext): string => {
   if (entity === AUDIT_LOG_ENTITY) return texts.title[locale];
+  if (entity === CHAT_ENTITY) return texts.chat[locale];
   return (
     entities.find((candidate) => `${candidate.type}/${candidate.slug}` === entity)?.label ?? entity
   );
@@ -96,6 +105,11 @@ const listDetails = (action: string, details: AuditDetails, locale: Locale): str
     [texts.groupsRemoved[locale], details.groupsRemoved],
     [texts.mergedUser[locale], details.mergedUser === undefined ? undefined : [details.mergedUser]],
     [texts.ids[locale], details.ids],
+    [
+      texts.reason[locale],
+      details.reason === undefined ? undefined : [reasonName(details.reason, locale)],
+    ],
+    [texts.note[locale], details.note === undefined ? undefined : [details.note]],
   ];
   return lines.flatMap(([label, values]) =>
     values === undefined || values.length === 0 ? [] : [`${label}: ${values.join(', ')}`],

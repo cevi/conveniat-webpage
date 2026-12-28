@@ -14,7 +14,15 @@ interface SessionUser {
 /** The chats the support desk works on: what a participant sent to the camp, not to each other. */
 export const SUPPORT_DESK_CHAT_TYPES: ChatType[] = [ChatType.SUPPORT_GROUP, ChatType.EMERGENCY];
 
-/** Whether the user may read and manage every chat, see `CHAT_OVERSIGHT_ROLES`. */
+/** The chats between participants, which only `openPrivateChat` shows to somebody else. */
+export const PRIVATE_CHAT_TYPES: ChatType[] = [
+  ChatType.ONE_TO_ONE,
+  ChatType.GROUP,
+  ChatType.COURSE_GROUP,
+  ChatType.FORUM_CONVERSATION,
+];
+
+/** Whether the user may manage every chat without reading it, see `CHAT_OVERSIGHT_ROLES`. */
 export const canOverseeAllChats = (user: SessionUser): boolean =>
   hasAccessToThisUser({ user, requiredRoles: CHAT_OVERSIGHT_ROLES });
 
@@ -23,11 +31,11 @@ export const canRunSupportDesk = (user: SessionUser): boolean =>
   hasAccessToThisUser({ user, requiredRoles: SUPPORT_DESK_ROLES });
 
 /**
- * Whether the user may read and manage a chat of this type without being a member of it: the
- * support desk its own chat types, the chat oversight all of them.
+ * Whether the user may read and answer a chat of this type without being a member of it: the
+ * support desk its own chat types, nobody any other.
  */
 export const canManageChatOfType = (user: SessionUser, type: ChatType): boolean =>
-  canOverseeAllChats(user) || (canRunSupportDesk(user) && SUPPORT_DESK_CHAT_TYPES.includes(type));
+  canRunSupportDesk(user) && SUPPORT_DESK_CHAT_TYPES.includes(type);
 
 /** A chat never changes its type, so the answer for a chat that exists holds for good. */
 const supportDeskChatCache = new Map<string, boolean>();
@@ -54,7 +62,7 @@ export const isSupportDeskChat = async (
 };
 
 /**
- * Whether the user may read and manage this chat without being a member of it, see
+ * Whether the user may read and answer this chat without being a member of it, see
  * `canManageChatOfType`. A participant is answered without a query.
  */
 export const canManageChat = async (
@@ -62,7 +70,6 @@ export const canManageChat = async (
   user: SessionUser,
   chatId: string,
 ): Promise<boolean> => {
-  if (canOverseeAllChats(user)) return true;
   if (!canRunSupportDesk(user)) return false;
   return isSupportDeskChat(prisma, chatId);
 };

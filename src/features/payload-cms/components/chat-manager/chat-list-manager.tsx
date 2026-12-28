@@ -20,6 +20,12 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
+import { OpenPrivateChatDialog } from '@/features/payload-cms/components/chat-manager/open-private-chat-dialog';
+import type {
+  OpenableChat,
+  OpenedPrivateChat,
+} from '@/features/payload-cms/components/chat-manager/private-chat-view';
+import { PrivateChatView } from '@/features/payload-cms/components/chat-manager/private-chat-view';
 import { ChatCapability, ChatType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
@@ -173,6 +179,8 @@ export const ChatListManager: React.FC = () => {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [page, setPage] = useState(1);
+  const [chatToOpen, setChatToOpen] = useState<OpenableChat>();
+  const [openedChat, setOpenedChat] = useState<OpenedPrivateChat>();
   const limit = 10;
 
   const queryClient = useQueryClient();
@@ -362,7 +370,20 @@ export const ChatListManager: React.FC = () => {
           </div>
         </TableCell>
         <TableCell className="text-right">
-          <div className="flex justify-end gap-2">{renderActionButtons(chat)}</div>
+          <div className="flex justify-end gap-2">
+            {chat.canBeOpened && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`${t.viewDetails} – ${getChatDisplayName(chat)}`}
+                onClick={() => setChatToOpen(chat)}
+              >
+                {t.viewDetails}
+              </Button>
+            )}
+            {renderActionButtons(chat)}
+          </div>
         </TableCell>
       </TableRow>
     ));
@@ -372,6 +393,7 @@ export const ChatListManager: React.FC = () => {
     if (chat.status === 'OPEN') {
       return (
         <Button
+          type="button"
           variant="outline"
           size="sm"
           className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-900/50 dark:hover:text-red-200"
@@ -387,6 +409,7 @@ export const ChatListManager: React.FC = () => {
 
     return (
       <Button
+        type="button"
         variant="outline"
         size="sm"
         className="border-green-200 text-green-600 hover:bg-green-50 hover:text-green-700 dark:border-green-900/50 dark:bg-green-950/30 dark:text-green-300 dark:hover:bg-green-900/50 dark:hover:text-green-200"
@@ -400,14 +423,36 @@ export const ChatListManager: React.FC = () => {
     );
   };
 
+  if (openedChat !== undefined) {
+    return (
+      <PrivateChatView
+        chat={openedChat}
+        locale={i18n.language as Locale}
+        onLeave={() => setOpenedChat(undefined)}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6 p-6 lg:p-10">
+      {chatToOpen !== undefined && (
+        <OpenPrivateChatDialog
+          chat={chatToOpen}
+          locale={i18n.language as Locale}
+          onClose={() => setChatToOpen(undefined)}
+          onOpened={(opened) => {
+            setChatToOpen(undefined);
+            setOpenedChat(opened);
+          }}
+        />
+      )}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-foreground text-2xl font-bold tracking-tight">{t.title}</h1>
           <p className="text-muted-foreground">{t.description}</p>
         </div>
         <Button
+          type="button"
           variant="outline"
           size="sm"
           onClick={() => void refetch()}
@@ -476,6 +521,7 @@ export const ChatListManager: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
@@ -484,6 +530,7 @@ export const ChatListManager: React.FC = () => {
                   {t.previous}
                 </Button>
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}

@@ -2,15 +2,16 @@ import type {
   AuditAction,
   AuditArea,
   AuditChannel,
+  PrivateChatReason,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import type { StaticTranslationString } from '@/types/types';
 
 export const auditLogTexts = {
   title: { de: 'Protokoll', en: 'Audit log', fr: 'Journal d’audit' },
   intro: {
-    de: 'Wer Rechte geändert, Rechnungsdaten geöffnet oder exportiert und im Adminpanel etwas gespeichert oder gelöscht hat. Einträge lassen sich nicht ändern und werden nach zwei Jahren automatisch gelöscht. Auch das Öffnen dieser Seite wird festgehalten.',
-    en: 'Who changed rights, opened or exported billing data, and saved or deleted something in the admin panel. Entries cannot be changed and are deleted automatically after two years. Opening this page is recorded as well.',
-    fr: 'Qui a modifié des droits, ouvert ou exporté des données de facturation, et enregistré ou supprimé quelque chose dans le panneau d’administration. Les entrées ne peuvent pas être modifiées et sont supprimées automatiquement après deux ans. L’ouverture de cette page est elle aussi enregistrée.',
+    de: 'Wer Rechte geändert, Rechnungsdaten geöffnet oder exportiert, private Chats geöffnet und im Adminpanel etwas gespeichert oder gelöscht hat. Einträge lassen sich nicht ändern und werden nach zwei Jahren automatisch gelöscht. Auch das Öffnen dieser Seite wird festgehalten.',
+    en: 'Who changed rights, opened or exported billing data, opened private chats, and saved or deleted something in the admin panel. Entries cannot be changed and are deleted automatically after two years. Opening this page is recorded as well.',
+    fr: 'Qui a modifié des droits, ouvert ou exporté des données de facturation, ouvert des chats privés, et enregistré ou supprimé quelque chose dans le panneau d’administration. Les entrées ne peuvent pas être modifiées et sont supprimées automatiquement après deux ans. L’ouverture de cette page est elle aussi enregistrée.',
   },
   all: { de: 'Alles', en: 'Everything', fr: 'Tout' },
   time: { de: 'Zeit', en: 'Time', fr: 'Heure' },
@@ -43,6 +44,9 @@ export const auditLogTexts = {
     en: 'Merged and deleted user',
     fr: 'Utilisateur fusionné et supprimé',
   },
+  chat: { de: 'Chat', en: 'Chat', fr: 'Chat' },
+  reason: { de: 'Grund', en: 'Reason', fr: 'Motif' },
+  note: { de: 'Begründung', en: 'Explanation', fr: 'Explication' },
   history: { de: 'Verlauf der Rechte', en: 'History of the rights', fr: 'Historique des droits' },
   wholeHistory: { de: 'Ganzer Verlauf', en: 'Whole history', fr: 'Tout l’historique' },
 } as const satisfies Record<string, StaticTranslationString>;
@@ -51,6 +55,7 @@ export const areaLabels: Record<AuditArea, StaticTranslationString> = {
   access: { de: 'Zugriff', en: 'Access', fr: 'Accès' },
   billing: { de: 'Rechnungen', en: 'Billing', fr: 'Facturation' },
   content: { de: 'Inhalte', en: 'Content', fr: 'Contenus' },
+  chat: { de: 'Chats', en: 'Chats', fr: 'Chats' },
   log: { de: 'Protokoll', en: 'Audit log', fr: 'Journal' },
 };
 
@@ -79,6 +84,22 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
   updated: { de: 'Gespeichert', en: 'Saved', fr: 'Enregistré' },
   published: { de: 'Veröffentlicht', en: 'Published', fr: 'Publié' },
   deleted: { de: 'Gelöscht', en: 'Deleted', fr: 'Supprimé' },
+  'private-chat-opened': {
+    de: 'Privater Chat geöffnet',
+    en: 'Private chat opened',
+    fr: 'Chat privé ouvert',
+  },
+};
+
+export const privateChatReasonLabels: Record<PrivateChatReason, StaticTranslationString> = {
+  report: {
+    de: 'Meldung eines Mitglieds',
+    en: 'Reported by a member',
+    fr: 'Signalement d’un membre',
+  },
+  safety: { de: 'Sicherheit oder Notfall', en: 'Safety or emergency', fr: 'Sécurité ou urgence' },
+  technical: { de: 'Technisches Problem', en: 'Technical problem', fr: 'Problème technique' },
+  other: { de: 'Anderer Grund', en: 'Another reason', fr: 'Autre motif' },
 };
 
 /** How the person came in. The admin panel is the usual way, so it is not named. */

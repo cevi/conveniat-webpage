@@ -1,5 +1,5 @@
 /** What an entry is about, the first filter of the page. */
-export const AUDIT_AREAS = ['access', 'billing', 'content', 'log'] as const;
+export const AUDIT_AREAS = ['access', 'billing', 'content', 'chat', 'log'] as const;
 export type AuditArea = (typeof AUDIT_AREAS)[number];
 
 export const AUDIT_ACTIONS = [
@@ -15,11 +15,16 @@ export const AUDIT_ACTIONS = [
   'updated',
   'published',
   'deleted',
+  'private-chat-opened',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /** How the person came in; `login` is Cevi.DB changing somebody's groups at their login. */
 export type AuditChannel = 'admin' | 'mcp' | 'login';
+
+/** Why somebody opens a private chat they are not a member of. */
+export const PRIVATE_CHAT_REASONS = ['report', 'safety', 'technical', 'other'] as const;
+export type PrivateChatReason = (typeof PRIVATE_CHAT_REASONS)[number];
 
 /** What an entry says beyond who, what and when. Never the values of personal data. */
 export interface AuditDetails {
@@ -40,6 +45,9 @@ export interface AuditDetails {
   groupsRemoved?: number[];
   /** the user that was merged into another one and is gone */
   mergedUser?: string;
+  /** a private chat: why it was opened, and the explanation the person typed */
+  reason?: PrivateChatReason;
+  note?: string;
 }
 
 export interface AuditActor {
@@ -52,12 +60,15 @@ export interface AuditActor {
 export interface NewAuditEvent extends AuditActor {
   area: AuditArea;
   action: AuditAction;
-  /** `collections/<slug>` or `globals/<slug>` */
+  /** `collections/<slug>`, `globals/<slug>`, `CHAT_ENTITY` or `AUDIT_LOG_ENTITY` */
   entity: string;
   targetId?: string;
   targetName?: string;
   details?: AuditDetails;
 }
+
+/** The entity of an opened chat; the chats are in Postgres and no collection of Payload. */
+export const CHAT_ENTITY = 'chats';
 
 /** The entity the audit log's own entries are about. */
 export const AUDIT_LOG_ENTITY = 'audit-log';

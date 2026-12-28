@@ -57,6 +57,26 @@ describe('an entry in words', () => {
     });
   });
 
+  it('says why a private chat was opened', () => {
+    const opened = event({
+      area: 'chat',
+      action: 'private-chat-opened',
+      entity: 'chats',
+      targetId: 'c1',
+      targetName: 'Anna Muster, Beat Beispiel',
+      details: { reason: 'report', note: 'Beleidigung gemeldet' },
+    });
+    const described = describeAuditEvent(opened, context);
+    expect(described).toMatchObject({
+      area: 'Chats',
+      action: 'Privater Chat geöffnet',
+      entity: 'Chat',
+      target: 'Anna Muster, Beat Beispiel',
+      details: ['Grund: Meldung eines Mitglieds', 'Begründung: Beleidigung gemeldet'],
+    });
+    expect(described.href).toBeUndefined();
+  });
+
   it('shows what it does not know as it is stored', () => {
     const unknown = event({ area: 'x', action: 'y', channel: 'z', entity: 'collections/gone' });
     expect(describeAuditEvent(unknown, context)).toMatchObject({
