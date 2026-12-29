@@ -7,6 +7,7 @@ import {
   AUDIT_AREAS,
   AUDIT_LOG_ENTITY,
   CHAT_ENTITY,
+  MCP_ENTITY,
   PRIVATE_CHAT_REASONS,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
@@ -17,6 +18,8 @@ import {
   privateChatReasonLabels,
   auditLogTexts as texts,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
+import type { ProtocolEntry } from '@/features/payload-cms/payload-cms/components/protocol/protocol-table';
+import { formatProtocolTime } from '@/features/payload-cms/payload-cms/components/protocol/protocol-texts';
 import { ACCESS_LEVELS } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type { AdminEntity } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import {
@@ -68,6 +71,7 @@ const reasonName = (reason: string, locale: Locale): string => {
 const entityLabel = (entity: string, { entities, locale }: DescriptionContext): string => {
   if (entity === AUDIT_LOG_ENTITY) return texts.title[locale];
   if (entity === CHAT_ENTITY) return texts.chat[locale];
+  if (entity === MCP_ENTITY) return texts.mcpServer[locale];
   return (
     entities.find((candidate) => `${candidate.type}/${candidate.slug}` === entity)?.label ?? entity
   );
@@ -95,6 +99,9 @@ const summarise = (action: string, details: AuditDetails, context: DescriptionCo
   if (details.operation !== undefined) {
     return operationLabels[details.operation]?.[locale] ?? details.operation;
   }
+  if (details.refused !== undefined) {
+    return `${details.refused.missing + details.refused.wrong} ${texts.requests[locale]}`;
+  }
   return details.count === undefined ? '' : `${details.count} ${texts.entries[locale]}`;
 };
 
@@ -110,6 +117,13 @@ const listDetails = (action: string, details: AuditDetails, locale: Locale): str
       details.reason === undefined ? undefined : [reasonName(details.reason, locale)],
     ],
     [texts.note[locale], details.note === undefined ? undefined : [details.note]],
+    [texts.mcpKey[locale], details.mcpKey === undefined ? undefined : [details.mcpKey]],
+    [texts.wrongKey[locale], details.refused === undefined ? undefined : [details.refused.wrong]],
+    [
+      texts.missingKey[locale],
+      details.refused === undefined ? undefined : [details.refused.missing],
+    ],
+    [texts.mcpRequest[locale], details.mcpRequest === undefined ? undefined : [details.mcpRequest]],
   ];
   return lines.flatMap(([label, values]) =>
     values === undefined || values.length === 0 ? [] : [`${label}: ${values.join(', ')}`],
@@ -126,7 +140,10 @@ const hrefOf = (
   const isKnown = entities.some(({ type, slug }) => `${type}/${slug}` === entity);
   if (!isKnown || action === 'deleted') return undefined;
   if (entity.startsWith('globals/')) return `${adminRoute}/${entity}`;
-  return targetId === null ? undefined : `${adminRoute}/${entity}/${targetId}`;
+  if (targetId === null) return undefined;
+  return action === 'trashed'
+    ? `${adminRoute}/${entity}/trash/${targetId}`
+    : `${adminRoute}/${entity}/${targetId}`;
 };
 
 /** Puts an entry into words. Values it does not know, from another version, are shown as stored. */
@@ -149,16 +166,13 @@ export const describeAuditEvent = (
   const href = hrefOf(event, context);
   return {
     id: event.id,
-    time: event.createdAt.toLocaleString(`${locale === 'en' ? 'en-GB' : `${locale}-CH`}`, {
-      timeZone: 'Europe/Zurich',
-      dateStyle: 'short',
-      timeStyle: 'medium',
-    }),
+    time: formatProtocolTime(event.createdAt, locale),
     person: event.actorName,
     roles: event.actorRoles
       .map((role) => (isRole(role) ? ROLE_LABELS[role][locale] : role))
       .join(', '),
-    channel: channel ?? '',
+    // the way in belongs to the person, and some entries have none
+    channel: event.actorName === '' ? '' : (channel ?? ''),
     area: area === undefined ? event.area : areaLabels[area][locale],
     action: action === undefined ? event.action : actionLabels[action][locale],
     hasFailed: event.outcome === 'failed',
@@ -169,3 +183,13 @@ export const describeAuditEvent = (
     ...(href === undefined ? {} : { href }),
   };
 };
+
+/** The entry as a row of the table, where the way in and the roles stand below the person. */
+export const toProtocolEntry = ({
+  roles,
+  channel,
+  ...entry
+}: DescribedAuditEvent): ProtocolEntry => ({
+  ...entry,
+  personDetails: [channel, roles].filter((line) => line !== ''),
+});

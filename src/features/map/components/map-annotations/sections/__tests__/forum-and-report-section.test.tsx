@@ -13,7 +13,7 @@ let allowsPrivateConversations = true;
 let openPosts: unknown[] = [];
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }));
-jest.mock('@/utils/login-handler', () => ({ handleLogin: jest.fn() }));
+jest.mock('@/utils/login-handler', () => ({ handleLogin: jest.fn(() => true) }));
 jest.mock('@/hooks/use-online-status', () => ({ useOnlineStatus: (): boolean => true }));
 jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
 jest.mock(
@@ -67,6 +67,7 @@ describe('reporting a problem from the map', () => {
     fireEvent.click(screen.getByRole('button', { name: /Anmelden, um ein Problem zu melden/ }));
 
     expect(handleLogin).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Verbinde…/ }).hasAttribute('disabled')).toBe(true);
   });
 
   it('opens a new forum post about a problem, with the place filled in', () => {

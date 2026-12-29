@@ -305,9 +305,9 @@ export const HelperShiftsCollection: CollectionConfig = {
       required: false,
       admin: {
         description: {
-          en: 'Who leads this shift on site. The shift shows up in their daily program automatically, they are shown to helpers as contacts, and they are the only ones who see the list of enrolled helpers in the app.',
-          de: 'Wer diesen Schichteinsatz vor Ort leitet. Der Einsatz erscheint automatisch in ihrem Tagesprogramm, sie werden den Helfenden als Kontakt angezeigt und sehen als Einzige die Liste der angemeldeten Helfenden in der App.',
-          fr: 'Qui dirige ce service sur place. Le service apparaît automatiquement dans leur programme du jour, ils sont affichés aux helpers comme contacts et sont les seuls à voir la liste des helpers inscrits dans l’app.',
+          en: 'Who leads this shift on site. They are shown to helpers as contacts, and they are the only ones who see the list of enrolled helpers in the app.',
+          de: 'Wer diesen Schichteinsatz vor Ort leitet. Sie werden den Helfenden als Kontakt angezeigt und sehen als Einzige die Liste der angemeldeten Helfenden in der App.',
+          fr: 'Qui dirige ce service sur place. Ils sont affichés aux helpers comme contacts et sont les seuls à voir la liste des helpers inscrits dans l’app.',
         },
         position: 'sidebar',
       },
@@ -492,7 +492,7 @@ export const HelperShiftsCollection: CollectionConfig = {
       },
       admin: {
         components: {
-          Cell: '@/features/payload-cms/payload-cms/components/helper-shift-timeslot-cell',
+          Cell: '@/features/payload-cms/payload-cms/components/timeslot-cell',
         },
       },
     },

@@ -14,6 +14,8 @@ jest.mock('@/features/chat/components/chat-view/message/chat-image', () => ({
 jest.mock('@/features/chat/components/chat-view/message/image-message', () => ({
   ImageMessage: (): undefined => undefined,
 }));
+// places read the query cache through tRPC; these messages link to none
+jest.mock('@/trpc/client', () => ({ useTRPC: jest.fn() }));
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
 
 import type { ChatMessage } from '@/features/chat/api/types';
@@ -43,6 +45,38 @@ describe('MessageBubble', () => {
     expect(container.textContent).toContain('Demain à 07:30.');
     expect(container.textContent).toContain('18:42');
   });
+
+  it('says whom an announcement with a limited push is for', () => {
+    const audience = { quartiere: [{ number: 3, rufname: 'Wolpertinger' }], names: ['Cevi Uster'] };
+    const { container } = render(
+      <MessageBubble
+        message={{ ...announcement, messagePayload: { de: { text: 'Kein Wasser', audience } } }}
+        isCurrentUser={false}
+        locale="de"
+        showMeta
+      />,
+    );
+    expect(container.textContent).toContain('FürQ3WolpertingerCevi UsterKein Wasser');
+  });
+
+  it.each([{ quartiere: 'broken' }, { quartiere: [null], names: [3] }, 'broken', null])(
+    'reads the message although its audience is %j',
+    (audience) => {
+      const { container } = render(
+        <MessageBubble
+          message={{
+            ...announcement,
+            messagePayload: { de: { text: 'Kein Wasser', audience } },
+          }}
+          isCurrentUser={false}
+          locale="de"
+          showMeta
+        />,
+      );
+      expect(container.textContent).toContain('Kein Wasser');
+      expect(container.textContent).not.toContain('Für');
+    },
+  );
 
   it('shows the status of an own message only where the time is shown', () => {
     const status = <span data-testid="status" />;

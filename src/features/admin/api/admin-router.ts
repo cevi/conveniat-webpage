@@ -1,5 +1,12 @@
+import {
+  alertHandlerProcedure,
+  chatSettingsProcedure,
+  handleAlertChatProcedure,
+  readAlertChatProcedure,
+} from '@/features/admin/api/alert-procedures';
+import { getAlertReporter } from '@/features/admin/api/get-alert-reporter';
+import { listAlertChats } from '@/features/admin/api/list-alert-chats';
 import { openPrivateChat } from '@/features/admin/api/open-private-chat';
-import { isHelpChatType } from '@/lib/chat-action-permissions';
 import { imageSentText } from '@/lib/chat-images';
 import {
   getStatusFromMessageEvents,
@@ -10,39 +17,20 @@ import {
 // eslint-disable-next-line import/no-restricted-paths
 import { formatCaseNumber } from '@/features/chat/api/utils/case-number-utils';
 // eslint-disable-next-line import/no-restricted-paths
-import { describeAlert } from '@/features/chat/api/utils/describe-alert';
-// eslint-disable-next-line import/no-restricted-paths
-import { getMessagePreviewText } from '@/features/chat/api/utils/get-message-preview-text';
-// eslint-disable-next-line import/no-restricted-paths
 import { getJoinGroupMessagePayload } from '@/features/chat/api/utils/system-message-helpers';
-// eslint-disable-next-line import/no-restricted-paths
-import { resolveChatName } from '@/features/chat/api/utils/resolve-chat-name';
-import {
-  unhideAllMemberships,
-  unhideMembershipsOnNewMessage,
-} from '@/lib/db/unhide-chat-memberships';
-import { sendNotification } from '@/lib/push/send-notification';
-// eslint-disable-next-line import/no-restricted-paths
-import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
-import {
-  getRoleGroupIds,
-  hasAccessToThisUser,
-  isRole,
-  Roles,
-} from '@/features/payload-cms/payload-cms/access-rules/roles';
 import {
   describeHoefe,
   getHofDirectory,
 } from '@/features/payload-cms/payload-cms/utils/hof-directory';
 import { toHofIds } from '@/features/payload-cms/payload-cms/utils/hof-membership';
-import {
-  canManageChatOfType,
-  canOverseeAllChats,
-  PRIVATE_CHAT_TYPES,
-} from '@/lib/chat-admin-access';
+import { PRIVATE_CHAT_TYPES } from '@/lib/chat-admin-access';
 import { createChatImageUploadUrl } from '@/lib/chat-image-upload';
 import { chatImageUploadInputSchema } from '@/lib/chat-images';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
+import {
+  unhideAllMemberships,
+  unhideMembershipsOnNewMessage,
+} from '@/lib/db/unhide-chat-memberships';
 import type { Prisma } from '@/lib/prisma/client';
 import {
   ChatCapability,
@@ -53,72 +41,14 @@ import {
   MessageType,
   PushNotificationKind,
 } from '@/lib/prisma/enums';
-import {
-  type Context,
-  createTRPCRouter,
-  trpcBaseProcedure,
-  trpcFullAdminProcedure,
-} from '@/trpc/init';
+import { sendNotification } from '@/lib/push/send-notification';
+import { createTRPCRouter, trpcFullAdminProcedure } from '@/trpc/init';
 import { formatUserFullName } from '@/utils/format-user-name';
 import { createLogger } from '@/utils/server-logger';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 const logger = createLogger('admin:router');
-
-const adminProcedure = trpcBaseProcedure.use(async ({ ctx, next }) => {
-  const hasAccess = hasAccessToThisUser({
-    user: ctx.user,
-    requiredRoles: [Roles.FullAdmin, Roles.WebCoreTeam],
-  });
-  if (!hasAccess) {
-    throw new TRPCError({ code: 'FORBIDDEN' });
-  }
-  return next({ ctx });
-});
-
-/** Refuses a call about a chat that is not there, or of a type the caller may not reach. */
-const assertReachableChat = async (
-  { prisma, user }: Pick<Context, 'prisma'> & { user: { uuid: string; group_ids?: number[] } },
-  chatId: string,
-  path: string,
-  mayReach: typeof canManageChatOfType,
-): Promise<void> => {
-  const chat = await prisma.chat.findUnique({ where: { uuid: chatId }, select: { type: true } });
-  if (!chat) throw new TRPCError({ code: 'NOT_FOUND', message: 'Chat not found' });
-  if (mayReach(user, chat.type)) return;
-  logger.warn('Admin chat access rejected: chat is outside the support desk', {
-    'chat.id': chatId,
-    'chat.type': chat.type,
-    'user.id': user.uuid,
-    'trpc.path': path,
-  });
-  throw new TRPCError({ code: 'FORBIDDEN' });
-};
-
-/**
- * For everything that reads a chat, writes into it or adds somebody to it: the support chats and
- * the emergency alerts alone. A private chat is read through `openPrivateChat`.
- */
-const adminChatProcedure = adminProcedure
-  .input(z.object({ chatId: z.uuid() }))
-  .use(async ({ ctx, input, path, next }) => {
-    await assertReachableChat(ctx, input.chatId, path, canManageChatOfType);
-    return next({ ctx });
-  });
-
-/** For what changes a chat without showing its messages: the chat oversight reaches every chat. */
-const chatSettingsProcedure = adminProcedure
-  .input(z.object({ chatId: z.uuid() }))
-  .use(async ({ ctx, input, path, next }) => {
-    await assertReachableChat(
-      ctx,
-      input.chatId,
-      path,
-      (user, type) => canOverseeAllChats(user) || canManageChatOfType(user, type),
-    );
-    return next({ ctx });
-  });
 
 export const adminRouter = createTRPCRouter({
   // Generic Chat Management: every chat with its members, so for the chat oversight alone
@@ -222,196 +152,9 @@ export const adminRouter = createTRPCRouter({
 
   openPrivateChat,
 
-  // Support Chats
-  listSupportChats: adminProcedure
-    .input(
-      z
-        .object({
-          status: z.enum(ChatStatus).optional(),
-          search: z.string().optional(),
-          type: z.enum(ChatType).optional(),
-          includeId: z.uuid().optional(),
-        })
-        .optional(),
-    )
-    .query(async ({ ctx, input }): Promise<ChatWithMessagePreview[]> => {
-      const { prisma, user } = ctx;
-
-      const type = input?.type ?? ChatType.SUPPORT_GROUP;
-      if (!canManageChatOfType(user, type)) {
-        throw new TRPCError({ code: 'FORBIDDEN' });
-      }
-
-      const filters: Prisma.ChatWhereInput[] = [{ type }];
-
-      if (input?.status) {
-        filters.push({ status: input.status });
-      }
-
-      if (input?.search) {
-        const search = input.search;
-        filters.push({
-          OR: [
-            { name: { contains: search, mode: 'insensitive' } },
-            { description: { contains: search, mode: 'insensitive' } },
-            {
-              chatMemberships: {
-                some: {
-                  user: {
-                    name: { contains: search, mode: 'insensitive' },
-                  },
-                },
-              },
-            },
-            {
-              messages: {
-                some: {
-                  contentVersions: {
-                    some: {
-                      payload: {
-                        path: ['en'],
-                        string_contains: search,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            {
-              messages: {
-                some: {
-                  contentVersions: {
-                    some: {
-                      payload: {
-                        path: ['de'],
-                        string_contains: search,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          ],
-        });
-      }
-
-      const whereClause: Prisma.ChatWhereInput = input?.includeId
-        ? {
-            // The selected chat stays listed whatever the status and search filter say, but
-            // only within the type asked for: any other chat would come with its messages.
-            OR: [{ AND: filters }, { uuid: input.includeId, type }],
-          }
-        : { AND: filters };
-
-      const chats = await prisma.chat.findMany({
-        where: whereClause,
-        include: {
-          chatMemberships: {
-            include: {
-              user: { select: { name: true, uuid: true } },
-            },
-          },
-          messages: {
-            orderBy: { seq: 'asc' },
-            include: {
-              messageEvents: {
-                where: { type: { in: USER_RELEVANT_MESSAGE_EVENTS } },
-                orderBy: { uuid: 'desc' },
-              },
-              contentVersions: {
-                take: 1, // include only the latest content version
-                orderBy: { revision: 'desc' },
-              },
-            },
-          },
-        },
-        orderBy: { lastUpdate: 'desc' },
-      });
-
-      return chats.map((chat): ChatWithMessagePreview => {
-        const messages = chat.messages.sort(
-          (m1, m2) => m1.createdAt.getTime() - m2.createdAt.getTime(),
-        );
-        const lastMessage = messages.at(-1);
-
-        if (lastMessage === undefined) {
-          // Admin view: Handle empty chats gracefully if needed, or throw.
-          // Assuming all support chats have at least a creation message?
-          // If not, we might need to handle this. For now throwing consistent with list-chats.
-          // BUT: listSupportChats might return chats without messages if they are just created via some other means?
-          // Let's safe guard.
-          return {
-            id: chat.uuid,
-            name: resolveChatName(
-              chat.name,
-              chat.chatMemberships.map((membership) => ({
-                name: membership.user.name,
-                uuid: membership.userId,
-              })),
-              user,
-              chat.type,
-            ),
-            description: chat.description,
-            status: chat.status,
-            isArchived: isChatArchived(chat),
-            chatType: chat.type,
-            caseNumber: formatCaseNumber(chat.caseNumber),
-            lastUpdate: chat.lastUpdate,
-            unreadCount: 0,
-            messageCount: chat.messages.length,
-            lastMessage: {
-              id: 'unknown',
-              createdAt: chat.lastUpdate,
-              messagePreview: 'No messages',
-              senderId: SYSTEM_SENDER_ID,
-              status: MessageEventType.CREATED,
-            },
-            userChatPermission: ChatMembershipPermission.ADMIN,
-          };
-        }
-
-        return {
-          unreadCount: messages
-            .filter((message) => message.senderId !== user.uuid)
-            .filter((message) => {
-              const lastRead = chat.adminReadAt ? chat.adminReadAt.getTime() : 0;
-              return message.createdAt.getTime() > lastRead;
-            })
-            .filter(
-              (message) =>
-                !message.messageEvents.some((event) => event.type === MessageEventType.READ),
-            ).length,
-          lastUpdate: chat.lastUpdate,
-          name: resolveChatName(
-            chat.name,
-            chat.chatMemberships.map((membership) => ({
-              name: membership.user.name,
-              uuid: membership.userId,
-            })),
-            user,
-            chat.type,
-          ),
-          description: chat.description,
-          status: chat.status,
-          isArchived: isChatArchived(chat),
-          chatType: chat.type,
-          caseNumber: formatCaseNumber(chat.caseNumber),
-          id: chat.uuid,
-          messageCount: chat.messages.length,
-          lastMessage: {
-            id: lastMessage.uuid,
-            createdAt: lastMessage.createdAt,
-            messagePreview: getMessagePreviewText(lastMessage),
-            senderId: lastMessage.senderId ?? SYSTEM_SENDER_ID,
-            status: getStatusFromMessageEvents(lastMessage.messageEvents),
-          },
-          userChatPermission: ChatMembershipPermission.ADMIN,
-          ...(chat.type === ChatType.EMERGENCY && {
-            alert: describeAlert(chat.createdAt, messages),
-          }),
-        };
-      });
-    }),
+  listAlertChats,
+  // the name pages opened before the last release still call
+  listSupportChats: listAlertChats,
 
   toggleChatCapability: chatSettingsProcedure
     .input(
@@ -500,7 +243,9 @@ export const adminRouter = createTRPCRouter({
       return updatedChat;
     }),
 
-  getChatMessages: adminChatProcedure
+  getAlertReporter,
+
+  getChatMessages: readAlertChatProcedure
     .input(z.object({ chatId: z.uuid() }))
     .query(async ({ ctx, input }) => {
       const { prisma, user } = ctx;
@@ -563,7 +308,7 @@ export const adminRouter = createTRPCRouter({
       };
     }),
 
-  markChatAsRead: adminChatProcedure
+  markChatAsRead: handleAlertChatProcedure
     .input(z.object({ chatId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
       const { prisma, user } = ctx;
@@ -612,7 +357,7 @@ export const adminRouter = createTRPCRouter({
       return { success: true };
     }),
 
-  postAdminMessage: adminChatProcedure
+  postAdminMessage: handleAlertChatProcedure
     .input(
       z.object({
         chatId: z.uuid(),
@@ -663,35 +408,22 @@ export const adminRouter = createTRPCRouter({
         .filter((membership) => membership.userId !== user.uuid)
         .map((membership) => membership.userId);
 
-      const returnedToUserIds = new Set(
-        await unhideMembershipsOnNewMessage({
-          prisma,
-          chatId: input.chatId,
-          chatType: chat.type,
-          senderId: user.uuid,
-        }),
-      );
-      // Who keeps the chat hidden also muted it, and hears nothing; as in `createMessage`.
-      const isHelpChat = isHelpChatType(chat.type);
-      const pushRecipientUserIds = chat.chatMemberships
-        .filter(
-          (membership) =>
-            membership.userId !== user.uuid &&
-            (isHelpChat || !membership.hasDeleted || returnedToUserIds.has(membership.userId)),
-        )
-        .map((membership) => membership.userId);
+      await unhideMembershipsOnNewMessage({
+        prisma,
+        chatId: input.chatId,
+        chatType: chat.type,
+        senderId: user.uuid,
+      });
 
       // the same push text as `createMessage`: an image's content is its storage key
       const isImage = input.type === MessageType.IMAGE_MSG;
       const pushText = isImage ? imageSentText(user.name)[ctx.locale] : input.content;
 
-      sendNotification(pushText, pushRecipientUserIds, input.chatId, message.uuid, {
-        kind:
-          chat.type === ChatType.EMERGENCY
-            ? PushNotificationKind.EMERGENCY
-            : PushNotificationKind.CHAT,
+      sendNotification(pushText, recipientUserIds, input.chatId, message.uuid, {
+        kind: PushNotificationKind.EMERGENCY,
+        offSwitch: 'none',
         chatName: chat.name,
-        ...(isHelpChat ? { ignoreMute: true } : {}),
+        ignoreMute: true,
         ...(isImage ? {} : { senderName: user.name }),
         // No notificationType, like the in-app send in `create-message`: a reply from the
         // CMS Alert Management view rings like any chat message. Only the alert that
@@ -745,7 +477,7 @@ export const adminRouter = createTRPCRouter({
       return message;
     }),
 
-  getAdminUploadUrl: adminChatProcedure
+  getAdminUploadUrl: handleAlertChatProcedure
     .input(chatImageUploadInputSchema)
     .mutation(({ input }) => createChatImageUploadUrl(input)),
 
@@ -764,11 +496,6 @@ export const adminRouter = createTRPCRouter({
           en: `${user.name} has marked the emergency alert as completed.`,
           de: `${user.name} hat die Notfallmeldung als abgeschlossen markiert.`,
           fr: `${user.name} a marqué l'alerte d'urgence comme terminée.`,
-        },
-        [ChatType.SUPPORT_GROUP]: {
-          en: `${user.name} has marked this issue as resolved.`,
-          de: `${user.name} hat dieses Problem als gelöst markiert.`,
-          fr: `${user.name} a marqué ce problème comme résolu.`,
         },
         [ChatType.GROUP]: {
           en: 'An admin has closed this chat.',
@@ -897,11 +624,6 @@ export const adminRouter = createTRPCRouter({
           de: `${user.name} hat die Notfallmeldung wieder geöffnet.`,
           fr: `${user.name} a rouvert l'alerte d'urgence.`,
         },
-        [ChatType.SUPPORT_GROUP]: {
-          en: `${user.name} has reopened this issue.`,
-          de: `${user.name} hat dieses Problem wieder geöffnet.`,
-          fr: `${user.name} a rouvert ce problème.`,
-        },
         [ChatType.GROUP]: {
           en: 'An admin has reopened this chat.',
           de: 'Ein Admin hat diesen Chat wieder geöffnet.',
@@ -1016,13 +738,13 @@ export const adminRouter = createTRPCRouter({
       return updatedChat;
     }),
 
-  searchUsers: adminProcedure
+  /** People to add to an alert. The email address and the notes on a person stay out of it. */
+  searchUsers: alertHandlerProcedure
     .input(
       z.object({
         search: z.string().optional(),
         hofId: z.string().optional(),
         quartierId: z.string().optional(),
-        role: z.string().optional(),
       }),
     )
     .query(async ({ input }) => {
@@ -1035,11 +757,7 @@ export const adminRouter = createTRPCRouter({
       if (typeof input.search === 'string' && input.search !== '') {
         const search = input.search;
         whereConditions.push({
-          or: [
-            { fullName: { contains: search } },
-            { nickname: { contains: search } },
-            { email: { contains: search } },
-          ],
+          or: [{ fullName: { contains: search } }, { nickname: { contains: search } }],
         });
       }
 
@@ -1055,18 +773,6 @@ export const adminRouter = createTRPCRouter({
           .filter(([, hof]) => hof.quartier?.id === input.quartierId)
           .map(([id]) => id);
         whereConditions.push({ hoefe: { in: hofIds } });
-      }
-
-      if (typeof input.role === 'string' && input.role !== '') {
-        const targetGroupIds = isRole(input.role) ? getRoleGroupIds(input.role) : [];
-
-        if (targetGroupIds.length > 0) {
-          whereConditions.push({
-            'groups.id': {
-              in: targetGroupIds,
-            },
-          });
-        }
       }
 
       const queryWhere: import('payload').Where =
@@ -1085,15 +791,13 @@ export const adminRouter = createTRPCRouter({
           id: u.id,
           fullName: u.fullName,
           nickname: u.nickname ?? '',
-          email: u.email,
           hoefe,
           quartiere,
-          description: u.description ?? undefined,
         };
       });
     }),
 
-  getHofList: adminProcedure.query(async () => {
+  getHofList: alertHandlerProcedure.query(async () => {
     const { getPayload } = await import('payload');
     const { default: config } = await import('@payload-config');
     const payload = await getPayload({ config });
@@ -1103,7 +807,7 @@ export const adminRouter = createTRPCRouter({
       .toSorted((a, b) => a.name.localeCompare(b.name, 'de'));
   }),
 
-  addMemberToChat: adminChatProcedure
+  addMemberToChat: handleAlertChatProcedure
     .input(
       z.object({
         chatId: z.uuid(),

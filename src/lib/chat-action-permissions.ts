@@ -14,8 +14,7 @@ const CLOSING_PERMISSIONS: ReadonlySet<string> = new Set([
  * Whether messages in a chat of this type must reach every member, whatever they muted or hid:
  * somebody there waits for help.
  */
-export const isHelpChatType = (chatType: string): boolean =>
-  chatType === ChatType.EMERGENCY || chatType === ChatType.SUPPORT_GROUP;
+export const isHelpChatType = (chatType: string): boolean => chatType === ChatType.EMERGENCY;
 
 /**
  * Whether a member may take the chat out of their own list. An open help chat stays until its

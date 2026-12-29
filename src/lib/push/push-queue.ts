@@ -8,11 +8,14 @@ import type { PushDropReason, PushQueueSnapshot } from '@/lib/push-metrics';
 import {
   recordPushDeliveriesDropped,
   recordPushDeliveriesEnqueued,
+  recordPushDeliveriesSkipped,
   recordPushNotificationCompleted,
   recordPushRecipients,
   recordPushSend,
   registerPushQueueGauges,
 } from '@/lib/push-metrics';
+import type { PushOffSwitch } from '@/lib/push-switches';
+import { PUSH_SWITCH_COLUMN } from '@/lib/push-switches';
 import { notificationGroupingOf } from '@/lib/push/notification-grouping';
 import {
   isUrgentKind,
@@ -92,6 +95,8 @@ const MIN_PRIORITY: Record<PushQueueLane, number> = { urgent: URGENT_PRIORITY, a
 /** A push to queue, before it is split into one delivery per device. */
 export interface QueuedPush {
   kind: PushNotificationKind;
+  /** The switch in Einstellungen its recipients turn it off with. */
+  offSwitch: PushOffSwitch;
   recipientUserIds: readonly string[];
   /** Markdown is stripped and the text cut to fit, see `composePushText`. */
   title: string;
@@ -108,6 +113,8 @@ export interface QueuedPush {
   messageId?: string | undefined;
   notificationType?: NotificationType | undefined;
   ignoreIfUrlMatches?: boolean | undefined;
+  /** Holds the push back this long, for one that would come too early to be seen. */
+  delaySeconds?: number | undefined;
   /** What each log row shows in the admin panel. Defaults to the body. */
   logContent?: string | undefined;
 }
@@ -127,7 +134,24 @@ const recipientIdOf = (
   typeof subscription.user === 'object' ? subscription.user?.id : (subscription.user ?? undefined);
 
 /**
- * Queues a push for every device of the given people and starts working on it.
+ * Who of the given people turned this push off in Einstellungen. An emergency and a report to
+ * whoever is on duty get past every switch, whatever their caller names.
+ */
+const findSwitchedOffIds = async (
+  { kind, offSwitch }: Pick<QueuedPush, 'kind' | 'offSwitch'>,
+  userIds: ReadonlySet<string>,
+): Promise<Set<string>> => {
+  if (offSwitch === 'none' || isUrgentKind(kind) || userIds.size === 0) return new Set();
+  const users = await prisma.user.findMany({
+    where: { uuid: { in: [...userIds] }, [PUSH_SWITCH_COLUMN[offSwitch]]: false },
+    select: { uuid: true },
+  });
+  return new Set(users.map((user) => user.uuid));
+};
+
+/**
+ * Queues a push for every device of the given people, except those who turned pushes of its
+ * kind off, and starts working on it.
  *
  * Returns once the deliveries are stored, not once they are sent. From then on they survive
  * a restart of this replica.
@@ -137,8 +161,10 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
     'push.enqueue',
     async (span) => {
       const payload = await getPayload({ config });
-      const recipients = new Set(push.recipientUserIds);
-      const { docs: subscriptions } = await payload.find({
+      const addressed = new Set(push.recipientUserIds);
+      const switchedOff = await findSwitchedOffIds(push, addressed);
+      const recipients = new Set([...addressed].filter((id) => !switchedOff.has(id)));
+      const { docs: found } = await payload.find({
         collection: 'push-notification-subscriptions',
         where: { user: { in: [...recipients] } },
         // No `limit`: an explicit limit binds even alongside `pagination: false`
@@ -146,8 +172,17 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
         // operation). A limit once silently dropped everybody past the 1000th device.
         pagination: false,
         depth: 0,
-        select: { user: true, platform: true },
+        select: { user: true, platform: true, notificationsEnabled: true },
       });
+
+      // A phone with notifications off in its settings still takes the send, and drops it. It
+      // gets no delivery, so the log does not call it sent; rows without a value predate the
+      // flag and count as on.
+      const subscriptions = found.filter(
+        (subscription) => subscription.notificationsEnabled !== false,
+      );
+      const notificationsOff = found.length - subscriptions.length;
+      recordPushDeliveriesSkipped(push.kind, 'notifications_off', notificationsOff);
 
       const withDevice = new Set(subscriptions.map((subscription) => recipientIdOf(subscription)));
       const withoutDevice = [...recipients].filter((id) => !withDevice.has(id)).length;
@@ -157,7 +192,9 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
         'push.kind': push.kind,
         'push.recipients': recipients.size,
         'push.recipients_without_device': withoutDevice,
+        'push.recipients_switched_off': switchedOff.size,
         'push.subscriptions': subscriptions.length,
+        'push.subscriptions_notifications_off': notificationsOff,
         'chat.id': push.chatId,
         'message.id': push.messageId,
       };
@@ -175,6 +212,7 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
       const text = composePushText({ title: push.title, body: push.body });
       const senderName = composePushSenderName(push.senderName);
       const now = new Date();
+      const delayMs = (push.delaySeconds ?? 0) * 1000;
       const notification = await prisma.$transaction(async (transaction) => {
         const created = await transaction.pushNotification.create({
           data: {
@@ -208,7 +246,7 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
                 content: push.logContent ?? text.body,
                 status: 'PENDING' as const,
                 sentAt: now,
-                nextAttemptAt: now,
+                nextAttemptAt: new Date(now.getTime() + delayMs),
               })),
             skipDuplicates: true,
           });
@@ -224,7 +262,13 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
         'push.deliveries': deliveries.length,
       });
 
-      kickPushQueue(isUrgentKind(push.kind) ? 'urgent' : 'all');
+      const lane = isUrgentKind(push.kind) ? 'urgent' : 'all';
+      if (delayMs === 0) {
+        kickPushQueue(lane);
+      } else {
+        // should this replica stop before, the sweep sends it
+        setTimeout(() => kickPushQueue(lane), delayMs).unref();
+      }
       return { notificationId: notification.id, deliveries: deliveries.length };
     },
     { 'push.kind': push.kind },

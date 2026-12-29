@@ -179,3 +179,21 @@ describe('formatMessageContent underscores', () => {
     expect(formatMessageContent(text, 'de')).toEqual([text]);
   });
 });
+
+describe('formatMessageContent of an announcement', () => {
+  it.each(['de', 'fr', 'en'] as const)(
+    'shows an announcement written only in German to a reader in %s',
+    (locale) => {
+      expect(formatMessageContent({ de: { text: 'Kein Wasser' } }, locale)).toEqual([
+        'Kein Wasser',
+      ]);
+    },
+  );
+
+  it('prefers the language of the reader, then German', () => {
+    const announcement = { de: { text: 'Kein Wasser' }, en: { text: 'No water' } };
+    expect(formatMessageContent(announcement, 'de')).toEqual(['Kein Wasser']);
+    expect(formatMessageContent(announcement, 'en')).toEqual(['No water']);
+    expect(formatMessageContent(announcement, 'fr')).toEqual(['Kein Wasser']);
+  });
+});

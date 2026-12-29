@@ -127,10 +127,11 @@ export const updateMessageContent = trpcBaseProcedure
       },
     });
 
-    // Touch the parent chat to update lastUpdate timestamp
+    // Touch the parent chat to update lastUpdate timestamp, and count the answered question as
+    // the content change it is, see `Chat.contentChangeSeq`
     await prisma.chat.update({
       where: { uuid: message.chatId },
-      data: { lastUpdate: new Date() },
+      data: { lastUpdate: new Date(), contentChangeSeq: { increment: 1 } },
     });
 
     const { getPayload } = await import('payload');

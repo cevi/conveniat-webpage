@@ -1,12 +1,10 @@
-import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
+import { MapPreviewCard } from '@/components/map/map-preview-card';
+import { MapUnavailableFallback } from '@/components/map/map-unavailable-fallback';
 import type { ChatMessage } from '@/features/chat/api/types';
-// eslint-disable-next-line import/no-restricted-paths
-import { MapLibreRenderer } from '@/features/map/components/map-renderer-wrapper';
-// eslint-disable-next-line import/no-restricted-paths
-import { MapUnavailableFallback } from '@/features/map/components/map-unavailable-fallback';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { StaticTranslationString } from '@/types/types';
 import { i18nConfig, type Locale } from '@/types/types';
+import { mapPositionHref } from '@/utils/map-position';
 import type React from 'react';
 
 const locationText: StaticTranslationString = {
@@ -21,8 +19,12 @@ const openInMapsText: StaticTranslationString = {
   fr: "Ouvrir dans l'application de cartes",
 };
 
+/** The coordinate on a map outside the app, for a device that cannot draw the Karte. */
+const externalMapUrl = (latitude: number, longitude: number): string =>
+  `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=15/${latitude}/${longitude}`;
+
 /**
- * Shown instead of the interactive map when it cannot be rendered (e.g. the browser
+ * Shown instead of the map when it cannot be rendered (e.g. the browser
  * provides no WebGL context). The raw coordinates stay visible because a location
  * message may carry safety-critical information, for example in an emergency chat.
  *
@@ -43,7 +45,7 @@ export const LocationFallback: React.FC<{ latitude: number; longitude: number }>
       </p>
       <a
         className="text-conveniat-green text-sm font-semibold underline"
-        href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=15/${latitude}/${longitude}`}
+        href={externalMapUrl(latitude, longitude)}
         target="_blank"
         rel="noopener noreferrer"
       >
@@ -54,7 +56,8 @@ export const LocationFallback: React.FC<{ latitude: number; longitude: number }>
 };
 
 /**
- * Renders a location message in the chat.
+ * Renders a location message in the chat: a small map with a pin, which opens the Karte
+ * at that position, or the coordinates where no map can be drawn.
  *
  * @param message
  * @constructor
@@ -74,32 +77,19 @@ export const LocationMessage: React.FC<{ message: ChatMessage }> = ({ message })
 
   if (latitude === undefined || longitude === undefined) return <></>;
 
-  const initialMapPose = {
-    initialMapCenter: [longitude, latitude] as [number, number],
-    zoom: 15,
-  };
-
-  const marker = {
-    geometry: {
-      coordinates: [longitude, latitude] as [number, number],
-    },
-    title: locationText[locale],
-  };
-
-  const fallback = <LocationFallback latitude={latitude} longitude={longitude} />;
-
   return (
-    <div className="flex items-center justify-center px-1.5 text-gray-500">
-      <div className="h-[400px] w-full overflow-hidden rounded-sm">
-        {/* A failing map must never take down the surrounding chat. */}
-        <SafeErrorBoundary fallback={fallback}>
-          <MapLibreRenderer
-            initialMapPose={initialMapPose}
-            ceviLogoMarkers={[marker]}
-            unavailableFallback={fallback}
-          />
-        </SafeErrorBoundary>
-      </div>
+    <div className="px-1.5">
+      <MapPreviewCard
+        title={locationText[locale]}
+        href={mapPositionHref(latitude, longitude)}
+        coordinates={[[longitude, latitude]]}
+        locale={locale}
+        unavailableFallback={
+          <div className="border-line overflow-hidden rounded-[14px] border">
+            <LocationFallback latitude={latitude} longitude={longitude} />
+          </div>
+        }
+      />
     </div>
   );
 };

@@ -2,17 +2,19 @@ import {
   readCurrentTermsText,
   termsVersionOf,
 } from '@/features/image-submission/api/image-submission-texts';
+import { isLargeEnough } from '@/features/image-submission/image-requirements';
 import {
   temporaryUploadPrefixOf,
   USER_IMAGE_MAX_BYTES,
   USER_IMAGE_UPLOAD,
 } from '@/features/payload-cms/constants/user-image-upload';
 import { uploadErrorTexts } from '@/features/payload-cms/upload-error-texts';
+import { withImageSlot } from '@/features/payload-cms/utils/image-slots';
 import { createPresignedUploadUrl } from '@/lib/presigned-urls';
 import { S3_BUCKET_NAME, s3Client } from '@/lib/s3';
 import { uploadInputShape } from '@/lib/upload-policy';
 import { createErrorThrower, invariantError } from '@/trpc/error-formatter';
-import { createTRPCRouter, trpcBaseProcedure } from '@/trpc/init';
+import { createTRPCRouter, middleware, trpcBaseProcedure } from '@/trpc/init';
 import { rateLimit } from '@/trpc/middleware/rate-limit';
 import { createLogger } from '@/utils/server-logger';
 import { DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
@@ -26,7 +28,7 @@ import { z } from 'zod';
 
 const logger = createLogger('payload-cms:user-upload');
 
-const ALLOWED_EXTENSIONS = [
+const ALLOWED_EXTENSIONS = new Set([
   'jpg',
   'jpeg',
   'png',
@@ -38,10 +40,16 @@ const ALLOWED_EXTENSIONS = [
   'cr2',
   'nef',
   'arw',
-];
+]);
 
 /** A batch picked in one go passes at once; the window caps what one account can store. */
 const UPLOAD_RATE_LIMIT = { limit: 30, windowMs: 10 * 60 * 1000 };
+
+/**
+ * Four calls for each upload, because the browser asks again after `tooBusy`. What one account
+ * can store is capped by the upload URLs, not by this.
+ */
+const COMPLETE_RATE_LIMIT = { limit: 120, windowMs: 10 * 60 * 1000 };
 
 /** Looking at and withdrawing one's own images; far above what anyone does by hand. */
 const OWN_IMAGES_RATE_LIMIT = { limit: 60, windowMs: 10 * 60 * 1000 };
@@ -58,6 +66,22 @@ export interface OwnSubmittedImage {
 const uploadError = createErrorThrower(uploadErrorTexts);
 const refuseTooManyUploads = (): TRPCError => uploadError('TOO_MANY_REQUESTS', 'tooManyUploads');
 const refuseTooManyRequests = (): TRPCError => uploadError('TOO_MANY_REQUESTS', 'tooManyRequests');
+
+/**
+ * Lets only a few images into memory at a time. A call that waited too long is refused before
+ * the procedure runs, so its upload stays in the bucket and only has to be completed again.
+ */
+const oneImageSlot = middleware(({ ctx, next }) =>
+  withImageSlot(
+    () => next(),
+    () => {
+      logger.warn('Refused an uploaded image, too many are being processed', {
+        'user.id': ctx.user?.uuid,
+      });
+      return uploadError('TOO_MANY_REQUESTS', 'tooBusy');
+    },
+  ),
+);
 
 /**
  * Whether `key` names an upload directly under the user's own temporary prefix, so one user
@@ -90,7 +114,7 @@ export const uploadRouter = createTRPCRouter({
       rateLimit({
         name: 'upload.completeUserUpload',
         refuse: refuseTooManyUploads,
-        ...UPLOAD_RATE_LIMIT,
+        ...COMPLETE_RATE_LIMIT,
       }),
     )
     .input(
@@ -104,6 +128,7 @@ export const uploadRouter = createTRPCRouter({
           .optional(),
       }),
     )
+    .use(oneImageSlot)
     .mutation(async ({ input, ctx }) => {
       if (!isTemporaryUploadOf(input.key, ctx.user.uuid)) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your upload' });
@@ -133,10 +158,7 @@ export const uploadRouter = createTRPCRouter({
         const s3Response = await s3Client.send(getCommand);
 
         if (s3Response.ContentLength && s3Response.ContentLength > USER_IMAGE_MAX_BYTES) {
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: 'File size exceeds 50MB limit',
-          });
+          throw uploadError('BAD_REQUEST', 'fileTooLarge');
         }
         const fileBody = await s3Response.Body?.transformToByteArray();
 
@@ -147,49 +169,49 @@ export const uploadRouter = createTRPCRouter({
           });
         }
 
-        const buffer = Buffer.from(fileBody);
+        // a view on the same bytes, not a second copy of the image
+        const buffer = Buffer.from(fileBody.buffer, fileBody.byteOffset, fileBody.byteLength);
         const hash = createHash('sha256').update(buffer).digest('hex');
 
         // Validate file extension
         const extension = path.extname(input.originalFilename).toLowerCase().slice(1);
-        if (!extension || !ALLOWED_EXTENSIONS.includes(extension)) {
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: `Invalid file extension .${extension}. Only images (${ALLOWED_EXTENSIONS.join(', ')}) are allowed.`,
-          });
+        if (!extension || !ALLOWED_EXTENSIONS.has(extension)) {
+          throw uploadError('BAD_REQUEST', 'wrongFileType');
         }
 
-        // Validate image content using sharp
+        // Validate image content using sharp: only a file sharp cannot read is refused as
+        // corrupted, every check below carries its own reason (#3078). ESLint cannot resolve
+        // sharp's types, so the values read from its metadata stay unsafe here.
+        /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
+        let metadata: sharp.Metadata;
         try {
-          /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
-          const metadata = await sharp(buffer).metadata();
-          // Ensure sharp recognized it as a valid image and it's not an SVG (for security)
-          if (metadata.format === 'svg') {
-            throw new Error('Invalid image format');
-          }
-
-          if (buffer.length > USER_IMAGE_MAX_BYTES) {
-            throw new Error('File size exceeds 50MB limit');
-          }
-
-          // Validate dimensions (min 1920x1080)
-          if (
-            !metadata.width ||
-            !metadata.height ||
-            metadata.width < 1920 ||
-            metadata.height < 1080
-          ) {
-            throw new Error('Image dimensions must be at least 1920x1080');
-          }
-          /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
+          metadata = await sharp(buffer).metadata();
         } catch (error) {
-          logger.info('Refused an uploaded image', { error, 'user.id': ctx.user.uuid });
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message:
-              'Invalid image data. The file appears to be corrupted or not a supported image.',
+          logger.info('Refused an uploaded image, sharp could not read it', {
+            error,
+            'user.id': ctx.user.uuid,
           });
+          throw uploadError('BAD_REQUEST', 'corruptedImage');
         }
+
+        // Ensure sharp recognized it as a valid image and it's not an SVG (for security)
+        if (metadata.format === 'svg') {
+          throw uploadError('BAD_REQUEST', 'corruptedImage');
+        }
+
+        if (buffer.length > USER_IMAGE_MAX_BYTES) {
+          throw uploadError('BAD_REQUEST', 'fileTooLarge');
+        }
+
+        // The size the browser checks with before the upload, in either orientation (#3078)
+        if (
+          typeof metadata.width !== 'number' ||
+          typeof metadata.height !== 'number' ||
+          !isLargeEnough(metadata.width, metadata.height)
+        ) {
+          throw uploadError('BAD_REQUEST', 'imageTooSmall');
+        }
+        /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
 
         // Check for duplicates; a withdrawn image may be submitted again
         const existingImages = await payload.find({
@@ -203,10 +225,7 @@ export const uploadRouter = createTRPCRouter({
         });
 
         if (existingImages.totalDocs > 0) {
-          throw new TRPCError({
-            code: 'CONFLICT',
-            message: 'This image has already been uploaded.',
-          });
+          throw uploadError('CONFLICT', 'alreadyUploaded');
         }
 
         // Create Payload entry

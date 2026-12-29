@@ -148,7 +148,7 @@ const statusRequests = (bridge: ReturnType<typeof baseBridge>): number => {
 describe('useNativePush', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockRegisterDevice.mockReset().mockResolvedValue({ success: true });
+    mockRegisterDevice.mockReset().mockResolvedValue({ success: true, isStored: true });
     mockUnregisterDevice.mockReset().mockResolvedValue({ success: true });
     server = createServer();
     writePreference('native-push-opted-out', false);
@@ -511,6 +511,55 @@ describe('useNativePush', () => {
       );
     });
 
+    it('reports a phone of an app build that predates the flag as having notifications on', async () => {
+      renderNativePush();
+
+      await dispatchToken('token-old-build');
+
+      expect(mockRegisterDevice).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'token-old-build', notificationsEnabled: true }),
+      );
+    });
+
+    it('keeps the subscription of a phone whose notifications were turned off in its settings, and resumes it once they are on', async () => {
+      const { result } = renderNativePush();
+
+      await dispatchToken('token-phone', { notificationsEnabled: true });
+      await dispatchToken('token-phone', { notificationsEnabled: false });
+      await dispatchToken('token-phone', { notificationsEnabled: false });
+
+      expect(mockUnregisterDevice).not.toHaveBeenCalled();
+      expect(mockRegisterDevice).toHaveBeenCalledTimes(2);
+      expect(mockRegisterDevice).toHaveBeenLastCalledWith(
+        expect.objectContaining({ token: 'token-phone', notificationsEnabled: false }),
+      );
+      expect(result.current.isOptedOut).toBe(false);
+
+      await dispatchToken('token-phone', { notificationsEnabled: true });
+
+      expect(mockRegisterDevice).toHaveBeenCalledTimes(3);
+      expect(mockRegisterDevice).toHaveBeenLastCalledWith(
+        expect.objectContaining({ token: 'token-phone', notificationsEnabled: true }),
+      );
+    });
+
+    it('does not subscribe a phone whose notifications were never on', async () => {
+      writePreference('native-push-registered-token', '');
+      const { result } = renderNativePush();
+
+      await dispatchToken('token-never-on', { notificationsEnabled: false });
+
+      expect(mockRegisterDevice).not.toHaveBeenCalled();
+      expect(mockUnregisterDevice).not.toHaveBeenCalled();
+      expect(result.current.status).toBe('denied');
+
+      await dispatchToken('token-never-on', { notificationsEnabled: true });
+
+      expect(mockRegisterDevice).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'token-never-on', notificationsEnabled: true }),
+      );
+    });
+
     it('registers a repeated token only once', async () => {
       renderNativePush();
 
@@ -600,7 +649,7 @@ describe('useNativePush', () => {
     });
   });
 
-  /** A 401 signs out and leads to the login step, so a guest must not cause one. */
+  /** A 401 signs out and leads to the login step, so a page without a session must not cause one. */
   describe('without a login', () => {
     beforeEach(() => {
       sessionStorage.removeItem('pending_push_redirect');
@@ -650,12 +699,20 @@ describe('useNativePush', () => {
       expect(mockUnregisterDevice).not.toHaveBeenCalled();
     });
 
-    it('still asks the server when a session is missing that nobody skipped', async () => {
-      renderNativePush();
+    it('registers the token after a logout only once someone logs in again', async () => {
+      const { rerender } = renderNativePush();
 
-      await dispatchToken('token-expired-session');
+      await dispatchToken('token-after-logout');
+      expect(mockRegisterDevice).not.toHaveBeenCalled();
+
+      mockAuthStatus = 'authenticated';
+      rerender();
+      await flushCalls();
 
       expect(mockRegisterDevice).toHaveBeenCalledTimes(1);
+      expect(mockRegisterDevice).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'token-after-logout' }),
+      );
     });
   });
 
@@ -712,6 +769,19 @@ describe('useNativePush', () => {
         platform: 'android',
       });
       expect(result.current.isOptedOut).toBe(true);
+    });
+
+    it('still removes the token of an opted-out phone whose notifications are off', async () => {
+      writePreference('native-push-opted-out', true);
+      renderNativePush();
+
+      await dispatchToken('token-off-everywhere', { notificationsEnabled: false });
+
+      expect(mockRegisterDevice).not.toHaveBeenCalled();
+      expect(mockUnregisterDevice).toHaveBeenCalledWith({
+        token: 'token-off-everywhere',
+        platform: 'android',
+      });
     });
 
     it('registers the token again once the user turns push back on', async () => {

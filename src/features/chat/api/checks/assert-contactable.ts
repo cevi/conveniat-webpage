@@ -1,12 +1,18 @@
 import { chatError } from '@/features/chat/api/chat-errors';
+import { hasAccessToThisUser, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { Prisma } from '@/lib/prisma/client';
+import { CourseType } from '@/lib/prisma/enums';
 import { readFeatureFlags } from '@/lib/read-feature-flags';
+import type { HitobitoNextAuthUser } from '@/types/hitobito-next-auth-user';
 import type { PrismaClientOrTransaction } from '@/types/types';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
 import { getPayload } from 'payload';
 
 const logger = createLogger('chat:checks');
+
+/** What the contact list needs of the session user: who they are, and their roles. */
+type ContactListOwner = Pick<HitobitoNextAuthUser, 'uuid' | 'group_ids'>;
 
 /**
  * The people a user may start a chat with, which is what their contact list shows.
@@ -16,16 +22,20 @@ const logger = createLogger('chat:checks');
  * people sharing a Hof with the user, everyone holding a function, and every AVP of a Hof. With
  * all three off it is the address book alone. Otherwise it is everyone who is not hidden.
  *
+ * The Helferpool also reaches everyone enrolled in a Schichteinsatz, past ones included,
+ * whatever the three groups say: it sees no email address, so the chat is its way to them.
+ *
  * A test account, like the one for the App Store review, keeps only its Hof and its address
- * book, whatever the flags say: the review has to be able to reach someone.
+ * book, whatever the flags and its roles say: the review has to be able to reach someone.
  *
  * Until the flags can be loaded once, the list is the address book alone, as with all three
- * groups off; see `FeatureFlagDefinition.whenUnavailable`.
+ * groups off, plus the enrolled for the Helferpool; see `FeatureFlagDefinition.whenUnavailable`.
  */
 export const getContactFilter = async (
   prisma: PrismaClientOrTransaction,
-  userId: string,
+  user: ContactListOwner,
 ): Promise<Prisma.UserWhereInput> => {
+  const userId = user.uuid;
   const everyone: Prisma.UserWhereInput = { uuid: { not: userId }, hidden: false };
   const [self, flags] = await Promise.all([
     prisma.user.findUnique({
@@ -46,6 +56,7 @@ export const getContactFilter = async (
   const ownHof: Prisma.UserWhereInput = { hofIds: { hasSome: self?.hofIds ?? [] } };
   if (isTestAccount) return { ...everyone, OR: [addressBook, ownHof] };
 
+  const isHelperPool = hasAccessToThisUser({ user, requiredRoles: [Roles.HelperPool] });
   return {
     ...everyone,
     OR: [
@@ -53,6 +64,7 @@ export const getContactFilter = async (
       ...(flags.contactListIncludesHof ? [ownHof] : []),
       ...(flags.contactListIncludesFunktionen ? [{ funktionIds: { isEmpty: false } }] : []),
       ...(flags.contactListIncludesAvp ? [{ avpHofIds: { isEmpty: false } }] : []),
+      ...(isHelperPool ? [{ Enrollments: { some: { courseType: CourseType.SHIFT } } }] : []),
     ],
   };
 };
@@ -82,19 +94,19 @@ const isOrganiser = async (userId: string): Promise<boolean> => {
  */
 export const assertContactable = async ({
   prisma,
-  userId,
+  user,
   userIds,
   allowOrganisers = false,
 }: {
   prisma: PrismaClientOrTransaction;
-  userId: string;
+  user: ContactListOwner;
   userIds: string[];
   allowOrganisers?: boolean;
 }): Promise<void> => {
   if (userIds.length === 0) return;
 
   const contacts = await prisma.user.findMany({
-    where: { AND: [await getContactFilter(prisma, userId), { uuid: { in: userIds } }] },
+    where: { AND: [await getContactFilter(prisma, user), { uuid: { in: userIds } }] },
     select: { uuid: true },
   });
   const contactIds = new Set(contacts.map((contact) => contact.uuid));
@@ -108,7 +120,7 @@ export const assertContactable = async ({
 
   // The app only offers contacts, so this is a stale contact list or a hand-written request.
   logger.warn('Refused a chat with people outside the contact list', {
-    'user.id': userId,
+    'user.id': user.uuid,
     'chat.stranger_count': strangerIds.length,
   });
   throw chatError('FORBIDDEN', 'notAContact');

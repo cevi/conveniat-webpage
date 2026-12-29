@@ -20,6 +20,24 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 /**
+ * What {@link fetchChatListForUser} reads of a chat's last message: the sender's name for the
+ * preview, the events its ticks read and the newest content version's payload.
+ */
+const lastMessageInclude = {
+  sender: { select: { name: true } },
+  messageEvents: {
+    where: { type: { in: USER_RELEVANT_MESSAGE_EVENTS } },
+    orderBy: { uuid: 'desc' },
+  },
+  contentVersions: {
+    take: 1, // include only the latest content version
+    orderBy: { revision: 'desc' },
+  },
+} satisfies Prisma.MessageInclude;
+
+type LastMessageRow = Prisma.MessageGetPayload<{ include: typeof lastMessageInclude }>;
+
+/**
  * Puts the chats pinned for everyone first, then the ones the caller pinned, the latest pin
  * first, then the rest. Within the first and the last group the chats keep the order they
  * came in, most recent first.
@@ -44,9 +62,10 @@ const sortChatList = <T extends { pinned: boolean; membership: { pinnedAt: Date 
  *
  * Every open client refetches this list when its stream resyncs, so its cost must not grow with
  * the size of the chats in it: it reads the caller's own membership and a member count per chat,
- * and other members only for one-to-one chats, which are named after the other person. It runs
- * outside a transaction because it only reads, and a transaction would hold its pooled
- * connection across every query and the Payload lookup.
+ * the last message of each chat in one query over `(chatId, seq)`, and other members only for
+ * one-to-one chats, which are named after the other person. It runs outside a transaction because
+ * it only reads, and a transaction would hold its pooled connection across every query and the
+ * Payload lookup.
  */
 const fetchChatListForUser = async (
   prisma: Context['prisma'],
@@ -98,21 +117,6 @@ const fetchChatListForUser = async (
       chat: {
         include: {
           forumPosts: { select: { messageId: true }, take: 1 },
-          messages: {
-            orderBy: { seq: 'desc' },
-            take: 1,
-            include: {
-              sender: { select: { name: true } },
-              messageEvents: {
-                where: { type: { in: USER_RELEVANT_MESSAGE_EVENTS } },
-                orderBy: { uuid: 'desc' },
-              },
-              contentVersions: {
-                take: 1, // include only the latest content version
-                orderBy: { revision: 'desc' },
-              },
-            },
-          },
         },
       },
     },
@@ -126,6 +130,7 @@ const fetchChatListForUser = async (
   const unreadCountMap = new Map<string, number>();
   const messageCountMap = new Map<string, number>();
   const memberCountMap = new Map<string, number>();
+  const lastMessageMap = new Map<string, LastMessageRow>();
 
   if (_chats.length > 0) {
     const unreadQueries = _chats
@@ -168,7 +173,7 @@ const fetchChatListForUser = async (
     // joins a relation count against a count over the whole table, see
     // https://github.com/prisma/orm/issues/23669, while `chatId IN (…)` reads only these chats.
     const chatIds = _chats.map((chat) => chat.uuid);
-    const [unreadCounts, messageCounts, memberCounts] = await Promise.all([
+    const [unreadCounts, messageCounts, memberCounts, lastMessages] = await Promise.all([
       unreadQueries.length > 0
         ? prisma.message.groupBy({
             by: ['chatId'],
@@ -190,6 +195,16 @@ const fetchChatListForUser = async (
         where: { chatId: { in: chatIds } },
         _count: { _all: true },
       }),
+      // The message whose `seq` the chat's `lastMessageSeq` names, one per chat: `(chatId, seq)`
+      // is unique, so this reads exactly that row. A nested `take: 1` include would read every
+      // message of every chat and keep one per chat in memory instead, see #2791. A chat without
+      // a message (`lastMessageSeq = 0`) matches nothing, as its empty relation did.
+      prisma.message.findMany({
+        where: {
+          OR: _chats.map((chat) => ({ chatId: chat.uuid, seq: chat.lastMessageSeq })),
+        },
+        include: lastMessageInclude,
+      }),
     ]);
 
     for (const item of unreadCounts) {
@@ -197,6 +212,26 @@ const fetchChatListForUser = async (
     }
     for (const item of messageCounts) messageCountMap.set(item.chatId, item._count._all);
     for (const item of memberCounts) memberCountMap.set(item.chatId, item._count._all);
+    for (const message of lastMessages) lastMessageMap.set(message.chatId, message);
+
+    // `lastMessageSeq` only goes up, so it names no row once the newest message is removed from
+    // the database, as unpublishing an announcement does. Such a chat ends in the newest message
+    // it still holds, read one row per chat.
+    const endingInRemovedMessage = _chats.filter(
+      (chat) => !lastMessageMap.has(chat.uuid) && messageCountMap.has(chat.uuid),
+    );
+    const remainingMessages = await Promise.all(
+      endingInRemovedMessage.map((chat) =>
+        prisma.message.findFirst({
+          where: { chatId: chat.uuid },
+          orderBy: { seq: 'desc' },
+          include: lastMessageInclude,
+        }),
+      ),
+    );
+    for (const message of remainingMessages) {
+      if (message !== null) lastMessageMap.set(message.chatId, message);
+    }
   }
 
   // One-to-one chats are named after, and show the picture of, the other person.
@@ -220,7 +255,7 @@ const fetchChatListForUser = async (
 
   // 2. Map retrieved chats synchronously to their DTO representation
   return _chats.map((chat): ChatWithMessagePreview => {
-    const lastMessage = chat.messages[0];
+    const lastMessage = lastMessageMap.get(chat.uuid);
 
     const fallbackPreview: StaticTranslationString = {
       de: 'Neuer Chat erstellt',
@@ -245,6 +280,8 @@ const fetchChatListForUser = async (
     return {
       unreadCount,
       lastUpdate: chat.lastUpdate,
+      lastMessageSeq: chat.lastMessageSeq,
+      contentChangeSeq: chat.contentChangeSeq,
       name: resolveChatName(
         chat.name,
         partnerUser === undefined

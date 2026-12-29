@@ -4,10 +4,11 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_WEB_CORE_TEAM: [105],
     CEVIDB_GROUP_TRANSLATION_TEAM: [],
     CEVIDB_GROUP_PROGRAM_TEAM: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
     CEVIDB_GROUP_SAFETY_TEAM: [],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_LVZ: [],
     BILLING_ADMIN_GROUP_ID: [900],
     CEVIDB_GROUP_MATERIAL_TEAM: [],
     CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [],
@@ -149,8 +150,8 @@ describe('a right on a single entry', () => {
     expect(await ask(footer, 'update', member)).toBe(true);
   });
 
-  it('never opens an entry that holds a credential or is kept internal', async () => {
-    for (const slug of ['payload-mcp-api-keys', 'outgoing-emails']) {
+  it('never opens an entry that holds a credential or files of users, or is kept internal', async () => {
+    for (const slug of ['payload-mcp-api-keys', 'outgoing-emails', 'exports', 'imports']) {
       const holder = secured(collection(slug));
       give(`collections/${slug}`, 'manage');
       expect(await allowed(holder)).toEqual([]);

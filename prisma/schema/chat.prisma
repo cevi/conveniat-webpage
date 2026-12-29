@@ -8,9 +8,6 @@ enum ChatType {
   /// a chat created after triggering an emergency
   EMERGENCY
 
-  /// a support chat for reporting problems
-  SUPPORT_GROUP
-
   /// an automatically managed group chat for a schedule entry (workshop)
   COURSE_GROUP
 
@@ -76,6 +73,13 @@ model Chat {
   /// the last position handed to a message of this chat, see `Message.seq`; it only goes up, so
   /// the position of a deleted message is never handed out again
   lastMessageSeq Int @default(0)
+
+  /// counts the changes to this chat that do not hand a message a new position: a message
+  /// edited, deleted or hidden, a reaction added or taken, a member added or removed. It only
+  /// goes up. A client that reconnects after a gap compares it with the value its chat list
+  /// holds: unchanged means the messages it has are still what the chat shows, and it need not
+  /// refetch them, see #2794 step 2.
+  contentChangeSeq Int @default(0)
 
   /// the forum topic a private conversation belongs to, for a `FORUM_CONVERSATION`
   forumTopicId       String?

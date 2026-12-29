@@ -14,7 +14,7 @@ const RUFNAMEN = [
   'Kitsune',
   'Greif',
   'Cerberus',
-  'Phoenix',
+  'Phönix',
   'Baku',
 ] as const;
 

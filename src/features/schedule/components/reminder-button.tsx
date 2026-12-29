@@ -41,15 +41,18 @@ export const ReminderButton: React.FC<{
 };
 
 /**
- * What a reminder needs to arrive, said under the button: a device that receives pushes, and a
- * saved setting. Shows nothing while all is well.
+ * What a reminder needs to arrive, said under the button: a device that receives pushes,
+ * reminders on in Einstellungen, and a saved setting. Shows nothing while all is well.
  */
 export const ReminderHint: React.FC<{
   entryId: string;
   entryKind: ReminderEntryKind;
   locale: Locale;
 }> = ({ entryId, entryKind, locale }) => {
-  const { canRemind, isOn, hasPushDevice, isError } = useReminder(entryId, entryKind);
+  const { canRemind, isOn, hasPushDevice, areRemindersOff, isError } = useReminder(
+    entryId,
+    entryKind,
+  );
   if (!canRemind) return <></>;
 
   if (isError) {
@@ -60,11 +63,11 @@ export const ReminderHint: React.FC<{
       </p>
     );
   }
-  if (!isOn || hasPushDevice !== false) return <></>;
+  if (!isOn || (hasPushDevice !== false && !areRemindersOff)) return <></>;
   return (
     <p className="text-[13px] leading-[18px] text-green-700">
-      {reminderLabels.pushOff[locale]}{' '}
-      <Link href="/app/settings" className="text-conveniat-green font-semibold underline">
+      {(hasPushDevice === false ? reminderLabels.pushOff : reminderLabels.remindersOff)[locale]}{' '}
+      <Link href="/app/settings/push" className="text-conveniat-green font-semibold underline">
         {reminderLabels.pushOffLink[locale]}
       </Link>
     </p>

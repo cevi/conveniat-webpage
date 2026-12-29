@@ -79,6 +79,16 @@ const translations = {
     de: 'E-Mail erfolgreich erneut gesendet.',
     fr: 'E-mail renvoyé avec succès.',
   } satisfies StaticTranslationString,
+  queued: {
+    en: 'The mail server has reached its limit. The mail is queued and will be sent automatically.',
+    de: 'Das Limit des Mailservers ist erreicht. Die E-Mail ist in der Warteschlange und wird automatisch versendet.',
+    fr: "La limite du serveur de messagerie est atteinte. L'e-mail est en file d'attente et sera envoyé automatiquement.",
+  } satisfies StaticTranslationString,
+  partlyFailed: {
+    en: 'Some mails could not be resent.',
+    de: 'Einige E-Mails konnten nicht erneut gesendet werden.',
+    fr: "Certains e-mails n'ont pas pu être renvoyés.",
+  } satisfies StaticTranslationString,
   error: {
     en: 'Failed to resend mail.',
     de: 'E-Mail konnte nicht erneut gesendet werden.',
@@ -201,8 +211,12 @@ export const ResendMailCell: React.FC<ResendMailCellProperties> = ({ rowData }) 
         throw new Error('Failed to resend mail');
       }
 
-      const data = (await response.json()) as { message?: string };
-      setFeedback(data.message ?? translations.success[code]);
+      const { queuedCount = 0, failedCount = 0 } = (await response.json()) as {
+        queuedCount?: number;
+        failedCount?: number;
+      };
+      setFeedback((queuedCount > 0 ? translations.queued : translations.success)[code]);
+      if (failedCount > 0) setErrorMessage(translations.partlyFailed[code]);
       setIsOpen(false);
     } catch {
       setErrorMessage(translations.error[code]);

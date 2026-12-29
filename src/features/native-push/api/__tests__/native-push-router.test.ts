@@ -58,7 +58,7 @@ const caller = (): ReturnType<typeof createCaller> =>
     locale: 'de',
   } as unknown as Context);
 
-const register = async (): Promise<{ success: boolean }> =>
+const register = async (): Promise<{ success: boolean; isStored: boolean }> =>
   caller().registerDevice({ token: 'token-1', platform: 'android', deviceId: 'device-1' });
 
 const EMPTY = { totalDocs: 0, docs: [] };
@@ -70,6 +70,7 @@ interface UpdateArguments {
     user: string;
     deviceId: string | null;
     rendersChatNotifications: boolean;
+    notificationsEnabled: boolean;
   };
 }
 
@@ -124,7 +125,7 @@ describe('nativePushRouter.registerDevice under concurrent registrations', () =>
   it('claims the row that already holds the token instead of deleting it', async () => {
     find.mockResolvedValue({ totalDocs: 1, docs: [{ id: 'sub-existing' }] });
 
-    await expect(register()).resolves.toEqual({ success: true });
+    await expect(register()).resolves.toEqual({ success: true, isStored: true });
 
     expect(deleteMany).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
@@ -142,7 +143,7 @@ describe('nativePushRouter.registerDevice under concurrent registrations', () =>
       // ... but this user already has a row for the device
       .mockResolvedValueOnce({ totalDocs: 1, docs: [{ id: 'sub-device' }] });
 
-    await expect(register()).resolves.toEqual({ success: true });
+    await expect(register()).resolves.toEqual({ success: true, isStored: true });
 
     expect(create).not.toHaveBeenCalled();
     expect(deleteMany).not.toHaveBeenCalled();
@@ -166,7 +167,7 @@ describe('nativePushRouter.registerDevice under concurrent registrations', () =>
 
     await expect(
       caller().registerDevice({ token: 'token-1', platform: 'android', deviceId: '  device-1  ' }),
-    ).resolves.toEqual({ success: true });
+    ).resolves.toEqual({ success: true, isStored: true });
 
     const deviceLookup = (find.mock.calls as unknown[][])[1]?.[0] as DeviceLookup | undefined;
     const deviceClause = deviceLookup?.where.and.find((clause) => clause.deviceId !== undefined);
@@ -192,10 +193,52 @@ describe('nativePushRouter.registerDevice under concurrent registrations', () =>
     expect(stored).toEqual([true, false]);
   });
 
+  it('keeps the subscription of a phone whose notifications are off and records it', async () => {
+    find.mockResolvedValue({ totalDocs: 1, docs: [{ id: 'sub-token' }] });
+
+    await expect(
+      caller().registerDevice({
+        token: 'token-1',
+        platform: 'android',
+        notificationsEnabled: false,
+      }),
+    ).resolves.toEqual({ success: true, isStored: true });
+    // turned back on, and an older build that does not say
+    await caller().registerDevice({
+      token: 'token-1',
+      platform: 'android',
+      notificationsEnabled: true,
+    });
+    await caller().registerDevice({ token: 'token-1', platform: 'android' });
+
+    expect(deleteMany).not.toHaveBeenCalled();
+    const stored = (update.mock.calls as UpdateArguments[][]).map(
+      ([call]) => call?.data.notificationsEnabled,
+    );
+    expect(stored).toEqual([false, true, true]);
+  });
+
+  it('creates nothing and sends no welcome for a phone with notifications off and no subscription', async () => {
+    find.mockResolvedValue(EMPTY);
+
+    await expect(
+      caller().registerDevice({
+        token: 'token-1',
+        platform: 'android',
+        deviceId: 'device-1',
+        notificationsEnabled: false,
+      }),
+    ).resolves.toEqual({ success: true, isStored: false });
+
+    expect(create).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(mockSendFcmNotification).not.toHaveBeenCalled();
+  });
+
   it('creates a subscription and welcomes the device when nothing matches', async () => {
     find.mockResolvedValue(EMPTY);
 
-    await expect(register()).resolves.toEqual({ success: true });
+    await expect(register()).resolves.toEqual({ success: true, isStored: true });
 
     expect(create).toHaveBeenCalledTimes(1);
     expect(mockSendFcmNotification).toHaveBeenCalledTimes(1);
@@ -224,7 +267,7 @@ describe('nativePushRouter.registerDevice under concurrent registrations', () =>
       .mockResolvedValue({ totalDocs: 1, docs: [{ id: 'sub-winner' }] });
     create.mockRejectedValueOnce(new Error('duplicate key value violates unique constraint'));
 
-    await expect(register()).resolves.toEqual({ success: true });
+    await expect(register()).resolves.toEqual({ success: true, isStored: true });
 
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ id: 'sub-winner' }));
     // The row is not this call's creation, so the device must not be welcomed twice.
@@ -241,7 +284,7 @@ describe('nativePushRouter.registerDevice under concurrent registrations', () =>
       .mockResolvedValue({ totalDocs: 1, docs: [{ id: 'sub-9' }] });
     create.mockRejectedValue(new Error('duplicate key value violates unique constraint'));
 
-    await expect(register()).resolves.toEqual({ success: true });
+    await expect(register()).resolves.toEqual({ success: true, isStored: true });
   });
 
   it('still fails loudly when the subscription genuinely cannot be stored', async () => {
@@ -282,5 +325,42 @@ describe('nativePushRouter.releaseDevice', () => {
   it('refuses an empty device id instead of matching every row without one', async () => {
     await expect(caller().releaseDevice({ deviceId: '  ' })).rejects.toBeInstanceOf(TRPCError);
     expect(deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('nativePushRouter.getPhonePushStatus', () => {
+  const find = jest.fn();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getPayload as unknown as jest.Mock).mockResolvedValue({ find });
+  });
+
+  it('tells a phone with notifications on from one with them off', async () => {
+    find.mockResolvedValue({ docs: [{ id: 'a', notificationsEnabled: false }] });
+    await expect(caller().getPhonePushStatus()).resolves.toEqual({
+      hasActivePhone: false,
+      hasPhoneWithNotificationsOff: true,
+    });
+
+    find.mockResolvedValue({
+      docs: [
+        { id: 'a', notificationsEnabled: false },
+        { id: 'b', notificationsEnabled: true },
+      ],
+    });
+    await expect(caller().getPhonePushStatus()).resolves.toEqual({
+      hasActivePhone: true,
+      hasPhoneWithNotificationsOff: true,
+    });
+  });
+
+  it('counts a phone registered before the flag existed as on', async () => {
+    find.mockResolvedValue({ docs: [{ id: 'a' }] });
+
+    await expect(caller().getPhonePushStatus()).resolves.toEqual({
+      hasActivePhone: true,
+      hasPhoneWithNotificationsOff: false,
+    });
   });
 });

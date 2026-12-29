@@ -1,4 +1,13 @@
-import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { canManageForum } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import {
+  PROTOCOL_PAGE_SIZE,
+  ProtocolPage,
+} from '@/features/payload-cms/payload-cms/components/protocol/protocol-page';
+import type { ProtocolEntry } from '@/features/payload-cms/payload-cms/components/protocol/protocol-table';
+import {
+  formatProtocolTime,
+  protocolTexts,
+} from '@/features/payload-cms/payload-cms/components/protocol/protocol-texts';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import prisma from '@/lib/db/prisma';
 import {
@@ -10,17 +19,14 @@ import {
   forumKindLabel,
   forumStatusLabel,
 } from '@/lib/forum-shared';
-import type { Prisma } from '@/lib/prisma/client';
+import type { ForumAuditEvent, Prisma } from '@/lib/prisma/client';
 import type { ForumActorCapacity, ForumAuditAction } from '@/lib/prisma/enums';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { campInstantOf } from '@/utils/camp-clock';
-import { DefaultTemplate } from '@payloadcms/next/templates';
-import { Gutter, SetStepNav } from '@payloadcms/ui';
 import { redirect } from 'next/navigation';
 import type { AdminViewServerProps } from 'payload';
 import type React from 'react';
 
-const PAGE_SIZE = 100;
 const MINUTES_PER_DAY = 1440;
 
 const title: StaticTranslationString = {
@@ -59,26 +65,11 @@ const actionLabel: Record<ForumAuditAction, StaticTranslationString> = {
 };
 
 const labels = {
-  time: { de: 'Zeit', en: 'Time', fr: 'Heure' },
-  person: { de: 'Person', en: 'Person', fr: 'Personne' },
-  capacity: { de: 'Als', en: 'As', fr: 'En tant que' },
-  action: { de: 'Aktion', en: 'Action', fr: 'Action' },
-  post: { de: 'Beitrag', en: 'Post', fr: 'Publication' },
   topic: { de: 'Thema', en: 'Topic', fr: 'Thème' },
-  all: { de: 'Alle', en: 'All', fr: 'Tous' },
-  from: { de: 'Von', en: 'From', fr: 'Du' },
-  until: { de: 'Bis', en: 'Until', fr: 'Au' },
-  filter: { de: 'Filtern', en: 'Filter', fr: 'Filtrer' },
-  searchPerson: { de: 'Name', en: 'Name', fr: 'Nom' },
   shift: { de: 'Schicht', en: 'Shift', fr: 'Service' },
   sentBy: { de: 'beauftragt von', en: 'assigned by', fr: 'mandaté par' },
-  empty: { de: 'Keine Einträge', en: 'No entries', fr: 'Aucune entrée' },
+  note: { de: 'Notiz', en: 'Note', fr: 'Note' },
   deletedText: { de: 'Entfernter Text', en: 'Removed text', fr: 'Texte retiré' },
-  more: {
-    de: 'Es werden die neusten {n} Einträge gezeigt. Grenze die Filter ein.',
-    en: 'The newest {n} entries are shown. Narrow the filters.',
-    fr: 'Les {n} entrées les plus récentes sont affichées. Affine les filtres.',
-  },
 } satisfies Record<string, StaticTranslationString>;
 
 const CAPACITIES: ForumActorCapacity[] = [
@@ -89,7 +80,7 @@ const CAPACITIES: ForumActorCapacity[] = [
   'AUTOMATIC',
 ];
 
-const dateTime = (date: Date, locale: Locale): string =>
+const shiftTime = (date: Date, locale: Locale): string =>
   date.toLocaleString(locale === 'de' ? 'de-CH' : locale, {
     timeZone: 'Europe/Zurich',
     day: '2-digit',
@@ -149,6 +140,40 @@ const describeChange = (
   }
 };
 
+/** An entry of the protocol as a row of the table all protocols share. */
+const toProtocolEntry = (event: ForumAuditEvent, locale: Locale): ProtocolEntry => {
+  const removedText =
+    event.action === 'DELETED' || event.action === 'HIDDEN'
+      ? textOf(recordOf(event.before)['text'])
+      : '';
+  return {
+    id: event.id,
+    time: formatProtocolTime(event.createdAt, locale),
+    person: event.actorName,
+    personDetails: [
+      forumCapacityLabel[event.capacity][locale],
+      ...(event.shiftStart === null || event.shiftEnd === null
+        ? []
+        : [
+            `${labels.shift[locale]} ${shiftTime(event.shiftStart, locale)} – ${shiftTime(event.shiftEnd, locale)}`,
+          ]),
+      ...(event.delegatedByName === null
+        ? []
+        : [`${labels.sentBy[locale]} ${event.delegatedByName}`]),
+    ],
+    action: actionLabel[event.action][locale],
+    summary: describeChange(event, locale),
+    details: [
+      ...(event.note === null ? [] : [`${labels.note[locale]}: «${event.note}»`]),
+      ...(removedText === '' ? [] : [`${labels.deletedText[locale]}: «${removedText}»`]),
+    ],
+    entity: event.topicName,
+    target: event.postTitle,
+    href: `/app/forum/${event.messageId}`,
+    opensNewTab: true,
+  };
+};
+
 /** The midnight a day (`YYYY-MM-DD`) starts or ends with on the camp's clock. */
 const midnightOf = (day: string | undefined, edge: 'start' | 'end'): Date | undefined => {
   if (day === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
@@ -159,31 +184,39 @@ const midnightOf = (day: string | undefined, edge: 'start' | 'end'): Date | unde
 /**
  * Admin view at `/admin/forum-protocol`: the forum's protocol, newest first, filtered by topic,
  * person, capacity, action and time. Read only; the table refuses every write but an insert.
- * For the same people who manage the forum topics, `hasAdminOrWebAccess`.
+ * For the same people who manage the forum topics, `canManageForum`.
  */
-export default async function ForumProtocolView({
-  initPageResult,
-  params,
-  searchParams,
-}: AdminViewServerProps): Promise<React.ReactElement> {
-  const { req, permissions, visibleEntities, locale: adminLocale } = initPageResult;
+export default async function ForumProtocolView(
+  viewProperties: AdminViewServerProps,
+): Promise<React.ReactElement> {
+  const { initPageResult, searchParams } = viewProperties;
+  const { req } = initPageResult;
   const { payload, i18n, user } = req;
   const adminRoute = payload.config.routes.admin;
-  if (!user || !hasAdminOrWebAccess({ req })) redirect(adminRoute);
+  if (!user || !canManageForum({ req })) redirect(adminRoute);
   const locale: Locale = getAdminLocale(i18n);
 
   const parameter = (name: string): string | undefined => {
     const value = searchParams?.[name];
     return typeof value === 'string' && value !== '' ? value : undefined;
   };
+  const before = parameter('before');
   const topic = parameter('topic');
   const capacity = CAPACITIES.find((value) => value === parameter('capacity'));
-  const action = (Object.keys(actionLabel) as ForumAuditAction[]).find(
-    (value) => value === parameter('action'),
-  );
+  const actions = Object.keys(actionLabel) as ForumAuditAction[];
+  const action = actions.find((value) => value === parameter('action'));
   const person = parameter('person');
   const from = midnightOf(parameter('from'), 'start');
   const until = midnightOf(parameter('until'), 'end');
+
+  const filters = {
+    ...(capacity === undefined ? {} : { capacity }),
+    ...(person === undefined ? {} : { person }),
+    ...(action === undefined ? {} : { action }),
+    ...(topic === undefined ? {} : { topic }),
+    ...(from === undefined ? {} : { from: parameter('from') ?? '' }),
+    ...(until === undefined ? {} : { until: parameter('until') ?? '' }),
+  };
 
   const where: Prisma.ForumAuditEventWhereInput = {
     ...(topic === undefined ? {} : { chatId: topic }),
@@ -210,8 +243,9 @@ export default async function ForumProtocolView({
   const [events, topics] = await Promise.all([
     prisma.forumAuditEvent.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
-      take: PAGE_SIZE + 1,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: PROTOCOL_PAGE_SIZE + 1,
+      ...(before === undefined ? {} : { cursor: { id: before }, skip: 1 }),
     }),
     prisma.chat.findMany({
       where: { type: 'FORUM' },
@@ -219,179 +253,38 @@ export default async function ForumProtocolView({
       orderBy: { createdAt: 'asc' },
     }),
   ]);
-  const shown = events.slice(0, PAGE_SIZE);
-
-  const selectClassName =
-    'h-10 rounded-(--style-radius-s) border border-(--theme-elevation-150) bg-(--theme-input-bg) px-2 text-(--theme-text)';
 
   return (
-    <DefaultTemplate
-      i18n={i18n}
-      {...(adminLocale === undefined ? {} : { locale: adminLocale })}
-      {...(params === undefined ? {} : { params })}
-      payload={payload}
-      permissions={permissions}
-      {...(searchParams === undefined ? {} : { searchParams })}
-      user={user}
-      visibleEntities={visibleEntities}
-    >
-      <SetStepNav nav={[{ label: title[locale] }]} />
-      <Gutter className="flex flex-col gap-6 pt-8 pb-16">
-        <div>
-          <h1 className="mb-1 text-3xl font-bold">{title[locale]}</h1>
-          <p className="max-w-3xl text-(--theme-elevation-500)">{intro[locale]}</p>
-        </div>
-
-        {/* a plain GET form: the filters are the address, so a filtered view can be shared */}
-        <form method="get" className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-sm">
-            {labels.topic[locale]}
-            <select name="topic" defaultValue={topic ?? ''} className={selectClassName}>
-              <option value="">{labels.all[locale]}</option>
-              {topics.map((candidate) => (
-                <option key={candidate.uuid} value={candidate.uuid}>
-                  {candidate.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {labels.capacity[locale]}
-            <select name="capacity" defaultValue={capacity ?? ''} className={selectClassName}>
-              <option value="">{labels.all[locale]}</option>
-              {CAPACITIES.map((value) => (
-                <option key={value} value={value}>
-                  {forumCapacityLabel[value][locale]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {labels.action[locale]}
-            <select name="action" defaultValue={action ?? ''} className={selectClassName}>
-              <option value="">{labels.all[locale]}</option>
-              {(Object.keys(actionLabel) as ForumAuditAction[]).map((value) => (
-                <option key={value} value={value}>
-                  {actionLabel[value][locale]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {labels.searchPerson[locale]}
-            <input
-              name="person"
-              defaultValue={person ?? ''}
-              className={selectClassName}
-              placeholder="Lea v/o Funke"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {labels.from[locale]}
-            <input
-              type="date"
-              name="from"
-              defaultValue={parameter('from') ?? ''}
-              className={selectClassName}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {labels.until[locale]}
-            <input
-              type="date"
-              name="until"
-              defaultValue={parameter('until') ?? ''}
-              className={selectClassName}
-            />
-          </label>
-          <button
-            type="submit"
-            className="h-10 cursor-pointer rounded-(--style-radius-s) bg-(--theme-elevation-800) px-4 text-(--theme-elevation-0)"
-          >
-            {labels.filter[locale]}
-          </button>
-        </form>
-
-        {shown.length === 0 ? (
-          <p className="text-(--theme-elevation-500)">{labels.empty[locale]}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-(--theme-elevation-150) text-left">
-                  <th className="p-2 font-semibold">{labels.time[locale]}</th>
-                  <th className="p-2 font-semibold">{labels.person[locale]}</th>
-                  <th className="p-2 font-semibold">{labels.capacity[locale]}</th>
-                  <th className="p-2 font-semibold">{labels.action[locale]}</th>
-                  <th className="p-2 font-semibold">{labels.post[locale]}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((event) => {
-                  const deletedText =
-                    (event.action === 'DELETED' || event.action === 'HIDDEN') &&
-                    typeof event.before === 'object' &&
-                    event.before !== null
-                      ? (event.before as { text?: unknown }).text
-                      : undefined;
-                  return (
-                    <tr
-                      key={event.id}
-                      className="border-b border-(--theme-elevation-100) align-top"
-                    >
-                      <td className="p-2 whitespace-nowrap tabular-nums">
-                        {dateTime(event.createdAt, locale)}
-                      </td>
-                      <td className="p-2">
-                        {event.actorName}
-                        {event.shiftStart !== null && event.shiftEnd !== null && (
-                          <div className="text-xs text-(--theme-elevation-500)">
-                            {labels.shift[locale]} {dateTime(event.shiftStart, locale)} –{' '}
-                            {dateTime(event.shiftEnd, locale)}
-                          </div>
-                        )}
-                        {event.delegatedByName !== null && (
-                          <div className="text-xs text-(--theme-elevation-500)">
-                            {labels.sentBy[locale]} {event.delegatedByName}
-                          </div>
-                        )}
-                      </td>
-                      <td className="p-2 whitespace-nowrap">
-                        {forumCapacityLabel[event.capacity][locale]}
-                      </td>
-                      <td className="p-2">
-                        <span className="font-semibold">{actionLabel[event.action][locale]}</span>{' '}
-                        {describeChange(event, locale)}
-                        {event.note !== null && (
-                          <div className="text-xs text-(--theme-elevation-500)">«{event.note}»</div>
-                        )}
-                        {typeof deletedText === 'string' && deletedText !== '' && (
-                          <div className="text-xs text-(--theme-elevation-500)">
-                            {labels.deletedText[locale]}: «{deletedText}»
-                          </div>
-                        )}
-                      </td>
-                      <td className="p-2">
-                        <a href={`/app/forum/${event.messageId}`} target="_blank" rel="noreferrer">
-                          {event.postTitle}
-                        </a>
-                        <div className="text-xs text-(--theme-elevation-500)">
-                          {event.topicName}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {events.length > PAGE_SIZE && (
-              <p className="mt-3 text-sm text-(--theme-elevation-500)">
-                {labels.more[locale].replace('{n}', String(PAGE_SIZE))}
-              </p>
-            )}
-          </div>
-        )}
-      </Gutter>
-    </DefaultTemplate>
+    <ProtocolPage
+      viewProperties={viewProperties}
+      title={title[locale]}
+      intro={intro[locale]}
+      route={`${adminRoute}/forum-protocol`}
+      filters={filters}
+      tabs={{
+        name: 'capacity',
+        options: CAPACITIES.map((value) => ({ value, label: forumCapacityLabel[value][locale] })),
+      }}
+      fields={[
+        { name: 'person', type: 'text', label: protocolTexts.person[locale] },
+        {
+          name: 'action',
+          type: 'select',
+          label: protocolTexts.what[locale],
+          options: actions.map((value) => ({ value, label: actionLabel[value][locale] })),
+        },
+        {
+          name: 'topic',
+          type: 'select',
+          label: labels.topic[locale],
+          options: topics.map(({ uuid, name }) => ({ value: uuid, label: name })),
+        },
+        { name: 'from', type: 'day', label: protocolTexts.from[locale] },
+        { name: 'until', type: 'day', label: protocolTexts.until[locale] },
+      ]}
+      entries={events.slice(0, PROTOCOL_PAGE_SIZE).map((event) => toProtocolEntry(event, locale))}
+      hasOlder={events.length > PROTOCOL_PAGE_SIZE}
+      before={before}
+    />
   );
 }

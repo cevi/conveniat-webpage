@@ -101,6 +101,7 @@ describe('sendScheduleReminders', () => {
     expect(summary).toMatchObject({ due: 1, sent: 1, failed: 0 });
     expect(enqueue).toHaveBeenCalledWith({
       kind: 'REMINDER',
+      offSwitch: 'reminders',
       recipientUserIds: ['anna'],
       title: 'conveniat27',
       body: 'Ballspiele beginnt in 15 min · Spielwiese Mitte',

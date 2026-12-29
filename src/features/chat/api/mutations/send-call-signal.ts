@@ -5,7 +5,6 @@ import {
   recordCallStarted,
 } from '@/features/chat/api/utils/call-log';
 import { clearPendingCall, setPendingCall } from '@/features/chat/api/utils/pending-call';
-import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
 import {
   callSignalInputSchema,
   type CallSignal,
@@ -13,12 +12,13 @@ import {
 } from '@/lib/chat-call-signal';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import { ChatCapability, ChatType, PushNotificationKind } from '@/lib/prisma/enums';
+import { pushLocaleOf } from '@/lib/push/recipient-locale';
 import { sendNotification } from '@/lib/push/send-notification';
 import { readFeatureFlag } from '@/lib/read-feature-flags';
 import { invariantError } from '@/trpc/error-formatter';
 import { trpcBaseProcedure } from '@/trpc/init';
 import { rateLimit } from '@/trpc/middleware/rate-limit';
-import type { Locale, PrismaClientOrTransaction, StaticTranslationString } from '@/types/types';
+import type { PrismaClientOrTransaction, StaticTranslationString } from '@/types/types';
 import { createLogger } from '@/utils/server-logger';
 
 const logger = createLogger('chat:call');
@@ -28,9 +28,6 @@ const callingYouText: StaticTranslationString = {
   en: 'is calling you',
   fr: 't’appelle',
 };
-
-const localeOf = (stored: string | null | undefined): Locale =>
-  enabledLocales.find((locale) => locale === stored) ?? 'de';
 
 /** Follows the call from its signals, and writes its line into the chat once it ended. */
 const updateCallLog = async (
@@ -74,12 +71,13 @@ const pushInvite = async (
     select: { reminderLocale: true },
   });
   await sendNotification(
-    callingYouText[localeOf(callee?.reminderLocale)],
+    callingYouText[pushLocaleOf(callee?.reminderLocale)],
     [calleeId],
     chatId,
     undefined,
     {
       kind: PushNotificationKind.CHAT,
+      offSwitch: 'chats',
       title: callerName,
       path: `/app/chat/${chatId}`,
     },

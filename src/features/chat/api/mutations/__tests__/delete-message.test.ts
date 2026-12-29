@@ -45,6 +45,7 @@ interface StoredMessage {
 
 let messages: StoredMessage[];
 let reactions: { messageId: string; userId: string; emoji: string }[];
+let contentChanges: number;
 
 const seed = (
   senderId: string | null,
@@ -105,6 +106,14 @@ const prisma = {
       return Promise.resolve({ count: before - reactions.length });
     },
   },
+  chat: {
+    // a deletion hands the message no new position; this counter is what the chat's
+    // resync sees, see `Chat.contentChangeSeq`
+    update: ({ data }: { data: { contentChangeSeq: { increment: number } } }): Promise<void> => {
+      contentChanges += data.contentChangeSeq.increment;
+      return Promise.resolve();
+    },
+  },
 };
 
 const createCaller = createCallerFactory(createTRPCRouter({ deleteMessage }));
@@ -120,6 +129,7 @@ const stored = (uuid: string): StoredMessage | undefined => messages.find((m) =>
 beforeEach(() => {
   messages = [];
   reactions = [];
+  contentChanges = 0;
   mockPublish.mockClear();
 });
 
@@ -132,6 +142,8 @@ describe('deleteMessage', () => {
 
     expect(stored(messageId)).toMatchObject({ deletedAt, deletedById: ANNA });
     expect(reactions).toEqual([]);
+    // the chat counts the deletion as the content change it is, so a resync refetches it
+    expect(contentChanges).toBe(1);
     expect(mockPublish).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'message_deleted',

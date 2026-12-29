@@ -15,9 +15,10 @@ import {
   restoreLostPushSubscription,
   unsubscribeFromPushNotifications,
 } from '@/utils/push-notifications/push-subscription';
-import { fetchSessionVerdict } from '@/utils/session-verdict';
+import { fetchSessionUser } from '@/utils/session-verdict';
 import { isNativeAppWebView } from '@/utils/standalone-check';
-import { useEffect, useRef } from 'react';
+import { useSession } from 'next-auth/react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -41,7 +42,8 @@ const isOnboardingComplete = (): boolean => {
  * - **Session.** A logged-in user whose session has expired goes back to the entrypoint, which
  *   shows the login. Only the server's own answer counts: on wifi without an uplink the service
  *   worker answers from its cache, and the check waits until the network answers again, so a
- *   bad connection never logs anybody out.
+ *   bad connection never logs anybody out. A start from the saved dashboard begins with the
+ *   cached session; when the server's names other groups or another name, the page takes it.
  * - **Push.** An installed web app that still has the permission but lost its subscription is
  *   subscribed again right away, unless the user turned push off (`web-push-opted-out`). One
  *   that still has its subscription checks in once a day instead, so the admin panel can tell a
@@ -52,6 +54,7 @@ const isOnboardingComplete = (): boolean => {
 export const useOnboardingRecheck = (locale: Locale): void => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const { data: session, update } = useSession();
   const isOnline = useOnlineStatus();
   const hasCheckedSession = useRef(false);
   const hasCheckedPushSubscription = useRef(false);
@@ -60,15 +63,23 @@ export const useOnboardingRecheck = (locale: Locale): void => {
     trpc.pushTracking.confirmWebPushSubscription.mutationOptions(),
   );
 
+  const takeServerSession = useEffectEvent((serverUser: unknown): void => {
+    if (session?.user === undefined) return;
+    if (JSON.stringify(session.user) !== JSON.stringify(serverUser)) void update();
+  });
+
   useEffect(() => {
     if (!isOnline || hasCheckedSession.current || !isOnboardingComplete()) return;
     if (isCookieTrue(Cookie.HAS_SKIPPED_AUTH)) return;
 
     let isCancelled = false;
-    void fetchSessionVerdict().then((verdict) => {
-      if (isCancelled || verdict === undefined) return;
+    void fetchSessionUser().then((user) => {
+      if (isCancelled || user === undefined) return;
       hasCheckedSession.current = true;
-      if (verdict === 'valid') return;
+      if (user !== null) {
+        takeServerSession(user);
+        return;
+      }
       // the same way out as a 401 from tRPC; it also forgets that the onboarding is done
       flushPersonalData({ keepUnsentChatMessages: true });
       replaceLocation(SESSION_EXPIRED_ENTRYPOINT);

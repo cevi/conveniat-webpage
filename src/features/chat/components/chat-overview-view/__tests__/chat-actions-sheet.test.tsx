@@ -107,13 +107,10 @@ describe('ChatActionsSheet', () => {
     expect(screen.queryByRole('button', { name: 'Gruppe verlassen' })).toBeNull();
   });
 
-  it.each(['EMERGENCY', 'SUPPORT_GROUP'] as const)(
-    'does not mute a chat of type %s',
-    (chatType) => {
-      renderSheet({ chatType });
-      expect(screen.queryByRole('button', { name: 'Stummschalten' })).toBeNull();
-    },
-  );
+  it('does not mute an emergency chat', () => {
+    renderSheet({ chatType: 'EMERGENCY' });
+    expect(screen.queryByRole('button', { name: 'Stummschalten' })).toBeNull();
+  });
 
   describe('on a desktop', () => {
     afterEach(() => {

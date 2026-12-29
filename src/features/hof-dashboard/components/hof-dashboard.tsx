@@ -1,4 +1,5 @@
 'use client';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
 import { REGION_NAMES } from '@/config/regions';
 import type { HofDashboardData } from '@/features/hof-dashboard/api/hof-dashboard-data';
@@ -73,13 +74,14 @@ import {
 import { waitingEntries } from '@/features/hof-dashboard/utils/waiting-entries';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useLogin } from '@/hooks/use-login';
 import { useTRPC } from '@/trpc/client';
 import { HitobitoNextAuthUserSchema } from '@/types/hitobito-next-auth-user';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { CheckCheck } from 'lucide-react';
-import { signIn, useSession } from 'next-auth/react';
+import { useSession } from 'next-auth/react';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
@@ -135,13 +137,6 @@ const reviewerDepth = (screen: ReviewerScreen): number => {
 const Message: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <Panel className="space-y-4 text-base text-green-800">{children}</Panel>
 );
-
-// next-auth navigates to Cevi.DB itself. With `redirect: false` it answers `undefined` whenever
-// it cannot load its providers, a second tap during the first redirect for one, so there is no
-// response to read a URL from.
-const signInWithCeviDatabase = async (): Promise<void> => {
-  await signIn('cevi-db', { callbackUrl: globalThis.location.href });
-};
 
 /** Where every form stands today, by form id. */
 const useProgress = (
@@ -789,6 +784,7 @@ const HofDashboardContent: React.FC = () => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const { data: session } = useSession();
   const status = useAuthStatus();
+  const { login, isConnecting } = useLogin();
 
   if (status === 'loading') return <DashboardSkeleton locale={locale} />;
   if (status === 'unauthenticated') {
@@ -798,9 +794,12 @@ const HofDashboardContent: React.FC = () => {
         <button
           type="button"
           className={PRIMARY_BUTTON_CLASS}
-          onClick={() => void signInWithCeviDatabase()}
+          disabled={isConnecting}
+          onClick={() => login()}
         >
-          {translate('login', locale)}
+          <LoginButtonContent isConnecting={isConnecting} locale={locale}>
+            {translate('login', locale)}
+          </LoginButtonContent>
         </button>
       </Message>
     );

@@ -2,6 +2,7 @@
 import { Button } from '@/components/ui/buttons/button';
 import { formFieldClassName } from '@/components/ui/field';
 import type { ChatDetails } from '@/features/chat/api/types';
+import { ComposerSkeleton } from '@/features/chat/components/chat-view/chat-skeleton';
 import { useComposerEdit } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-composer-edit';
 import { useMessageInput } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-message-input';
 import { useStagedImage } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-staged-image';
@@ -406,22 +407,25 @@ export const ChatTextAreaInput: React.FC = () => {
     }
   };
 
+  // whether anybody may write here is known only once the chat is
+  if (chatDetails === undefined) return <ComposerSkeleton />;
+
   const cannotWriteAsGuest = isGuest && !isAllowedGuestThreadReplies;
-  if (cannotWriteAsGuest && chatDetails?.type === ChatType.ANNOUNCEMENT) {
+  if (cannotWriteAsGuest && chatDetails.type === ChatType.ANNOUNCEMENT) {
     return <AnnouncementComposerNotice locale={locale} />;
   }
 
   // before the guest's notice and the switched-off messaging: neither is why nobody writes here
-  if (chatDetails?.archivedAt !== null || chatDetails.status === ChatStatus.CLOSED) {
+  if (chatDetails.archivedAt !== null || chatDetails.status === ChatStatus.CLOSED) {
     // red belongs to Notfall, so only the closed emergency chat keeps it
     const isClosedEmergency =
-      chatDetails?.type === ChatType.EMERGENCY && chatDetails.status === ChatStatus.CLOSED;
+      chatDetails.type === ChatType.EMERGENCY && chatDetails.status === ChatStatus.CLOSED;
     return (
       <ComposerNotice
         icon={Lock}
         text={(isClosedEmergency ? emergencyLockedText : chatClosedText)[locale]}
         isEmergency={isClosedEmergency}
-        action={chatDetails && <HideClosedChatButton chat={chatDetails} locale={locale} />}
+        action={<HideClosedChatButton chat={chatDetails} locale={locale} />}
       />
     );
   }

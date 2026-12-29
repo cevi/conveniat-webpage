@@ -1,8 +1,13 @@
 import { canOpenAdminPanel } from '@/features/payload-cms/payload-cms/access-rules/roles';
-import type { NewAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import type {
+  AuditAction,
+  AuditDetails,
+  NewAuditEvent,
+} from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
   areaOf,
   BILLING_COLLECTIONS,
+  PUBLIC_TITLE_COLLECTIONS,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import { isFirstRead } from '@/features/payload-cms/payload-cms/audit-log/first-read';
 import {
@@ -10,12 +15,14 @@ import {
   recordAuditEvent,
   recordAuditEventIfPossible,
 } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
+import { mcpOriginOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import { createHash } from 'node:crypto';
 import type {
   CollectionAfterChangeHook,
   CollectionAfterOperationHook,
   CollectionConfig,
   GlobalAfterChangeHook,
+  GlobalConfig,
   PayloadRequest,
   Plugin,
   Where,
@@ -43,8 +50,25 @@ interface PersonalRequest {
 const isByPerson = ({ overrideAccess, req }: PersonalRequest): boolean =>
   overrideAccess !== true && req.context['internal'] !== true && canOpenAdminPanel({ req });
 
-const isAutosave = (request: PayloadRequest): boolean =>
-  String(request.query['autosave']) === 'true';
+/**
+ * Whether a save is one of the drafts the admin panel stores on its own while somebody types. The
+ * address says so, and anybody can write that into an address, so the save has to be one as well:
+ * over REST, to a single document whose drafts are stored that way, and still a draft.
+ */
+const isDraftAutosave = (
+  { payloadAPI, query, routeParams }: PayloadRequest,
+  { versions }: Pick<CollectionConfig | GlobalConfig, 'versions'>,
+  data: Record<string, unknown>,
+): boolean =>
+  payloadAPI === 'REST' &&
+  String(query['autosave']) === 'true' &&
+  // without it, a save with the status `draft` takes a published document offline
+  String(query['draft']) === 'true' &&
+  (routeParams?.['id'] !== undefined || routeParams?.['global'] !== undefined) &&
+  typeof versions === 'object' &&
+  typeof versions.drafts === 'object' &&
+  Boolean(versions.drafts.autosave) &&
+  data['_status'] === 'draft';
 
 /**
  * A value in a form two versions of a document can be compared in. A form sends an untouched field
@@ -79,15 +103,24 @@ export const changedFields = (
     .filter((name) => !isSame(data[name], previous[name]))
     .toSorted();
 
+const isInTrash = ({ deletedAt }: Record<string, unknown>): boolean =>
+  deletedAt !== undefined && deletedAt !== null;
+
 /**
- * What a save did. The edits of a page are stored as automatic drafts before it is published, so
+ * What a save did. The trash is a save of `deletedAt`, too. The edits of a page are stored as automatic drafts before it is published, so
  * publishing often changes nothing but the status and is worth a name of its own.
  */
 const describeUpdate = (
   data: Record<string, unknown>,
   previous: Record<string, unknown>,
-): { action: 'published' | 'updated'; fields: string[] } => {
+): { action: AuditAction; fields: string[] } => {
   const fields = changedFields(data, previous);
+  if (fields.includes('deletedAt')) {
+    return {
+      action: isInTrash(data) ? 'trashed' : 'untrashed',
+      fields: fields.filter((name) => name !== 'deletedAt'),
+    };
+  }
   return fields.includes('_status') && data['_status'] === 'published'
     ? { action: 'published', fields: fields.filter((name) => name !== '_status') }
     : { action: 'updated', fields };
@@ -115,11 +148,13 @@ const idOf = (document: unknown): string | undefined => {
  * may be a person's name, so those are known by their id alone.
  */
 const titleOf = (
-  config: Pick<CollectionConfig, 'admin' | 'versions'>,
+  config: Pick<CollectionConfig, 'admin' | 'slug' | 'versions'>,
   document: unknown,
 ): string | undefined => {
-  const { versions } = config;
-  const isContent = typeof versions === 'object' && Boolean(versions.drafts);
+  const { slug, versions } = config;
+  const isContent =
+    PUBLIC_TITLE_COLLECTIONS.has(slug) ||
+    (typeof versions === 'object' && Boolean(versions.drafts));
   const field = config.admin?.useAsTitle;
   if (!isContent || field === undefined) return undefined;
   const title = (document as Record<string, unknown> | null)?.[field];
@@ -127,7 +162,7 @@ const titleOf = (
 };
 
 const targetOf = (
-  config: Pick<CollectionConfig, 'admin' | 'versions'>,
+  config: Pick<CollectionConfig, 'admin' | 'slug' | 'versions'>,
   document: unknown,
 ): Pick<NewAuditEvent, 'targetId' | 'targetName'> => {
   const targetId = idOf(document);
@@ -138,6 +173,12 @@ const targetOf = (
   };
 };
 
+/** The details of a change, with the MCP key and the request that made it. */
+const withKey = (request: PayloadRequest, details: AuditDetails): AuditDetails => ({
+  ...details,
+  ...mcpOriginOf(request),
+});
+
 const recordCollectionSave: CollectionAfterChangeHook = async ({
   collection,
   data,
@@ -147,10 +188,24 @@ const recordCollectionSave: CollectionAfterChangeHook = async ({
   previousDoc,
   req,
 }) => {
-  if (!isByPerson({ overrideAccess, req }) || isAutosave(req)) return;
-  const { action, fields } = describeUpdate(data, previousDoc as Record<string, unknown>);
-  if (operation === 'update' && action === 'updated' && fields.length === 0) return;
+  if (!isByPerson({ overrideAccess, req })) return;
   const entity = `collections/${collection.slug}`;
+  if (req.context['isRestoringVersion'] === true) {
+    // the older version is compared with every language of the document, which names fields that
+    // did not change
+    await recordAuditEventIfPossible({
+      ...auditActorOf(req),
+      area: areaOf(entity),
+      action: 'version-restored',
+      entity,
+      ...targetOf(collection, doc),
+      details: withKey(req, {}),
+    });
+    return;
+  }
+  const { action, fields } = describeUpdate(data, previousDoc as Record<string, unknown>);
+  const isPlainUpdate = operation === 'update' && action === 'updated';
+  if (isPlainUpdate && (fields.length === 0 || isDraftAutosave(req, collection, data))) return;
   await recordAuditEventIfPossible({
     ...auditActorOf(req),
     area: areaOf(entity),
@@ -158,7 +213,7 @@ const recordCollectionSave: CollectionAfterChangeHook = async ({
     entity,
     ...targetOf(collection, doc),
     // everything is new in a new document
-    details: operation === 'create' ? {} : { fields },
+    details: withKey(req, operation === 'create' ? {} : { fields }),
   });
 };
 
@@ -169,19 +224,17 @@ const recordGlobalSave: GlobalAfterChangeHook = async ({
   previousDoc,
   req,
 }) => {
-  if (!isByPerson({ overrideAccess, req }) || isAutosave(req)) return;
-  const { action, fields } = describeUpdate(
-    data as Record<string, unknown>,
-    previousDoc as Record<string, unknown>,
-  );
-  if (action === 'updated' && fields.length === 0) return;
+  if (!isByPerson({ overrideAccess, req })) return;
+  const saved = data as Record<string, unknown>;
+  const { action, fields } = describeUpdate(saved, previousDoc as Record<string, unknown>);
+  if (action === 'updated' && (fields.length === 0 || isDraftAutosave(req, global, saved))) return;
   const entity = `globals/${global.slug}`;
   await recordAuditEventIfPossible({
     ...auditActorOf(req),
     area: areaOf(entity),
     action,
     entity,
-    details: { fields },
+    details: withKey(req, { fields }),
   });
 };
 
@@ -207,9 +260,13 @@ const recordDeletion: CollectionAfterOperationHook = async ({
     area: areaOf(entity),
     action: 'deleted',
     entity,
-    ...(deleted.length === 1
-      ? targetOf(collection, deleted[0])
-      : { details: { count: deleted.length, ids: deleted.flatMap((entry) => idOf(entry) ?? []) } }),
+    ...(deleted.length === 1 ? targetOf(collection, deleted[0]) : {}),
+    details: withKey(
+      req,
+      deleted.length === 1
+        ? {}
+        : { count: deleted.length, ids: deleted.flatMap((entry) => idOf(entry) ?? []) },
+    ),
   });
   return result;
 };

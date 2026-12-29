@@ -30,10 +30,12 @@ const notReadyTitle: StaticTranslationString = {
   fr: "L'envoi d'images n'est pas encore ouvert",
 };
 
+// The user can do nothing about terms an editor has not written yet, so the text does not
+// mention them (#3077).
 const notReadyText: StaticTranslationString = {
-  de: 'Die Bedingungen für den Bild-Upload fehlen noch. Versuch es später nochmals.',
-  en: 'The terms for the image upload are still missing. Please try again later.',
-  fr: "Les conditions de l'envoi d'images manquent encore. Réessaie plus tard.",
+  de: 'Du kannst hier bald Bilder einreichen. Schau später nochmals vorbei.',
+  en: "You'll be able to submit images here soon. Please check back later.",
+  fr: 'Tu pourras bientôt soumettre des images ici. Reviens plus tard.',
 };
 
 const successTitle: StaticTranslationString = {

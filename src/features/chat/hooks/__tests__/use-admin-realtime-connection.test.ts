@@ -11,7 +11,7 @@ const EVENT_SOURCE_OPEN = 1;
 const EVENT_SOURCE_CLOSED = 2;
 
 /** The engine spreads post-gap refetches over this window; drain it to see them. */
-const RESYNC_JITTER_MS = 3000;
+const RESYNC_JITTER_MS = 30_000;
 const flushResync = (): void => {
   act(() => {
     jest.advanceTimersByTime(RESYNC_JITTER_MS);

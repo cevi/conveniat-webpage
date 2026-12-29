@@ -9,7 +9,7 @@ import { z } from 'zod';
 
 /**
  * Mutes a chat for the caller, or unmutes it: a muted chat sends them no push, see
- * `sendNotification`. An emergency or support chat cannot be muted: somebody there waits for help.
+ * `sendNotification`. An emergency chat cannot be muted: somebody there waits for help.
  */
 export const muteChat = trpcBaseProcedure
   .input(z.object({ chatId: z.uuid(), muted: z.boolean() }))

@@ -273,7 +273,7 @@ export const shiftsRouter = createTRPCRouter({
     .use(ensureUserExistsMiddleware)
     .use(databaseTransactionWrapper)
     .mutation(async ({ input, ctx }) => {
-      const { user, prisma } = ctx;
+      const { user, prisma, locale } = ctx;
       const { shiftId } = input;
 
       const payload = await getPayload({ config });
@@ -321,6 +321,8 @@ export const shiftsRouter = createTRPCRouter({
           where: { id: { in: userShiftEnrollments.map((enrollment_) => enrollment_.courseId) } },
           pagination: false,
           depth: 0,
+          locale,
+          fallbackLocale: 'de',
           select: { timeslot: true, title: true },
         });
 
@@ -350,6 +352,8 @@ export const shiftsRouter = createTRPCRouter({
           where: { id: { in: userProgramEnrollments.map((enrollment_) => enrollment_.courseId) } },
           pagination: false,
           depth: 0,
+          locale,
+          fallbackLocale: 'de',
           select: { timeslot: true, title: true },
         });
 
@@ -411,7 +415,7 @@ export const shiftsRouter = createTRPCRouter({
     .use(ensureUserExistsMiddleware)
     .use(databaseTransactionWrapper)
     .mutation(async ({ input, ctx }) => {
-      const { user, prisma } = ctx;
+      const { user, prisma, locale } = ctx;
       const { fromCourseId, toShiftId } = input;
 
       const payload = await getPayload({ config });
@@ -486,6 +490,8 @@ export const shiftsRouter = createTRPCRouter({
           where: { id: { in: activeShifts.map((enrollment_) => enrollment_.courseId) } },
           pagination: false,
           depth: 0,
+          locale,
+          fallbackLocale: 'de',
           select: { timeslot: true, title: true },
         });
         for (const other of otherShifts.docs) {
@@ -517,6 +523,8 @@ export const shiftsRouter = createTRPCRouter({
           where: { id: { in: activePrograms.map((enrollment_) => enrollment_.courseId) } },
           pagination: false,
           depth: 0,
+          locale,
+          fallbackLocale: 'de',
           select: { timeslot: true, title: true },
         });
         for (const other of otherPrograms.docs) {

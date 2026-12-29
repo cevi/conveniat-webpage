@@ -1,5 +1,5 @@
 /** What an entry is about, the first filter of the page. */
-export const AUDIT_AREAS = ['access', 'billing', 'content', 'chat', 'log'] as const;
+export const AUDIT_AREAS = ['access', 'billing', 'content', 'chat', 'mcp', 'log'] as const;
 export type AuditArea = (typeof AUDIT_AREAS)[number];
 
 export const AUDIT_ACTIONS = [
@@ -15,7 +15,14 @@ export const AUDIT_ACTIONS = [
   'updated',
   'published',
   'deleted',
+  'trashed',
+  'untrashed',
+  'version-restored',
   'private-chat-opened',
+  'guest-link-created',
+  'guest-link-revoked',
+  'mcp-request',
+  'mcp-refused',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -38,7 +45,10 @@ export interface AuditDetails {
   count?: number;
   /** the documents of a list or of a bulk deletion */
   ids?: string[];
-  /** an export or a billing action: the last part of its address, such as `export-csv` */
+  /**
+   * an export or a billing action: the last part of its address, such as `export-csv`; an MCP
+   * request: its tool, or its method where it calls none
+   */
   operation?: string;
   /** the Cevi.DB groups a login added and took away */
   groupsAdded?: number[];
@@ -48,6 +58,12 @@ export interface AuditDetails {
   /** a private chat: why it was opened, and the explanation the person typed */
   reason?: PrivateChatReason;
   note?: string;
+  /** the MCP key somebody's client used */
+  mcpKey?: string;
+  /** the id a request over MCP shares with the changes it made and with the entry of its failure */
+  mcpRequest?: string;
+  /** how many MCP requests had no key or a wrong one, since the last entry about them */
+  refused?: { missing: number; wrong: number };
 }
 
 export interface AuditActor {
@@ -60,7 +76,7 @@ export interface AuditActor {
 export interface NewAuditEvent extends AuditActor {
   area: AuditArea;
   action: AuditAction;
-  /** `collections/<slug>`, `globals/<slug>`, `CHAT_ENTITY` or `AUDIT_LOG_ENTITY` */
+  /** `collections/<slug>`, `globals/<slug>`, `CHAT_ENTITY`, `MCP_ENTITY` or `AUDIT_LOG_ENTITY` */
   entity: string;
   targetId?: string;
   targetName?: string;
@@ -69,6 +85,9 @@ export interface NewAuditEvent extends AuditActor {
 
 /** The entity of an opened chat; the chats are in Postgres and no collection of Payload. */
 export const CHAT_ENTITY = 'chats';
+
+/** The entity of an MCP request that is about no collection, such as listing the tools. */
+export const MCP_ENTITY = 'mcp';
 
 /** The entity the audit log's own entries are about. */
 export const AUDIT_LOG_ENTITY = 'audit-log';
@@ -91,6 +110,12 @@ const BILLING_ENTITIES = new Set([
   'globals/bill-settings',
   'globals/visit-day-bill-settings',
 ]);
+
+/**
+ * Content whose title everybody in the app reads, so an entry may name it, like the pages and
+ * everything else with drafts.
+ */
+export const PUBLIC_TITLE_COLLECTIONS: ReadonlySet<string> = new Set(['camp-map-annotations']);
 
 /** Where a save changes what somebody may do. */
 const ACCESS_ENTITIES = new Set([

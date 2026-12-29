@@ -37,6 +37,11 @@ export function getLocalizedFieldPaths(
       continue;
     }
 
+    // Skip our own bookkeeping, like the locale a version was saved in
+    if ('name' in field && typeof field.name === 'string' && field.name.startsWith('_')) {
+      continue;
+    }
+
     // Skip select, radio, checkbox, date, number, point, json, email, code fields
     // These are structural/config fields that should not be translated
     if (

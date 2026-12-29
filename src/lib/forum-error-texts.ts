@@ -1,5 +1,12 @@
 import type { StaticTranslationString } from '@/types/types';
 
+/** What a failed change in the forum says when the server gave no reason. */
+export const forumChangeFailedText: StaticTranslationString = {
+  de: 'Das hat nicht geklappt. Versuche es nochmals.',
+  en: 'That did not work. Please try again.',
+  fr: 'Cela n’a pas fonctionné. Réessaie.',
+};
+
 /**
  * What the forum router tells a user when it refuses a call, by reason. The router throws the
  * reason with `forumError`, the forum pages and the map translate it with `userErrorMessage`.

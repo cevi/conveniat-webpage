@@ -1,4 +1,7 @@
-import { sendFormEmail } from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import {
+  createFormEmailRecord,
+  sendFormEmail,
+} from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import { EMAIL_SENDER_ADDRESS } from '@/features/payload-cms/payload-cms/utils/email-sender';
 import {
   escapeHTML,
@@ -337,18 +340,7 @@ export const sendApprovalEmail: CollectionAfterChangeHook = async ({
 
     let outgoingEmailId: string | undefined;
     try {
-      const outgoingEmailDocument = await req.payload.create({
-        collection: 'outgoing-emails',
-        data: {
-          to: emailTo,
-          subject,
-          formSubmission: formSubmissionId,
-          deliveryStatus: 'pending',
-          html,
-        },
-        req,
-      });
-      outgoingEmailId = outgoingEmailDocument.id;
+      outgoingEmailId = await createFormEmailRecord(req.payload, formattedEmail, formSubmissionId);
     } catch (createError) {
       req.payload.logger.error({
         'form_submission.id': formSubmissionId,

@@ -2,7 +2,8 @@ import { filterForumPostAudience } from '@/features/chat/api/forum/forum-visibil
 import { getActivePiketMembers } from '@/features/chat/api/utils/piket-service';
 import prisma from '@/lib/db/prisma';
 import { forumPostPath } from '@/lib/forum-shared';
-import { ChatType, PushNotificationKind } from '@/lib/prisma/enums';
+import { ChatMembershipPermission, ChatType, PushNotificationKind } from '@/lib/prisma/enums';
+import type { PushOffSwitch } from '@/lib/push-switches';
 import { sendNotification } from '@/lib/push/send-notification';
 import { createLogger } from '@/utils/server-logger';
 
@@ -11,7 +12,9 @@ const logger = createLogger('forum:push');
 /**
  * Who hears about what in the forum. Everything here runs after the commit, on the pool, and
  * never throws: the change is stored, only its push may be lost. Muting a topic silences all of
- * it, piket duty included, because `sendNotification` drops whoever muted the chat.
+ * it, piket duty included, because `sendNotification` drops whoever muted the chat. The switch
+ * "Forum" in Einstellungen silences only what someone follows, never what they are on duty for,
+ * see `findDutyIds`.
  *
  * | event                      | recipients                                   |
  * | -------------------------- | -------------------------------------------- |
@@ -37,6 +40,35 @@ const activePiketIds = async (): Promise<string[]> => {
 const without = (ids: Iterable<string>, excluded: string): string[] =>
   [...new Set(ids)].filter((id) => id !== excluded);
 
+/**
+ * Who looks after a post, so its pushes are work and not news to them: the topic's Kernteam, the
+ * piket on duty, and whoever the post was forwarded to or who took it.
+ */
+const findDutyIds = async (
+  chatId: string,
+  postId: string,
+  piketIds: string[],
+): Promise<Set<string>> => {
+  const [admins, assignments] = await Promise.all([
+    prisma.chatMembership.findMany({
+      where: {
+        chatId,
+        chatPermission: { in: [ChatMembershipPermission.OWNER, ChatMembershipPermission.ADMIN] },
+      },
+      select: { userId: true },
+    }),
+    prisma.forumPostAssignment.findMany({
+      where: { messageId: postId, endedAt: null },
+      select: { assigneeId: true },
+    }),
+  ]);
+  return new Set([
+    ...piketIds,
+    ...admins.map((membership) => membership.userId),
+    ...assignments.map((assignment) => assignment.assigneeId),
+  ]);
+};
+
 interface ForumPush {
   chatId: string;
   postId: string;
@@ -46,6 +78,7 @@ interface ForumPush {
   text: string;
   senderName?: string;
   kind: PushNotificationKind;
+  offSwitch: PushOffSwitch;
   recipientIds: string[];
 }
 
@@ -59,9 +92,30 @@ const send = async (push: ForumPush): Promise<void> => {
   if (push.recipientIds.length === 0) return;
   await sendNotification(push.text, push.recipientIds, push.chatId, push.messageId, {
     kind: push.kind,
+    offSwitch: push.offSwitch,
     chatName: push.title,
     ...(push.senderName === undefined ? {} : { senderName: push.senderName }),
     path: forumPostPath(push.postId),
+  });
+};
+
+/** A push to people who follow a post, of whom those on duty get it whatever they switched off. */
+const sendToFollowers = async (
+  push: Omit<ForumPush, 'kind' | 'offSwitch'>,
+  piketIds: string[],
+): Promise<void> => {
+  const duty = await findDutyIds(push.chatId, push.postId, piketIds);
+  await send({
+    ...push,
+    kind: PushNotificationKind.CHAT,
+    offSwitch: 'none',
+    recipientIds: push.recipientIds.filter((id) => duty.has(id)),
+  });
+  await send({
+    ...push,
+    kind: PushNotificationKind.CHAT,
+    offSwitch: 'forum',
+    recipientIds: push.recipientIds.filter((id) => !duty.has(id)),
   });
 };
 
@@ -96,6 +150,7 @@ export const pushNewForumPost = (post: {
         text: post.text,
         senderName: post.senderName,
         kind: PushNotificationKind.ANNOUNCEMENT,
+        offSwitch: 'forum',
         recipientIds: audience.map((membership) => membership.userId),
       });
       return;
@@ -118,21 +173,24 @@ export const pushNewForumPost = (post: {
       text: post.text,
       senderName: post.senderName,
       kind: PushNotificationKind.SUPPORT,
+      offSwitch: 'none',
       recipientIds: [...piket],
     });
-    await send({
-      chatId: post.chatId,
-      postId: post.postId,
-      messageId: post.postId,
-      title: `${post.topicName}: ${post.title}`,
-      text: post.text,
-      senderName: post.senderName,
-      kind: PushNotificationKind.CHAT,
-      recipientIds: without(
-        subscribers.map((membership) => membership.userId),
-        post.senderId,
-      ).filter((id) => !piket.has(id)),
-    });
+    await sendToFollowers(
+      {
+        chatId: post.chatId,
+        postId: post.postId,
+        messageId: post.postId,
+        title: `${post.topicName}: ${post.title}`,
+        text: post.text,
+        senderName: post.senderName,
+        recipientIds: without(
+          subscribers.map((membership) => membership.userId),
+          post.senderId,
+        ).filter((id) => !piket.has(id)),
+      },
+      piketIds,
+    );
   };
   settle(run(), { 'chat.id': post.chatId, 'forum.post.id': post.postId });
 };
@@ -166,6 +224,7 @@ export const pushForumModerators = (post: {
       text: post.text,
       senderName: post.senderName,
       kind: PushNotificationKind.SUPPORT,
+      offSwitch: 'none',
       recipientIds: without(
         [...admins.map((membership) => membership.userId), ...piketIds],
         post.senderId,
@@ -200,7 +259,7 @@ export const pushForumThread = (event: {
         },
         select: { userId: true },
       }),
-      event.includePiket ? activePiketIds() : Promise.resolve([]),
+      activePiketIds(),
     ]);
     // a subscriber from before the post was hidden no longer sees it
     const subscribers = await filterForumPostAudience(
@@ -208,27 +267,37 @@ export const pushForumThread = (event: {
       event.postId,
       subscriptions.map((subscription) => subscription.userId),
     );
-    await send({
-      chatId: event.chatId,
-      postId: event.postId,
-      ...(event.messageId === undefined ? {} : { messageId: event.messageId }),
-      title: event.postTitle,
-      text: event.text,
-      ...(event.senderName === undefined ? {} : { senderName: event.senderName }),
-      kind: PushNotificationKind.CHAT,
-      recipientIds: without([...subscribers, ...piketIds], event.actorId),
-    });
+    await sendToFollowers(
+      {
+        chatId: event.chatId,
+        postId: event.postId,
+        ...(event.messageId === undefined ? {} : { messageId: event.messageId }),
+        title: event.postTitle,
+        text: event.text,
+        ...(event.senderName === undefined ? {} : { senderName: event.senderName }),
+        recipientIds: without(
+          [...subscribers, ...(event.includePiket ? piketIds : [])],
+          event.actorId,
+        ),
+      },
+      piketIds,
+    );
   };
   settle(run(), { 'chat.id': event.chatId, 'forum.post.id': event.postId });
 };
 
-/** A push to one person, the helper an assignment was handed to or withdrawn from. */
+/**
+ * A push to one person: the helper a post was forwarded to or taken back from, or the author of
+ * a post or comment a moderator hid, restored or moved.
+ */
 export const pushForumPerson = (event: {
   chatId: string;
   postId: string;
   postTitle: string;
   text: string;
   recipientId: string;
+  /** they are asked to do something, or no longer have to, so "Forum" does not silence it */
+  isDuty: boolean;
 }): void => {
   settle(
     send({
@@ -237,6 +306,7 @@ export const pushForumPerson = (event: {
       title: event.postTitle,
       text: event.text,
       kind: PushNotificationKind.CHAT,
+      offSwitch: event.isDuty ? 'none' : 'forum',
       recipientIds: [event.recipientId],
     }),
     { 'chat.id': event.chatId, 'forum.post.id': event.postId },

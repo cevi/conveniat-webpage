@@ -1,5 +1,5 @@
 import { assertChatMember } from '@/features/chat/api/checks/assert-chat-member';
-import { canManageChat } from '@/lib/chat-admin-access';
+import { canReadChatAsAdmin } from '@/lib/chat-admin-access';
 import { isImageKeyOfChat } from '@/lib/chat-images';
 import { createPresignedDownloadUrl } from '@/lib/presigned-urls';
 import { ChatType } from '@/lib/prisma/enums';
@@ -49,10 +49,10 @@ export const getDownloadUrl = trpcBaseProcedure
   .query(async ({ input, ctx }) => {
     const { chatId, key } = input;
 
-    // The admin chat management renders images through this procedure too, for chats the
-    // admin is not a member of; it grants what the admin router grants for the chat.
-    const manages = await canManageChat(ctx.prisma, ctx.user, chatId);
-    if (!manages) await assertChatMember(ctx.prisma, ctx.user.uuid, chatId);
+    // The alert page of the admin panel renders images through this procedure too, for alerts
+    // the reader is not a member of; it grants what the admin router grants for the chat.
+    const readsAsAdmin = await canReadChatAsAdmin(ctx.prisma, ctx.user, chatId);
+    if (!readsAsAdmin) await assertChatMember(ctx.prisma, ctx.user.uuid, chatId);
 
     // The bucket is shared with form uploads, exports and bill PDFs.
     if (
@@ -86,8 +86,8 @@ export const getDownloadUrl = trpcBaseProcedure
       throw new TRPCError({ code: 'NOT_FOUND', message: 'This image was deleted.' });
     }
     const carrierId = carriers.find(({ message }) => message !== null)?.message?.uuid;
-    // the admin chat management sees what it manages, as the admin router does
-    if (carrierId !== undefined && !manages) {
+    // whoever reads the alerts sees all of one, as in the admin router
+    if (carrierId !== undefined && !readsAsAdmin) {
       const { isForumMessageHiddenFrom } =
         await import('@/features/chat/api/forum/forum-visibility');
       if (await isForumMessageHiddenFrom(ctx.prisma, ctx.user, carrierId)) {

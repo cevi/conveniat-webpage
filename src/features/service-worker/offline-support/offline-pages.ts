@@ -43,14 +43,16 @@ export const offlinePages = [
   // Helper Portal page
   '/app/helper-portal',
 
-  // emergency information page
+  // emergency information page, and the page that practises the alarm
   '/app/emergency',
+  '/app/emergency/practice',
 
   // Map viewer with tile caching
   '/app/map',
 
-  // Settings page
+  // Settings page, and the push settings below it
   '/app/settings',
+  '/app/settings/push',
 
   // Security and first aid read the NFC wristbands from the list kept on the phone. The page
   // is rendered signed in; who may read and the list come from the persisted query cache.

@@ -19,12 +19,19 @@ export const nativePushRouter = createTRPCRouter({
         deviceId: z.string().optional(),
         /** Sent by app builds that draw chat notifications themselves, see `push-transport`. */
         rendersChatNotifications: z.boolean().optional(),
+        /**
+         * Whether the system shows this app's notifications, from the app's settings in Android
+         * or iOS. Older app builds leave it out; they register only while it is on.
+         */
+        notificationsEnabled: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const notificationsEnabled = input.notificationsEnabled !== false;
       logger.debug('Registering a device', {
         'device.platform': input.platform,
         'device.renders_chat_notifications': input.rendersChatNotifications === true,
+        'device.notifications_enabled': notificationsEnabled,
       });
 
       const payload = await getPayload({ config });
@@ -39,7 +46,8 @@ export const nativePushRouter = createTRPCRouter({
 
       /**
        * Stores the subscription for this device and reports whether it was newly
-       * created.
+       * created, or `undefined` when there was nothing to store: a phone with
+       * notifications off only updates a subscription it already has.
        *
        * An upsert keyed on the unique `token`, not a delete-then-write. The old
        * sequence removed rows to make room for the write, which is what let parallel
@@ -50,7 +58,7 @@ export const nativePushRouter = createTRPCRouter({
        * Every lookup lives inside, so a retry sees whatever the competing write left
        * behind rather than a stale read.
        */
-      const persistSubscription = async (): Promise<boolean> => {
+      const persistSubscription = async (): Promise<boolean | undefined> => {
         // Normalised once, then both stored and looked up in that form. Storing the
         // raw value while matching on the trimmed one would make a padded id - a
         // legacy or hand-edited `localStorage` entry - fail to find its own row on
@@ -65,6 +73,10 @@ export const nativePushRouter = createTRPCRouter({
           // Every registration states it anew, so a device that went back to an older build
           // gets notifications the system draws again.
           rendersChatNotifications: input.rendersChatNotifications === true,
+          // Turned off in the phone's settings, the token stays valid and Firebase keeps
+          // accepting sends that the phone then drops. The row stays, so the sends skip it and
+          // the desktop hint can say so, and the next start with notifications on resumes it.
+          notificationsEnabled,
           lastUsedAt: new Date().toISOString(),
         };
 
@@ -109,6 +121,10 @@ export const nativePushRouter = createTRPCRouter({
           }
         }
 
+        // A phone whose notifications are off has no use for a new subscription: nothing would
+        // be sent to it. It gets one once they are on, through the same path.
+        if (!notificationsEnabled) return undefined;
+
         // Nothing to claim. A concurrent registration can still take the token
         // between the lookup above and this create; that one fails on the unique
         // index and the retry finds the row it created.
@@ -120,13 +136,14 @@ export const nativePushRouter = createTRPCRouter({
         return true;
       };
 
-      let isNewSubscription = false;
+      let stored: boolean | undefined = false;
 
       try {
-        isNewSubscription = await persistSubscription();
+        stored = await persistSubscription();
         logger.debug('Token registered', {
           'user.id': payloadUser.id,
-          'subscription.is_new': isNewSubscription,
+          'subscription.is_new': stored === true,
+          'subscription.is_stored': stored !== undefined,
         });
       } catch (firstAttemptError: unknown) {
         const firstMessage =
@@ -139,7 +156,7 @@ export const nativePushRouter = createTRPCRouter({
         // Writing again off a fresh read is the recovery - by now the winner's row
         // exists, so this attempt claims it instead of creating a second one.
         try {
-          isNewSubscription = await persistSubscription();
+          stored = await persistSubscription();
           logger.warn('The first registration write lost a race, the retry stored it', {
             'user.id': payloadUser.id,
             'error.message': firstMessage,
@@ -193,7 +210,7 @@ export const nativePushRouter = createTRPCRouter({
       }
 
       // Send welcome confirmation push notification ONLY when creating a brand new subscription
-      if (isNewSubscription) {
+      if (stored === true) {
         try {
           const { sendNotificationToSubscription } =
             await import('@/lib/push/send-notification-to-subscription');
@@ -223,7 +240,7 @@ export const nativePushRouter = createTRPCRouter({
         }
       }
 
-      return { success: true };
+      return { success: true, isStored: stored !== undefined };
     }),
 
   unregisterDevice: trpcBaseProcedure
@@ -297,15 +314,17 @@ export const nativePushRouter = createTRPCRouter({
   /**
    * Whether a phone of the signed-in user takes push through the native app. Nothing is sent to
    * find out: the app registers its token again on every launch and resume, which renews
-   * `lastUsedAt`, and a send that meets an uninstalled app deletes the row. A token the app has
-   * not renewed for a month counts as gone, the age Firebase itself calls stale.
+   * `lastUsedAt` and `notificationsEnabled`, and a send that meets an uninstalled app deletes the
+   * row. A token the app has not renewed for a month counts as gone, the age Firebase itself
+   * calls stale. A phone whose notifications are off in its settings is reported apart, since
+   * nothing reaches it until they are turned back on.
    */
   getPhonePushStatus: trpcBaseProcedure.query(async ({ ctx }) => {
     const payload = await getPayload({ config });
     const payloadUser = await getPayloadUserFromNextAuthUser(payload, ctx.user);
-    if (!payloadUser) return { hasActivePhone: false };
+    if (!payloadUser) return { hasActivePhone: false, hasPhoneWithNotificationsOff: false };
 
-    const { totalDocs } = await payload.count({
+    const { docs } = await payload.find({
       collection: 'push-notification-subscriptions',
       where: {
         and: [
@@ -316,13 +335,21 @@ export const nativePushRouter = createTRPCRouter({
           },
         ],
       },
+      pagination: false,
+      depth: 0,
+      select: { notificationsEnabled: true },
     });
+    // Rows from app builds that never reported it have no value, and those only registered
+    // while notifications were on.
+    const phonesOn = docs.filter((device) => device.notificationsEnabled !== false).length;
+    const phonesOff = docs.length - phonesOn;
 
     logger.debug('Phone push status read', {
       'user.id': payloadUser.id,
-      'device.count': totalDocs,
+      'device.count': phonesOn,
+      'device.notifications_off.count': phonesOff,
     });
-    return { hasActivePhone: totalDocs > 0 };
+    return { hasActivePhone: phonesOn > 0, hasPhoneWithNotificationsOff: phonesOff > 0 };
   }),
 
   sendWebPushNotification: trpcAdminProcedure

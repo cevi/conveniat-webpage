@@ -1,12 +1,12 @@
+import { environmentVariables } from '@/config/environment-variables';
 import {
-  ADMIN_OR_WEB_ROLES,
-  EDITOR_ROLES,
   FORUM_ZENTRALE_ROLES,
   getUserGroups,
   hasAccessToThisUser,
   HELPER_SHIFT_ROLES,
   MATERIAL_DEPOT_ROLES,
   Roles,
+  STORY_EDITOR_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { AdminPanelDashboardGroupKey } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
@@ -43,6 +43,8 @@ interface AdminViewLink {
   requiredRoles: Roles[];
   /** listed before the collections of its group instead of after them */
   first?: boolean;
+  /** the feature flag of a view that sends everyone away while its feature is off */
+  isEnabled?: () => boolean;
 }
 
 /**
@@ -51,11 +53,23 @@ interface AdminViewLink {
  */
 const ADMIN_VIEW_LINKS: AdminViewLink[] = [
   {
+    path: '/concept-overview',
+    label: {
+      de: 'Konzepte im Überblick',
+      en: 'Concepts at a glance',
+      fr: 'Concepts en bref',
+    },
+    group: 'BackofficeConcepts',
+    requiredRoles: [Roles.FullAdmin],
+    first: true,
+    isEnabled: () => environmentVariables.FEATURE_ENABLE_CONCEPT_PAGES,
+  },
+  {
     // first in its group: the week at a glance, where the story team works
     path: '/story-board',
     label: { de: 'Story-Board', en: 'Story board', fr: 'Story-Board' },
     group: 'AppStory',
-    requiredRoles: EDITOR_ROLES,
+    requiredRoles: STORY_EDITOR_ROLES,
     first: true,
   },
   {
@@ -88,10 +102,10 @@ const ADMIN_VIEW_LINKS: AdminViewLink[] = [
     path: '/forum-protocol',
     label: { de: 'Forum-Protokoll', en: 'Forum protocol', fr: 'Protocole du forum' },
     group: 'AppOperations',
-    requiredRoles: ADMIN_OR_WEB_ROLES,
+    requiredRoles: FORUM_ZENTRALE_ROLES,
   },
   {
-    // the desk works in the app, which the Kernteam uses on its phone too; see AGENTS.md
+    // the desk works in the app, which the Kernteam uses on its phone too
     path: '/app/forum/zentrale',
     inApp: true,
     label: { de: 'Forum-Zentrale', en: 'Forum Zentrale', fr: 'Zentrale du forum' },
@@ -148,8 +162,10 @@ export const listAdminViewEntries = ({
   adminRoute: string;
 }): AdminViewEntry[] => {
   const userGroups = getUserGroups(user);
-  return ADMIN_VIEW_LINKS.filter((view) =>
-    hasAccessToThisUser({ user: { groups: userGroups }, requiredRoles: view.requiredRoles }),
+  return ADMIN_VIEW_LINKS.filter(
+    (view) =>
+      (view.isEnabled?.() ?? true) &&
+      hasAccessToThisUser({ user: { groups: userGroups }, requiredRoles: view.requiredRoles }),
   ).map((view) => ({
     group: view.group,
     first: view.first === true,

@@ -1,12 +1,14 @@
 import { formEmailEditor } from '@/features/payload-cms/payload-cms/plugins/form/tabs/form-email-editor';
 import { validateEmailFrom } from '@/features/payload-cms/payload-cms/plugins/form/validate-email-from';
+import { notOverMcp } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-hides-people';
 import { patchRichTextLinkHook } from '@/features/payload-cms/payload-cms/utils/link-field-logic';
 import type { Field, Tab } from 'payload';
 
 const formApprovalEmailField: Field = {
   name: 'approvalEmails',
   type: 'array',
-  access: {},
+  // a client cannot see the recipients, so sending the list back would lose them
+  access: { update: notOverMcp },
   admin: {
     description: {
       en: "Send custom emails when a form submission is approved (set to Freigegeben). Use comma separated lists to send the same email to multiple recipients. To reference a value from this form, wrap that field's name with double curly brackets, i.e. {{firstName}}. You can use a wildcard {{*}} to output all data and {{*:table}} to format it as an HTML table in the email. {{signatur}} (or {{signatur :: Ressort Programm}}) ends the email with the official signature.",
@@ -21,13 +23,21 @@ const formApprovalEmailField: Field = {
         {
           name: 'emailTo',
           type: 'text',
+          access: { read: notOverMcp },
           admin: { placeholder: '"Email Recipient" <recipient@email.com>', width: '100%' },
           label: 'Email To',
         },
-        { name: 'cc', type: 'text', admin: { style: { maxWidth: '50%' } }, label: 'CC' },
+        {
+          name: 'cc',
+          type: 'text',
+          access: { read: notOverMcp },
+          admin: { style: { maxWidth: '50%' } },
+          label: 'CC',
+        },
         {
           name: 'bcc',
           type: 'text',
+          access: { read: notOverMcp },
           admin: { style: { maxWidth: '50%' } },
           label: 'BCC',
         },
@@ -39,12 +49,14 @@ const formApprovalEmailField: Field = {
         {
           name: 'replyTo',
           type: 'text',
+          access: { read: notOverMcp },
           admin: { placeholder: '"Reply To" <reply-to@email.com>', width: '50%' },
           label: 'Reply To',
         },
         {
           name: 'emailFrom',
           type: 'text',
+          access: { read: notOverMcp },
           validate: validateEmailFrom(),
           admin: {
             placeholder: '"Email From" <email-from@email.com>',

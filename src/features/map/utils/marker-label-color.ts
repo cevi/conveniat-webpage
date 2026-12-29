@@ -19,9 +19,13 @@ const toHexChannel = (channel: number): string =>
  * stays legible on the map.
  *
  * @param hexColor the marker colour, as `#rrggbb` or `rrggbb`
+ * @param maxBrightness the perceived brightness from which the colour is darkened
  * @returns the label colour as `#rrggbb`, or the input unchanged if it is not a hex colour
  */
-export const getMarkerLabelColor = (hexColor: string): string => {
+export const getMarkerLabelColor = (
+  hexColor: string,
+  maxBrightness: number = MAX_LABEL_BRIGHTNESS,
+): string => {
   const match = HEX_COLOR_PATTERN.exec(hexColor);
   if (match?.[1] === undefined) return hexColor;
 
@@ -32,8 +36,8 @@ export const getMarkerLabelColor = (hexColor: string): string => {
 
   // weighted towards the channels the human eye is most sensitive to
   const brightness = (red * 299 + green * 587 + blue * 114) / 1000;
-  if (brightness <= MAX_LABEL_BRIGHTNESS) return `#${match[1].toLowerCase()}`;
+  if (brightness <= maxBrightness) return `#${match[1].toLowerCase()}`;
 
-  const factor = MAX_LABEL_BRIGHTNESS / brightness;
+  const factor = maxBrightness / brightness;
   return `#${toHexChannel(red * factor)}${toHexChannel(green * factor)}${toHexChannel(blue * factor)}`;
 };

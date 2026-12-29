@@ -1,11 +1,12 @@
-const LOGIN_PATH = '/admin/login';
+/** The login page of the app and the website, which is never where a login returns to. */
+const LOGIN_PATH = '/login';
 
 /**
  * The page a login started on, as a path on this site.
  *
  * Auth.js sends a failed login to its error page with nothing but `?error=`, and keeps the page
  * the login started on in its callback cookie. Without it a second attempt returns to the login
- * page, which Payload forwards to `/admin`, where a participant is not authorised.
+ * page.
  *
  * The candidates come from the address and from a cookie, so only the path is kept: whatever
  * host they name, the result stays on this site.
@@ -36,9 +37,6 @@ export const resolveLoginReturnPath = (
   return undefined;
 };
 
-/**
- * Whether a login returns into the admin panel, which is also where one without a return page
- * ends.
- */
+/** Whether a login returns into the admin panel, whose own login page counts as part of it. */
 export const returnsToAdminPanel = (returnPath: string | undefined): boolean =>
-  returnPath === undefined || returnPath === '/admin' || returnPath.startsWith('/admin/');
+  returnPath === '/admin' || returnPath?.startsWith('/admin/') === true;

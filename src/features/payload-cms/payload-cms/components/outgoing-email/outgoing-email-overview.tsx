@@ -195,7 +195,10 @@ interface LiveQueue {
  */
 const readLiveQueue = async (
   payload: Payload,
-  email: Pick<OutgoingEmail, 'id' | 'createdAt' | 'formSubmission' | 'billParticipant'>,
+  email: Pick<
+    OutgoingEmail,
+    'id' | 'createdAt' | 'formSubmission' | 'billParticipant' | 'queuedByHand'
+  >,
 ): Promise<{ now: number; live: LiveQueue | undefined }> => {
   const now = Date.now();
   try {

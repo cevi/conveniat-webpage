@@ -77,14 +77,14 @@ export const environmentVariables = createEnv({
     CEVIDB_GROUP_MATERIAL_TEAM: optionalGroupIds,
 
     /**
-     * optional: Cevi.DB groups whose members staff the forum's Zentrale all year, e.g. the
-     * people at the Zentrale desk. Without it, the full admins and the web core team do.
+     * optional: Cevi.DB groups of the Lageverfolgungszentrum, which runs the forum all year and
+     * reads the emergency alerts. Without it, only the full admins do.
      */
-    CEVIDB_GROUP_FORUM_ZENTRALE: optionalGroupIds,
+    CEVIDB_GROUP_LVZ: optionalGroupIds,
 
     /**
      * optional: Cevi.DB groups of the Helferpool, who plan the Schichteinsätze and the quota of
-     * each Hof. Without it, the full admins and the web core team do.
+     * each Hof. Without it, only the full admins do.
      */
     CEVIDB_GROUP_HELPER_POOL: optionalGroupIds,
 
@@ -124,13 +124,24 @@ export const environmentVariables = createEnv({
       .transform(parseRegionGroups),
 
     /**
-     * optional: Cevi.DB groups of security and first aid, who read the NFC wristbands. Without
-     * it, only full admins do.
+     * optional: Cevi.DB groups of the Einsatzzentrale, who answer and close the alerts, plan the
+     * emergency piket and are alerted while nobody is on it. Without it, the full admins do.
+     */
+    CEVIDB_GROUP_EMERGENCY_CENTER: optionalGroupIds,
+
+    /**
+     * optional: Cevi.DB groups of the Ressort Sicherheit, who write the emergency cards and
+     * questions and read the alerts and the NFC wristbands. Without it, only full admins write them.
      */
     CEVIDB_GROUP_SAFETY_TEAM: optionalGroupIds,
 
     CEVI_DB_CLIENT_ID: z.string().min(1),
     CEVI_DB_CLIENT_SECRET: z.string().min(1),
+    /**
+     * "Gültigkeit Refresh Token (Tage)" of this deployment's OAuth application in Cevi.DB, whose
+     * own default is 7. A session lives as long, so never set it higher than Cevi.DB has it.
+     */
+    CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS: z.coerce.number().int().min(1).default(7),
     S3_ACCESS_KEY_ID: z.string().min(5),
     S3_SECRET_ACCESS_KEY: z.string().min(5),
     S3_BUCKET_NAME: z.string().min(5),
@@ -187,6 +198,11 @@ export const environmentVariables = createEnv({
       .default(false),
     /** the story for Leitende and the Challenges in the app, see `src/features/story` */
     FEATURE_ENABLE_STORY: z
+      .string()
+      .transform((value) => value === 'true')
+      .default(false),
+    /** the concept pages of the Ressorts at `/konzepte`, see `src/features/concepts` */
+    FEATURE_ENABLE_CONCEPT_PAGES: z
       .string()
       .transform((value) => value === 'true')
       .default(false),
@@ -250,7 +266,7 @@ export const environmentVariables = createEnv({
     NEXT_PUBLIC_APP_STORE_URL: z.url().optional(),
     NEXT_PUBLIC_PLAY_STORE_URL: z.url().optional(),
     /**
-     * The website's menu: `top-nav` (conveniat27) or `side-nav` (konekta, and the default).
+     * The website's menu: `top-nav` (conveniat27, and the default) or `side-nav` (konekta).
      *
      * A build time value, not a feature flag: the root layout draws it into the shell that
      * `next build` prerenders, and the build cannot read Redis. A runtime flag left that shell
@@ -274,7 +290,7 @@ export const environmentVariables = createEnv({
     NEXT_PUBLIC_PLAY_STORE_URL: process.env['NEXT_PUBLIC_PLAY_STORE_URL'],
     // compared here, not defaulted by the schema: the production build skips validation
     NEXT_PUBLIC_NAVIGATION_MODE:
-      process.env['NEXT_PUBLIC_NAVIGATION_MODE'] === 'top-nav' ? 'top-nav' : 'side-nav',
+      process.env['NEXT_PUBLIC_NAVIGATION_MODE'] === 'side-nav' ? 'side-nav' : 'top-nav',
   },
 
   /**

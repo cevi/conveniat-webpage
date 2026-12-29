@@ -1,0 +1,391 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access -- ESLint cannot resolve sharp's types */
+import type { PlacedText, TextBlock } from '@/features/map/picture/label-text';
+import {
+  alignmentOf,
+  boxOfText,
+  drawTexts,
+  layOutText,
+  loadFonts,
+  radialOffset,
+} from '@/features/map/picture/label-text';
+import type { MapFeature, SourcePart } from '@/features/map/picture/map-features';
+import type { Point, Size } from '@/features/map/picture/projection';
+import type { Color } from '@maplibre/maplibre-gl-style-spec';
+import { expression, featureFilter, latest } from '@maplibre/maplibre-gl-style-spec';
+import type { LayerSpecification } from 'maplibre-gl';
+import sharp from 'sharp';
+
+/*
+Draws the layers of a MapLibre style into a picture, for the server, which has no WebGL. It knows
+what the camp map uses: fills, lines, and names and icons that stand upright at a point. A layer of
+another kind is left out.
+*/
+
+/** An icon as an SVG fragment that starts at 0,0. */
+export interface MapImage extends Size {
+  svg: string;
+}
+
+export interface LayersToDraw {
+  layers: readonly LayerSpecification[];
+  sources: Readonly<Record<string, SourcePart[]>>;
+  images: ReadonlyMap<string, MapImage>;
+  /** where the style has its fonts from */
+  glyphs: string;
+  /** shared definitions the icons refer to */
+  definitions: string;
+  zoom: number;
+  size: Size;
+}
+
+type Box = Point & Size;
+
+/** A layer with its values at the zoom of the picture. */
+interface EvaluatedLayer {
+  layer: LayerSpecification;
+  /** What a layout or paint property says about a feature. */
+  valueOf: <T>(property: string, feature?: MapFeature) => T;
+  features: { feature: MapFeature; outline: Point[] | undefined }[];
+}
+
+type PropertySpecifications = Record<
+  string,
+  Record<string, Parameters<typeof expression.normalizePropertyExpression>[2] | undefined>
+>;
+
+const evaluateLayer = (
+  layer: LayerSpecification,
+  sources: LayersToDraw['sources'],
+  zoom: number,
+): EvaluatedLayer => {
+  // MapLibre picks the features, their texts and their icons once for a tile, at its whole zoom
+  const tileZoom = Math.floor(zoom);
+  const values = { ...layer.layout, ...layer.paint } as Record<string, unknown>;
+  const cache = new Map<string, ReturnType<typeof expression.normalizePropertyExpression>>();
+  const valueOf = <T>(property: string, feature?: MapFeature): T => {
+    let value = cache.get(property);
+    if (value === undefined) {
+      const specifications = latest as unknown as PropertySpecifications;
+      const specification =
+        specifications[`layout_${layer.type}`]?.[property] ??
+        specifications[`paint_${layer.type}`]?.[property];
+      if (specification === undefined) throw new Error(`${layer.type} has no ${property}`);
+      const given = values[property] ?? (specification as { default?: unknown }).default;
+      value = expression.normalizePropertyExpression(given as never, property, specification);
+      cache.set(property, value);
+    }
+    const isPickedOnce = property === 'text-field' || property === 'icon-image';
+    return value.evaluate({ zoom: isPickedOnce ? tileZoom : zoom }, feature) as T;
+  };
+
+  if (!('source' in layer) || typeof layer.source !== 'string') {
+    return { layer, valueOf, features: [] };
+  }
+  const { filter } = featureFilter(layer.filter, 'filter');
+  const features = (sources[layer.source] ?? []).flatMap(({ outline, featuresOf }) =>
+    featuresOf(layer['source-layer'])
+      .filter((feature) => filter({ zoom: tileZoom }, feature))
+      .map((feature) => ({ feature, outline })),
+  );
+  return { layer, valueOf, features };
+};
+
+/** The text or the name of an icon, which MapLibre wraps in classes of its own. */
+const toText = (value: { toString: () => string } | null | undefined): string =>
+  value?.toString() ?? '';
+
+const isShown = (
+  { layout, minzoom = 0, maxzoom = 24 }: LayerSpecification,
+  zoom: number,
+): boolean => layout?.visibility !== 'none' && zoom >= minzoom && zoom < maxzoom;
+
+const toPath = (shape: readonly Point[][], isClosed: boolean): string =>
+  shape
+    .map(
+      (points) =>
+        `M${points.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}${isClosed ? 'Z' : ''}`,
+    )
+    .join('');
+
+const drawFills = ({ features, valueOf }: EvaluatedLayer): string =>
+  features
+    .filter(({ feature }) => feature.type === 3)
+    .map(({ feature }) => {
+      const color = valueOf<Color | undefined>('fill-color', feature);
+      if (color === undefined) return '';
+      const outline = valueOf<Color | undefined>('fill-outline-color', feature);
+      return (
+        `<path d="${toPath(feature.shape(), true)}" fill="${String(color)}" ` +
+        `opacity="${valueOf<number>('fill-opacity', feature)}"` +
+        `${outline === undefined ? '' : ` stroke="${String(outline)}"`}/>`
+      );
+    })
+    .join('');
+
+const drawLines = ({ layer, features, valueOf }: EvaluatedLayer, zoom: number): string => {
+  // dashes belong to a tile and grow with it until the next zoom level
+  const tileScale = 2 ** (zoom - Math.floor(zoom));
+  const lines = new Map<Point[] | undefined, string[]>();
+  for (const { feature, outline } of features) {
+    const width = valueOf<number>('line-width', feature);
+    const dashes = valueOf<number[] | undefined>('line-dasharray', feature);
+    const line =
+      `<path d="${toPath(feature.shape(), feature.type === 3)}" ` +
+      `stroke="${String(valueOf<Color>('line-color', feature))}" stroke-width="${width}" ` +
+      `stroke-linejoin="${valueOf<string>('line-join', feature)}" ` +
+      `stroke-linecap="${valueOf<string>('line-cap', feature)}" ` +
+      `opacity="${valueOf<number>('line-opacity', feature)}"` +
+      `${dashes === undefined ? '' : ` stroke-dasharray="${dashes.map((dash) => dash * width * tileScale).join(' ')}"`}/>`;
+    lines.set(outline, [...(lines.get(outline) ?? []), line]);
+  }
+  return Array.from(lines, ([outline, paths], index) => {
+    if (outline === undefined) return `<g fill="none">${paths.join('')}</g>`;
+    // without it, the ends of a line would be drawn twice where two tiles meet
+    const clip = `${layer.id}-${index}`;
+    return (
+      `<clipPath id="${clip}"><path d="${toPath([outline], true)}"/></clipPath>` +
+      `<g fill="none" clip-path="url(#${clip})">${paths.join('')}</g>`
+    );
+  }).join('');
+};
+
+/** A name, an icon or both at a point, before it is known whether there is room for them. */
+interface MapSymbol {
+  feature: MapFeature;
+  at: Point;
+  sortKey: number | undefined;
+  text: string;
+  image: MapImage | undefined;
+}
+
+const symbolsOf = (
+  { features, valueOf }: EvaluatedLayer,
+  images: LayersToDraw['images'],
+): MapSymbol[] => {
+  const symbols = features.flatMap(({ feature }) =>
+    feature.shape().flatMap((points) =>
+      points.map((at): MapSymbol => {
+        const text = toText(valueOf('text-field', feature));
+        const isUppercase = valueOf<string>('text-transform', feature) === 'uppercase';
+        return {
+          feature,
+          at,
+          sortKey: valueOf<number | undefined>('symbol-sort-key', feature),
+          text: isUppercase ? text.toLocaleUpperCase() : text,
+          image: images.get(toText(valueOf('icon-image', feature))),
+        };
+      }),
+    ),
+  );
+  return symbols.toSorted((one, other) => (one.sortKey ?? 0) - (other.sortKey ?? 0));
+};
+
+interface PlacedSymbol {
+  feature: MapFeature;
+  icon?: (Box & { image: MapImage }) | undefined;
+  text?: PlacedText | undefined;
+}
+
+const grow = ({ x, y, width, height }: Box, by: number): Box => ({
+  x: x - by,
+  y: y - by,
+  width: width + 2 * by,
+  height: height + 2 * by,
+});
+
+const overlaps = (one: Box, other: Box): boolean =>
+  one.x < other.x + other.width &&
+  other.x < one.x + one.width &&
+  one.y < other.y + other.height &&
+  other.y < one.y + one.height;
+
+/** The places a name may take, the best one first. */
+const textCandidates = (
+  { feature, at }: MapSymbol,
+  block: TextBlock,
+  valueOf: EvaluatedLayer['valueOf'],
+): PlacedText[] => {
+  const look = {
+    block,
+    at,
+    color: valueOf<Color>('text-color', feature),
+    haloColor: valueOf<Color>('text-halo-color', feature),
+    haloWidth: valueOf<number>('text-halo-width', feature),
+  };
+  const justify = valueOf<PlacedText['justify'] | 'auto'>('text-justify', feature);
+  const variable = valueOf<string[] | undefined>('text-variable-anchor', feature);
+  const toCandidate = (anchor: string, offset: Point): PlacedText => ({
+    ...look,
+    anchor,
+    offset,
+    justify:
+      justify === 'auto'
+        ? ((['left', 'center', 'right'] as const)[alignmentOf(anchor).x * 2] ?? 'center')
+        : justify,
+  });
+  if (variable !== undefined) {
+    const distance = valueOf<number>('text-radial-offset', feature);
+    // MapLibre lines up the box around the name, not the name itself
+    const padding = valueOf<number>('text-padding', feature) / block.size;
+    return variable.map((anchor) => toCandidate(anchor, radialOffset(anchor, distance, padding)));
+  }
+  const [x = 0, y = 0] = valueOf<number[]>('text-offset', feature);
+  return [toCandidate(valueOf<string>('text-anchor', feature), { x, y })];
+};
+
+/**
+ * Finds the room for the names and icons of a layer. The first ones choose first, and what has no
+ * room is left out.
+ * @param taken what lies on the map already; the symbols placed here are added to it
+ */
+const placeSymbols = (
+  symbols: readonly (MapSymbol & { block: TextBlock | undefined })[],
+  valueOf: EvaluatedLayer['valueOf'],
+  taken: Box[],
+): PlacedSymbol[] =>
+  symbols.flatMap((symbol): PlacedSymbol[] => {
+    const { feature, at, image, block } = symbol;
+    const isFree = (box: Box): boolean => !taken.some((other) => overlaps(box, other));
+
+    const textPadding = valueOf<number>('text-padding', feature);
+    const boxOf = (candidate: PlacedText): Box => grow(boxOfText(candidate), textPadding);
+    const candidates = block === undefined ? [] : textCandidates(symbol, block, valueOf);
+    let text = candidates.find((candidate) => isFree(boxOf(candidate)));
+
+    let icon: PlacedSymbol['icon'];
+    if (image !== undefined) {
+      const scale = valueOf<number>('icon-size', feature);
+      const [x = 0, y = 0] = valueOf<number[]>('icon-offset', feature);
+      const [width, height] = [image.width * scale, image.height * scale];
+      const box = {
+        x: at.x + x * scale - width / 2,
+        y: at.y + y * scale - height / 2,
+        width,
+        height,
+      };
+      const { values: paddings } = valueOf<{ values: number[] }>('icon-padding', feature);
+      const padded = grow(box, paddings[0] ?? 0);
+      const mayOverlap = valueOf<string | undefined>('icon-overlap', feature) === 'always';
+      const needsText = candidates.length > 0 && !valueOf<boolean>('text-optional', feature);
+      if ((mayOverlap || isFree(padded)) && (!needsText || text !== undefined)) {
+        icon = { ...box, image };
+        taken.push(padded);
+      } else {
+        // a name does not stand without its icon
+        text = undefined;
+      }
+    }
+    if (text !== undefined) taken.push(boxOf(text));
+    return icon === undefined && text === undefined ? [] : [{ feature, icon, text }];
+  });
+
+const fontOf = ({ valueOf }: EvaluatedLayer, feature: MapFeature): string =>
+  valueOf<string[]>('text-font', feature).join(',');
+
+export interface DrawnLayers {
+  jpeg: Buffer;
+  /** the `id` of every feature of the camp map that is drawn, by its shape or its icon */
+  drawnIds: Set<string>;
+  /** how many files of the fonts did not load */
+  missing: number;
+}
+
+/** Draws the layers, the first one at the bottom. */
+export const drawLayers = async ({
+  layers,
+  sources,
+  images,
+  glyphs,
+  definitions,
+  zoom,
+  size,
+}: LayersToDraw): Promise<DrawnLayers> => {
+  const { width, height } = size;
+  const evaluated = layers
+    .filter((layer) => isShown(layer, zoom))
+    .map((layer) => {
+      const values = evaluateLayer(layer, sources, zoom);
+      return { ...values, symbols: layer.type === 'symbol' ? symbolsOf(values, images) : [] };
+    });
+
+  const { fonts, missing } = await loadFonts(
+    glyphs,
+    evaluated.flatMap((layer) =>
+      layer.symbols.map(({ feature, text }) => ({ font: fontOf(layer, feature), text })),
+    ),
+  );
+
+  // the topmost layer chooses its room first
+  const taken: Box[] = [];
+  const placed = new Map<string, PlacedSymbol[]>();
+  for (const layer of evaluated.toReversed()) {
+    const { valueOf, symbols } = layer;
+    const blocks = symbols.map((symbol) => {
+      const { feature, text } = symbol;
+      const style = {
+        font: fontOf(layer, feature),
+        size: valueOf<number>('text-size', feature),
+        maxWidth: valueOf<number>('text-max-width', feature),
+        letterSpacing: valueOf<number>('text-letter-spacing', feature),
+      };
+      const block = text === '' ? undefined : layOutText(text, style, fonts);
+      return { ...symbol, block: block?.width === 0 ? undefined : block };
+    });
+    placed.set(layer.layer.id, placeSymbols(blocks, valueOf, taken));
+  }
+
+  const drawnIds = new Set<string>();
+  const note = ({ properties: { id } }: MapFeature): void => {
+    if (typeof id === 'string') drawnIds.add(id);
+  };
+
+  // shapes are drawn as SVG and texts pixel by pixel, in the order of the layers
+  const overlays: object[] = [];
+  let shapes = '';
+  const finishShapes = (): void => {
+    if (shapes === '') return;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><defs>${definitions}</defs>${shapes}</svg>`;
+    overlays.push({ input: Buffer.from(svg) });
+    shapes = '';
+  };
+  for (const layer of evaluated) {
+    const symbols = placed.get(layer.layer.id) ?? [];
+    switch (layer.layer.type) {
+      case 'background': {
+        shapes += `<rect width="100%" height="100%" fill="${String(layer.valueOf<Color>('background-color'))}"/>`;
+        break;
+      }
+      case 'fill': {
+        shapes += drawFills(layer);
+        for (const { feature } of layer.features) note(feature);
+        break;
+      }
+      case 'line': {
+        shapes += drawLines(layer, zoom);
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+    for (const { feature, icon } of symbols) {
+      if (icon === undefined) continue;
+      note(feature);
+      const scale = icon.width / icon.image.width;
+      shapes += `<g transform="translate(${icon.x.toFixed(2)} ${icon.y.toFixed(2)}) scale(${scale})">${icon.image.svg}</g>`;
+    }
+    const texts = symbols.flatMap(({ text }) => text ?? []);
+    if (texts.length === 0) continue;
+    finishShapes();
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    drawTexts(pixels, size, texts);
+    overlays.push({ input: Buffer.from(pixels.buffer), raw: { width, height, channels: 4 } });
+  }
+  finishShapes();
+
+  const jpeg = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
+    .composite(overlays)
+    .jpeg({ quality: 85 })
+    .toBuffer();
+  return { jpeg, drawnIds, missing };
+};

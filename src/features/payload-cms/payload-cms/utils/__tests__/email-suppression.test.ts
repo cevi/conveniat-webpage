@@ -692,13 +692,13 @@ describe('refusals because the mail server limit is reached', () => {
       true,
     );
 
-    expect(result).toMatchObject({ success: false, rateLimited: true });
+    expect(result).toMatchObject({ success: false, rateLimited: true, queued: true });
     expect(mails[0]?.['deliveryStatus']).toBe('queued');
     // the refusal stays visible on the mail
     expect(JSON.stringify(mails[0]?.['smtpResults'])).toContain('limit on the number');
   });
 
-  it('still fails a mail sent straight away, which has no queue to wait in', async () => {
+  it('fails a mail whose sender did not ask for it to wait', async () => {
     const { payload, mails, sendEmail } = world();
     sendEmail.mockRejectedValueOnce(new Error(LIMIT_REFUSAL));
 

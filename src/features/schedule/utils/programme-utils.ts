@@ -1,5 +1,5 @@
 import type { CampScheduleEntryFrontendType } from '@/features/schedule/types/types';
-import { parseTimeslot } from '@/features/schedule/utils/time-utils';
+import { parseTimeslot } from '@/utils/timeslot';
 
 export type EntryKind = 'program' | 'fixpoint' | 'meal' | 'transfer';
 

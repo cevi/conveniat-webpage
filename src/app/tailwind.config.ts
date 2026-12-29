@@ -32,6 +32,11 @@ module.exports = {
           '50%': { left: '25%', width: '75%' },
           '100%': { left: '100%', width: '50%' },
         },
+        // the line in the app header while saved data is refreshed
+        'refresh-line': {
+          from: { transform: 'translateX(-100%)' },
+          to: { transform: 'translateX(300%)' },
+        },
         'star-glow-pulse': {
           '0%, 100%': { boxShadow: '0 0 8px 3px rgba(250, 204, 21, 0.6)' },
           '50%': { boxShadow: '0 0 14px 6px rgba(250, 204, 21, 0.9)' },
@@ -39,6 +44,7 @@ module.exports = {
       },
       animation: {
         loading: 'loading 1.5s ease-in-out infinite',
+        'refresh-line': 'refresh-line 1.3s ease-in-out infinite',
         'star-glow-pulse': 'star-glow-pulse 2s ease-in-out infinite',
       },
     },
@@ -82,6 +88,8 @@ module.exports = {
       // single place stays where it is used.
       /** the background of an app page */
       page: '#F8FAFC',
+      // the ground of the camp map, the background of `camp_style.json`
+      'map-ground': '#F6F7F2',
       /** the border of cards and the line between rows */
       line: '#E1E6E2',
       /** a heading in Montserrat, a shade darker than the text */

@@ -12,7 +12,12 @@ export const CACHE_NAMES = {
 
   // Offline Features
   OFFLINE_ASSETS: 'offline-assets-cache-v1',
+  // The PDFs and images of the emergency cards, see `offline-files.ts`.
+  OFFLINE_FILES: 'offline-files-cache-v1',
+  // The camp map of the offline download. Nothing in it expires.
   MAP_TILES: 'map-tiles-cache-v1',
+  // Everything else someone looked at on the map, limited in number and age.
+  MAP_TILES_BROWSED: 'map-browsed-tiles-cache-v1',
   OFFLINE_STATUS: 'offline-status-cache-v1',
   APP_MODE: 'app-mode-persistence-v1',
   AUTH_SESSION: 'next-auth-session-cache',
@@ -26,6 +31,9 @@ export const CACHE_NAMES = {
  * `/app/offline-enabled`, so the switch showed every finished download as off after a reload.
  */
 export const OFFLINE_ENABLED_FLAG = '/offline-enabled';
+
+/** Key in the `OFFLINE_STATUS` cache with the build that last pruned the static files. */
+export const STATIC_FILES_PRUNED_FLAG = '/static-files-pruned';
 
 export const TIMEOUTS = {
   DEFAULT_FETCH: 10_000, // 10 seconds
@@ -42,8 +50,13 @@ export const TIMEOUTS = {
   // sharing the asset pool deadlocks as soon as the pages fill it.
   PAGE_PREFETCH_CONCURRENCY: 6,
   ASSET_FETCH: 15_000, // 15 seconds per asset
-  // Without any answer for this long the download counts as stuck. Longer than all attempts for
-  // one resource (MAX_RETRIES + 1 times ASSET_FETCH), so a slow one that still gets through is not.
+  // An offline download that got no byte for this long gives up on everything it still lacks.
+  // Two unanswered attempts at a file fit in, so one dropped connection does not end it.
+  DOWNLOAD_SILENCE: 40_000,
+  // How often the worker tells the page that the download is still running.
+  DOWNLOAD_SIGN_OF_LIFE: 10_000,
+  // Without a word from the worker for this long the page takes it for dead. Longer than all
+  // attempts for one resource, as a worker of an earlier release speaks up only in between.
   PROGRESS_STALL: 65_000,
   MAX_RETRIES: 3, // Retry failed fetches up to 3 times
   BACKOFF_BASE: 500, // Start with 500ms delay

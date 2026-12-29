@@ -84,15 +84,12 @@ describe('a new message in a hidden chat', () => {
     expect(announcedTo()).toEqual(['sender', 'hidden']);
   });
 
-  it.each([ChatType.EMERGENCY, ChatType.SUPPORT_GROUP])(
-    'brings a %s chat back to everybody, muted or not',
-    async (chatType) => {
-      await newMessageIn(chatType);
+  it('brings an emergency chat back to everybody, muted or not', async () => {
+    await newMessageIn(ChatType.EMERGENCY);
 
-      expect(stillHidden()).toEqual([]);
-      expect(announcedTo()).toEqual(['sender', 'hidden', 'hidden-and-muted']);
-    },
-  );
+    expect(stillHidden()).toEqual([]);
+    expect(announcedTo()).toEqual(['sender', 'hidden', 'hidden-and-muted']);
+  });
 
   it('leaves another chat of the same person hidden', async () => {
     await newMessageIn(ChatType.GROUP);

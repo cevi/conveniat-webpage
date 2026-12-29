@@ -21,7 +21,6 @@ import { ShiftMainContent } from '@/features/schedule/components/shift-main-cont
 import { ShiftRoster } from '@/features/schedule/components/shift-roster';
 import { ShiftShareButton } from '@/features/schedule/components/shift-share-button';
 import { programmeLabels } from '@/features/schedule/constants/schedule-labels';
-import { useNow } from '@/features/schedule/hooks/use-now';
 import { useShiftStatus } from '@/features/schedule/hooks/use-shift-status';
 import { useIsUnenrollmentClosed } from '@/features/schedule/hooks/use-unenrollment-window';
 import { getCategoryAccent } from '@/features/schedule/utils/category-utils';
@@ -30,9 +29,10 @@ import { resolveLocation } from '@/features/schedule/utils/location-utils';
 import { slotOf } from '@/features/schedule/utils/programme-utils';
 import { formatDuration } from '@/features/schedule/utils/time-utils';
 import { formatCampDateTime, isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
+import { useNow } from '@/hooks/use-now';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
-import { formatScheduleDateTime } from '@/utils/format-schedule-date-time';
+import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowLeft, CalendarX, Clock, Flag, Lock, LockOpen, MapPin, Users } from 'lucide-react';
@@ -260,12 +260,7 @@ export const ShiftDetailView: React.FC<{
   ]
     .filter((part) => part !== '')
     .join(' · ');
-  // "So., 25. Juli" reads "So, 25. Juli" in a line that already has its separators
-  const date = formatScheduleDateTime(
-    locale,
-    shift.timeslot.date,
-    shift.timeslot.time,
-  ).formattedDate.replace(/^(\p{L}+)\.,/u, '$1,');
+  const date = formatScheduleDay(locale, shift.timeslot.date);
 
   return (
     <>

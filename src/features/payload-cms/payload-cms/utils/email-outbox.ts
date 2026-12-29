@@ -33,12 +33,14 @@ export interface BackgroundEmail {
  * The envelope a form mail was written with, kept with it while it waits in the queue:
  * a contact form answers to whoever filled it in, and an approval mail may name a sender.
  */
-interface QueuedHeaders {
+// A type rather than an interface, so it fits the `json` column it is stored in.
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
+type QueuedHeaders = {
   from?: unknown;
   cc?: unknown;
   bcc?: unknown;
   replyTo?: unknown;
-}
+};
 
 const HEADER_NAMES = ['from', 'cc', 'bcc', 'replyTo'] as const;
 
@@ -72,6 +74,8 @@ export interface OutboxDrainSummary {
   rateLimited?: boolean;
   /** Set when the queue was holding after such a refusal and sent nothing. */
   held?: boolean;
+  /** How many form mails whose send was cut off went back into the queue. */
+  requeued?: number;
 }
 
 export interface OutboxDrainHooks {
@@ -153,6 +157,18 @@ export const releaseQueuedAttachments = async (
   });
 };
 
+/**
+ * Deletes the set-aside attachments of a mail once its row says it was sent.
+ *
+ * The send reports success as soon as the server took the mail, even when the result could
+ * not be written onto the row. Such a row is still `pending`: a person may resend it, and a
+ * form mail goes back into the queue, and both need the attachments.
+ */
+const releaseAttachmentsOfSentEmail = async (payload: Payload, id: string): Promise<void> => {
+  const row = await payload.findByID({ collection: 'outgoing-emails', id, depth: 0 });
+  if (row.deliveryStatus === 'success') await releaseQueuedAttachments(payload, row);
+};
+
 /** Copies attachments to the bucket where a queued mail's attachments wait. */
 const storeAttachments = async (
   payload: Payload,
@@ -161,8 +177,9 @@ const storeAttachments = async (
   const folder = randomUUID();
   const stored: StoredAttachment[] = [];
   try {
-    for (const attachment of attachments) {
-      const key = `${folder}/${attachment.filename}`;
+    for (const [index, attachment] of attachments.entries()) {
+      // Two uploads may share a name; the index keeps one from overwriting the other.
+      const key = `${folder}/${String(index)}/${attachment.filename}`;
       await s3Client.send(
         new PutObjectCommand({
           Bucket: MAIL_ATTACHMENT_BUCKET_NAME,
@@ -316,7 +333,7 @@ const formSubmissionIdOf = (email: OutgoingEmail): string | undefined => {
 };
 
 /** Stops the queue for a while after the server refused a mail for its limit. */
-const holdQueue = async (payload: Payload, emailId: string): Promise<void> => {
+export const holdQueue = async (payload: Payload, emailId: string): Promise<void> => {
   await redis.set(HOLD_KEY, '1', 'PX', HOLD_MS);
   payload.logger.warn(
     `Mail server refused mail ${emailId} for its limit of outgoing mail; the outgoing queue holds for ${String(HOLD_MS / 60_000)} minutes.`,
@@ -336,12 +353,61 @@ const attachmentsOf = (email: SendEmailOptions): NonNullable<BackgroundEmail['at
   );
 };
 
+/** The recipients of a mail as the row stores them. */
+const recipientsOf = (to: unknown): string => {
+  if (Array.isArray(to)) return to.map(String).join(', ');
+  return typeof to === 'string' ? to : 'unknown';
+};
+
+/**
+ * Writes the `outgoing-emails` row of a form mail before it is sent, as `pending`.
+ *
+ * The form answers before its mails have left, so the row carries everything the mail needs
+ * to be sent from the queue: its attachments, set aside in the attachment bucket, and its
+ * envelope. A replica that stops before the send is done leaves the row `pending`, and the
+ * queue picks it up again, see `requeueAbandonedFormEmails`.
+ *
+ * Written outside any request transaction: the send that follows runs outside it too, and
+ * must find the row to claim it.
+ *
+ * @returns the id of the row
+ */
+export const createFormEmailRecord = async (
+  payload: Payload,
+  email: SendEmailOptions,
+  formSubmissionId: string,
+): Promise<string> => {
+  const { to, subject, html } = email as { to?: unknown; subject?: unknown; html?: unknown };
+  const stored = await storeAttachments(payload, attachmentsOf(email));
+  try {
+    const document_ = await payload.create({
+      collection: 'outgoing-emails',
+      data: {
+        to: recipientsOf(to),
+        subject: typeof subject === 'string' ? subject : 'No Subject',
+        ...(typeof html === 'string' ? { html } : {}),
+        formSubmission: formSubmissionId,
+        deliveryStatus: 'pending',
+        queuedAttachments: stored,
+        queuedHeaders: readQueuedHeaders(email),
+      },
+    });
+    return document_.id;
+  } catch (error) {
+    await deleteStoredAttachments(payload, stored);
+    throw error;
+  }
+};
+
 /**
  * Sends a mail of a form, a confirmation, a contact form or an approval mail, right away.
  *
  * Somebody just submitted the form and waits for it, so it does not wait in the queue. Only
  * when the server refuses it because its limit of outgoing mail is reached does it go into
  * the queue, with its attachments and envelope, and then ahead of every other queued mail.
+ *
+ * @param outgoingEmailId the row from `createFormEmailRecord`, which already carries what
+ *   the queue needs; without one, a row is written here and gets it only on a refusal
  */
 export const sendFormEmail = async (
   payload: Payload,
@@ -349,43 +415,177 @@ export const sendFormEmail = async (
   formSubmissionId: string,
   outgoingEmailId?: string,
 ): Promise<TrackedEmailResult> => {
+  if (outgoingEmailId !== undefined) {
+    // Claims the row, which also renews its `updatedAt`: a row the queue already took back
+    // is the queue's to send, and a claimed one is no longer old enough for it to take.
+    const claimed = await payload.update({
+      collection: 'outgoing-emails',
+      where: {
+        and: [{ id: { equals: outgoingEmailId } }, { deliveryStatus: { equals: 'pending' } }],
+      },
+      data: { deliveryStatus: 'pending' },
+      depth: 0,
+    });
+    // `success` here means the mail is in the queue, as for `queueBackgroundEmail`.
+    if (claimed.docs.length === 0) return { success: true, outgoingEmailId };
+  }
+
   const result = await sendTrackedEmail(
     payload,
     email,
     formSubmissionId,
     undefined,
     outgoingEmailId,
-    async () => ({
-      queuedAttachments: await storeAttachments(payload, attachmentsOf(email)),
-      queuedHeaders: readQueuedHeaders(email),
-    }),
+    outgoingEmailId === undefined
+      ? async (): Promise<Record<string, unknown>> => ({
+          queuedAttachments: await storeAttachments(payload, attachmentsOf(email)),
+          queuedHeaders: readQueuedHeaders(email),
+        })
+      : true,
+  );
+  if (result.rateLimited === true) await holdQueue(payload, result.outgoingEmailId);
+  // Kept after a failed send, so that "resend" on the row still carries them.
+  if (result.success && outgoingEmailId !== undefined && attachmentsOf(email).length > 0) {
+    await releaseAttachmentsOfSentEmail(payload, outgoingEmailId);
+  }
+  return result;
+};
+
+/**
+ * Sends a mail a person asked for by hand in the admin panel, right away.
+ *
+ * When the server refuses it because its limit of outgoing mail is reached, it goes into the
+ * queue, ahead of everything that was scheduled. The result then says `queued`.
+ */
+export const sendEmailByHand = async (
+  payload: Payload,
+  email: SendEmailOptions,
+  {
+    formSubmissionId,
+    billParticipantId,
+    beforeQueued,
+  }: {
+    formSubmissionId?: string;
+    /** one participation for a bill, several for a reminder to a Hof */
+    billParticipantId?: string | string[];
+    /** Runs before the mail can leave the queue. When it throws, the mail fails instead. */
+    beforeQueued?: () => Promise<void>;
+  },
+): Promise<TrackedEmailResult> => {
+  const result = await sendTrackedEmail(
+    payload,
+    email,
+    formSubmissionId,
+    billParticipantId,
+    undefined,
+    async () => {
+      const queuedAttachments = await storeAttachments(payload, attachmentsOf(email));
+      try {
+        await beforeQueued?.();
+      } catch (error) {
+        await deleteStoredAttachments(payload, queuedAttachments);
+        throw error;
+      }
+      return { queuedAttachments, queuedHeaders: readQueuedHeaders(email), queuedByHand: true };
+    },
   );
   if (result.rateLimited === true) await holdQueue(payload, result.outgoingEmailId);
   return result;
 };
 
-type QueueClause = Record<string, { exists: boolean }>;
+/**
+ * Takes a mail out of the queue to send it, and says whether it was still there: the queue and
+ * a person resending the mail may reach for it at the same moment, and only one may send it.
+ */
+export const claimQueuedEmail = async (payload: Payload, id: string): Promise<boolean> => {
+  const claimed = await payload.update({
+    collection: 'outgoing-emails',
+    where: { and: [{ id: { equals: id } }, { deliveryStatus: { equals: 'queued' } }] },
+    data: { deliveryStatus: 'pending' },
+    depth: 0,
+  });
+  return claimed.docs.length > 0;
+};
+
+/**
+ * A send takes at most a few minutes: the transport gives up on a silent socket after ten.
+ * A form mail still `pending` after this was cut off, by a restart or a crash.
+ */
+const ABANDONED_AFTER_MS = 30 * 60 * 1000;
+/** A confirmation a day late still helps; one from last week only confuses. */
+const ABANDONED_UNTIL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Puts form mails whose send was cut off back into the queue.
+ *
+ * A form mail is sent after the form has answered, so a replica that stops at that moment
+ * leaves its row `pending`. The send claims the row when it starts, see `sendFormEmail`, so
+ * a mail still waiting behind slow ones of the same form is not taken. Unlike a bill, a form mail is better sent twice than never:
+ * the rare one that did leave before the replica stopped arrives again. Only rows written
+ * with their envelope are taken, which `createFormEmailRecord` and a refusal for the
+ * server's limit both store; anything older stays for a person to resend.
+ */
+const requeueAbandonedFormEmails = async (payload: Payload): Promise<number> => {
+  const now = Date.now();
+  // One conditional update rather than a read and a write, so a row the form's own send
+  // claims in the meantime is not taken as well.
+  const abandoned = await payload.update({
+    collection: 'outgoing-emails',
+    where: {
+      and: [
+        { deliveryStatus: { equals: 'pending' } },
+        { formSubmission: { exists: true } },
+        { queuedHeaders: { exists: true } },
+        { updatedAt: { less_than: new Date(now - ABANDONED_AFTER_MS).toISOString() } },
+        { updatedAt: { greater_than: new Date(now - ABANDONED_UNTIL_MS).toISOString() } },
+      ],
+    },
+    data: { deliveryStatus: 'queued' },
+    depth: 0,
+  });
+  for (const email of abandoned.docs) {
+    payload.logger.warn({
+      'outgoing_email.id': email.id,
+      'form_submission.id': formSubmissionIdOf(email),
+      msg: 'Form mail was left pending by a send that never finished; it is queued again.',
+    });
+  }
+  return abandoned.docs.length;
+};
+
+type QueueClause = Record<string, { exists: boolean } | { equals: true } | { not_equals: true }>;
 
 /**
  * The order the queue sends in, first to last. Mails of a form come first: somebody submitted
- * it and waits for the answer. Bills come last. They are the one kind of mail that arrives by
+ * it and waits for the answer. Then what a person sent by hand, and after it what was
+ * scheduled. Bills come last. They are the one kind of mail that arrives by
  * the thousand, and a weekly report or a reminder queued behind them would otherwise wait for
  * days. Within one kind, the oldest goes first.
  */
 const QUEUE_ORDER: QueueClause[][] = [
   [{ formSubmission: { exists: true } }],
-  [{ formSubmission: { exists: false } }, { billParticipant: { exists: false } }],
-  [{ formSubmission: { exists: false } }, { billParticipant: { exists: true } }],
+  [{ formSubmission: { exists: false } }, { queuedByHand: { equals: true } }],
+  [
+    { formSubmission: { exists: false } },
+    { queuedByHand: { not_equals: true } },
+    { billParticipant: { exists: false } },
+  ],
+  [
+    { formSubmission: { exists: false } },
+    { queuedByHand: { not_equals: true } },
+    { billParticipant: { exists: true } },
+  ],
 ];
 
 const hasValue = (value: unknown): boolean => value !== undefined && value !== null;
 
 /** Where a mail stands in `QUEUE_ORDER`. */
 const queuePositionOf = (
-  email: Pick<OutgoingEmail, 'formSubmission' | 'billParticipant'>,
+  email: Pick<OutgoingEmail, 'formSubmission' | 'billParticipant' | 'queuedByHand'>,
 ): number => {
   if (hasValue(email.formSubmission)) return 0;
-  return hasValue(email.billParticipant) ? 2 : 1;
+  if (email.queuedByHand === true) return 1;
+  return hasValue(email.billParticipant) ? 3 : 2;
 };
 
 /** The oldest queued mails, at most as many as an hour's budget could ever send. */
@@ -409,7 +609,7 @@ const findQueued = async (
  */
 export const countQueuedAhead = async (
   payload: Payload,
-  email: Pick<OutgoingEmail, 'createdAt' | 'formSubmission' | 'billParticipant'>,
+  email: Pick<OutgoingEmail, 'createdAt' | 'formSubmission' | 'billParticipant' | 'queuedByHand'>,
 ): Promise<number> => {
   const position = queuePositionOf(email);
   const counts = await Promise.all(
@@ -430,8 +630,9 @@ export const countQueuedAhead = async (
  *
  * A mail is marked `pending` before it is handed to the mail server. A replica that dies in
  * between leaves that one mail in `pending` for a person to look at, which is the better
- * failure than a participant receiving a bill twice. The one way back to `queued` is a
- * refusal because the server's limit of outgoing mail is reached: the server took nothing,
+ * failure than a participant receiving a bill twice. Form mails are the exception and go
+ * back into the queue, see `requeueAbandonedFormEmails`. The other way back to `queued` is
+ * a refusal because the server's limit of outgoing mail is reached: the server took nothing,
  * so the mail waits, and the whole queue holds for a while before it tries again.
  *
  * @param batchSize how many mails to look at in one run; an hour's budget is the most that could go out
@@ -450,6 +651,9 @@ export const drainEmailOutbox = async (
   if (locked !== 'OK') return { ...summary, duplicate: true };
 
   try {
+    const requeued = await requeueAbandonedFormEmails(payload);
+    if (requeued > 0) summary.requeued = requeued;
+
     if ((await redis.get(HOLD_KEY)) !== null) return { ...summary, held: true };
 
     const queue: OutgoingEmail[] = [];
@@ -468,11 +672,8 @@ export const drainEmailOutbox = async (
         break;
       }
 
-      await payload.update({
-        collection: 'outgoing-emails',
-        id: email.id,
-        data: { deliveryStatus: 'pending' },
-      });
+      // Somebody resent it since this run read the queue.
+      if (!(await claimQueuedEmail(payload, email.id))) continue;
 
       let delivered = false;
       try {
@@ -514,7 +715,9 @@ export const drainEmailOutbox = async (
 
       // Kept after a failed send, so that "resend" on the row still carries them.
       if (delivered) {
-        await releaseQueuedAttachments(payload, email);
+        if (readStoredAttachments(email.queuedAttachments).length > 0) {
+          await releaseAttachmentsOfSentEmail(payload, email.id);
+        }
         summary.sent++;
       } else {
         summary.failed++;

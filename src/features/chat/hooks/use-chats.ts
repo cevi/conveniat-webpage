@@ -1,8 +1,9 @@
 'use client';
-import { invalidateChatLists } from '@/features/chat/utils/cached-chat-lists';
+import { findCachedChat, invalidateChatLists } from '@/features/chat/utils/cached-chat-lists';
 import { useServiceWorkerListener } from '@/hooks/use-service-worker-listener';
 import { useTRPC } from '@/trpc/client';
 import type { AppRouter } from '@/trpc/routers/_app';
+import { isPushedMessageCached } from '@/utils/push-query-refresher';
 import type { TRPCClientErrorLike } from '@trpc/client';
 import type { inferProcedureOutput } from '@trpc/server';
 import { useCallback, useEffect } from 'react';
@@ -13,6 +14,8 @@ import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-quer
 interface PushBroadcast {
   /** Chat the forwarded push message belongs to, when it could be derived. */
   chatId: string | undefined;
+  /** The message the push announces, when the push carries one. */
+  messageId: string | undefined;
 }
 
 /**
@@ -24,12 +27,15 @@ interface PushBroadcast {
  * runs for actual push messages.
  */
 const parsePushBroadcast = (event: MessageEvent): PushBroadcast | undefined => {
-  const eventData = event.data as { type?: string; data?: { data?: { url?: string } } } | undefined;
+  const eventData = event.data as
+    { type?: string; data?: { data?: { url?: string; messageId?: string } } } | undefined;
   if (eventData?.type !== 'notification') return undefined;
 
-  const url = eventData.data?.data?.url;
+  const data = eventData.data?.data;
+  const url = data?.url;
   const chatId = typeof url === 'string' ? /\/app\/chat\/([^/?#]+)/.exec(url)?.[1] : undefined;
-  return { chatId };
+  const messageId = typeof data?.messageId === 'string' ? data.messageId : undefined;
+  return { chatId, messageId };
 };
 
 export const useChats = (): UseQueryResult<
@@ -43,8 +49,30 @@ export const useChats = (): UseQueryResult<
     (event: MessageEvent): void => {
       const broadcast = parsePushBroadcast(event);
       if (!broadcast) return;
+
+      const { chatId, messageId } = broadcast;
+      // The stream delivers the message itself: a push announcing one the cache already
+      // holds is no news the list refetches for, see #2792.
+      if (
+        chatId !== undefined &&
+        messageId !== undefined &&
+        isPushedMessageCached({ trpc, queryClient }, chatId, messageId)
+      ) {
+        return;
+      }
+      // Nor does the list refetch when its copy of the chat already ends in the pushed
+      // message; a chat missing from it, or ending in another one, leaves the push
+      // unannounced there.
+      if (
+        messageId !== undefined &&
+        findCachedChat({ trpc, queryClient }, (chat) => chat.id === chatId)?.chat.lastMessage
+          ?.id === messageId
+      ) {
+        return;
+      }
+
       console.log(
-        `[Chat][WebPush] Service worker forwarded a push message (chat: ${broadcast.chatId ?? 'unknown'}), refreshing chat list...`,
+        `[Chat][WebPush] Service worker forwarded a push message (chat: ${chatId ?? 'unknown'}), refreshing chat list...`,
       );
       invalidateChatLists({ trpc, queryClient });
     },
@@ -113,11 +141,10 @@ export const useHiddenChats = (
 };
 
 /**
- * Refetches the queries backing an open chat view (message list + chat details)
- * when the service worker forwards a push message for that chat. This is the
- * fallback that keeps an open chat up to date when the SSE stream is not
- * delivering; the invalidation is a no-op refresh when SSE already injected
- * the message into the cache.
+ * Brings an open chat view up to date (message list + chat details) when the service
+ * worker forwards a push message for that chat. This is the fallback that keeps an open
+ * chat up to date when the SSE stream is not delivering; a push whose message the stream
+ * already put in the cache invalidates nothing, see #2792.
  */
 const useRefetchChatOnPushBroadcast = (chatId: string): void => {
   const trpc = useTRPC();
@@ -131,6 +158,12 @@ const useRefetchChatOnPushBroadcast = (chatId: string): void => {
         console.log(
           `[Chat][WebPush] Forwarded push targets chat ${broadcast.chatId}, ignoring it for open chat ${chatId}.`,
         );
+        return;
+      }
+      if (
+        broadcast.messageId !== undefined &&
+        isPushedMessageCached({ trpc, queryClient }, chatId, broadcast.messageId)
+      ) {
         return;
       }
       console.log(

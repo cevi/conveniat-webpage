@@ -12,10 +12,10 @@ import {
 import { useAuthStatus } from '@/hooks/use-auth-status';
 
 import { Button } from '@/components/ui/buttons/button';
+import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { EnrolmentFailure, isFullRefusal } from '@/features/schedule/components/enrolment-failure';
 import { localizedPast } from '@/features/schedule/components/shift-capacity';
 import { useCourseStatus } from '@/features/schedule/context/schedule-status-context';
-import { useNow } from '@/features/schedule/hooks/use-now';
 import {
   applyEnrolmentChanges,
   type EnrolmentChange,
@@ -25,11 +25,12 @@ import {
 import { isDeadlinePassed, timeConflictOf } from '@/features/schedule/utils/time-conflict';
 import { isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useLogin } from '@/hooks/use-login';
+import { useNow } from '@/hooks/use-now';
 import { useStar } from '@/hooks/use-star';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { handleLogin } from '@/utils/login-handler';
 import { cn } from '@/utils/tailwindcss-override';
 import { errorReasonOf } from '@/utils/user-error-message';
 import { CheckCircle, Loader2, LogIn, MessageSquare, Users, WifiOff } from 'lucide-react';
@@ -176,6 +177,7 @@ export const EnrollmentAction: React.FC<{
 }> = ({ courseId, timeslot }) => {
   const trpc = useTRPC();
   const authStatus = useAuthStatus();
+  const { login, isConnecting } = useLogin();
   const isAuthorized = authStatus === 'authenticated';
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const { status, isLoading, isOnline } = useCourseStatus(courseId);
@@ -387,9 +389,16 @@ export const EnrollmentAction: React.FC<{
   if (isFull || isOver) action = undefined;
   else if (!isAuthorized) {
     action = (
-      <Button variant="primary" size="touch" className="w-full" onClick={() => handleLogin()}>
-        <LogIn aria-hidden="true" />
-        {localizedLoginToEnrol[locale]}
+      <Button
+        variant="primary"
+        size="touch"
+        className="w-full"
+        disabled={isConnecting}
+        onClick={() => login()}
+      >
+        <LoginButtonContent isConnecting={isConnecting} locale={locale} icon={LogIn}>
+          {localizedLoginToEnrol[locale]}
+        </LoginButtonContent>
       </Button>
     );
   }

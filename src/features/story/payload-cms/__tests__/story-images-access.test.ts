@@ -4,6 +4,9 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_WEB_CORE_TEAM: [105],
     CEVIDB_GROUP_TRANSLATION_TEAM: [106],
     CEVIDB_GROUP_PROGRAM_TEAM: [107],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_LVZ: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -30,8 +33,17 @@ describe('who may fetch a picture of the story', () => {
   });
   afterEach(() => jest.useRealTimers());
 
-  it('lets the editors see every picture, also of figures still to come', async () => {
-    await expect(read({ id: 'editor', groups: [{ id: 107 }] })).resolves.toBe(true);
+  it('lets whoever edits the story see every picture, also of figures still to come', async () => {
+    for (const id of [541, 106, 107]) {
+      await expect(read({ id: 'editor', groups: [{ id }] })).resolves.toBe(true);
+    }
+  });
+
+  it('gives the web core team no picture before its figure has appeared', async () => {
+    leads = true;
+    await expect(read({ id: 'web', groups: [{ id: 105 }] })).resolves.toEqual({
+      visibleFrom: { less_than_equal: '2027-07-27T19:00:00.000Z' },
+    });
   });
 
   it('gives a guest and a participant who does not lead nothing', async () => {

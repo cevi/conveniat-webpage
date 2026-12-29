@@ -237,11 +237,18 @@ export const pushTrackingRouter = createTRPCRouter({
         sort: '-lastUsedAt',
         pagination: false,
         depth: 0,
-        select: { platform: true, userAgent: true, registrationSource: true, lastUsedAt: true },
+        select: {
+          platform: true,
+          userAgent: true,
+          registrationSource: true,
+          lastUsedAt: true,
+          notificationsEnabled: true,
+        },
       });
       return docs.map((device) => ({
         id: device.id,
         platform: device.platform,
+        notificationsEnabled: device.notificationsEnabled !== false,
         userAgent: device.userAgent ?? null,
         registrationSource: device.registrationSource ?? null,
         lastUsedAt: device.lastUsedAt ?? null,

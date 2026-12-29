@@ -15,6 +15,7 @@ import { usePushNavigation } from '@/hooks/use-push-navigation';
 import { usePushNotificationState } from '@/hooks/use-push-notification-state';
 import { forgetOnboardingComplete, rememberOnboardingComplete } from '@/lib/onboarding-complete';
 import { readPreference, writePreference } from '@/lib/preferences';
+import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { Cookie } from '@/types/types';
 import { getAnalyticsConsent } from '@/utils/analytics-consent';
@@ -27,6 +28,7 @@ import { isNativeAppWebView } from '@/utils/standalone-check';
 import Cookies from 'js-cookie';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 
 export const useOnboarding = (): UseOnboardingReturn => {
@@ -55,6 +57,11 @@ export const useOnboarding = (): UseOnboardingReturn => {
   // 5. Native Push Subscription Status (lightweight, no tRPC dependency)
   const hasNativePushSubscription = useNativePushSubscriptionStatus();
 
+  // 6. The number the onboarding offers for the address book
+  const trpc = useTRPC();
+  const { data: alertSettings } = useQuery(trpc.emergency.getAlertSettings.queryOptions());
+  const emergencyPhoneNumber = alertSettings?.emergencyPhoneNumber ?? '';
+
   const { authStatus, isAsking, askAgain } = useOnboardingAuthStatus(isOnline);
   const searchParameters = useSearchParams();
   const pathname = usePathname();
@@ -77,6 +84,11 @@ export const useOnboarding = (): UseOnboardingReturn => {
         // Only ever set here: where the storage is full an answer is not kept, and reading it
         // back would bring the step on again right after it was answered.
         ...(readPreference('push-step-answered') && { hasAnsweredPush: true }),
+        ...(readPreference('emergency-contact-step-answered') && {
+          hasAnsweredEmergencyContact: true,
+        }),
+        ...(readPreference('own-number-step-answered') && { hasAnsweredOwnNumber: true }),
+        hasEmergencyNumber: emergencyPhoneNumber !== '',
         ...(readPreference('offline-content-handled') && { offlineContentHandled: true }),
         isOnline,
         hasCachedContent,
@@ -98,6 +110,7 @@ export const useOnboarding = (): UseOnboardingReturn => {
     hasDownloadedContent,
     hasPushSubscription,
     hasNativePushSubscription,
+    emergencyPhoneNumber,
   ]);
 
   useEffect(() => {
@@ -149,6 +162,16 @@ export const useOnboarding = (): UseOnboardingReturn => {
   const handlePushNotification = useCallback((): void => {
     writePreference('push-step-answered', true);
     dispatch({ type: OnboardingAction.USER_ACTION_ANSWER_PUSH });
+  }, []);
+
+  const handleEmergencyContact = useCallback((): void => {
+    writePreference('emergency-contact-step-answered', true);
+    dispatch({ type: OnboardingAction.USER_ACTION_ANSWER_EMERGENCY_CONTACT });
+  }, []);
+
+  const handleOwnNumber = useCallback((): void => {
+    writePreference('own-number-step-answered', true);
+    dispatch({ type: OnboardingAction.USER_ACTION_ANSWER_OWN_NUMBER });
   }, []);
 
   // Design Mode Effect
@@ -302,6 +325,9 @@ export const useOnboarding = (): UseOnboardingReturn => {
     handleLanguageChange,
     answerCookiesCallback,
     handlePushNotification,
+    emergencyPhoneNumber,
+    handleEmergencyContact,
+    handleOwnNumber,
     handleOfflineContent,
     setOnboardingStep,
     handleSkipLogin,
@@ -316,6 +342,10 @@ export interface UseOnboardingReturn {
   handleLanguageChange: (newLocale: string) => void;
   answerCookiesCallback: () => void;
   handlePushNotification: () => void;
+  /** The number of the Einsatzzentrale, empty until the server named it. */
+  emergencyPhoneNumber: string;
+  handleEmergencyContact: () => void;
+  handleOwnNumber: () => void;
   handleOfflineContent: () => void;
   setOnboardingStep: () => void;
   handleSkipLogin: () => void;

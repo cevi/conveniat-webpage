@@ -3,6 +3,12 @@ import { createBillPaymentsCollection } from '@/features/billing-core/bill-payme
 import { campBillKind } from '@/features/billing/camp-bill-kind';
 import { BillParticipantsCollection } from '@/features/billing/collections/bill-participants';
 import { BillPdfsCollection } from '@/features/billing/collections/bill-pdfs-collection';
+import { ConceptFeedbackCollection } from '@/features/concepts/payload-cms/concept-feedback-collection';
+import { ConceptGuestLinksCollection } from '@/features/concepts/payload-cms/concept-guest-links-collection';
+import { ConceptImagesCollection } from '@/features/concepts/payload-cms/concept-images-collection';
+import { ConceptItemsCollection } from '@/features/concepts/payload-cms/concept-items-collection';
+import { ConceptPagesCollection } from '@/features/concepts/payload-cms/concept-pages-collection';
+import { ConceptTextChangesCollection } from '@/features/concepts/payload-cms/concept-text-changes-collection';
 import { HofDashboardLogCollection } from '@/features/hof-dashboard/payload-cms/hof-dashboard-log-collection';
 import { AccessGrantsCollection } from '@/features/payload-cms/payload-cms/collections/access-grants-collection';
 import { AnnouncementChannelsCollection } from '@/features/payload-cms/payload-cms/collections/announcement-channels';
@@ -103,6 +109,8 @@ const rawCollectionsConfig: CollectionConfig[] = [
   HofRegionsCollection,
   WristbandsCollection,
   WristbandHelpersCollection,
+  ConceptPagesCollection,
+  ConceptImagesCollection,
   OutgoingEmails,
   EmailSuppressions,
   PayloadWorkersCollection,
@@ -110,6 +118,10 @@ const rawCollectionsConfig: CollectionConfig[] = [
   // internal, never shown in the admin panel
   AccessGrantsCollection,
   ChatImagesCollection,
+  ConceptFeedbackCollection,
+  ConceptTextChangesCollection,
+  ConceptGuestLinksCollection,
+  ConceptItemsCollection,
   HofDashboardLogCollection,
   SmtpBounceMailTracking,
 ];

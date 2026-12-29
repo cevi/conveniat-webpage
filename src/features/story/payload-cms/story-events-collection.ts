@@ -1,7 +1,8 @@
+import { shouldHideStory } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
+import { asStoryEntryCollection } from '@/features/story/payload-cms/story-entry-collection';
 import {
   campDayField,
-  storyAccess,
   storyAdminGroup,
   visibleFromField,
 } from '@/features/story/payload-cms/story-fields';
@@ -23,7 +24,7 @@ const validateDay: DateFieldValidation = (value, { siblingData, req }) => {
  * links to the programme, the figures and the map live here, on the story's side, so the story
  * team never edits a block of the programme.
  */
-export const StoryEventsCollection: CollectionConfig = {
+export const StoryEventsCollection: CollectionConfig = asStoryEntryCollection({
   slug: 'story-events',
   labels: {
     singular: { de: 'Ereignis', en: 'Story event', fr: 'Événement' },
@@ -31,8 +32,9 @@ export const StoryEventsCollection: CollectionConfig = {
   },
   admin: {
     group: storyAdminGroup,
+    hidden: shouldHideStory,
     useAsTitle: 'title',
-    defaultColumns: ['title', 'day', 'visibleFrom', 'figures'],
+    defaultColumns: ['title', 'day', 'visibleFrom', 'figures', 'publishingStatus'],
     description: {
       de: 'Was in der Story passiert ist. Am schnellsten bearbeitet im Story-Board.',
       en: 'What happened in the story. Fastest to edit on the Story-Board.',
@@ -40,7 +42,6 @@ export const StoryEventsCollection: CollectionConfig = {
     },
   },
   defaultSort: 'day',
-  access: storyAccess,
   fields: [
     {
       name: 'title',
@@ -133,4 +134,4 @@ export const StoryEventsCollection: CollectionConfig = {
       fr: 'Les responsables voient l’événement à partir de ce moment.',
     }),
   ],
-};
+});

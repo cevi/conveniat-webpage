@@ -7,6 +7,7 @@ import type {
   AuditArea,
   NewAuditEvent,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { mcpKeyIdOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import prisma from '@/lib/db/prisma';
 import { defineCounter } from '@/lib/telemetry/metrics';
 import { formatUserFullName } from '@/utils/format-user-name';
@@ -25,15 +26,18 @@ const failedWrites = defineCounter<{ area: AuditArea }>({
 export const auditActorOf = ({
   user,
   payloadAPI,
-}: Pick<PayloadRequest, 'user' | 'payloadAPI'>): AuditActor => ({
+  context,
+}: Pick<PayloadRequest, 'context' | 'payloadAPI' | 'user'>): AuditActor => ({
   actorId: user ? String(user.id) : null,
   actorName:
     user && 'fullName' in user && typeof user.fullName === 'string'
       ? formatUserFullName(user.fullName, user.nickname ?? undefined)
       : '',
   actorRoles: getRolesOfGroups(getUserGroups(user).map((group) => group.id)),
-  // set by the MCP plugin, outside the values Payload types
-  channel: (payloadAPI as string) === 'MCP' ? 'mcp' : 'admin',
+  // `MCP` is set by the plugin, outside the values Payload types. Our own tools write through the
+  // local API, and hand the key on in the context.
+  channel:
+    (payloadAPI as string) === 'MCP' || mcpKeyIdOf({ context }) !== undefined ? 'mcp' : 'admin',
 });
 
 /** An entry could not be written, so what it announces was not done either. */
@@ -41,7 +45,9 @@ export class AuditLogUnavailableError extends Error {
   override name = 'AuditLogUnavailableError';
 }
 
-const write = async (event: NewAuditEvent, outcome: 'done' | 'failed'): Promise<void> => {
+type AuditOutcome = 'done' | 'failed';
+
+const write = async (event: NewAuditEvent, outcome: AuditOutcome): Promise<void> => {
   const { details, ...rest } = event;
   try {
     await prisma.auditEvent.create({ data: { ...rest, outcome, details: { ...details } } });
@@ -60,11 +66,19 @@ const write = async (event: NewAuditEvent, outcome: 'done' | 'failed'): Promise<
 };
 
 /** Writes an entry and throws if it cannot: for what must not happen unrecorded. */
-export const recordAuditEvent = async (event: NewAuditEvent): Promise<void> => write(event, 'done');
+export const recordAuditEvent = async (
+  event: NewAuditEvent,
+  outcome: AuditOutcome = 'done',
+): Promise<void> => write(event, outcome);
 
 /** Writes an entry, or logs that it could not: for what has happened already, and for reads. */
 export const recordAuditEventIfPossible = async (event: NewAuditEvent): Promise<void> => {
   await write(event, 'done').catch(() => {});
+};
+
+/** Says that what an earlier entry announced failed, or logs that it could not. */
+export const recordFailedAuditEvent = async (event: NewAuditEvent): Promise<void> => {
+  await write(event, 'failed').catch(() => {});
 };
 
 /**
@@ -80,10 +94,10 @@ export const withAuditEvent = async <T>(
   await recordAuditEvent(event);
   try {
     const result = await change();
-    if (hasFailed(result)) await write(event, 'failed').catch(() => {});
+    if (hasFailed(result)) await recordFailedAuditEvent(event);
     return result;
   } catch (error: unknown) {
-    await write(event, 'failed').catch(() => {});
+    await recordFailedAuditEvent(event);
     throw error;
   }
 };

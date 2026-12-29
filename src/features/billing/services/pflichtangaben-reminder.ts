@@ -5,9 +5,11 @@ import type { BillingAdminDocumentKey } from '@/features/billing/admin-documents
 import { flattenHofEvents } from '@/features/billing/services/hof-events';
 import { parseRecipients } from '@/features/billing/services/send-weekly-report';
 import { BillingTaskSlug } from '@/features/billing/types';
-import { queueBackgroundEmail } from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import {
+  queueBackgroundEmail,
+  sendEmailByHand,
+} from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import { maskEmailAddresses } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
-import { sendTrackedEmail } from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
 import type { BillParticipant } from '@/features/payload-cms/payload-types';
 import { HITOBITO_CONFIG } from '@/lib/hitobito';
 import { randomUUID } from 'node:crypto';
@@ -48,6 +50,8 @@ export interface PflichtangabenReminderSummary {
   /** Why nothing was sent, when nothing was. */
   reason?: string | undefined;
   mailCount: number;
+  /** Set when the mail server refused a reminder sent by hand for its limit, so it waits. */
+  queuedCount?: number;
   participantCount: number;
   errors: string[];
   /** Set when another worker was already executing this very run; see `RunLockPort`. */
@@ -417,6 +421,7 @@ async function sendPflichtangabenRemindersLocked(
   const groups = groupRemindersByEvent(overdue, hofEvents);
   const errors: string[] = [];
   let mailCount = 0;
+  let queuedCount = 0;
   let participantCount = 0;
   /** Whether every Hof that had recipients was actually reached. */
   let allDelivered = true;
@@ -445,11 +450,12 @@ async function sendPflichtangabenRemindersLocked(
     const mail = { to: group.recipients.join(', '), subject, text };
     const participantIds = group.participants.map((participant) => participant.id);
     // The weekly run goes through the outgoing mail queue, which paces it. A reminder an
-    // operator sends for one registration is mail somebody is waiting for.
+    // operator sends for one registration is mail somebody is waiting for, so it only waits
+    // when the mail server refuses it for its limit.
     const delivery =
       options.participantId === undefined
         ? await queueBackgroundEmail(payload, mail, participantIds)
-        : await sendTrackedEmail(payload, mail, undefined, participantIds);
+        : await sendEmailByHand(payload, mail, { billParticipantId: participantIds });
 
     const logFields = {
       'outgoing_email.id': delivery.outgoingEmailId,
@@ -458,7 +464,7 @@ async function sendPflichtangabenRemindersLocked(
       'bill_participant.id': participantIds,
     };
 
-    if (!delivery.success) {
+    if (!delivery.success && delivery.queued !== true) {
       // The SMTP failure is already on the outgoing-emails row. What matters here is that
       // nothing reached this Hof, so its registrations must not look chased.
       allDelivered = false;
@@ -482,6 +488,7 @@ async function sendPflichtangabenRemindersLocked(
       await appendHistory(payload, participant.id, entry);
 
     mailCount += 1;
+    if (delivery.queued === true) queuedCount += 1;
     participantCount += group.participants.length;
     payload.logger.debug({ ...logFields, msg: 'Pflichtangaben reminder sent.' });
   }
@@ -506,6 +513,7 @@ async function sendPflichtangabenRemindersLocked(
   return {
     sent: mailCount > 0,
     mailCount,
+    ...(queuedCount > 0 ? { queuedCount } : {}),
     participantCount,
     errors,
     // The recipients are set per Hof, so that is where a missing one is fixed.

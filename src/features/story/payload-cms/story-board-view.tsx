@@ -1,6 +1,7 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { isEditor } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { canEditStory } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
+import { loadPublishedStory } from '@/features/story/api/published-story';
 import { StoryBoard } from '@/features/story/payload-cms/components/story-board';
 import { buildStoryBoard } from '@/features/story/payload-cms/story-board-data';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -17,9 +18,9 @@ const title: StaticTranslationString = {
 };
 
 const intro: StaticTranslationString = {
-  de: 'Die ganze Lagerwoche der Story auf einer Seite. Jede Karte öffnet sich zum Bearbeiten, «+» legt für diesen Tag etwas an. Leitende sehen in der App nur, was zum gewählten Zeitpunkt schon sichtbar ist.',
-  en: 'The whole camp week of the story on one page. Every card opens for editing, “+” adds something for that day. Leitende only see in the app what is visible at the chosen moment.',
-  fr: 'Toute la semaine de l’histoire sur une page. Chaque carte s’ouvre pour l’édition, « + » ajoute un élément pour ce jour.',
+  de: 'Die ganze Lagerwoche der Story auf einer Seite. Jede Karte öffnet sich zum Bearbeiten, «+» legt für diesen Tag etwas an. Leitende sehen in der App nur, was auf Deutsch veröffentlicht und zum gewählten Zeitpunkt schon sichtbar ist.',
+  en: 'The whole camp week of the story on one page. Every card opens for editing, “+” adds something for that day. Leitende only see in the app what is published in German and visible at the chosen moment.',
+  fr: 'Toute la semaine de l’histoire sur une page. Chaque carte s’ouvre pour l’édition, « + » ajoute un élément pour ce jour. Dans l’app, les responsables ne voient que ce qui est publié en allemand et déjà visible au moment choisi.',
 };
 
 const disabledWarning: StaticTranslationString = {
@@ -27,6 +28,12 @@ const disabledWarning: StaticTranslationString = {
   en: 'FEATURE_ENABLE_STORY is off on this instance: the app does not show the story yet.',
   fr: 'FEATURE_ENABLE_STORY est désactivé sur cette instance : l’app n’affiche pas encore l’histoire.',
 };
+
+const untitled: StaticTranslationString = { de: 'Ohne Namen', en: 'Unnamed', fr: 'Sans nom' };
+
+/** A draft can lack every field, the name included. */
+const nameOf = ({ name }: { name?: string | null }, locale: Locale): string =>
+  name === undefined || name === null || name === '' ? untitled[locale] : name;
 
 /** The moment the board shows, from `?asOf=`, or now. */
 const asOfFrom = (searchParameters: AdminViewServerProps['searchParams']): Date => {
@@ -41,17 +48,18 @@ const asOfFrom = (searchParameters: AdminViewServerProps['searchParams']): Date 
 
 /**
  * Admin view at `/admin/story-board`, where the story team works: the week in columns, each card
- * a document of the story collections, edited in Payload's own drawer. Editors only, the same
- * people who may read the story collections.
+ * a document of the story collections, edited in Payload's own drawer. Only for the people who
+ * may read the story collections.
  */
 export default async function StoryBoardView({
   initPageResult,
   params,
   searchParams,
+  viewActions,
 }: AdminViewServerProps): Promise<React.ReactElement> {
   const { req, permissions, visibleEntities, locale: adminLocale } = initPageResult;
   const { payload, i18n, user } = req;
-  if (!isEditor({ req })) redirect(payload.config.routes.admin);
+  if (!canEditStory({ req })) redirect(payload.config.routes.admin);
   const locale = getAdminLocale(i18n);
   const contentLocale = (adminLocale?.code ?? 'de') as Locale;
   const asOf = asOfFrom(searchParams);
@@ -88,29 +96,34 @@ export default async function StoryBoardView({
       pagination: false,
     });
 
-  const [events, figures, challenges, blocks, firstBlock, lastBlock] = await Promise.all([
-    payload.find({ collection: 'story-events', ...read, limit: 0, pagination: false }),
-    payload.find({ collection: 'story-figures', ...read, limit: 0, pagination: false }),
-    payload.find({ collection: 'story-challenges', ...read, limit: 0, pagination: false }),
-    storyCategoryIds.length === 0
-      ? { docs: [] }
-      : payload.find({
-          collection: 'camp-schedule-entry',
-          where: { category: { in: storyCategoryIds } },
-          select: { title: true, timeslot: true },
-          ...read,
-          overrideAccess: true,
-          limit: 0,
-          pagination: false,
-        }),
-    programmeEdge('timeslot.date'),
-    programmeEdge('-timeslot.date'),
-  ]);
+  const drafts = { ...read, draft: true } as const;
+  const [events, figures, challenges, published, blocks, firstBlock, lastBlock] = await Promise.all(
+    [
+      payload.find({ collection: 'story-events', ...drafts, pagination: false }),
+      payload.find({ collection: 'story-figures', ...drafts, pagination: false }),
+      payload.find({ collection: 'story-challenges', ...drafts, pagination: false }),
+      loadPublishedStory(payload, contentLocale),
+      storyCategoryIds.length === 0
+        ? { docs: [] }
+        : payload.find({
+            collection: 'camp-schedule-entry',
+            where: { category: { in: storyCategoryIds } },
+            select: { title: true, timeslot: true },
+            ...read,
+            overrideAccess: true,
+            limit: 0,
+            pagination: false,
+          }),
+      programmeEdge('timeslot.date'),
+      programmeEdge('-timeslot.date'),
+    ],
+  );
 
   const columns = buildStoryBoard({
     events: events.docs,
     figures: figures.docs,
     challenges: challenges.docs,
+    published,
     blocks: blocks.docs,
     programmeDates: {
       first: firstBlock.docs[0]?.timeslot?.date,
@@ -128,6 +141,7 @@ export default async function StoryBoardView({
       permissions={permissions}
       {...(searchParams === undefined ? {} : { searchParams })}
       {...(user ? { user } : {})}
+      {...(viewActions === undefined ? {} : { viewActions })}
       visibleEntities={visibleEntities}
     >
       <SetStepNav nav={[{ label: title[locale] }]} />
@@ -140,7 +154,7 @@ export default async function StoryBoardView({
         <StoryBoard
           columns={columns}
           figures={figures.docs
-            .map((figure) => ({ id: figure.id, name: figure.name }))
+            .map((figure) => ({ id: figure.id, name: nameOf(figure, locale) }))
             .sort((a, b) => a.name.localeCompare(b.name))}
           locale={locale}
           asOf={asOf.toISOString()}

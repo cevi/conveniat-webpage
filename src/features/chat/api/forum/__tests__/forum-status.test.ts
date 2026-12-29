@@ -9,7 +9,9 @@ jest.mock('@/config/environment-variables', () => ({
     // the groups the forum's rights read, none of them held here
     CEVIDB_GROUP_FULL_ADMIN: [],
     CEVIDB_GROUP_WEB_CORE_TEAM: [],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_LVZ: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -130,6 +132,16 @@ const prisma = {
       hiddenFor = hiddenFor.filter((id) => !returned.includes(id));
       return Promise.resolve(returned.map((userId) => ({ userId })));
     },
+    findMany: ({
+      where,
+    }: {
+      where: { chatId: string; chatPermission: { in: string[] } };
+    }): Promise<{ userId: string }[]> =>
+      Promise.resolve(
+        memberships.filter(
+          (m) => m.chatId === where.chatId && where.chatPermission.in.includes(m.chatPermission),
+        ),
+      ),
     findUnique: ({
       where,
     }: {

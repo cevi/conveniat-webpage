@@ -6,8 +6,9 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_PROGRAM_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
     CEVIDB_GROUP_SAFETY_TEAM: [],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_LVZ: [],
     BILLING_ADMIN_GROUP_ID: [540],
     CEVIDB_GROUP_MATERIAL_TEAM: [],
     CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [],
@@ -41,11 +42,21 @@ const collection = (config: Partial<CollectionConfig> & { slug: string }): Colle
 const page = collection({
   slug: 'generic-page',
   admin: { useAsTitle: 'title' },
-  versions: { drafts: true },
+  versions: { drafts: { autosave: { interval: 300 } } },
+});
+const places = collection({
+  slug: 'camp-map-annotations',
+  admin: { useAsTitle: 'title' },
+  versions: { maxPerDoc: 100 },
 });
 const participants = collection({ slug: 'bill-participants', admin: { useAsTitle: 'fullName' } });
 const pdfs = collection({ slug: 'bill-pdfs', upload: { mimeTypes: ['application/pdf'] } });
 const settings = { slug: 'bill-settings', fields: [] } as GlobalConfig;
+const footer = {
+  slug: 'footer',
+  fields: [],
+  versions: { drafts: { autosave: true } },
+} as GlobalConfig;
 
 const requestOf = (groupId?: number, more: object = {}): PayloadRequest =>
   ({
@@ -61,6 +72,14 @@ const requestOf = (groupId?: number, more: object = {}): PayloadRequest =>
   }) as unknown as PayloadRequest;
 
 const editor = requestOf(541);
+
+/** The request the admin panel sends on its own while an editor types. */
+const autosaveOf = (more: object = {}): PayloadRequest =>
+  requestOf(541, {
+    query: { autosave: 'true', draft: 'true' },
+    routeParams: { id: 'p1' },
+    ...more,
+  });
 
 const runAll = async (hooks: unknown[] | undefined, input: object): Promise<void> => {
   for (const hook of hooks ?? []) await (hook as Hook)(input);
@@ -89,8 +108,8 @@ const entries = (): Record<string, unknown>[] =>
 
 beforeAll(async () => {
   await auditLogPlugin({
-    collections: [page, participants, pdfs],
-    globals: [settings],
+    collections: [page, places, participants, pdfs],
+    globals: [settings, footer],
   } as unknown as Config);
 });
 
@@ -142,10 +161,39 @@ describe('saving in the admin panel', () => {
     ['the billing code', { req: requestOf(541, { context: { internal: true } }) }],
     ['a participant', { req: requestOf(1) }],
     ['a visitor', { req: requestOf() }],
-    ['an automatic draft save', { req: requestOf(541, { query: { autosave: 'true' } }) }],
   ])('leaves out %s', async (_who, input) => {
     await save(page, { data: { title: 'B' }, doc: stored, previousDoc: stored, ...input });
     expect(create).not.toHaveBeenCalled();
+  });
+
+  describe('with `autosave` in the address', () => {
+    const draft = { data: { title: 'B', _status: 'draft' }, doc: stored, previousDoc: stored };
+
+    it('leaves out the drafts the admin panel stores on its own', async () => {
+      await save(page, { ...draft, req: autosaveOf() });
+      await runAll(footer.hooks?.afterChange, {
+        global: footer,
+        data: { claim: 'x', _status: 'draft' },
+        previousDoc: { claim: 'y', _status: 'draft' },
+        overrideAccess: false,
+        req: autosaveOf({ routeParams: { global: 'footer' } }),
+      });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, CollectionConfig, object]>([
+      ['an MCP client', page, { req: autosaveOf({ payloadAPI: 'MCP' }) }],
+      ['a collection without drafts', places, {}],
+      ['a publishing', page, { data: { title: 'B', _status: 'published' } }],
+      ['an unpublishing', page, { req: autosaveOf({ query: { autosave: 'true' } }) }],
+      ['a change of many documents', page, { req: autosaveOf({ routeParams: {} }) }],
+      ['a new document', page, { operation: 'create' }],
+      ['the trash', page, { data: { ...draft.data, deletedAt: '2027-07-24T10:00:00.000Z' } }],
+      ['an older version', page, { req: autosaveOf({ context: { isRestoringVersion: true } }) }],
+    ])('still records %s', async (_what, config, input) => {
+      await save(config, { ...draft, req: autosaveOf(), ...input });
+      expect(create).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('leaves out a save that changed nothing', async () => {
@@ -169,6 +217,51 @@ describe('saving in the admin panel', () => {
       req: requestOf(541, { payloadAPI: 'MCP' }),
     });
     expect(entries()[0]).toMatchObject({ action: 'created', channel: 'mcp' });
+  });
+
+  describe('a place on the camp map', () => {
+    const place = { id: 'm1', title: 'Hauptbühne', color: '1e88e5' };
+    // what `rememberKeyAccessSettings` leaves for the tools that write through the local API
+    const byKey = requestOf(541, {
+      payloadAPI: 'local',
+      context: { mcpKeyAccessSettings: { id: 'key-1' } },
+    });
+
+    it('is named, together with the key that changed it', async () => {
+      await save(places, {
+        data: { color: 'f64955' },
+        doc: { ...place, color: 'f64955' },
+        previousDoc: place,
+        req: byKey,
+      });
+      expect(entries()[0]).toMatchObject({
+        action: 'updated',
+        channel: 'mcp',
+        targetName: 'Hauptbühne',
+        details: { fields: ['color'], mcpKey: 'key-1' },
+      });
+    });
+
+    it('says that it went to the trash and came back', async () => {
+      const trashed = { ...place, deletedAt: '2027-07-24T10:00:00.000Z' };
+      await save(places, { data: trashed, doc: trashed, previousDoc: place, req: byKey });
+      const restored = { ...place, deletedAt: null };
+      await save(places, { data: restored, doc: restored, previousDoc: trashed });
+      expect(entries().map(({ action, channel }) => [action, channel])).toStrictEqual([
+        ['trashed', 'mcp'],
+        ['untrashed', 'admin'],
+      ]);
+    });
+
+    it('says that an older version was restored', async () => {
+      await save(places, {
+        data: place,
+        doc: place,
+        previousDoc: { ...place, title: { de: 'Hauptbühne' } },
+        req: requestOf(541, { context: { isRestoringVersion: true } }),
+      });
+      expect(entries()[0]).toMatchObject({ action: 'version-restored', details: {} });
+    });
   });
 
   it('lets the save go through when the log is not available', async () => {

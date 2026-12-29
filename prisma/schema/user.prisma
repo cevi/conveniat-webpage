@@ -29,6 +29,15 @@ model User {
   /// reminder pushes are written in; null falls back to German
   reminderLocale      String?
 
+  /// which pushes the user wants, one switch each in Einstellungen, see `src/lib/push-switches.ts`.
+  /// They hold for every device; whether a device gets any push is its own switch. Postgres
+  /// only, Payload never sees them
+  pushAnnouncements Boolean @default(true)
+  pushChats         Boolean @default(true)
+  pushForum         Boolean @default(true)
+  /// off keeps the times in `reminderLeadMinutes` and `reminderAtStart`
+  pushReminders     Boolean @default(true)
+
   /// the tiles of the Schnellzugriff on Home the user chose, as an array of tile ids in their
   /// order; null is the default tiles, so a release that changes the default reaches everybody
   /// who never chose. Postgres only, Payload never sees it
@@ -56,8 +65,21 @@ model User {
   threadSubscriptions        ThreadSubscription[]
   forumAssignments           ForumPostAssignment[]      @relation("ForumPostAssignee")
   handedOutForumAssignments  ForumPostAssignment[]      @relation("ForumPostAssigner")
+  emergencyPhoneNumber       EmergencyPhoneNumber?
 
   @@index([name])
+}
+
+/// The mobile number a person left for emergencies, by their own choice, in the onboarding or in
+/// Einstellungen. A table of its own, so that no query of a `User` ever carries it along: only its
+/// owner and whoever handles the emergency alerts may read it. Postgres only, Payload never sees it
+model EmergencyPhoneNumber {
+  userUuid    String   @id
+  /// in international form without spaces, e.g. +41791234567
+  phoneNumber String
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userUuid], references: [uuid], onDelete: Cascade)
 }
 
 model PresenceLog {

@@ -150,7 +150,7 @@ const findAvpUser = async (
 
 /**
  * The Höfe a user is AVP of: those of the Cevi.DB groups they are address administrator of, and
- * those whose camp they lead, the Hauptleitung, see the glossary in AGENTS.md.
+ * those whose camp they lead, the Hauptleitung, see docs/agents/camp-glossary.md.
  */
 const avpHoefeOf = async (
   payload: Pick<Payload, 'find'>,

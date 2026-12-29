@@ -35,6 +35,8 @@ interface UseReminderResult {
   isAutomatic: boolean;
   /** `false` once it is known that no device of the user receives pushes */
   hasPushDevice: boolean | undefined;
+  /** the user turned all reminders off in Einstellungen */
+  areRemindersOff: boolean;
   /** `onError` runs when saving fails, after the reminder has fallen back */
   setReminder: (enabled: boolean, options?: { onError?: () => void }) => void;
   isSaving: boolean;
@@ -62,6 +64,13 @@ export const useReminder = (entryId: string, entryKind: ReminderEntryKind): UseR
   );
   const { data: settings } = useQuery(
     trpc.schedule.reminders.getReminderSettings.queryOptions(undefined, {
+      enabled: canRemind,
+      staleTime: 1000 * 60 * 5,
+    }),
+  );
+
+  const { data: pushSwitches } = useQuery(
+    trpc.pushSwitches.getPushSwitches.queryOptions(undefined, {
       enabled: canRemind,
       staleTime: 1000 * 60 * 5,
     }),
@@ -121,6 +130,7 @@ export const useReminder = (entryId: string, entryKind: ReminderEntryKind): UseR
     isAutomatic: state?.isAutomatic === true,
     hasPushDevice:
       typeof settings?.hasPushDevice === 'boolean' ? settings.hasPushDevice : undefined,
+    areRemindersOff: pushSwitches?.reminders === false,
     setReminder,
     isSaving: mutation.isPending,
     isError: mutation.isError,

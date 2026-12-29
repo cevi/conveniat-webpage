@@ -2,6 +2,7 @@ import { environmentVariables } from '@/config/environment-variables';
 import prisma from '@/lib/db/prisma';
 import type { NotificationType } from '@/lib/notification-type';
 import { PushNotificationKind } from '@/lib/prisma/enums';
+import type { PushOffSwitch } from '@/lib/push-switches';
 import { enqueuePushNotification } from '@/lib/push/push-queue';
 import { getAppShortName } from '@/utils/get-app-short-name';
 import { createLogger } from '@/utils/server-logger';
@@ -11,6 +12,8 @@ const logger = createLogger('push:fanout');
 interface SendNotificationOptions {
   /** What the push is about; recorded on every log row, span and metric of the send. */
   kind: PushNotificationKind;
+  /** The switch in Einstellungen its recipients turn it off with. */
+  offSwitch: PushOffSwitch;
   chatName?: string;
   senderName?: string;
   /** The chat is a direct chat between two people. */
@@ -19,14 +22,15 @@ interface SendNotificationOptions {
   notificationType?: NotificationType;
   /** where the push leads, below the app host; the chat by default */
   path?: string;
-  /** also push to those who muted the chat, for one where somebody waits for help */
+  /** also push to those who muted the chat: somebody waits for help there, or it is a warning */
   ignoreMute?: boolean;
+  /** hold the push back this long, for one that would come too early to be seen */
+  delaySeconds?: number;
 }
 
 /**
  * Drops the people who muted the chat. An emergency is never muted: its pushes have to wake
- * people up, and `muteChat` refuses an emergency chat for the same reason. A support chat muted
- * before `muteChat` refused it too still gets its messages through `ignoreMute`.
+ * people up, and `muteChat` refuses an emergency chat for the same reason.
  */
 const withoutMutedMembers = async (
   recipientUserIds: string[],
@@ -54,7 +58,7 @@ const withoutMutedMembers = async (
 
 /**
  * Pushes a chat message to every device of the given people, through the delivery queue,
- * except to those who muted the chat.
+ * except to those who muted the chat or turned pushes of its kind off.
  *
  * Resolves once the deliveries are stored. The sends follow right away on this replica, and a
  * delivery that fails for the moment is retried, see `@/lib/push/push-queue`.
@@ -83,6 +87,7 @@ export async function sendNotification(
 
     const { deliveries } = await enqueuePushNotification({
       kind: options.kind,
+      offSwitch: options.offSwitch,
       recipientUserIds: unmutedRecipientUserIds,
       title: options.chatName ?? options.title ?? (await getAppShortName()),
       body:
@@ -96,6 +101,7 @@ export async function sendNotification(
       messageId,
       notificationType: options.notificationType,
       ignoreIfUrlMatches: true,
+      delaySeconds: options.delaySeconds,
       // A chat push logs where the message is instead of its text, so the admin panel's push
       // history does not become a second copy of everybody's chats.
       logContent:

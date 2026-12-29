@@ -2,8 +2,9 @@
 
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { Cookie } from '@/types/types';
+import { Button } from '@payloadcms/ui';
 import Cookies from 'js-cookie';
-import { Monitor, Smartphone } from 'lucide-react';
+import { ExternalLinkIcon } from 'lucide-react';
 import type React from 'react';
 
 const openAppModeLabel: StaticTranslationString = {
@@ -30,29 +31,35 @@ const leaveAppMode = (): void => {
   Cookies.remove('x-app-mode-initial', { path: '/' });
 };
 
-const linkClassName =
-  'font-heading inline-flex items-center gap-2 rounded-[8px] border px-4 py-2 text-sm font-bold no-underline duration-100 border-(--theme-elevation-800) text-(--theme-text) hover:bg-(--theme-elevation-800) hover:text-(--theme-elevation-0)';
-
 /**
  * Links from the admin dashboard to the frontend, opened either in the app design or in the web
  * design, so editors can check how their content looks in both.
  */
 export const FrontendModeLinks: React.FC<{ locale: Locale }> = ({ locale }) => (
-  <div className="flex flex-wrap gap-2">
-    <a href={APP_MODE_URL} target="_blank" rel="noopener noreferrer" className={linkClassName}>
-      <Smartphone className="size-4" aria-hidden />
-      {openAppModeLabel[locale]}
-    </a>
-    <a
-      href="/"
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={leaveAppMode}
-      onAuxClick={leaveAppMode}
-      className={linkClassName}
+  <>
+    <Button
+      el="anchor"
+      url={APP_MODE_URL}
+      newTab
+      buttonStyle="pill"
+      size="small"
+      margin={false}
+      icon={<ExternalLinkIcon aria-hidden />}
     >
-      <Monitor className="size-4" aria-hidden />
+      {openAppModeLabel[locale]}
+    </Button>
+    <Button
+      el="anchor"
+      url="/"
+      newTab
+      buttonStyle="pill"
+      size="small"
+      margin={false}
+      icon={<ExternalLinkIcon aria-hidden />}
+      // not `onClick`: Payload's button then prevents the link from opening
+      extraButtonProps={{ onClick: leaveAppMode, onAuxClick: leaveAppMode }}
+    >
       {openWebModeLabel[locale]}
-    </a>
-  </div>
+    </Button>
+  </>
 );

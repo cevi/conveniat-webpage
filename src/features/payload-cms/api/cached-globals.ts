@@ -1,3 +1,4 @@
+import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
 import type {
   AlertSetting,
   AppFeatureFlag,
@@ -150,6 +151,8 @@ const queryAlertSettings = async (
     draft,
     fallbackLocale,
     select: {
+      callAfterAlert: true,
+      openChatAfterAlert: true,
       questions: true,
       finalResponseMessage: true,
       emergencyPhoneNumber: true,
@@ -254,17 +257,26 @@ const queryAppLandingPage = async (
   draft: boolean,
 ): Promise<AppLandingPageContent> => {
   const payload = await getPayload({ config });
-  return await payload.findGlobal({
-    slug: 'app-landing-page',
-    locale,
-    draft,
-    select: {
-      title: true,
-      pageContent: true,
-      showActionCards: true,
-      defaultQuickAccessTiles: true,
-    },
-  });
+  const read = async (language: Locale): Promise<AppLandingPageContent> =>
+    await payload.findGlobal({
+      slug: 'app-landing-page',
+      locale: language,
+      fallbackLocale: LOCALE.DE,
+      draft,
+      select: {
+        title: true,
+        pageContent: true,
+        showActionCards: true,
+        defaultQuickAccessTiles: true,
+      },
+    });
+
+  const landingPage = await read(locale);
+  if (locale === LOCALE.DE || (landingPage.pageContent ?? []).length > 0) return landingPage;
+  // A language saved without welcome content holds an empty list, which `fallbackLocale` takes
+  // for content.
+  const { pageContent } = await read(LOCALE.DE);
+  return { ...landingPage, pageContent: pageContent ?? [] };
 };
 
 const readAppLandingPage = async (locale: Locale): Promise<AppLandingPageContent> => {

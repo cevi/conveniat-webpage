@@ -57,6 +57,7 @@ describe('offline page request for a page that is not cached', () => {
   beforeEach(() => {
     const pagesCache = cacheOf({
       '/app/dashboard': 'the dashboard',
+      '/app/emergency': 'the slider that raises a real alarm',
       '/~offline': 'the offline page',
     });
     const emptyCache = cacheOf({});
@@ -81,6 +82,12 @@ describe('offline page request for a page that is not cached', () => {
 
   it('shows the offline page instead of the dashboard under the wrong address', async () => {
     const response = await openPageOffline('/app/material');
+
+    await expect(response.text()).resolves.toBe('the offline page');
+  });
+
+  it('never shows the real alarm in place of the page that practises it', async () => {
+    const response = await openPageOffline('/app/emergency/practice');
 
     await expect(response.text()).resolves.toBe('the offline page');
   });

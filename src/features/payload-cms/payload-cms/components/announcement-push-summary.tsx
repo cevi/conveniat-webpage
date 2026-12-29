@@ -20,9 +20,9 @@ const notSentYet: StaticTranslationString = {
   fr: "Envoyées lors de la publication de l'annonce.",
 };
 const noRecipients: StaticTranslationString = {
-  en: 'Nobody in this channel has push notifications turned on.',
-  de: 'In diesem Kanal hat niemand Push-Benachrichtigungen aktiviert.',
-  fr: "Personne dans ce canal n'a activé les notifications push.",
+  en: 'Nobody this push was for has push notifications turned on.',
+  de: 'Niemand, für den dieser Push war, hat Push-Benachrichtigungen aktiviert.',
+  fr: "Aucun des destinataires n'a activé les notifications push.",
 };
 const sentTo = (count: number): StaticTranslationString => ({
   en: `Sent to ${String(count)} ${count === 1 ? 'person' : 'people'}`,
@@ -30,9 +30,9 @@ const sentTo = (count: number): StaticTranslationString => ({
   fr: `Envoyée à ${String(count)} ${count === 1 ? 'personne' : 'personnes'}`,
 });
 const explanation: StaticTranslationString = {
-  en: 'Counted per person across all of their devices. Only people who allowed notifications get a push; chat reads include everyone. The iPhone and Android apps confirm a push only while they are open.',
-  de: 'Pro Person über alle ihre Geräte gezählt. Nur wer Benachrichtigungen erlaubt hat, erhält einen Push; im Chat gelesen zählt alle. Die Apps für iPhone und Android bestätigen einen Push nur, solange sie geöffnet sind.',
-  fr: "Compté par personne sur tous ses appareils. Seules les personnes ayant autorisé les notifications reçoivent un push ; les lectures dans le chat comptent tout le monde. Les applications iPhone et Android ne confirment un push que lorsqu'elles sont ouvertes.",
+  en: 'Counted per person across all of their devices. Only people who allowed notifications get a push, and only a warning reaches those who turned announcements off; chat reads include everyone. The iPhone and Android apps confirm a push only while they are open.',
+  de: 'Pro Person über alle ihre Geräte gezählt. Nur wer Benachrichtigungen erlaubt hat, erhält einen Push, und wer Ankündigungen ausgeschaltet hat, nur eine Warnung; im Chat gelesen zählt alle. Die Apps für iPhone und Android bestätigen einen Push nur, solange sie geöffnet sind.',
+  fr: "Compté par personne sur tous ses appareils. Seules les personnes ayant autorisé les notifications reçoivent un push, et celles qui ont désactivé les annonces ne reçoivent que les avertissements ; les lectures dans le chat comptent tout le monde. Les applications iPhone et Android ne confirment un push que lorsqu'elles sont ouvertes.",
 };
 const inProgressLabel: StaticTranslationString = {
   en: 'Still being delivered. The numbers are as of when this page was opened.',

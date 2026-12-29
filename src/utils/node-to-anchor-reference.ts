@@ -1,20 +1,6 @@
+import { replaceUmlautsAndAccents } from '@/utils/replace-umlauts-and-accents';
 import { ReactDOMServer } from 'next/dist/server/route-modules/app-page/vendored/ssr/entrypoints';
 import type { ReactNode } from 'react';
-
-export const replaceUmlautsAndAccents = (input: string): string => {
-  return input
-    .toLowerCase()
-    .replaceAll('ä', 'ae')
-    .replaceAll('ö', 'oe')
-    .replaceAll('ü', 'ue')
-    .replaceAll('ß', 'ss')
-    .replaceAll(/[éèêë]/g, 'e')
-    .replaceAll(/[àâ]/g, 'a')
-    .replaceAll(/[îï]/g, 'i')
-    .replaceAll('ô', 'o')
-    .replaceAll(/[ùû]/g, 'u')
-    .replaceAll('ç', 'c');
-};
 
 /**
  * Converts a ReactNode to a string that can be used as an anchor reference.

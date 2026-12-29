@@ -29,6 +29,7 @@ import { visitDayPaymentImporter } from '@/features/visit-day/billing/visit-day-
 
 import { auditLogExportHandler } from '@/features/payload-cms/payload-cms/audit-log/audit-log-export-endpoint';
 import { cleanupAuditLogTask } from '@/features/payload-cms/payload-cms/audit-log/cleanup-audit-log-task';
+import { recordRefusedMcpRequestsTask } from '@/features/payload-cms/payload-cms/audit-log/record-refused-mcp-requests-task';
 import { cleanupTemporaryFormFilesTask } from '@/features/payload-cms/payload-cms/tasks/cleanup-temporary-form-files';
 import { drainEmailOutboxTask } from '@/features/payload-cms/payload-cms/tasks/drain-email-outbox';
 import { drainPushQueueTask } from '@/features/payload-cms/payload-cms/tasks/drain-push-queue';
@@ -130,9 +131,11 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       },
     ],
     Nav: '@/features/payload-cms/payload-cms/components/admin-nav/admin-nav',
+    actions: ['@/features/concepts/payload-cms/components/concept-help-link'],
     providers: [
       '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
       '@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads',
+      '@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles',
     ],
     views: {
       accessOverview: {
@@ -143,6 +146,11 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       auditLog: {
         Component: '@/features/payload-cms/payload-cms/audit-log/audit-log-view#default',
         path: '/audit-log',
+        exact: true,
+      },
+      conceptOverview: {
+        Component: '@/features/concepts/payload-cms/concept-overview-view#default',
+        path: '/concept-overview',
         exact: true,
       },
       forumProtocol: {
@@ -313,6 +321,7 @@ const jobsConfig: JobsConfig = {
       sendVisitDayBillTask,
       cleanupTemporaryFormFilesTask,
       cleanupAuditLogTask,
+      recordRefusedMcpRequestsTask,
       refreshUserHoefeTask,
       syncFunktionenTask,
       syncAccessGroupMembersTask,

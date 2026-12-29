@@ -32,7 +32,6 @@ import { useChatMemberList } from '@/features/chat/hooks/use-chat-member-list';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useCreateChat } from '@/features/chat/hooks/use-create-chat';
 import { useRemoveParticipants } from '@/features/chat/hooks/use-remove-participant';
-import { useUpdateChatMutation } from '@/features/chat/hooks/use-update-chat-mutation';
 import { useUserCanArchiveChat } from '@/features/chat/hooks/use-user-can-archive';
 import { findCachedChat } from '@/features/chat/utils/cached-chat-lists';
 import {
@@ -96,22 +95,13 @@ const openEmergencyText: StaticTranslationString = {
   fr: 'Les chats d’urgence ouverts ne peuvent pas être masqués. Dès que le piquet clôt le cas, tu pourras le masquer.',
 };
 
-const openSupportText: StaticTranslationString = {
-  de: 'Offene Support-Chats können nicht ausgeblendet werden. Sobald dein Anliegen abgeschlossen ist, kannst du den Chat ausblenden.',
-  en: 'Open support chats cannot be hidden. As soon as your request is closed, you can hide the chat.',
-  fr: 'Les chats de support ouverts ne peuvent pas être masqués. Dès que ta demande est close, tu pourras masquer le chat.',
-};
-
 const actionCardClassName = 'border-line overflow-hidden rounded-[14px] border bg-white';
 
 /** Why there is no "Chat ausblenden" while somebody waits for help in the chat. */
-const OpenHelpChatNotice: React.FC<{ isEmergency: boolean; locale: Locale }> = ({
-  isEmergency,
-  locale,
-}) => (
+const OpenHelpChatNotice: React.FC<{ locale: Locale }> = ({ locale }) => (
   <div className="bg-quiet flex items-start gap-3 rounded-[14px] px-4 py-3 text-[13px] text-green-700">
     <Info className="h-5 w-5 shrink-0" aria-hidden="true" />
-    <p>{(isEmergency ? openEmergencyText : openSupportText)[locale]}</p>
+    <p>{openEmergencyText[locale]}</p>
   </div>
 );
 
@@ -206,7 +196,6 @@ export const ChatDetails: React.FC = () => {
   const [selectedContactsToAdd, setSelectedContactsToAdd] = useState<Contact[]>([]);
   const contactsQuery = useQuery(trpc.chat.contacts.queryOptions({}));
   const { data: allContacts } = contactsQuery;
-  const updateChatMutation = useUpdateChatMutation();
   const addParticipantsMutation = useAddParticipants();
   const removeParticipantMutation = useRemoveParticipants();
   const { data: currentUser } = useQuery(trpc.chat.user.queryOptions({}));
@@ -375,16 +364,13 @@ export const ChatDetails: React.FC = () => {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-10">
         <div className="mx-auto flex max-w-2xl flex-col gap-6">
           <ChatNameSection
+            chatId={chatDetails.id}
             avatar={<ChatHeroAvatar chat={chatDetails} currentUser={currentUser} locale={locale} />}
             currentName={chatDetails.name}
             meta={meta}
             description={chatDetails.description}
             canRename={isGroupChat}
-            isSaving={updateChatMutation.isPending}
             locale={locale}
-            onSaveName={(newName) => {
-              updateChatMutation.mutate({ chatUuid: chatDetails.id, newName });
-            }}
           />
 
           {isCourseGroup &&
@@ -434,10 +420,7 @@ export const ChatDetails: React.FC = () => {
             </section>
           )}
           {!canChangeHidden && isHelpChatType(chatDetails.type) && (
-            <OpenHelpChatNotice
-              isEmergency={chatDetails.type === ChatType.EMERGENCY}
-              locale={locale}
-            />
+            <OpenHelpChatNotice locale={locale} />
           )}
 
           {(canLeave || canClose) && (

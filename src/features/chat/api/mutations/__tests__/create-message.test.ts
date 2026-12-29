@@ -71,7 +71,9 @@ jest.mock('@/config/environment-variables', () => ({
     // the groups the forum's rights read, none of them held here
     CEVIDB_GROUP_FULL_ADMIN: [],
     CEVIDB_GROUP_WEB_CORE_TEAM: [],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_LVZ: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -701,19 +703,16 @@ describe('who a message reaches', () => {
     expect(mockMembers.find((member) => member.userId === 'carla')?.hasDeleted).toBe(true);
   });
 
-  it.each([ChatType.EMERGENCY, ChatType.SUPPORT_GROUP])(
-    'reaches a member of a %s chat even if they muted and hid it',
-    async (type) => {
-      chatType = type;
+  it('reaches a member of an emergency chat even if they muted and hid it', async () => {
+    chatType = ChatType.EMERGENCY;
 
-      await send();
-      await afterCommitSettled();
+    await send();
+    await afterCommitSettled();
 
-      expect(returnedTo).toEqual([{ userId: 'carla', committed: true }]);
-      expect(pushedRecipients).toEqual([['ben', 'carla', 'gast']]);
-      expect(pushedDespiteMute).toEqual([true]);
-    },
-  );
+    expect(returnedTo).toEqual([{ userId: 'carla', committed: true }]);
+    expect(pushedRecipients).toEqual([['ben', 'carla', 'gast']]);
+    expect(pushedDespiteMute).toEqual([true]);
+  });
 
   it('pushes a message to every other member who still has the chat', async () => {
     await send();

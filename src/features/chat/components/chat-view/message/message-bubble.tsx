@@ -1,7 +1,16 @@
+import { QuartierBadge } from '@/components/quartier/quartier-badge';
 import type { ChatMessage } from '@/features/chat/api/types';
+import { AppLinkContent } from '@/features/chat/components/chat-view/message/app-link-content';
 import { ChatImage } from '@/features/chat/components/chat-view/message/chat-image';
 import { ImageMessage } from '@/features/chat/components/chat-view/message/image-message';
+import {
+  extractAppLinks,
+  localizedMessageTextOf,
+} from '@/features/chat/components/chat-view/message/utils/app-links';
+import type { MessageAudience } from '@/features/chat/components/chat-view/message/utils/extract-message-audience';
+import { extractMessageAudience } from '@/features/chat/components/chat-view/message/utils/extract-message-audience';
 import { extractMessageImages } from '@/features/chat/components/chat-view/message/utils/extract-message-images';
+import { extractMessageTargets } from '@/features/chat/components/chat-view/message/utils/extract-message-targets';
 import { formatMessageContent } from '@/features/chat/components/chat-view/message/utils/format-message-content';
 import {
   editedLabelText,
@@ -9,14 +18,15 @@ import {
 } from '@/features/chat/components/chat-view/message/utils/message-editing';
 import { formatMessageTimeOnlyRaw } from '@/features/chat/hooks/use-format-date';
 import { MessageEventType, MessageType } from '@/lib/prisma/enums';
-import type { Locale } from '@/types/types';
+import type { Locale, StaticTranslationString } from '@/types/types';
+import { shortQuartierName } from '@/utils/quartier-names';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
 
 /*
  * How a message looks, apart from what can be done with it: these pieces take the message and
- * read nothing else, so a bubble can be drawn without a chat to load, as the live preview of an
- * announcement does. `MessageComponent` adds the queries, the gestures and the actions.
+ * read nothing else of the chat, so a bubble can be drawn without a chat to load, as the live
+ * preview of an announcement does. `MessageComponent` adds the queries, the gestures and the actions.
  */
 
 /** Rounder outside a run of bubbles, tighter where two bubbles of one sender meet. */
@@ -89,6 +99,26 @@ export const MessageRow: React.FC<MessageRowProperties> = ({
   </div>
 );
 
+const forLabel: StaticTranslationString = { en: 'For', de: 'Für', fr: 'Pour' };
+
+/** Whom an announcement is for, when its push went to a part of the channel only. */
+const AudienceLine: React.FC<{ audience: MessageAudience; locale: Locale }> = ({
+  audience,
+  locale,
+}) => (
+  <div className="mb-1.5 flex flex-wrap items-center gap-1 text-xs font-bold text-green-900">
+    <span className="mr-0.5">{forLabel[locale]}</span>
+    {audience.quartiere.map((quartier) => (
+      <QuartierBadge key={shortQuartierName(quartier)} quartier={quartier} withRufname />
+    ))}
+    {audience.names.map((name) => (
+      <span key={name} className="bg-chip rounded-md px-1.5 py-1">
+        {name}
+      </span>
+    ))}
+  </div>
+);
+
 interface MessageBubbleContentProperties {
   message: ChatMessage;
   isCurrentUser: boolean;
@@ -99,7 +129,11 @@ interface MessageBubbleContentProperties {
   reserveMeta: boolean;
 }
 
-/** What a bubble holds: the quote, then the image of an image message, or images and text. */
+/**
+ * What a bubble holds: the quote, then the image of an image message, or images and text. A text
+ * that links to a place, a programme block or a shift shows it as a card below, and so does what
+ * an announcement points to.
+ */
 export const MessageBubbleContent: React.FC<MessageBubbleContentProperties> = ({
   message,
   isCurrentUser,
@@ -123,9 +157,29 @@ export const MessageBubbleContent: React.FC<MessageBubbleContentProperties> = ({
   let metaWidthClassName = isCurrentUser ? 'w-[66px]' : 'w-[40px]';
   // "Bearbeitet" goes in front of the time
   if (isEdited) metaWidthClassName = isCurrentUser ? 'w-[130px]' : 'w-[104px]';
+
+  const renderText = (
+    content: ChatMessage['messagePayload'],
+    hasCards = false,
+  ): React.JSX.Element => (
+    <div className="text-[15px] leading-[21px]">
+      {formatMessageContent(content, locale)}
+      {/* keeps the end of the last line free for the time, which sits on it, or moves to a
+          line of its own when the text runs to the edge; below a card it has its own line */}
+      {reserveMeta && !hasCards && (
+        <span aria-hidden="true" className={cn('inline-block h-px', metaWidthClassName)} />
+      )}
+    </div>
+  );
+
+  const text = localizedMessageTextOf(message.messagePayload, locale) ?? '';
+  const targets = extractMessageTargets(message.messagePayload, locale);
+  const audience = extractMessageAudience(message.messagePayload, locale);
+
   return (
     <>
       {quote}
+      {audience !== undefined && <AudienceLine audience={audience} locale={locale} />}
       {attachedImages.length > 0 && (
         <div className="mb-2 flex flex-col gap-2">
           {attachedImages.map((image) => (
@@ -133,14 +187,22 @@ export const MessageBubbleContent: React.FC<MessageBubbleContentProperties> = ({
           ))}
         </div>
       )}
-      <div className="text-[15px] leading-[21px]">
-        {formatMessageContent(message.messagePayload, locale)}
-        {/* keeps the end of the last line free for the time, which sits on it, or moves to a
-            line of its own when the text runs to the edge */}
-        {reserveMeta && (
-          <span aria-hidden="true" className={cn('inline-block h-px', metaWidthClassName)} />
-        )}
-      </div>
+      {targets.length === 0 && extractAppLinks(text).length === 0 ? (
+        renderText(message.messagePayload)
+      ) : (
+        <AppLinkContent
+          text={text}
+          locale={locale}
+          targets={targets}
+          sentAt={new Date(message.createdAt)}
+          renderText={renderText}
+          // reaches into the bubble's padding, so that the bubble frames the card with a thin edge
+          cardsClassName={cn(
+            '-mx-2.5 w-[300px] max-w-[calc(100%+1.25rem)] first:-mt-1',
+            reserveMeta ? 'mb-4' : '-mb-1',
+          )}
+        />
+      )}
     </>
   );
 };

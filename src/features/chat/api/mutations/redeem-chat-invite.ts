@@ -1,5 +1,6 @@
 import { addToAddressBooks } from '@/features/chat/api/database-interactions/add-to-address-books';
 import { findOrCreatePrivateChat } from '@/features/chat/api/database-interactions/find-or-create-private-chat';
+import { bumpChatContentChangeSeq } from '@/features/chat/api/utils/bump-chat-content-seq';
 import { unhideMembershipForUser } from '@/lib/db/unhide-chat-memberships';
 import { trpcBaseProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
@@ -74,6 +75,9 @@ export const redeemChatInvite = trpcBaseProcedure
     });
     await prisma.chatInvite.update({ where: { token }, data: { chatId } });
     await addToAddressBooks(prisma, user.uuid, invite.issuerId);
+    // joining an existing chat sends no message, so the counter is what a resync of it sees,
+    // see `Chat.contentChangeSeq`
+    await bumpChatContentChangeSeq(prisma, chatId);
 
     logger.debug('Chat invite redeemed', { 'chat.id': chatId });
     return { status: 'redeemed', chatId };

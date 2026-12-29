@@ -10,6 +10,9 @@ jest.mock('payload', () => ({
   NotFound: class NotFound extends Error {},
 }));
 
+// the rate limiter imports the client, whose connection would keep Jest from exiting
+jest.mock('@/lib/db/redis', () => ({ redis: {} }));
+
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {},
@@ -24,6 +27,9 @@ jest.mock('@/config/environment-variables', () => ({
     APP_HOST_URL: 'https://example.test',
     CEVIDB_GROUP_FULL_ADMIN: [541],
     CEVIDB_GROUP_WEB_CORE_TEAM: [105],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_LVZ: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [112],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },

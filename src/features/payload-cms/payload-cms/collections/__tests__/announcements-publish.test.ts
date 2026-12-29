@@ -2,6 +2,9 @@ jest.mock('@/config/environment-variables', () => ({
   environmentVariables: {
     CEVIDB_GROUP_FULL_ADMIN: [541],
     CEVIDB_GROUP_WEB_CORE_TEAM: [105],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
+    CEVIDB_GROUP_LVZ: [],
+    CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
@@ -19,6 +22,8 @@ jest.mock('@/features/payload-cms/payload-cms/plugins/lexical-editor', () => ({
 jest.mock('@/features/payload-cms/payload-cms/endpoints/translate-announcement', () => ({
   translateAnnouncementHandler: jest.fn(),
 }));
+// Payload's own check of the option, from an entry point that pulls in ESM
+jest.mock('payload/shared', () => ({ radio: (): true => true }));
 const mockSendNotification = jest.fn();
 jest.mock('@/lib/push/send-notification', () => ({
   sendNotification: (...args: unknown[]): unknown => mockSendNotification(...args),
@@ -54,12 +59,21 @@ jest.mock('@/lib/db/prisma', () => ({
   },
 }));
 
+const mockFindSelectedUserIds = jest.fn();
+jest.mock('@/features/payload-cms/payload-cms/chat-channels/people-selection', () => ({
+  ...jest.requireActual<object>(
+    '@/features/payload-cms/payload-cms/chat-channels/people-selection',
+  ),
+  findSelectedUserIds: (...args: unknown[]): unknown => mockFindSelectedUserIds(...args),
+}));
+
 import { AnnouncementsCollection } from '@/features/payload-cms/payload-cms/collections/announcements';
 import type { Announcement } from '@/features/payload-cms/payload-types';
 import type {
   CollectionAfterChangeHook,
   CollectionBeforeChangeHook,
   PayloadRequest,
+  RadioField,
 } from 'payload';
 
 const request = {
@@ -127,6 +141,71 @@ describe('publishing an announcement', () => {
     expect(mockSendNotification).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['an announcement can be turned off and muted', false, 'announcements'],
+    ['an announcement saved before warnings existed can be too', undefined, 'announcements'],
+    ['a warning reaches everybody in the channel', true, 'none'],
+  ])('%s', async (_, isWarning, offSwitch) => {
+    const data = await beforePublish({
+      status: 'published',
+      ...(isWarning !== undefined && { isWarning }),
+    });
+    mockMessageFindUnique.mockResolvedValue(null);
+
+    await afterSave(data);
+
+    expect(mockSendNotification).toHaveBeenCalledWith(
+      expect.any(String),
+      ['participant'],
+      'chat',
+      data.chatMessageUuid,
+      { kind: 'ANNOUNCEMENT', offSwitch, ignoreMute: isWarning === true },
+    );
+  });
+
+  it('limits the push, and a warning too, to the selected members of the channel', async () => {
+    mockFindSelectedUserIds.mockResolvedValue(new Set(['participant', 'not-in-the-channel']));
+    mockMessageFindUnique.mockResolvedValue(null);
+    const limited = {
+      _status: 'published',
+      status: 'published',
+      chatMessageUuid: 'message',
+      pushAudience: 'selection',
+      pushQuartiere: ['q3'],
+      isWarning: true,
+    } as const;
+
+    await afterSave({ ...limited, pushQuartiere: [...limited.pushQuartiere] });
+
+    expect(mockFindSelectedUserIds).toHaveBeenCalledWith(
+      expect.anything(),
+      { quartierIds: ['q3'], hofIds: [], ceviGroupIds: [] },
+      expect.anything(),
+    );
+    expect(mockSendNotification).toHaveBeenCalledWith(
+      expect.any(String),
+      ['participant'],
+      'chat',
+      'message',
+      expect.objectContaining({ offSwitch: 'none', ignoreMute: true }),
+    );
+  });
+
+  it('pushes to nobody when a limited push reaches no member, but still posts', async () => {
+    mockFindSelectedUserIds.mockResolvedValue(new Set());
+    mockMessageFindUnique.mockResolvedValue(null);
+
+    await afterSave({
+      _status: 'published',
+      status: 'published',
+      chatMessageUuid: 'message',
+      pushAudience: 'selection',
+    });
+
+    expect(mockMessageCreate).toHaveBeenCalled();
+    expect(mockSendNotification).not.toHaveBeenCalled();
+  });
+
   it('keeps the message of an announcement published before', async () => {
     const data = await beforePublish({ status: 'published', chatMessageUuid: 'message' });
 
@@ -154,5 +233,31 @@ describe('publishing an announcement', () => {
     expect(data.chatMessageUuid).toBeUndefined();
     expect(mockMessageCreate).not.toHaveBeenCalled();
     expect(mockSendNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe('the push audience of an announcement', () => {
+  const field = AnnouncementsCollection.fields.find(
+    (candidate): candidate is RadioField =>
+      candidate.type === 'radio' && candidate.name === 'pushAudience',
+  );
+  const validate = async (value: string, siblingData: Partial<Announcement>): Promise<unknown> =>
+    await field?.validate?.(value, {
+      siblingData,
+      options: field.options,
+      req: { i18n: { language: 'de' }, t: (key: string) => key },
+    } as unknown as Parameters<NonNullable<RadioField['validate']>>[1]);
+
+  it('refuses a limited push with nothing picked', async () => {
+    expect(await validate('selection', { pushQuartiere: [], pushCeviGroups: [] })).toBe(
+      'Wähle mindestens ein Quartier, einen Hof oder eine Gruppe aus.',
+    );
+  });
+
+  it('accepts one Quartier, one Hof or one group, and the whole channel', async () => {
+    expect(await validate('selection', { pushQuartiere: ['q3'] })).toBe(true);
+    expect(await validate('selection', { pushHoefe: ['uster'] })).toBe(true);
+    expect(await validate('selection', { pushCeviGroups: [{ groupId: 77 }] })).toBe(true);
+    expect(await validate('all', {})).toBe(true);
   });
 });

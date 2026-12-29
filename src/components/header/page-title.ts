@@ -36,6 +36,9 @@ const appSubPageTitles: Record<string, Record<string, StaticTranslationString>> 
     topic: { de: 'Protokoll', en: 'Protocol', fr: 'Protocole' },
     new: { de: 'Neuer Beitrag', en: 'New post', fr: 'Nouvelle publication' },
   },
+  emergency: {
+    practice: { de: 'Alarm üben', en: 'Practise the alarm', fr: 'S’exercer à l’alerte' },
+  },
 };
 
 /**

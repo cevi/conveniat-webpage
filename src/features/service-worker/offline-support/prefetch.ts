@@ -57,17 +57,40 @@ function cleanHeaders(headers: Headers): Headers {
   return newHeaders;
 }
 
-const isUsable = (response: Response): boolean => response.ok || response.type === 'opaque';
+/** When the running download started; undefined while none runs. */
+let downloadStartedAt: number | undefined;
+/** When the last byte of any download request arrived. */
+let lastByteAt = 0;
 
-/** Told about every answer of the server, by the downloads in progress. */
-const answerListeners = new Set<() => void>();
+/**
+ * Whether the running download has had no answer for so long that asking for the rest is
+ * pointless. Without it, every page and asset waited out its own retries on a dead network, and
+ * the download took half an hour to fail.
+ */
+const hasNetworkGoneSilent = (): boolean =>
+  downloadStartedAt !== undefined &&
+  Date.now() - Math.max(downloadStartedAt, lastByteAt) > TIMEOUTS.DOWNLOAD_SILENCE;
+
+/** Reads the whole body, and calls `onBytes` whenever a part of it arrives. */
+async function readBody(response: Response, onBytes: () => void): Promise<Response> {
+  const body = response.body?.pipeThrough(
+    new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+      transform(chunk, controller): void {
+        onBytes();
+        controller.enqueue(chunk);
+      },
+    }),
+  );
+  const { status, statusText, headers } = response;
+  return new Response(await new Response(body).blob(), { status, statusText, headers });
+}
 
 /**
  * Robust fetch wrapper with timeout, retries, and exponential backoff.
  * Optionally load-balances across map tile servers (vectortiles0-4).
  *
- * @returns the answer, which is not ok when the resource is missing or not for this reader, or
- *   undefined when no usable answer came
+ * @returns the complete answer, which is not ok when the resource is missing or not for this
+ *   reader, or undefined when no usable answer came
  */
 async function fetchWithRetryAndTimeout(
   url: string,
@@ -82,9 +105,13 @@ async function fetchWithRetryAndTimeout(
       console.log(`[SW] Aborting fetch for ${url} because device is offline`);
       return undefined;
     }
+    if (hasNetworkGoneSilent()) {
+      console.warn(`[SW] Giving up on ${url}, the network stopped answering`);
+      return undefined;
+    }
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     // Load Balancing: Randomly select a server 0-4 for map tiles
     let targetUrl = url;
@@ -104,17 +131,20 @@ async function fetchWithRetryAndTimeout(
       console.log(
         `[SW] Fetching: ${targetUrl} (Attempt ${attempt + 1}/${TIMEOUTS.MAX_RETRIES + 1})`,
       );
+      timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       const response = await fetch(targetUrl, { ...options, signal: controller.signal });
 
-      for (const onAnswer of answerListeners) onAnswer();
-
-      if (isUsable(response)) {
-        return response;
+      // 401, 403 and 404 are the server's final word: there is nothing here for this reader
+      if (response.ok || [401, 403, 404].includes(response.status)) {
+        // a body can stall too: it may take as long as it needs while something keeps arriving
+        return await readBody(response, () => {
+          lastByteAt = Date.now();
+          clearTimeout(timeoutId);
+          timeoutId = setTimeout(() => controller.abort(), TIMEOUTS.ASSET_FETCH);
+        });
       }
 
       console.warn(`[SW] Fetch failed with status ${response.status} for ${targetUrl}`);
-      // The server's final word: there is nothing here for this reader, so a retry is no use
-      if ([401, 403, 404].includes(response.status)) return response;
       // Throw to trigger retry for other errors (5xx, etc.)
       throw new Error(`HTTP ${response.status}`);
     } catch (error) {
@@ -166,15 +196,66 @@ export function cancelRunningDownload(): void {
   inFlightPageRequests.clear();
 }
 
-const inFlightAssetRequests = new Map<string, Promise<void>>();
+/** How many page downloads this worker has started, see `idlePageDownloads`. */
+let startedPageDownloads = 0;
 
-async function cacheAsset(url: string): Promise<void> {
-  // 1. Deduplicate concurrent identical requests
-  if (inFlightAssetRequests.has(url)) {
-    return inFlightAssetRequests.get(url);
+/**
+ * The number of page downloads so far, or undefined while one runs. The same number twice means
+ * that no page and none of its files were stored in between.
+ */
+export function idlePageDownloads(): number | undefined {
+  return inFlightPageRequests.size === 0 ? startedPageDownloads : undefined;
+}
+
+const NEXT_STATIC_PATH = '/_next/static/';
+
+/**
+ * The key a file is cached under. The name of a file under `/_next/static/` carries a hash of its
+ * content, while the `?dpl=<build id>` Next.js adds to it changes with every release, so its key
+ * is the bare path. Any other file keeps its URL.
+ */
+export function assetCacheKey(url: string): string {
+  return url.startsWith(NEXT_STATIC_PATH) ? url.replace(/[?#].*$/, '') : url;
+}
+
+/** Whether a response is a page: a captive portal answers any URL with its login page. */
+const isHtml = (response: Response): boolean =>
+  response.headers.get('content-type')?.includes('text/html') === true;
+
+/**
+ * Whether a file under `/_next/static/` is already on the phone. `ignoreSearch` also finds the
+ * copies that phones hold under `?dpl=<build id>`.
+ *
+ * The precache and the runtime caches count too, but their copy is added to `target`: the
+ * precache drops the files of a build as soon as the next worker activates, and a page of that
+ * build may still be open, see `pruneUnusedStaticFiles`.
+ */
+async function hasStaticFile(target: Cache, key: Request): Promise<boolean> {
+  const options = { ignoreSearch: true, ignoreVary: true };
+  const stored = await target.match(key, options);
+  if (stored) {
+    if (!isHtml(stored)) return true;
+    // `match` returns the oldest entry, so this one would hide the file stored after it
+    await target.delete(key, options);
   }
+  const elsewhere = await caches.match(key, options);
+  if (!elsewhere || isHtml(elsewhere)) return false;
+  await target.put(key, elsewhere);
+  return true;
+}
 
-  const doCache = async (): Promise<void> => {
+const inFlightAssetRequests = new Map<string, Promise<boolean>>();
+
+/** Keeps a file for offline use. Resolves to whether it is there. */
+async function cacheAsset(url: string): Promise<boolean> {
+  const cacheKey = assetCacheKey(url);
+  const isStaticFile = cacheKey.startsWith(NEXT_STATIC_PATH);
+
+  // 1. Deduplicate concurrent identical requests
+  const inFlight = inFlightAssetRequests.get(cacheKey);
+  if (inFlight !== undefined) return inFlight;
+
+  const doCache = async (): Promise<boolean> => {
     // Determine target cache first
     const isMapTile = url.includes('vectortiles') || url.includes('geo.admin.ch');
     let cacheTarget: Cache;
@@ -187,9 +268,12 @@ async function cacheAsset(url: string): Promise<void> {
     }
 
     // Check if it already exists to prevent duplicate fetches
-    const existing = await cacheTarget.match(new Request(url, { mode: 'cors' }));
-    if (existing) {
-      return;
+    const key = new Request(cacheKey, { mode: 'cors' });
+    const exists = isStaticFile
+      ? await hasStaticFile(cacheTarget, key)
+      : (await cacheTarget.match(key)) !== undefined;
+    if (exists) {
+      return true;
     }
 
     const isSameOrigin =
@@ -211,9 +295,14 @@ async function cacheAsset(url: string): Promise<void> {
       isMapTile,
     );
 
-    if (response === undefined || !isUsable(response)) {
+    if (response?.ok !== true) {
       console.warn(`[SW] Skipping cache for failed asset: ${url}`);
-      return;
+      return false;
+    }
+    // Its key is the same in every build, so a wrong copy would stay for as long as the file does.
+    if (isStaticFile && isHtml(response)) {
+      console.warn(`[SW] Skipping cache for a static file answered with a page: ${url}`);
+      return false;
     }
 
     const safeHeaders = cleanHeaders(response.headers);
@@ -224,21 +313,33 @@ async function cacheAsset(url: string): Promise<void> {
     });
 
     // Always cache using the ORIGINAL normalized URL (vectortiles0)
-    await cacheTarget.put(new Request(url, { mode: 'cors' }), safeResponse);
+    await cacheTarget.put(key, safeResponse);
+    return true;
   };
 
   const promise = doCache();
-  inFlightAssetRequests.set(url, promise);
+  inFlightAssetRequests.set(cacheKey, promise);
 
   try {
-    await promise;
+    return await promise;
   } finally {
-    inFlightAssetRequests.delete(url);
+    inFlightAssetRequests.delete(cacheKey);
   }
 }
 
-function extractAssetUrls(htmlText: string, rscText?: string): string[] {
-  const assets = new Set<string>();
+/**
+ * The scripts, stylesheets and fonts a page or its RSC payload names, each file once. A tag names
+ * a file with `?dpl=<build id>` and the Flight stream names it without; the tag's URL wins, as it
+ * is the one the page itself requests.
+ */
+export function extractAssetUrls(htmlText: string, rscText?: string): string[] {
+  const urls = new Map<string, string>();
+  const assets = {
+    add: (url: string): void => {
+      const key = assetCacheKey(url);
+      if (!urls.has(key)) urls.set(key, url);
+    },
+  };
 
   // 1. Script tags: <script src="...">
   const scriptRegex = /<script[^>]+src=["']([^"']+)["']/gi;
@@ -289,13 +390,18 @@ function extractAssetUrls(htmlText: string, rscText?: string): string[] {
     }
   }
 
-  return [...assets];
+  return [...urls.values()];
 }
 
-/** @returns whether the server answered for the page; one it does not have needs no copy */
+/**
+ * Keeps a page and its scripts and styles for offline use. The RSC payload is not needed, the
+ * router loads the document when it is missing.
+ *
+ * @returns whether both are there, or the server has no such page for this reader
+ */
 async function cacheSinglePageAndScrape(pageUrl: string): Promise<boolean> {
-  const running = inFlightPageRequests.get(pageUrl);
-  if (running !== undefined) return running;
+  const inFlight = inFlightPageRequests.get(pageUrl);
+  if (inFlight !== undefined) return inFlight;
 
   const doPageCache = async (): Promise<boolean> => {
     const generation = downloadGeneration;
@@ -318,23 +424,13 @@ async function cacheSinglePageAndScrape(pageUrl: string): Promise<boolean> {
       false, // No load balancing for pages
     );
 
-    if (response === undefined || !isUsable(response)) {
+    if (response?.ok !== true) {
       console.warn(`[SW] Skipping page prefetch for failed URL: ${pageUrl}`);
       return response !== undefined;
     }
 
     const htmlText = await response.text();
     const safeHeaders = cleanHeaders(response.headers);
-
-    if (generation !== downloadGeneration) return false;
-    await pagesCache.put(
-      pageUrl,
-      new Response(htmlText, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: safeHeaders,
-      }),
-    );
 
     let rscText = '';
 
@@ -416,25 +512,45 @@ async function cacheSinglePageAndScrape(pageUrl: string): Promise<boolean> {
 
     // F. Extract and prefetch all JS & CSS chunk dependencies referenced in page HTML and RSC stream
     const extractedAssets = extractAssetUrls(htmlText, rscText);
+    let hasAllAssets = true;
     if (extractedAssets.length > 0) {
       console.log(
         `[SW] Extracted ${extractedAssets.length} static JS/CSS chunk dependencies from ${pageUrl}`,
       );
-      await Promise.all(
+      const results = await Promise.all(
         extractedAssets.map((assetUrl) =>
           limit(async () => {
             try {
-              await cacheAsset(assetUrl);
+              if (await cacheAsset(assetUrl)) return true;
             } catch (error) {
               console.warn(`Chunk asset prefetch failed: ${assetUrl}`, error);
             }
+            // the precache usually has it too, and offline any cached copy answers
+            const anyCopy = await caches.match(assetUrl, { ignoreSearch: true, ignoreVary: true });
+            return anyCopy !== undefined && !isHtml(anyCopy);
           }),
         ),
       );
+      hasAllAssets = results.every(Boolean);
     }
-    return true;
+
+    if (generation !== downloadGeneration) return false;
+    // Last, so a page of a new release never replaces a working copy without its scripts. A page
+    // that was not there at all is better kept than not.
+    if (hasAllAssets || (await pagesCache.match(pageUrl)) === undefined) {
+      await pagesCache.put(
+        pageUrl,
+        new Response(htmlText, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: safeHeaders,
+        }),
+      );
+    }
+    return hasAllAssets;
   };
 
+  startedPageDownloads++;
   const promise = doPageCache();
   inFlightPageRequests.set(pageUrl, promise);
 
@@ -452,13 +568,16 @@ export async function cachePageAndScrape(pageUrl: string): Promise<boolean> {
 /**
  * Downloads every page and asset kept for offline use.
  *
+ * A failed download changes nothing about an earlier one: what that saved stays, and so does its
+ * flag. This also runs after an update of the worker, where nobody would see it fail.
+ *
  * @param clientId the page that asked, to report progress to
- * @param onProgress called after each page or asset, and with an unchanged count for every answer
- *   in between: a page counts only with all its chunks, which takes long on a slow connection
+ * @param onProgress called after each page or asset, and every few seconds as a sign of life
  * @param savedLocale the language the reader chose, as the page read it from the locale cookie:
  *   a worker sees that cookie only where the browser has the Cookie Store API
- * @returns whether the download is complete. A page the server did not answer for, or a
- *   connection that is gone, leaves the app incomplete offline, so it is not recorded as done.
+ * @returns whether the download is complete, and recorded as done. A page the server did not
+ *   answer for or without its scripts, or a connection that is gone, leaves the app incomplete
+ *   offline. Map tiles and images may be missing.
  */
 export async function prefetchOfflinePages(
   clientId?: string,
@@ -466,6 +585,8 @@ export async function prefetchOfflinePages(
   savedLocale?: string,
 ): Promise<boolean> {
   const generation = downloadGeneration;
+  const startedAt = Date.now();
+  downloadStartedAt = startedAt;
   // Use Type assertion for global Serwist config (injected by Webpack)
   const swManifest =
     (globalThis as unknown as { __SW_MANIFEST?: ({ url: string } | string)[] }).__SW_MANIFEST ?? [];
@@ -485,7 +606,6 @@ export async function prefetchOfflinePages(
 
   const totalItems = pagesToPrefetch.size + allAssetsToPrefetch.size;
   let processedItems = 0;
-  let failedPages = 0;
 
   console.log(
     `[SW] Prefetching ${pagesToPrefetch.size} pages and ${allAssetsToPrefetch.size} assets (total: ${totalItems})`,
@@ -496,13 +616,12 @@ export async function prefetchOfflinePages(
       onProgress(totalItems, Math.min(processedItems, totalItems));
     }
   };
-
   const updateProgress = (): void => {
     processedItems++;
     reportProgress();
   };
-
-  answerListeners.add(reportProgress);
+  const signOfLife = setInterval(reportProgress, TIMEOUTS.DOWNLOAD_SIGN_OF_LIFE);
+  let failedPages = 0;
 
   // 1. Prefetch Core HTML Pages FIRST so page shells are immediately available offline
   await Promise.all(
@@ -535,19 +654,18 @@ export async function prefetchOfflinePages(
     ),
   );
 
-  answerListeners.delete(reportProgress);
+  clearInterval(signOfLife);
+  if (downloadStartedAt === startedAt) downloadStartedAt = undefined;
 
   if (generation !== downloadGeneration) {
     console.log('[SW] Offline download was cancelled by a logout.');
     return false;
   }
-
   if (failedPages > 0 || !navigator.onLine) {
     console.warn('[SW] Offline download is incomplete.');
     return false;
   }
 
-  // Set the "offline enabled" flag after successful prefetch
   await setOfflineSupportEnabled(true);
 
   console.log('[SW] Prefetching complete.');

@@ -45,7 +45,17 @@ describe('service worker API routing', () => {
     ['the NDJSON Hof walk', '/api/confidential/billing/populate-subevents', 'POST'],
     ['the chat event stream', '/api/chat/sse', 'GET'],
     ['a Hof files zip download', '/api/hof-dashboard/000000000000000000000001/files', 'GET'],
+    ['a document that is not marked for offline use', '/api/documents/file/plan.pdf', 'GET'],
     ['a Payload REST call from the admin panel', '/api/form-submissions', 'POST'],
+    [
+      'a submitted image waiting for its turn',
+      '/api/trpc/upload.completeUserUpload?batch=1',
+      'POST',
+    ],
+    // it redirects to the native app's own URL scheme, which Brave refuses to a worker's fetch
+    ['the Cevi.DB login callback', '/api/auth/callback/cevi-db?code=abc&state=xyz', 'GET'],
+    // it may hold what a guest reads through a link, which can be revoked at any time
+    ['a concept page', '/konzepte/sicherheit', 'GET'],
     // Next.js redirects it to /api/users; answering it would cache that response.
     ['an API path with repeated slashes', '//api/users', 'GET'],
   ])('leaves %s to the browser', (_label, path, method) => {
@@ -56,6 +66,10 @@ describe('service worker API routing', () => {
   test('leaves the router connectivity probe to the browser', () => {
     const probe = dispatch('/app/dashboard', { method: 'HEAD', headers: { RSC: '1' } });
     expect(probe.respondWith).not.toHaveBeenCalled();
+  });
+
+  test('still answers a CMS page whose address only starts alike', () => {
+    expect(dispatch('/konzepte-archiv').respondWith).toHaveBeenCalledTimes(1);
   });
 
   test.each([

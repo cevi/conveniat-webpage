@@ -21,7 +21,13 @@ jest.mock('payload', () => ({
     }),
 }));
 jest.mock('@/utils/auth', () => ({ auth: jest.fn() }));
-jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
+jest.mock('@/config/environment-variables', () => ({
+  environmentVariables: {
+    CEVIDB_GROUP_FULL_ADMIN: [541],
+    CEVIDB_GROUP_WEB_CORE_TEAM: [105],
+    CEVIDB_GROUP_HELPER_POOL: [112],
+  },
+}));
 jest.mock('@/utils/get-locale-from-cookies', () => ({
   getLocaleFromCookies: jest.fn().mockResolvedValue('de'),
 }));
@@ -64,7 +70,7 @@ import { addParticipants } from '@/features/chat/api/mutations/add-participants'
 import { createChat } from '@/features/chat/api/mutations/create-chat';
 import { listContacts } from '@/features/chat/api/queries/list-contacts';
 import type { FeatureFlagName } from '@/lib/feature-flags';
-import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
+import { ChatMembershipPermission, ChatType, CourseType } from '@/lib/prisma/enums';
 
 interface Person {
   uuid: string;
@@ -75,6 +81,8 @@ interface Person {
   funktionIds: string[];
   /** Whose address book this person is in. */
   inAddressBooksOf: string[];
+  /** What this person is enrolled in. */
+  enrolledIn: CourseType[];
 }
 
 const person = (letter: string, details: Partial<Person> = {}): Person => ({
@@ -85,6 +93,7 @@ const person = (letter: string, details: Partial<Person> = {}): Person => ({
   avpHofIds: [],
   funktionIds: [],
   inAddressBooksOf: [],
+  enrolledIn: [],
   ...details,
 });
 
@@ -94,8 +103,22 @@ const SCANNED = person('c', { hofIds: ['zueri-11'], inAddressBooksOf: [ANNA.uuid
 const AVP = person('d', { hofIds: ['zueri-11'], avpHofIds: ['zueri-11'] });
 const RESSORT_MEMBER = person('e', { funktionIds: ['koma'] });
 const STRANGER = person('f', { hofIds: ['zueri-11'] });
+const HELPER = person('1', { hofIds: ['zueri-11'], enrolledIn: [CourseType.SHIFT] });
+const HIDDEN_HELPER = person('2', { hidden: true, enrolledIn: [CourseType.SHIFT] });
+const PROGRAM_GUEST = person('3', { hofIds: ['zueri-11'], enrolledIn: [CourseType.PROGRAM] });
 const HIDDEN_HOF_MATE = person('0', { hofIds: ['cevi-uster'], hidden: true });
-const people = [ANNA, HOF_MATE, SCANNED, AVP, RESSORT_MEMBER, STRANGER, HIDDEN_HOF_MATE];
+const people = [
+  ANNA,
+  HOF_MATE,
+  SCANNED,
+  AVP,
+  RESSORT_MEMBER,
+  STRANGER,
+  HELPER,
+  HIDDEN_HELPER,
+  PROGRAM_GUEST,
+  HIDDEN_HOF_MATE,
+];
 
 const CHAT_ID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
 
@@ -108,6 +131,7 @@ interface UserFilter {
   avpHofIds?: { isEmpty: boolean };
   funktionIds?: { isEmpty: boolean };
   inAddressBooksOf?: { some: { ownerId: string } };
+  Enrollments?: { some: { courseType: CourseType } };
 }
 
 /** The part of Prisma's user filter the contact list is written in. */
@@ -122,7 +146,8 @@ const matches = (user: Person, where: UserFilter): boolean =>
   (where.funktionIds === undefined ||
     (user.funktionIds.length === 0) === where.funktionIds.isEmpty) &&
   (where.inAddressBooksOf === undefined ||
-    user.inAddressBooksOf.includes(where.inAddressBooksOf.some.ownerId));
+    user.inAddressBooksOf.includes(where.inAddressBooksOf.some.ownerId)) &&
+  (where.Enrollments === undefined || user.enrolledIn.includes(where.Enrollments.some.courseType));
 
 /** Every write that reached the database. */
 let writes: string[];
@@ -155,6 +180,10 @@ const mockPrisma = {
       writes.push('chat.create');
       return Promise.resolve({ uuid: CHAT_ID });
     },
+    update: (): Promise<unknown> => {
+      writes.push('chat.update');
+      return Promise.resolve();
+    },
   },
   chatMembership: {
     createMany: ({ data }: { data: unknown[] }): Promise<unknown> => {
@@ -164,9 +193,19 @@ const mockPrisma = {
   },
 };
 
+/** The Cevi.DB groups Anna is in. */
+let groupIds: number[];
+
 const caller = createCallerFactory(createTRPCRouter({ createChat, addParticipants, listContacts }))(
   {
-    user: { uuid: ANNA.uuid, group_ids: [], name: 'Anna', email: 'anna@example.test' },
+    user: {
+      uuid: ANNA.uuid,
+      get group_ids(): number[] {
+        return groupIds;
+      },
+      name: 'Anna',
+      email: 'anna@example.test',
+    },
     prisma: mockPrisma,
     locale: 'de',
   } as unknown as Context,
@@ -204,6 +243,7 @@ const contactList = async (): Promise<string[]> => {
 
 beforeEach(() => {
   ANNA.testAccount = false;
+  groupIds = [];
   flags = {};
   flagsUnavailable = false;
   organiserIds = [];
@@ -263,7 +303,8 @@ describe('adding participants while the contact list is restricted', () => {
   it('adds contacts', async () => {
     await add(HOF_MATE, AVP);
 
-    expect(writes).toEqual(['chatMembership.createMany(2)']);
+    // the chat counts the addition as the content change it is, so a resync sees it
+    expect(writes).toEqual(['chatMembership.createMany(2)', 'chat.update']);
   });
 
   it('refuses someone outside the contact list, also next to a contact', async () => {
@@ -359,7 +400,7 @@ describe('with the contact list open to everyone', () => {
   });
 
   it('lists everyone who is not hidden', async () => {
-    await expect(contactList()).resolves.toEqual(['b', 'c', 'd', 'e', 'f']);
+    await expect(contactList()).resolves.toEqual(['1', '3', 'b', 'c', 'd', 'e', 'f']);
   });
 
   it('ignores which groups the restricted list would include', async () => {
@@ -367,7 +408,7 @@ describe('with the contact list open to everyone', () => {
     flags.contactListIncludesFunktionen = false;
     flags.contactListIncludesAvp = false;
 
-    await expect(contactList()).resolves.toEqual(['b', 'c', 'd', 'e', 'f']);
+    await expect(contactList()).resolves.toEqual(['1', '3', 'b', 'c', 'd', 'e', 'f']);
     await startChat(STRANGER);
 
     expect(writes).toEqual(['chat.create']);
@@ -382,7 +423,7 @@ describe('with the contact list open to everyone', () => {
   it('adds anyone to a group', async () => {
     await add(STRANGER);
 
-    expect(writes).toEqual(['chatMembership.createMany(1)']);
+    expect(writes).toEqual(['chatMembership.createMany(1)', 'chat.update']);
   });
 
   it('still refuses a hidden person', async () => {
@@ -415,5 +456,56 @@ describe('as a test account', () => {
     flags.restrictContactList = false;
 
     await expectRefused(startChat(STRANGER));
+  });
+});
+
+describe('as the Helferpool', () => {
+  beforeEach(() => {
+    groupIds = [112];
+  });
+
+  it('lists who is enrolled in a Schichteinsatz, but not who is hidden', async () => {
+    await expect(contactList()).resolves.toEqual(['1', 'b', 'c', 'd', 'e']);
+    await expectRefused(startChat(HIDDEN_HELPER));
+  });
+
+  it('opens a private chat with them and adds them to a group', async () => {
+    await startChat(HELPER);
+    await add(HELPER);
+
+    expect(writes).toEqual(['chat.create', 'chatMembership.createMany(1)', 'chat.update']);
+  });
+
+  it.each([
+    ['is not enrolled', STRANGER],
+    ['is enrolled in a Programmblock only', PROGRAM_GUEST],
+  ])('refuses someone who %s', async (_who, stranger) => {
+    await expectRefused(startChat(stranger));
+  });
+
+  it('reaches them before the flags could ever be loaded', async () => {
+    flagsUnavailable = true;
+
+    await expect(contactList()).resolves.toEqual(['1', 'c']);
+  });
+
+  it('stays with its own Hof and address book as a test account', async () => {
+    ANNA.testAccount = true;
+
+    await expect(contactList()).resolves.toEqual(['b', 'c']);
+    await expectRefused(startChat(HELPER));
+  });
+});
+
+describe('outside the Helferpool', () => {
+  it.each([
+    ['a participant', []],
+    ['a full admin', [541]],
+    ['the web core team', [105]],
+  ])('does not open the enrolled helpers to %s', async (_who, groups) => {
+    groupIds = groups;
+
+    await expect(contactList()).resolves.toEqual(['b', 'c', 'd', 'e']);
+    await expectRefused(startChat(HELPER));
   });
 });

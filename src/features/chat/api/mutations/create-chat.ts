@@ -97,7 +97,7 @@ export const createChat = trpcBaseProcedure
     // left the contact list since.
     await assertContactable({
       prisma,
-      userId: user.uuid,
+      user,
       userIds: members.map((member) => member.userId),
       allowOrganisers: members.length === 1,
     });

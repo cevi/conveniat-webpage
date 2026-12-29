@@ -7,18 +7,18 @@ import type { Prisma } from '@/lib/prisma/client';
 import { ChatMembershipPermission, ChatType, type ForumAuditAction } from '@/lib/prisma/enums';
 import type { PrismaClientOrTransaction } from '@/types/types';
 
-/** Who acts in the forum: the session user, whose groups hold the Forum-Zentrale role. */
+/** Who acts in the forum: the session user, whose groups say whether they run the forum. */
 export interface ForumUser {
   uuid: string;
   group_ids: number[];
 }
 
 /**
- * Why someone may change a post they did not write. Besides the Forum-Zentrale role, the
+ * Why someone may change a post they did not write. Besides `FORUM_ZENTRALE_ROLES`, the
  * forum's rights come from three places that are no role: the topic's chat membership (its
  * Kernteam are owners and admins), the piket schedule, and an open forward of the post.
- * AGENTS.md records this as the deliberate exception to "every right comes from a role", next
- * to chat membership.
+ * docs/agents/access-and-audit.md records this as the deliberate exception to "every right comes
+ * from a role", next to chat membership.
  */
 export type ForumModerator =
   | { capacity: 'AUTOMATIC' }
@@ -41,7 +41,7 @@ export const isFullModerator = (
 /** The forum itself acting, e.g. hiding what enough participants flagged. */
 export const AUTOMATIC_MODERATOR: ForumModerator = { capacity: 'AUTOMATIC' };
 
-/** Whether someone staffs the Zentrale all year, see `FORUM_ZENTRALE_ROLES`. */
+/** Whether someone runs the forum all year, see `FORUM_ZENTRALE_ROLES`. */
 export const isForumZentrale = (user: ForumUser): boolean =>
   hasAccessToThisUser({ user, requiredRoles: FORUM_ZENTRALE_ROLES });
 
@@ -102,7 +102,7 @@ export const resolveForumModerator = async (
 
 /**
  * The topics `user` moderates, for who sees posts that wait for approval: all of them on forum
- * piket duty and for the Forum-Zentrale, else the topics whose Kernteam they are.
+ * piket duty and for whoever runs the forum, else the topics whose Kernteam they are.
  */
 export const findModeratedTopicIds = async (
   prisma: PrismaClientOrTransaction,

@@ -5,6 +5,7 @@ import {
   getAnnotationFocusCoordinates,
   getFocusTargetPoint,
   getObstructedBottomHeight,
+  getObstruction,
   getPolygonCentroid,
   getRecenteredMapCenterPoint,
   getUnobstructedRegion,
@@ -45,15 +46,47 @@ describe('getObstructedBottomHeight', () => {
   });
 });
 
+describe('getObstruction', () => {
+  const canvas = rectangle(66, 1280, 760, 80);
+
+  it('measures a panel docked to the left from the left edge of the map', () => {
+    expect(getObstruction(canvas, rectangle(66, 460, 760, 80))).toEqual({ left: 380, bottom: 0 });
+  });
+
+  it('measures a sheet from the bottom edge, also one narrower than the map', () => {
+    expect(getObstruction(canvas, rectangle(524, 1280, 760, 80))).toEqual({ left: 0, bottom: 236 });
+    expect(getObstruction(canvas, rectangle(524, 968, 760, 392))).toEqual({ left: 0, bottom: 236 });
+  });
+
+  it('ignores a panel beside the map', () => {
+    expect(getObstruction(canvas, rectangle(66, 80, 760, -300))).toEqual({ left: 0, bottom: 0 });
+  });
+});
+
 describe('getUnobstructedRegion', () => {
   it('cuts the obstructed height off the bottom', () => {
-    expect(getUnobstructedRegion({ width: 400, height: 700 }, 300)).toEqual(
+    expect(getUnobstructedRegion({ width: 400, height: 700 }, { left: 0, bottom: 300 })).toEqual(
       rectangle(0, 400, 400, 0),
     );
   });
 
+  it('cuts the width of a docked panel off the left', () => {
+    expect(getUnobstructedRegion({ width: 1200, height: 700 }, { left: 380, bottom: 0 })).toEqual(
+      rectangle(0, 1200, 700, 380),
+    );
+  });
+
+  it('starts below the search and its chips', () => {
+    expect(
+      getUnobstructedRegion({ width: 400, height: 700 }, { left: 0, bottom: 236, top: 108 }),
+    ).toEqual(rectangle(108, 400, 464, 0));
+  });
+
   it('never returns a negative region', () => {
-    expect(getUnobstructedRegion({ width: 400, height: 700 }, 900)).toEqual(
+    expect(getUnobstructedRegion({ width: 300, height: 700 }, { left: 380, bottom: 0 })).toEqual(
+      rectangle(0, 300, 700, 300),
+    );
+    expect(getUnobstructedRegion({ width: 400, height: 700 }, { left: 0, bottom: 900 })).toEqual(
       rectangle(0, 400, 0, 0),
     );
   });

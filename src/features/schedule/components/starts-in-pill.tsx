@@ -2,9 +2,9 @@
 
 import { reminderLabels } from '@/features/schedule/constants/reminder-labels';
 import { programmeLabels } from '@/features/schedule/constants/schedule-labels';
-import { useNow } from '@/features/schedule/hooks/use-now';
 import { slotOf } from '@/features/schedule/utils/programme-utils';
 import { dayKeyOf, formatDuration } from '@/features/schedule/utils/time-utils';
+import { useNow } from '@/hooks/use-now';
 import type { Locale } from '@/types/types';
 import { campInstantOf } from '@/utils/camp-clock';
 import { cn } from '@/utils/tailwindcss-override';

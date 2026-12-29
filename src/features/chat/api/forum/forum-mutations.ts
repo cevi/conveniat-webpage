@@ -19,6 +19,7 @@ import {
   canSeeForumPost,
   findForumPostVisibility,
 } from '@/features/chat/api/forum/forum-visibility';
+import { bumpChatContentChangeSeq } from '@/features/chat/api/utils/bump-chat-content-seq';
 import { syncConversationKernteam } from '@/features/payload-cms/payload-cms/chat-channels/forum-kernteam';
 import { getFunktionDirectory } from '@/features/payload-cms/payload-cms/utils/funktionen';
 import { isImageKeyOfChat } from '@/lib/chat-images';
@@ -924,6 +925,7 @@ export const createForumPostAssignment = trpcBaseProcedure
           postTitle: post.title,
           text: input.note === undefined ? headline : `${headline}: ${input.note}`,
           recipientId: assignee.uuid,
+          isDuty: true,
         });
       }
     });
@@ -1005,6 +1007,7 @@ export const endForumPostAssignment = trpcBaseProcedure
           postTitle: post.title,
           text: assignmentEndedText(user.name)[ctx.locale],
           recipientId: sibling.assigneeId,
+          isDuty: true,
         });
       }
     });
@@ -1108,6 +1111,10 @@ export const moveForumPost = trpcBaseProcedure
       where: { forumPost: { mergedIntoId: post.messageId } },
       data: { chatId: target.uuid },
     });
+    // the post leaves one topic's messages and joins another's, without a new position in
+    // either, see `Chat.contentChangeSeq`
+    await bumpChatContentChangeSeq(prisma, post.chatId);
+    await bumpChatContentChangeSeq(prisma, target.uuid);
     await recordForumAuditEvent(prisma, {
       action: 'MOVED',
       post: { messageId: post.messageId, chatId: target.uuid, title: post.title },
@@ -1131,6 +1138,7 @@ export const moveForumPost = trpcBaseProcedure
           postTitle: post.title,
           text: movedText(post.topicName, target.name)[ctx.locale],
           recipientId: post.senderId,
+          isDuty: false,
         });
       }
     });
@@ -1231,6 +1239,9 @@ export const approveForumPost = trpcBaseProcedure
       where: { messageId: post.messageId },
       data: { approvedAt: new Date(), approvedById: user.uuid },
     });
+    // the post becomes visible to the whole topic without a new position, so the counter
+    // marks the change, see `Chat.contentChangeSeq`
+    await bumpChatContentChangeSeq(prisma, post.chatId);
     await recordForumAuditEvent(prisma, {
       action: 'APPROVED',
       post: { messageId: post.messageId, chatId: post.chatId, title: post.title },

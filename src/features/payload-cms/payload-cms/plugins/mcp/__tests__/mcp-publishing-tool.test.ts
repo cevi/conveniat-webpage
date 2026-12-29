@@ -1,9 +1,10 @@
-import {
-  createPublishingTool,
-  rememberKeyAccessSettings,
-} from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-publishing-tool';
+import { rememberKeyAccessSettings } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
+import { createPublishingTool } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-publishing-tool';
 import type { MCPAccessSettings } from '@payloadcms/plugin-mcp';
 import type { PayloadRequest } from 'payload';
+
+// it loads Payload itself, which Jest cannot, and has no part in the other collections
+jest.mock('@/features/concepts/mcp/publish-concept', () => ({ setConceptPublished: jest.fn() }));
 
 interface Snapshot {
   publishingStatus?: Record<string, { published: boolean; pendingChanges: boolean }>;
@@ -61,6 +62,11 @@ describe('setPublishingStatus', () => {
       id: 'job-1',
       locale: 'de',
       draft: false,
+      // the key, for the audit log
+      context: {
+        mcpKeyAccessSettings: { user, ...MAY_UPDATE_HELPER_JOBS },
+        mcpRequestId: expect.any(String) as string,
+      },
       data: { _status: 'published', _localized_status: { published: true }, _locale: 'de' },
     });
   });

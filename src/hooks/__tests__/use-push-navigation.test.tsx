@@ -6,12 +6,14 @@ import { usePushNavigation } from '@/hooks/use-push-navigation';
 import { assignLocation } from '@/utils/assign-location';
 import { act, renderHook } from '@testing-library/react';
 import type React from 'react';
-import { Suspense, use, useState } from 'react';
+import { Suspense, use, useEffect, useState } from 'react';
 
 jest.mock('@/utils/assign-location', () => ({ assignLocation: jest.fn() }));
 
 const push = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: (): unknown => ({ push }) }));
+// Stable like the App Router's, so callbacks built on it keep their identity across renders.
+const router = { push };
+jest.mock('next/navigation', () => ({ useRouter: (): unknown => router }));
 
 const moveTo = (href: string): void => {
   globalThis.history.replaceState({}, '', href);
@@ -94,6 +96,56 @@ describe('usePushNavigation', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('does not load the page anew when a target opened on mount is still being fetched', async () => {
+    // The app replays a tapped push while the page mounts. StrictMode in development runs the
+    // effects of that mount twice, before the router's transition has rendered.
+    let deliverPayload: (() => void) | undefined;
+    let setNextPage: ((page: Promise<void>) => void) | undefined;
+    const NextPage: React.FC = () => {
+      const [page, setPage] = useState<Promise<void>>();
+      setNextPage = setPage;
+      if (page !== undefined) use(page);
+      return <></>;
+    };
+    const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+      <>
+        <Suspense fallback={<></>}>
+          <NextPage />
+        </Suspense>
+        {children}
+      </>
+    );
+    push.mockImplementation((target: string) => {
+      setNextPage?.(
+        new Promise<void>((resolve) => {
+          deliverPayload = (): void => {
+            moveTo(target);
+            resolve();
+          };
+        }),
+      );
+    });
+    await act(async () => {
+      // Opens the target while mounting, as `useNativePush` does with a replayed tap.
+      renderHook(
+        () => {
+          const { navigateToPushTarget } = usePushNavigation();
+          useEffect(() => navigateToPushTarget('/app/chat/abc'), [navigateToPushTarget]);
+        },
+        { wrapper, reactStrictMode: true },
+      );
+      await Promise.resolve();
+    });
+    expect(assignLocation).not.toHaveBeenCalled();
+
+    await act(async () => {
+      deliverPayload?.();
+      await Promise.resolve();
+    });
+    expect(assignLocation).not.toHaveBeenCalled();
+    expect(localStorage.getItem('pending_push_redirect')).toBeNull();
   });
 
   it('loads the target when the router ends without getting anywhere, and only once', () => {

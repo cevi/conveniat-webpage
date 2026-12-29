@@ -5,10 +5,11 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_WEB_CORE_TEAM: [105],
     CEVIDB_GROUP_TRANSLATION_TEAM: [],
     CEVIDB_GROUP_PROGRAM_TEAM: [],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [],
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
     CEVIDB_GROUP_SAFETY_TEAM: [],
-    CEVIDB_GROUP_FORUM_ZENTRALE: [],
+    CEVIDB_GROUP_LVZ: [],
     BILLING_ADMIN_GROUP_ID: [],
     CEVIDB_GROUP_MATERIAL_TEAM: [],
     CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [],
@@ -107,6 +108,7 @@ const requestFrom = (
 ): PayloadRequest =>
   ({
     payload,
+    context: {},
     headers: new Headers(headers),
     i18n: { language: 'de' },
     user: { id: 'u1', collection: 'users', fullName: 'Admin', groups: [{ id: groupId }] },

@@ -99,6 +99,8 @@ it('stays closed while the editors have written no terms', () => {
   render(<ImageSubmissionFlow texts={{ ...texts, termsFullText: '' }} />);
 
   expect(screen.getByText('Bild-Upload noch nicht offen')).toBeVisible();
+  // the user can do nothing about terms that are missing, so the text does not mention them
+  expect(screen.queryByText(/Bedingungen/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Bilder auswählen' })).toBeNull();
 });
 

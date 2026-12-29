@@ -23,6 +23,17 @@ describe('extractMessageImages', () => {
     ]);
   });
 
+  it('describes the images in German when the language of the reader is missing', () => {
+    const payload = {
+      en: { images: [{ url: '/a.webp', alt: 'An image' }] },
+      de: { images: [{ url: '/a.webp', alt: 'Ein Bild' }] },
+    };
+
+    expect(extractMessageImages(payload, 'fr')).toEqual([
+      { url: '/a.webp', alt: 'Ein Bild', caption: undefined },
+    ]);
+  });
+
   it('keeps the caption when the image has one', () => {
     const payload = {
       de: { images: [{ url: '/a.webp', alt: 'Bild', caption: 'Foto: Cevi' }] },

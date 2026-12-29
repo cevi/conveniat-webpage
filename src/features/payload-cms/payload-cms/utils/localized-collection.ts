@@ -1,7 +1,12 @@
+import { translatedFromField } from '@/features/payload-cms/payload-cms/hooks/outdated-translations';
 import {
   getPublishingStatus,
   storedPublishingStatusField,
 } from '@/features/payload-cms/payload-cms/hooks/publishing-status';
+import {
+  bookkeepingAdmin,
+  noDiffComponent,
+} from '@/features/payload-cms/payload-cms/shared-fields/bookkeeping-admin';
 import { rememberDraftSave } from '@/features/payload-cms/payload-cms/utils/flush-page-cache-on-change';
 import { localizedStatusSchema } from '@/features/payload-cms/payload-cms/utils/localized-status-schema';
 import type { CollectionConfig } from 'payload';
@@ -14,8 +19,17 @@ import type { CollectionConfig } from 'payload';
  * of the collection to use custom components for the Publish button and the publishing status field.
  *
  * @param config The collection configuration to localize
+ * @param options.marksOutdatedTranslations Whether French and English are marked once German has
+ *   changed since they were published
+ * @param options.hasPublicPage Whether a document has a page of its own to share a preview link of
  */
-export const asLocalizedCollection = (config: CollectionConfig): CollectionConfig => {
+export const asLocalizedCollection = (
+  config: CollectionConfig,
+  {
+    marksOutdatedTranslations = false,
+    hasPublicPage = true,
+  }: { marksOutdatedTranslations?: boolean; hasPublicPage?: boolean } = {},
+): CollectionConfig => {
   const editViews = config.admin?.components?.views?.edit;
 
   return {
@@ -59,9 +73,9 @@ export const asLocalizedCollection = (config: CollectionConfig): CollectionConfi
             {
               path: '@/features/payload-cms/payload-cms/components/multi-lang-publishing/publishing-status-client',
             },
-            {
-              path: '@/features/payload-cms/payload-cms/components/qr-code/qr-code',
-            },
+            ...(hasPublicPage
+              ? [{ path: '@/features/payload-cms/payload-cms/components/qr-code/qr-code' }]
+              : []),
             {
               path: '@/features/payload-cms/payload-cms/components/live-preview-restorer',
             },
@@ -84,6 +98,7 @@ export const asLocalizedCollection = (config: CollectionConfig): CollectionConfi
           hidden: true,
           components: {
             Cell: '@/features/payload-cms/payload-cms/components/multi-lang-publishing/publishing-status',
+            Diff: noDiffComponent,
           },
         },
         access: {
@@ -109,17 +124,17 @@ export const asLocalizedCollection = (config: CollectionConfig): CollectionConfi
         // we use a custom JSON schema for the field
         // in order to generate the correct types
         jsonSchema: localizedStatusSchema,
-        admin: {
-          disabled: true,
+        admin: bookkeepingAdmin,
+        hooks: {
+          // a copy starts unpublished in every language, whatever the original is
+          beforeDuplicate: [(): { published: boolean } => ({ published: false })],
         },
       },
 
       {
         name: '_disable_unpublishing',
         type: 'checkbox',
-        admin: {
-          disabled: true,
-        },
+        admin: bookkeepingAdmin,
         localized: false,
         defaultValue: false,
       },
@@ -129,10 +144,24 @@ export const asLocalizedCollection = (config: CollectionConfig): CollectionConfi
         type: 'text',
         required: true,
         localized: true,
-        admin: {
-          disabled: true,
-        },
+        admin: bookkeepingAdmin,
       },
+
+      ...(marksOutdatedTranslations
+        ? [
+            translatedFromField(config.fields),
+            {
+              name: 'outdatedTranslationHint',
+              type: 'ui' as const,
+              admin: {
+                components: {
+                  Field:
+                    '@/features/payload-cms/payload-cms/components/multi-lang-publishing/outdated-translation-hint',
+                },
+              },
+            },
+          ]
+        : []),
 
       // add the existing fields from the original collection
       ...config.fields,

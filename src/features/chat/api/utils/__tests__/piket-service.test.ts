@@ -75,17 +75,17 @@ const payload = {
           id: 'shift-1',
           startTime: new Date(Date.now() - 3_600_000).toISOString(),
           endTime: new Date(Date.now() + 3_600_000).toISOString(),
-          chatTypes: ['SUPPORT_GROUP', 'FORUM'],
+          chatTypes: ['EMERGENCY', 'FORUM'],
           users: [{ id: 'piket-1', fullName: 'Lea Muster' }],
         },
       ],
     }),
 } as unknown as Payload;
 
-const supportChat = (uuid: string, archivedAt: Date | null): Chat => ({
+const emergencyChat = (uuid: string, archivedAt: Date | null): Chat => ({
   uuid,
   status: 'OPEN',
-  type: 'SUPPORT_GROUP',
+  type: 'EMERGENCY',
   archivedAt,
   chatMemberships: [{ userId: 'reporter' }],
 });
@@ -94,13 +94,13 @@ beforeEach(() => {
   messagesInChat = [];
   mockPublish.mockClear();
   chats = [
-    supportChat('open-chat', null),
-    supportChat('archived-chat', new Date(Date.now() - 60_000)),
+    emergencyChat('open-chat', null),
+    emergencyChat('archived-chat', new Date(Date.now() - 60_000)),
   ];
 });
 
 describe('syncPiketMembersToOpenChats', () => {
-  it('adds the piket member to an open support chat', async () => {
+  it('adds the piket member to an open emergency chat', async () => {
     await syncPiketMembersToOpenChats(payload);
 
     const openChat = chats.find((chat) => chat.uuid === 'open-chat');
@@ -129,7 +129,7 @@ describe('syncPiketMembersToOpenChats', () => {
     const membership = { userId: 'piket-1', hasDeleted: true };
     chats = [
       {
-        ...supportChat('conversation', null),
+        ...emergencyChat('conversation', null),
         type: 'FORUM_CONVERSATION',
         chatMemberships: [membership],
       },
@@ -141,7 +141,7 @@ describe('syncPiketMembersToOpenChats', () => {
     expect(mockPublish).not.toHaveBeenCalled();
   });
 
-  it('leaves an archived support chat untouched', async () => {
+  it('leaves an archived emergency chat untouched', async () => {
     await syncPiketMembersToOpenChats(payload);
 
     const archivedChat = chats.find((chat) => chat.uuid === 'archived-chat');

@@ -14,7 +14,6 @@ describe('canHideChat', () => {
     [ChatType.COURSE_GROUP]: [true, true, true],
     [ChatType.FORUM_CONVERSATION]: [true, true, true],
     [ChatType.EMERGENCY]: [false, true, true],
-    [ChatType.SUPPORT_GROUP]: [false, true, true],
     [ChatType.ANNOUNCEMENT]: [false, false, false],
     [ChatType.FORUM]: [false, false, false],
   };
