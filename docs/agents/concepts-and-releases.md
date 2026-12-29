@@ -33,6 +33,9 @@ when one side of it is the app, like a form that asks for more than their concep
 where their own papers contradict each other, that is theirs to sort out. Missing or outdated content,
 on the website, on the map or in their documents, goes on the page only when I ask for it.
 
+A flow, like who does what with a report, is a `:::ablauf` block and never a picture of a diagram:
+readers comment on every box, label and arrow of it, change its texts in place, and it fits a phone.
+
 Pictures for a concept page or a guide follow one rule, which `CONCEPT_FORMAT` in
 `src/features/concepts/mcp/concept-format.ts` spells out for whoever writes through MCP: a blue
 square is a step the page explains, a pink bubble is a comment a reader wrote. Take the screenshot

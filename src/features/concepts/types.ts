@@ -60,6 +60,27 @@ export interface ConceptCell {
   source?: ConceptSource | undefined;
 }
 
+/** A box of a flow. One with an accent is about whom the page is written for. */
+export interface ConceptFlowBox extends ConceptCell {
+  isAccent?: boolean;
+}
+
+/** An answer that leads to a box of its own beside the question. */
+export interface ConceptFlowAnswer {
+  label: ConceptCell;
+  box: ConceptFlowBox;
+  /** the index of the earlier step it leads back to */
+  back?: number;
+}
+
+/** A step of a flow. One with answers is a question. */
+export interface ConceptFlowStep {
+  box: ConceptFlowBox;
+  answers: ConceptFlowAnswer[];
+  /** the answer that leads on to the next step */
+  next?: ConceptCell;
+}
+
 /** A block of a text. One that readers can change on the page knows where it is written. */
 export type ConceptBlock = (
   | { type: 'paragraph'; children: ConceptInline[] }
@@ -71,6 +92,7 @@ export type ConceptBlock = (
   | { type: 'divider' }
   | { type: 'pictures'; pictures: ConceptPicture[] }
   | { type: 'steps'; picture: ConceptPicture; intro: ConceptBlock[]; steps: ConceptStep[] }
+  | { type: 'flow'; steps: ConceptFlowStep[] }
   | ConceptQuestion
   | ConceptTask
   | { type: 'appTeam'; children: ConceptBlock[] }

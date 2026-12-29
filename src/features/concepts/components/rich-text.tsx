@@ -6,6 +6,7 @@ import {
   referenceClassName,
 } from '@/features/concepts/components/concept-styles';
 import { EditableText, isInField } from '@/features/concepts/components/editable-text';
+import { FlowBlock } from '@/features/concepts/components/flow-block';
 import { PictureRow } from '@/features/concepts/components/picture-row';
 import { SectionHeading } from '@/features/concepts/components/section-heading';
 import { StepsBlock } from '@/features/concepts/components/steps-block';
@@ -252,6 +253,9 @@ const Block: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, top
     case 'steps': {
       return <StepsBlock block={block} topicKey={topicKey} />;
     }
+    case 'flow': {
+      return <FlowBlock block={block} topicKey={topicKey} />;
+    }
     default: {
       // a question, a task or a note to the app team stands in a topic itself, never in a text
       return;
@@ -270,8 +274,8 @@ const PlainBlocks: React.FC<{ blocks: ConceptBlock[]; topicKey: string }> = ({
     </Changed>
   ));
 
-/** What cannot be changed in one piece: a table by its cells, pictures by their captions. */
-const HAS_PIECES = new Set<ConceptBlock['type']>(['table', 'pictures', 'steps']);
+/** What cannot be changed in one piece: a table by its cells, a flow by its boxes, pictures by their captions. */
+const HAS_PIECES = new Set<ConceptBlock['type']>(['table', 'pictures', 'steps', 'flow']);
 
 /**
  * The blocks of a text, one below the other, each of which can be changed in place. An open field

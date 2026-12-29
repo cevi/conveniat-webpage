@@ -307,9 +307,9 @@ export const ConceptPagesCollection: CollectionConfig = {
           admin: {
             rows: 18,
             description: {
-              en: 'Starts with “## Title”. Blocks: :::bilder, :::frage{#key}, :::aufgabe{#key}, :::schritte and :::uns, each closed with :::',
-              de: 'Beginnt mit «## Titel». Blöcke: :::bilder, :::frage{#schluessel}, :::aufgabe{#schluessel}, :::schritte und :::uns, jeder mit ::: abgeschlossen',
-              fr: 'Commence par « ## Titre ». Blocs : :::bilder, :::frage{#cle}, :::aufgabe{#cle}, :::schritte et :::uns, chacun fermé par :::',
+              en: 'Starts with “## Title”. Blocks: :::bilder, :::frage{#key}, :::aufgabe{#key}, :::schritte, :::ablauf and :::uns, each closed with :::',
+              de: 'Beginnt mit «## Titel». Blöcke: :::bilder, :::frage{#schluessel}, :::aufgabe{#schluessel}, :::schritte, :::ablauf und :::uns, jeder mit ::: abgeschlossen',
+              fr: 'Commence par « ## Titre ». Blocs : :::bilder, :::frage{#cle}, :::aufgabe{#cle}, :::schritte, :::ablauf et :::uns, chacun fermé par :::',
             },
           },
         },

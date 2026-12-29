@@ -3,7 +3,7 @@
 import { useConcept } from '@/features/concepts/components/concept-context';
 import type { DraftPassage } from '@/features/concepts/utils/draft-store';
 import { PASSAGE_DRAFT } from '@/features/concepts/utils/draft-store';
-import { passageOf, rangesOf } from '@/features/concepts/utils/page-text';
+import { partOf, passageOf, rangesOf } from '@/features/concepts/utils/page-text';
 import type React from 'react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
@@ -19,7 +19,8 @@ const contains = (range: Range, { clientX, clientY }: MouseEvent): boolean =>
   );
 
 /**
- * Marks the passages that have a comment and opens it on a click. The browser paints the marks
+ * Marks the passages that have a comment and opens it on a click; one on a part of a flow without a
+ * comment marks that part. The browser paints the marks
  * over the text, so the text itself is not taken apart; an old browser shows it without them.
  */
 export const usePassageMarks = (): void => {
@@ -68,7 +69,17 @@ export const usePassageMarks = (): void => {
     );
     // where two overlap, the shorter one lies on top
     const hit = hits.toSorted((one, other) => lengthOf(one) - lengthOf(other))[0];
-    if (hit !== undefined) showNote(hit.id);
+    if (hit !== undefined) {
+      showNote(hit.id);
+      return;
+    }
+    // marked like by hand, so the button to comment appears below it
+    const part =
+      isReadOnly || !(event.target instanceof Element) ? undefined : partOf(event.target);
+    if (part === undefined) return;
+    const selection = document.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(part);
   });
   useEffect(() => {
     const onClick = (event: MouseEvent): void => openAt(event);

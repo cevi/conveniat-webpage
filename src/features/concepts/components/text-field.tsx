@@ -31,11 +31,13 @@ const withLineBreak = (value: string, at: number): { value: string; cursor: numb
   return put(at, `\n${space}${bullet ?? `${Number(number) + 1}${dot}`} `);
 };
 
-/** What cannot stand in a piece of one line, or in a cell of a table. */
+/** What cannot stand in a piece of one line, in a cell of a table or on an arrow. */
 const allowedText = (value: string, kind: TextFieldKind): string => {
   if (kind === 'text') return value;
   const line = value.replaceAll(/\s*\n\s*/g, ' ');
-  return kind === 'cell' ? line.replaceAll('|', '/') : line;
+  if (kind === 'cell') return line.replaceAll('|', '/');
+  // behind the colon begins the box the arrow leads to
+  return kind === 'label' ? line.replaceAll(':', '') : line;
 };
 
 /** Keeps the cursor where it was in the text when others write before it. */

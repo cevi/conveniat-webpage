@@ -1,3 +1,4 @@
+import { flowCells } from '@/features/concepts/markdown/flow';
 import {
   numberQuestions,
   parseConcept,
@@ -280,6 +281,66 @@ Farben anpassen
       'Die Liste',
       'Öffnen',
     ]);
+  });
+});
+
+const parseFlow = (list: string): ReturnType<typeof parseConcept> =>
+  parseConcept([{ key: 'forum', markdown: `## Forum\n\n:::ablauf\n${list}\n:::` }]);
+
+describe('a flow', () => {
+  it('reads its questions, the ways to the side, on and back, and where each text is written', () => {
+    const list =
+      '1. **Beitrag** im Forum\n2. Beantwortet?\n   - Nein: **LVZ** fasst nach {betont} {zurück 1}\n   - Ja\n3. Erledigt';
+    const { topics, problems } = parseFlow(list);
+    expect(problems).toEqual([]);
+    const [block] = topics[0]?.blocks ?? [];
+    expect(block).toMatchObject({
+      type: 'flow',
+      steps: [
+        { answers: [] },
+        {
+          answers: [
+            {
+              label: { children: [{ value: 'Nein' }] },
+              box: { isAccent: true, children: [{ type: 'strong' }, { value: ' fasst nach' }] },
+              back: 0,
+            },
+          ],
+          next: { children: [{ value: 'Ja' }] },
+        },
+        { answers: [] },
+      ],
+    });
+    const markdown = `## Forum\n\n:::ablauf\n${list}`;
+    expect(
+      flowCells(block?.type === 'flow' ? block.steps : []).map(({ source }) =>
+        source === undefined ? undefined : markdown.slice(source.start, source.end),
+      ),
+    ).toEqual([
+      '**Beitrag** im Forum',
+      'Beantwortet?',
+      'Nein',
+      '**LVZ** fasst nach',
+      undefined,
+      'Ja',
+      'Erledigt',
+    ]);
+  });
+
+  it.each([
+    ['Nur Text', 'numbered list'],
+    ['1. Allein', 'numbered list'],
+    ['1. Offen?\n   - Ja: Weiter\n2. Ende', 'numbered list'],
+    ['1. Offen?\n   - Ja\n   - Nein\n2. Ende', 'numbered list'],
+    ['1. Offen?\n   - Ja\n2. Ende', 'numbered list'],
+    ['1. Offen?\n   - Ja:\n   - Nein\n2. Ende', 'numbered list'],
+    ['1. Anfang\n2. Offen?\n   - Ja: Gut\n   - Nein', 'numbered list'],
+    ['1. Anfang\n2. Offen?\n   - Ja: Gut {zurück 2}\n   - Nein\n3. Ende', 'leads nowhere'],
+    ['1. Anfang\n2. Ende {zurück 1}', 'leads nowhere'],
+  ])('names what is wrong with %j and still shows its text', (list, problem) => {
+    const { topics, problems } = parseFlow(list);
+    expect(problems.map(({ message }) => message.en).join('\n')).toContain(problem);
+    expect(topics[0]?.blocks).not.toEqual([]);
   });
 });
 
