@@ -537,7 +537,10 @@ Pictures for a concept page or an Anleitung follow one rule, which `CONCEPT_FORM
 `src/features/concepts/mcp/concept-format.ts` spells out for whoever writes through MCP: a blue
 square is a step the page explains, a pink bubble is a comment a reader wrote. Take the screenshot
 bare and let `:::schritte` draw the numbers, never the picture itself. A GIF carries no steps, shows
-one action in at most ten seconds, and starts on a frame that makes sense alone. Pink stands for
+one action in at most ten seconds, and starts on a frame that makes sense alone. When something set in
+the admin panel shows in the app, the GIF has both side by side, the admin panel on the left and the
+app on the right, so the reader sees what the change does. Make one per task, with the few steps in
+words below it, instead of a long text or two separate screenshots. Pink stands for
 what readers wrote, their comments, answers and ticks, and for nothing else, on the page and in the
 PDF: the white sheet is the concept, the pink notes beside it are not. What a reader wrote never goes
 into the sheet as a quote; the decision it led to does, as text of the concept. Readers change the text

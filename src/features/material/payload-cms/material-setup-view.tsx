@@ -119,6 +119,7 @@ export default async function MaterialSetupView({
   initPageResult,
   params,
   searchParams,
+  viewActions,
 }: AdminViewServerProps): Promise<React.ReactElement> {
   const { req, permissions, visibleEntities, locale: adminLocale } = initPageResult;
   const { payload, i18n, user } = req;
@@ -153,6 +154,7 @@ export default async function MaterialSetupView({
       permissions={permissions}
       {...(searchParams === undefined ? {} : { searchParams })}
       {...(user ? { user } : {})}
+      {...(viewActions === undefined ? {} : { viewActions })}
       visibleEntities={visibleEntities}
     >
       <SetStepNav nav={[{ label: title[locale] }]} />
