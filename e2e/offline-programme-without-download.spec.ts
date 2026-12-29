@@ -11,7 +11,7 @@ import {
 } from './fixtures/offline-app-data';
 import { signIn } from './fixtures/sign-in';
 
-test.use({ userAgent: NATIVE_APP_USER_AGENT, serviceWorkers: 'allow' });
+test.use({ userAgent: NATIVE_APP_USER_AGENT });
 
 const programmeTab = (page: Page): ReturnType<Page['locator']> =>
   page.locator('a[href$="/app/schedule"]').first();
