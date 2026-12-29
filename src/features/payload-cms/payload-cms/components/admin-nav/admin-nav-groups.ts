@@ -105,7 +105,7 @@ const ADMIN_VIEW_LINKS: AdminViewLink[] = [
     requiredRoles: FORUM_ZENTRALE_ROLES,
   },
   {
-    // the desk works in the app, which the Kernteam uses on its phone too; see AGENTS.md
+    // the desk works in the app, which the Kernteam uses on its phone too
     path: '/app/forum/zentrale',
     inApp: true,
     label: { de: 'Forum-Zentrale', en: 'Forum Zentrale', fr: 'Zentrale du forum' },
