@@ -203,6 +203,15 @@ describe('EmergencyComponent', () => {
     expect(shown.map((element) => element.textContent)).toEqual(texts);
   });
 
+  it('leads to the page that practises the alarm', async () => {
+    renderEmergency(() => [card]);
+
+    expect(await screen.findByRole('link', { name: /Alarm üben/ })).toHaveAttribute(
+      'href',
+      '/app/emergency/practice',
+    );
+  });
+
   it('leaves out the heading of a section without cards', async () => {
     renderEmergency(() => [card]);
 

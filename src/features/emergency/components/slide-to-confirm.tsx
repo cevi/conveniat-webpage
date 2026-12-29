@@ -7,6 +7,8 @@ interface ConfirmationSliderProperties {
   text?: string;
   pendingText?: string;
   confirmedText?: string;
+  /** looks unlike the real one: nobody may take the one for the other */
+  isPractice?: boolean;
 }
 
 export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
@@ -14,6 +16,7 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
   text = 'Slide to confirm',
   pendingText = 'Processing...',
   confirmedText = 'Confirmed!',
+  isPractice = false,
 }) => {
   const trackReference = useRef<HTMLDivElement>(null);
   const handleReference = useRef<HTMLDivElement>(null);
@@ -231,7 +234,8 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
           'relative flex h-16 cursor-grab items-center rounded-full transition-all duration-500',
           {
             'bg-conveniat-green': isConfirmed,
-            'bg-red-600 hover:bg-red-700': !isConfirmed,
+            'bg-red-600 hover:bg-red-700': !isConfirmed && !isPractice,
+            'border-conveniat-green border-2 border-dashed bg-white': !isConfirmed && isPractice,
             'cursor-not-allowed': isProcessing,
           },
         )}
@@ -256,6 +260,7 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
         <div
           className={cn('absolute left-2 h-12 w-12 rounded-full', {
             'animate-ping bg-red-400 opacity-50': !isConfirmed && isAnimating && !isProcessing,
+            'bg-tint-line': !isConfirmed && isAnimating && !isProcessing && isPractice,
           })}
         ></div>
 
@@ -267,19 +272,29 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
               'left-2': isConfirmed,
               'absolute left-2': !isConfirmed,
               'animate-jump-x': !isConfirmed && isAnimating && !isProcessing,
+              'bg-conveniat-green': !isConfirmed && isPractice,
             },
           )}
         >
-          {!isConfirmed && isAnimating && !isProcessing && (
+          {!isConfirmed && isAnimating && !isProcessing && !isPractice && (
             <div className="bg-quiet absolute inset-0 animate-pulse rounded-full opacity-50"></div>
           )}
 
           {isConfirmed && <Check className="text-conveniat-green relative z-10" size={24} />}
           {!isConfirmed && isProcessing && (
-            <LoaderCircle className="relative z-10 animate-spin text-red-700" size={24} />
+            <LoaderCircle
+              className={cn(
+                'relative z-10 animate-spin',
+                isPractice ? 'text-white' : 'text-red-700',
+              )}
+              size={24}
+            />
           )}
           {!isConfirmed && !isProcessing && (
-            <ChevronRight className="relative z-10 text-red-700" size={24} />
+            <ChevronRight
+              className={cn('relative z-10', isPractice ? 'text-white' : 'text-red-700')}
+              size={24}
+            />
           )}
         </div>
 
@@ -288,6 +303,7 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
             'pointer-events-none absolute left-1/2 -translate-x-1/2 transform text-base font-semibold text-white',
             {
               'opacity-100': isConfirmed,
+              'text-conveniat-green': !isConfirmed && isPractice,
             },
           )}
         >
