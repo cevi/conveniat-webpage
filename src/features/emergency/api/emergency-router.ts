@@ -1,11 +1,11 @@
 import type { AlertedTeam } from '@/features/emergency/api/alert-recipients';
 import { findAlertRecipients } from '@/features/emergency/api/alert-recipients';
 import type { EmergencyCardDto } from '@/features/emergency/api/emergency-card-dto';
-import { toEmergencyCardDto } from '@/features/emergency/api/emergency-card-dto';
+import { findEmergencyCards } from '@/features/emergency/api/emergency-cards';
+import { getEmergencyContacts } from '@/features/emergency/api/emergency-contacts';
 import { getAlertSettingsCached } from '@/features/payload-cms/api/cached-globals';
 import { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
-import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
-import type { AlertSetting, EmergencyCard } from '@/features/payload-cms/payload-types';
+import type { AlertSetting } from '@/features/payload-cms/payload-types';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT } from '@/lib/chat-shared';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import type { Prisma } from '@/lib/prisma/client';
@@ -24,6 +24,7 @@ import { createTRPCRouter, publicProcedure, trpcBaseProcedure } from '@/trpc/ini
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
 import { rateLimit } from '@/trpc/middleware/rate-limit';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import type { EmergencyContact } from '@/utils/emergency-contact';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
 import { TRPCError } from '@trpc/server';
@@ -155,44 +156,16 @@ export const emergencyRouter = createTRPCRouter({
     return await getAlertSettingsCached(ctx.locale, false, 'de'); // fallback to german
   }),
 
-  getEmergencyCards: publicProcedure.query(async ({ ctx }): Promise<EmergencyCardDto[]> => {
-    const payloadAPI = await getPayload({ config });
-    const findPublishedIn = async (locale: Locale): Promise<EmergencyCard[]> => {
-      const { docs } = await payloadAPI.find({
-        collection: 'emergency-cards',
-        limit: 100,
-        depth: 1, // populates the documents and images, which is all the card renders
-        locale,
-        // for the PDFs and the names of the numbers, which a language may lack; a card published in
-        // a language has its texts in it
-        fallbackLocale: LOCALE.DE,
-        draft: false,
-        // Documents carry their own permissions. Without this the local API populates every
-        // linked document, and a restricted one would show up on the card for everybody.
-        overrideAccess: false,
-        where: {
-          _localized_status: {
-            equals: { published: true },
-          },
-        },
-      });
-      return docs;
-    };
-    // a card that is not published in the reader's language is shown in German
-    const [german, translated] = await Promise.all([
-      findPublishedIn(LOCALE.DE),
-      ctx.locale === LOCALE.DE ? [] : findPublishedIn(ctx.locale),
-    ]);
-    const translatedIds = new Set(translated.map((card) => card.id));
-    // Sorted here and not in the query: Payload fills in the default order of a card that has none
-    // stored, while MongoDB would put that card before all others. Ties are newest first.
-    return [...translated, ...german.filter((card) => !translatedIds.has(card.id))]
-      .toSorted(
-        (first, second) =>
-          first.order - second.order || second.createdAt.localeCompare(first.createdAt),
-      )
-      .map((card) => toEmergencyCardDto(card));
-  }),
+  getEmergencyCards: publicProcedure.query(
+    async ({ ctx }): Promise<EmergencyCardDto[]> => await findEmergencyCards(ctx.locale),
+  ),
+
+  /** Asks for the locale, because the onboarding knows the language before the cookie holds it. */
+  getEmergencyContacts: publicProcedure
+    .input(z.object({ locale: z.enum(['de', 'en', 'fr']) }))
+    .query(
+      async ({ input }): Promise<EmergencyContact[]> => await getEmergencyContacts(input.locale),
+    ),
 
   newAlert: trpcBaseProcedure
     .input(newAlertSchema)

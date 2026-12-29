@@ -95,6 +95,13 @@ export const syncEmergencyOffline = async ({ trpc, queryClient }: TrpcQueries): 
     // eslint-disable-next-line unicorn/no-useless-undefined
     await queryClient.query(trpc.emergency.getAlertSettings.queryOptions(undefined));
 
+    // the numbers for the address book, which the settings show; the locale is part of their key
+    await Promise.all(
+      (['de', 'en', 'fr'] as const).map((locale) =>
+        queryClient.query(trpc.emergency.getEmergencyContacts.queryOptions({ locale })),
+      ),
+    );
+
     // 2. Fetch and cache emergency cards
 
     const emergencyCards = await queryClient.query(trpc.emergency.getEmergencyCards.queryOptions());
