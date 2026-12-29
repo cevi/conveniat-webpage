@@ -462,12 +462,12 @@ describe('an announcement with a target', () => {
 describe('LocationMessage', () => {
   const location = messageOf({ location: { latitude: 46.5, longitude: 8.3 } }, 'LOCATION_MSG');
 
-  it('shows the location as a card that opens it on a map outside the app', () => {
+  it('shows the location as a card that opens it on the Karte', () => {
     render(<LocationMessage message={location} />);
 
     const card = screen.getByRole('link', { name: /Standort/ });
-    expect(card.getAttribute('href')).toContain('mlat=46.5&mlon=8.3');
-    expect(card.getAttribute('target')).toBe('_blank');
+    expect(card.getAttribute('href')).toBe('/app/map?position=46.500000,8.300000');
+    expect(card.getAttribute('target')).toBeNull();
   });
 
   it('keeps the coordinates readable on a device that cannot draw a map', async () => {
