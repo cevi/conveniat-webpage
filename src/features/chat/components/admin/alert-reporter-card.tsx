@@ -1,109 +1,129 @@
-import { useTRPC } from '@/trpc/client';
+import {
+  iconButtonClasses,
+  outlineButtonClasses,
+} from '@/features/chat/components/admin/admin-chat-styles';
+import { useAlertReporter } from '@/features/chat/hooks/use-alert-reporter';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { formatInternationalPhoneNumber } from '@/utils/international-phone-number';
 import { cn } from '@/utils/tailwindcss-override';
-import { useQuery } from '@tanstack/react-query';
-import { Phone } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { BriefcaseBusiness, Phone, Tent } from 'lucide-react';
 import type React from 'react';
 
-const titleText: StaticTranslationString = {
-  de: 'Wer hat den Alarm ausgelöst',
-  en: 'Who raised the alarm',
-  fr: 'Qui a déclenché l’alerte',
+const raisedByText: StaticTranslationString = {
+  de: '{name} hat alarmiert',
+  en: '{name} raised the alarm',
+  fr: '{name} a déclenché l’alerte',
 };
 
-const labels = {
-  name: { de: 'Name', en: 'Name', fr: 'Nom' },
-  hof: { de: 'Hof', en: 'Hof', fr: 'Hof' },
-  funktion: { de: 'Funktion', en: 'Function', fr: 'Fonction' },
-  phone: { de: 'Handy', en: 'Mobile', fr: 'Portable' },
-} satisfies Record<string, StaticTranslationString>;
-
-const noHofText: StaticTranslationString = {
-  de: 'Keinem Hof zugeteilt',
-  en: 'Not assigned to a Hof',
-  fr: 'Attribué·e à aucun Hof',
+const callText: StaticTranslationString = { de: 'Anrufen', en: 'Call', fr: 'Appeler' };
+const callPersonText: StaticTranslationString = {
+  de: '{name} anrufen',
+  en: 'Call {name}',
+  fr: 'Appeler {name}',
 };
 
+const funktionLabel: StaticTranslationString = { de: 'Funktion', en: 'Function', fr: 'Fonction' };
 const noFunktionText: StaticTranslationString = {
   de: 'Keine Funktion im Lager',
   en: 'No function at the camp',
   fr: 'Aucune fonction au camp',
 };
 
+const hofLabel: StaticTranslationString = { de: 'Hof', en: 'Hof', fr: 'Hof' };
+const noHofText: StaticTranslationString = {
+  de: 'Keinem Hof zugeteilt',
+  en: 'Not assigned to a Hof',
+  fr: 'Attribué·e à aucun Hof',
+};
+
 const noPhoneText: StaticTranslationString = {
-  de: 'Nicht hinterlegt',
-  en: 'Not left',
-  fr: 'Non renseigné',
+  de: 'Keine Handynummer hinterlegt',
+  en: 'No mobile number left',
+  fr: 'Aucun numéro de portable renseigné',
 };
-
 const phoneHiddenText: StaticTranslationString = {
-  de: 'Sieht nur die Einsatzzentrale',
-  en: 'Only the Einsatzzentrale sees it',
-  fr: 'Visible seulement pour l’Einsatzzentrale',
+  de: 'Die Handynummer sieht nur die Einsatzzentrale',
+  en: 'Only the Einsatzzentrale sees the mobile number',
+  fr: 'Seule l’Einsatzzentrale voit le numéro de portable',
 };
 
-const Fact: React.FC<{ label: string; isMissing?: boolean; children: React.ReactNode }> = ({
+const Fact: React.FC<{ icon: LucideIcon; label: string; value: string; emptyText: string }> = ({
+  icon: Icon,
   label,
-  isMissing = false,
-  children,
+  value,
+  emptyText,
 }) => (
-  <>
-    <dt className="text-(--theme-elevation-600)">{label}</dt>
-    <dd
-      className={cn('m-0 min-w-0 wrap-anywhere', {
-        'text-(--theme-elevation-600)': isMissing,
-        'font-medium': !isMissing,
-      })}
-    >
-      {children}
-    </dd>
-  </>
+  <div className="flex gap-[8px] py-[2px]">
+    <Icon className="mt-[2px] size-[16px] shrink-0 text-(--theme-elevation-600)" aria-hidden />
+    <span className={cn('min-w-0 wrap-anywhere', { 'text-(--theme-elevation-600)': value === '' })}>
+      <span className="sr-only">{label}: </span>
+      {value === '' ? emptyText : value}
+    </span>
+  </div>
 );
 
+interface AlertReporterProperties {
+  chatId: string;
+  locale: Locale;
+}
+
 /** Who raised the alert, with the number they left to be called back on. */
-export const AlertReporterCard: React.FC<{ chatId: string; locale: Locale }> = ({
-  chatId,
-  locale,
-}) => {
-  const trpc = useTRPC();
-  const { data: reporter } = useQuery(
-    trpc.admin.getAlertReporter.queryOptions(
-      { chatId },
-      // a private number stays out of the cache the browser keeps on its disk
-      { meta: { persist: false }, staleTime: 0 },
-    ),
-  );
+export const AlertReporterCard: React.FC<AlertReporterProperties> = ({ chatId, locale }) => {
+  const reporter = useAlertReporter(chatId);
   if (!reporter) return <></>;
 
   const { name, hof, funktion, phoneNumber } = reporter;
   return (
-    <section
-      aria-label={titleText[locale]}
-      className="ph-no-capture mt-[12px] rounded-[8px] bg-(--theme-elevation-50) px-[12px] py-[10px]"
-    >
-      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-[14px] gap-y-[4px]">
-        <Fact label={labels.name[locale]}>{name}</Fact>
-        <Fact label={labels.hof[locale]} isMissing={hof === ''}>
-          {hof === '' ? noHofText[locale] : hof}
-        </Fact>
-        <Fact label={labels.funktion[locale]} isMissing={funktion === ''}>
-          {funktion === '' ? noFunktionText[locale] : funktion}
-        </Fact>
-        <Fact label={labels.phone[locale]} isMissing={typeof phoneNumber !== 'string'}>
-          {typeof phoneNumber === 'string' ? (
-            <a
-              href={`tel:${phoneNumber}`}
-              className="-my-[10px] inline-flex items-center gap-[6px] py-[10px] font-semibold text-(--theme-elevation-800) tabular-nums underline underline-offset-2"
-            >
-              <Phone className="size-[14px]" aria-hidden />
+    <section className="ph-no-capture mx-[8px] mb-[12px] rounded-[10px] border border-solid border-(--theme-elevation-150) px-[14px] py-[12px] text-[14px] leading-[20px]">
+      <h3 className="m-0 mb-[6px] text-[14px] leading-[20px] font-semibold wrap-anywhere">
+        {raisedByText[locale].replace('{name}', () => name)}
+      </h3>
+      <Fact
+        icon={BriefcaseBusiness}
+        label={funktionLabel[locale]}
+        value={funktion}
+        emptyText={noFunktionText[locale]}
+      />
+      <Fact icon={Tent} label={hofLabel[locale]} value={hof} emptyText={noHofText[locale]} />
+      <div className="mt-[10px] flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[8px] border-0 border-t border-solid border-(--theme-elevation-150) pt-[10px]">
+        {typeof phoneNumber === 'string' ? (
+          <>
+            <span className="font-semibold whitespace-nowrap tabular-nums">
               {formatInternationalPhoneNumber(phoneNumber)}
+            </span>
+            <a href={`tel:${phoneNumber}`} className={cn(outlineButtonClasses, 'no-underline')}>
+              <Phone className="size-[16px]" aria-hidden />
+              {callText[locale]}
             </a>
-          ) : (
-            (phoneNumber === null ? noPhoneText : phoneHiddenText)[locale]
-          )}
-        </Fact>
-      </dl>
+          </>
+        ) : (
+          <span className="text-(--theme-elevation-600)">
+            {(phoneNumber === null ? noPhoneText : phoneHiddenText)[locale]}
+          </span>
+        )}
+      </div>
     </section>
+  );
+};
+
+/** Calls whoever raised the alert, from the header, where it stays while the messages scroll. */
+export const CallReporterButton: React.FC<AlertReporterProperties> = ({ chatId, locale }) => {
+  const reporter = useAlertReporter(chatId);
+  if (typeof reporter?.phoneNumber !== 'string') return <></>;
+
+  const label = callPersonText[locale].replace('{name}', () => reporter.name);
+  return (
+    <a
+      href={`tel:${reporter.phoneNumber}`}
+      aria-label={label}
+      title={label}
+      className={cn(
+        iconButtonClasses,
+        'ph-no-capture bg-(--theme-elevation-800) text-(--theme-elevation-0) hover:bg-(--theme-elevation-700)',
+      )}
+    >
+      <Phone className="size-[18px]" aria-hidden />
+    </a>
   );
 };
