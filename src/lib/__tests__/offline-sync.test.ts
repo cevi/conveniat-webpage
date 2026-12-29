@@ -29,6 +29,7 @@ const createServer = (): {
     'chat.infiniteMessages': jest.fn().mockResolvedValue({ items: [], nextCursor: undefined }),
     'chat.getFeatureFlags': jest.fn().mockResolvedValue({}),
     'emergency.getAlertSettings': jest.fn().mockResolvedValue({}),
+    'emergency.getEmergencyContacts': jest.fn().mockResolvedValue([]),
     'emergency.getEmergencyCards': jest.fn().mockResolvedValue([
       {
         id: 'card-1',
