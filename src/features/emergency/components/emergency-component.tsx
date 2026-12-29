@@ -210,8 +210,6 @@ export const EmergencyComponent: React.FC = () => {
   const isOnline = useOnlineStatus();
   const locale = useCurrentLocale(i18nConfig) as Locale;
 
-  // set once the Einsatzzentrale was called, by the app or by hand
-  const hasCalledReference = useRef(false);
   const isOnScreenReference = useIsOnScreen();
 
   const router = useRouter();
@@ -391,16 +389,24 @@ export const EmergencyComponent: React.FC = () => {
     }
   };
 
-  /** Calls the Einsatzzentrale once per alarm. 112 is only ever dialled by hand. */
-  const callOnce = (): void => {
-    const { emergencyPhoneNumber: number, callAfterAlert } = latestSettings() ?? {};
-    if (hasCalledReference.current || number === undefined || callAfterAlert === false) return;
-    hasCalledReference.current = true;
-    startPhoneCall(phoneNumberToTelHref(number));
-  };
-
   const handleAlarmTrigger = (): Promise<void> => {
-    hasCalledReference.current = false;
+    const call = new AbortController();
+    /** Calls the Einsatzzentrale once per alarm. 112 is only ever dialled by hand. */
+    const callOnce = (): void => {
+      const { emergencyPhoneNumber: number, callAfterAlert } = latestSettings() ?? {};
+      if (call.signal.aborted || number === undefined || callAfterAlert === false) return;
+      call.abort();
+      startPhoneCall(phoneNumberToTelHref(number));
+    };
+    // whoever taps a number is calling already, here or in the chat that opens after the alarm
+    document.addEventListener(
+      'click',
+      ({ target }) => {
+        if (target instanceof Element && target.closest('a[href^="tel:"]')) call.abort();
+      },
+      { capture: true, signal: call.signal },
+    );
+
     const latestCall = setTimeout(callOnce, CALL_AT_THE_LATEST_MS);
     const position = currentPosition();
     const alarm = raiseAlarm(position);
@@ -409,12 +415,9 @@ export const EmergencyComponent: React.FC = () => {
     void Promise.allSettled([alarm, position]).then(() => {
       clearTimeout(latestCall);
       callOnce();
+      call.abort();
     });
     return alarm;
-  };
-
-  const markCalled = (): void => {
-    hasCalledReference.current = true;
   };
 
   // while the session is still loading the slider shows: it falls back to the call button itself
@@ -488,7 +491,6 @@ export const EmergencyComponent: React.FC = () => {
           {/* the whole row dials, so a shaking thumb hits it */}
           <a
             href={emergencyPhoneHref}
-            onClick={markCalled}
             aria-label={`${emergencyPhoneName}, ${emergencyPhoneNumber}: ${callText[locale]}`}
             className={cn(listRowClassName(), 'min-h-[62px] px-3.5')}
           >
@@ -529,7 +531,6 @@ export const EmergencyComponent: React.FC = () => {
               </p>
               <a
                 href={emergencyPhoneHref}
-                onClick={markCalled}
                 className="flex h-16 w-full items-center justify-center rounded-full bg-red-600 text-lg font-bold text-white hover:bg-red-700"
               >
                 {/* the number itself stands at the top, whatever the scroll position */}

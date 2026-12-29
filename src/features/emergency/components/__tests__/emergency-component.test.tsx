@@ -523,6 +523,23 @@ describe('EmergencyComponent', () => {
       expect(mockStartPhoneCall).not.toHaveBeenCalled();
     });
 
+    it('does not call when the person taps the number in the chat that opened', async () => {
+      mockGeolocation();
+      const { unmount } = await show(
+        () => number,
+        () => raised,
+      );
+      slideToTheEnd();
+      await wait(1500);
+      expect(mockPush).toHaveBeenCalledWith('/app/chat/c1');
+
+      unmount();
+      render(<a href="tel:+41440000000">Anrufknopf im Chat</a>);
+      fireEvent.click(screen.getByText('Anrufknopf im Chat'));
+      await wait(2500);
+      expect(mockStartPhoneCall).not.toHaveBeenCalled();
+    });
+
     it('calls but does not open the chat when the person has left the page', async () => {
       const { newAlert, answer } = slowAlarm();
       const { unmount } = await show(() => number, newAlert);
