@@ -4,11 +4,14 @@ import { CONCEPT_PATH } from '@/features/concepts/constants';
 import { topicAnchor } from '@/features/concepts/markdown/anchors';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import { visibleTopics } from '@/features/concepts/markdown/visible-topics';
+import type { ConceptHelpEntry } from '@/features/concepts/payload-cms/components/concept-help-menu';
+import { ConceptHelpMenu } from '@/features/concepts/payload-cms/components/concept-help-menu';
 import type { ConceptHelpTopic } from '@/features/concepts/payload-cms/concept-help-topics';
 import { conceptHelpTopicsOf } from '@/features/concepts/payload-cms/concept-help-topics';
+import { CONCEPT_PAGE_NAMES } from '@/features/concepts/payload-cms/concept-page-names';
 import { getUserGroups } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
-import type { StaticTranslationString } from '@/types/types';
+import type { Locale, StaticTranslationString } from '@/types/types';
 import { Button } from '@payloadcms/ui';
 import { ExternalLinkIcon } from 'lucide-react';
 import type { BasePayload, ServerProps } from 'payload';
@@ -20,27 +23,33 @@ const label: StaticTranslationString = {
   fr: 'Guide et infos',
 };
 
-/** The first topic that is on its page right now and that the user may read. */
-const findReadableTopic = async (
+/** The topics that are on their page right now and that the user may read. */
+const findReadableTopics = async (
   topics: readonly ConceptHelpTopic[],
   payload: BasePayload,
   user: ServerProps['user'],
-): Promise<{ url: string; title: string } | undefined> => {
+  locale: Locale,
+): Promise<ConceptHelpEntry[]> => {
   const reader = { group_ids: getUserGroups(user).map(({ id }) => id) };
-  for (const { page: slug, topic: key } of topics) {
-    const page = await findPublishedConcept(payload, slug);
-    if (page === undefined || !maySeeConcept(page, reader)) continue;
-    const stored = page.topics?.filter((topic) => topic.key === key);
-    const [topic] = visibleTopics(parseConcept(stored));
-    if (topic === undefined) continue;
-    return { url: `${CONCEPT_PATH}/${slug}#${topicAnchor(key)}`, title: topic.title };
-  }
-  return undefined;
+  const entries = await Promise.all(
+    topics.map(async ({ page: slug, topic: key }) => {
+      const page = await findPublishedConcept(payload, slug);
+      if (page === undefined || !maySeeConcept(page, reader)) return [];
+      const stored = page.topics?.filter((topic) => topic.key === key);
+      return visibleTopics(parseConcept(stored)).map(({ title }) => ({
+        url: `${CONCEPT_PATH}/${slug}#${topicAnchor(key)}`,
+        pageName: CONCEPT_PAGE_NAMES[slug][locale],
+        title,
+      }));
+    }),
+  );
+  return entries.flat();
 };
 
 /**
- * The button in the header of an admin page that opens the topic of a concept page explaining it.
- * It is missing where nothing explains the page to this user, so it never leads to a refusal.
+ * The button in the header of an admin page that opens the topic of a concept page explaining it,
+ * or a menu when there are several. It is missing where nothing explains the page to this user, so
+ * it never leads to a refusal.
  */
 const ConceptHelpLink = async ({
   i18n,
@@ -51,10 +60,13 @@ const ConceptHelpLink = async ({
   if (!environmentVariables.FEATURE_ENABLE_CONCEPT_PAGES) return undefined;
   const segments = params?.['segments'];
   const topics = conceptHelpTopicsOf(Array.isArray(segments) ? segments : []);
-  const topic = await findReadableTopic(topics, payload, user);
+  const locale = getAdminLocale(i18n);
+  const entries = await findReadableTopics(topics, payload, user, locale);
+  const [topic] = entries;
   if (topic === undefined) return undefined;
 
-  const text = label[getAdminLocale(i18n)];
+  const text = label[locale];
+  if (entries.length > 1) return <ConceptHelpMenu label={text} entries={entries} />;
   return (
     <Button
       el="anchor"

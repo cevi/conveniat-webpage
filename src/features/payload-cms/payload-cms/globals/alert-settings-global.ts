@@ -25,11 +25,65 @@ export const AlertSettingsGlobal: GlobalConfig = {
   },
   fields: [
     {
+      name: 'callAfterAlert',
+      type: 'checkbox',
+      defaultValue: true,
+      label: {
+        en: 'Start the call',
+        de: 'Anruf starten',
+        fr: 'Lancer l’appel',
+      },
+      admin: {
+        description: {
+          en: 'After sliding, the phone calls the emergency phone number below. Most phones ask once before they dial.',
+          de: 'Nach dem Schieben ruft das Handy die Notfall-Telefonnummer unten an. Die meisten Handys fragen vorher einmal nach.',
+          fr: 'Après le glissement, le téléphone appelle le numéro d’urgence ci-dessous. La plupart des téléphones demandent une confirmation.',
+        },
+      },
+    },
+    {
+      name: 'openChatAfterAlert',
+      type: 'checkbox',
+      defaultValue: true,
+      label: {
+        en: 'Open the chat',
+        de: 'Chat öffnen',
+        fr: 'Ouvrir le chat',
+      },
+      admin: {
+        description: {
+          en: 'The app shows the chat of the alert. When off, the chat still exists and is in the list of chats.',
+          de: 'Die App zeigt den Chat des Alarms. Wenn inaktiv, gibt es den Chat trotzdem, er steht in der Chatliste.',
+          fr: 'L’app affiche le chat de l’alerte. Si désactivé, le chat existe quand même et se trouve dans la liste des chats.',
+        },
+      },
+    },
+    {
+      name: 'askQuestionsAfterAlert',
+      type: 'checkbox',
+      defaultValue: false,
+      label: {
+        en: 'Ask questions in the chat',
+        de: 'Rückfragen im Chat stellen',
+        fr: 'Poser des questions dans le chat',
+      },
+      admin: {
+        description: {
+          en: 'The chat asks the questions below, and shows the final message with the phone number after the last answer. When off, it shows them right away.',
+          de: 'Der Chat stellt die Fragen unten und zeigt nach der letzten Antwort die abschliessende Nachricht mit der Telefonnummer. Wenn inaktiv, zeigt er sie sofort.',
+          fr: 'Le chat pose les questions ci-dessous et affiche le message final avec le numéro de téléphone après la dernière réponse. Si désactivé, il les affiche immédiatement.',
+        },
+      },
+    },
+    {
       name: 'questions',
       type: 'array',
       labels: {
         singular: { en: 'Question', de: 'Frage', fr: 'Question' },
         plural: { en: 'Questions', de: 'Fragen', fr: 'Questions' },
+      },
+      admin: {
+        condition: (data): boolean => data['askQuestionsAfterAlert'] === true,
       },
       fields: [
         {
