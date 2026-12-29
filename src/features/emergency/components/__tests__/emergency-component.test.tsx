@@ -18,9 +18,17 @@ jest.mock(
 jest.mock('@/features/payload-cms/components/content-blocks/lexical-rich-text-section', () => ({
   LexicalRichTextSection: (): null => null,
 }));
-jest.mock('next/navigation', () => ({ useRouter: (): object => ({ push: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: (): object => ({ push: mockPush }) }));
+const mockStartPhoneCall = jest.fn();
+jest.mock('@/features/emergency/utils/start-phone-call', () => ({
+  startPhoneCall: (...args: unknown[]): unknown => mockStartPhoneCall(...args),
+}));
 jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
-jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => 'authenticated' }));
+let authStatus = 'authenticated';
+jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => authStatus }));
+const mockGetSession = jest.fn();
+jest.mock('next-auth/react', () => ({ getSession: (): unknown => mockGetSession() }));
 jest.mock('@/hooks/use-online-status', () => ({
   useOnlineStatus: (): boolean => isOnline,
   recheckNetwork: jest.fn(),
@@ -59,6 +67,39 @@ const renderEmergency = (
   render(<EmergencyComponent />, { wrapper: testTrpc.wrapper });
   return testTrpc;
 };
+
+const slideToTheEnd = (): void => {
+  fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' });
+};
+
+const raised = { success: true, redirectUrl: '/app/chat/c1', chatId: 'c1' };
+
+/** An alarm the server answers only when told to. */
+const slowAlarm = (): { newAlert: ProcedureHandler; answer: () => void } => {
+  const { promise, resolve } = Promise.withResolvers<object>();
+  return {
+    newAlert: () => promise,
+    answer: () => resolve(raised),
+  };
+};
+
+/** A phone that says where it is once `locate` is called, like after the person allowed it. */
+const mockGeolocation = (): { locate: () => void } => {
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  const position = { coords: { latitude: 47.35, longitude: 8.72 }, timestamp: 0 };
+  Object.defineProperty(navigator, 'geolocation', {
+    value: {
+      getCurrentPosition: (onSuccess: (found: object) => void): void => {
+        void promise.then(() => onSuccess({ ...position, toJSON: () => position }));
+      },
+    },
+    configurable: true,
+  });
+  return { locate: () => resolve(true) };
+};
+
+const wait = (milliseconds: number): Promise<void> =>
+  act(() => jest.advanceTimersByTimeAsync(milliseconds));
 
 describe('EmergencyComponent', () => {
   afterEach(() => {
@@ -255,5 +296,261 @@ describe('EmergencyComponent', () => {
     expect(screen.getByText('Infos und Lagerregeln')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Hitzschlag/ }));
     expect(screen.getByRole('dialog', { name: 'Hitzschlag' })).toBeInTheDocument();
+  });
+
+  describe('the slider', () => {
+    /** Shows the page with the settings loaded, or without them when `isLoaded` is false. */
+    const show = async (
+      getAlertSettings: ProcedureHandler,
+      newAlert: ProcedureHandler,
+      isLoaded = getAlertSettings !== fail,
+    ): Promise<ReturnType<typeof createTestTrpc> & { unmount: () => void; again: () => void }> => {
+      const testTrpc = createTestTrpc({
+        'emergency.getEmergencyCards': () => [card],
+        'emergency.getAlertSettings': getAlertSettings,
+        'emergency.newAlert': newAlert,
+        'emergency.addAlertLocation': addAlertLocation,
+        'chat.chatDetails': () => null,
+        'chat.infiniteMessages': () => ({ items: [], nextCursor: undefined }),
+      });
+      const { unmount, rerender } = render(<EmergencyComponent />, { wrapper: testTrpc.wrapper });
+      await screen.findByText('Verletzte Person');
+      await screen.findByText(isLoaded ? 'Einsatzzentrale' : 'Notruf');
+      return { ...testTrpc, unmount, again: () => rerender(<EmergencyComponent />) };
+    };
+    const addAlertLocation = jest.fn();
+    const slide = async (
+      getAlertSettings: ProcedureHandler,
+      newAlert: ProcedureHandler = () => raised,
+    ): Promise<void> => {
+      await show(getAlertSettings, newAlert);
+      slideToTheEnd();
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers({ advanceTimers: true });
+      mockPush.mockClear();
+      mockStartPhoneCall.mockClear();
+      addAlertLocation.mockClear();
+      authStatus = 'authenticated';
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      Reflect.deleteProperty(navigator, 'geolocation');
+    });
+
+    const number = { emergencyPhoneNumber: '+41 44 000 00 00' };
+
+    it('raises the alarm, calls the Einsatzzentrale and opens the chat', async () => {
+      await slide(() => number);
+
+      await waitFor(() => expect(mockStartPhoneCall).toHaveBeenCalledWith('tel:+41440000000'));
+      expect(mockPush).toHaveBeenCalledWith('/app/chat/c1');
+    });
+
+    it('only opens the chat when the call is switched off', async () => {
+      await slide(() => ({ ...number, callAfterAlert: false }));
+
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/app/chat/c1'));
+      expect(mockStartPhoneCall).not.toHaveBeenCalled();
+    });
+
+    it('stays on the page when the chat is not to open, and says that the alarm is out', async () => {
+      await slide(() => ({ ...number, openChatAfterAlert: false }));
+
+      expect(await screen.findByText('Alarm wurde ausgelöst')).toBeInTheDocument();
+      expect(mockStartPhoneCall).toHaveBeenCalledTimes(1);
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it('calls also when the alarm could not be sent', async () => {
+      await slide(() => number, fail);
+
+      await wait(8000);
+      expect(await screen.findByText('Alarm fehlgeschlagen – bitte anrufen')).toBeInTheDocument();
+      expect(mockStartPhoneCall).toHaveBeenCalledWith('tel:+41440000000');
+    });
+
+    it('never calls 112 by itself', async () => {
+      await slide(fail);
+
+      expect(await screen.findByText('Alarm wurde ausgelöst')).toBeInTheDocument();
+      expect(mockStartPhoneCall).not.toHaveBeenCalled();
+    });
+
+    it('calls after three seconds when the server does not answer the alarm', async () => {
+      await slide(() => number, slowAlarm().newAlert);
+
+      await wait(2500);
+      expect(mockStartPhoneCall).not.toHaveBeenCalled();
+      await wait(1000);
+      expect(mockStartPhoneCall).toHaveBeenCalledWith('tel:+41440000000');
+    });
+
+    it('sends the alarm while the phone still asks for the location, and the location later', async () => {
+      const { locate } = mockGeolocation();
+      const newAlert = jest.fn(() => raised);
+      await slide(() => ({ ...number, openChatAfterAlert: false }), newAlert);
+
+      await wait(1200);
+      expect(newAlert).toHaveBeenCalledWith(expect.objectContaining({ location: undefined }));
+      // the call would cover the question
+      expect(mockStartPhoneCall).not.toHaveBeenCalled();
+
+      locate();
+      await waitFor(() =>
+        expect(addAlertLocation).toHaveBeenCalledWith({
+          chatId: 'c1',
+          location: { coords: { latitude: 47.35, longitude: 8.72 }, timestamp: 0 },
+        }),
+      );
+      expect(mockStartPhoneCall).toHaveBeenCalledTimes(1);
+    });
+
+    it('calls after three seconds when nobody answers the question for the location', async () => {
+      mockGeolocation();
+      await slide(() => number);
+
+      await wait(3200);
+      expect(mockStartPhoneCall).toHaveBeenCalledTimes(1);
+      expect(addAlertLocation).not.toHaveBeenCalled();
+    });
+
+    it('sends the location with the alarm when the phone knows it', async () => {
+      mockGeolocation().locate();
+      const newAlert = jest.fn(() => raised);
+      await slide(() => number, newAlert);
+
+      await waitFor(() => expect(mockStartPhoneCall).toHaveBeenCalled());
+      expect(newAlert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          location: { coords: { latitude: 47.35, longitude: 8.72 }, timestamp: 0 },
+        }),
+      );
+      expect(addAlertLocation).not.toHaveBeenCalled();
+    });
+
+    it('sends the same alarm again when it did not get through', async () => {
+      const newAlert = jest.fn<unknown, [unknown]>(() => raised);
+      newAlert.mockImplementationOnce(fail);
+      await slide(() => number, newAlert);
+
+      await wait(1500);
+      expect(newAlert).toHaveBeenCalledTimes(2);
+      expect(newAlert.mock.calls[1]).toEqual(newAlert.mock.calls[0]);
+      expect(newAlert.mock.calls[0]?.[0]).toHaveProperty('alertId', expect.any(String));
+      expect(mockPush).toHaveBeenCalledWith('/app/chat/c1');
+    });
+
+    it('does not send an alarm again that the server refused', async () => {
+      const newAlert = jest.fn((): object => {
+        throw testTrpcError('BAD_REQUEST');
+      });
+      await slide(() => number, newAlert);
+
+      expect(await screen.findByText('Alarm fehlgeschlagen – bitte anrufen')).toBeInTheDocument();
+      expect(newAlert).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the session that is still loading, and sends the alarm then', async () => {
+      authStatus = 'loading';
+      mockGetSession.mockReturnValue(Promise.withResolvers().promise);
+      const newAlert = jest.fn(() => raised);
+      const { again } = await show(() => number, newAlert);
+      slideToTheEnd();
+
+      await wait(500);
+      expect(newAlert).not.toHaveBeenCalled();
+      authStatus = 'authenticated';
+      again();
+      await waitFor(() => expect(newAlert).toHaveBeenCalledTimes(1));
+    });
+
+    it('sends the alarm also when the person leaves before the session is there', async () => {
+      authStatus = 'loading';
+      const session = Promise.withResolvers<object>();
+      mockGetSession.mockReturnValue(session.promise);
+      const newAlert = jest.fn(() => raised);
+      const { unmount } = await show(() => number, newAlert);
+      slideToTheEnd();
+
+      unmount();
+      session.resolve({ user: {} });
+      await waitFor(() => expect(newAlert).toHaveBeenCalledTimes(1));
+    });
+
+    it('calls and sends no alarm when the session turns out to be missing', async () => {
+      authStatus = 'loading';
+      mockGetSession.mockResolvedValue(null);
+      const newAlert = jest.fn(() => raised);
+      await slide(() => number, newAlert);
+
+      await waitFor(() => expect(mockStartPhoneCall).toHaveBeenCalledTimes(1));
+      expect(newAlert).not.toHaveBeenCalled();
+    });
+
+    it('calls the number that arrives while the alarm is on its way', async () => {
+      const settings = Promise.withResolvers<object>();
+      const { newAlert, answer } = slowAlarm();
+      await show(() => settings.promise, newAlert, false);
+      slideToTheEnd();
+
+      settings.resolve(number);
+      await screen.findByText('Einsatzzentrale');
+      answer();
+      await waitFor(() => expect(mockStartPhoneCall).toHaveBeenCalledWith('tel:+41440000000'));
+    });
+
+    it('calls once, however late the answer to the alarm is', async () => {
+      const { newAlert, answer } = slowAlarm();
+      await slide(() => number, newAlert);
+
+      await wait(3500);
+      answer();
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/app/chat/c1'));
+      expect(mockStartPhoneCall).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not call when the person has already done so', async () => {
+      const { newAlert, answer } = slowAlarm();
+      await slide(() => number, newAlert);
+
+      fireEvent.click(screen.getByRole('link', { name: /Einsatzzentrale/ }));
+      await wait(3500);
+      answer();
+      await waitFor(() => expect(mockPush).toHaveBeenCalled());
+      expect(mockStartPhoneCall).not.toHaveBeenCalled();
+    });
+
+    it('does not call when the person taps the number in the chat that opened', async () => {
+      mockGeolocation();
+      const { unmount } = await show(
+        () => number,
+        () => raised,
+      );
+      slideToTheEnd();
+      await wait(1500);
+      expect(mockPush).toHaveBeenCalledWith('/app/chat/c1');
+
+      unmount();
+      render(<a href="tel:+41440000000">Anrufknopf im Chat</a>);
+      fireEvent.click(screen.getByText('Anrufknopf im Chat'));
+      await wait(2500);
+      expect(mockStartPhoneCall).not.toHaveBeenCalled();
+    });
+
+    it('calls but does not open the chat when the person has left the page', async () => {
+      const { newAlert, answer } = slowAlarm();
+      const { unmount } = await show(() => number, newAlert);
+      slideToTheEnd();
+
+      unmount();
+      await wait(3500);
+      answer();
+      await wait(100);
+      expect(mockStartPhoneCall).toHaveBeenCalledTimes(1);
+      expect(mockPush).not.toHaveBeenCalled();
+    });
   });
 });

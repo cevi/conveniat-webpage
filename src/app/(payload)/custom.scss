@@ -99,7 +99,7 @@ div#action-unpublish-popup {
  * and the names before it are cut. Without this the page scrolls sideways.
  */
 @media (width <= 768px) {
-  .app-header:has(.app-header__actions a) {
+  .app-header:has(.app-header__actions :is(a, button)) {
     .app-header__step-nav-wrapper,
     .step-nav,
     .step-nav > a:not(.step-nav__home) {

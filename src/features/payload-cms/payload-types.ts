@@ -10788,6 +10788,18 @@ export interface AlertManagement {
  */
 export interface AlertSetting {
   id: string;
+  /**
+   * After sliding, the phone calls the emergency phone number below. Most phones ask once before they dial.
+   */
+  callAfterAlert?: boolean | null;
+  /**
+   * The app shows the chat of the alert. When off, the chat still exists and is in the list of chats.
+   */
+  openChatAfterAlert?: boolean | null;
+  /**
+   * The chat asks the questions below, and shows the final message with the phone number after the last answer. When off, it shows them right away.
+   */
+  askQuestionsAfterAlert?: boolean | null;
   questions?:
     | {
         /**
@@ -11751,6 +11763,9 @@ export interface AlertManagementSelect<T extends boolean = true> {
  * via the `definition` "alert_settings_select".
  */
 export interface AlertSettingsSelect<T extends boolean = true> {
+  callAfterAlert?: T;
+  openChatAfterAlert?: T;
+  askQuestionsAfterAlert?: T;
   questions?:
     | T
     | {

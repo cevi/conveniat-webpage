@@ -18,6 +18,8 @@ import {
   privateChatReasonLabels,
   auditLogTexts as texts,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
+import type { ProtocolEntry } from '@/features/payload-cms/payload-cms/components/protocol/protocol-table';
+import { formatProtocolTime } from '@/features/payload-cms/payload-cms/components/protocol/protocol-texts';
 import { ACCESS_LEVELS } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type { AdminEntity } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import {
@@ -164,11 +166,7 @@ export const describeAuditEvent = (
   const href = hrefOf(event, context);
   return {
     id: event.id,
-    time: event.createdAt.toLocaleString(`${locale === 'en' ? 'en-GB' : `${locale}-CH`}`, {
-      timeZone: 'Europe/Zurich',
-      dateStyle: 'short',
-      timeStyle: 'medium',
-    }),
+    time: formatProtocolTime(event.createdAt, locale),
     person: event.actorName,
     roles: event.actorRoles
       .map((role) => (isRole(role) ? ROLE_LABELS[role][locale] : role))
@@ -185,3 +183,13 @@ export const describeAuditEvent = (
     ...(href === undefined ? {} : { href }),
   };
 };
+
+/** The entry as a row of the table, where the way in and the roles stand below the person. */
+export const toProtocolEntry = ({
+  roles,
+  channel,
+  ...entry
+}: DescribedAuditEvent): ProtocolEntry => ({
+  ...entry,
+  personDetails: [channel, roles].filter((line) => line !== ''),
+});

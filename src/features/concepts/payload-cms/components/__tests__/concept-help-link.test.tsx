@@ -6,7 +6,6 @@ import type React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const FULL_ADMIN = 1;
-const EMERGENCY_CENTER = 2;
 const LVZ = 3;
 
 const mockEnvironment = {
@@ -36,6 +35,21 @@ jest.mock('@payloadcms/ui', () => ({
       {children}
     </a>
   ),
+  Popup: ({
+    button,
+    children,
+  }: {
+    button: React.ReactNode;
+    children: React.ReactNode;
+  }): React.ReactElement => (
+    <>
+      <button type="button">{button}</button>
+      <menu>{children}</menu>
+    </>
+  ),
+  PopupList: {
+    ButtonGroup: ({ children }: { children: React.ReactNode }): React.ReactNode => children,
+  },
 }));
 
 const store = createInMemoryPayload();
@@ -95,18 +109,42 @@ describe('the button to the topic that explains an admin page', () => {
     expect(header).toContain('>Guide et infos</a>');
   });
 
-  it('takes the next topic when the first is on a page the user may not read', async () => {
+  it('opens the one topic left when the first is on a page the user may not read', async () => {
     addPage('sicherheit', [CENTER], { audience: [Roles.EmergencyCenter] });
     addPage('lvz', [ALARMS], { audience: [Roles.LVZ] });
     const header = await showHeader('globals/alert-management', { group: LVZ });
     expect(header).toContain('href="/konzepte/lvz#thema-alarme"');
   });
 
-  it('keeps to the first topic for somebody who may read both', async () => {
-    addPage('sicherheit', [CENTER], { audience: [Roles.EmergencyCenter] });
-    addPage('lvz', [ALARMS], { audience: [Roles.EmergencyCenter, Roles.LVZ] });
-    const header = await showHeader('globals/alert-management', { group: EMERGENCY_CENTER });
-    expect(header).toContain('href="/konzepte/sicherheit#thema-zentrale"');
+  it('opens a menu with every topic the user may read, the best one first', async () => {
+    addPage('sicherheit', [CENTER], { audience: [Roles.EmergencyCenter, Roles.LVZ] });
+    addPage('lvz', [ALARMS], { audience: [Roles.LVZ] });
+    const header = await showHeader('globals/alert-management', { group: LVZ });
+    expect(header).toContain('Anleitung und Info</a></button>');
+    const entries = header.slice(header.indexOf('<menu>')).split('<a ').slice(1);
+    expect(entries).toEqual([
+      expect.stringMatching(
+        /^href="\/konzepte\/sicherheit#thema-zentrale" target="_blank".*>Sicherheit<.*>In der Zentrale</,
+      ),
+      expect.stringMatching(
+        /^href="\/konzepte\/lvz#thema-alarme" target="_blank".*>LVZ<.*>Alarme lesen</,
+      ),
+    ]);
+  });
+
+  it('names the pages of the menu in the language of the admin panel', async () => {
+    addPage('sicherheit', [CENTER]);
+    addPage('lvz', [ALARMS]);
+    const header = await showHeader('globals/alert-management', { language: 'fr' });
+    expect(header).toContain('Sécurité');
+  });
+
+  it('stays a link when only one of several topics is there', async () => {
+    addPage('sicherheit', [{ ...CENTER, archived: true }]);
+    addPage('lvz', [ALARMS]);
+    const header = await showHeader('globals/alert-management');
+    expect(header).toContain('href="/konzepte/lvz#thema-alarme"');
+    expect(header).not.toContain('<menu>');
   });
 
   it('is missing for somebody the page is not for', async () => {
