@@ -7,7 +7,7 @@ import { guestCookieName } from '@/features/concepts/api/guest-token';
 import { loadConceptPage } from '@/features/concepts/api/load-concept-page';
 import { ConceptGate, GuestLinkRenewal } from '@/features/concepts/components/concept-gate';
 import { ConceptPageView } from '@/features/concepts/components/concept-page';
-import { CONCEPT_PATH } from '@/features/concepts/constants';
+import { CONCEPT_LOCALE, CONCEPT_PATH } from '@/features/concepts/constants';
 import { conceptText } from '@/features/concepts/texts';
 import { getLocaleFromCookies } from '@/utils/get-locale-from-cookies';
 import type { Metadata, Viewport } from 'next';
@@ -87,10 +87,10 @@ const ConceptPageRoute: React.FC<PageProperties> = async ({ params, searchParams
   // everybody but a full admin gets the published page, whatever the address says
   const isPreview = wantsDraft && viewer.kind === 'user' && viewer.isFullAdmin;
   return (
-    <>
+    <div lang={CONCEPT_LOCALE}>
       {viewer.kind === 'guest' && <GuestLinkRenewal slug={slug} />}
-      <ConceptPageView page={await loadConceptPage(payload, access, { isPreview, locale })} />
-    </>
+      <ConceptPageView page={await loadConceptPage(payload, access, { isPreview })} />
+    </div>
   );
 };
 

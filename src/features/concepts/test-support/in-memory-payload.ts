@@ -190,7 +190,11 @@ export const createInMemoryPayload = (): InMemoryPayload => {
     payload: payload as unknown as BasePayload,
     add: insert,
     rows: (collection) => all(collection).map(({ row }) => row),
-    clear: () => collections.clear(),
+    clear: (): void => {
+      collections.clear();
+      // many documents at once put this ahead of the clock, which the next test reads
+      lastTime = 0;
+    },
   };
 };
 

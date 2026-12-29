@@ -1,6 +1,7 @@
 'use client';
 
 import { useConcept } from '@/features/concepts/components/concept-context';
+import { CONCEPT_LOCALE } from '@/features/concepts/constants';
 import {
   OPEN_PASSAGE_MARK,
   PASSAGE_MARK,
@@ -31,6 +32,8 @@ const CommentButton: React.FC = () => {
   return createPortal(
     <button
       type="button"
+      // it hangs on the body, outside of what the page marks as German
+      lang={CONCEPT_LOCALE}
       style={{
         top,
         left: `clamp(${EDGE}px, ${left - WIDTH / 2}px, 100vw - ${WIDTH + EDGE * 3}px)`,
