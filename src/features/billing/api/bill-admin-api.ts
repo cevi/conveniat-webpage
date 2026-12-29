@@ -20,7 +20,10 @@ import {
 import { previewPdfUseCase } from '@/features/billing/services/preview-pdf';
 import type { PopulateSubeventsStreamMessage } from '@/features/billing/types';
 import { BillingJobStatus, BillingTaskSlug } from '@/features/billing/types';
-import { canAccessBilling } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import {
+  canAccessBilling,
+  hasAdminOrWebAccess,
+} from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { resyncAvpChannels } from '@/features/payload-cms/payload-cms/chat-channels/channel-memberships';
 import { HITOBITO_CONFIG } from '@/lib/hitobito';
 import { randomUUID } from 'node:crypto';
@@ -1001,13 +1004,14 @@ export const billingSyncStatusHandler: PayloadHandler = async (request) => {
       // offering an action that fails only once it has been confirmed.
       capabilities: {
         regenerateAll: environmentVariables.BILLING_ALLOW_REGENERATE_ALL,
-        // The Cevi.DB session global is hidden from the admin unless its feature flag is
-        // on, and Payload 404s a hidden global — so a link to it is only worth
-        // rendering where the page exists.
+        // Payload answers with a 404 for a global that is switched off or that the person
+        // may not read. The billing team may not read the Cevi.DB session, so only those who
+        // can open the page get a link to it.
         availableDocuments: [
           'billSettings',
           'hoefe',
-          ...(environmentVariables.FEATURE_ENABLE_REGISTRATION_MANAGEMENT
+          ...(environmentVariables.FEATURE_ENABLE_REGISTRATION_MANAGEMENT &&
+          hasAdminOrWebAccess({ req: request })
             ? ['registrationManagement']
             : []),
         ],

@@ -140,7 +140,7 @@ export interface BillingPipelineStepProperties {
   isBusy: boolean;
   /** Set when an earlier step has not succeeded yet; explains why this one is locked. */
   blockedReason: string | undefined;
-  /** Settings pages this admin panel actually exposes; the rest are named, not linked. */
+  /** Settings pages the person can open; the rest are named in the errors, not linked. */
   availableDocuments: BillingAdminDocumentKey[];
   locale: Locale;
   onStart: () => void;
@@ -179,7 +179,9 @@ export const BillingPipelineStep: React.FC<BillingPipelineStepProperties> = ({
   const hasFailed = job?.status === 'failed';
   const hasRun = job !== undefined;
   const errors = readErrors(job?.summary);
-  const relatedDocuments = readAdminDocumentKeys(job?.summary);
+  const relatedDocuments = readAdminDocumentKeys(job?.summary).filter((key) =>
+    availableDocuments.includes(key),
+  );
 
   // A job that returns a summary full of errors still counts as completed to the job
   // queue — the handler did not throw. Reporting that as a green tick is how an aborted
@@ -347,18 +349,16 @@ export const BillingPipelineStep: React.FC<BillingPipelineStepProperties> = ({
         )}
 
         {!isPending &&
-          relatedDocuments
-            .filter((key) => availableDocuments.includes(key))
-            .map((key) => (
-              <a
-                key={key}
-                className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-(--theme-elevation-700) underline hover:text-(--theme-elevation-900)"
-                href={BILLING_ADMIN_DOCUMENTS[key].href}
-              >
-                <ExternalLink className="h-3 w-3 shrink-0" />
-                {BILLING_ADMIN_DOCUMENTS[key].label[locale]}
-              </a>
-            ))}
+          relatedDocuments.map((key) => (
+            <a
+              key={key}
+              className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-(--theme-elevation-700) underline hover:text-(--theme-elevation-900)"
+              href={BILLING_ADMIN_DOCUMENTS[key].href}
+            >
+              <ExternalLink className="h-3 w-3 shrink-0" />
+              {BILLING_ADMIN_DOCUMENTS[key].label[locale]}
+            </a>
+          ))}
       </div>
 
       {isLocked && (
