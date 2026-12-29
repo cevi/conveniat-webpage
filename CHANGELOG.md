@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.76.0](https://github.com/cevi/conveniat-webpage/compare/v1.75.0...v1.76.0) (2026-12-29)
+
+
+### Features
+
+* **audit-log:** one entry an hour for MCP requests without a valid key ([813e8d5](https://github.com/cevi/conveniat-webpage/commit/813e8d5fac6abd6fefb99bcb002fb0bb42661404))
+* **audit-log:** record every request made with an MCP key ([b1c7cb0](https://github.com/cevi/conveniat-webpage/commit/b1c7cb01347ce59f3cd7d7caa1f2671f5b812adb))
+* **concepts:** add a table of contents and links to single sections ([39f5758](https://github.com/cevi/conveniat-webpage/commit/39f57581211de8516cbdcb544a6476274dcbdbb6))
+* **concepts:** show a source without an address as the same mark, without a link ([a6e83fc](https://github.com/cevi/conveniat-webpage/commit/a6e83fce2453c2e0a7855f2d216f39458a0bde34))
+* **concepts:** show the history of a whole concept page on a timeline ([d5fdafc](https://github.com/cevi/conveniat-webpage/commit/d5fdafce8fbb367e1e9cd317996b589e113538cb))
+* **concepts:** show the source of a statement as a link to its document ([5925b74](https://github.com/cevi/conveniat-webpage/commit/5925b74a964b9bd367178487d42be88284d663c3))
+* **concepts:** show the source of a statement as a mark, with a link when it has one ([e45c0fd](https://github.com/cevi/conveniat-webpage/commit/e45c0fde9cece40d77f8f478aed09a560cc4450f))
+* **login:** a login can last longer than 7 days, as set in Cevi.DB ([d4bab31](https://github.com/cevi/conveniat-webpage/commit/d4bab31addb6a55886278a421088e05ceb9e5914))
+
+
+### Bug Fixes
+
+* **concepts:** a comment stands beside the words it is about ([962f376](https://github.com/cevi/conveniat-webpage/commit/962f3764bc661992664f4c4b571b4123de458552))
+* **concepts:** a comment stays clickable beside the next topic ([9a07c44](https://github.com/cevi/conveniat-webpage/commit/9a07c447d9734e1c605de655b66eabb97df91f4b))
+* **concepts:** a settled comment is still found on a light picture ([83d11ed](https://github.com/cevi/conveniat-webpage/commit/83d11ed908c4104fee7e7c186886c7041afa948f))
+* **concepts:** phone numbers can be tapped on a concept page ([1bfc62e](https://github.com/cevi/conveniat-webpage/commit/1bfc62e2ce96b5b695065d5b6bf7b0ca59ac73ed))
+* **concepts:** settled comments step back behind the open ones ([8ea99ed](https://github.com/cevi/conveniat-webpage/commit/8ea99ed9185a7a3654eac8109a4bea46c3cef967))
+* **concepts:** the page starts with the tasks, not with a note on how to use it ([82f33f4](https://github.com/cevi/conveniat-webpage/commit/82f33f4ce3b7dfed0c563481b00eaa20a03a6292))
+* **concepts:** the PDF export asks in a window of its own ([5fdf0fc](https://github.com/cevi/conveniat-webpage/commit/5fdf0fc9363b4ad8c1c8c9e890787f14cefc917a))
+* **concepts:** web addresses in comments and answers are links ([5bc30b1](https://github.com/cevi/conveniat-webpage/commit/5bc30b13233c438e045a3497641dec36c56a9162))
+* **emergency:** the whole row of the Einsatzzentrale calls ([38eac27](https://github.com/cevi/conveniat-webpage/commit/38eac272338f653346d3e97562c26e2adcf794c3))
+* **login:** the app login works when the browser has opened the website before ([19f5e7f](https://github.com/cevi/conveniat-webpage/commit/19f5e7fdb7ada2c73a7997b6f9c7f0c52d991dd5))
+* **mcp:** nothing about a person can be read over MCP ([828c3e3](https://github.com/cevi/conveniat-webpage/commit/828c3e33414099e66883343d77ebbc55f5d4bd72))
+* **story:** keep the story secret from the web core team in the admin panel ([092331f](https://github.com/cevi/conveniat-webpage/commit/092331fb50902a8251aba22fadd72619cdb5cb8a))
+* **wristbands:** shorten the failure text of the iOS scan sheet ([d7f5de0](https://github.com/cevi/conveniat-webpage/commit/d7f5de0dc39c4a3671ab4a3d04ad8d4c7b105a2c))
+
 ## [1.75.0](https://github.com/cevi/conveniat-webpage/compare/v1.74.0...v1.75.0) (2026-12-28)
 
 
