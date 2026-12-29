@@ -5,13 +5,13 @@
 A release merges `dev` into `main` with a merge commit, never squashed: the version and the changelog
 come from the single commit titles.
 
-Do not bump the version in `package.json` yourself. Every merge into `main` accumulates in one
-open release pull request that release-please keeps up to date. Its version comes from the commit
-titles since the last tag: `feat:` a minor, `fix:`, `perf:` and `chore(deps):` a patch, a `!` or a
-`BREAKING CHANGE:` footer a major. Other types release nothing and stay out of the changelog.
-Merging that pull request tags the release and builds production. A merge into `main` on its own
-builds nothing. The release then opens a pull request that merges `main` back into `dev`, so `dev`
-carries the new version and the next release pull request is not out of date with its base. It
+Do not bump the version in `package.json` yourself. Every merge into `main` accumulates in one open
+release pull request that release-please keeps up to date. Its version comes from the commit titles
+since the last tag: `feat:` a minor, `fix:`, `perf:` and `chore(deps):` or `chore(deps-dev):` a
+patch, a `!` or a `BREAKING CHANGE:` footer a major. Other types release nothing and stay out of the
+changelog. Merging that pull request tags the release and builds production. A merge into `main` on
+its own builds nothing. The release then opens a pull request that merges `main` back into `dev`, so
+`dev` carries the new version and the next release pull request is not out of date with its base. It
 auto-merges once the checks are green and only wants you when the merge conflicts.
 
 ## Before a release

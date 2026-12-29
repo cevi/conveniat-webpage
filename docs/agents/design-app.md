@@ -7,11 +7,12 @@ inventing. The admin panel is not part of it, it has its own, see
 
 Shared styles first. The colours are named by role in `src/app/tailwind.config.ts`: `bg-page`,
 `border-line`, `text-heading`, `bg-tint` and `border-tint-line` for soft brand green, `bg-chip`,
-`bg-quiet` for neutral grey, and `live` for what is running and for warnings. The pieces live in
+`bg-quiet` for neutral grey, and `live` for what is running now. The pieces live in
 `src/components/ui`: `SectionLabel`, `IconTile`, `EmptyState`, `Card`, the `primary`, `quiet` and
-`outlined` button variants with the `touch` and `touchIcon` sizes, `BottomSheet`,
-`ShareLinkButton` and the `StarButton`. A hex value in a component is a token that does not exist yet; add it to the config
-by its role once a second screen needs it, not before.
+`outlined` button variants with the `touch` and `touchIcon` sizes, `BottomSheet` and
+`ShareLinkButton`. The `StarButton` is in `src/components/star`. A hex value in a component is a
+token that does not exist yet; add it to the config by its role once a second screen needs it, not
+before.
 
 - **Surfaces.** The page is `bg-page` with no background mark. A card is white, 14px radius,
   `border-line`, without shadow. A soft card is `bg-quiet`. A list is rows divided by a line, not a

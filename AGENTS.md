@@ -33,20 +33,20 @@ file in full. Where this file touches the same topic, it gives only the headline
 
 - **Camp words.** Before German text, a CMS label, or a camp term like Hof, AVP, LVZ or Kernteam:
   [camp-glossary.md](docs/agents/camp-glossary.md).
-- **App screens.** Before you build or change a screen of the app:
-  [design-app.md](docs/agents/design-app.md).
+- **App UI.** Before you build or change any UI of the app, like a screen, a sheet, a form, a list or a
+  component in `src/components/ui`: [design-app.md](docs/agents/design-app.md).
 - **Admin panel.** Before you build or change anything an editor sees in `/admin`, like a page, a
   panel, a field, a list cell or an edit view: [design-admin.md](docs/agents/design-admin.md).
 - **Rights and audit log.** Before you add a collection or a global, a field that holds personal data
-  or a credential, or an endpoint that returns billing data, and before you touch a role, an access
-  rule, a hook that hides a field, an MCP key or tool, the audit log, or a procedure that reads,
-  counts, pushes or changes chat messages or forum posts:
+  or a credential, or a billing endpoint, and before you touch a role, an access rule, a hook or a
+  component that checks a role, an MCP key or tool, the audit log, whom someone may chat with, the
+  piket schedule, or a procedure that handles chat messages or forum posts:
   [access-and-audit.md](docs/agents/access-and-audit.md).
 - **Payload patches.** Before you change a collection, global, block, field or plugin option, or
   the Payload version: [payload-patches.md](docs/agents/payload-patches.md).
-- **Server code.** Before you add or change an error a router throws or a component shows, a metric,
-  or a browser upload: [server-code.md](docs/agents/server-code.md).
-- **Releases and `/konzepte`.** Before you prepare a release, change a CI workflow or
+- **Server code.** Before you add or change a tRPC procedure, show an error in a component, add or
+  rename a metric, or build a browser upload: [server-code.md](docs/agents/server-code.md).
+- **Releases and `/konzepte`.** Before you prepare or merge a release, change a CI workflow or
   `src/features/concepts`, or write a page, a screenshot or a GIF for a concept or an Anleitung:
   [concepts-and-releases.md](docs/agents/concepts-and-releases.md).
 - **Native app.** Before you test the native app, the PWA on Android, or a bad network:
@@ -82,14 +82,15 @@ export PATH="$HOME/.nvm/versions/node/v24.11.1/bin:$PATH"
 - `tsc` is TypeScript 7. The package `typescript` is version 6, because ESLint needs its API.
 - Stop only what you started, and only by a process id you captured yourself.
 
-**The host and the container have separate dependency trees.** A named volume mounts over
-`node_modules` in the `payload` container, and every worktree with the default Compose project name
-shares it. Installing on the host changes nothing the container runs. When the container is up, use
-`docker compose exec payload pnpm ...`.
+**The host and the container have separate dependency trees.** A named volume, one per Compose
+project, mounts over `node_modules` in the `payload` container. Installing on the host changes
+nothing the container runs. When the container is up, use `docker compose exec payload pnpm ...`.
 
-**`pnpm db:seed` resets the database** and is local only. `pnpm db:push-dev` overwrites the remote
-dev databases, and the `db:tunnel-*` scripts open real ones: read through a tunnel and nothing else,
-unless I asked for exactly that.
+**`pnpm db:seed` resets the database** and is local only. It runs in the container of the main
+checkout, whichever worktree you call it from. `pnpm db:push-dev` overwrites the remote dev
+databases, and the `db:tunnel-*` scripts open real ones: read through a tunnel and nothing else,
+unless I asked for exactly that. Payload stores in Mongo; the chats, the forum and the audit log are
+in Postgres, through Prisma.
 
 ## Verifying
 
@@ -144,14 +145,12 @@ flag or an env value, never behind a hostname check inside a component.
 
 - A changed collection, global, block or field needs `pnpm generate:types`, a changed reference to an
   admin component `pnpm generate:importmap`. Run both when you are unsure and commit the result. CI
-  regenerates `payload-types.ts` and `importMap.js` and fails on any difference, so generate them
-  with the feature flags and locales CI uses.
+  regenerates `payload-types.ts` and `importMap.js` without a `.env` and fails on any difference.
 - A changed block field needs a restart of the running Payload process. Until then Payload strips the
   field from what the renderer receives, which looks exactly like a rendering bug.
 
 **Our patches of Payload.** After a change to the CMS schema, a plugin option or the Payload
-version, check that each patch in `patches/` still does its job, and say in the pull request what
-you checked. pnpm notices a patch that no longer applies, not one that no longer works.
+version, check each patch and say in the pull request what you checked.
 
 **Draft and preview.** Preview bypasses `'use cache'` through `?preview=true` and
 `?preview-token=...`. We do not use `draftMode()`, because its cookie would disable caching across
@@ -160,9 +159,10 @@ input.
 
 **Caching.** Page data flows through `'use cache'` helpers and the custom cache handler, with
 `cacheComponents: true`. A request-bound read inside a cached path changes what can be cached, so
-say so when you add one. `'use cache: remote'` gains nothing: it uses the same Redis handler, and no
-function that imports `payload` or `@/config/environment-variables`, which is every CMS helper, has
-its entries reused across deployments.
+say so when you add one. `'use cache: remote'` gains nothing, it uses the same Redis handler. On
+Next.js 16.5 we measured entries being reused across deployments, although its docs say they are
+not, but never by a function that imports `payload` or `@/config/environment-variables`, and that is
+every CMS helper.
 
 **Reverse states.** If you added a way in, add the way out and the way to see it.
 
@@ -196,11 +196,7 @@ which keeps preview and drafts working. Add no new Server Actions. The files tha
 queries `getThing` and `getThingList`, mutations `createThing`, `updateThing` and `deleteThing`, and
 anything else after what it does, like `archiveChat`.
 
-**Errors.** A router never sends a sentence. A refusal a legitimate client can trigger, the offline
-outbox and a stale cache included, throws a reason through the feature's `createErrorThrower`. A
-call our own client never makes gets `invariantError(code, message)`. Neither is a bare `TRPCError`,
-which stays for a missing session and a server fault. A component shows an error with
-`userErrorMessage(error, locale, texts)`, never `error.message`, and branches on the reason.
+**Errors.** A router never sends a sentence, and a component never shows `error.message`.
 
 **Logs.** Server code uses `req.payload.logger` when a Payload request is in scope, otherwise
 `createLogger(name)` from `@/utils/server-logger`. Anything per request, per render or per cache
@@ -208,21 +204,17 @@ write is `debug`. The message is a fixed text and each ID a field of its own, li
 `'outgoing_email.id'`; names, addresses and message content never appear. `console.error` is not a
 way to make a debug line reach Loki: three of them once produced 82% of a day's error volume.
 
-Browser and service worker code keeps `console.*` and cannot read `process.env`, because the Serwist
-build inlines nothing. ESLint cannot tell the two apart, so list a new browser file that needs
-`console` by name in `eslint.config.mjs`, and never a server file.
-
-**Metrics.** Define them with the helpers in `@/lib/telemetry/metrics`, never `metrics.getMeter()`.
-A renamed metric or label breaks a dashboard in `cevi/cevi-tools-infrastructure` without an error.
-
-**Uploads.** A browser upload goes through `createPresignedUploadUrl` with an `UploadPolicy`. Check
-the object again once it is uploaded, and delete it when you refuse it.
+Browser and service worker code keeps `console.*`. ESLint cannot tell a browser file from a server
+file, so list a new browser file that needs `console` by name in `eslint.config.mjs`, and never a
+server file. Browser code reads env values through `@/config/environment-variables`. The service
+worker must not import that module: its `process.env` holds only what `serwist.config.js` inlines,
+`NEXT_PUBLIC_*` and `NODE_ENV`.
 
 **Access.** Declare every operation: `read`, `create`, `update` and `delete` on a collection, `read`
-and `update` on a global. Payload fills in what you omit with `Boolean(user)`, which is every camp
-participant, so an omitted `create` is a collection any of them can write over the REST API. Write
-`() => false` where only the local API should write, and `() => true` where the answer really is
-everybody.
+and `update` on a global. Payload would open an omitted one to every logged-in participant.
+`buildSecureConfig` closes that with defaults for website content, which are still too wide for
+billing, personal or admin-only data. Write `() => false` where only the local API should write, and
+`() => true` where the answer really is everybody.
 
 - Say who with a named rule from `access-rules/roles.ts`, never a group id or a second list of
   groups.
@@ -241,8 +233,6 @@ everybody.
   version, so never bump it in `package.json` yourself.
 - Request a second Greptile review only when a human explicitly tells you to, not because you pushed
   fixes for the first one.
-- A release pull request is ready to merge once its description says which `/konzepte` pages you
-  checked and which wait as a draft, or that no page is affected.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
