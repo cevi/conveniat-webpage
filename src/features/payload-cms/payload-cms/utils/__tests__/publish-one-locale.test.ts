@@ -7,6 +7,7 @@ type Row = Record<string, unknown>;
 /** What is live after French is published: the draft's rows, with the other languages as live. */
 const publishFrench = (fields: unknown[], draft: Row, live: Row): Row =>
   mergeLocalizedData({
+    configBlockReferences: [],
     dataWithLocales: draft,
     docWithLocales: live,
     fields: fields as Parameters<typeof mergeLocalizedData>[0]['fields'],
