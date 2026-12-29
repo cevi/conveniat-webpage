@@ -164,13 +164,14 @@ const answers: Record<string, unknown> = {
 
 /**
  * The tRPC answer for a request, as the server sends it: one result per procedure of the batch,
- * each encoded with superjson, so dates arrive as dates.
+ * each encoded with superjson, so dates arrive as dates. `ownAnswers` go before the ones above.
  */
-export const trpcAnswer = (url: string): string => {
+export const trpcAnswer = (url: string, ownAnswers: Record<string, unknown> = {}): string => {
+  const known = { ...answers, ...ownAnswers };
   const pathname = new URL(url).pathname;
   const procedures = (pathname.split('/api/trpc/')[1] ?? '').split(',');
   const results = procedures.map((procedure) => ({
-    result: { data: superjson.serialize(procedure in answers ? answers[procedure] : []) },
+    result: { data: superjson.serialize(procedure in known ? known[procedure] : []) },
   }));
   return JSON.stringify(procedures.length === 1 ? results[0] : results);
 };
@@ -192,7 +193,10 @@ export const requireServiceWorkerRouting = (): void => {
  * service worker controls the page it makes these requests itself, and `page.route` never sees
  * them.
  */
-export const mockAppBackend = async (context: BrowserContext): Promise<void> => {
+export const mockAppBackend = async (
+  context: BrowserContext,
+  ownAnswers?: Record<string, unknown>,
+): Promise<void> => {
   requireServiceWorkerRouting();
   await context.route('**/api/auth/session', async (route) => {
     await route.fulfill({
@@ -208,7 +212,7 @@ export const mockAppBackend = async (context: BrowserContext): Promise<void> => 
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: trpcAnswer(route.request().url()),
+      body: trpcAnswer(route.request().url(), ownAnswers),
     });
   });
 };

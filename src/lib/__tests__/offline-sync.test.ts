@@ -41,6 +41,7 @@ const createServer = (): {
     'schedule.getMyEnrollments': jest.fn().mockResolvedValue([]),
     'schedule.getMyQuartiere': jest.fn().mockResolvedValue([]),
     'schedule.getLeaderAccess': jest.fn().mockResolvedValue(false),
+    'schedule.getLeaderNotesList': jest.fn().mockResolvedValue(null),
     'schedule.reminders.getReminders': jest.fn().mockResolvedValue([]),
     'schedule.reminders.getReminderSettings': jest.fn().mockResolvedValue({}),
     'pushSwitches.getPushSwitches': jest.fn().mockResolvedValue({}),
@@ -120,6 +121,18 @@ describe('Offline Sync Helpers', () => {
     expect(handlers['schedule.reminders.getReminderSettings']).toHaveBeenCalled();
     expect(handlers['pushSwitches.getPushSwitches']).toHaveBeenCalled();
   });
+
+  test('downloads the notes for Leitende of all blocks with a single request', async () => {
+    const { server, handlers } = createServer();
+    const notes = { 'entry-1': { safety: 'Helm tragen.' }, 'entry-2': { badWeather: 'Im Zelt.' } };
+    handlers['schedule.getLeaderNotesList']?.mockResolvedValue(notes);
+
+    await syncAllOfflineData(server);
+
+    const { trpc, queryClient } = server;
+    expect(queryClient.getQueryData(trpc.schedule.getLeaderNotesList.queryKey())).toEqual(notes);
+    expect(handlers['schedule.getLeaderNotesList']).toHaveBeenCalledTimes(1);
+  });
 });
 
 const cachedMap = ({ trpc, queryClient }: TestTrpc): unknown =>
@@ -195,6 +208,7 @@ describe('whether the data counts as downloaded', () => {
 
   test.each([
     'schedule.getScheduleEntries',
+    'schedule.getLeaderNotesList',
     'emergency.getEmergencyCards',
     'emergency.getAlertSettings',
     'map.getMapAnnotations',
