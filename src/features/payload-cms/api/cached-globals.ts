@@ -150,6 +150,8 @@ const queryAlertSettings = async (
     draft,
     fallbackLocale,
     select: {
+      callAfterAlert: true,
+      openChatAfterAlert: true,
       questions: true,
       finalResponseMessage: true,
       emergencyPhoneNumber: true,

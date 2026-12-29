@@ -1,7 +1,10 @@
-import { AuditEventTable } from '@/features/payload-cms/payload-cms/audit-log/audit-event-table';
 import { findAuditEvents } from '@/features/payload-cms/payload-cms/audit-log/audit-log-query';
 import { auditLogTexts as texts } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
-import { describeAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/describe-audit-event';
+import {
+  describeAuditEvent,
+  toProtocolEntry,
+} from '@/features/payload-cms/payload-cms/audit-log/describe-audit-event';
+import { ProtocolTable } from '@/features/payload-cms/payload-cms/components/protocol/protocol-table';
 import type { AdminEntity } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import type { Locale } from '@/types/types';
 import Link from 'next/link';
@@ -30,8 +33,10 @@ export const AccessGrantHistory = async ({
   return (
     <section className="rounded-(--style-radius-m) border border-solid border-(--theme-elevation-150) bg-(--theme-elevation-0) px-5 py-4 shadow-sm">
       <h3 className="mt-0 mb-2 text-base font-semibold">{texts.history[locale]}</h3>
-      <AuditEventTable
-        events={events.slice(0, SHOWN_ENTRIES).map((event) => describeAuditEvent(event, context))}
+      <ProtocolTable
+        entries={events
+          .slice(0, SHOWN_ENTRIES)
+          .map((event) => toProtocolEntry(describeAuditEvent(event, context)))}
         locale={locale}
         withoutTarget
       />

@@ -10,6 +10,7 @@ import { CallCircle, EmergencyRowBody } from '@/features/emergency/components/em
 import { ConfirmationSlider } from '@/features/emergency/components/slide-to-confirm';
 import type { CachedEmergencyCard } from '@/features/emergency/utils/emergency-sections';
 import { sectionOf } from '@/features/emergency/utils/emergency-sections';
+import { startPhoneCall } from '@/features/emergency/utils/start-phone-call';
 import { EMERGENCY_CARD_SECTIONS } from '@/features/payload-cms/payload-cms/collections/emergency-card-sections';
 import { phoneNumberToTelHref } from '@/features/payload-cms/utils/phone-number';
 import { useAuthStatus } from '@/hooks/use-auth-status';
@@ -22,16 +23,19 @@ import {
   ChatType,
   MessageEventType,
 } from '@/lib/prisma/enums';
+import type { RouterInputs, RouterOutputs, TrpcError } from '@/trpc/client';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
+import { TRPCClientError } from '@trpc/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { BriefcaseMedical, Phone } from 'lucide-react';
+import { getSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -120,6 +124,82 @@ const errorStatusText: StaticTranslationString = {
   fr: 'Échec de l’alerte – appelle',
 };
 
+/** How long the alarm waits for the location. One that comes later is sent after it. */
+const LOCATION_WAIT_MS = 1000;
+
+/** How long the phone may look for its location, not counting the time it asks for permission. */
+const LOCATION_TIMEOUT_MS = 30_000;
+
+/**
+ * The call starts this long after sliding at the latest, also when the server has not answered
+ * the alarm yet or the phone still asks whether the app may know the location.
+ */
+const CALL_AT_THE_LATEST_MS = 3000;
+
+/** How often an alarm that did not get through is sent again, after 1, 2 and 4 seconds. */
+const ALARM_RETRIES = 3;
+
+const sleep = (milliseconds: number): Promise<undefined> =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+/**
+ * The position of the phone, or undefined when it is denied or unknown. Stays open for as long as
+ * the phone asks for permission, and for good when that question is dismissed by leaving the app.
+ */
+const currentPosition = async (): Promise<GeolocationPosition | undefined> => {
+  try {
+    return await new Promise<GeolocationPosition>((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        timeout: LOCATION_TIMEOUT_MS,
+        maximumAge: 60_000,
+      });
+    });
+  } catch (error) {
+    console.warn('Failed to get location (denied or timeout):', error);
+    return undefined;
+  }
+};
+
+/** Whether sending again can help: the server was not reached, or it failed. */
+const isWorthRetrying = (error: unknown): boolean =>
+  !(error instanceof TRPCClientError) || ((error as TrpcError).data?.httpStatus ?? 500) >= 500;
+
+/** Whether the component is still on the screen, for work that outlasts it. */
+const useIsOnScreen = (): React.RefObject<boolean> => {
+  const isOnScreenReference = useRef(false);
+  useEffect(() => {
+    isOnScreenReference.current = true;
+    return (): void => {
+      isOnScreenReference.current = false;
+    };
+  }, []);
+  return isOnScreenReference;
+};
+
+/**
+ * Answers whether the user is logged in once that is known. On a slow network the session is still
+ * on its way when the page is already in use, which does not mean logged out.
+ */
+const useIsLoggedInOnceKnown = (
+  status: ReturnType<typeof useAuthStatus>,
+): (() => Promise<boolean>) => {
+  const waitingReference = useRef<((isLoggedIn: boolean) => void)[]>([]);
+  useEffect(() => {
+    if (status === 'loading') return;
+    for (const answer of waitingReference.current.splice(0)) answer(status === 'authenticated');
+  }, [status]);
+
+  return async (): Promise<boolean> => {
+    if (status !== 'loading') return status === 'authenticated';
+    return await Promise.race([
+      // the request of the page, which is ahead: a browser may hold back a second one like it
+      new Promise<boolean>((resolve) => waitingReference.current.push(resolve)),
+      // for whoever leaves the page before it is answered
+      getSession().then((session) => session !== null),
+    ]);
+  };
+};
+
 export const EmergencyComponent: React.FC = () => {
   const trpc = useTRPC();
   // set when the alarm could not be sent; offline and logged out are read from their own state,
@@ -130,11 +210,15 @@ export const EmergencyComponent: React.FC = () => {
   const isOnline = useOnlineStatus();
   const locale = useCurrentLocale(i18nConfig) as Locale;
 
+  const isOnScreenReference = useIsOnScreen();
+
   const router = useRouter();
   const emergencyQuery = useMutation(trpc.emergency.newAlert.mutationOptions());
+  const locationMutation = useMutation(trpc.emergency.addAlertLocation.mutationOptions());
   const queryClient = useQueryClient();
 
   const status = useAuthStatus();
+  const isLoggedInOnceKnown = useIsLoggedInOnceKnown(status);
 
   // Fetch alert settings for offline caching and emergency number.
   // `refetchOnMount` keeps the cached value on screen while it is revalidated
@@ -159,10 +243,11 @@ export const EmergencyComponent: React.FC = () => {
     }),
   );
 
-  const directAlertSettings = queryClient.getQueryData(trpc.emergency.getAlertSettings.queryKey());
+  /** The settings as they are now: on a weak network they may arrive while the alarm is sent. */
+  const latestSettings = (): typeof alertSettings =>
+    queryClient.getQueryData(trpc.emergency.getAlertSettings.queryKey());
 
-  const operationsCentreNumber =
-    alertSettings?.emergencyPhoneNumber ?? directAlertSettings?.emergencyPhoneNumber;
+  const operationsCentreNumber = (alertSettings ?? latestSettings())?.emergencyPhoneNumber;
   const emergencyPhoneNumber = operationsCentreNumber ?? '112';
   const emergencyPhoneHref = phoneNumberToTelHref(emergencyPhoneNumber);
   const emergencyPhoneName = (
@@ -191,37 +276,38 @@ export const EmergencyComponent: React.FC = () => {
 
   const cards: CachedEmergencyCard[] = cardsQuery.data ?? [];
 
-  const handleAlarmTrigger = async (): Promise<void> => {
+  /**
+   * Sends the alarm, again if it does not get through. Not the `retry` of the mutation, which
+   * waits while the app is hidden, and during the call it is.
+   */
+  const sendAlarm = async (
+    location: GeolocationPosition | undefined,
+  ): Promise<RouterOutputs['emergency']['newAlert']> => {
+    const alarm: RouterInputs['emergency']['newAlert'] = {
+      alertId: crypto.randomUUID(),
+      location: location?.toJSON() as GeolocationPosition | undefined,
+    };
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await emergencyQuery.mutateAsync(alarm);
+      } catch (error) {
+        if (attempt === ALARM_RETRIES || !isWorthRetrying(error)) throw error;
+        await sleep(1000 * 2 ** attempt);
+      }
+    }
+  };
+
+  const raiseAlarm = async (position: Promise<GeolocationPosition | undefined>): Promise<void> => {
     const online = typeof navigator === 'undefined' ? true : navigator.onLine;
-    if (!online || status !== 'authenticated') {
+    if (!online || !(await isLoggedInOnceKnown())) {
       setShowFallback(true);
       throw new Error('Cannot trigger emergency alarm while offline or unauthenticated');
     }
 
-    let location: GeolocationPosition | undefined;
+    const location = await Promise.race([position, sleep(LOCATION_WAIT_MS)]);
 
     try {
-      const locationPromise = new Promise<GeolocationPosition>((resolve, reject) => {
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        if (!navigator.geolocation) {
-          reject(new Error('Geolocation not supported'));
-          return;
-        }
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          timeout: 5000,
-          maximumAge: 60_000,
-        });
-      });
-
-      location = await locationPromise;
-    } catch (error) {
-      console.warn('Failed to get location (denied or timeout):', error);
-    }
-
-    try {
-      const data = await emergencyQuery.mutateAsync({
-        location: location?.toJSON() as GeolocationPosition | undefined,
-      });
+      const data = await sendAlarm(location);
 
       console.log('Emergency alert triggered successfully:', data);
 
@@ -231,6 +317,18 @@ export const EmergencyComponent: React.FC = () => {
       }
 
       const createdChatId = data.chatId;
+
+      if (location === undefined) {
+        void position
+          .then(async (late) => {
+            if (late === undefined) return;
+            await locationMutation.mutateAsync({
+              chatId: createdChatId,
+              location: late.toJSON() as GeolocationPosition,
+            });
+          })
+          .catch((error: unknown) => console.warn('Failed to send the location:', error));
+      }
 
       if (typeof createdChatId === 'string' && createdChatId.length > 0) {
         queryClient.setQueryData(trpc.chat.chats.queryKey({}), (oldChats) => {
@@ -280,12 +378,46 @@ export const EmergencyComponent: React.FC = () => {
 
       // Refetch full chat list from server in background while online
       void queryClient.refetchQueries(trpc.chat.chats.pathFilter()).catch(console.warn);
-      router.push(data.redirectUrl);
+      // whoever left the page while the answer was on its way is not pulled out of the next one
+      if (latestSettings()?.openChatAfterAlert !== false && isOnScreenReference.current) {
+        router.push(data.redirectUrl);
+      }
     } catch (error) {
       console.error('Failed to trigger emergency alert:', error);
       setShowFallback(true);
       throw error;
     }
+  };
+
+  const handleAlarmTrigger = (): Promise<void> => {
+    const call = new AbortController();
+    /** Calls the Einsatzzentrale once per alarm. 112 is only ever dialled by hand. */
+    const callOnce = (): void => {
+      const { emergencyPhoneNumber: number, callAfterAlert } = latestSettings() ?? {};
+      if (call.signal.aborted || number === undefined || callAfterAlert === false) return;
+      call.abort();
+      startPhoneCall(phoneNumberToTelHref(number));
+    };
+    // whoever taps a number is calling already, here or in the chat that opens after the alarm
+    document.addEventListener(
+      'click',
+      ({ target }) => {
+        if (target instanceof Element && target.closest('a[href^="tel:"]')) call.abort();
+      },
+      { capture: true, signal: call.signal },
+    );
+
+    const latestCall = setTimeout(callOnce, CALL_AT_THE_LATEST_MS);
+    const position = currentPosition();
+    const alarm = raiseAlarm(position);
+    // not while the phone asks for the location: the call covers that question, and Android drops
+    // it when the person returns to the app by its icon
+    void Promise.allSettled([alarm, position]).then(() => {
+      clearTimeout(latestCall);
+      callOnce();
+      call.abort();
+    });
+    return alarm;
   };
 
   // while the session is still loading the slider shows: it falls back to the call button itself
