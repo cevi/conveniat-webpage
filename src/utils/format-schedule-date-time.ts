@@ -25,3 +25,12 @@ export const formatScheduleDateTime = (
 
   return { formattedDate, time };
 };
+
+/**
+ * The day of a slot for a line that has its own separators: "So., 25. Juli" reads "So, 25. Juli".
+ *
+ * @param locale the reader's language
+ * @param date the date in ISO format
+ */
+export const formatScheduleDay = (locale: Locale, date: string): string =>
+  formatScheduleDateTime(locale, date, '').formattedDate.replace(/^(\p{L}+)\.,/u, '$1,');

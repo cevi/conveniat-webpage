@@ -6,7 +6,12 @@ import type { ChatMessage } from '@/features/chat/api/types';
 import { ThreadSkeleton } from '@/features/chat/components/chat-view/chat-skeleton';
 import { ChatTextAreaInput } from '@/features/chat/components/chat-view/chat-text-area-input';
 import { MessageList } from '@/features/chat/components/chat-view/message-list';
+import { AppLinkContent } from '@/features/chat/components/chat-view/message/app-link-content';
 import { ChatImage } from '@/features/chat/components/chat-view/message/chat-image';
+import {
+  extractAppLinks,
+  localizedMessageTextOf,
+} from '@/features/chat/components/chat-view/message/utils/app-links';
 import { extractMessageImages } from '@/features/chat/components/chat-view/message/utils/extract-message-images';
 import { formatMessageContent } from '@/features/chat/components/chat-view/message/utils/format-message-content';
 import { CHAT_PAGE_SIZE } from '@/features/chat/constants';
@@ -84,6 +89,8 @@ const ThreadRoot: React.FC<{
   const senderName = message.senderName ?? '';
   const createdAt = new Date(message.createdAt);
   const isDeleted = isMessageDeleted(message);
+  const text = localizedMessageTextOf(message.messagePayload, locale) ?? '';
+  const links = extractAppLinks(text);
   const images = isDeleted ? [] : extractMessageImages(message.messagePayload, locale);
   return (
     <article className="border-line border-b bg-white px-4 pt-4 pb-1">
@@ -122,7 +129,16 @@ const ThreadRoot: React.FC<{
         </p>
       ) : (
         <div className="mt-3 text-[17px] leading-[25px] wrap-anywhere text-green-900">
-          {formatMessageContent(message.messagePayload, locale)}
+          {links.length === 0 ? (
+            formatMessageContent(message.messagePayload, locale)
+          ) : (
+            <AppLinkContent
+              text={text}
+              locale={locale}
+              renderText={(content) => formatMessageContent(content, locale)}
+              cardsClassName="max-w-[340px] mb-2"
+            />
+          )}
         </div>
       )}
       {onShowInChat === undefined ? (

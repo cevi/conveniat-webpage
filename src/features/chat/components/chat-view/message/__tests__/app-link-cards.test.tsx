@@ -34,30 +34,17 @@ jest.mock('@/features/chat/components/chat-view/message/image-message', () => ({
   ImageMessage: (): undefined => undefined,
 }));
 
-const mockQueryFunction = jest.fn();
-let mockHasProvider = true;
-jest.mock('@/trpc/client', () => ({
-  useTRPC: (): unknown => {
-    if (!mockHasProvider) throw new Error('no provider');
-    return {
-      map: {
-        getMapAnnotations: {
-          queryOptions: (input: unknown, options: object): object => ({
-            queryKey: ['annotations', input],
-            queryFn: mockQueryFunction,
-            ...options,
-          }),
-        },
-      },
-    };
-  },
-}));
+jest.mock(
+  '@/trpc/client',
+  () =>
+    jest.requireActual<typeof import('@/trpc/test-trpc')>('@/trpc/test-trpc').mockTrpcClientModule,
+);
 
 import { CampMapBearingProvider } from '@/context/camp-map-bearing-context';
 import type { ChatMessage } from '@/features/chat/api/types';
 import { LocationMessage } from '@/features/chat/components/chat-view/message/location-message';
 import { MessageBubble } from '@/features/chat/components/chat-view/message/message-bubble';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createTestTrpc, type ProcedureHandler, type TestTrpc } from '@/trpc/test-trpc';
 import { act, render, screen, waitFor, type RenderResult } from '@testing-library/react';
 import type React from 'react';
 
@@ -101,21 +88,46 @@ const messageOf = (messagePayload: unknown, type = 'TEXT_MSG'): ChatMessage =>
 /** The cards tell the observer who they are; the test decides what is on the screen. */
 let reportOnScreen: ((isIntersecting: boolean) => void) | undefined;
 
-const renderText = (text: string, cached: unknown = annotations): RenderResult => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  if (cached !== 'nothing') queryClient.setQueryData(['annotations', { locale: 'de' }], cached);
+const neverAnswers = (): Promise<never> => new Promise(() => {});
+let testTrpc: TestTrpc;
+
+/** Draws a message; `stored` is what the device holds, `handlers` what the server answers. */
+const renderMessage = (
+  text: string,
+  {
+    stored = {},
+    handlers = {},
+  }: {
+    stored?: { places?: unknown; blocks?: unknown; shifts?: unknown };
+    handlers?: Record<string, ProcedureHandler>;
+  } = {},
+): RenderResult => {
+  testTrpc = createTestTrpc({
+    'map.getMapAnnotations': neverAnswers,
+    'schedule.getScheduleEntries': neverAnswers,
+    'schedule.getHelperShift': neverAnswers,
+    ...handlers,
+  });
+  const { trpc, queryClient } = testTrpc;
+  const store = (queryKey: readonly unknown[], data: unknown): void => {
+    // stored so long ago that a query asks again
+    if (data !== undefined) queryClient.setQueryData(queryKey, data, { updatedAt: 1 });
+  };
+  store(trpc.map.getMapAnnotations.queryKey({ locale: 'de' }), stored.places);
+  store(trpc.schedule.getScheduleEntries.queryKey(), stored.blocks);
+  store(trpc.schedule.getHelperShifts.queryKey(), stored.shifts);
   return render(
-    <QueryClientProvider client={queryClient}>
-      <MessageBubble message={messageOf({ text })} isCurrentUser locale="de" showMeta />
-    </QueryClientProvider>,
+    <MessageBubble message={messageOf({ text })} isCurrentUser locale="de" showMeta />,
+    { wrapper: testTrpc.wrapper },
   );
 };
+
+const renderText = (text: string, places: unknown = annotations): RenderResult =>
+  renderMessage(text, { stored: { places: places === 'nothing' ? undefined : places } });
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockHasWebGl = true;
-  mockHasProvider = true;
-  mockQueryFunction.mockImplementation(() => new Promise(() => {}));
   globalThis.IntersectionObserver = jest
     .fn()
     .mockImplementation((callback: (entries: { isIntersecting: boolean }[]) => void) => {
@@ -125,7 +137,7 @@ beforeEach(() => {
 });
 
 describe('a message with a link to a place on the camp map', () => {
-  it('shows the place as a card in front of the text, without the address and without a request', () => {
+  it('shows the place as a card below the text, without the address and without a request', () => {
     const { container } = renderText(`Wir treffen uns um 14:00 hier: ${linkTo(MARKER_ID)}`);
 
     const card = screen.getByRole('link', { name: /Infopoint/ });
@@ -133,7 +145,7 @@ describe('a message with a link to a place on the camp map', () => {
     expect(card.textContent).toContain('Auf der Karte öffnen');
     expect(container.textContent).toContain('Wir treffen uns um 14:00 hier:');
     expect(container.textContent).not.toContain('https://');
-    expect(mockQueryFunction).not.toHaveBeenCalled();
+    expect(testTrpc.calls).toEqual([]);
   });
 
   it('holds a map only while the card is on the screen', async () => {
@@ -204,9 +216,16 @@ describe('a message with a link to a place on the camp map', () => {
   });
 
   it('keeps the link where the places cannot be read at all', () => {
-    mockHasProvider = false;
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    renderText(`Hier: ${linkTo(MARKER_ID)}`);
+    // no client was created for this test, so reading the cache throws
+    render(
+      <MessageBubble
+        message={messageOf({ text: `Hier: ${linkTo(MARKER_ID)}` })}
+        isCurrentUser
+        locale="de"
+        showMeta
+      />,
+    );
 
     expect(screen.getByRole('link').textContent).toBe(linkTo(MARKER_ID));
     errorSpy.mockRestore();
@@ -221,6 +240,130 @@ describe('a message with a link to a place on the camp map', () => {
     await screen.findByText('Die Karte kann auf diesem Gerät nicht angezeigt werden.');
     expect(screen.getByRole('link').getAttribute('href')).toBe(`/app/map?locationId=${MARKER_ID}`);
     warnSpy.mockRestore();
+  });
+});
+
+const BLOCK_ID = '6650c1f2a9e47d0013b8a5e6';
+const SHIFT_ID = '6650c1f2a9e47d0013b8a5e7';
+const blockLink = `https://conveniat27.ch/app/schedule?id=${BLOCK_ID}`;
+const shiftLink = `https://conveniat27.ch/app/helper-portal?id=${SHIFT_ID}`;
+
+const blockAt = (time: string): object => ({
+  id: BLOCK_ID,
+  title: 'Turnierformen',
+  timeslot: { date: '2027-07-27T10:00:00.000Z', time },
+  location: { id: MARKER_ID, title: 'Spielwiese Mitte' },
+});
+const shift = {
+  id: SHIFT_ID,
+  title: 'Bühne aufbauen',
+  meetingPoint: 'Bühne, Seite Materialzelt',
+  timeslot: { date: '2027-07-28T10:00:00.000Z', time: '09:00 - 12:00' },
+};
+
+describe('a message with a link to a programme block or a shift', () => {
+  it('shows the block with its day, time and place below the text', () => {
+    const { container } = renderMessage(`Das Turnier beginnt später.\n${blockLink}`, {
+      stored: { blocks: [blockAt('14:15 - 15:45')] },
+    });
+
+    const card = screen.getByRole('link', { name: /Turnierformen/ });
+    expect(card.getAttribute('href')).toBe(`/app/schedule?id=${BLOCK_ID}`);
+    expect(card.textContent).toContain('Di, 27. Juli · 14:15–15:45');
+    expect(card.textContent).toContain('Spielwiese Mitte');
+    expect(container.textContent).toMatch(/^Das Turnier beginnt später\.Turnierformen/);
+    expect(container.textContent).not.toContain('https://');
+  });
+
+  it.each([
+    ['a marker', { geometry: [8.3, 46.5] }, false],
+    [
+      'an area',
+      {
+        polygonCoordinates: [
+          { longitude: 8.3, latitude: 46.5 },
+          { longitude: 8.31, latitude: 46.5 },
+          { longitude: 8.31, latitude: 46.51 },
+        ],
+      },
+      true,
+    ],
+  ])('shows where the block takes place on the map, for %s', async (_, position, isArea) => {
+    const location = { id: MARKER_ID, title: 'Spielwiese Mitte', ...position };
+    renderMessage(blockLink, {
+      stored: { blocks: [{ ...blockAt('14:15 - 15:45'), location }] },
+    });
+    reportOnScreen?.(true);
+
+    await waitFor(() => expect(mockMap).toHaveBeenCalledTimes(1));
+    expect(mockAddSource).toHaveBeenCalledTimes(isArea ? 1 : 0);
+    const card = screen.getByRole('link', { name: /Turnierformen/ });
+    expect(card.getAttribute('href')).toBe(`/app/schedule?id=${BLOCK_ID}`);
+    expect(card.textContent).toContain('Di, 27. Juli · 14:15–15:45');
+    expect(card.textContent).not.toContain('Auf der Karte öffnen');
+  });
+
+  it('shows the block without a map on a device that cannot draw one', async () => {
+    mockHasWebGl = false;
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const location = { id: MARKER_ID, title: 'Spielwiese Mitte', geometry: [8.3, 46.5] };
+    renderMessage(blockLink, {
+      stored: { blocks: [{ ...blockAt('14:15 - 15:45'), location }] },
+    });
+    reportOnScreen?.(true);
+
+    await waitFor(() => expect(screen.queryByText('© swisstopo')).toBeNull());
+    expect(screen.getByRole('link', { name: /Turnierformen/ })).toBeTruthy();
+    warnSpy.mockRestore();
+  });
+
+  it('shows the new time of a block that was moved after the phone stored it', async () => {
+    renderMessage(blockLink, {
+      stored: { blocks: [blockAt('14:15 - 15:45')] },
+      handlers: { 'schedule.getScheduleEntries': () => [blockAt('14:45 - 16:15')] },
+    });
+    expect(screen.getByText('Di, 27. Juli · 14:15–15:45')).toBeTruthy();
+    expect(await screen.findByText('Di, 27. Juli · 14:45–16:15')).toBeTruthy();
+  });
+
+  it('shows a shift that only the server knows, as a full one is missing in the list', async () => {
+    renderMessage(shiftLink, {
+      stored: { shifts: [] },
+      handlers: { 'schedule.getHelperShift': () => shift },
+    });
+
+    const card = await screen.findByRole('link', { name: /Bühne aufbauen/ });
+    expect(card.getAttribute('href')).toBe(`/app/helper-portal?id=${SHIFT_ID}`);
+    expect(card.textContent).toContain('Mi, 28. Juli · 09:00–12:00');
+    expect(card.textContent).toContain('Bühne, Seite Materialzelt');
+  });
+
+  it('shows the shift of the stored list while the server does not answer', () => {
+    renderMessage(shiftLink, { stored: { shifts: [shift] } });
+    expect(screen.getByRole('link', { name: /Bühne aufbauen/ })).toBeTruthy();
+  });
+
+  it('lists several targets as rows, in the order of the text', () => {
+    renderMessage(`${shiftLink} ${blockLink} ${linkTo(MARKER_ID)}`, {
+      stored: { places: annotations, blocks: [blockAt('14:15 - 15:45')], shifts: [shift] },
+    });
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      `/app/helper-portal?id=${SHIFT_ID}`,
+      `/app/schedule?id=${BLOCK_ID}`,
+      `/app/map?locationId=${MARKER_ID}`,
+    ]);
+  });
+
+  it('keeps the link of a deleted shift', async () => {
+    renderMessage(shiftLink, { handlers: { 'schedule.getHelperShift': () => null } });
+    await waitFor(() => expect(testTrpc.queryClient.isFetching()).toBe(0));
+    expect(screen.getByRole('link').textContent).toBe(shiftLink);
+  });
+
+  it('never asks the server for a shift whose id is not one', () => {
+    renderMessage('https://conveniat27.ch/app/helper-portal?id=abc');
+    expect(testTrpc.calls).toEqual([]);
+    expect(screen.getByRole('link').textContent).toContain('id=abc');
   });
 });
 
