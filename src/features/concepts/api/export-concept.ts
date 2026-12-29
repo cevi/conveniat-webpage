@@ -5,14 +5,13 @@ import { pictureFilename, readPictureFile } from '@/features/concepts/api/concep
 import { qrCodeToPng, toPdfPicture } from '@/features/concepts/api/convert-picture';
 import type { PdfPicture } from '@/features/concepts/api/render-concept-pdf';
 import { renderConceptPdf } from '@/features/concepts/api/render-concept-pdf';
-import { CONCEPT_PATH } from '@/features/concepts/constants';
+import { CONCEPT_LOCALE, CONCEPT_PATH } from '@/features/concepts/constants';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import type { ConceptViewer } from '@/features/concepts/types';
 import type { ConceptPage } from '@/features/payload-cms/payload-types';
 import { fetchCeviQrCodeSvg } from '@/lib/cevi-qr-code';
 import { createPresignedDownloadUrl } from '@/lib/presigned-urls';
 import { S3_BUCKET_NAME, s3Client } from '@/lib/s3';
-import type { Locale } from '@/types/types';
 import { createLogger } from '@/utils/server-logger';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { randomUUID } from 'node:crypto';
@@ -74,11 +73,7 @@ const loadPictures = async (
 export const exportConceptPdf = async (
   payload: BasePayload,
   page: ConceptPage,
-  {
-    viewer,
-    withAnswers,
-    locale = 'de',
-  }: { viewer: ConceptViewer; withAnswers: boolean; locale?: Locale },
+  { viewer, withAnswers }: { viewer: ConceptViewer; withAnswers: boolean },
 ): Promise<{ data: Buffer; filename: string }> => {
   const url = `${environmentVariables.APP_HOST_URL}${CONCEPT_PATH}/${page.slug}`;
   const parsed = parseConcept(page.topics);
@@ -103,7 +98,7 @@ export const exportConceptPdf = async (
     pictures,
     qrCode,
     exportedAt: new Date(),
-    locale,
+    locale: CONCEPT_LOCALE,
   });
   return { data, filename: `${page.slug}.pdf` };
 };

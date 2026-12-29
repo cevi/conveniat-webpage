@@ -23,7 +23,7 @@ const mockStore = createInMemoryPayload();
 const mockRedis = createInMemoryRedis();
 const mockCookies = new Map<string, string>();
 let mockUser: { uuid: string; name: string; group_ids: number[] } | undefined;
-const mockRenderPdf = jest.fn<Promise<Buffer>, [{ feedback?: ConceptFeedback }]>();
+const mockRenderPdf = jest.fn<Promise<Buffer>, [{ feedback?: ConceptFeedback; locale: string }]>();
 const mockEnvironment = {
   FEATURE_ENABLE_CONCEPT_PAGES: true,
   APP_HOST_URL: 'https://app.test',
@@ -90,7 +90,7 @@ jest.mock('@/lib/cevi-qr-code', () => ({
   fetchCeviQrCodeSvg: (): unknown => Promise.reject(new Error('offline')),
 }));
 jest.mock('@/utils/get-locale-from-cookies', () => ({
-  getLocaleFromCookies: (): unknown => Promise.resolve('de'),
+  getLocaleFromCookies: (): unknown => Promise.resolve('en'),
 }));
 jest.mock('@/utils/server-logger', () => ({
   createLogger: (): unknown => ({
@@ -101,7 +101,8 @@ jest.mock('@/utils/server-logger', () => ({
   }),
 }));
 jest.mock('@/features/concepts/api/render-concept-pdf', () => ({
-  renderConceptPdf: (input: { feedback?: ConceptFeedback }): unknown => mockRenderPdf(input),
+  renderConceptPdf: (input: { feedback?: ConceptFeedback; locale: string }): unknown =>
+    mockRenderPdf(input),
 }));
 jest.mock('@/features/concepts/api/concept-pictures', () => ({
   findConceptPicture: (_payload: unknown, _pageId: string, key: string): unknown =>
@@ -536,6 +537,16 @@ describe('guest links', () => {
     await expect(answer('Hallo')).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
   });
 
+  it('shows the page and the PDF in German to somebody who uses the app in English', async () => {
+    await open(slug, addLink(pageId));
+    const { access, payload } = await readConceptRequest(slug);
+    if (access === undefined) throw new Error('The guest should see the page');
+    const page = await loadConceptPage(payload, access, { isPreview: false });
+    await pdfStatus();
+    expect(page.locale).toBe('de');
+    expect(mockRenderPdf.mock.lastCall?.[0].locale).toBe('de');
+  });
+
   it('leaves the answers of the others out of everything when the link hides them', async () => {
     await answer('Zwei Tage', anna);
     const { pins } = await as(reviewer).createEntry({
@@ -555,7 +566,7 @@ describe('guest links', () => {
     const feedback = await answer('Eine Woche');
     const { access, payload } = await readConceptRequest(slug);
     if (access === undefined) throw new Error('The guest should see the page');
-    const page = await loadConceptPage(payload, access, { isPreview: false, locale: 'de' });
+    const page = await loadConceptPage(payload, access, { isPreview: false });
     await pdfStatus();
     const pdf = mockRenderPdf.mock.lastCall?.[0].feedback;
 

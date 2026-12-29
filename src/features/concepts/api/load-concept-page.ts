@@ -13,13 +13,13 @@ import type {
   ConceptText,
   PastConcept,
 } from '@/features/concepts/components/concept-context';
+import { CONCEPT_LOCALE } from '@/features/concepts/constants';
 import { compareBlocks, compareTopics } from '@/features/concepts/markdown/compare-topics';
 import { numberQuestions, parseConcept } from '@/features/concepts/markdown/parse-page';
 import { normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
 import { visibleTopics } from '@/features/concepts/markdown/visible-topics';
 import type { ConceptFeedback, ConceptViewer } from '@/features/concepts/types';
 import type { ConceptPage } from '@/features/payload-cms/payload-types';
-import type { Locale } from '@/types/types';
 import type { BasePayload } from 'payload';
 
 const toPageViewer = (viewer: ConceptViewer): ConceptPageData['viewer'] =>
@@ -73,7 +73,7 @@ export const loadConceptText = async (
 export const loadConceptPage = async (
   payload: BasePayload,
   access: ConceptAccess,
-  { isPreview, locale }: { isPreview: boolean; locale: Locale },
+  { isPreview }: { isPreview: boolean },
 ): Promise<ConceptPageData> => {
   const { page, viewer } = access;
   // first the feedback, which numbers the questions of a page that was never opened
@@ -81,7 +81,7 @@ export const loadConceptPage = async (
   return {
     slug: page.slug,
     isReadOnly: isPreview,
-    locale,
+    locale: CONCEPT_LOCALE,
     viewer: toPageViewer(viewer),
     ...(await loadConceptText(payload, access, feedback)),
     feedback,
