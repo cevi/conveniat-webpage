@@ -78,6 +78,9 @@ export PATH="$HOME/.nvm/versions/node/v24.11.1/bin:$PATH"
 - `pnpm dev` starts the Compose dependencies and runs Next.js on the host, without the service worker
   and with an in-memory cache. `docker compose --profile dev up` runs Payload in a container instead,
   `docker compose --profile service-worker up --watch --build` runs the service worker.
+- `NEXT_PUBLIC_NAVIGATION_MODE` picks the menu: `top-nav`, the default, is what conveniat27 runs,
+  `side-nav` is konekta's. Take every desktop screenshot, GIF and mockup of conveniat27 with
+  `top-nav`. A wide, mostly empty panel on the left means the instance runs the wrong menu.
 - Never build with `next build` alone: it skips the type check, `pnpm build` runs it first.
 - `tsc` is TypeScript 7. The package `typescript` is version 6, because ESLint needs its API.
 - Stop only what you started, and only by a process id you captured yourself.

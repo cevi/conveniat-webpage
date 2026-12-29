@@ -266,7 +266,7 @@ export const environmentVariables = createEnv({
     NEXT_PUBLIC_APP_STORE_URL: z.url().optional(),
     NEXT_PUBLIC_PLAY_STORE_URL: z.url().optional(),
     /**
-     * The website's menu: `top-nav` (conveniat27) or `side-nav` (konekta, and the default).
+     * The website's menu: `top-nav` (conveniat27, and the default) or `side-nav` (konekta).
      *
      * A build time value, not a feature flag: the root layout draws it into the shell that
      * `next build` prerenders, and the build cannot read Redis. A runtime flag left that shell
@@ -290,7 +290,7 @@ export const environmentVariables = createEnv({
     NEXT_PUBLIC_PLAY_STORE_URL: process.env['NEXT_PUBLIC_PLAY_STORE_URL'],
     // compared here, not defaulted by the schema: the production build skips validation
     NEXT_PUBLIC_NAVIGATION_MODE:
-      process.env['NEXT_PUBLIC_NAVIGATION_MODE'] === 'top-nav' ? 'top-nav' : 'side-nav',
+      process.env['NEXT_PUBLIC_NAVIGATION_MODE'] === 'side-nav' ? 'side-nav' : 'top-nav',
   },
 
   /**
