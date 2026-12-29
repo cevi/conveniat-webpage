@@ -34,13 +34,13 @@ const setEnabledLocales = (enabled: string[]): void =>
   );
 
 const mockCookieGet = jest.fn<string | undefined, [string]>();
-const mockCookieSet = jest.fn<void, unknown[]>();
+const mockCookieSet = jest.fn<unknown, unknown[]>();
 
 jest.mock('js-cookie', () => ({
   __esModule: true,
   default: {
     get: (name: string): string | undefined => mockCookieGet(name),
-    set: (...arguments_: unknown[]): void => mockCookieSet(...arguments_),
+    set: (...arguments_: unknown[]): unknown => mockCookieSet(...arguments_),
   },
 }));
 
@@ -61,12 +61,27 @@ const renderOnboardingLocale = (enabledLocales: string[]): string => {
   return result.current.locale;
 };
 
+/** Opens the app, looks at the first question and closes it again without an answer. */
+const openApp = (): string => {
+  const { result, rerender, unmount } = renderHook(({ step }) => useOnboardingLocale(step), {
+    initialProps: { step: OnboardingStep.Checking },
+  });
+  // the cookie question is on screen before the language of the phone is applied
+  rerender({ step: OnboardingStep.Initial });
+  act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  const { locale } = result.current;
+  unmount();
+  return locale;
+};
+
 describe('useOnboardingLocale', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     setEnabledLocales(['de', 'fr', 'en']);
     mockCookieGet.mockReset();
-    mockCookieSet.mockClear();
+    mockCookieSet.mockReset();
   });
 
   afterEach(() => {
@@ -98,5 +113,28 @@ describe('useOnboardingLocale', () => {
     setBrowserLanguage('fr-CH');
 
     expect(renderOnboardingLocale(['de', 'fr'])).toBe('fr');
+  });
+
+  it('opens in the language of the phone again after somebody left before the first answer', () => {
+    setBrowserLanguage('en-GB');
+    const cookies = new Map<string, string>();
+    mockCookieGet.mockImplementation((name) => cookies.get(name));
+    mockCookieSet.mockImplementation((name, value) => cookies.set(name as string, value as string));
+
+    expect(openApp()).toBe('en');
+    expect(openApp()).toBe('en');
+  });
+
+  it('remembers the language chosen with the switcher', () => {
+    setBrowserLanguage('en-GB');
+    const { result } = renderHook(() => useOnboardingLocale(OnboardingStep.Login));
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+    act(() => {
+      result.current.handleLanguageChange('fr');
+    });
+
+    expect(mockCookieSet.mock.lastCall?.[1]).toBe('fr');
   });
 });
