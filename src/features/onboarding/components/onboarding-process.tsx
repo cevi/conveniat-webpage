@@ -41,6 +41,7 @@ export const OnboardingProcessContent: React.FC = () => {
     handleEmergencyContact,
     handleOwnNumber,
     handleOfflineContent,
+    postponeOfflineContent,
     setOnboardingStep,
     handleSkipLogin,
     isAskingServer,
@@ -132,7 +133,11 @@ export const OnboardingProcessContent: React.FC = () => {
     }
     case OnboardingStep.OfflineContent: {
       screen = (
-        <OfflineContentEntrypointComponent callback={handleOfflineContent} locale={locale} />
+        <OfflineContentEntrypointComponent
+          callback={handleOfflineContent}
+          onPostpone={postponeOfflineContent}
+          locale={locale}
+        />
       );
       break;
     }

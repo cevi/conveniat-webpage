@@ -3,14 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 // eslint-disable-next-line import/no-restricted-paths
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
-import { useServiceWorkerMessage } from '@/hooks/use-service-worker-message';
-import { useServiceWorkerStatus } from '@/hooks/use-service-worker-status';
 import { Cookie } from '@/types/types';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
+import { registerServiceWorker } from '@/utils/service-worker-utils';
 import Cookies from 'js-cookie';
 
+/** `checking` until the service worker runs, `sw-error` when it does not start. */
 export type OfflineDownloadStatus =
   'idle' | 'checking' | 'downloading' | 'success' | 'error' | 'sw-error' | 'has-content';
+
+/**
+ * How long the service worker may take to start. On the first start it downloads the whole app
+ * shell before it runs, which took 35 s at 1.5 Mbit/s.
+ */
+const WORKER_START_TIMEOUT_MS = 120_000;
 
 export interface OfflineDownloadProgress {
   total: number;
@@ -62,6 +68,35 @@ const isDownloadDone = async (): Promise<boolean> => {
     // Cache API might not be available
     return false;
   }
+};
+
+/**
+ * The service worker once it runs, or `undefined` when it does not start: the browser has none or
+ * refuses it, its script or the app shell did not load, or it takes longer than
+ * `WORKER_START_TIMEOUT_MS`.
+ */
+const runningWorker = async (): Promise<ServiceWorker | undefined> => {
+  if (!('serviceWorker' in navigator)) return undefined;
+  if (navigator.serviceWorker.controller) return navigator.serviceWorker.controller;
+
+  const startedWorker = async (): Promise<ServiceWorker | undefined> => {
+    // joins a registration that is under way, and is the one place that says when it failed
+    const registration = await registerServiceWorker();
+    if (registration === undefined) return undefined;
+    // The browser drops a worker that could not load the app shell, and `ready` then never
+    // settles. That may have happened by now: the registration is handed over after up to 15 s.
+    const { installing, waiting, active } = registration;
+    if (!installing && !waiting && !active) return undefined;
+    const failedInstall = new Promise<ServiceWorker | undefined>((resolve) => {
+      installing?.addEventListener('statechange', () => {
+        if (installing.state === 'redundant') resolve(registration.active ?? undefined);
+      });
+    });
+    const ready = navigator.serviceWorker.ready.then((started) => started.active ?? undefined);
+    return Promise.race([ready, failedInstall]);
+  };
+  const tooLate = new Promise<undefined>((resolve) => setTimeout(resolve, WORKER_START_TIMEOUT_MS));
+  return Promise.race([startedWorker(), tooLate]);
 };
 
 /** Lets the worker save the pages. Resolves to whether it did; false too when it goes silent. */
@@ -173,85 +208,53 @@ export const useOfflineDownload = (
     });
   }, [checkCacheOnMount]);
 
-  useServiceWorkerMessage<{ ready: boolean }>(
-    ServiceWorkerMessages.CHECK_OFFLINE_READY,
-    (payload) => {
-      if (payload.ready) {
+  // Offer the download as soon as the worker that runs it is there (onboarding use case)
+  useEffect(() => {
+    if (!checkSwReadyOnMount) return;
+
+    let isMounted = true;
+    const checkWorker = async (): Promise<void> => {
+      const worker = await runningWorker();
+      const isDone = worker !== undefined && (await isDownloadDone());
+      if (!isMounted) return;
+      if (isDone) {
         setStatus('has-content');
         setHasContent(true);
         onSuccessReference.current?.();
       } else {
-        setStatus('idle');
+        setStatus(worker === undefined ? 'sw-error' : 'idle');
       }
-    },
-  );
-
-  // Use shared hook for readiness check
-  const { isReady: swReady, error: swError } = useServiceWorkerStatus(2000);
-
-  // Sync shared hook state to local status
-  useEffect(() => {
-    if (!checkSwReadyOnMount || status !== 'checking') return;
-
-    if (swError) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setStatus('sw-error');
-      return;
-    }
-
-    let timer: NodeJS.Timeout | undefined;
-
-    const controller =
-      typeof navigator !== 'undefined' && 'serviceWorker' in navigator
-        ? (navigator.serviceWorker.controller ?? undefined)
-        : undefined;
-
-    if (controller) {
-      controller.postMessage({
-        type: ServiceWorkerMessages.CHECK_OFFLINE_READY,
-      });
-
-      timer = setTimeout(() => {
-        setStatus((previous) => (previous === 'checking' ? 'sw-error' : previous));
-      }, 1000);
-    } else if (swReady) {
-      // Ready but no controller -> claims issue or hard refresh needed
-      setStatus('sw-error');
-    }
+    };
+    void checkWorker();
 
     return (): void => {
-      if (timer) clearTimeout(timer);
+      isMounted = false;
     };
-  }, [checkSwReadyOnMount, status, swReady, swError]);
+  }, [checkSwReadyOnMount]);
 
   const startDownload = useCallback((): void => {
-    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    const run = async (): Promise<void> => {
       setProgress({ total: 0, current: 0 });
       setStatus('downloading');
-      void download(
-        navigator.serviceWorker.controller,
-        dataSyncFunctionReference.current,
-        setProgress,
-      ).then(async (isSaved) => {
-        // an earlier download stays when this one failed
-        setHasContent(isSaved || (await isDownloadDone()));
-        setStatus(isSaved ? 'success' : 'error');
-        if (isSaved) onSuccessReference.current?.();
-      });
-    } else {
-      console.warn('Service Worker not ready');
-
-      setStatus('sw-error');
-
-      // Log error to PostHog
-      void import('posthog-js').then((posthogModule) => {
-        posthogModule.default.capture('offline_download_sw_error', {
+      const worker = await runningWorker();
+      if (worker === undefined) {
+        console.warn('Service Worker not ready');
+        setStatus('sw-error');
+        const { default: posthog } = await import('posthog-js');
+        posthog.capture('offline_download_sw_error', {
           error: 'Service Worker not ready',
           hasServiceWorker: 'serviceWorker' in navigator,
-          hasController: 'serviceWorker' in navigator && !!navigator.serviceWorker.controller,
         });
-      });
-    }
+        return;
+      }
+
+      const isSaved = await download(worker, dataSyncFunctionReference.current, setProgress);
+      // an earlier download stays when this one failed
+      setHasContent(isSaved || (await isDownloadDone()));
+      setStatus(isSaved ? 'success' : 'error');
+      if (isSaved) onSuccessReference.current?.();
+    };
+    void run();
   }, []);
 
   const deleteContent = useCallback(async (): Promise<void> => {

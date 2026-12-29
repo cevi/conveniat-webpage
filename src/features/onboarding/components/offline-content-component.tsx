@@ -7,6 +7,7 @@ import {
   offlineContentDownloading,
   offlineContentError,
   offlineContentNotNowButton,
+  offlineContentPreparing,
   offlineContentRetryButton,
   offlineContentServiceWorkerError,
   offlineContentSuccess,
@@ -17,7 +18,7 @@ import { syncAllOfflineData } from '@/lib/chat-sync';
 import { writePreference } from '@/lib/preferences';
 import type { Locale } from '@/types/types';
 import { motion } from 'framer-motion';
-import { Check, CircleAlert, CloudOff } from 'lucide-react';
+import { Check, CircleAlert, CloudOff, LoaderCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
@@ -26,13 +27,16 @@ import { useTRPC } from '@/trpc/client';
 import { useQueryClient } from '@tanstack/react-query';
 
 interface OfflineContentEntrypointComponentProperties {
+  /** The user answered: the download ran, or they do not want it. */
   callback: () => void;
+  /** The user went on while there was no download to offer. */
+  onPostpone: () => void;
   locale: Locale;
 }
 
 export const OfflineContentEntrypointComponent: React.FC<
   OfflineContentEntrypointComponentProperties
-> = ({ callback, locale }) => {
+> = ({ callback, onPostpone, locale }) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -66,7 +70,11 @@ export const OfflineContentEntrypointComponent: React.FC<
   };
 
   const handleNotNow = (): void => {
-    callback();
+    // A browser without service workers never has a download to offer, so once is enough.
+    const isOfferPending =
+      'serviceWorker' in navigator && (status === 'checking' || status === 'sw-error');
+    if (isOfferPending) onPostpone();
+    else callback();
   };
 
   // Leaving ends what this page still fetches; the worker's own download goes on.
@@ -91,20 +99,23 @@ export const OfflineContentEntrypointComponent: React.FC<
       </div>
 
       <div className="w-full space-y-4">
-        {status === 'checking' && (
-          <div className="flex flex-col items-center justify-center py-4">
-            <motion.div
-              className="border-t-conveniat-green h-10 w-10 rounded-full border-4 border-green-200"
-              animate={{ rotate: 360 }}
-              transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-            />
-          </div>
-        )}
-
-        {status === 'idle' && (
+        {(status === 'checking' || status === 'idle') && (
           <div className="flex flex-col gap-3">
-            <Button variant="primary" size="touch" className="w-full" onClick={handleDownload}>
-              {offlineContentDownloadButton[locale]}
+            <Button
+              variant="primary"
+              size="touch"
+              className="w-full"
+              disabled={status === 'checking'}
+              onClick={handleDownload}
+            >
+              {status === 'checking' && (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              )}
+              {
+                (status === 'checking' ? offlineContentPreparing : offlineContentDownloadButton)[
+                  locale
+                ]
+              }
             </Button>
             <Button
               variant="plain"

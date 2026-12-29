@@ -49,6 +49,13 @@ export const useOnboarding = (): UseOnboardingReturn => {
     dispatch({ type: OnboardingAction.USER_ACTION_HANDLE_OFFLINE });
   }, []);
 
+  // Over for this start only: nothing is stored, so the next one offers the download again.
+  const isOfflineContentPostponed = useRef(false);
+  const postponeOfflineContent = useCallback((): void => {
+    isOfflineContentPostponed.current = true;
+    dispatch({ type: OnboardingAction.USER_ACTION_HANDLE_OFFLINE });
+  }, []);
+
   // 3. Online Status (Reusing existing hook)
   const isOnline = useOnlineStatus();
 
@@ -304,8 +311,10 @@ export const useOnboarding = (): UseOnboardingReturn => {
       hasLeft.current = true;
       // The next start skips the entrypoint, see ONBOARDING_COMPLETE_KEY. Offline the login, push
       // and download steps were passed over, not answered, so they wait for a start online. The
-      // same goes for a server that did not answer.
-      if (isOnline && authStatus !== 'unknown') rememberOnboardingComplete();
+      // same goes for a server that did not answer and for a download that could not be offered.
+      if (isOnline && authStatus !== 'unknown' && !isOfflineContentPostponed.current) {
+        rememberOnboardingComplete();
+      }
       let target = targetRedirectPath;
       try {
         target =
@@ -334,6 +343,7 @@ export const useOnboarding = (): UseOnboardingReturn => {
     handleEmergencyContact,
     handleOwnNumber,
     handleOfflineContent,
+    postponeOfflineContent,
     setOnboardingStep,
     handleSkipLogin,
     isAskingServer: isAsking,
@@ -352,6 +362,8 @@ export interface UseOnboardingReturn {
   handleEmergencyContact: () => void;
   handleOwnNumber: () => void;
   handleOfflineContent: () => void;
+  /** Leaves the download step unanswered, because there was no download to offer. */
+  postponeOfflineContent: () => void;
   setOnboardingStep: () => void;
   handleSkipLogin: () => void;
   /** The server is being asked for the session, see `OnboardingStep.ServerUnreachable`. */

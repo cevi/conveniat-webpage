@@ -52,12 +52,18 @@ describe('OfflineContentEntrypointComponent route prefetching', () => {
   it('prefetches each destination exactly once despite a router identity that changes every render', () => {
     const { wrapper } = createTestTrpc();
     const { rerender } = render(
-      <OfflineContentEntrypointComponent callback={jest.fn()} locale="de" />,
+      <OfflineContentEntrypointComponent callback={jest.fn()} onPostpone={jest.fn()} locale="de" />,
       { wrapper },
     );
 
     for (let index = 0; index < 25; index++) {
-      rerender(<OfflineContentEntrypointComponent callback={jest.fn()} locale="de" />);
+      rerender(
+        <OfflineContentEntrypointComponent
+          callback={jest.fn()}
+          onPostpone={jest.fn()}
+          locale="de"
+        />,
+      );
     }
 
     // Two calls total - not two per render. Without the ref guard this is 52.

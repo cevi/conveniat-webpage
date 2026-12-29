@@ -2,14 +2,11 @@
  * @jest-environment jsdom
  */
 import { useOfflineDownload } from '@/hooks/use-offline-download';
+import { registerServiceWorker } from '@/utils/service-worker-utils';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-jest.mock('@/hooks/use-service-worker-status', () => ({
-  useServiceWorkerStatus: (): object => ({ isReady: true, registration: undefined }),
-}));
-jest.mock('@/hooks/use-service-worker-message', () => ({
-  useServiceWorkerMessage: jest.fn(),
-}));
+// jsdom has no service worker; the worker of these tests is the page's controller
+jest.mock('@/utils/service-worker-utils', () => ({ registerServiceWorker: jest.fn() }));
 
 describe('deleting the offline content', () => {
   const originalCaches = globalThis.caches;
@@ -228,5 +225,32 @@ describe('a download that did not work', () => {
 
     await act(() => jest.advanceTimersByTimeAsync(70_000));
     expect(result.current.status).toBe('error');
+  });
+
+  it('waits for a worker that is still starting', async () => {
+    const container = navigator.serviceWorker as unknown as {
+      controller: object | null;
+      ready: Promise<object>;
+    };
+    const worker = container.controller;
+    container.controller = null;
+    let start: ((registration: object) => void) | undefined;
+    container.ready = new Promise((resolve) => {
+      start = resolve;
+    });
+    jest.mocked(registerServiceWorker).mockResolvedValue({
+      installing: new EventTarget(),
+    } as unknown as ServiceWorkerRegistration);
+    onDownload = completes;
+    const { result } = renderHook(() => useOfflineDownload());
+
+    await act(async () => {
+      result.current.startDownload();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('downloading');
+
+    start?.({ active: worker });
+    await waitFor(() => expect(result.current.status).toBe('success'));
   });
 });
