@@ -24,7 +24,11 @@ let server: TestTrpc;
 /** A phone with the given answers of the server, and what an earlier session left in its cache. */
 const phone = (
   handlers: Record<string, ProcedureHandler>,
-  cache: { isLeader?: boolean; list?: typeof saved | null; own?: typeof saved | null } = {},
+  cache: {
+    isLeader?: boolean;
+    list?: Partial<typeof saved> | null | undefined;
+    own?: typeof saved | null;
+  } = {},
 ): void => {
   server = createTestTrpc({ 'schedule.getLeaderAccess': () => cache.isLeader, ...handlers });
   const { trpc, queryClient } = server;
@@ -68,8 +72,14 @@ describe('useLeaderNotes offline', () => {
     expect(openBlock().current.missingLeaderNotes).toBe('offline');
   });
 
-  it('says nothing about a block without notes', () => {
-    phone({}, { isLeader: true });
+  it('tells a leader that a block added after the download has notes', () => {
+    phone({}, { isLeader: true, list: {} });
+
+    expect(openBlock().current.missingLeaderNotes).toBe('offline');
+  });
+
+  it.each([undefined, {}])('says nothing about a block without notes', (list) => {
+    phone({}, { isLeader: true, list });
 
     expect(openBlock(false).current.missingLeaderNotes).toBeUndefined();
   });

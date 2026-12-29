@@ -62,10 +62,11 @@ export const useLeaderNotes = (
   );
 
   // The newer answer counts: it has the latest edit, and knows when the right was taken away.
-  const leaderNotes =
-    saved.data === undefined || notesQuery.dataUpdatedAt > saved.dataUpdatedAt
-      ? notesQuery.data
-      : (saved.data?.[id] ?? null);
+  let leaderNotes = notesQuery.data;
+  if (saved.data !== undefined && saved.dataUpdatedAt >= notesQuery.dataUpdatedAt) {
+    // a block the programme got after the download is not in the saved answer
+    leaderNotes = saved.data?.[id] ?? (saved.data && hasLeaderSection ? undefined : null);
+  }
 
   const isMissing = leaderNotes === undefined && hasLeaderSection && isLeader === true;
   let missingLeaderNotes: 'offline' | 'error' | undefined;
