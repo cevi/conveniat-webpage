@@ -4504,6 +4504,29 @@ export interface Announcement {
     } | null;
   };
   /**
+   * A programme block, a helper shift, a place on the map or a page of the website, three at most. Shown as a card below the text, in every language.
+   */
+  targets?:
+    | (
+        | {
+            relationTo: 'camp-schedule-entry';
+            value: string | CampScheduleEntry;
+          }
+        | {
+            relationTo: 'helper-shifts';
+            value: string | HelperShift;
+          }
+        | {
+            relationTo: 'camp-map-annotations';
+            value: string | CampMapAnnotation;
+          }
+        | {
+            relationTo: 'generic-page';
+            value: string | GenericPage;
+          }
+      )[]
+    | null;
+  /**
    * These images are sent along with the announcement into the chat.
    */
   images?: (string | Image)[] | null;
@@ -4520,6 +4543,120 @@ export interface Announcement {
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "helper-shifts".
+ */
+export interface HelperShift {
+  id: string;
+  title: string;
+  /**
+   * A short description of the shift and what helpers will be doing.
+   */
+  description: string;
+  /**
+   * Where helpers should meet before the shift starts.
+   */
+  meetingPoint?: string | null;
+  timeslot: {
+    date: string;
+    /**
+     * Time slots in HH:mm format (e.g., 08:00 - 18:00)
+     */
+    time: string;
+  };
+  /**
+   * Detailed description of the shift (optional).
+   */
+  mainContent?:
+    | (
+        | {
+            richTextSection: {
+              root: {
+                type: string;
+                children: {
+                  type: any;
+                  version: number;
+                  [k: string]: unknown;
+                }[];
+                direction: ('ltr' | 'rtl') | null;
+                format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+                indent: number;
+                version: number;
+              };
+              [k: string]: unknown;
+            };
+            id?: string | null;
+            blockName?: string | null;
+            blockType: 'richTextSection';
+          }
+        | {
+            image: string | Image;
+            /**
+             * Choose the aspect ratio of the image.
+             */
+            aspectRatio: 'video' | '3/2' | '2/1' | '4/3' | '1/1' | '21/9' | 'auto';
+            id?: string | null;
+            blockName?: string | null;
+            blockType: 'singlePicture';
+          }
+        | FileDownloadBlock
+        | AccordionBlocks
+        | {
+            id?: string | null;
+            blockName?: string | null;
+            blockType: 'whiteSpace';
+          }
+      )[]
+    | null;
+  /**
+   * Who leads this shift on site. They are shown to helpers as contacts, and they are the only ones who see the list of enrolled helpers in the app.
+   */
+  organiser?: (string | User)[] | null;
+  /**
+   * Location of the shift (optional).
+   */
+  location?: (string | null) | CampMapAnnotation;
+  /**
+   * Category used to tag and filter the shift in the helper portal.
+   */
+  category?: (string | null) | CampCategory;
+  /**
+   * How many helpers this shift takes. The Schicht-Kontingente spread these places over the Höfe.
+   */
+  participants_max: number;
+  enable_enrolment?: boolean | null;
+  /**
+   * How many minutes before the shift starts helpers can no longer withdraw from it. Set to 0 to allow withdrawing until the shift begins.
+   */
+  unenrollment_deadline_minutes?: number | null;
+  hide_participant_list?: boolean | null;
+  /**
+   * Hide this slot when full for users who are not enrolled in it.
+   */
+  hide_when_full?: boolean | null;
+  /**
+   * Admin-only notes about this shift (not shown to helpers).
+   */
+  notes?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+  deletedAt?: string | null;
 }
 /**
  * The rows of the page "Emergency" in the app. The operations centre always comes first; its number is in the alert settings.
@@ -4653,120 +4790,6 @@ export interface PhotoContest {
     | null;
   updatedAt: string;
   createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "helper-shifts".
- */
-export interface HelperShift {
-  id: string;
-  title: string;
-  /**
-   * A short description of the shift and what helpers will be doing.
-   */
-  description: string;
-  /**
-   * Where helpers should meet before the shift starts.
-   */
-  meetingPoint?: string | null;
-  timeslot: {
-    date: string;
-    /**
-     * Time slots in HH:mm format (e.g., 08:00 - 18:00)
-     */
-    time: string;
-  };
-  /**
-   * Detailed description of the shift (optional).
-   */
-  mainContent?:
-    | (
-        | {
-            richTextSection: {
-              root: {
-                type: string;
-                children: {
-                  type: any;
-                  version: number;
-                  [k: string]: unknown;
-                }[];
-                direction: ('ltr' | 'rtl') | null;
-                format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
-                indent: number;
-                version: number;
-              };
-              [k: string]: unknown;
-            };
-            id?: string | null;
-            blockName?: string | null;
-            blockType: 'richTextSection';
-          }
-        | {
-            image: string | Image;
-            /**
-             * Choose the aspect ratio of the image.
-             */
-            aspectRatio: 'video' | '3/2' | '2/1' | '4/3' | '1/1' | '21/9' | 'auto';
-            id?: string | null;
-            blockName?: string | null;
-            blockType: 'singlePicture';
-          }
-        | FileDownloadBlock
-        | AccordionBlocks
-        | {
-            id?: string | null;
-            blockName?: string | null;
-            blockType: 'whiteSpace';
-          }
-      )[]
-    | null;
-  /**
-   * Who leads this shift on site. They are shown to helpers as contacts, and they are the only ones who see the list of enrolled helpers in the app.
-   */
-  organiser?: (string | User)[] | null;
-  /**
-   * Location of the shift (optional).
-   */
-  location?: (string | null) | CampMapAnnotation;
-  /**
-   * Category used to tag and filter the shift in the helper portal.
-   */
-  category?: (string | null) | CampCategory;
-  /**
-   * How many helpers this shift takes. The Schicht-Kontingente spread these places over the Höfe.
-   */
-  participants_max: number;
-  enable_enrolment?: boolean | null;
-  /**
-   * How many minutes before the shift starts helpers can no longer withdraw from it. Set to 0 to allow withdrawing until the shift begins.
-   */
-  unenrollment_deadline_minutes?: number | null;
-  hide_participant_list?: boolean | null;
-  /**
-   * Hide this slot when full for users who are not enrolled in it.
-   */
-  hide_when_full?: boolean | null;
-  /**
-   * Admin-only notes about this shift (not shown to helpers).
-   */
-  notes?: {
-    root: {
-      type: string;
-      children: {
-        type: any;
-        version: number;
-        [k: string]: unknown;
-      }[];
-      direction: ('ltr' | 'rtl') | null;
-      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
-      indent: number;
-      version: number;
-    };
-    [k: string]: unknown;
-  } | null;
-  updatedAt: string;
-  createdAt: string;
-  deletedAt?: string | null;
 }
 /**
  * What happened in the story. Fastest to edit on the Story-Board.
@@ -8080,6 +8103,7 @@ export interface AnnouncementsSelect<T extends boolean = true> {
         fr?: T;
         en?: T;
       };
+  targets?: T;
   images?: T;
   channel?: T;
   isWarning?: T;

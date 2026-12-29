@@ -3,11 +3,11 @@ import type { DefaultServerCellComponentProps } from 'payload';
 import type React from 'react';
 
 /**
- * List column with the day and time of a Schichteinsatz, e.g. "Mo, 26.07. · 07:00 - 10:00", so
- * the many shifts of the same title can be told apart. The time slot is a group field, which the
+ * List column with the day and time of a Schichteinsatz or a Programmblock, e.g. "Mo, 26.07. · 07:00 - 10:00", so
+ * the many entries of the same title can be told apart. The time slot is a group field, which the
  * list cannot show as a column of its own.
  */
-export const HelperShiftTimeslotCell = ({
+export const TimeslotCell = ({
   rowData,
   i18n,
 }: DefaultServerCellComponentProps): React.ReactElement => {
@@ -28,4 +28,4 @@ export const HelperShiftTimeslotCell = ({
   return <span className="whitespace-nowrap tabular-nums">{`${day}${time}`}</span>;
 };
 
-export default HelperShiftTimeslotCell;
+export default TimeslotCell;

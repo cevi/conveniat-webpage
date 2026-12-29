@@ -1,4 +1,8 @@
 import {
+  loadAnnouncementTargets,
+  type AnnouncementTargetPayload,
+} from '@/features/payload-cms/payload-cms/utils/announcement-targets';
+import {
   getImageAltInLocale,
   getImageCaptionInLocale,
   getRelativeImageUrl,
@@ -33,6 +37,7 @@ export interface AnnouncementLocalePayload {
   title: string;
   body: string;
   images?: AnnouncementImagePayload[];
+  targets?: AnnouncementTargetPayload[];
 }
 
 /** The chat message payload of an announcement, one entry per translated locale. */
@@ -123,6 +128,8 @@ export const loadAnnouncementImages = async (
 export interface AnnouncementTranslations {
   title?: Partial<Record<string, string | null>> | null | undefined;
   content?: Partial<Record<string, unknown>> | null | undefined;
+  /** The raw value of the announcement's `targets` field, the same for every language. */
+  targets?: unknown;
 }
 
 interface BuildAnnouncementPayloadArguments {
@@ -137,7 +144,7 @@ interface BuildAnnouncementPayloadArguments {
  *
  * The result is stored verbatim as the message content in PostgreSQL and is what the chat
  * renders, so every locale carries the plain-text rendition of the rich text as well as
- * the attached images. A language the editor left empty is left out, and the chat falls
+ * the attached images and targets. A language the editor left empty is left out, and the chat falls
  * back to another one.
  */
 export const buildAnnouncementMessagePayload = async ({
@@ -155,11 +162,13 @@ export const buildAnnouncementMessagePayload = async ({
     if (title === '' && formattedContent === '') continue;
 
     const localeImages = images[locale];
+    const targets = await loadAnnouncementTargets(payload, announcement.targets, locale);
     localizedPayload[locale] = {
       text: `*${title}*\n\n${formattedContent}`,
       title: title,
       body: formattedContent,
       ...(localeImages === undefined ? {} : { images: localeImages }),
+      ...(targets.length === 0 ? {} : { targets }),
     };
   }
 
