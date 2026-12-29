@@ -31,7 +31,7 @@ interface AppShellProperties {
   inAppDesign: boolean;
   locale: Locale;
   swUrl?: string;
-  navigationMode?: NavigationMode;
+  navigationMode: NavigationMode;
 }
 
 /**
@@ -44,7 +44,7 @@ export const AppShell: React.FC<AppShellProperties> = ({
   footer,
   inAppDesign,
   locale,
-  navigationMode = 'side-nav',
+  navigationMode,
 }) => {
   const isTopNavMode = navigationMode === 'top-nav';
   useReloadAfterPersonalDataFlush();

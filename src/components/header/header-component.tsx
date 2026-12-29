@@ -26,7 +26,7 @@ import type React from 'react';
 interface HeaderComponentProperties {
   locale: Locale;
   inAppDesign: boolean;
-  navigationMode?: NavigationMode;
+  navigationMode: NavigationMode;
 }
 
 const landingPageAreaLinktText: StaticTranslationString = {
@@ -245,7 +245,7 @@ const SideNavHeader: React.FC<{
 export const HeaderComponent: React.FC<HeaderComponentProperties> = ({
   locale,
   inAppDesign,
-  navigationMode = 'side-nav',
+  navigationMode,
 }) => {
   if (navigationMode === 'top-nav') {
     return <TopNavHeader locale={locale} inAppDesign={inAppDesign} />;
