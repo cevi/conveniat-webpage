@@ -242,7 +242,7 @@ export const scheduleRouter = createTRPCRouter({
     .use(ensureUserExistsMiddleware)
     .use(databaseTransactionWrapper)
     .mutation(async ({ input, ctx }) => {
-      const { user, prisma } = ctx;
+      const { user, prisma, locale } = ctx;
 
       const { courseId } = input;
 
@@ -291,6 +291,8 @@ export const scheduleRouter = createTRPCRouter({
           },
           pagination: false,
           depth: 0,
+          locale,
+          fallbackLocale: 'de',
           select: { timeslot: true, title: true },
         });
 
@@ -326,6 +328,8 @@ export const scheduleRouter = createTRPCRouter({
           },
           pagination: false,
           depth: 0,
+          locale,
+          fallbackLocale: 'de',
           select: { timeslot: true, title: true },
         });
 
@@ -427,7 +431,7 @@ export const scheduleRouter = createTRPCRouter({
     .use(ensureUserExistsMiddleware)
     .use(databaseTransactionWrapper)
     .mutation(async ({ input, ctx }) => {
-      const { user, prisma } = ctx;
+      const { user, prisma, locale } = ctx;
 
       const { fromCourseId, toCourseId, fromCourseType } = input;
 
@@ -527,6 +531,8 @@ export const scheduleRouter = createTRPCRouter({
           },
           pagination: false,
           depth: 0,
+          locale,
+          fallbackLocale: 'de',
           select: { timeslot: true, title: true },
         });
 
@@ -558,6 +564,8 @@ export const scheduleRouter = createTRPCRouter({
           },
           pagination: false,
           depth: 0,
+          locale,
+          fallbackLocale: 'de',
           select: { timeslot: true, title: true },
         });
 
