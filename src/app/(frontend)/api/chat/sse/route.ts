@@ -145,7 +145,10 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   const openedAt = Date.now();
   let deliveredEvents = 0;
-  /** Overwritten by `failSubscription`; a stream that simply ends was closed by the client. */
+  /**
+   * Overwritten by `failSubscription` and by the shutdown drain; a stream that
+   * simply ends was closed by the client.
+   */
   let closeOutcome: SseStreamOutcome = 'client_disconnect';
 
   const onAbort = (): void => {
@@ -213,6 +216,9 @@ export async function GET(request: NextRequest): Promise<Response> {
       // the registry and closes each stream at a jittered moment, so the clients
       // reconnect spread out instead of all at once. See #2794 step 3.
       unregisterSseStream = registerSseStream((): void => {
+        // The drain, or a late close during the shutdown, ended this stream: record
+        // it as such, so the metric tells drained streams apart from client disconnects.
+        closeOutcome = 'server_shutdown';
         cleanup();
         try {
           controller.close();

@@ -92,6 +92,12 @@ ENV HOSTNAME="0.0.0.0"
 ENV PORT=3000
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV TZ="Europe/Zurich"
+# The app registers its own SIGTERM handler (src/lib/server-shutdown.ts), which stops
+# the listener, drains the chat SSE streams over a window, flushes the telemetry and
+# exits. This keeps Next.js from registering its own handler, which would exit the
+# process as soon as server.close() completes - before the drain and the flush ran.
+# A deployment that does not set it loses both. See #2794 and #2218.
+ENV NEXT_MANUAL_SIG_HANDLE=true
 
 # curl for the healthcheck, poppler-utils for pdftocairo in the PDF thumbnail task
 RUN apk add --no-cache curl poppler-utils
