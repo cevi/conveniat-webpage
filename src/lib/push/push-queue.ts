@@ -113,6 +113,8 @@ export interface QueuedPush {
   messageId?: string | undefined;
   notificationType?: NotificationType | undefined;
   ignoreIfUrlMatches?: boolean | undefined;
+  /** Holds the push back this long, for one that would come too early to be seen. */
+  delaySeconds?: number | undefined;
   /** What each log row shows in the admin panel. Defaults to the body. */
   logContent?: string | undefined;
 }
@@ -210,6 +212,7 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
       const text = composePushText({ title: push.title, body: push.body });
       const senderName = composePushSenderName(push.senderName);
       const now = new Date();
+      const delayMs = (push.delaySeconds ?? 0) * 1000;
       const notification = await prisma.$transaction(async (transaction) => {
         const created = await transaction.pushNotification.create({
           data: {
@@ -243,7 +246,7 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
                 content: push.logContent ?? text.body,
                 status: 'PENDING' as const,
                 sentAt: now,
-                nextAttemptAt: now,
+                nextAttemptAt: new Date(now.getTime() + delayMs),
               })),
             skipDuplicates: true,
           });
@@ -259,7 +262,13 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
         'push.deliveries': deliveries.length,
       });
 
-      kickPushQueue(isUrgentKind(push.kind) ? 'urgent' : 'all');
+      const lane = isUrgentKind(push.kind) ? 'urgent' : 'all';
+      if (delayMs === 0) {
+        kickPushQueue(lane);
+      } else {
+        // should this replica stop before, the sweep sends it
+        setTimeout(() => kickPushQueue(lane), delayMs).unref();
+      }
       return { notificationId: notification.id, deliveries: deliveries.length };
     },
     { 'push.kind': push.kind },

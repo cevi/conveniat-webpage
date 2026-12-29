@@ -37,6 +37,18 @@ const preferences = {
     fallback: false,
     scope: 'account',
   }),
+  /** The onboarding offered the emergency number for the address book, saved or not. */
+  'emergency-contact-step-answered': definePreference({
+    schema: z.boolean(),
+    fallback: false,
+    scope: 'account',
+  }),
+  /** The onboarding asked for the user's own number, with an answer or without. */
+  'own-number-step-answered': definePreference({
+    schema: z.boolean(),
+    fallback: false,
+    scope: 'account',
+  }),
   /**
    * When the user last went on without push at the reminder on Home, in milliseconds since the
    * epoch, 0 for never. See `isPushReminderDue`.

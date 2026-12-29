@@ -24,6 +24,8 @@ interface SendNotificationOptions {
   path?: string;
   /** also push to those who muted the chat: somebody waits for help there, or it is a warning */
   ignoreMute?: boolean;
+  /** hold the push back this long, for one that would come too early to be seen */
+  delaySeconds?: number;
 }
 
 /**
@@ -99,6 +101,7 @@ export async function sendNotification(
       messageId,
       notificationType: options.notificationType,
       ignoreIfUrlMatches: true,
+      delaySeconds: options.delaySeconds,
       // A chat push logs where the message is instead of its text, so the admin panel's push
       // history does not become a second copy of everybody's chats.
       logContent:

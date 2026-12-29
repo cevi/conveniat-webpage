@@ -1,3 +1,8 @@
+import type {
+  AnnouncementAudienceLabel,
+  AnnouncementPushAudience,
+} from '@/features/payload-cms/payload-cms/utils/announcement-push-audience';
+import { describePushAudience } from '@/features/payload-cms/payload-cms/utils/announcement-push-audience';
 import {
   getImageAltInLocale,
   getImageCaptionInLocale,
@@ -33,6 +38,8 @@ export interface AnnouncementLocalePayload {
   title: string;
   body: string;
   images?: AnnouncementImagePayload[];
+  /** Whom the push was limited to; absent when it went to the whole channel. */
+  audience?: AnnouncementAudienceLabel;
 }
 
 /** The chat message payload of an announcement, one entry per translated locale. */
@@ -127,7 +134,7 @@ export interface AnnouncementTranslations {
 
 interface BuildAnnouncementPayloadArguments {
   payload: Payload;
-  announcement: AnnouncementTranslations;
+  announcement: AnnouncementTranslations & Partial<AnnouncementPushAudience>;
   /** The raw value of the announcement's `images` field. */
   imageReferences?: unknown;
 }
@@ -137,7 +144,7 @@ interface BuildAnnouncementPayloadArguments {
  *
  * The result is stored verbatim as the message content in PostgreSQL and is what the chat
  * renders, so every locale carries the plain-text rendition of the rich text as well as
- * the attached images. A language the editor left empty is left out, and the chat falls
+ * the attached images and whom the push was limited to. A language the editor left empty is left out, and the chat falls
  * back to another one.
  */
 export const buildAnnouncementMessagePayload = async ({
@@ -145,7 +152,10 @@ export const buildAnnouncementMessagePayload = async ({
   announcement,
   imageReferences,
 }: BuildAnnouncementPayloadArguments): Promise<AnnouncementMessagePayload> => {
-  const images = await loadAnnouncementImages(payload, imageReferences);
+  const [images, audienceIn] = await Promise.all([
+    loadAnnouncementImages(payload, imageReferences),
+    describePushAudience(payload, announcement),
+  ]);
 
   const localizedPayload: AnnouncementMessagePayload = {};
   for (const locale of ANNOUNCEMENT_LOCALES) {
@@ -160,6 +170,7 @@ export const buildAnnouncementMessagePayload = async ({
       title: title,
       body: formattedContent,
       ...(localeImages === undefined ? {} : { images: localeImages }),
+      ...(audienceIn === undefined ? {} : { audience: audienceIn(locale) }),
     };
   }
 

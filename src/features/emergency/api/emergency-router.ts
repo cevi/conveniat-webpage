@@ -88,6 +88,26 @@ const emergencyFromText: StaticTranslationString = {
 const resolveEmergencyChatName = (locale: Locale, name: string): string =>
   `${emergencyFromText[locale]} ${name}`;
 
+/**
+ * The app calls the Einsatzzentrale within three seconds of the alarm. A push that arrives while
+ * the dialler opens is lost: Android still hands it to the page, which is paused already.
+ */
+const ALARM_RECEIVED_DELAY_SECONDS = 5;
+
+/** The push that tells the reporter the alarm got through, which the dialler hides from them. */
+const alarmReceivedTitle: StaticTranslationString = {
+  de: 'Alarm ausgelöst',
+  en: 'Alarm triggered',
+  fr: 'Alerte déclenchée',
+};
+
+/** Short, so that it fits on the one line of a banner. */
+const alarmReceivedBody: StaticTranslationString = {
+  de: 'Ruf jetzt die Einsatzzentrale an.',
+  en: 'Call the operations centre now.',
+  fr: 'Appelle maintenant la centrale d’intervention.',
+};
+
 const STAND_IN_ALERTED: Record<Exclude<AlertedTeam, 'piket'>, StaticTranslationString> = {
   [Roles.EmergencyCenter]: {
     de: 'Die Einsatzzentrale wurde alarmiert',
@@ -434,6 +454,22 @@ export const emergencyRouter = createTRPCRouter({
           }
         });
       }
+
+      // On the regular channel: the siren is for those who have to come, and whoever raises an
+      // alarm may be hiding from somebody.
+      ctx.afterTransactionCommit(() => {
+        sendNotification(alarmReceivedBody[ctx.locale], [user.uuid], chatUuid, undefined, {
+          kind: PushNotificationKind.EMERGENCY,
+          offSwitch: 'none',
+          title: alarmReceivedTitle[ctx.locale],
+          delaySeconds: ALARM_RECEIVED_DELAY_SECONDS,
+        }).catch((error: unknown) => {
+          logger.error('Failed to confirm the emergency alert to its reporter', {
+            error,
+            'chat.id': chatUuid,
+          });
+        });
+      });
 
       // Announce the new chat on the personal channels of everyone who was just
       // added (alerting user + everyone alerted): their SSE connections

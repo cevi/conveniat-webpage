@@ -1,3 +1,6 @@
+jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
+jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
+
 import { buildAnnouncementMessagePayload } from '@/features/payload-cms/payload-cms/utils/announcement-message-payload';
 import type { Payload } from 'payload';
 
@@ -95,5 +98,41 @@ describe('buildAnnouncementMessagePayload', () => {
 
     expect(result['de']).not.toHaveProperty('images');
     expect(find).not.toHaveBeenCalled();
+  });
+
+  it('names whom a limited push is for, and nothing for the whole channel', async () => {
+    const documents: Record<string, Record<string, unknown>[]> = {
+      quartiere: [
+        { id: 'q5', name: 'Quartier 5 - Greif', number: 5, rufname: 'Greif' },
+        { id: 'q3', name: 'Quartier 3 - Wolpertinger', number: 3, rufname: 'Wolpertinger' },
+      ],
+      hoefe: [{ id: 'uster', name: 'Cevi Uster' }],
+    };
+    const payload = {
+      find: jest.fn(({ collection }: { collection: string }) =>
+        Promise.resolve({ docs: documents[collection] ?? [] }),
+      ),
+    } as unknown as Payload;
+    const announcement = {
+      title: { de: 'Titel', fr: 'Titre' },
+      content: { de: richText('Inhalt'), fr: richText('Contenu') },
+      pushQuartiere: ['q5', 'q3'],
+      pushHoefe: ['uster'],
+      pushCeviGroups: [{ groupId: 77, groupName: 'Ressort Bau' }, { groupId: 78 }],
+    };
+
+    const limited = await buildAnnouncementMessagePayload({
+      payload,
+      announcement: { ...announcement, pushAudience: 'selection' },
+    });
+    expect(limited['de']?.audience?.quartiere.map(({ number }) => number)).toEqual([3, 5]);
+    expect(limited['de']?.audience?.names).toEqual(['Cevi Uster', 'Ressort Bau', 'Gruppe 78']);
+    expect(limited['fr']?.audience?.names).toEqual(['Cevi Uster', 'Ressort Bau', 'Groupe 78']);
+
+    const toEverybody = await buildAnnouncementMessagePayload({
+      payload,
+      announcement: { ...announcement, pushAudience: 'all' },
+    });
+    expect(toEverybody['de']).not.toHaveProperty('audience');
   });
 });

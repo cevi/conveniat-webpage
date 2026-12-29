@@ -2,9 +2,13 @@
 
 import { Button } from '@/components/ui/buttons/button';
 import { AcceptCookieEntrypointComponent } from '@/features/onboarding/components/accept-cookies-component';
+import {
+  continueWithoutContactText,
+  EmergencyContactStep,
+} from '@/features/onboarding/components/emergency-contact-step';
 import { FancyLoadingScreen } from '@/features/onboarding/components/fancy-loading-screen';
 import { LanguageSwitcher } from '@/features/onboarding/components/language-switcher';
-import { LoginScreen, loginDismissText } from '@/features/onboarding/components/login-screen';
+import { loginDismissText, LoginScreen } from '@/features/onboarding/components/login-screen';
 import {
   NoInternetComponent,
   ServerUnreachableComponent,
@@ -12,6 +16,10 @@ import {
 import { OfflineContentEntrypointComponent } from '@/features/onboarding/components/offline-content-component';
 import { OnboardingLayout } from '@/features/onboarding/components/onboarding-layout';
 import { OnboardingProgress } from '@/features/onboarding/components/onboarding-progress';
+import {
+  continueWithoutNumberText,
+  OwnNumberStep,
+} from '@/features/onboarding/components/own-number-step';
 import { PushNotificationSubscriptionManager } from '@/features/onboarding/components/push-notification-subscription-manager';
 import { continueWithoutPushText } from '@/features/onboarding/components/push-step-texts';
 import { useOnboarding } from '@/features/onboarding/hooks/use-onboarding';
@@ -20,6 +28,7 @@ import { OnboardingStep } from '@/features/onboarding/types';
 import { writePreference } from '@/lib/preferences';
 import { motion } from 'framer-motion';
 import type React from 'react';
+import { useState } from 'react';
 
 export const OnboardingProcessContent: React.FC = () => {
   const {
@@ -28,12 +37,16 @@ export const OnboardingProcessContent: React.FC = () => {
     handleLanguageChange,
     answerCookiesCallback,
     handlePushNotification,
+    emergencyPhoneNumber,
+    handleEmergencyContact,
+    handleOwnNumber,
     handleOfflineContent,
     setOnboardingStep,
     handleSkipLogin,
     isAskingServer,
     askServerAgain,
   } = useOnboarding();
+  const [isContactHandedOver, setIsContactHandedOver] = useState(false);
 
   // Define footer content based on step
   let footer: React.ReactNode = <div className="invisible h-11">Spacer</div>; // Default spacer
@@ -60,6 +73,23 @@ export const OnboardingProcessContent: React.FC = () => {
         {continueWithoutPushText[locale]}
       </Button>
     );
+  } else if (onboardingStep === OnboardingStep.EmergencyContact && !isContactHandedOver) {
+    footer = (
+      <Button
+        variant="plain"
+        size="touch"
+        className="text-green-500"
+        onClick={handleEmergencyContact}
+      >
+        {continueWithoutContactText[locale]}
+      </Button>
+    );
+  } else if (onboardingStep === OnboardingStep.OwnNumber) {
+    footer = (
+      <Button variant="plain" size="touch" className="text-green-500" onClick={handleOwnNumber}>
+        {continueWithoutNumberText[locale]}
+      </Button>
+    );
   }
 
   // Loading & Checking fall through to the default and keep the loading screen.
@@ -82,6 +112,22 @@ export const OnboardingProcessContent: React.FC = () => {
           registrationSource="/entrypoint"
         />
       );
+      break;
+    }
+    case OnboardingStep.EmergencyContact: {
+      screen = (
+        <EmergencyContactStep
+          locale={locale}
+          phoneNumber={emergencyPhoneNumber}
+          isHandedOver={isContactHandedOver}
+          onHandedOver={() => setIsContactHandedOver(true)}
+          onContinue={handleEmergencyContact}
+        />
+      );
+      break;
+    }
+    case OnboardingStep.OwnNumber: {
+      screen = <OwnNumberStep locale={locale} onContinue={handleOwnNumber} />;
       break;
     }
     case OnboardingStep.OfflineContent: {

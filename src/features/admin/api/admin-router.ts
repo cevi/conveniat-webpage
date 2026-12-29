@@ -4,6 +4,7 @@ import {
   handleAlertChatProcedure,
   readAlertChatProcedure,
 } from '@/features/admin/api/alert-procedures';
+import { getAlertReporter } from '@/features/admin/api/get-alert-reporter';
 import { listAlertChats } from '@/features/admin/api/list-alert-chats';
 import { openPrivateChat } from '@/features/admin/api/open-private-chat';
 import { imageSentText } from '@/lib/chat-images';
@@ -241,6 +242,8 @@ export const adminRouter = createTRPCRouter({
         });
       return updatedChat;
     }),
+
+  getAlertReporter,
 
   getChatMessages: readAlertChatProcedure
     .input(z.object({ chatId: z.uuid() }))

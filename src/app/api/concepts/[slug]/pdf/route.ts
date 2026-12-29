@@ -1,7 +1,6 @@
 import { readConceptRequest } from '@/features/concepts/api/concept-request';
 import { exportConceptPdf } from '@/features/concepts/api/export-concept';
 import { isWithinRateLimit } from '@/trpc/middleware/rate-limit';
-import { getLocaleFromCookies } from '@/utils/get-locale-from-cookies';
 import { createLogger } from '@/utils/server-logger';
 import type { NextRequest } from 'next/server';
 
@@ -31,7 +30,6 @@ export async function GET(
   const { data, filename } = await exportConceptPdf(payload, page, {
     viewer,
     withAnswers: request.nextUrl.searchParams.get('answers') !== 'false',
-    locale: await getLocaleFromCookies(),
   });
   logger.info('Exported a concept page as a PDF', { 'concept_page.id': page.id });
   return new Response(new Uint8Array(data), {

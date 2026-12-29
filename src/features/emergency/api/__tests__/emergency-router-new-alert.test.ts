@@ -249,9 +249,17 @@ const payloads = (): unknown[] =>
 /** The lines of the chat that are plain text, which are those about who was alerted. */
 const chatLines = (): unknown[] => payloads().filter((payload) => typeof payload === 'string');
 
-/** Everyone a push went to. */
-const pushedIds = (): unknown[] =>
-  mockSendNotification.mock.calls.flatMap((call) => (call as unknown[])[1]);
+type PushCall = [message: string, recipientIds: string[], chatId: string, ...rest: unknown[]];
+
+const pushes = (): PushCall[] => mockSendNotification.mock.calls as unknown as PushCall[];
+
+const isForReporter = ([, recipientIds]: PushCall): boolean => recipientIds.includes('reporter-1');
+
+/** Everyone who was alerted by push, which leaves out the confirmation to the reporter. */
+const pushedIds = (): string[] =>
+  pushes()
+    .filter((push) => !isForReporter(push))
+    .flatMap(([, recipientIds]) => recipientIds);
 
 const caseNumbers = (): string[] => database.chats.map((chat) => chat.caseNumber);
 
@@ -347,7 +355,31 @@ describe('emergencyRouter.newAlert', () => {
     expect(first.chatId).toBe(alertId);
     expect(second).toEqual(first);
     expect(database.chats).toHaveLength(1);
-    expect(mockSendNotification).toHaveBeenCalledTimes(1);
+    expect(pushedIds()).toEqual(['piket-1']);
+    expect(pushes().filter((push) => isForReporter(push))).toHaveLength(1);
+  });
+
+  describe('confirming the alarm to whoever raised it', () => {
+    it('tells them to call and leads to the chat, in the language of their app, without the siren', async () => {
+      const { chatId } = await raiseAlert('fr');
+
+      expect(pushes().filter((push) => isForReporter(push))).toEqual([
+        [
+          'Appelle maintenant la centrale d’intervention.',
+          ['reporter-1'],
+          chatId,
+          undefined,
+          { kind: 'EMERGENCY', offSwitch: 'none', title: 'Alerte déclenchée', delaySeconds: 5 },
+        ],
+      ]);
+    });
+
+    it('raises the alarm even when the confirmation cannot be sent', async () => {
+      mockSendNotification.mockRejectedValue(new Error('connection reset'));
+
+      await expect(raiseAlert()).resolves.toMatchObject({ chatId: 'chat-1' });
+      mockSendNotification.mockResolvedValue();
+    });
   });
 
   describe('the location that comes after the alarm', () => {
@@ -447,7 +479,7 @@ describe('emergencyRouter.newAlert', () => {
 
       const { chatId } = await raiseAlert('fr');
 
-      expect(mockSendNotification).toHaveBeenCalledTimes(2);
+      expect(pushes().filter((push) => !isForReporter(push))).toHaveLength(2);
       expect(mockSendNotification).toHaveBeenCalledWith(
         'Notfall von Anna Muster! (2026-07-28-001)',
         ['piket-de', 'piket-unset', 'piket-new'],
@@ -574,7 +606,7 @@ describe('emergencyRouter.newAlert', () => {
 
       expect(database.chats).toHaveLength(1);
       expect(chatMemberIds()).toEqual(['reporter-1']);
-      expect(mockSendNotification).not.toHaveBeenCalled();
+      expect(pushedIds()).toEqual([]);
     });
   });
 });

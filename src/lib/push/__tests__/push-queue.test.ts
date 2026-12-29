@@ -218,6 +218,27 @@ describe('enqueuePushNotification', () => {
     expect(recordPushRecipients).toHaveBeenCalledWith('EMERGENCY', 2, 1);
   });
 
+  it('holds a delayed push back until it is due', async () => {
+    jest.useFakeTimers();
+    try {
+      await enqueuePushNotification({ ...push, delaySeconds: 5 });
+
+      const rows = (
+        (mockLogCreateMany.mock.calls as unknown[][])[0]?.[0] as { data: Record<string, unknown>[] }
+      ).data;
+      expect(rows[0]?.['nextAttemptAt']).toEqual(new Date(Date.now() + 5000));
+
+      claimBatches.push([claimed('a')]);
+      givenSubscriptions(['sub-a']);
+      await jest.advanceTimersByTimeAsync(4999);
+      expect(mockSendPushToDevice).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockSendPushToDevice).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   /**
    * Payload applies an explicit `limit` even when `pagination` is false, so a limit here
    * silently drops every recipient past it — no error, no log.

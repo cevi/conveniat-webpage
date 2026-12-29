@@ -49,7 +49,7 @@ export const loadAudienceContext = async (
 };
 
 /** The groups field of a user, which is JSON and arrives untyped. */
-const toGroups = (groups: unknown): CeviDatabaseGroup[] =>
+export const toGroups = (groups: unknown): CeviDatabaseGroup[] =>
   Array.isArray(groups)
     ? groups.filter(
         (group): group is CeviDatabaseGroup =>

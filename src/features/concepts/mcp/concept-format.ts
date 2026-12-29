@@ -6,6 +6,7 @@ Five blocks, each on its own lines and closed with ":::":
 ![Beschreibung](bild:warnung-start)
 :::
 Pictures by the name given to createConceptImage, shown side by side, up to four in a row; a wide one has a row of its own. Put pictures that show one flow into one block, in its order.
+A picture that leads somewhere, like a QR code, is [![Beschreibung](bild:qr-app)](https://example.org/app): the picture and its caption are one link. Never write the address into the caption, it does not fit there. A click then follows the link and does not open the picture, so nobody can put a comment on it; leave the link away on a screenshot.
 
 :::frage{#warnstufen}
 ### Wie sollen die Warnstufen gelten?

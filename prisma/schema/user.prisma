@@ -65,8 +65,21 @@ model User {
   threadSubscriptions        ThreadSubscription[]
   forumAssignments           ForumPostAssignment[]      @relation("ForumPostAssignee")
   handedOutForumAssignments  ForumPostAssignment[]      @relation("ForumPostAssigner")
+  emergencyPhoneNumber       EmergencyPhoneNumber?
 
   @@index([name])
+}
+
+/// The mobile number a person left for emergencies, by their own choice, in the onboarding or in
+/// Einstellungen. A table of its own, so that no query of a `User` ever carries it along: only its
+/// owner and whoever handles the emergency alerts may read it. Postgres only, Payload never sees it
+model EmergencyPhoneNumber {
+  userUuid    String   @id
+  /// in international form without spaces, e.g. +41791234567
+  phoneNumber String
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userUuid], references: [uuid], onDelete: Cascade)
 }
 
 model PresenceLog {
