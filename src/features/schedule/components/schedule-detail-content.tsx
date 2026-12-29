@@ -71,13 +71,17 @@ const labels = {
 const EnrollmentSection: React.FC<{
   courseId: string;
   timeslot: CampScheduleEntry['timeslot'];
+  /** what the block itself says, for as long as its status is missing */
+  isEnrolmentEnabled: boolean;
   locale: Locale;
-}> = ({ courseId, timeslot, locale }) => {
-  const { status, isLoading } = useCourseStatus(courseId);
+}> = ({ courseId, timeslot, isEnrolmentEnabled, locale }) => {
+  const { status, availability } = useCourseStatus(courseId);
 
-  if (isLoading || !status?.enableEnrolment) {
-    return <></>;
-  }
+  const hasEnrolment =
+    status === undefined
+      ? isEnrolmentEnabled && availability !== 'ready'
+      : status.enableEnrolment === true;
+  if (!hasEnrolment) return <></>;
 
   return (
     <section>
@@ -527,7 +531,12 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
 
               {/* Enrollment Section (when enabled & not editing) */}
               {!isEditing && (
-                <EnrollmentSection courseId={entry.id} timeslot={entry.timeslot} locale={locale} />
+                <EnrollmentSection
+                  courseId={entry.id}
+                  timeslot={entry.timeslot}
+                  isEnrolmentEnabled={entry.enable_enrolment === true}
+                  locale={locale}
+                />
               )}
 
               {/* Participant List (organisers only, when enrolment is enabled & not editing) */}
