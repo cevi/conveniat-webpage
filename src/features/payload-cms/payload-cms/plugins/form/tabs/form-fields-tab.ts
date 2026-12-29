@@ -230,6 +230,58 @@ const formCountryBlock: Block = {
   labels: { plural: 'Country Fields', singular: 'Country' },
 };
 
+/**
+ * Asks for a phone number with its country code. The number is checked and stored in its
+ * international form, so the block needs neither a pattern nor a placeholder.
+ */
+const formPhoneBlock: Block = {
+  slug: 'phone',
+  admin: {
+    components: {
+      Label: {
+        path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
+        clientProps: {
+          label: {
+            en: 'Phone Number',
+            de: 'Telefonnummer',
+            fr: 'Numéro de téléphone',
+          },
+        },
+      },
+    },
+  },
+  fields: [
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'name',
+          type: 'text',
+          label: 'Name (lowercase, no special characters)',
+          validate: formNameValidation,
+          required: true,
+          admin: { width: '50%' },
+        },
+        {
+          name: 'label',
+          required: true,
+          type: 'text',
+          label: 'Label',
+          localized: true,
+          admin: { width: '50%' },
+        },
+      ],
+    },
+    {
+      name: 'required',
+      type: 'checkbox',
+      label: 'Required',
+    },
+    placementField(),
+  ],
+  labels: { plural: 'Phone Numbers', singular: 'Phone Number' },
+};
+
 const formEmailBlock: Block = {
   slug: 'email',
   admin: {
@@ -1736,6 +1788,7 @@ const formBlocks: Block[] = [
   formCheckboxBlock,
   formCountryBlock,
   formEmailBlock,
+  formPhoneBlock,
   formRichTextBlock,
   formNumberBlock,
   formSelectBlock,

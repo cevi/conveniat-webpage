@@ -343,3 +343,50 @@ describe('validateFormSubmission — file upload', () => {
     await expect(uploadErrorsOf(ANONYMOUS_FILE)).resolves.toEqual(invalid);
   });
 });
+
+describe('validateFormSubmission — phone number', () => {
+  const phoneForm = {
+    sections: [
+      {
+        formSection: {
+          sectionTitle: 'Kontakt',
+          fields: [{ blockType: 'phone', name: 'phone', label: 'Telefonnummer', required: true }],
+        },
+      },
+    ],
+  };
+
+  const submitPhone = async (value: string): Promise<unknown> =>
+    await validateFormSubmission({
+      data: {
+        form: 'form-id',
+        submissionData: [
+          { field: 'firstname', value: 'Anna' },
+          { field: 'phone', value },
+        ],
+      },
+      operation: 'create',
+      req: { payload: { findByID: (): Promise<unknown> => Promise.resolve(phoneForm) } },
+    } as unknown as Parameters<CollectionBeforeChangeHook>[0]);
+
+  it.each([
+    ['+4915155501234', '+4915155501234'],
+    // what a page still showing the text field sends
+    ['079 555 01 23', '+41795550123'],
+  ])('stores %s as %s and leaves the other answers alone', async (sent, stored) => {
+    await expect(submitPhone(sent)).resolves.toMatchObject({
+      submissionData: [
+        { field: 'firstname', value: 'Anna' },
+        { field: 'phone', value: stored },
+      ],
+    });
+  });
+
+  it.each([
+    ['+41 79 555', 'invalid_phone_number'],
+    ['Anna', 'invalid_phone_number'],
+    ['', 'required'],
+  ])('refuses «%s»', async (sent, message) => {
+    await expect(submitPhone(sent)).rejects.toMatchObject({ data: [{ field: 'phone', message }] });
+  });
+});

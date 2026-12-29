@@ -1525,6 +1525,18 @@ export interface Form {
                 blockType: 'email';
               }
             | {
+                name: string;
+                label: string;
+                required?: boolean | null;
+                /**
+                 * Where this field is rendered when "Split" layout is selected for the section.
+                 */
+                placement?: ('sidebar' | 'main') | null;
+                id?: string | null;
+                blockName?: string | null;
+                blockType: 'phone';
+              }
+            | {
                 message?: {
                   root: {
                     type: string;
@@ -1940,6 +1952,18 @@ export interface Form {
                           id?: string | null;
                           blockName?: string | null;
                           blockType: 'email';
+                        }
+                      | {
+                          name: string;
+                          label: string;
+                          required?: boolean | null;
+                          /**
+                           * Where this field is rendered when "Split" layout is selected for the section.
+                           */
+                          placement?: ('sidebar' | 'main') | null;
+                          id?: string | null;
+                          blockName?: string | null;
+                          blockType: 'phone';
                         }
                       | {
                           message?: {
@@ -9282,6 +9306,16 @@ export interface FormsSelect<T extends boolean = true> {
                           id?: T;
                           blockName?: T;
                         };
+                    phone?:
+                      | T
+                      | {
+                          name?: T;
+                          label?: T;
+                          required?: T;
+                          placement?: T;
+                          id?: T;
+                          blockName?: T;
+                        };
                     message?:
                       | T
                       | {
@@ -9532,6 +9566,16 @@ export interface FormsSelect<T extends boolean = true> {
                                       name?: T;
                                       label?: T;
                                       placeholder?: T;
+                                      required?: T;
+                                      placement?: T;
+                                      id?: T;
+                                      blockName?: T;
+                                    };
+                                phone?:
+                                  | T
+                                  | {
+                                      name?: T;
+                                      label?: T;
                                       required?: T;
                                       placement?: T;
                                       id?: T;
