@@ -10,6 +10,7 @@ import {
 import type { MessageAudience } from '@/features/chat/components/chat-view/message/utils/extract-message-audience';
 import { extractMessageAudience } from '@/features/chat/components/chat-view/message/utils/extract-message-audience';
 import { extractMessageImages } from '@/features/chat/components/chat-view/message/utils/extract-message-images';
+import { extractMessageTargets } from '@/features/chat/components/chat-view/message/utils/extract-message-targets';
 import { formatMessageContent } from '@/features/chat/components/chat-view/message/utils/format-message-content';
 import {
   editedLabelText,
@@ -130,7 +131,8 @@ interface MessageBubbleContentProperties {
 
 /**
  * What a bubble holds: the quote, then the image of an image message, or images and text. A text
- * that links to a place, a programme block or a shift shows it as a card below.
+ * that links to a place, a programme block or a shift shows it as a card below, and so does what
+ * an announcement points to.
  */
 export const MessageBubbleContent: React.FC<MessageBubbleContentProperties> = ({
   message,
@@ -171,6 +173,7 @@ export const MessageBubbleContent: React.FC<MessageBubbleContentProperties> = ({
   );
 
   const text = localizedMessageTextOf(message.messagePayload, locale) ?? '';
+  const targets = extractMessageTargets(message.messagePayload, locale);
   const audience = extractMessageAudience(message.messagePayload, locale);
 
   return (
@@ -184,12 +187,14 @@ export const MessageBubbleContent: React.FC<MessageBubbleContentProperties> = ({
           ))}
         </div>
       )}
-      {extractAppLinks(text).length === 0 ? (
+      {targets.length === 0 && extractAppLinks(text).length === 0 ? (
         renderText(message.messagePayload)
       ) : (
         <AppLinkContent
           text={text}
           locale={locale}
+          targets={targets}
+          sentAt={new Date(message.createdAt)}
           renderText={renderText}
           // reaches into the bubble's padding, so that the bubble frames the card with a thin edge
           cardsClassName={cn(

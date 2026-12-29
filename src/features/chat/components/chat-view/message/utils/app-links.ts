@@ -25,7 +25,7 @@ const pages: Record<string, { kind: AppLinkKind; parameter: string }> = {
 const appPathRegex = /^\/(?:(?:de|en|fr)\/)?app\/([a-z-]+)\/?$/;
 
 /** A key for one target, as two kinds of targets may share an id. */
-export const appLinkKey = ({ kind, id }: AppLink): string => `${kind}/${id}`;
+export const appLinkKey = ({ kind, id }: { kind: string; id: string }): string => `${kind}/${id}`;
 
 /** What a link into the app names; undefined for every other link. */
 const appLinkOf = (link: string): AppLink | undefined => {

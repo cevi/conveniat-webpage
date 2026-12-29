@@ -93,7 +93,7 @@ let testTrpc: TestTrpc;
 
 /** Draws a message; `stored` is what the device holds, `handlers` what the server answers. */
 const renderMessage = (
-  text: string,
+  payload: unknown,
   {
     stored = {},
     handlers = {},
@@ -117,7 +117,12 @@ const renderMessage = (
   store(trpc.schedule.getScheduleEntries.queryKey(), stored.blocks);
   store(trpc.schedule.getHelperShifts.queryKey(), stored.shifts);
   return render(
-    <MessageBubble message={messageOf({ text })} isCurrentUser locale="de" showMeta />,
+    <MessageBubble
+      message={messageOf(typeof payload === 'string' ? { text: payload } : payload)}
+      isCurrentUser
+      locale="de"
+      showMeta
+    />,
     { wrapper: testTrpc.wrapper },
   );
 };
@@ -364,6 +369,93 @@ describe('a message with a link to a programme block or a shift', () => {
     renderMessage('https://conveniat27.ch/app/helper-portal?id=abc');
     expect(testTrpc.calls).toEqual([]);
     expect(screen.getByRole('link').textContent).toContain('id=abc');
+  });
+});
+
+const announcementOf = (...targets: unknown[]): unknown => ({
+  de: { text: '*Turnier*\n\nEs beginnt später.', targets },
+});
+
+describe('an announcement with a target', () => {
+  const HOUR = 60 * 60 * 1000;
+  const slot = { date: '2027-07-27T10:00:00.000Z', time: '14:15 - 15:45' };
+  const blockTarget = {
+    kind: 'block',
+    id: BLOCK_ID,
+    title: 'Turnierformen',
+    ...slot,
+    place: 'Spielwiese Mitte',
+    placeId: MARKER_ID,
+  };
+  const sentAt = messageOf({}).createdAt.getTime();
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('shows the copy of the announcement on a phone that has no programme', () => {
+    renderMessage(announcementOf(blockTarget));
+
+    const card = screen.getByRole('link', { name: /Turnierformen/ });
+    expect(card.getAttribute('href')).toBe(`/app/schedule?id=${BLOCK_ID}`);
+    expect(card.textContent).toContain('Di, 27. Juli · 14:15–15:45');
+    expect(card.textContent).toContain('Spielwiese Mitte');
+    expect(card.textContent).not.toContain('Seither geändert');
+  });
+
+  it('shows the new time of a moved block, and that it changed', async () => {
+    renderMessage(announcementOf(blockTarget), {
+      handlers: { 'schedule.getScheduleEntries': () => [blockAt('14:45 - 16:15')] },
+    });
+
+    await screen.findByText('Seither geändert');
+    expect(screen.getByText('Di, 27. Juli · 14:45–16:15')).toBeTruthy();
+  });
+
+  it('says nothing about a change while the block is what it was', async () => {
+    renderMessage(announcementOf(blockTarget), {
+      handlers: { 'schedule.getScheduleEntries': () => [blockAt('14:15 - 15:45')] },
+    });
+
+    await waitFor(() => expect(testTrpc.queryClient.isFetching()).toBe(0));
+    expect(screen.queryByText('Seither geändert')).toBeNull();
+  });
+
+  it('says that a target was deleted, and leads nowhere', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(sentAt + HOUR);
+    renderMessage(
+      announcementOf({ kind: 'shift', id: SHIFT_ID, title: 'Bühne aufbauen', ...slot }),
+      { handlers: { 'schedule.getHelperShift': () => null } },
+    );
+
+    await screen.findByText('Diesen Schichteinsatz gibt es nicht mehr.');
+    expect(screen.getByText('Bühne aufbauen')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('does not take a target for deleted that the list may not have yet', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(sentAt + 1000);
+    renderMessage(announcementOf(blockTarget), {
+      handlers: { 'schedule.getScheduleEntries': () => [] },
+    });
+
+    await waitFor(() => expect(testTrpc.queryClient.isFetching()).toBe(0));
+    expect(screen.getByRole('link', { name: /Turnierformen/ })).toBeTruthy();
+  });
+
+  it('shows a block once that the text links to as well', () => {
+    renderMessage({ de: { text: `Hier: ${blockLink}`, targets: [blockTarget] } });
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('leads to a page of the website, and ignores what it cannot read', () => {
+    renderMessage(
+      announcementOf({ kind: 'page', id: 'p', title: 'Merkblatt', path: '/merkblatt' }, 'x', {
+        kind: 'new-kind',
+        id: 'n',
+        title: 'Neu',
+      }),
+    );
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/merkblatt');
+    expect(testTrpc.calls).toEqual([]);
   });
 });
 

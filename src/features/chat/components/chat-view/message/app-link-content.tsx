@@ -11,12 +11,13 @@ import {
   replaceAppLinks,
   type AppLink,
 } from '@/features/chat/components/chat-view/message/utils/app-links';
+import type { MessageTarget } from '@/features/chat/components/chat-view/message/utils/extract-message-targets';
 import { useTRPC, type RouterOutputs } from '@/trpc/client';
-import type { Locale } from '@/types/types';
+import type { Locale, StaticTranslationString } from '@/types/types';
 import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { cn } from '@/utils/tailwindcss-override';
 import type { LucideIcon } from 'lucide-react';
-import { Calendar, ChevronRight, HandHelping, MapPin } from 'lucide-react';
+import { Calendar, ChevronRight, Clock, FileText, HandHelping, MapPin } from 'lucide-react';
 import type React from 'react';
 
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,6 +27,8 @@ type CampMapAnnotation =
   | MapAnnotations['campMapAnnotationPoints'][number]
   | MapAnnotations['campMapAnnotationPolygons'][number];
 
+type TargetKind = MessageTarget['kind'];
+
 interface MapPlace {
   title: string;
   /** One for a marker, several for the outline of an area. */
@@ -33,22 +36,64 @@ interface MapPlace {
   quartier?: CampMapAnnotation['quartier'];
 }
 
-/** A link whose target is known: what its card says and where it leads. */
+/** A target whose card can be drawn: what the card says and where it leads. */
 interface KnownTarget {
-  link: AppLink;
-  href: string;
+  key: string;
+  kind: TargetKind;
+  /** Missing once the target was deleted. */
+  href?: string;
   title: string;
   /** The lines under the title of a row. */
   lines: string[];
   /** The place itself, or where a block or a shift takes place, for the picture of the map. */
   place?: MapPlace | undefined;
+  /** Its time or place is not what it was when the announcement was sent. */
+  hasChanged?: boolean;
 }
 
-const icons: Record<AppLink['kind'], LucideIcon> = {
+const icons: Record<TargetKind, LucideIcon> = {
   place: MapPin,
+  page: FileText,
   block: Calendar,
   shift: HandHelping,
 };
+
+const changedText: StaticTranslationString = {
+  de: 'Seither geändert',
+  en: 'Changed since',
+  fr: 'Modifié depuis',
+};
+
+const pageText: StaticTranslationString = {
+  de: 'Auf der Website',
+  en: 'On the website',
+  fr: 'Sur le site',
+};
+
+const goneTexts: Record<AppLink['kind'], StaticTranslationString> = {
+  place: {
+    de: 'Diesen Ort gibt es nicht mehr.',
+    en: 'This place no longer exists.',
+    fr: 'Ce lieu n’existe plus.',
+  },
+  block: {
+    de: 'Diesen Programmblock gibt es nicht mehr.',
+    en: 'This programme block no longer exists.',
+    fr: 'Ce bloc du programme n’existe plus.',
+  },
+  shift: {
+    de: 'Diesen Schichteinsatz gibt es nicht mehr.',
+    en: 'This helper shift no longer exists.',
+    fr: 'Ce service de helpers n’existe plus.',
+  },
+};
+
+/**
+ * How long after an announcement a list may still lack a target created just before it: a
+ * change in the admin panel reaches every phone within five minutes. Only a copy fetched later
+ * than that proves that the target was deleted.
+ */
+const PROPAGATION_TIME = 5 * 60 * 1000;
 
 const isCoordinate = (value: unknown): value is [number, number] =>
   Array.isArray(value) && typeof value[0] === 'number' && typeof value[1] === 'number';
@@ -94,12 +139,26 @@ const isLine = (line: string | undefined): line is string => line !== undefined 
 
 const objectIdRegex = /^[\da-f]{24}$/i;
 
+const hrefOf = ({ kind, id }: AppLink): string => {
+  if (kind === 'place') return `/app/map?locationId=${id}`;
+  return kind === 'block' ? `/app/schedule?id=${id}` : `/app/helper-portal?id=${id}`;
+};
+
+/** What the device knows about a target: the document, and when it was asked for last. */
+interface LiveTarget {
+  target: KnownTarget | undefined;
+  /** When and where, to compare with the copy in the announcement. */
+  facts?: { date: string; time: string; placeId: string | undefined };
+  isMissing: boolean;
+  updatedAt: number;
+}
+
 /**
- * The targets of the links that this device knows, in the order of the links. What is on the
- * device answers at once, online and offline. A block and a shift are then asked for again when
- * they are older than the programme allows, so that a moved time does not show as it was.
+ * Looks targets up in what is on the device, which answers at once, online and offline. A block
+ * and a shift are then asked for again when they are older than the programme allows, so that a
+ * moved time does not show as it was.
  */
-const useKnownTargets = (links: AppLink[], locale: Locale): KnownTarget[] => {
+const useLiveTargets = (links: AppLink[], locale: Locale): ((link: AppLink) => LiveTarget) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const has = (kind: AppLink['kind']): boolean => links.some((link) => link.kind === kind);
@@ -108,7 +167,7 @@ const useKnownTargets = (links: AppLink[], locale: Locale): KnownTarget[] => {
     .map(({ id }) => id);
 
   // A chat is no reason to refresh the places: the Karte does that, and the card leads there.
-  const { data: places } = useQuery(
+  const places = useQuery(
     trpc.map.getMapAnnotations.queryOptions(
       { locale },
       {
@@ -119,7 +178,7 @@ const useKnownTargets = (links: AppLink[], locale: Locale): KnownTarget[] => {
       },
     ),
   );
-  const { data: blocks } = useQuery(
+  const blocks = useQuery(
     // asks again every two minutes like the programme does, see `makeQueryClient`: the first
     // answer after an edit may still be the old one, and a card must not keep the old time
     trpc.schedule.getScheduleEntries.queryOptions(undefined, { enabled: has('block') }),
@@ -139,81 +198,167 @@ const useKnownTargets = (links: AppLink[], locale: Locale): KnownTarget[] => {
     ),
   });
 
-  // the persisted query cache may hold anything an older version stored under these keys
-  const annotations: CampMapAnnotation[] = [
-    ...(Array.isArray(places?.campMapAnnotationPoints) ? places.campMapAnnotationPoints : []),
-    ...(Array.isArray(places?.campMapAnnotationPolygons) ? places.campMapAnnotationPolygons : []),
-  ];
-
-  return links.flatMap((link): KnownTarget[] => {
+  return (link) => {
     const { kind, id } = link;
+    const base = { key: appLinkKey(link), kind, href: hrefOf(link) };
+
     if (kind === 'place') {
+      // the persisted query cache may hold anything an older version stored under these keys
+      const { campMapAnnotationPoints: points, campMapAnnotationPolygons: areas } =
+        places.data ?? {};
+      const annotations: CampMapAnnotation[] = [
+        ...(Array.isArray(points) ? points : []),
+        ...(Array.isArray(areas) ? areas : []),
+      ];
       const annotation = annotations.find((entry) => entry.id === id);
-      if (annotation === undefined) return [];
-      const coordinates = coordinatesOf(annotation);
-      if (coordinates.length === 0) return [];
-      return [
-        {
-          link,
-          href: `/app/map?locationId=${id}`,
-          title: annotation.title,
-          lines: [openOnMapText[locale]],
-          place: { title: annotation.title, coordinates, quartier: annotation.quartier },
-        },
-      ];
+      const coordinates = annotation === undefined ? [] : coordinatesOf(annotation);
+      return {
+        target:
+          annotation === undefined || coordinates.length === 0
+            ? undefined
+            : {
+                ...base,
+                title: annotation.title,
+                lines: [openOnMapText[locale]],
+                place: { title: annotation.title, coordinates, quartier: annotation.quartier },
+              },
+        isMissing: annotation === undefined && annotations.length > 0,
+        updatedAt: places.dataUpdatedAt,
+      };
     }
-    if (kind === 'block') {
-      const block = Array.isArray(blocks) ? blocks.find((entry) => entry.id === id) : undefined;
-      if (block === undefined) return [];
-      const place = placeOf(block.location);
-      return [
-        {
-          link,
-          href: `/app/schedule?id=${id}`,
-          title: block.title,
-          lines: [formatSlot(block.timeslot, locale), place?.title].filter((line) => isLine(line)),
-          place,
-        },
-      ];
+
+    const shift = shifts[shiftIds.indexOf(id)];
+    const { data, dataUpdatedAt } =
+      kind === 'block'
+        ? {
+            data: Array.isArray(blocks.data)
+              ? (blocks.data.find((entry) => entry.id === id) ?? null)
+              : undefined,
+            dataUpdatedAt: blocks.dataUpdatedAt,
+          }
+        : { data: shift?.data, dataUpdatedAt: shift?.dataUpdatedAt ?? 0 };
+    if (data === undefined || data === null) {
+      return { target: undefined, isMissing: data === null, updatedAt: dataUpdatedAt };
     }
-    const shift = shifts[shiftIds.indexOf(id)]?.data;
-    if (shift === undefined || shift === null) return [];
-    const place = placeOf(shift.location);
-    const meetingPoint = isLine(shift.meetingPoint) ? shift.meetingPoint : place?.title;
-    return [
-      {
-        link,
-        href: `/app/helper-portal?id=${id}`,
-        title: shift.title,
-        lines: [formatSlot(shift.timeslot, locale), meetingPoint].filter((line) => isLine(line)),
+    const { date, time } = data.timeslot;
+    const meetingPoint = 'meetingPoint' in data ? data.meetingPoint : undefined;
+    const place = placeOf(data.location);
+    const placeName = isLine(meetingPoint) ? meetingPoint : place?.title;
+    return {
+      target: {
+        ...base,
+        title: data.title,
+        lines: [formatSlot({ date, time }, locale), placeName].filter((line) => isLine(line)),
         place,
       },
-    ];
-  });
+      facts: {
+        date,
+        time,
+        placeId: typeof data.location === 'object' ? data.location?.id : data.location,
+      },
+      isMissing: false,
+      updatedAt: dataUpdatedAt,
+    };
+  };
 };
 
-const TargetDetails: React.FC<{ target: KnownTarget }> = ({ target: { link, title, lines } }) => (
-  <span className="flex min-w-0 flex-1 items-center gap-3">
-    <IconTile icon={icons[link.kind]} />
-    <span className="min-w-0 flex-1">
-      <span className="font-heading text-heading block text-[15px] leading-5 font-bold">
-        {title}
-      </span>
-      {lines.map((line) => (
-        <span key={line} className="block text-[13px] leading-[18px] text-green-700 tabular-nums">
-          {line}
-        </span>
-      ))}
-    </span>
-  </span>
-);
+/** The card of a target from the copy in the announcement, for a phone that knows no more. */
+const fromAnnouncement = (stored: MessageTarget, locale: Locale): KnownTarget => {
+  const { kind, id, title, date, time, place, path } = stored;
+  const base = { key: appLinkKey(stored), kind, title };
+  if (kind === 'page') return { ...base, href: path ?? '/', lines: [pageText[locale]] };
+  if (kind === 'place') {
+    return { ...base, href: hrefOf({ kind, id }), lines: [openOnMapText[locale]] };
+  }
+  const slot = date === undefined || time === undefined ? '' : formatSlot({ date, time }, locale);
+  return {
+    ...base,
+    href: hrefOf({ kind, id }),
+    lines: [slot, place].filter((line) => isLine(line)),
+  };
+};
 
-const TargetRow: React.FC<{ target: KnownTarget }> = ({ target }) => (
-  <ListRow href={target.href} draggable={false} className="px-3">
-    <TargetDetails target={target} />
-    <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
-  </ListRow>
-);
+/**
+ * The cards of a message: first what its text links to, then what the announcement points to. A
+ * link to something the device does not know gets no card. A target of an announcement always
+ * has one, because the announcement carries a copy of it.
+ */
+const useKnownTargets = (
+  links: AppLink[],
+  stored: MessageTarget[],
+  sentAt: Date | undefined,
+  locale: Locale,
+): KnownTarget[] => {
+  const asLinks = stored.flatMap(({ kind, id }) => (kind === 'page' ? [] : [{ kind, id }]));
+  const lookUp = useLiveTargets(
+    [...new Map([...links, ...asLinks].map((link) => [appLinkKey(link), link])).values()],
+    locale,
+  );
+
+  const targets = stored.map((entry): KnownTarget => {
+    const copy = fromAnnouncement(entry, locale);
+    if (entry.kind === 'page') return copy;
+    const { target, facts, isMissing, updatedAt } = lookUp({ kind: entry.kind, id: entry.id });
+    if (target !== undefined) {
+      const hasChanged =
+        facts !== undefined &&
+        (facts.date !== entry.date || facts.time !== entry.time || facts.placeId !== entry.placeId);
+      return { ...target, hasChanged };
+    }
+    if (isMissing && updatedAt > (sentAt?.getTime() ?? Infinity) + PROPAGATION_TIME) {
+      return {
+        key: copy.key,
+        kind: copy.kind,
+        title: copy.title,
+        lines: [goneTexts[entry.kind][locale]],
+      };
+    }
+    return copy;
+  });
+  const linked = links.flatMap((link) => lookUp(link).target ?? []);
+  // the entry of the announcement wins, which can also tell a change
+  return [...new Map([...linked, ...targets].map((target) => [target.key, target])).values()];
+};
+
+const TargetDetails: React.FC<{ target: KnownTarget; locale: Locale }> = ({
+  target: { kind, href, title, lines, hasChanged },
+  locale,
+}) => {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-3">
+      <IconTile icon={icons[kind]} className={cn(href === undefined && 'bg-chip text-green-700')} />
+      <span className="min-w-0 flex-1">
+        <span className="font-heading text-heading block text-[15px] leading-5 font-bold">
+          {title}
+        </span>
+        {lines.map((line) => (
+          <span key={line} className="block text-[13px] leading-[18px] text-green-700 tabular-nums">
+            {line}
+          </span>
+        ))}
+        {hasChanged === true && (
+          <span className="border-tint-line bg-tint mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] leading-4 font-semibold text-green-900">
+            <Clock className="h-3 w-3" aria-hidden="true" />
+            {changedText[locale]}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+};
+
+const TargetRow: React.FC<{ target: KnownTarget; locale: Locale }> = ({ target, locale }) => {
+  const content = <TargetDetails target={target} locale={locale} />;
+  if (target.href === undefined) {
+    return <div className="bg-quiet flex min-h-14 items-center px-3 py-2.5">{content}</div>;
+  }
+  return (
+    <ListRow href={target.href} draggable={false} className="px-3">
+      {content}
+      <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
+    </ListRow>
+  );
+};
 
 /** One target with a picture of the map where its place is known; several as rows of one card. */
 const TargetCards: React.FC<{ targets: KnownTarget[]; locale: Locale }> = ({ targets, locale }) => {
@@ -221,15 +366,15 @@ const TargetCards: React.FC<{ targets: KnownTarget[]; locale: Locale }> = ({ tar
   const rows = (
     <Card divided>
       {targets.map((target) => (
-        <TargetRow key={appLinkKey(target.link)} target={target} />
+        <TargetRow key={target.key} target={target} locale={locale} />
       ))}
     </Card>
   );
-  if (targets.length !== 1 || first?.place === undefined) return rows;
+  if (targets.length !== 1 || first?.place === undefined || first.href === undefined) return rows;
 
   const { title, coordinates, quartier } = first.place;
   if (coordinates.length === 0) return rows;
-  const isPlace = first.link.kind === 'place';
+  const isPlace = first.kind === 'place';
   return (
     <MapPreviewCard
       title={title}
@@ -241,13 +386,17 @@ const TargetCards: React.FC<{ targets: KnownTarget[]; locale: Locale }> = ({ tar
       // a block and a shift say all they have to without the map
       unavailableFallback={isPlace ? undefined : rows}
     >
-      {isPlace ? undefined : <TargetDetails target={first} />}
+      {isPlace ? undefined : <TargetDetails target={first} locale={locale} />}
     </MapPreviewCard>
   );
 };
 
 interface AppLinkContentProperties {
   text: string;
+  /** What an announcement points to besides the links in its text. */
+  targets?: MessageTarget[];
+  /** When the announcement was sent. */
+  sentAt?: Date;
   locale: Locale;
   /** Draws the text, which is without the addresses that the cards below it show. */
   renderText: (text: string, hasCards: boolean) => React.ReactNode;
@@ -258,16 +407,18 @@ interface AppLinkContentProperties {
 const LinkedText: React.FC<AppLinkContentProperties & { links: AppLink[] }> = ({
   text,
   links,
+  targets: stored = [],
+  sentAt,
   locale,
   renderText,
   cardsClassName,
 }) => {
-  const targets = useKnownTargets(links, locale);
+  const targets = useKnownTargets(links, stored, sentAt, locale);
   if (targets.length === 0) return <>{renderText(text, false)}</>;
 
   const remainingText = replaceAppLinks(
     text,
-    new Map(targets.map(({ link, title }) => [appLinkKey(link), title])),
+    new Map(targets.map(({ key, title }) => [key, title])),
   );
   return (
     <>
@@ -284,13 +435,14 @@ const LinkedText: React.FC<AppLinkContentProperties & { links: AppLink[] }> = ({
 };
 
 /**
- * A text with a card below it for the places, programme blocks and shifts it links to. A target
- * that is not known, because it was deleted or is not loaded, stays the link it is.
+ * A text with a card below it for the places, programme blocks and shifts it links to, and
+ * for what an announcement points to. A link whose target is not known, because it was deleted or
+ * is not loaded, stays the link it is.
  */
 export const AppLinkContent: React.FC<AppLinkContentProperties> = (properties) => {
-  const { text, renderText } = properties;
+  const { text, targets = [], renderText } = properties;
   const links = extractAppLinks(text);
-  if (links.length === 0) return <>{renderText(text, false)}</>;
+  if (links.length === 0 && targets.length === 0) return <>{renderText(text, false)}</>;
   return (
     // a card that fails leaves the text readable
     <SafeErrorBoundary fallback={<>{renderText(text, false)}</>}>
