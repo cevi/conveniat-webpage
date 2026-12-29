@@ -1,13 +1,14 @@
 'use client';
 import { Button } from '@/components/ui/buttons/button';
-import { textInputClassName } from '@/components/ui/field';
+import { PhoneNumberField } from '@/components/ui/phone-number-field';
 import { useOwnEmergencyPhoneNumber } from '@/hooks/use-own-emergency-phone-number';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import type { PhoneNumberParts } from '@/utils/international-phone-number';
 import {
-  formatInternationalPhoneNumber,
+  DEFAULT_DIAL_CODE,
+  splitInternationalPhoneNumber,
   toInternationalPhoneNumber,
 } from '@/utils/international-phone-number';
-import { cn } from '@/utils/tailwindcss-override';
 import { CircleAlert, Lock } from 'lucide-react';
 import type React from 'react';
 import { useId, useState } from 'react';
@@ -42,10 +43,10 @@ const deleteText: StaticTranslationString = {
   fr: 'Supprimer le numéro',
 };
 
-const incompleteText: StaticTranslationString = {
-  de: 'Diese Nummer ist nicht vollständig. Beispiel: 079 123 45 67',
-  en: 'This number is not complete. Example: 079 123 45 67',
-  fr: 'Ce numéro n’est pas complet. Exemple : 079 123 45 67',
+const wrongNumberText: StaticTranslationString = {
+  de: 'Diese Nummer stimmt nicht. Prüfe die Vorwahl und ob alle Ziffern da sind.',
+  en: 'This number is not right. Check the country code and that no digit is missing.',
+  fr: 'Ce numéro n’est pas correct. Vérifie l’indicatif et qu’il ne manque aucun chiffre.',
 };
 
 const failedText: StaticTranslationString = {
@@ -69,20 +70,21 @@ export const OwnEmergencyNumberForm: React.FC<{
   const { phoneNumber, save, remove, isSaving, isRemoving, hasFailed } =
     useOwnEmergencyPhoneNumber();
   // undefined until the user types, so a stored number that arrives late still fills the field
-  const [typed, setTyped] = useState<string>();
-  const [isIncomplete, setIsIncomplete] = useState(false);
+  const [typed, setTyped] = useState<PhoneNumberParts>();
+  const [isWrong, setIsWrong] = useState(false);
   const errorId = useId();
 
   const hasStored = typeof phoneNumber === 'string';
-  const value = typed ?? (hasStored ? formatInternationalPhoneNumber(phoneNumber) : '');
+  const stored = hasStored ? splitInternationalPhoneNumber(phoneNumber) : undefined;
+  const value = typed ?? stored ?? { dialCode: DEFAULT_DIAL_CODE, national: '' };
   const failure = hasFailed ? failedText : undefined;
-  const error = isIncomplete ? incompleteText : failure;
+  const error = isWrong ? wrongNumberText : failure;
   const isBusy = isSaving || isRemoving;
 
   const submit = async (event: React.SyntheticEvent): Promise<void> => {
     event.preventDefault();
-    const complete = toInternationalPhoneNumber(value);
-    setIsIncomplete(complete === undefined);
+    const complete = toInternationalPhoneNumber(value.national, value.dialCode);
+    setIsWrong(complete === undefined);
     if (complete === undefined) return;
     try {
       await save(complete);
@@ -103,22 +105,18 @@ export const OwnEmergencyNumberForm: React.FC<{
 
   return (
     <form noValidate className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
-      <input
-        type="tel"
-        inputMode="tel"
-        autoComplete="tel"
-        // never in a session recording or an analytics event
-        className={cn(textInputClassName, 'ph-no-capture')}
-        aria-label={ownEmergencyNumberTitle[locale]}
-        aria-invalid={isIncomplete}
-        aria-describedby={error === undefined ? undefined : errorId}
-        placeholder="079 123 45 67"
-        maxLength={40}
+      <PhoneNumberField
+        locale={locale}
+        label={ownEmergencyNumberTitle[locale]}
         value={value}
-        onChange={(event) => {
-          setTyped(event.target.value);
-          setIsIncomplete(false);
+        onChange={(changed) => {
+          setTyped(changed);
+          setIsWrong(false);
         }}
+        isInvalid={isWrong}
+        errorId={error === undefined ? undefined : errorId}
+        // never in a session recording or an analytics event
+        className="ph-no-capture"
       />
 
       {error === undefined ? (
@@ -142,7 +140,7 @@ export const OwnEmergencyNumberForm: React.FC<{
         variant="primary"
         size="touch"
         className="w-full"
-        disabled={isBusy || value.trim() === ''}
+        disabled={isBusy || value.national.trim() === ''}
       >
         {saveText[locale]}
       </Button>

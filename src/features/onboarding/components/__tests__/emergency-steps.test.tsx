@@ -16,6 +16,8 @@ jest.mock('@/utils/standalone-check', () => ({
   isNativeAppWebView: (): boolean => mockIsNativeApp(),
 }));
 
+jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
+
 const mockSave = jest.fn<Promise<void>, [string]>();
 let mockStored: string | null | undefined;
 let mockHasFailed = false;
@@ -105,13 +107,33 @@ describe('asking for the own number', () => {
     expect(mockSave).toHaveBeenCalledWith('+41795550123');
   });
 
+  it('takes a number from another country with the code chosen from the list', async () => {
+    render(<OwnNumberStep locale="de" onContinue={jest.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vorwahl +41' }));
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'osterr' } });
+    fireEvent.click(screen.getByRole('button', { name: /Österreich/ }));
+    type('0664 555 0123');
+
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('+436645550123'));
+  });
+
+  it('takes the country code out of a number that is pasted with one', async () => {
+    render(<OwnNumberStep locale="de" onContinue={jest.fn()} />);
+
+    type('+49 151 5550 1234');
+
+    expect(screen.getByRole('button', { name: 'Vorwahl +49' })).toBeTruthy();
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('+4915155501234'));
+  });
+
   it('stays on an incomplete number and says so', () => {
     const onContinue = jest.fn();
     render(<OwnNumberStep locale="de" onContinue={onContinue} />);
 
     type('079 555');
 
-    expect(screen.getByRole('alert').textContent).toContain('nicht vollständig');
+    expect(screen.getByRole('alert').textContent).toContain('Prüfe die Vorwahl');
     expect(mockSave).not.toHaveBeenCalled();
     expect(onContinue).not.toHaveBeenCalled();
   });
@@ -133,6 +155,7 @@ describe('asking for the own number', () => {
     mockStored = '+41795550123';
     render(<OwnNumberStep locale="de" onContinue={jest.fn()} />);
 
-    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('+41 79 555 01 23');
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('79 555 01 23');
+    expect(screen.getByRole('button', { name: 'Vorwahl +41' })).toBeTruthy();
   });
 });
