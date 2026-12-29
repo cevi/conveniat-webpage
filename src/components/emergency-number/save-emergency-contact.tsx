@@ -22,15 +22,15 @@ const copyText: StaticTranslationString = {
 };
 
 const openFileText: StaticTranslationString = {
-  de: 'Öffne jetzt die Datei «notfall.vcf» und speichere den Kontakt.',
-  en: 'Now open the file “notfall.vcf” and save the contact.',
-  fr: 'Ouvre maintenant le fichier «\u00A0notfall.vcf\u00A0» et enregistre le contact.',
+  de: 'Öffne jetzt «{name}» und speichere den Kontakt.',
+  en: 'Now open “{name}” and save the contact.',
+  fr: 'Ouvre maintenant «\u00A0{name}\u00A0» et enregistre le contact.',
 };
 
 const openDownloadText: StaticTranslationString = {
-  de: 'Wische vom oberen Rand nach unten und tippe auf «notfall.vcf».',
-  en: 'Swipe down from the top of the screen and tap “notfall.vcf”.',
-  fr: 'Balaie depuis le haut de l’écran et touche «\u00A0notfall.vcf\u00A0».',
+  de: 'Wische vom oberen Rand nach unten und tippe auf «{name}».',
+  en: 'Swipe down from the top of the screen and tap “{name}”.',
+  fr: 'Balaie depuis le haut de l’écran et touche «\u00A0{name}\u00A0».',
 };
 
 const saveShownText: StaticTranslationString = {
@@ -108,6 +108,8 @@ export const SaveEmergencyContact: React.FC<SaveEmergencyContactProperties> = ({
   };
 
   const ButtonIcon = opensFile ? UserRoundPlus : Copy;
+  // the name stays on one line, so that it is easy to find again on the phone
+  const contactName = emergencyContactName[locale].replaceAll(' ', '\u00A0');
   const ResultIcon = result === 'copy-failed' ? CircleAlert : Check;
 
   return (
@@ -118,7 +120,7 @@ export const SaveEmergencyContact: React.FC<SaveEmergencyContactProperties> = ({
           className="bg-quiet flex items-start gap-2.5 rounded-xl p-3 text-left text-[15px] leading-normal text-green-700"
         >
           <ResultIcon className="text-conveniat-green mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>{resultText[result][locale].replace('{name}', emergencyContactName[locale])}</span>
+          <span>{resultText[result][locale].replace('{name}', contactName)}</span>
         </p>
       )}
       <Button

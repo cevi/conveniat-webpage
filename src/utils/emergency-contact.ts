@@ -7,9 +7,12 @@ export const emergencyContactName: StaticTranslationString = {
   fr: 'conveniat27 Urgence',
 };
 
-/** Where a phone finds the emergency number as a contact it can take over. */
+/**
+ * Where a phone finds the emergency number as a contact it can take over. The path ends with the name
+ * of the contact, because the Android app shows the last part of it as the name of the download.
+ */
 export const emergencyContactPath = (locale: Locale): string =>
-  `/api/emergency-contact/notfall.vcf?locale=${locale}`;
+  `/api/emergency-contact/${encodeURIComponent(emergencyContactName[locale])}.vcf?locale=${locale}`;
 
 /** The emergency number as a contact file, in the version every phone reads. */
 export const toEmergencyContactFile = (name: string, telHref: string): string =>

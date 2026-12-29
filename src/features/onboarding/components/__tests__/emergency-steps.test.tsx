@@ -30,7 +30,7 @@ jest.mock('@/hooks/use-own-emergency-phone-number', () => ({
   }),
 }));
 
-const FILE = '/api/emergency-contact/notfall.vcf?locale=de';
+const FILE = '/api/emergency-contact/conveniat27%20Notfall.vcf?locale=de';
 
 describe('saving the emergency number as a contact', () => {
   const copy = jest.fn<Promise<void>, [string]>();
@@ -44,8 +44,8 @@ describe('saving the emergency number as a contact', () => {
   });
 
   it.each([
-    ['a browser', false, false, /Öffne jetzt die Datei/],
-    ['the Android app', true, false, /Wische vom oberen Rand/],
+    ['a browser', false, false, /Öffne jetzt «conveniat27\sNotfall»/],
+    ['the Android app', true, false, /Wische vom oberen Rand .* tippe auf «conveniat27\sNotfall»/],
     ['Safari on an iPhone', false, true, /den dein Gerät zeigt/],
   ])('hands the contact file to %s and says what is left to do', async (_, isApp, isIos, hint) => {
     mockIsNativeApp.mockReturnValue(isApp);
@@ -74,7 +74,7 @@ describe('saving the emergency number as a contact', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nummer kopieren' }));
 
     const hint = await screen.findByRole('status');
-    expect(hint.textContent).toContain('conveniat27 Notfall');
+    expect(hint.textContent).toMatch(/conveniat27\sNotfall/);
     expect(copy).toHaveBeenCalledWith('+41 27 555 01 23');
     expect(mockAssignLocation).not.toHaveBeenCalled();
   });

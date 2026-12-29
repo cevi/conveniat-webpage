@@ -4,10 +4,12 @@ jest.mock('@/features/payload-cms/api/cached-globals', () => ({
 }));
 jest.mock('@/types/types', () => ({ i18nConfig: { locales: ['de', 'fr'] } }));
 
-import { GET } from '@/app/api/emergency-contact/notfall.vcf/route';
+import { GET } from '@/app/api/emergency-contact/[file]/route';
+import type { Locale } from '@/types/types';
+import { emergencyContactPath } from '@/utils/emergency-contact';
 
-const contactIn = (locale: string): Promise<Response> =>
-  GET(new Request(`https://app.test/api/emergency-contact/notfall.vcf?locale=${locale}`));
+const contactIn = (locale: Locale): Promise<Response> =>
+  GET(new Request(`https://app.test${emergencyContactPath(locale)}`));
 
 describe('the emergency number as a contact', () => {
   beforeEach(() => {
@@ -20,6 +22,9 @@ describe('the emergency number as a contact', () => {
     const response = await contactIn('fr');
 
     expect(response.headers.get('Content-Type')).toBe('text/vcard; charset=utf-8');
+    expect(response.headers.get('Content-Disposition')).toBe(
+      'inline; filename="conveniat27 Urgence.vcf"',
+    );
     await expect(response.text()).resolves.toBe(
       [
         'BEGIN:VCARD',
