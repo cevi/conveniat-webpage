@@ -1,7 +1,7 @@
 import { shouldHideStory } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { asStoryEntryCollection } from '@/features/story/payload-cms/story-entry-collection';
 import {
   campDayField,
-  storyAccess,
   storyAdminGroup,
   visibleFromField,
 } from '@/features/story/payload-cms/story-fields';
@@ -11,7 +11,7 @@ import type { CollectionConfig } from 'payload';
  * A challenge a figure of the story sets the Höfe, to be done during Stadtleben or free time.
  * The app announces it to Leitende; it is confirmed in person, at the Infopoint.
  */
-export const StoryChallengesCollection: CollectionConfig = {
+export const StoryChallengesCollection: CollectionConfig = asStoryEntryCollection({
   slug: 'story-challenges',
   labels: {
     singular: { de: 'Challenge', en: 'Challenge', fr: 'Défi' },
@@ -21,10 +21,9 @@ export const StoryChallengesCollection: CollectionConfig = {
     group: storyAdminGroup,
     hidden: shouldHideStory,
     useAsTitle: 'title',
-    defaultColumns: ['title', 'from', 'day', 'visibleFrom'],
+    defaultColumns: ['title', 'from', 'day', 'visibleFrom', 'publishingStatus'],
   },
   defaultSort: 'day',
-  access: storyAccess,
   fields: [
     {
       name: 'title',
@@ -127,4 +126,4 @@ export const StoryChallengesCollection: CollectionConfig = {
       fr: 'Les responsables voient le défi dès ce moment.',
     }),
   ],
-};
+});

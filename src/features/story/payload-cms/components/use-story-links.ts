@@ -43,6 +43,8 @@ const loadLinks = async (
         depth: '0',
         limit: '50',
         locale,
+        // the title of an entry nobody has published yet is only in its draft
+        draft: 'true',
         'select[title]': 'true',
         'select[visibleFrom]': 'true',
         sort: 'visibleFrom',

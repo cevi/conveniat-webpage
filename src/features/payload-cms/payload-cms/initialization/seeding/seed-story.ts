@@ -2,6 +2,13 @@ import { createRichText } from '@/features/payload-cms/payload-cms/initializatio
 import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
 import type { Payload } from 'payload';
 
+/** Published in German, so the app shows the entry from its time on. */
+const PUBLISHED = {
+  _status: 'published',
+  _locale: LOCALE.DE,
+  _localized_status: { published: true },
+} as const;
+
 /** The camp days of the seeded programme, see `schedule-entries.ts`. */
 const CAMP_DAYS = ['2027-07-26', '2027-07-27', '2027-07-28', '2027-07-29', '2027-07-30'];
 
@@ -109,7 +116,7 @@ export const seedStory = async (
     const { id } = await payload.create({
       collection: 'story-figures',
       locale: LOCALE.DE,
-      data,
+      data: { ...PUBLISHED, ...data },
       context: context(),
     });
     return id;
@@ -165,7 +172,7 @@ export const seedStory = async (
     const { id } = await payload.create({
       collection: 'story-events',
       locale: LOCALE.DE,
-      data,
+      data: { ...PUBLISHED, ...data },
       context: context(),
     });
     return id;
@@ -218,6 +225,7 @@ export const seedStory = async (
     id: champion,
     locale: LOCALE.DE,
     data: {
+      ...PUBLISHED,
       knowledge: [
         { text: 'Stolz, ehrgeizig und dem König treu ergeben. Hat noch nie ein Turnier verloren.' },
         {
@@ -246,6 +254,7 @@ export const seedStory = async (
     id: sora,
     locale: LOCALE.DE,
     data: {
+      ...PUBLISHED,
       knowledge: [
         { text: 'Führt ihr Quartier mit List und Ruhe. Spricht nie ein Wort zu viel.' },
         {
@@ -262,6 +271,7 @@ export const seedStory = async (
     id: king,
     locale: LOCALE.DE,
     data: {
+      ...PUBLISHED,
       knowledge: [
         { text: 'Gütig, aber müde. Regiert seit dreissig Jahren.' },
         { event: betrayalEvent, text: 'Wird von der Schattenhand zur Abdankung aufgefordert.' },
@@ -282,7 +292,7 @@ export const seedStory = async (
     await payload.create({
       collection: 'story-challenges',
       locale: LOCALE.DE,
-      data: { ...data, confirmAt: infopointId },
+      data: { ...PUBLISHED, ...data, confirmAt: infopointId },
       context: context(),
     });
   };

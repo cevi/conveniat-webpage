@@ -4776,6 +4776,28 @@ export interface HelperShift {
  */
 export interface StoryEvent {
   id: string;
+  publishingStatus?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  _publishing_status_cache?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  _localized_status: LocalizedPublishingStatus;
+  _disable_unpublishing?: boolean | null;
+  _locale: string;
+  _translated_from?: string | null;
   title: string;
   /**
    * Comes before the first camp day.
@@ -4796,8 +4818,11 @@ export interface StoryEvent {
    * Leitende see the event from then on, usually just after the block it happens in.
    */
   visibleFrom: string;
+  lastEditedByUser?: (string | null) | User;
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * The figures of the story. What is known about them appears section by section.
@@ -4807,6 +4832,28 @@ export interface StoryEvent {
  */
 export interface StoryFigure {
   id: string;
+  publishingStatus?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  _publishing_status_cache?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  _localized_status: LocalizedPublishingStatus;
+  _disable_unpublishing?: boolean | null;
+  _locale: string;
+  _translated_from?: string | null;
   name: string;
   role?: string | null;
   belongsTo: 'court' | 'quartier' | 'other';
@@ -4844,8 +4891,11 @@ export interface StoryFigure {
    * Before then the figure does not exist in the app at all.
    */
   visibleFrom: string;
+  lastEditedByUser?: (string | null) | User;
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -4898,6 +4948,28 @@ export interface StoryImage {
  */
 export interface StoryChallenge {
   id: string;
+  publishingStatus?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  _publishing_status_cache?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  _localized_status: LocalizedPublishingStatus;
+  _disable_unpublishing?: boolean | null;
+  _locale: string;
+  _translated_from?: string | null;
   title: string;
   /**
    * The figure who sets the challenge.
@@ -4922,8 +4994,11 @@ export interface StoryChallenge {
    * Leitende see the challenge from then on, e.g. in the morning of the day.
    */
   visibleFrom: string;
+  lastEditedByUser?: (string | null) | User;
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * Who is on piket duty when. The Einsatzzentrale plans the emergency piket, the LVZ the forum piket.
@@ -8274,6 +8349,12 @@ export interface HelperShiftsSelect<T extends boolean = true> {
  * via the `definition` "story-events_select".
  */
 export interface StoryEventsSelect<T extends boolean = true> {
+  publishingStatus?: T;
+  _publishing_status_cache?: T;
+  _localized_status?: T;
+  _disable_unpublishing?: T;
+  _locale?: T;
+  _translated_from?: T;
   title?: T;
   isPrologue?: T;
   day?: T;
@@ -8282,14 +8363,23 @@ export interface StoryEventsSelect<T extends boolean = true> {
   figures?: T;
   locations?: T;
   visibleFrom?: T;
+  lastEditedByUser?: T;
   updatedAt?: T;
   createdAt?: T;
+  deletedAt?: T;
+  _status?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "story-figures_select".
  */
 export interface StoryFiguresSelect<T extends boolean = true> {
+  publishingStatus?: T;
+  _publishing_status_cache?: T;
+  _localized_status?: T;
+  _disable_unpublishing?: T;
+  _locale?: T;
+  _translated_from?: T;
   name?: T;
   role?: T;
   belongsTo?: T;
@@ -8312,14 +8402,23 @@ export interface StoryFiguresSelect<T extends boolean = true> {
       };
   photo?: T;
   visibleFrom?: T;
+  lastEditedByUser?: T;
   updatedAt?: T;
   createdAt?: T;
+  deletedAt?: T;
+  _status?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "story-challenges_select".
  */
 export interface StoryChallengesSelect<T extends boolean = true> {
+  publishingStatus?: T;
+  _publishing_status_cache?: T;
+  _localized_status?: T;
+  _disable_unpublishing?: T;
+  _locale?: T;
+  _translated_from?: T;
   title?: T;
   from?: T;
   day?: T;
@@ -8329,8 +8428,11 @@ export interface StoryChallengesSelect<T extends boolean = true> {
   confirmAt?: T;
   scheduleEntries?: T;
   visibleFrom?: T;
+  lastEditedByUser?: T;
   updatedAt?: T;
   createdAt?: T;
+  deletedAt?: T;
+  _status?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

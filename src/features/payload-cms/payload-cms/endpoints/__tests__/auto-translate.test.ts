@@ -73,7 +73,9 @@ const createStore = (
         json: (): Promise<unknown> => Promise.resolve(body),
         payload: {
           collections: {
-            pages: { config: { fields: [{ name: 'title', type: 'text', localized: true }] } },
+            pages: {
+              config: { custom: {}, fields: [{ name: 'title', type: 'text', localized: true }] },
+            },
           },
           findByID: read,
           update,

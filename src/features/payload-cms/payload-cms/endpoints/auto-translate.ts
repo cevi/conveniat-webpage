@@ -5,10 +5,16 @@ import {
 } from '@/features/payload-cms/payload-cms/services/field-introspection';
 import {
   translateLexicalRichText,
-  translateTexts,
+  translateTextsKeepingNames,
 } from '@/features/payload-cms/payload-cms/services/google-translate';
-import type { PayloadHandler } from 'payload';
+import type { PayloadHandler, PayloadRequest } from 'payload';
 import { APIError } from 'payload';
+
+/**
+ * The names a translation leaves as they are, for a collection that has some. It is set as
+ * `custom.namesToKeep` and applies to text and textarea fields, not to rich text.
+ */
+export type NamesToKeep = (request: PayloadRequest) => Promise<string[]>;
 
 // Deep object traversal modifying localized values in-place
 async function translateData(
@@ -16,6 +22,7 @@ async function translateData(
   paths: LocalizedFieldReference[],
   targetLang: string,
   sourceLang: string,
+  namesToKeep: string[],
 ): Promise<Record<string, unknown>> {
   // Precompute a lookup map for translatable paths
   const pathMap = new Map<string, LocalizedFieldReference>();
@@ -78,7 +85,7 @@ async function translateData(
   // Batch translate all plaintext fields
   if (plainTextFields.length > 0) {
     const texts = plainTextFields.map((f) => f.text);
-    const results = await translateTexts(texts, targetLang, sourceLang);
+    const results = await translateTextsKeepingNames(texts, targetLang, sourceLang, namesToKeep);
     for (const [index, plainTextField] of plainTextFields.entries()) {
       plainTextField.obj[plainTextField.key] =
         results[index]?.translatedText ?? plainTextField.text;
@@ -175,7 +182,14 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
     };
 
     // Let's actually execute the deep translation
-    await translateData(fieldsToTranslate, localizedFieldPaths, targetLocale, sourceLocale);
+    const readNamesToKeep = collectionConfig.custom['namesToKeep'] as NamesToKeep | undefined;
+    await translateData(
+      fieldsToTranslate,
+      localizedFieldPaths,
+      targetLocale,
+      sourceLocale,
+      (await readNamesToKeep?.(request)) ?? [],
+    );
 
     // Keep the target locale's existing publishing status unchanged
     fieldsToTranslate['_localized_status'] = currentStatus;

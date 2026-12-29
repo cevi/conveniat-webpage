@@ -237,7 +237,10 @@ export const PublishingButton: React.FC<{ label?: string }> = () => {
   }, [localeAction, refetch, submit]);
 
   const isCurrentLocalePublished = publishingStatus?.[code]?.published === true;
-  const hasPendingChanges = publishingStatus?.[code]?.pendingChanges === true;
+  // an outdated translation that still fits is published again as it is, which clears the mark
+  const hasPendingChanges =
+    publishingStatus?.[code]?.pendingChanges === true ||
+    publishingStatus?.[code]?.outdated === true;
 
   // we ignore the publishing state for global documents
   if (publishingStatus === undefined && globalSlug === undefined) {
