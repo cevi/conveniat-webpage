@@ -3,8 +3,10 @@ import { takeConceptUploads } from '@/features/concepts/api/concept-uploads';
 import { HOLDS_CONCEPT_LOCK, withConceptLock } from '@/features/concepts/api/concept-version';
 import { CONCEPT_PATH } from '@/features/concepts/constants';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
+import type { ConceptProblem } from '@/features/concepts/markdown/problems';
 import { canEditConcepts } from '@/features/concepts/payload-cms/concept-access';
 import { keyContextOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
+import type { ConceptPage } from '@/features/payload-cms/payload-types';
 import type { PayloadRequest } from 'payload';
 
 /**
@@ -24,14 +26,17 @@ export const setConceptPublished = async (
     return 'Error: only a full admin may publish concept pages.';
   }
   const where = { id: { equals: id } };
-  const newest = await payload.find({
-    collection: 'concept-pages',
-    where,
-    depth: 0,
-    limit: 1,
-    draft: true,
-  });
-  const [draft] = newest.docs;
+  const findDraft = async (): Promise<ConceptPage | undefined> => {
+    const { docs } = await payload.find({
+      collection: 'concept-pages',
+      where,
+      depth: 0,
+      limit: 1,
+      draft: true,
+    });
+    return docs[0];
+  };
+  const draft = await findDraft();
   if (draft === undefined) return `Error: no document ${id} in concept-pages.`;
   const { docs: stored } = await payload.find({
     collection: 'concept-pages',
@@ -58,19 +63,26 @@ export const setConceptPublished = async (
     // so the audit log knows the key
     context: { ...keyContextOf(request), ...HOLDS_CONCEPT_LOCK },
   } as const;
+  // Several big pictures take longer than the lock lasts, so they are taken over before it.
+  let uploadProblems: ConceptProblem[] = [];
+  if (published) {
+    const uploaded = await loadPictureKeys(payload, id);
+    const missing = parseConcept(draft.topics)
+      .pictures.map(({ key }) => key)
+      .filter((key) => !uploaded.has(key));
+    uploadProblems = await takeConceptUploads(payload, user, id, missing);
+  }
   const outcome = await withConceptLock(draft.slug, async () => {
     if (!published) {
       // the text of the draft goes with it, which nobody but a full admin sees offline
       await payload.update({ ...write, draft: false, data: { _status: 'draft' } });
       return `Unpublished concept-pages/${id}.`;
     }
-    const uploaded = await loadPictureKeys(payload, id);
-    const missing = parseConcept(draft.topics)
-      .pictures.map(({ key }) => key)
-      .filter((key) => !uploaded.has(key));
+    // the update publishes the newest draft, which can be another one by now
+    const newest = await findDraft();
     const problems = [
-      ...(await takeConceptUploads(payload, user, id, missing)),
-      ...(await checkConceptText(payload, id, draft.topics ?? [])),
+      ...uploadProblems,
+      ...(await checkConceptText(payload, id, newest?.topics ?? [])),
     ];
     if (problems.length > 0) {
       return `Error: not published. ${problems.map(({ message }) => message.en).join(' ')}`;
