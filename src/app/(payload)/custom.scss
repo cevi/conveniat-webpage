@@ -92,3 +92,27 @@ div#action-unpublish-popup {
 .modular-dashboard {
   margin: 12px -6px 0;
 }
+
+/**
+ * Room for the button of `ConceptHelpLink` on a phone, where the header also holds the language
+ * switch. The breadcrumb gives way: the name of the open page goes, as it is the title right below,
+ * and the names before it are cut. Without this the page scrolls sideways.
+ */
+@media (width <= 768px) {
+  .app-header:has(.app-header__actions a) {
+    .app-header__step-nav-wrapper,
+    .step-nav,
+    .step-nav > a:not(.step-nav__home) {
+      min-width: 0;
+    }
+
+    .step-nav > span {
+      flex-shrink: 0;
+    }
+
+    .step-nav__last,
+    span:has(+ .step-nav__last) {
+      display: none;
+    }
+  }
+}
