@@ -29,7 +29,7 @@ const toMessageImages = (value: unknown): MessageImage[] => {
  * Extracts the images attached to a message from its payload.
  *
  * Announcements are stored as one payload per locale (`{ de: { text, images }, … }`), so the
- * images of the active locale are used, falling back to English and then to whichever locale
+ * images of the active locale are used, falling back to German and then to whichever locale
  * is present - the images themselves are the same everywhere, only alt text and caption are
  * translated. Payloads without attached images - every regular chat message - yield an empty
  * list, which is also the answer for the payloads written before this field existed.
@@ -47,8 +47,8 @@ export const extractMessageImages = (payload: unknown, locale: Locale): MessageI
 
   const localizedCandidates = [
     payloadRecord[locale],
-    payloadRecord['en'],
     payloadRecord['de'],
+    payloadRecord['en'],
     payloadRecord['fr'],
   ];
   for (const candidate of localizedCandidates) {

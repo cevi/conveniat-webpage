@@ -120,6 +120,19 @@ describe('formatMessageContent line breaks', () => {
   });
 });
 
+describe('formatMessageContent of an announcement without the language of the reader', () => {
+  const de = { title: 'Gewitter', body: 'Zelte sichern', text: 'Zelte sichern' };
+  const en = { title: 'Storm', body: 'Secure the tents', text: 'Secure the tents' };
+
+  it.each(['en', 'fr'] as const)('shows the German text in %s', (locale) => {
+    expect(formatMessageContent({ de }, locale)).toEqual(['Zelte sichern']);
+  });
+
+  it('prefers German to English', () => {
+    expect(formatMessageContent({ de, en }, 'fr')).toEqual(['Zelte sichern']);
+  });
+});
+
 type RenderedElement = React.ReactElement<{ href?: string; children?: React.ReactNode }>;
 
 const elementsOfType = (nodes: React.ReactNode[], type: string): RenderedElement[] =>
