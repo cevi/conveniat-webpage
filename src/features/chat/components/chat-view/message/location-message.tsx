@@ -4,6 +4,7 @@ import type { ChatMessage } from '@/features/chat/api/types';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { StaticTranslationString } from '@/types/types';
 import { i18nConfig, type Locale } from '@/types/types';
+import { mapPositionHref } from '@/utils/map-position';
 import type React from 'react';
 
 const locationText: StaticTranslationString = {
@@ -18,7 +19,7 @@ const openInMapsText: StaticTranslationString = {
   fr: "Ouvrir dans l'application de cartes",
 };
 
-/** The coordinate on a map outside the app: the Karte only opens places it knows. */
+/** The coordinate on a map outside the app, for a device that cannot draw the Karte. */
 const externalMapUrl = (latitude: number, longitude: number): string =>
   `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=15/${latitude}/${longitude}`;
 
@@ -55,8 +56,8 @@ export const LocationFallback: React.FC<{ latitude: number; longitude: number }>
 };
 
 /**
- * Renders a location message in the chat: a small map with a pin, which opens on a map outside
- * the app, or the coordinates where no map can be drawn.
+ * Renders a location message in the chat: a small map with a pin, which opens the Karte
+ * at that position, or the coordinates where no map can be drawn.
  *
  * @param message
  * @constructor
@@ -80,7 +81,7 @@ export const LocationMessage: React.FC<{ message: ChatMessage }> = ({ message })
     <div className="px-1.5">
       <MapPreviewCard
         title={locationText[locale]}
-        href={externalMapUrl(latitude, longitude)}
+        href={mapPositionHref(latitude, longitude)}
         coordinates={[[longitude, latitude]]}
         locale={locale}
         unavailableFallback={

@@ -4,11 +4,13 @@ import { CeviLogo } from '@/components/svg-logos/cevi-logo';
 import type { ForumSpot } from '@/features/map/components/forum/forum-map-overlays';
 import { ForumMapOverlays } from '@/features/map/components/forum/forum-map-overlays';
 import { ForumReportsChip } from '@/features/map/components/forum/forum-reports-chip';
+import { LinkedPosition } from '@/features/map/components/linked-position';
 import { AnnotationDetailsDrawer } from '@/features/map/components/map-annotations/annotation-details-drawer';
 import { MapOfflineBoundsNotice } from '@/features/map/components/map-offline-bounds-notice';
 import { MapSearchRow } from '@/features/map/components/map-search-row';
 import { MapContextProvider } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import { MaplibreMap } from '@/features/map/components/maplibre-renderer/maplibre-map';
+import { clearPositionFromUrl, useLinkedPosition } from '@/features/map/hooks/use-linked-position';
 import { useMapFilter } from '@/features/map/hooks/use-map-filter';
 import { useMapInitialization } from '@/features/map/hooks/use-map-initialization';
 import { useMapSearchTerm } from '@/features/map/hooks/use-map-search-term';
@@ -100,16 +102,35 @@ export const MapLibreRenderer = ({
 
   const closeDrawer = useCallback(() => setOpenAnnotation(undefined), []);
   // A place and a forum spot open in the same part of the page, so one takes the place of the
-  // other. A tap on the bare map closes either.
+  // other, and of the position a link names. A tap on the bare map closes each of them.
   const openPlace: typeof setOpenAnnotation = useCallback((annotation) => {
+    clearPositionFromUrl();
     setOpenSpot(undefined);
     setOpenAnnotation(annotation);
   }, []);
   const openForumSpot = useCallback((spot: ForumSpot | undefined): void => {
-    if (spot !== undefined) setOpenAnnotation(undefined);
+    if (spot !== undefined) {
+      clearPositionFromUrl();
+      setOpenAnnotation(undefined);
+    }
     setOpenSpot(spot);
   }, []);
   const locale = useCurrentLocale(i18nConfig) as Locale;
+
+  const searchParameters = useSearchParams();
+  const linkedPosition = useLinkedPosition(enableSearch);
+  // Next.js keeps the map of a page that was left, with the place that was open on it
+  const [seenPosition, setSeenPosition] = useState('');
+  const positionKey = linkedPosition?.join('/') ?? '';
+  if (positionKey !== seenPosition) {
+    setSeenPosition(positionKey);
+    if (linkedPosition !== undefined) {
+      setOpenAnnotation(undefined);
+      setOpenSpot(undefined);
+    }
+  }
+  const openPosition =
+    openAnnotation === undefined && openSpot === undefined ? linkedPosition : undefined;
 
   // A map that names its places shows those and nothing else. Every other map shows the whole
   // camp, from the query cache: restored from the device at once, offline as well, and refreshed
@@ -172,7 +193,6 @@ export const MapLibreRenderer = ({
 
   // While the forum's composer picks a spot, a tap places its pin: no place opens, and the
   // address keeps the picker's parameters instead of naming a place.
-  const searchParameters = useSearchParams();
   const isPickingForumSpot = enableSearch && searchParameters.get('pickForum') === '1';
   const showDetails = !hideDrawer && !isPickingForumSpot;
   const isPlaceOpen = showDetails && openAnnotation !== undefined;
@@ -305,11 +325,19 @@ export const MapLibreRenderer = ({
             activeFilter={activeFilter}
             onFilter={handleFilter}
             campCenter={initialMapPose.initialMapCenter}
-            isOnPanel={isPlaceOpen || openSpot !== undefined}
+            isOnPanel={isPlaceOpen || openSpot !== undefined || openPosition !== undefined}
             extraChips={<ForumReportsChip />}
           />
           <MapOfflineBoundsNotice initialMapPose={initialMapPose} />
         </>
+      )}
+      {enableSearch && (
+        <LinkedPosition
+          position={openPosition}
+          annotationPoints={annotationPoints}
+          annotationPolygons={annotationPolygons}
+          campCenter={initialMapPose.initialMapCenter}
+        />
       )}
       {/* the forum belongs to the camp map, not to the small maps of a block or a message */}
       {enableSearch && (

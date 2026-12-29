@@ -57,7 +57,7 @@ const CenterPin: React.FC<{ label?: string | undefined }> = ({ label }) => (
 
 interface MapPreviewCardProperties {
   title: string;
-  /** Where a tap leads: the Karte, or a map outside the app, which opens in a new tab. */
+  /** Where a tap leads. */
   href: string;
   /** `[longitude, latitude]`: one for a point, several for the outline of an area. */
   coordinates: [number, number][];
@@ -93,12 +93,10 @@ export const MapPreviewCard: React.FC<MapPreviewCardProperties> = ({
   const isOnScreen = useIsOnScreen(strip);
   const [isUnavailable, setIsUnavailable] = useState(false);
   const markUnavailable = useCallback((): void => setIsUnavailable(true), []);
-  const isExternal = /^https?:/.test(href);
 
   const renderCard = (map: React.ReactNode): React.JSX.Element => (
     <Link
       href={href}
-      {...(isExternal && { target: '_blank', rel: 'noopener noreferrer' })}
       draggable={false}
       className="group border-line block w-full overflow-hidden rounded-[14px] border bg-white text-left outline-none"
     >

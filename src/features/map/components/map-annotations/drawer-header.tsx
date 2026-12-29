@@ -5,6 +5,11 @@ import { SHEET_PEEK_ATTRIBUTE } from '@/components/ui/peek-sheet';
 import { environmentVariables } from '@/config/environment-variables';
 import { OpeningStatus } from '@/features/map/components/map-annotations/opening-status';
 import { RunningBlockTeaser } from '@/features/map/components/map-annotations/running-block-teaser';
+import {
+  pillClassName,
+  ShowWayButton,
+  ShowWayStatus,
+} from '@/features/map/components/map-annotations/show-way';
 import { useShowWay } from '@/features/map/hooks/use-show-way';
 import type {
   CampMapAnnotationPoint,
@@ -16,23 +21,14 @@ import { useStar } from '@/hooks/use-star';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { quartierRufnameOf, shortQuartierName } from '@/utils/quartier-names';
 import { cn } from '@/utils/tailwindcss-override';
-import { Loader2, Navigation, Star } from 'lucide-react';
+import { Star } from 'lucide-react';
 import type React from 'react';
 import { useMemo } from 'react';
 
 const labels = {
-  showWay: { de: 'Weg anzeigen', en: 'Show route', fr: 'Afficher l’itinéraire' },
-  placeOnly: {
-    de: 'Ohne deinen Standort zeigt die Karte nur den Ort.',
-    en: 'Without your location, the map only shows the place.',
-    fr: 'Sans ta position, la carte ne montre que le lieu.',
-  },
   favourite: { de: 'Favorit', en: 'Favourite', fr: 'Favori' },
 } satisfies Record<string, StaticTranslationString>;
 
-/** a labelled action under the name of the place: small enough for three beside each other */
-const pillClassName =
-  'h-11 shrink-0 gap-[5px] rounded-full pr-[11px] pl-[9px] text-[13.5px] font-semibold [&_svg]:size-[18px]';
 const outlinedPillClassName =
   'focus-visible:focus-surface-tight border-line text-green-900 hover:border-green-300 hover:bg-white';
 
@@ -66,7 +62,6 @@ export const AnnotationDrawerHeader: React.FC<AnnotationDrawerHeaderProperties> 
   const starred = isStarred(annotation.id);
   const position = useMemo(() => getAnnotationFocusCoordinates(annotation), [annotation]);
   const { showWay, state } = useShowWay(position, campCenter);
-  const WayIcon = state === 'searching' ? Loader2 : Navigation;
   const { quartier } = annotation;
   // read defensively: a phone can restore a map from before the Quartier was an object
   const hasQuartier = typeof quartier?.name === 'string' && quartier.name !== '';
@@ -90,21 +85,14 @@ export const AnnotationDrawerHeader: React.FC<AnnotationDrawerHeaderProperties> 
       <RunningBlockTeaser placeId={annotation.id} locale={locale} />
 
       <div className="mt-3 flex flex-wrap gap-[5px]">
-        <Button
-          variant="primary"
-          aria-busy={state === 'searching'}
+        <ShowWayButton
+          state={state}
+          locale={locale}
           onClick={() => {
             onShowWay();
             showWay();
           }}
-          className={pillClassName}
-        >
-          <WayIcon
-            className={cn(state === 'searching' && 'motion-safe:animate-spin')}
-            aria-hidden="true"
-          />
-          {labels.showWay[locale]}
-        </Button>
+        />
         <Button
           variant="outlined"
           aria-pressed={starred}
@@ -126,12 +114,7 @@ export const AnnotationDrawerHeader: React.FC<AnnotationDrawerHeaderProperties> 
           className={cn(pillClassName, outlinedPillClassName, 'border bg-white')}
         />
       </div>
-      <p
-        role="status"
-        className={cn('mt-2 text-[13px] text-green-700', state !== 'unavailable' && 'sr-only')}
-      >
-        {state === 'unavailable' && labels.placeOnly[locale]}
-      </p>
+      <ShowWayStatus state={state} locale={locale} />
     </div>
   );
 };
