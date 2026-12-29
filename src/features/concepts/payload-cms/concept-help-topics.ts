@@ -4,6 +4,7 @@ import type { CollectionSlug, GlobalSlug } from 'payload';
 type AdminPage =
   | `collections/${CollectionSlug}`
   | `globals/${GlobalSlug}`
+  | 'forum-protocol'
   | 'material-setup'
   | 'schicht-kontingente'
   | 'story-board';
@@ -30,6 +31,7 @@ const CONCEPT_HELP_TOPICS: Partial<Record<AdminPage, ConceptHelpTopic[]>> = {
   'collections/piket-schedules': [{ page: 'lvz', topic: 'piket' }],
   'collections/forum-topics': [{ page: 'lvz', topic: 'themen' }],
   'globals/forum-intro': [{ page: 'lvz', topic: 'einfuehrung' }],
+  'forum-protocol': [{ page: 'lvz', topic: 'weg' }],
   'collections/camp-map-annotations': [{ page: 'infrastruktur', topic: 'anl-karte' }],
   'collections/documents': [{ page: 'infrastruktur', topic: 'anl-dok' }],
   'globals/hof-dashboard-settings': [
