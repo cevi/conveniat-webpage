@@ -215,15 +215,24 @@ const createConverter = (
           return [{ type: node.type, children: toInline(node.children, pictures) }];
         }
         case 'link': {
-          const children = toInline(node.children, pictures);
+          const linked: ConceptPicture[] = [];
+          const children = toInline(node.children, linked);
           const text = inlineToText(children).trim();
+          const isAllowed = ALLOWED_LINK.test(node.url);
+          pictures.push(
+            ...linked.map((picture) => (isAllowed ? { ...picture, href: node.url } : picture)),
+          );
           if (/^quelle:/i.test(text)) {
             const reference = referenceOf(text, node.url);
             return reference === undefined ? children : [reference];
           }
-          if (ALLOWED_LINK.test(node.url)) return [{ type: 'link', href: node.url, children }];
-          report(conceptProblems.badLink(node.url));
-          return children;
+          if (!isAllowed) {
+            report(conceptProblems.badLink(node.url));
+            return children;
+          }
+          // the picture carries the link, no empty one stays in the text
+          if (text === '' && linked.length > 0) return [];
+          return [{ type: 'link', href: node.url, children }];
         }
         case 'image': {
           const picture = pictureOf(node);
