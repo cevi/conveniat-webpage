@@ -1,3 +1,4 @@
+import { localizedEntriesOf } from '@/features/chat/components/chat-view/message/utils/localized-payload';
 import type { Locale } from '@/types/types';
 
 /** An image attached to a message, as stored inside the message payload. */
@@ -29,10 +30,10 @@ const toMessageImages = (value: unknown): MessageImage[] => {
  * Extracts the images attached to a message from its payload.
  *
  * Announcements are stored as one payload per locale (`{ de: { text, images }, … }`), so the
- * images of the active locale are used, falling back to German and then to whichever locale
- * is present - the images themselves are the same everywhere, only alt text and caption are
- * translated. Payloads without attached images - every regular chat message - yield an empty
- * list, which is also the answer for the payloads written before this field existed.
+ * images of the active locale are used, falling back to another one, see `localizedEntriesOf` -
+ * the images themselves are the same everywhere, only alt text and caption are translated.
+ * Payloads without attached images - every regular chat message - yield an empty list, which is
+ * also the answer for the payloads written before this field existed.
  *
  * @param payload the raw message payload
  * @param locale the locale the chat is currently rendered in
@@ -45,13 +46,7 @@ export const extractMessageImages = (payload: unknown, locale: Locale): MessageI
   const directImages = toMessageImages(payloadRecord['images']);
   if (directImages.length > 0) return directImages;
 
-  const localizedCandidates = [
-    payloadRecord[locale],
-    payloadRecord['de'],
-    payloadRecord['en'],
-    payloadRecord['fr'],
-  ];
-  for (const candidate of localizedCandidates) {
+  for (const candidate of localizedEntriesOf(payloadRecord, locale)) {
     if (typeof candidate !== 'object' || candidate === null) continue;
     const images = toMessageImages((candidate as Record<string, unknown>)['images']);
     if (images.length > 0) return images;
