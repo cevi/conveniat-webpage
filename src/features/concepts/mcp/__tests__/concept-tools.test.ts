@@ -13,6 +13,7 @@ import type { CollectionConfig, Config, Field, PayloadRequest } from 'payload';
 
 const mockStore = createInMemoryPayload();
 const mockRedis = createInMemoryRedis();
+const mockTakeUploads = jest.fn<Promise<unknown[]>, unknown[]>();
 
 jest.mock('payload', () => ({
   get ValidationError(): unknown {
@@ -59,7 +60,7 @@ jest.mock('@/lib/presigned-urls', () => ({
 jest.mock('@/features/concepts/api/concept-uploads', () => ({
   CONCEPT_IMAGE_TYPES: ['image/png'],
   conceptImagePolicy: { maxBytes: 1000 },
-  takeConceptUploads: (): unknown => Promise.resolve([]),
+  takeConceptUploads: (...args: unknown[]): unknown => mockTakeUploads(...args),
 }));
 jest.mock('@/features/concepts/api/concept-pictures', () => ({}));
 jest.mock('@/features/concepts/api/export-concept', () => ({
@@ -181,11 +182,25 @@ const publish = async ({
   return answer.content[0]?.text ?? '';
 };
 
+const WITH_PICTURE = `${QUESTION}\n\n:::bilder\n![Warnung](bild:warnung)\n:::`;
+
+/** Lets something happen while a picture is taken over, for longer than a lock lasts. */
+const whilePictureIsTaken = (happen: () => Promise<void>): void => {
+  mockTakeUploads.mockImplementationOnce(async (_payload, _user, page, keys) => {
+    expect(keys).toEqual(['warnung']);
+    mockRedis.clear();
+    await happen();
+    mockStore.add('concept-images', { page, key: 'warnung' });
+    return [];
+  });
+};
+
 const statusOfPage = (): unknown => mockStore.rows('concept-pages')[0]?.['_status'];
 
 beforeEach(() => {
   mockStore.clear();
   mockRedis.clear();
+  mockTakeUploads.mockReset().mockResolvedValue([]);
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -234,6 +249,32 @@ describe('the concept tools', () => {
       save(version, `${QUESTION}\n\nZwei`),
     ]);
     expect(answers.filter((answer) => answer.startsWith('Error:'))).toHaveLength(1);
+  });
+
+  it('refuse a slow save when another topic was saved while its pictures were taken over', async () => {
+    const version = await createPage();
+    let newer = '';
+    whilePictureIsTaken(async () => {
+      newer = versionIn(await save(version, '## Abgabe\n\nNeuer Text', { topic: 'abgabe' }));
+    });
+
+    await expect(save(version, WITH_PICTURE)).resolves.toContain('Conflict');
+    const page = await call('getConcept', { page: 'material' });
+    expect(page).toContain(newer);
+    expect(page).toContain('Neuer Text');
+    expect(page).not.toContain('bild:warnung');
+
+    const retried = JSON.parse(await save(newer, WITH_PICTURE)) as { problems: unknown[] };
+    expect(retried.problems).toEqual([]);
+    expect(mockTakeUploads).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      [],
+    );
+    const both = await call('getConcept', { page: 'material' });
+    expect(both).toContain('Neuer Text');
+    expect(both).toContain('bild:warnung');
   });
 
   it('do what the owner of the key may do and no more', async () => {
@@ -318,6 +359,15 @@ describe('publishing a concept page, which is in German only', () => {
     expect(statusOfPage()).toBe('published');
     await expect(publish()).resolves.toContain('already published');
     await expect(publish({ published: false })).resolves.toContain('Unpublished');
+    expect(statusOfPage()).toBe('draft');
+  });
+
+  it('checks the text it publishes, also when that was saved while pictures were taken over', async () => {
+    const version = await createPage(WITH_PICTURE);
+    whilePictureIsTaken(async () => {
+      await save(version, ':::frage{#offen}\nOhne Ende', { topic: 'abgabe' });
+    });
+    await expect(publish()).resolves.toContain('not published');
     expect(statusOfPage()).toBe('draft');
   });
 
