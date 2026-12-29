@@ -1,6 +1,7 @@
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
 import { CHAT_PAGE_SIZE } from '@/lib/chat-shared';
 import { chunkCourseIds } from '@/lib/course-status-chunks';
+import { writePreference } from '@/lib/preferences';
 import { scheduleEntryFingerprint } from '@/lib/schedule-entry-fingerprint';
 import type { TrpcQueries } from '@/trpc/client';
 import { asOfflineFile } from '@/utils/offline-file';
@@ -237,6 +238,9 @@ const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<vo
  * call the whole download failed.
  */
 export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Promise<void> => {
+  // from here on every answer is in the language chosen now; a switch while this runs sets it again
+  writePreference('language-switched', false);
+
   // A download is the user asking for the current state, so everything cached counts as stale and
   // each `fetch` below goes to the server. `refetchType: 'none'` leaves the fetching to them
   // instead of also refetching whatever happens to be mounted.

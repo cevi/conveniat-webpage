@@ -8,6 +8,8 @@ export const ServiceWorkerMessages = {
   PUSH_NAVIGATE: 'PUSH_NAVIGATE',
   GET_CLIENT_URL: 'GET_CLIENT_URL',
   CACHE_DYNAMIC_ROUTES: 'CACHE_DYNAMIC_ROUTES',
+  /** Page to worker: `{ locale }`, the language the reader chose for the app. */
+  KEEP_PAGES_IN_LANGUAGE: 'KEEP_PAGES_IN_LANGUAGE',
   CLEAR_PERSONAL_CACHES: 'CLEAR_PERSONAL_CACHES',
   /** Worker to page: `{ reachable }`. Page to worker: a request for the current state. */
   NETWORK_STATUS: 'NETWORK_STATUS',

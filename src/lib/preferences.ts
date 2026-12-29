@@ -108,6 +108,15 @@ const preferences = {
     fallback: false,
     scope: 'session',
   }),
+  /**
+   * The user switched the language, and the saved data is still in the old one. The app loads it
+   * again on its next start with a connection (`useSavedContentLanguage`).
+   */
+  'language-switched': definePreference({
+    schema: z.boolean(),
+    fallback: false,
+    scope: 'session',
+  }),
   /** The last queries of the site search, newest first, offered while its field is empty. */
   'recent-searches': definePreference({
     schema: z.array(z.string()),
