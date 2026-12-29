@@ -105,6 +105,11 @@ It runs `prettier:changed`, `typecheck`, `lint:changed` and `test:changed` on wh
 `origin/dev`, and on everything when a config, the lockfile or the Prisma schema changed. CI always
 checks the whole project.
 
+- Before you call UI work done, open every screen and state you changed: at 390px with touch and at
+  1240px, on a cold load, and as the role that uses it. List in your reply what you opened, and what
+  you could not.
+- Say a check passed only after you read its result, and commit finished work only when `pnpm verify`
+  passed.
 - When it prints that it is waiting, another worktree holds the lock. Let it wait, with a timeout
   long enough for both runs.
 - When you change a type or a signature that many files use, run `pnpm lint:check` as well: the

@@ -35,6 +35,10 @@ read in full, those in the layer of "conveniat27" (4331), so put a new group wit
 `/admin/access-overview` renders every Cevi.DB group and any person against the real rules, so
 open it after you change one and check the group you meant to change, and no other.
 
+To give a role one more collection, write a rule for that collection. Never add the role to a wider
+set, like the editors: it gets everything else they can open. Then try it logged in as that role, and
+as one that must not get in.
+
 ## Audit log
 
 Who changed a right, opened or exported billing data, opened a private chat, or saved something in

@@ -2,7 +2,8 @@
 
 Every screen of the app speaks one design language. Programm, the detail page of a block and the
 Karte are its reference; read them before you build a screen, and copy from them rather than
-inventing. The admin panel is not part of it, it has its own, see
+inventing. Name the screen you copy before you build. A form an editor could maintain is a Payload form
+with its form blocks, not one of its own in code. The admin panel is not part of it, it has its own, see
 [design-admin.md](design-admin.md).
 
 Shared styles first. The colours are named by role in `src/app/tailwind.config.ts`: `bg-page`,
@@ -41,8 +42,9 @@ before.
   styles its own border, radius or focus. Chips are small and square on
   `bg-chip`, the user's own one filled brand green; pills are round and outlined.
 - **Header.** App titles sit on the left, next to the menu. A page puts its buttons on the right
-  with `SetHeaderActions`, as 44px icons, instead of adding a bar of its own. The app footer is
-  shared by every screen; a change to it is its own pull request.
+  with `SetHeaderActions`, as 44px icons, instead of adding a bar of its own. The app
+  footer, the main menu, the entrypoint pages and `src/components/ui` are shared: change them only
+  when the task asks for it, and then in a pull request of their own.
 - **Content before decoration.** Say a fact once: the start time in the timeline's time column,
   not again on the card. Hide a description that only repeats the title. Lead with what concerns
   the user, such as the slot of their own Quartier, and list the rest under it. Show what comes
@@ -58,6 +60,8 @@ before.
   without dimming, so the map and the selected pin stay in sight and take every touch, and pulled
   up for the rest. The one floating button is a screen's main action where its list scrolls under it, like
   "Neuer Chat"; nothing else floats over content the user needs, except a map's controls.
+- **Loading.** A loading state has the size and layout of what replaces it, so nothing moves when the
+  data arrives. When a skeleton shifts the page, fix its size, do not remove it.
 - **Desktops.** The same choice may open as a popup under the button that opened it: pass that
   button to the shared `BottomSheet` as its `anchor`, and it is a popup from Tailwind's `xl` up
   and a sheet below. There is one component for both, never a popover or dropdown of its own,
