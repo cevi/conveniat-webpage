@@ -35,9 +35,14 @@ export type PubSubConnectionEvent = 'connected' | 'connect_failed' | 'recycled' 
 /** How a `pg_notify` publish ended. */
 export type PubSubPublishOutcome = 'published' | 'oversized' | 'invalid' | 'error';
 
-/** How an SSE stream ended. */
+/** How an SSE stream ended. `server_shutdown` is a stream the graceful drain closed. */
 export type SseStreamOutcome =
-  'client_disconnect' | 'subscribe_failed' | 'unauthorized' | 'forbidden' | 'bad_request';
+  | 'client_disconnect'
+  | 'subscribe_failed'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'bad_request'
+  | 'server_shutdown';
 
 /** How an SSE stream's subscriptions ended: all set up, one failed, or the client left first. */
 export type SseSubscribeOutcome = 'ok' | 'failed' | 'aborted';
