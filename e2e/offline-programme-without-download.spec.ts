@@ -16,14 +16,25 @@ test.use({ userAgent: NATIVE_APP_USER_AGENT });
 const programmeTab = (page: Page): ReturnType<Page['locator']> =>
   page.locator('a[href$="/app/schedule"]').first();
 
-/** Whether the app has kept the programme, and never the offline download. */
-const savedState = (page: Page): Promise<{ programme: boolean; download: boolean }> =>
+/**
+ * Gives the app the time to keep the programme by itself. Whether it did is not checked here: the
+ * offline start that follows shows it.
+ */
+const waitForSavedProgramme = async (page: Page): Promise<void> => {
+  const isSaved = (): Promise<boolean> =>
+    page.evaluate(async () => {
+      const status = await caches.open('offline-status-cache-v1');
+      return (await status.match('/programme-saved')) !== undefined;
+    });
+  for (let attempt = 0; attempt < 20 && !(await isSaved()); attempt++) {
+    await page.waitForTimeout(500);
+  }
+};
+
+const isDownloadDone = (page: Page): Promise<boolean> =>
   page.evaluate(async () => {
     const status = await caches.open('offline-status-cache-v1');
-    return {
-      programme: (await status.match('/programme-saved')) !== undefined,
-      download: (await status.match('/offline-enabled')) !== undefined,
-    };
+    return (await status.match('/offline-enabled')) !== undefined;
   });
 
 /** Starts the app with a network and closes it again. Nobody accepts the offline download. */
@@ -41,9 +52,9 @@ const useAppOnline = async (
     await programmeTab(page).click();
     await expect(page.getByRole('link', { name: scheduleEntry.title })).toBeVisible();
   }
-  await expect
-    .poll(() => savedState(page), { timeout: 15_000 })
-    .toEqual({ programme: true, download: false });
+  await waitForSavedProgramme(page);
+  // or the app would no longer offer the download, which also brings the map
+  expect(await isDownloadDone(page)).toBe(false);
   await page.close();
 };
 
