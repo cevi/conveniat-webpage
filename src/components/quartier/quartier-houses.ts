@@ -37,7 +37,7 @@ export const QUARTIER_HOUSES: Readonly<Record<number, QuartierHouse>> = {
   4: { rufname: 'Kitsune', color: '#800000', dotClassName: 'bg-[#800000]', Icon: KitsuneIcon },
   5: { rufname: 'Greif', color: '#d26b26', dotClassName: 'bg-[#d26b26]', Icon: GreifIcon },
   6: { rufname: 'Cerberus', color: '#8d008d', dotClassName: 'bg-[#8d008d]', Icon: CerberusIcon },
-  7: { rufname: 'Phoenix', color: '#d4aa00', dotClassName: 'bg-[#d4aa00]', Icon: PhoenixIcon },
+  7: { rufname: 'Phönix', color: '#d4aa00', dotClassName: 'bg-[#d4aa00]', Icon: PhoenixIcon },
   8: { rufname: 'Baku', color: '#362468', dotClassName: 'bg-[#362468]', Icon: BakuIcon },
 };
 

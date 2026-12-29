@@ -56,7 +56,7 @@ describe('QuartierGroupBadge', () => {
   });
 
   it('is a plain chip for a single Quartier', () => {
-    render(<QuartierGroupBadge quartiere={[q(7, 'Phoenix')]} myQuartierIds={new Set()} />);
+    render(<QuartierGroupBadge quartiere={[q(7, 'Phönix')]} myQuartierIds={new Set()} />);
 
     expect(screen.getByText('Q7')).toBeInTheDocument();
   });
