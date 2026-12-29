@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.77.0](https://github.com/cevi/conveniat-webpage/compare/v1.76.0...v1.77.0) (2026-12-29)
+
+
+### Features
+
+* **concepts:** admin pages link to their Anleitung ([8f866e4](https://github.com/cevi/conveniat-webpage/commit/8f866e4c00d3c180168ab3233012ce614be76c88))
+
+
+### Bug Fixes
+
+* **map:** first versions of places keep values the map no longer offers ([4269a3a](https://github.com/cevi/conveniat-webpage/commit/4269a3aff7ea224700365cfd2fcc6b83fcff56d8))
+
 ## [1.76.0](https://github.com/cevi/conveniat-webpage/compare/v1.75.0...v1.76.0) (2026-12-29)
 
 
