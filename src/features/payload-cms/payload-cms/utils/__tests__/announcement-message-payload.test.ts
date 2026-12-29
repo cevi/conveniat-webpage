@@ -210,4 +210,25 @@ describe('buildAnnouncementMessagePayload', () => {
     });
     expect(toEverybody['de']).not.toHaveProperty('audience');
   });
+
+  it('carries the id of a forum post in every language', async () => {
+    const forumPost = '3f0c1c1e-8a55-4c39-9d53-0f0a4b8f2f11';
+    const result = await buildAnnouncementMessagePayload({
+      payload: payloadWithImages([]),
+      announcement: { title: { de: 'Titel', fr: 'Titre' }, forumPost },
+    });
+    expect(result['de']?.forumPost).toBe(forumPost);
+    expect(result['fr']?.forumPost).toBe(forumPost);
+  });
+
+  it.each([['kein Beitrag'], [''], [null]])(
+    'leaves out %j, which is no post',
+    async (forumPost) => {
+      const result = await buildAnnouncementMessagePayload({
+        payload: payloadWithImages([]),
+        announcement: { title: { de: 'Titel' }, forumPost },
+      });
+      expect(result['de']).not.toHaveProperty('forumPost');
+    },
+  );
 });

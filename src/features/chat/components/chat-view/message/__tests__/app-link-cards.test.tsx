@@ -44,7 +44,12 @@ import { CampMapBearingProvider } from '@/context/camp-map-bearing-context';
 import type { ChatMessage } from '@/features/chat/api/types';
 import { LocationMessage } from '@/features/chat/components/chat-view/message/location-message';
 import { MessageBubble } from '@/features/chat/components/chat-view/message/message-bubble';
-import { createTestTrpc, type ProcedureHandler, type TestTrpc } from '@/trpc/test-trpc';
+import {
+  createTestTrpc,
+  testTrpcError,
+  type ProcedureHandler,
+  type TestTrpc,
+} from '@/trpc/test-trpc';
 import { act, render, screen, waitFor, type RenderResult } from '@testing-library/react';
 import type React from 'react';
 
@@ -480,5 +485,58 @@ describe('LocationMessage', () => {
     // one link, not one inside another
     expect(screen.getByRole('link').textContent).toBe('In Karten-App öffnen');
     warnSpy.mockRestore();
+  });
+});
+
+describe('an announcement with a forum post', () => {
+  const POST_ID = '3f0c1c1e-8a55-4c39-9d53-0f0a4b8f2f11';
+  const announcement = { de: { text: '*Regen*\n\nLest die Antwort.', forumPost: POST_ID } };
+  const post = {
+    id: POST_ID,
+    title: 'Findet der Ritterkampf bei Regen statt?',
+    topicName: 'Programm',
+    status: 'OPEN',
+    kind: 'QUESTION',
+    answered: false,
+  };
+  const renderPost = (handler: ProcedureHandler): RenderResult =>
+    renderMessage(announcement, { handlers: { 'forum.getForumPost': handler } });
+
+  it('shows the title, the topic and that the question is answered', async () => {
+    renderPost(() => ({ ...post, answered: true }));
+
+    const card = await screen.findByRole('link', { name: /Ritterkampf/ });
+    expect(card.getAttribute('href')).toBe(`/app/forum/${POST_ID}`);
+    expect(card.textContent).toContain('Forum · Programm');
+    expect(card.textContent).toContain('Beantwortet');
+  });
+
+  it.each([
+    ['In Arbeit', { kind: 'PROBLEM', status: 'IN_PROGRESS' }],
+    ['Erledigt', { kind: 'PROBLEM', status: 'DONE' }],
+  ])('shows that a problem is %s', async (label, state) => {
+    renderPost(() => ({ ...post, ...state }));
+    expect(await screen.findByText(label)).toBeTruthy();
+  });
+
+  it('leads to the post while the phone does not know it yet', () => {
+    renderPost(neverAnswers);
+    const card = screen.getByRole('link', { name: /Beitrag im Forum/ });
+    expect(card.getAttribute('href')).toBe(`/app/forum/${POST_ID}`);
+  });
+
+  it.each([
+    [
+      'the reader may not see or that is gone',
+      (): never => {
+        throw testTrpcError('NOT_FOUND', { reason: 'postGone' });
+      },
+    ],
+    ['a moderator deleted', (): unknown => ({ ...post, removal: { kind: 'DELETED' } })],
+  ])('names no title and leads nowhere for a post %s', async (_, handler) => {
+    renderPost(handler);
+    expect(await screen.findByText('Er wurde gelöscht, oder du siehst ihn nicht.')).toBeTruthy();
+    expect(screen.queryByText(post.title)).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });

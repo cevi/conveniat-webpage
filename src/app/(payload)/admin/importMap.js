@@ -51,6 +51,7 @@ import { ChannelMembersField as ChannelMembersField_c78b486620e7ec961b30b14fcca8
 import { default as default_379fbdd236b0270dfb0ea39792c526a1 } from '@/features/payload-cms/payload-cms/components/forum/open-topic-in-app'
 import { AnnouncementPushSummaryField as AnnouncementPushSummaryField_52ba1255fb8c04822ec73339cebef801 } from '@/features/payload-cms/payload-cms/components/announcement-push-summary'
 import { AnnouncementTranslateMissingLanguages as AnnouncementTranslateMissingLanguages_1519d81df2f98fe32884c13868eadfc1 } from '@/features/payload-cms/payload-cms/components/announcement-translate-missing-languages'
+import { ForumPostField as ForumPostField_90c716034d9150d82d94d13bedad158e } from '@/features/payload-cms/payload-cms/components/announcement-forum-post/forum-post-field'
 import { PushAudiencePreview as PushAudiencePreview_128f6c7297d19181a4cb695aacd33e3b } from '@/features/payload-cms/payload-cms/components/chat-channel/push-audience-preview'
 import { default as default_5e6e3bcc43a18e826de12d19a3b1de10 } from '@/features/payload-cms/payload-cms/components/fields/icon-select-field'
 import { default as default_4c4fde438445a819805cfbe983551661 } from '@/features/payload-cms/payload-cms/shared-fields/map-polygon/map-polygon-field'
@@ -227,6 +228,7 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/components/forum/open-topic-in-app#default": default_379fbdd236b0270dfb0ea39792c526a1,
   "@/features/payload-cms/payload-cms/components/announcement-push-summary#AnnouncementPushSummaryField": AnnouncementPushSummaryField_52ba1255fb8c04822ec73339cebef801,
   "@/features/payload-cms/payload-cms/components/announcement-translate-missing-languages#AnnouncementTranslateMissingLanguages": AnnouncementTranslateMissingLanguages_1519d81df2f98fe32884c13868eadfc1,
+  "@/features/payload-cms/payload-cms/components/announcement-forum-post/forum-post-field#ForumPostField": ForumPostField_90c716034d9150d82d94d13bedad158e,
   "@/features/payload-cms/payload-cms/components/chat-channel/push-audience-preview#PushAudiencePreview": PushAudiencePreview_128f6c7297d19181a4cb695aacd33e3b,
   "@/features/payload-cms/payload-cms/components/fields/icon-select-field#default": default_5e6e3bcc43a18e826de12d19a3b1de10,
   "@/features/payload-cms/payload-cms/shared-fields/map-polygon/map-polygon-field#default": default_4c4fde438445a819805cfbe983551661,

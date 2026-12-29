@@ -12,12 +12,23 @@ import {
   type AppLink,
 } from '@/features/chat/components/chat-view/message/utils/app-links';
 import type { MessageTarget } from '@/features/chat/components/chat-view/message/utils/extract-message-targets';
+import { ForumStatePills } from '@/features/chat/components/forum/forum-post-row';
+import { forumPostPath, type ForumPostSummary } from '@/lib/forum-shared';
 import { useTRPC, type RouterOutputs } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { cn } from '@/utils/tailwindcss-override';
+import { errorReasonOf } from '@/utils/user-error-message';
 import type { LucideIcon } from 'lucide-react';
-import { Calendar, ChevronRight, Clock, FileText, HandHelping, MapPin } from 'lucide-react';
+import {
+  Calendar,
+  ChevronRight,
+  Clock,
+  FileText,
+  HandHelping,
+  MapPin,
+  MessageCircle,
+} from 'lucide-react';
 import type React from 'react';
 
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,7 +38,7 @@ type CampMapAnnotation =
   | MapAnnotations['campMapAnnotationPoints'][number]
   | MapAnnotations['campMapAnnotationPolygons'][number];
 
-type TargetKind = MessageTarget['kind'];
+type TargetKind = MessageTarget['kind'] | 'forumPost';
 
 interface MapPlace {
   title: string;
@@ -49,6 +60,8 @@ interface KnownTarget {
   place?: MapPlace | undefined;
   /** Its time or place is not what it was when the announcement was sent. */
   hasChanged?: boolean;
+  /** The forum post, for where it stands. */
+  forumPost?: ForumPostSummary;
 }
 
 const icons: Record<TargetKind, LucideIcon> = {
@@ -56,6 +69,7 @@ const icons: Record<TargetKind, LucideIcon> = {
   page: FileText,
   block: Calendar,
   shift: HandHelping,
+  forumPost: MessageCircle,
 };
 
 const changedText: StaticTranslationString = {
@@ -68,6 +82,24 @@ const pageText: StaticTranslationString = {
   de: 'Auf der Website',
   en: 'On the website',
   fr: 'Sur le site',
+};
+
+const forumPostText: StaticTranslationString = {
+  de: 'Beitrag im Forum',
+  en: 'Post in the forum',
+  fr: 'Publication du forum',
+};
+
+const openForumPostText: StaticTranslationString = {
+  de: 'Im Forum öffnen',
+  en: 'Open in the forum',
+  fr: 'Ouvrir dans le forum',
+};
+
+const goneForumPostText: StaticTranslationString = {
+  de: 'Er wurde gelöscht, oder du siehst ihn nicht.',
+  en: 'It was deleted, or you cannot see it.',
+  fr: 'Elle a été supprimée, ou tu ne peux pas la voir.',
 };
 
 const goneTexts: Record<AppLink['kind'], StaticTranslationString> = {
@@ -320,8 +352,41 @@ const useKnownTargets = (
   return [...new Map([...linked, ...targets].map((target) => [target.key, target])).values()];
 };
 
+/**
+ * The card of the forum post an announcement points to, from the forum itself: who may not see
+ * the post gets a card without its title, and so does everybody once it is deleted. The query is
+ * the one of the post's own page, which then opens at once, offline as well.
+ */
+const useForumPostTarget = (postId: string | undefined, locale: Locale): KnownTarget[] => {
+  const trpc = useTRPC();
+  const { data: post, error } = useQuery(
+    trpc.forum.getForumPost.queryOptions(
+      { postId: postId ?? '' },
+      {
+        enabled: postId !== undefined,
+        retry: (failureCount, reason) =>
+          errorReasonOf(reason)?.reason !== 'postGone' && failureCount < 3,
+      },
+    ),
+  );
+  if (postId === undefined) return [];
+
+  const base = { key: `forumPost/${postId}`, kind: 'forumPost' as const };
+  // whether the phone still holds a copy does not count once the forum says that it is gone
+  if (errorReasonOf(error)?.reason === 'postGone' || post?.removal?.kind === 'DELETED') {
+    return [{ ...base, title: forumPostText[locale], lines: [goneForumPostText[locale]] }];
+  }
+  const href = forumPostPath(postId);
+  if (post === undefined) {
+    return [{ ...base, href, title: forumPostText[locale], lines: [openForumPostText[locale]] }];
+  }
+  return [
+    { ...base, href, title: post.title, lines: [`Forum · ${post.topicName}`], forumPost: post },
+  ];
+};
+
 const TargetDetails: React.FC<{ target: KnownTarget; locale: Locale }> = ({
-  target: { kind, href, title, lines, hasChanged },
+  target: { kind, href, title, lines, hasChanged, forumPost },
   locale,
 }) => {
   return (
@@ -340,6 +405,11 @@ const TargetDetails: React.FC<{ target: KnownTarget; locale: Locale }> = ({
           <span className="border-tint-line bg-tint mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] leading-4 font-semibold text-green-900">
             <Clock className="h-3 w-3" aria-hidden="true" />
             {changedText[locale]}
+          </span>
+        )}
+        {forumPost !== undefined && (
+          <span className="mt-1 flex flex-wrap gap-1 empty:hidden">
+            <ForumStatePills post={forumPost} locale={locale} compact />
           </span>
         )}
       </span>
@@ -395,6 +465,8 @@ interface AppLinkContentProperties {
   text: string;
   /** What an announcement points to besides the links in its text. */
   targets?: MessageTarget[];
+  /** The forum post an announcement points to. */
+  forumPostId?: string | undefined;
   /** When the announcement was sent. */
   sentAt?: Date;
   locale: Locale;
@@ -408,12 +480,16 @@ const LinkedText: React.FC<AppLinkContentProperties & { links: AppLink[] }> = ({
   text,
   links,
   targets: stored = [],
+  forumPostId,
   sentAt,
   locale,
   renderText,
   cardsClassName,
 }) => {
-  const targets = useKnownTargets(links, stored, sentAt, locale);
+  const targets = [
+    ...useKnownTargets(links, stored, sentAt, locale),
+    ...useForumPostTarget(forumPostId, locale),
+  ];
   if (targets.length === 0) return <>{renderText(text, false)}</>;
 
   const remainingText = replaceAppLinks(
@@ -440,9 +516,10 @@ const LinkedText: React.FC<AppLinkContentProperties & { links: AppLink[] }> = ({
  * is not loaded, stays the link it is.
  */
 export const AppLinkContent: React.FC<AppLinkContentProperties> = (properties) => {
-  const { text, targets = [], renderText } = properties;
+  const { text, targets = [], forumPostId, renderText } = properties;
   const links = extractAppLinks(text);
-  if (links.length === 0 && targets.length === 0) return <>{renderText(text, false)}</>;
+  if (links.length === 0 && targets.length === 0 && forumPostId === undefined)
+    return <>{renderText(text, false)}</>;
   return (
     // a card that fails leaves the text readable
     <SafeErrorBoundary fallback={<>{renderText(text, false)}</>}>
