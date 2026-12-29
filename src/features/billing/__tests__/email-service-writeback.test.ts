@@ -23,17 +23,17 @@ jest.mock('@aws-sdk/client-s3', () => ({
     }
   },
 }));
-jest.mock('@/features/payload-cms/payload-cms/utils/send-tracked-email', () => ({
-  sendTrackedEmail: jest.fn().mockResolvedValue({ success: true, outgoingEmailId: 'mail-1' }),
-}));
 jest.mock('@/features/payload-cms/payload-cms/utils/email-outbox', () => ({
   discardQueuedEmailsFor: jest.fn(),
+  sendEmailByHand: jest.fn().mockResolvedValue({ success: true, outgoingEmailId: 'mail-1' }),
   queueBackgroundEmail: jest.fn().mockResolvedValue({ success: true, outgoingEmailId: 'mail-2' }),
 }));
 const mockMarkBillMailNotQueued = jest.fn();
+const mockMarkBillMailQueuedByHand = jest.fn();
 jest.mock('@/features/billing/services/bill-mail-status', () => ({
   ...jest.requireActual<object>('@/features/billing/services/bill-mail-status'),
   markBillMailNotQueued: (...args: unknown[]): unknown => mockMarkBillMailNotQueued(...args),
+  markBillMailQueuedByHand: (...args: unknown[]): unknown => mockMarkBillMailQueuedByHand(...args),
 }));
 jest.mock('@/lib/hitobito', () => ({
   HITOBITO_CONFIG: { baseUrl: 'http://mock', apiToken: 'mock' },
@@ -44,8 +44,8 @@ import { sendBills } from '@/features/billing/services/email-service';
 import {
   discardQueuedEmailsFor,
   queueBackgroundEmail,
+  sendEmailByHand,
 } from '@/features/payload-cms/payload-cms/utils/email-outbox';
-import { sendTrackedEmail } from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
 import type { Payload } from 'payload';
 
 const participantRow = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -172,7 +172,7 @@ describe('sendBills writes the Anmeldestatus back to the Cevi.DB', () => {
 
 describe('sendBills hands a bulk run to the outgoing mail queue', () => {
   beforeEach(() => {
-    (sendTrackedEmail as jest.Mock).mockClear();
+    (sendEmailByHand as jest.Mock).mockClear();
     (queueBackgroundEmail as jest.Mock).mockClear();
     (discardQueuedEmailsFor as jest.Mock).mockClear();
   });
@@ -184,7 +184,7 @@ describe('sendBills hands a bulk run to the outgoing mail queue', () => {
       hitobitoService: hitobitoDouble(jest.fn().mockResolvedValue({ changed: false })),
     });
 
-    expect(sendTrackedEmail).not.toHaveBeenCalled();
+    expect(sendEmailByHand).not.toHaveBeenCalled();
     const [, mail, participantId] = (queueBackgroundEmail as jest.Mock).mock.calls[0] as [
       unknown,
       { to: string; attachments: { filename: string }[] },
@@ -225,7 +225,7 @@ describe('sendBills hands a bulk run to the outgoing mail queue', () => {
     });
 
     expect(queueBackgroundEmail).not.toHaveBeenCalled();
-    expect(sendTrackedEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmailByHand).toHaveBeenCalledTimes(1);
     // The mail still waiting for this bill would otherwise arrive a second time.
     expect(discardQueuedEmailsFor).toHaveBeenCalledWith(payload, 'doc-1', expect.any(String));
     expect(updates[0]?.['status']).toBe('bill_sent');
@@ -233,8 +233,32 @@ describe('sendBills hands a bulk run to the outgoing mail queue', () => {
     expect(summary).toMatchObject({ sentCount: 1, failedCount: 0 });
   });
 
+  it('reports a single bill as queued when the mail server refuses it for its limit', async () => {
+    (sendEmailByHand as jest.Mock).mockImplementationOnce(
+      async (_payload: unknown, _mail: unknown, options: { beforeQueued: () => Promise<void> }) => {
+        await options.beforeQueued();
+        return { success: false, rateLimited: true, queued: true, outgoingEmailId: 'mail-1' };
+      },
+    );
+    mockMarkBillMailQueuedByHand.mockResolvedValueOnce({ historyEntries: [] });
+    const { payload, updates } = payloadDouble(participantRow());
+
+    const summary = await sendBills(payload, 'doc-1', {
+      hitobitoService: hitobitoDouble(jest.fn()),
+    });
+
+    expect(mockMarkBillMailQueuedByHand).toHaveBeenCalledWith(
+      payload,
+      'doc-1',
+      { to: 'max@example.com' },
+      expect.any(Function),
+    );
+    expect(updates).toHaveLength(0);
+    expect(summary).toMatchObject({ sentCount: 0, queuedCount: 1, failedCount: 0, errors: [] });
+  });
+
   it('does not mark a single bill as sent when the mail server refuses it', async () => {
-    (sendTrackedEmail as jest.Mock).mockResolvedValueOnce({
+    (sendEmailByHand as jest.Mock).mockResolvedValueOnce({
       success: false,
       outgoingEmailId: 'mail-1',
       error: '550 mailbox unavailable',
@@ -262,7 +286,7 @@ describe('sendBills hands a bulk run to the outgoing mail queue', () => {
         hitobitoService: hitobitoDouble(jest.fn()),
       });
 
-      expect(sendTrackedEmail).not.toHaveBeenCalled();
+      expect(sendEmailByHand).not.toHaveBeenCalled();
       expect(updates).toHaveLength(0);
       expect(summary.failedCount).toBe(1);
       expect(summary.errors[0]).toContain('Max Mustermann');

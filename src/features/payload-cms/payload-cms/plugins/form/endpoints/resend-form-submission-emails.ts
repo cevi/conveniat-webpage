@@ -1,6 +1,6 @@
 import { hasAccessToThis, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { sendEmailByHand } from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
-import { sendTrackedEmail } from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
 import type { OutgoingEmail } from '@/features/payload-cms/payload-types';
 import type { PayloadHandler } from 'payload';
 
@@ -61,14 +61,16 @@ export const resendFormSubmissionEmailsHandler: PayloadHandler = async (request)
       outgoingEmails.docs.map((email) => [email.id, email]),
     );
 
-    let resentCount = 0;
+    let sentCount = 0;
+    let queuedCount = 0;
+    let failedCount = 0;
     for (const emailId of requestedIds) {
       const outgoingEmail = emailsById.get(emailId);
       if (outgoingEmail === undefined) {
         continue;
       }
 
-      await sendTrackedEmail(
+      const result = await sendEmailByHand(
         request.payload,
         {
           to: outgoingEmail.to,
@@ -77,17 +79,16 @@ export const resendFormSubmissionEmailsHandler: PayloadHandler = async (request)
             ? { html: outgoingEmail.html }
             : {}),
         },
-        id,
+        { formSubmissionId: id },
       );
-      resentCount++;
+      if (result.success) sentCount++;
+      else if (result.queued === true) queuedCount++;
+      else failedCount++;
     }
 
     return Response.json(
-      {
-        count: resentCount,
-        message: `Resent ${resentCount} email${resentCount === 1 ? '' : 's'}`,
-      },
-      { status: 200 },
+      { sentCount, queuedCount, failedCount },
+      { status: sentCount + queuedCount === 0 ? 409 : 200 },
     );
   } catch (error: unknown) {
     request.payload.logger.error(

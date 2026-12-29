@@ -40,6 +40,7 @@ import {
   discardQueuedEmailsFor,
   drainEmailOutbox,
   queueBackgroundEmail,
+  sendEmailByHand,
   sendFormEmail,
 } from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import type { Payload } from 'payload';
@@ -48,6 +49,7 @@ type Row = Record<string, unknown> & { id: string };
 
 interface Rule {
   equals?: unknown;
+  not_equals?: unknown;
   exists?: boolean;
   less_than?: string;
   greater_than?: string;
@@ -59,6 +61,7 @@ const matches = (row: Row, where: { and: Record<string, Rule>[] }): boolean =>
       if (rule.less_than !== undefined) return String(row[field]) < rule.less_than;
       if (rule.greater_than !== undefined) return String(row[field]) > rule.greater_than;
       if (rule.exists !== undefined) return (row[field] !== undefined) === rule.exists;
+      if (rule.not_equals !== undefined) return row[field] !== rule.not_equals;
       return row[field] === rule.equals;
     }),
   );
@@ -319,6 +322,37 @@ describe('drainEmailOutbox', () => {
     expect(mail).toMatchObject({ replyTo: 'eltern@example.com', cc: ['kernteam@example.com'] });
   });
 
+  it('lets what was sent by hand out after the forms and before scheduled mail', async () => {
+    const { payload } = payloadDouble([
+      queuedRow('daily-bill', { billParticipant: 'p1' }),
+      queuedRow('report'),
+      queuedRow('bill-by-hand', { billParticipant: 'p2', queuedByHand: true }),
+      queuedRow('form', { formSubmission: 'submission-1' }),
+    ]);
+
+    await drainEmailOutbox(payload, 50);
+
+    expect(mockSendTrackedEmail.mock.calls.map((call) => (call as unknown[])[4])).toEqual([
+      'form',
+      'bill-by-hand',
+      'report',
+      'daily-bill',
+    ]);
+  });
+
+  it('does not send a mail somebody resent since it read the queue', async () => {
+    const { payload, rows } = payloadDouble([queuedRow('a'), queuedRow('b')]);
+    mockSendTrackedEmail.mockImplementationOnce(() => {
+      Object.assign(rows[1] ?? {}, { deliveryStatus: 'pending' });
+      return Promise.resolve({ success: true, outgoingEmailId: 'a' });
+    });
+
+    const summary = await drainEmailOutbox(payload, 50);
+
+    expect(mockSendTrackedEmail).toHaveBeenCalledTimes(1);
+    expect(summary).toMatchObject({ sent: 1, failed: 0 });
+  });
+
   it('lets reminders and reports out before the bills', async () => {
     const { payload } = payloadDouble([
       queuedRow('bill-1', { billParticipant: 'p1' }),
@@ -505,6 +539,46 @@ describe('sendFormEmail', () => {
   });
 });
 
+describe('sendEmailByHand', () => {
+  const bill = {
+    to: 'eltern@example.com',
+    subject: 'Rechnung',
+    attachments: [{ filename: 'rechnung.pdf', content: Buffer.from([1]) }],
+  };
+  const refuse = async (beforeQueued?: () => Promise<void>): Promise<() => Promise<unknown>> => {
+    mockSendTrackedEmail.mockResolvedValue({
+      success: false,
+      outgoingEmailId: 'mail-1',
+      rateLimited: true,
+    });
+    await sendEmailByHand(payloadDouble().payload, bill, {
+      billParticipantId: 'p1',
+      ...(beforeQueued === undefined ? {} : { beforeQueued }),
+    });
+    return (mockSendTrackedEmail.mock.calls[0] as unknown[])[5] as () => Promise<unknown>;
+  };
+
+  it('keeps the PDF, marks the mail as sent by hand and holds the queue on a refusal', async () => {
+    const beforeQueued = jest.fn(() => Promise.resolve());
+
+    const keep = await refuse(beforeQueued);
+
+    expect(await keep()).toMatchObject({
+      queuedByHand: true,
+      queuedAttachments: [expect.objectContaining({ filename: 'rechnung.pdf' })],
+    });
+    expect(beforeQueued).toHaveBeenCalledTimes(1);
+    expect(mockRedis.set).toHaveBeenCalledWith('email:outbox-hold', '1', 'PX', expect.any(Number));
+  });
+
+  it('leaves no PDF behind when the bill must not wait', async () => {
+    const keep = await refuse(() => Promise.reject(new Error('paid')));
+
+    await expect(keep()).rejects.toThrow('paid');
+    expect(s3Calls('delete')).toEqual(s3Calls('put'));
+  });
+});
+
 describe('discardQueuedEmailsFor', () => {
   it('takes the queued mails of one registration out of the queue and leaves the others', async () => {
     const { payload, rows } = payloadDouble([
@@ -553,6 +627,22 @@ describe('countQueuedAhead', () => {
     await expect(
       countQueuedAhead(payload, {
         formSubmission: 'submission-2',
+        createdAt: '2026-11-16T10:00:00.000Z',
+      }),
+    ).resolves.toBe(1);
+  });
+
+  it('puts a bill sent by hand ahead of the scheduled mails', async () => {
+    const { payload } = payloadDouble([
+      queuedRow('form', { formSubmission: 'submission-1', createdAt: '2026-11-16T11:00:00.000Z' }),
+      queuedRow('report', { createdAt: '2026-11-16T08:00:00.000Z' }),
+      queuedRow('daily-bill', { billParticipant: 'p-1', createdAt: '2026-11-16T08:00:00.000Z' }),
+    ]);
+
+    await expect(
+      countQueuedAhead(payload, {
+        billParticipant: 'p-2',
+        queuedByHand: true,
         createdAt: '2026-11-16T10:00:00.000Z',
       }),
     ).resolves.toBe(1);

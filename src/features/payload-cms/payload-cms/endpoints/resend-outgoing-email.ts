@@ -2,6 +2,8 @@ import { environmentVariables } from '@/config/environment-variables';
 import { hasAccessToThis, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { composeEmailBody } from '@/features/payload-cms/payload-cms/utils/email-body';
 import {
+  claimQueuedEmail,
+  holdQueue,
   loadQueuedAttachments,
   releaseQueuedAttachments,
 } from '@/features/payload-cms/payload-cms/utils/email-outbox';
@@ -10,7 +12,31 @@ import {
   suppressedReason,
 } from '@/features/payload-cms/payload-cms/utils/email-suppression';
 import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
-import type { PayloadHandler } from 'payload';
+import { isRateLimitRejection } from '@/features/payload-cms/payload-cms/utils/rate-limit-rejection';
+import type { OutgoingEmail } from '@/features/payload-cms/payload-types';
+import type { Payload, PayloadHandler } from 'payload';
+
+/**
+ * Tells the bill a mail carries that the mail now waits in the queue. Throws when the mail must
+ * not wait there, such as the mail of a bill that has been replaced.
+ */
+const markBillQueued = async (payload: Payload, email: OutgoingEmail): Promise<void> => {
+  // Imported lazily, because the billing collections import this endpoint's collection.
+  const { billParticipantIdOf, markBillMailQueuedByHand } =
+    await import('@/features/billing/services/bill-mail-status');
+  const participantId = billParticipantIdOf(email);
+  if (participantId !== undefined) await markBillMailQueuedByHand(payload, participantId, email);
+
+  const visitDayBillId =
+    typeof email.visitDayBill === 'string' ? email.visitDayBill : email.visitDayBill?.id;
+  if (visitDayBillId !== undefined) {
+    await payload.update({
+      collection: 'visit-day-bills',
+      id: visitDayBillId,
+      data: { mailStatus: 'queued' },
+    });
+  }
+};
 
 export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
   const { payload, user, routeParams } = request;
@@ -90,6 +116,10 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
         : {}),
     };
 
+    if (emailDocument.deliveryStatus === 'queued' && !(await claimQueuedEmail(payload, id))) {
+      return Response.json({ error: 'Diese E-Mail wird gerade versendet.' }, { status: 409 });
+    }
+
     let success = false;
     let responseOrError: unknown;
 
@@ -108,6 +138,21 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
         err: loggedError,
         msg: 'Tracked email could not be resent.',
       });
+    }
+
+    let deliveryStatus: 'success' | 'queued' | 'error' = success ? 'success' : 'error';
+    if (!success && isRateLimitRejection(responseOrError)) {
+      try {
+        await markBillQueued(payload, emailDocument);
+        deliveryStatus = 'queued';
+      } catch (error) {
+        payload.logger.error({
+          'outgoing_email.id': id,
+          err: mailErrorForLog(error),
+          msg: 'Could not queue a resent mail after the server refused it for its limit.',
+        });
+      }
+      await holdQueue(payload, id);
     }
 
     const smtpResult: Record<string, unknown> = {
@@ -144,7 +189,8 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
       data: {
         smtpResults: results,
         rawSmtpResults: results,
-        deliveryStatus: success ? 'success' : 'error',
+        deliveryStatus,
+        ...(deliveryStatus === 'queued' ? { queuedByHand: true } : {}),
         smtpReceivedAt: new Date().toISOString(),
         lastRetriggeredBy: user.id,
       },
@@ -187,6 +233,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
 
     return Response.json({
       success,
+      queued: deliveryStatus === 'queued',
       result: smtpResult,
       ...(success ? {} : { error: String(responseOrError) }),
     });

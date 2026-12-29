@@ -1,6 +1,15 @@
 'use client';
 
+import { resolveAdminLocale } from '@/features/payload-cms/payload-cms/components/shared/resolve-admin-locale';
+import type { StaticTranslationString } from '@/types/types';
+import { toast, useLocale } from '@payloadcms/ui';
 import React from 'react';
+
+const queuedMessage: StaticTranslationString = {
+  de: 'Das Limit des Mailservers ist erreicht. Die E-Mail ist in der Warteschlange und wird automatisch versendet. Bitte nicht erneut senden.',
+  en: 'The mail server has reached its limit. The email is queued and will be sent automatically. Please do not send it again.',
+  fr: "La limite du serveur de messagerie est atteinte. L'e-mail est en file d'attente et sera envoyé automatiquement. Merci de ne pas le renvoyer.",
+};
 
 /** The per-registration actions that ask for confirmation before they run. */
 export type BillingAction = 'regenerate' | 'send' | 'remove' | 'reminder' | 'sync' | 'resolve';
@@ -73,6 +82,7 @@ export interface BillingActions {
  * conditions.
  */
 export const useBillingActions = (participant: BillingActionsParticipant): BillingActions => {
+  const { code } = useLocale();
   const [pending, setPending] = React.useState<BillingAction | undefined>();
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | undefined>();
@@ -139,6 +149,7 @@ export const useBillingActions = (participant: BillingActionsParticipant): Billi
         success?: boolean;
         error?: string;
         errors?: string[];
+        queuedCount?: number;
       };
 
       if (!response.ok || result.success !== true) {
@@ -152,6 +163,12 @@ export const useBillingActions = (participant: BillingActionsParticipant): Billi
       }
 
       setPending(undefined);
+      if ((result.queuedCount ?? 0) > 0) {
+        // No reload, which would take the message away: a bill sent before keeps its status,
+        // so nothing else on the page says that the mail waits.
+        toast.info(queuedMessage[resolveAdminLocale(code)], { duration: 15_000 });
+        return;
+      }
       // A full reload, because the edit view's form state does not pick up a server-side
       // write from `router.refresh()`.
       globalThis.location.reload();
