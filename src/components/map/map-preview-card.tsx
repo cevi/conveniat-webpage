@@ -66,12 +66,15 @@ interface MapPreviewCardProperties {
   pinLabel?: string | undefined;
   /** The Quartier the place belongs to, shown as its dot. */
   quartier?: QuartierLabel | undefined;
+  /** What the row below the map says, in place of the title and the way to the Karte. */
+  children?: React.ReactNode;
   /** Shown in place of the whole card when this device cannot draw a map. */
   unavailableFallback?: React.ReactNode;
 }
 
 /**
- * One place as a small picture of the camp map, with its name and the way to it below.
+ * One place as a small picture of the camp map, with its name and the way to it below, or with
+ * what happens there as `children`.
  *
  * It is made for lists that hold many of them: the map exists only while the card is on the
  * screen, so a chat full of places never holds more WebGL contexts than fit on it.
@@ -83,6 +86,7 @@ export const MapPreviewCard: React.FC<MapPreviewCardProperties> = ({
   locale,
   pinLabel,
   quartier,
+  children,
   unavailableFallback,
 }) => {
   const strip = useRef<HTMLDivElement>(null);
@@ -102,14 +106,16 @@ export const MapPreviewCard: React.FC<MapPreviewCardProperties> = ({
         {map}
       </div>
       <div className="border-line group-hover:bg-quiet group-focus-visible:focus-surface flex min-h-14 items-center gap-2 border-t bg-white px-3.5 py-2.5 transition-colors">
-        <div className="min-w-0 flex-1">
-          <p className="font-heading text-heading truncate text-[15px] leading-5 font-bold">
-            {title}
-          </p>
-          <p className="text-conveniat-green text-[13px] leading-[18px] font-semibold underline">
-            {openOnMapText[locale]}
-          </p>
-        </div>
+        {children ?? (
+          <div className="min-w-0 flex-1">
+            <p className="font-heading text-heading truncate text-[15px] leading-5 font-bold">
+              {title}
+            </p>
+            <p className="text-conveniat-green text-[13px] leading-[18px] font-semibold underline">
+              {openOnMapText[locale]}
+            </p>
+          </div>
+        )}
         {quartier !== undefined && <QuartierDot quartier={quartier} size="md" />}
         <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
       </div>

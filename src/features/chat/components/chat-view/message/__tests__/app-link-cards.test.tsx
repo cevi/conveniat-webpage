@@ -275,6 +275,48 @@ describe('a message with a link to a programme block or a shift', () => {
     expect(container.textContent).not.toContain('https://');
   });
 
+  it.each([
+    ['a marker', { geometry: [8.3, 46.5] }, false],
+    [
+      'an area',
+      {
+        polygonCoordinates: [
+          { longitude: 8.3, latitude: 46.5 },
+          { longitude: 8.31, latitude: 46.5 },
+          { longitude: 8.31, latitude: 46.51 },
+        ],
+      },
+      true,
+    ],
+  ])('shows where the block takes place on the map, for %s', async (_, position, isArea) => {
+    const location = { id: MARKER_ID, title: 'Spielwiese Mitte', ...position };
+    renderMessage(blockLink, {
+      stored: { blocks: [{ ...blockAt('14:15 - 15:45'), location }] },
+    });
+    reportOnScreen?.(true);
+
+    await waitFor(() => expect(mockMap).toHaveBeenCalledTimes(1));
+    expect(mockAddSource).toHaveBeenCalledTimes(isArea ? 1 : 0);
+    const card = screen.getByRole('link', { name: /Turnierformen/ });
+    expect(card.getAttribute('href')).toBe(`/app/schedule?id=${BLOCK_ID}`);
+    expect(card.textContent).toContain('Di, 27. Juli · 14:15–15:45');
+    expect(card.textContent).not.toContain('Auf der Karte öffnen');
+  });
+
+  it('shows the block without a map on a device that cannot draw one', async () => {
+    mockHasWebGl = false;
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const location = { id: MARKER_ID, title: 'Spielwiese Mitte', geometry: [8.3, 46.5] };
+    renderMessage(blockLink, {
+      stored: { blocks: [{ ...blockAt('14:15 - 15:45'), location }] },
+    });
+    reportOnScreen?.(true);
+
+    await waitFor(() => expect(screen.queryByText('© swisstopo')).toBeNull());
+    expect(screen.getByRole('link', { name: /Turnierformen/ })).toBeTruthy();
+    warnSpy.mockRestore();
+  });
+
   it('shows the new time of a block that was moved after the phone stored it', async () => {
     renderMessage(blockLink, {
       stored: { blocks: [blockAt('14:15 - 15:45')] },

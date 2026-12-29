@@ -26,6 +26,13 @@ type CampMapAnnotation =
   | MapAnnotations['campMapAnnotationPoints'][number]
   | MapAnnotations['campMapAnnotationPolygons'][number];
 
+interface MapPlace {
+  title: string;
+  /** One for a marker, several for the outline of an area. */
+  coordinates: [number, number][];
+  quartier?: CampMapAnnotation['quartier'];
+}
+
 /** A link whose target is known: what its card says and where it leads. */
 interface KnownTarget {
   link: AppLink;
@@ -33,8 +40,8 @@ interface KnownTarget {
   title: string;
   /** The lines under the title of a row. */
   lines: string[];
-  /** The place itself, for the picture of the map. */
-  place?: { annotation: CampMapAnnotation; coordinates: [number, number][] };
+  /** The place itself, or where a block or a shift takes place, for the picture of the map. */
+  place?: MapPlace | undefined;
 }
 
 const icons: Record<AppLink['kind'], LucideIcon> = {
@@ -59,11 +66,29 @@ const coordinatesOf = (annotation: {
 const formatSlot = (timeslot: { date: string; time: string }, locale: Locale): string =>
   `${formatScheduleDay(locale, timeslot.date)} · ${timeslot.time.replace(' - ', '–')}`;
 
-/** The name of a place, which is only an id while unpopulated and `null` once it is deleted. */
-const placeNameOf = (location: unknown): string | undefined =>
-  typeof location === 'object' && location !== null && 'title' in location
-    ? String(location.title)
-    : undefined;
+/**
+ * The place of a block or a shift as Payload stores it, without coordinates when an editor has
+ * not placed it yet. It is only an id while unpopulated and `null` once it is deleted.
+ */
+const placeOf = (location: unknown): MapPlace | undefined => {
+  if (typeof location !== 'object' || location === null || !('title' in location)) return undefined;
+  const { title, geometry, polygonCoordinates } = location as {
+    title: unknown;
+    geometry?: unknown;
+    polygonCoordinates?: unknown;
+  };
+  const corners: unknown[] = Array.isArray(polygonCoordinates) ? polygonCoordinates : [];
+  const outline = corners.map((corner) => {
+    const { longitude, latitude } = (corner ?? {}) as { longitude?: unknown; latitude?: unknown };
+    return [longitude, latitude];
+  });
+  return {
+    title: String(title),
+    coordinates: isCoordinate(geometry)
+      ? [geometry]
+      : outline.filter((entry) => isCoordinate(entry)),
+  };
+};
 
 const isLine = (line: string | undefined): line is string => line !== undefined && line !== '';
 
@@ -133,42 +158,42 @@ const useKnownTargets = (links: AppLink[], locale: Locale): KnownTarget[] => {
           href: `/app/map?locationId=${id}`,
           title: annotation.title,
           lines: [openOnMapText[locale]],
-          place: { annotation, coordinates },
+          place: { title: annotation.title, coordinates, quartier: annotation.quartier },
         },
       ];
     }
     if (kind === 'block') {
       const block = Array.isArray(blocks) ? blocks.find((entry) => entry.id === id) : undefined;
       if (block === undefined) return [];
+      const place = placeOf(block.location);
       return [
         {
           link,
           href: `/app/schedule?id=${id}`,
           title: block.title,
-          lines: [formatSlot(block.timeslot, locale), placeNameOf(block.location)].filter((line) =>
-            isLine(line),
-          ),
+          lines: [formatSlot(block.timeslot, locale), place?.title].filter((line) => isLine(line)),
+          place,
         },
       ];
     }
     const shift = shifts[shiftIds.indexOf(id)]?.data;
     if (shift === undefined || shift === null) return [];
-    const meetingPoint = isLine(shift.meetingPoint)
-      ? shift.meetingPoint
-      : placeNameOf(shift.location);
+    const place = placeOf(shift.location);
+    const meetingPoint = isLine(shift.meetingPoint) ? shift.meetingPoint : place?.title;
     return [
       {
         link,
         href: `/app/helper-portal?id=${id}`,
         title: shift.title,
         lines: [formatSlot(shift.timeslot, locale), meetingPoint].filter((line) => isLine(line)),
+        place,
       },
     ];
   });
 };
 
-const TargetRow: React.FC<{ target: KnownTarget }> = ({ target: { link, href, title, lines } }) => (
-  <ListRow href={href} draggable={false} className="px-3">
+const TargetDetails: React.FC<{ target: KnownTarget }> = ({ target: { link, title, lines } }) => (
+  <span className="flex min-w-0 flex-1 items-center gap-3">
     <IconTile icon={icons[link.kind]} />
     <span className="min-w-0 flex-1">
       <span className="font-heading text-heading block text-[15px] leading-5 font-bold">
@@ -180,32 +205,44 @@ const TargetRow: React.FC<{ target: KnownTarget }> = ({ target: { link, href, ti
         </span>
       ))}
     </span>
+  </span>
+);
+
+const TargetRow: React.FC<{ target: KnownTarget }> = ({ target }) => (
+  <ListRow href={target.href} draggable={false} className="px-3">
+    <TargetDetails target={target} />
     <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
   </ListRow>
 );
 
-/** One place as a picture of the map; anything else as the rows of one card. */
+/** One target with a picture of the map where its place is known; several as rows of one card. */
 const TargetCards: React.FC<{ targets: KnownTarget[]; locale: Locale }> = ({ targets, locale }) => {
   const [first] = targets;
-  if (targets.length === 1 && first?.place !== undefined) {
-    const { annotation, coordinates } = first.place;
-    return (
-      <MapPreviewCard
-        title={annotation.title}
-        pinLabel={annotation.title}
-        href={first.href}
-        coordinates={coordinates}
-        quartier={annotation.quartier}
-        locale={locale}
-      />
-    );
-  }
-  return (
+  const rows = (
     <Card divided>
       {targets.map((target) => (
         <TargetRow key={appLinkKey(target.link)} target={target} />
       ))}
     </Card>
+  );
+  if (targets.length !== 1 || first?.place === undefined) return rows;
+
+  const { title, coordinates, quartier } = first.place;
+  if (coordinates.length === 0) return rows;
+  const isPlace = first.link.kind === 'place';
+  return (
+    <MapPreviewCard
+      title={title}
+      pinLabel={title}
+      href={first.href}
+      coordinates={coordinates}
+      quartier={quartier}
+      locale={locale}
+      // a block and a shift say all they have to without the map
+      unavailableFallback={isPlace ? undefined : rows}
+    >
+      {isPlace ? undefined : <TargetDetails target={first} />}
+    </MapPreviewCard>
   );
 };
 
