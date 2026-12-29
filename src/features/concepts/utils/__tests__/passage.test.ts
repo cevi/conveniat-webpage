@@ -53,6 +53,19 @@ describe('the text of a place', () => {
     expect(find(text ?? '', 'Laut Regeln 2.1 gilt')).toBeDefined();
   });
 
+  it('holds a flow in the order the page shows it, with the label of an arrow back', () => {
+    const flow = parseConcept([
+      {
+        key: 'forum',
+        markdown:
+          '## Forum\n\n:::ablauf\n1. **Beitrag** im Forum\n2. Beantwortet?\n   - Ja\n   - Nein: LVZ {zurück 1}\n3. Erledigt\n:::',
+      },
+    ]);
+    expect(withoutSpaces(placeText(flow, 'forum') ?? '')).toBe(
+      'ForumBeitragimForumBeantwortet?NeinLVZzurückJaErledigt',
+    );
+  });
+
   it('is undefined for a place that is not on the page', () => {
     expect(placeText(parsed, 'kueche')).toBeUndefined();
     expect(placeText(parseConcept([]), TASKS_PLACE)).toBeUndefined();

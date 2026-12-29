@@ -1,9 +1,14 @@
 import { claimHeadingAnchor } from '@/features/concepts/markdown/anchors';
+import { isDecision } from '@/features/concepts/markdown/flow';
 import { inlineToText } from '@/features/concepts/markdown/inline-text';
 import type { ConceptProblem } from '@/features/concepts/markdown/problems';
 import { conceptProblems } from '@/features/concepts/markdown/problems';
 import type {
   ConceptBlock,
+  ConceptCell,
+  ConceptFlowAnswer,
+  ConceptFlowBox,
+  ConceptFlowStep,
   ConceptInline,
   ConceptMark,
   ConceptPicture,
@@ -381,6 +386,95 @@ const takeMarks = (blocks: ConceptBlock[], report: Report): ConceptStep => {
   return { children, marks };
 };
 
+const ACCENT = 'betont';
+/** What stands behind the text of a box: that it is accented, or which step it leads back to. */
+const FLOW_MARK = /\s*\{(?:(betont)|zurück (\d+))\}\s*$/u;
+
+/** Takes the `{betont}` and `{zurück 4}` out of the end of a box. */
+const takeFlowMarks = (cell: ConceptCell): { box: ConceptFlowBox; back?: number } => {
+  let { children, source } = cell;
+  const marks: { isAccent?: boolean; back?: number } = {};
+  for (;;) {
+    const last = children.at(-1);
+    const match = last?.type === 'text' ? FLOW_MARK.exec(last.value) : null;
+    if (last?.type !== 'text' || match === null) break;
+    if (match[1] === ACCENT) marks.isAccent = true;
+    else marks.back = Number(match[2]) - 1;
+    const value = last.value.slice(0, match.index);
+    children = [...children.slice(0, -1), ...(value === '' ? [] : [{ ...last, value }])];
+    if (source !== undefined) source = { ...source, end: source.end - match[0].length };
+  }
+  const { back, ...accent } = marks;
+  return { box: { children, source, ...accent }, ...(back === undefined ? {} : { back }) };
+};
+
+/** An answer: "Ja: Was dann geschieht" has a box of its own, "Nein" leads on to the next step. */
+const parseFlowAnswer = (
+  item: readonly ConceptBlock[],
+): ConceptFlowAnswer | { next: ConceptCell } | undefined => {
+  const [text] = item;
+  if (text?.type !== 'paragraph' || item.length > 1) return undefined;
+  const [first, ...others] = text.children;
+  const [, name = '', colon, rest = ''] =
+    first?.type === 'text' ? (/^([^:]+)(:\s*)?([\s\S]*)$/.exec(first.value) ?? []) : [];
+  if (first?.type !== 'text' || name.trim() === '') return undefined;
+
+  const { source } = text;
+  const label: ConceptCell = {
+    children: [{ ...first, value: name.trim() }],
+    source: source && { start: source.start, end: source.start + name.trimEnd().length },
+  };
+  if (colon === undefined) return others.length === 0 ? { next: label } : undefined;
+  const { box, back } = takeFlowMarks({
+    children: [...(rest === '' ? [] : [{ ...first, value: rest }]), ...others],
+    source: source && { ...source, start: source.start + name.length + colon.length },
+  });
+  if (isBlank(box.children)) return undefined;
+  return { label, box, ...(back === undefined ? {} : { back }) };
+};
+
+/** The steps of a flow, or undefined when its list has another shape. */
+const parseFlow = (
+  content: readonly ConceptBlock[],
+  report: Report,
+): ConceptFlowStep[] | undefined => {
+  const [list] = content;
+  if (list?.type !== 'list' || !list.ordered || content.length > 1 || list.items.length < 2) {
+    return undefined;
+  }
+  const steps: ConceptFlowStep[] = [];
+  for (const [index, [text, answerList, ...others]] of list.items.entries()) {
+    if (text?.type !== 'paragraph' || others.length > 0) return undefined;
+    if (answerList !== undefined && answerList.type !== 'list') return undefined;
+    const { box, back } = takeFlowMarks({ children: text.children, source: text.source });
+    if (isBlank(box.children)) return undefined;
+    if (back !== undefined) report(conceptProblems.flowBack(back + 1));
+
+    const step: ConceptFlowStep = { box, answers: [] };
+    for (const item of answerList?.items ?? []) {
+      const answer = parseFlowAnswer(item);
+      if (answer === undefined) return undefined;
+      if ('label' in answer) step.answers.push(answer);
+      else if (step.next === undefined) step.next = answer.next;
+      else return undefined;
+    }
+    const leadsOn = answerList !== undefined && index < list.items.length - 1;
+    if (leadsOn !== (step.next !== undefined)) return undefined;
+    if (answerList !== undefined && !isDecision(step)) return undefined;
+    steps.push(step);
+  }
+  return steps.map((step, index) => ({
+    ...step,
+    answers: step.answers.map(({ back, ...answer }) => {
+      if (back === undefined) return answer;
+      const target = steps[back];
+      if (back < index && target !== undefined && !isDecision(target)) return { ...answer, back };
+      report(conceptProblems.flowBack(back + 1));
+      return answer;
+    }),
+  }));
+};
+
 interface BlockAttributes {
   key: string | undefined;
   archived: boolean;
@@ -482,6 +576,12 @@ const buildBlock = (
           steps: list.items.map((item) => takeMarks(item, report)),
         },
       ];
+    }
+    case 'ablauf': {
+      const steps = parseFlow(content, report);
+      if (steps !== undefined) return [{ type: 'flow', steps }];
+      report(conceptProblems.flowShape());
+      return content;
     }
     case 'uns': {
       if (content.length === 0) report(conceptProblems.noText(block));

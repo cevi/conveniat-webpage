@@ -1,3 +1,4 @@
+import { flowCells } from '@/features/concepts/markdown/flow';
 import { inlineToText } from '@/features/concepts/markdown/inline-text';
 import type { ParsedConcept } from '@/features/concepts/markdown/parse-page';
 import { visibleTopics } from '@/features/concepts/markdown/visible-topics';
@@ -39,6 +40,11 @@ export const blockText = (block: ConceptBlock): string => {
         captionOf(block.picture),
         ...block.steps.map(({ children }) => blocksText(children)),
       ].join(' ');
+    }
+    case 'flow': {
+      return flowCells(block.steps)
+        .map(({ children }) => inlineToText(children))
+        .join(' ');
     }
     case 'question': {
       return `${block.title} ${blocksText(block.children)}`;

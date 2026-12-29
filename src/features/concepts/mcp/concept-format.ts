@@ -1,6 +1,6 @@
 /** What a session has to know to write a page, part of the description of `updateConceptSection`. */
 export const CONCEPT_FORMAT = `A concept page is a list of topics. A topic has a fixed key (lowercase letters, digits, hyphens) and German Markdown that starts with "## Titel". Headings below it are ### and ####. Lists, tables, **bold**, links and code work, HTML does not.
-Five blocks, each on its own lines and closed with ":::":
+Six blocks, each on its own lines and closed with ":::":
 
 :::bilder
 ![Beschreibung](bild:warnung-start)
@@ -28,6 +28,19 @@ A task for the readers: its first paragraph is the task, more text follows after
 2. Stufe wählen {50,10}
 :::
 One wide screenshot with numbered marks and a step for each. A mark is in percent of the picture: {left,top,width,height} for a frame, {left,top} for a point, at most six on one picture. The page draws them as blue squares.
+
+:::ablauf
+1. **Neuer Beitrag** im Forum
+2. Gefährlich?
+   - Ja: **Einsatzzentrale** per Telefon
+   - Nein
+3. **Kernteam** antwortet
+4. Beantwortet?
+   - Nein: **LVZ** fasst nach {betont} {zurück 3}
+   - Ja
+5. **Erledigt** Push an die Person
+:::
+A flow diagram the page draws itself: the steps one below the other, a step with answers as a question. "- Ja: Text" leads to a box beside it, the one answer without a colon to the next step; the last step has none of those. A question may have several answers to the side. Bold text is the title of a box, the rest stands small below it. "{betont}" fills the boxes of the team the page is for, "{zurück 3}" behind an answer to the side leads back to step 3, which is an earlier step and not a question. Use it wherever somebody has to see who does what and when, instead of a picture of a diagram: people comment on every box, label and arrow and change the texts in place, and it fits a phone. Keep every text to a few words and a flow to about eight steps, and say in the text around it what it is about.
 
 :::uns
 Farben anpassen

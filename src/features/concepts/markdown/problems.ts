@@ -55,9 +55,9 @@ export const conceptProblems = {
   }),
   unknownBlock: (block: string): ConceptProblem => ({
     message: {
-      de: `Den Block «:::${block}» gibt es nicht. Es gibt bilder, frage, aufgabe, schritte und uns.`,
-      en: `There is no “:::${block}” block. There are bilder, frage, aufgabe, schritte and uns.`,
-      fr: `Le bloc « :::${block} » n’existe pas. Il y a bilder, frage, aufgabe, schritte et uns.`,
+      de: `Den Block «:::${block}» gibt es nicht. Es gibt bilder, frage, aufgabe, schritte, ablauf und uns.`,
+      en: `There is no “:::${block}” block. There are bilder, frage, aufgabe, schritte, ablauf and uns.`,
+      fr: `Le bloc « :::${block} » n’existe pas. Il y a bilder, frage, aufgabe, schritte, ablauf et uns.`,
     },
   }),
   notClosed: (block: string): ConceptProblem => ({
@@ -130,6 +130,20 @@ export const conceptProblems = {
       de: 'Ein Block «:::schritte» braucht genau ein Bild und darunter eine nummerierte Liste.',
       en: 'A “:::schritte” block needs exactly one picture and a numbered list below it.',
       fr: 'Un bloc « :::schritte » a besoin d’une seule image suivie d’une liste numérotée.',
+    },
+  }),
+  flowShape: (): ConceptProblem => ({
+    message: {
+      de: 'Ein Block «:::ablauf» ist eine nummerierte Liste mit mindestens zwei Schritten. Die Antworten auf eine Frage stehen als Liste darunter: «- Ja: Was dann geschieht» führt zur Seite, und genau eine ohne Doppelpunkt, «- Nein», zum nächsten Schritt. Beim letzten Schritt führt jede Antwort zur Seite.',
+      en: 'A “:::ablauf” block is a numbered list of at least two steps. The answers to a question are a list below it: “- Ja: What happens then” leads to the side, and exactly one without a colon, “- Nein”, to the next step. At the last step every answer leads to the side.',
+      fr: 'Un bloc « :::ablauf » est une liste numérotée d’au moins deux étapes. Les réponses à une question forment une liste en dessous : « - Ja: Ce qui se passe » mène sur le côté, et une seule sans deux-points, « - Nein », à l’étape suivante. À la dernière étape, chaque réponse mène sur le côté.',
+    },
+  }),
+  flowBack: (step: number): ConceptProblem => ({
+    message: {
+      de: `«{zurück ${step}}» führt nirgends hin. Es steht hinter einer Antwort und nennt die Nummer eines früheren Schritts, der selbst keine Frage ist.`,
+      en: `“{zurück ${step}}” leads nowhere. It stands behind an answer and has the number of an earlier step that is not a question itself.`,
+      fr: `« {zurück ${step}} » ne mène nulle part. Il se place après une réponse et donne le numéro d’une étape précédente qui n’est pas une question.`,
     },
   }),
   badMark: (mark: string): ConceptProblem => ({

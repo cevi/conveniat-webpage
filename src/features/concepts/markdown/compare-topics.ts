@@ -1,8 +1,10 @@
+import { flowShape } from '@/features/concepts/markdown/flow';
 import { blockText } from '@/features/concepts/markdown/place-text';
 import type {
   ConceptBlock,
   ConceptCell,
   ConceptChange,
+  ConceptFlowStep,
   ConceptInline,
   ConceptPicture,
   ConceptTopic,
@@ -196,6 +198,27 @@ const mergeRow = (before: ConceptCell[], after: ConceptCell[]): ConceptCell[] | 
       }))
     : undefined;
 
+const mergeCell = <T extends ConceptCell>(before: ConceptCell | undefined, after: T): T => ({
+  ...after,
+  children: compareInline(before?.children ?? [], after.children),
+});
+
+/** A step of a flow that has the same shape as before. */
+const mergeFlowStep = (
+  before: ConceptFlowStep | undefined,
+  after: ConceptFlowStep,
+): ConceptFlowStep => {
+  return {
+    box: mergeCell(before?.box, after.box),
+    answers: after.answers.map((answer, index) => ({
+      ...answer,
+      label: mergeCell(before?.answers[index]?.label, answer.label),
+      box: mergeCell(before?.answers[index]?.box, answer.box),
+    })),
+    ...(after.next === undefined ? {} : { next: mergeCell(before?.next, after.next) }),
+  };
+};
+
 const cellsAsBlocks = (cells: readonly ConceptCell[]): ConceptBlock[] =>
   cells.map(({ children }) => ({ type: 'paragraph', children }));
 
@@ -280,6 +303,19 @@ const mergeBlock = (before: ConceptBlock, after: ConceptBlock): ConceptBlock | u
             children: step.children.map((block) => ({ ...block, change })),
           }),
         ),
+      };
+    }
+    case 'flow': {
+      // with other boxes or arrows it is another diagram
+      if (
+        before.type !== 'flow' ||
+        contentOf(flowShape(before.steps)) !== contentOf(flowShape(after.steps))
+      ) {
+        return undefined;
+      }
+      return {
+        ...after,
+        steps: after.steps.map((step, index) => mergeFlowStep(before.steps[index], step)),
       };
     }
     case 'question': {

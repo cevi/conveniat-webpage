@@ -33,6 +33,9 @@ when one side of it is the app, like a form that asks for more than their concep
 where their own papers contradict each other, that is theirs to sort out. Missing or outdated content,
 on the website, on the map or in their documents, goes on the page only when I ask for it.
 
+A flow, like who does what with a report, is a `:::ablauf` block and never a picture of a diagram:
+readers comment on every box, label and arrow of it, change its texts in place, and it fits a phone.
+
 A picture of a feature the app does not have yet carries the word ENTWURF across it, in red `#c8102e`
 at 13% opacity, Montserrat 800, tilted by 27 degrees: twice on a phone screen, once on an admin screen.
 No other colour, no small repeated pattern, and no sentence that says it is a draft. It is part of the

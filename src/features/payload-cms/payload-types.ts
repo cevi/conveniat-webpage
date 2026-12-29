@@ -5656,7 +5656,7 @@ export interface ConceptPage {
          */
         key: string;
         /**
-         * Starts with “## Title”. Blocks: :::bilder, :::frage{#key}, :::aufgabe{#key}, :::schritte and :::uns, each closed with :::
+         * Starts with “## Title”. Blocks: :::bilder, :::frage{#key}, :::aufgabe{#key}, :::schritte, :::ablauf and :::uns, each closed with :::
          */
         markdown: string;
         /**
