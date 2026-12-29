@@ -33,7 +33,10 @@ const CONCEPT_HELP_TOPICS: Partial<Record<AdminPage, ConceptHelpTopic[]>> = {
   'collections/forum-topics': [{ page: 'lvz', topic: 'themen' }],
   'globals/forum-intro': [{ page: 'lvz', topic: 'einfuehrung' }],
   'forum-protocol': [{ page: 'lvz', topic: 'weg' }],
-  'collections/camp-map-annotations': [{ page: 'infrastruktur', topic: 'anl-karte' }],
+  'collections/camp-map-annotations': [
+    { page: 'infrastruktur', topic: 'anl-karte' },
+    { page: 'programm', topic: 'kategorien-orte' },
+  ],
   'collections/documents': [{ page: 'infrastruktur', topic: 'anl-dok' }],
   'globals/hof-dashboard-settings': [
     { page: 'infrastruktur', topic: 'anl-hof' },
@@ -41,6 +44,8 @@ const CONCEPT_HELP_TOPICS: Partial<Record<AdminPage, ConceptHelpTopic[]>> = {
   ],
   'material-setup': [{ page: 'infrastruktur', topic: 'anl-depot' }],
   'collections/camp-schedule-entry': [{ page: 'programm', topic: 'aendern' }],
+  'collections/camp-categories': [{ page: 'programm', topic: 'kategorien-orte' }],
+  'collections/quartiere': [{ page: 'programm', topic: 'kategorien-orte' }],
   'collections/generic-page': [{ page: 'programm', topic: 'seiten' }],
   'collections/helper-shifts': [{ page: 'helfende', topic: 'erfassen' }],
   'schicht-kontingente': [{ page: 'helfende', topic: 'kontingente' }],
