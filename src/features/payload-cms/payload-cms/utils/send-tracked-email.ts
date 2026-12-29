@@ -28,6 +28,8 @@ export interface TrackedEmailResult {
    * With `deferOnRateLimit` the mail is then back in the queue rather than failed.
    */
   rateLimited?: boolean;
+  /** Set when the mail waits in the queue after such a refusal, and will be sent from there. */
+  queued?: boolean;
 }
 
 export const sendTrackedEmail = async (
@@ -224,6 +226,7 @@ export const sendTrackedEmail = async (
   }
 
   // 4. Update the outgoing-email record with the SMTP result
+  let isQueued = false;
   try {
     const existing = (await payload.findByID({
       collection: 'outgoing-emails',
@@ -245,6 +248,7 @@ export const sendTrackedEmail = async (
         smtpReceivedAt: new Date().toISOString(),
       },
     });
+    isQueued = deliveryStatus === 'queued';
   } catch (error) {
     payload.logger.error({
       ...logFields(),
@@ -285,5 +289,6 @@ export const sendTrackedEmail = async (
     outgoingEmailId: String(outgoingEmailId),
     ...(success ? {} : { error: String(responseOrError) }),
     ...(isRateLimited ? { rateLimited: true } : {}),
+    ...(isQueued ? { queued: true } : {}),
   };
 };

@@ -6,6 +6,7 @@ import { writeBackAnmeldestatus } from '@/features/billing/services/anmeldestatu
 import {
   BILL_MAIL_PENDING,
   markBillMailNotQueued,
+  markBillMailQueuedByHand,
 } from '@/features/billing/services/bill-mail-status';
 import {
   canTransition,
@@ -18,8 +19,8 @@ import { fillBillNumberTemplate } from '@/features/billing/utils';
 import {
   discardQueuedEmailsFor,
   queueBackgroundEmail,
+  sendEmailByHand,
 } from '@/features/payload-cms/payload-cms/utils/email-outbox';
-import { sendTrackedEmail } from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
 import { HITOBITO_CONFIG } from '@/lib/hitobito';
 import { BILL_PDF_BUCKET_NAME } from '@/lib/s3';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -54,7 +55,8 @@ interface SendBillsDependencies {
  * The bulk run does not send: it puts every bill into the outgoing mail queue, which lets
  * them out at the rate the mail server tolerates, and leaves the rows in
  * `bill_mail_pending` until their mail has left. A single bill an operator asks for by
- * `participantId` is sent on the spot.
+ * `participantId` is sent on the spot, and only waits in the queue, ahead of the bulk run,
+ * when the mail server refuses it for its limit.
  *
  * Uses Payload's built-in email transport (configured via emailSettings in payload.config.ts)
  * instead of importing nodemailer directly, to avoid bundler resolution issues.
@@ -314,9 +316,14 @@ async function sendBillsLocked(
       // for a queued one, which leaves within hours or days. A row that is
       // already there, or that the Anmeldeverantwortliche has closed as "definitiv", is
       // left alone — a write-back must never move a registration backwards.
-      const writeBackToCeviDB = async (): Promise<
-        Awaited<ReturnType<typeof writeBackAnmeldestatus>>
-      > => {
+      type WriteBack = Awaited<ReturnType<typeof writeBackAnmeldestatus>>;
+      const reportWriteBack = (writeBack: WriteBack): void => {
+        if (writeBack.error === undefined) return;
+        summary.errors.push(writeBack.error);
+        // The operator can only fix a cookie in one place, so link them to it.
+        if (writeBack.cookieInvalid === true) summary.relatedDocuments = ['registrationManagement'];
+      };
+      const writeBackToCeviDB = async (): Promise<WriteBack> => {
         const result = await writeBackAnmeldestatus(
           hitobitoService,
           {
@@ -329,11 +336,7 @@ async function sendBillsLocked(
           new Date().toISOString(),
           writeBackLogger,
         );
-        if (result.error !== undefined) {
-          summary.errors.push(result.error);
-          // The operator can only fix a cookie in one place, so link them to it.
-          if (result.cookieInvalid === true) summary.relatedDocuments = ['registrationManagement'];
-        }
+        reportWriteBack(result);
         return result;
       };
       const history = (document_.syncHistory as SyncHistoryEntry[] | undefined) ?? [];
@@ -373,7 +376,21 @@ async function sendBillsLocked(
         continue;
       }
 
-      const mailResult = await sendTrackedEmail(payload, billMail, undefined, String(document_.id));
+      const mailResult = await sendEmailByHand(payload, billMail, {
+        billParticipantId: String(document_.id),
+        beforeQueued: async () => {
+          reportWriteBack(
+            await markBillMailQueuedByHand(payload, String(document_.id), { to: email }, () =>
+              Promise.resolve(hitobitoService),
+            ),
+          );
+        },
+      });
+
+      if (mailResult.queued === true) {
+        summary.queuedCount = (summary.queuedCount ?? 0) + 1;
+        continue;
+      }
 
       // The mail server refused it, or the address is suppressed. The mail's row has already
       // parked the bill for review, and marking it sent here would bury that.

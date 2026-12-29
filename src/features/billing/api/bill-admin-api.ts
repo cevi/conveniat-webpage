@@ -409,6 +409,14 @@ export const billingSendSingleHandler: PayloadHandler = async (request) => {
 
     const { sendBills } = await import('@/features/billing/services/email-service');
     const result = await sendBills(request.payload, participantId);
+    // Not ok, so the audit log says it failed too. A bill that left while only the Cevi.DB
+    // could not be told is sent.
+    if (result.sentCount + (result.queuedCount ?? 0) === 0) {
+      return Response.json(
+        { ...result, error: result.errors[0] ?? 'Die Rechnung konnte nicht versendet werden.' },
+        { status: 409 },
+      );
+    }
     return Response.json({ success: true, ...result });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
@@ -450,6 +458,12 @@ export const billingSendPflichtangabenReminderHandler: PayloadHandler = async (r
 
     if (result.reason === NOT_MISSING_REASON) {
       return Response.json({ error: NOT_MISSING_REASON }, { status: 409 });
+    }
+    if (!result.sent) {
+      return Response.json(
+        { ...result, error: result.errors[0] ?? 'Die Erinnerung konnte nicht versendet werden.' },
+        { status: 409 },
+      );
     }
 
     return Response.json({ success: true, ...result });
