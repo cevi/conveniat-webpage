@@ -9,7 +9,7 @@ import { i18nConfig } from '@/types/types';
 import { isBandLink } from '@/utils/band-link';
 import { useRouter } from 'next/navigation';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 /**
  * Another band tapped while this sheet is open takes its place, so there is never a second sheet
@@ -44,6 +44,9 @@ export const TagSheet: React.FC<{
   const router = useRouter();
   // closed at once, while the router is still on its way
   const [open, setOpen] = useState(true);
+  // Next.js keeps the sheet's route mounted, hidden in an `<Activity>`, and shows it again for the
+  // next tap of the same band, so a closed sheet opens again once its route is hidden.
+  useLayoutEffect(() => (): void => setOpen(true), []);
   useNextBandReplacesSheet(closeTo);
 
   const close = (): void => {
