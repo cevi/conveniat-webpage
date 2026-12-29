@@ -19,11 +19,14 @@ import {
 } from '@/lib/prisma/enums';
 import { groupRecipientsByPushLocale } from '@/lib/push/recipient-locale';
 import { sendNotification } from '@/lib/push/send-notification';
+import { invariantError } from '@/trpc/error-formatter';
 import { createTRPCRouter, publicProcedure, trpcBaseProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
+import { rateLimit } from '@/trpc/middleware/rate-limit';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
+import { TRPCError } from '@trpc/server';
 import { getPayload } from 'payload';
 import { z } from 'zod';
 
@@ -43,6 +46,23 @@ const GeolocationPositionSchema = z.object({
 
 const newAlertSchema = z.object({
   location: GeolocationPositionSchema.optional(),
+  /**
+   * Picked by the phone, one per alarm, and the id of the chat. It makes the alarm safe to send
+   * again when the answer got lost: the second call finds the chat instead of opening another case.
+   */
+  alertId: z.uuid().optional(),
+});
+
+const alertLocationSchema = z.object({
+  chatId: z.uuid(),
+  location: GeolocationPositionSchema,
+});
+
+/** What a location message holds. */
+const locationPayload = ({
+  coords,
+}: z.infer<typeof GeolocationPositionSchema>): Prisma.InputJsonObject => ({
+  location: { latitude: coords.latitude, longitude: coords.longitude },
 });
 
 /**
@@ -102,6 +122,14 @@ const describeAlertedMembers = (locale: Locale, team: AlertedTeam, names: string
   return names.map((name) => `${name} ${added[locale]}`);
 };
 
+const alertAnswer = (
+  chatId: string,
+): { success: boolean; redirectUrl: string; chatId: string } => ({
+  success: true,
+  redirectUrl: `/app/chat/${chatId}`,
+  chatId,
+});
+
 export const emergencyRouter = createTRPCRouter({
   getAlertSettings: publicProcedure.query(async ({ ctx }) => {
     return await getAlertSettingsCached(ctx.locale, false, 'de'); // fallback to german
@@ -140,7 +168,7 @@ export const emergencyRouter = createTRPCRouter({
     .use(databaseTransactionWrapper) // Ensure database transaction is used
     .mutation(async ({ input, ctx }) => {
       const { user, prisma } = ctx;
-      const { location } = input;
+      const { location, alertId } = input;
 
       // Ensure user exists in DB to prevent relation errors
       // Use upsert to create if missing or update if existing (syncing name)
@@ -175,6 +203,19 @@ export const emergencyRouter = createTRPCRouter({
       // second one aborts its whole transaction, so a retry could never succeed. Holding a lock
       // per day until this transaction ends lets the second alert count the first one instead.
       await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`emergency-case:${dateString}`}, 0))`;
+
+      // The day's lock is held, so an earlier send of the same alarm has either committed or failed.
+      if (alertId !== undefined) {
+        const raisedBefore = await prisma.chat.findFirst({
+          where: {
+            uuid: alertId,
+            type: ChatType.EMERGENCY,
+            chatMemberships: { some: { userId: user.uuid } },
+          },
+          select: { uuid: true },
+        });
+        if (raisedBefore) return alertAnswer(raisedBefore.uuid);
+      }
 
       // Counted by case number rather than by creation time, so the count covers exactly the
       // numbers the unique constraint compares against.
@@ -223,12 +264,7 @@ export const emergencyRouter = createTRPCRouter({
         additionalMessagesToCreate.push({
           contentVersions: {
             create: {
-              payload: {
-                location: {
-                  latitude: location.coords.latitude,
-                  longitude: location.coords.longitude,
-                },
-              },
+              payload: locationPayload(location),
             },
           },
           type: MessageType.LOCATION_MSG,
@@ -326,6 +362,7 @@ export const emergencyRouter = createTRPCRouter({
 
       const chat = await prisma.chat.create({
         data: {
+          ...(alertId !== undefined && { uuid: alertId }),
           name: resolveEmergencyChatName(ctx.locale, user.name),
           type: ChatType.EMERGENCY,
           caseNumber,
@@ -462,6 +499,91 @@ export const emergencyRouter = createTRPCRouter({
         }
       });
 
-      return { success: true, redirectUrl: `/app/chat/${chat.uuid}`, chatId: chat.uuid };
+      return alertAnswer(chat.uuid);
+    }),
+
+  /**
+   * Adds where the reporter is to an alarm that went out without it, because the phone was still
+   * asking whether the app may know the location or still looking for it.
+   */
+  addAlertLocation: trpcBaseProcedure
+    .input(alertLocationSchema)
+    .use(
+      rateLimit({
+        name: 'emergency.addAlertLocation',
+        limit: 10,
+        windowMs: 60 * 1000,
+        // sent in the background, so nobody reads the refusal
+        refuse: () =>
+          new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Too many alert locations.' }),
+      }),
+    )
+    .use(databaseTransactionWrapper)
+    .mutation(async ({ input, ctx }): Promise<void> => {
+      const { user, prisma } = ctx;
+      const { chatId, location } = input;
+
+      // one location per alarm, also when the phone sends it twice
+      await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`emergency-location:${chatId}`}, 0))`;
+
+      // the first message of the chat names who raised the alarm; the others in it may not say
+      // where that person is
+      const ownAlert = await prisma.message.findFirst({
+        where: {
+          chatId,
+          type: MessageType.SYSTEM_MSG,
+          chat: { type: ChatType.EMERGENCY },
+          contentVersions: {
+            some: {
+              AND: [
+                { payload: { path: ['system_msg_type'], equals: SYSTEM_MSG_TYPE_EMERGENCY_ALERT } },
+                { payload: { path: ['userUuid'], equals: user.uuid } },
+              ],
+            },
+          },
+        },
+        select: { uuid: true },
+      });
+      if (!ownAlert) throw invariantError('NOT_FOUND', 'Not an alarm this user raised.');
+
+      const known = await prisma.message.findFirst({
+        where: { chatId, type: MessageType.LOCATION_MSG },
+        select: { uuid: true },
+      });
+      if (known) return;
+
+      const payload = locationPayload(location);
+      const message = await prisma.message.create({
+        data: {
+          chatId,
+          type: MessageType.LOCATION_MSG,
+          contentVersions: { create: { payload } },
+          messageEvents: { create: [{ type: MessageEventType.STORED }] },
+        },
+      });
+
+      ctx.afterTransactionCommit(() => {
+        chatPubSub
+          .publish({
+            type: 'new_message',
+            chatId,
+            senderId: user.uuid,
+            message: {
+              id: message.uuid,
+              createdAt: message.createdAt,
+              messagePayload: payload,
+              senderId: undefined,
+              status: MessageEventType.STORED,
+              type: message.type,
+            },
+          })
+          .catch((error: unknown) => {
+            logger.error('Failed to publish the real-time event for an emergency message', {
+              error,
+              'chat.id': chatId,
+              'message.id': message.uuid,
+            });
+          });
+      });
     }),
 });

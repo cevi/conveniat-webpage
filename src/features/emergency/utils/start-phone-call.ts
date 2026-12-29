@@ -1,3 +1,4 @@
+import { assignLocation } from '@/utils/assign-location';
 import { isIosDevice } from '@/utils/browser-detection';
 import { isNativeAppWebView } from '@/utils/standalone-check';
 
@@ -16,7 +17,7 @@ const FRAME_LIFETIME_MS = 10_000;
  */
 export const startPhoneCall = (telHref: string): void => {
   if (!isNativeAppWebView() || isIosDevice()) {
-    globalThis.location.assign(telHref);
+    assignLocation(telHref);
     return;
   }
 
