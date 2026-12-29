@@ -4,35 +4,19 @@ import type {
   AuditChannel,
   PrivateChatReason,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { protocolTexts } from '@/features/payload-cms/payload-cms/components/protocol/protocol-texts';
 import type { StaticTranslationString } from '@/types/types';
 
 export const auditLogTexts = {
+  ...protocolTexts,
   title: { de: 'Protokoll', en: 'Audit log', fr: 'Journal d’audit' },
   intro: {
     de: 'Wer Rechte geändert, Rechnungsdaten geöffnet oder exportiert, private Chats geöffnet und im Adminpanel etwas gespeichert oder gelöscht hat, dazu jede Anfrage mit einem MCP-Schlüssel und höchstens einmal pro Stunde die Zahl der Anfragen ohne gültigen Schlüssel. Einträge lassen sich nicht ändern und verschwinden nach zwei Jahren; auch das Öffnen dieser Seite wird festgehalten.',
     en: 'Who changed rights, opened or exported billing data, opened private chats, and saved or deleted something in the admin panel, and every request made with an MCP key and, at most once an hour, the number of requests without a valid one. Entries cannot be changed and disappear after two years; opening this page is recorded as well.',
     fr: 'Qui a modifié des droits, ouvert ou exporté des données de facturation, ouvert des chats privés, et enregistré ou supprimé quelque chose dans le panneau d’administration, ainsi que chaque requête faite avec une clé MCP et, au plus une fois par heure, le nombre de requêtes sans clé valable. Les entrées ne peuvent pas être modifiées et disparaissent après deux ans ; l’ouverture de cette page est elle aussi enregistrée.',
   },
-  all: { de: 'Alles', en: 'Everything', fr: 'Tout' },
-  time: { de: 'Zeit', en: 'Time', fr: 'Heure' },
-  person: { de: 'Person', en: 'Person', fr: 'Personne' },
-  what: { de: 'Was', en: 'What', fr: 'Quoi' },
-  about: { de: 'Betrifft', en: 'About', fr: 'Concerne' },
   targetId: { de: 'ID oder Gruppennummer', en: 'ID or group number', fr: 'ID ou numéro de groupe' },
-  from: { de: 'Von', en: 'From', fr: 'Du' },
-  until: { de: 'Bis', en: 'Until', fr: 'Au' },
-  filter: { de: 'Filtern', en: 'Filter', fr: 'Filtrer' },
-  reset: { de: 'Zurücksetzen', en: 'Reset', fr: 'Réinitialiser' },
   exportCsv: { de: 'Als CSV exportieren', en: 'Export as CSV', fr: 'Exporter en CSV' },
-  empty: { de: 'Noch keine Einträge.', en: 'No entries yet.', fr: 'Aucune entrée pour l’instant.' },
-  emptyFiltered: {
-    de: 'Kein Eintrag passt zu diesen Filtern. Setze sie zurück oder wähle einen längeren Zeitraum.',
-    en: 'No entry matches these filters. Reset them or choose a longer period.',
-    fr: 'Aucune entrée ne correspond à ces filtres. Réinitialise-les ou choisis une période plus longue.',
-  },
-  older: { de: 'Ältere Einträge', en: 'Older entries', fr: 'Entrées plus anciennes' },
-  newest: { de: 'Neueste Einträge', en: 'Newest entries', fr: 'Entrées les plus récentes' },
-  failed: { de: 'fehlgeschlagen', en: 'failed', fr: 'échoué' },
   roles: { de: 'Rollen', en: 'Roles', fr: 'Rôles' },
   role: { de: 'Rolle', en: 'Role', fr: 'Rôle' },
   exactly: { de: 'Genauer', en: 'Exactly', fr: 'Précisément' },
