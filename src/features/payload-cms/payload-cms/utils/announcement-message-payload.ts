@@ -3,6 +3,7 @@ import {
   getImageCaptionInLocale,
   getRelativeImageUrl,
 } from '@/features/payload-cms/payload-cms/utils/images-meta-fields';
+import { loadInternalLinkUrls } from '@/features/payload-cms/payload-cms/utils/internal-link-urls';
 import { getLexicalText } from '@/features/payload-cms/payload-cms/utils/lexical-to-markdown';
 import type { Image } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
@@ -150,7 +151,11 @@ export const buildAnnouncementMessagePayload = async ({
   const localizedPayload: AnnouncementMessagePayload = {};
   for (const locale of ANNOUNCEMENT_LOCALES) {
     const title = announcement.title?.[locale] ?? '';
-    const formattedContent = getLexicalText(announcement.content?.[locale]);
+    const content = announcement.content?.[locale];
+    const formattedContent = getLexicalText(
+      content,
+      await loadInternalLinkUrls(payload, content, locale),
+    );
 
     if (title === '' && formattedContent === '') continue;
 

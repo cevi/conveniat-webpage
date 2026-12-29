@@ -1,3 +1,7 @@
+jest.mock('@/config/environment-variables', () => ({
+  environmentVariables: { APP_HOST_URL: 'https://conveniat27.ch' },
+}));
+
 import { buildAnnouncementMessagePayload } from '@/features/payload-cms/payload-cms/utils/announcement-message-payload';
 import type { Payload } from 'payload';
 
@@ -21,6 +25,40 @@ const payloadWithImages = (imageDocuments: Record<string, unknown>[]): Payload =
   ({
     find: jest.fn().mockResolvedValue({ docs: imageDocuments }),
   }) as unknown as Payload;
+
+const withLink = (
+  document_: Record<string, unknown>,
+  fragment?: string,
+): Record<string, unknown> => ({
+  root: {
+    type: 'root',
+    children: [
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', text: 'Mehr ' },
+          {
+            type: 'link',
+            fields: { linkType: 'internal', doc: document_, fragment },
+            children: [{ type: 'text', text: 'hier' }],
+          },
+        ],
+      },
+    ],
+  },
+});
+
+const bodyOf = async (
+  content: Partial<Record<string, unknown>>,
+  documents: Record<string, unknown>[],
+  locale = 'de',
+): Promise<string | undefined> => {
+  const result = await buildAnnouncementMessagePayload({
+    payload: payloadWithImages(documents),
+    announcement: { title: { [locale]: 'Titel' }, content },
+  });
+  return result[locale]?.body;
+};
 
 describe('buildAnnouncementMessagePayload', () => {
   it('renders title and body per locale', async () => {
@@ -95,5 +133,44 @@ describe('buildAnnouncementMessagePayload', () => {
 
     expect(result['de']).not.toHaveProperty('images');
     expect(find).not.toHaveBeenCalled();
+  });
+
+  describe('internal links', () => {
+    it.each([
+      ['a block', 'camp-schedule-entry', 'https://conveniat27.ch/app/schedule?id=a'],
+      ['a place', 'camp-map-annotations', 'https://conveniat27.ch/app/map?locationId=a'],
+    ])('keeps a link to %s', async (_, relationTo, url) => {
+      const expected = `Mehr [hier](${url})`;
+      expect(await bodyOf({ de: withLink({ relationTo, value: 'a' }) }, [{ id: 'a' }])).toBe(
+        expected,
+      );
+      // Payload hands the hook the populated document instead of its id
+      expect(
+        await bodyOf({ de: withLink({ relationTo, value: { id: 'a' } }) }, [{ id: 'a' }]),
+      ).toBe(expected);
+    });
+
+    it('links to a page in the language of the text', async () => {
+      const page = [{ id: 'a', seo: { urlSlug: 'infos' } }];
+      const link = withLink({ relationTo: 'generic-page', value: 'a' }, 'anreise');
+      expect(await bodyOf({ de: link }, page)).toBe(
+        'Mehr [hier](https://conveniat27.ch/infos#anreise)',
+      );
+      expect(await bodyOf({ fr: link }, page, 'fr')).toBe(
+        'Mehr [hier](https://conveniat27.ch/fr/infos#anreise)',
+      );
+    });
+
+    it('keeps the address of a file with brackets in its name whole', async () => {
+      const file = [{ id: 'a', url: '/api/documents/file/plan(2).pdf' }];
+      expect(await bodyOf({ de: withLink({ relationTo: 'documents', value: 'a' }) }, file)).toBe(
+        'Mehr [hier](https://conveniat27.ch/api/documents/file/plan%282%29.pdf)',
+      );
+    });
+
+    it('leaves the text of a link whose target was deleted', async () => {
+      const link = withLink({ relationTo: 'camp-schedule-entry', value: 'a' });
+      expect(await bodyOf({ de: link }, [])).toBe('Mehr hier');
+    });
   });
 });
