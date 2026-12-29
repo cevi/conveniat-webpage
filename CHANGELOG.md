@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.79.0](https://github.com/cevi/conveniat-webpage/compare/v1.78.0...v1.79.0) (2026-12-29)
+
+
+### Features
+
+* **concepts:** the piket links to the guide for the emergency piket ([99e96da](https://github.com/cevi/conveniat-webpage/commit/99e96dadd5dcb555511453206c2c53583df24cbc))
+* **emergency:** practise the alarm without alerting anyone ([b540e7a](https://github.com/cevi/conveniat-webpage/commit/b540e7adb6c8d41dc943f4d9362616580be946d4))
+* **forum:** protocol page looks like the audit log ([f42d194](https://github.com/cevi/conveniat-webpage/commit/f42d1944cfecbf71e1087cf908840dffa2e7205c))
+* **story:** versions, and publishing per language ([156f32e](https://github.com/cevi/conveniat-webpage/commit/156f32e8e206ed7d95703ada030beff7f030dd0e))
+
+
+### Bug Fixes
+
+* **admin:** a translated text waits as a draft until somebody publishes it ([5bfb6fb](https://github.com/cevi/conveniat-webpage/commit/5bfb6fb318dd07aef3d05f308e32d6d25041d70e))
+* **admin:** publishing one language keeps the other languages' text on its row ([ffb0dea](https://github.com/cevi/conveniat-webpage/commit/ffb0dea30e19ef815faf55d968a10b0864c4025e))
+* **billing:** link to the Cevi.DB session only for people who can open it ([c80d3e7](https://github.com/cevi/conveniat-webpage/commit/c80d3e7ebf9b9b36fcdc6928f97a03326d1e7600)), refs [#3197](https://github.com/cevi/conveniat-webpage/issues/3197)
+* **mail:** mails sent by hand wait in the queue when the server's limit is reached ([ff7e54e](https://github.com/cevi/conveniat-webpage/commit/ff7e54ed8290b0dee9fa55e84b9bf3da66406e4b))
+* **wristbands:** a closed band sheet opens again for the same band ([0e970a5](https://github.com/cevi/conveniat-webpage/commit/0e970a5927a64aee653d6d86539ecea3d51bc3e2))
+* **wristbands:** tapping the band on screen again no longer leaves an empty page ([74673c1](https://github.com/cevi/conveniat-webpage/commit/74673c196b934a0ab008dec934d02a5c980ed10d))
+
 ## [1.78.0](https://github.com/cevi/conveniat-webpage/compare/v1.77.0...v1.78.0) (2026-12-29)
 
 
