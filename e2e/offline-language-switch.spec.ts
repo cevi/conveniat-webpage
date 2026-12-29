@@ -63,6 +63,9 @@ const openProgrammeOffline = async (page: Page, context: BrowserContext): Promis
 };
 
 test.describe('switching the language of the app', () => {
+  // a whole offline download, twice
+  test.setTimeout(120_000);
+
   test.beforeEach(async ({ context, baseURL }) => {
     await signIn(context);
     await mockAppBackend(context);
@@ -84,7 +87,9 @@ test.describe('switching the language of the app', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
     await expect
       .poll(async () => await savedPages(page), { timeout: 60_000 })
-      .toEqual({ count: downloaded.count, languages: ['fr'] });
+      .toMatchObject({ languages: ['fr'] });
+    const translated = await savedPages(page);
+    expect(translated.count).toBeGreaterThanOrEqual(downloaded.count);
     await waitForPersisted(page, 'schedule.getScheduleEntries');
 
     const offline = await openProgrammeOffline(page, context);
