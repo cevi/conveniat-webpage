@@ -298,6 +298,7 @@ export interface Config {
       sendVisitDayBill: TaskSendVisitDayBill;
       cleanupTemporaryFormFiles: TaskCleanupTemporaryFormFiles;
       cleanupAuditLog: TaskCleanupAuditLog;
+      recordRefusedMcpRequests: TaskRecordRefusedMcpRequests;
       refreshUserHoefe: TaskRefreshUserHoefe;
       syncFunktionen: TaskSyncFunktionen;
       syncAccessGroupMembers: TaskSyncAccessGroupMembers;
@@ -5722,6 +5723,13 @@ export interface ConceptFeedbackEntry {
   guestLink?: (string | null) | ConceptGuestLink;
   guestId?: string | null;
   editedAt?: string | null;
+  revisions?:
+    | {
+        text: string;
+        until: string;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -5746,6 +5754,24 @@ export interface ConceptItem {
   closedBy?: (string | null) | User;
   closedByName?: string | null;
   closedViaMcp?: boolean | null;
+  closings?:
+    | {
+        at: string;
+        byName?: string | null;
+        viaMcp?: boolean | null;
+        until: string;
+        untilByName?: string | null;
+        untilViaMcp?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  deleted?:
+    | {
+        from: string;
+        until: string;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -5773,9 +5799,28 @@ export interface ConceptGuestLink {
 export interface ConceptTextChange {
   id: string;
   page: string | ConceptPage;
-  topic: string;
+  topic?: string | null;
   before?: string | null;
   after?: string | null;
+  steps?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  outline?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  restoredFrom?: string | null;
   author?: (string | null) | User;
   authorName: string;
   viaMcp?: boolean | null;
@@ -6061,7 +6106,7 @@ export interface PayloadMcpApiKey {
      */
     getConcept?: boolean | null;
     /**
-     * Reads answers, picture comments and ticks, with the full names of their authors.
+     * Reads answers, picture comments and ticks, without the names of their authors.
      */
     getConceptFeedback?: boolean | null;
     /**
@@ -6081,7 +6126,7 @@ export interface PayloadMcpApiKey {
      */
     updateConceptItem?: boolean | null;
     /**
-     * Exports a concept page as a PDF, answers and names included.
+     * Exports a concept page as a PDF, without the answers.
      */
     exportConcept?: boolean | null;
     /**
@@ -6191,6 +6236,7 @@ export interface PayloadJob {
           | 'sendVisitDayBill'
           | 'cleanupTemporaryFormFiles'
           | 'cleanupAuditLog'
+          | 'recordRefusedMcpRequests'
           | 'refreshUserHoefe'
           | 'syncFunktionen'
           | 'syncAccessGroupMembers'
@@ -6253,6 +6299,7 @@ export interface PayloadJob {
         | 'sendVisitDayBill'
         | 'cleanupTemporaryFormFiles'
         | 'cleanupAuditLog'
+        | 'recordRefusedMcpRequests'
         | 'refreshUserHoefe'
         | 'syncFunktionen'
         | 'syncAccessGroupMembers'
@@ -8895,6 +8942,13 @@ export interface ConceptFeedbackSelect<T extends boolean = true> {
   guestLink?: T;
   guestId?: T;
   editedAt?: T;
+  revisions?:
+    | T
+    | {
+        text?: T;
+        until?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
@@ -8907,6 +8961,9 @@ export interface ConceptTextChangesSelect<T extends boolean = true> {
   topic?: T;
   before?: T;
   after?: T;
+  steps?: T;
+  outline?: T;
+  restoredFrom?: T;
   author?: T;
   authorName?: T;
   viaMcp?: T;
@@ -8951,6 +9008,24 @@ export interface ConceptItemsSelect<T extends boolean = true> {
   closedBy?: T;
   closedByName?: T;
   closedViaMcp?: T;
+  closings?:
+    | T
+    | {
+        at?: T;
+        byName?: T;
+        viaMcp?: T;
+        until?: T;
+        untilByName?: T;
+        untilViaMcp?: T;
+        id?: T;
+      };
+  deleted?:
+    | T
+    | {
+        from?: T;
+        until?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
@@ -12227,6 +12302,14 @@ export interface TaskCleanupTemporaryFormFiles {
  * via the `definition` "TaskCleanupAuditLog".
  */
 export interface TaskCleanupAuditLog {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskRecordRefusedMcpRequests".
+ */
+export interface TaskRecordRefusedMcpRequests {
   input?: unknown;
   output?: unknown;
 }

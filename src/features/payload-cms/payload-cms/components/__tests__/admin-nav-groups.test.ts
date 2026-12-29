@@ -2,8 +2,8 @@ jest.mock('@/config/environment-variables', () => ({
   environmentVariables: {
     CEVIDB_GROUP_FULL_ADMIN: [541],
     CEVIDB_GROUP_WEB_CORE_TEAM: [105],
-    CEVIDB_GROUP_TRANSLATION_TEAM: [],
-    CEVIDB_GROUP_PROGRAM_TEAM: [],
+    CEVIDB_GROUP_TRANSLATION_TEAM: [106],
+    CEVIDB_GROUP_PROGRAM_TEAM: [107],
     CEVIDB_GROUP_MATERIAL_TEAM: [108],
     CEVIDB_GROUP_LVZ: [111],
     CEVIDB_GROUP_EMERGENCY_CENTER: [],
@@ -23,6 +23,8 @@ import type { TypedUser } from 'payload';
 
 const FULL_ADMIN = 541;
 const WEB_CORE_TEAM = 105;
+const TRANSLATION_TEAM = 106;
+const PROGRAM_TEAM = 107;
 const MATERIAL_TEAM = 108;
 const LVZ = 111;
 
@@ -112,7 +114,7 @@ describe('buildAdminNavGroups', () => {
     ]);
   });
 
-  it('shows the web core team the Story-Board and nothing of the forum', () => {
+  it('shows the web core team neither the Story-Board nor anything of the forum', () => {
     const groups = buildAdminNavGroups({
       entityGroups: entityGroups(),
       user: userIn(WEB_CORE_TEAM),
@@ -123,8 +125,19 @@ describe('buildAdminNavGroups', () => {
     expect(linksByGroup(groups)).toEqual({
       'Backoffice · Personen & Zugriff': ['/admin/collections/users'],
       'Backoffice · Höfe & Material': ['/admin/globals/hof-dashboard-settings'],
-      'App · Story': ['/admin/story-board'],
     });
+  });
+
+  it('shows the program team and the translation team the Story-Board', () => {
+    for (const group of [PROGRAM_TEAM, TRANSLATION_TEAM]) {
+      const groups = buildAdminNavGroups({
+        entityGroups: [],
+        user: userIn(group),
+        locale: 'de',
+        adminRoute: '/admin',
+      });
+      expect(linksByGroup(groups)).toEqual({ 'App · Story': ['/admin/story-board'] });
+    }
   });
 
   it('shows the LVZ the forum protocol and the Zentrale, and no other custom view', () => {
@@ -148,7 +161,7 @@ describe('buildAdminNavGroups', () => {
           entities: [{ slug: 'story-events', type: 'collections', label: { de: 'Ereignisse' } }],
         },
       ],
-      user: userIn(WEB_CORE_TEAM),
+      user: userIn(PROGRAM_TEAM),
       locale: 'de',
       adminRoute: '/admin',
     });

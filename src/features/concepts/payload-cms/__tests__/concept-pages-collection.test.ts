@@ -8,6 +8,7 @@ import type { PayloadRequest } from 'payload';
 
 const mockStore = createInMemoryPayload();
 const mockRedis = createInMemoryRedis();
+const mockRecordPageChange = jest.fn();
 
 jest.mock('payload', () => ({
   APIError: class extends Error {
@@ -30,8 +31,11 @@ jest.mock('@/lib/db/redis', () => ({
   },
 }));
 jest.mock('@/features/concepts/api/check-concept-text', () => ({}));
-jest.mock('@/features/concepts/api/concept-items', () => ({}));
-jest.mock('@/features/concepts/api/concept-text-changes', () => ({}));
+jest.mock('@/features/concepts/api/concept-items', () => ({ syncConceptItems: jest.fn() }));
+jest.mock('@/features/concepts/api/concept-text-changes', () => ({
+  NOBODY: { authorName: 'System' },
+  recordPageChange: (...change: unknown[]): unknown => mockRecordPageChange(...change),
+}));
 jest.mock('@/features/concepts/payload-cms/concept-access', () => ({}));
 jest.mock('@/features/payload-cms/payload-cms/access-rules/role-labels', () => ({
   ROLE_LABELS: {},
@@ -61,6 +65,50 @@ const addPage = (): string =>
 beforeEach(() => {
   mockStore.clear();
   mockRedis.clear();
+  mockRecordPageChange.mockReset();
+});
+
+const save = async (id: string, data: Record<string, unknown>): Promise<void> => {
+  const request = createRequest();
+  let changed = data;
+  for (const hook of hooks?.beforeChange ?? []) {
+    changed = (await hook({
+      data: changed,
+      originalDoc: { id },
+      req: request,
+    } as never)) as never;
+  }
+  const saved = await mockStore.payload.update({
+    collection: 'concept-pages',
+    id,
+    data: changed,
+    draft: data['_status'] === 'draft',
+  });
+  for (const hook of hooks?.afterChange ?? []) await hook({ doc: saved, req: request } as never);
+};
+
+describe('the history of a page that is saved', () => {
+  it('holds what the readers saw before and what they see now', async () => {
+    const id = addPage();
+    await save(id, { title: 'Entwurf', _status: 'draft' });
+    await save(id, { title: 'Neu', _status: 'published' });
+    const [, change] = mockRecordPageChange.mock.lastCall as [unknown, Record<string, unknown>];
+    expect(change).toMatchObject({
+      pageId: id,
+      before: { slug: 'essen' },
+      after: { title: 'Neu' },
+    });
+    expect(change['before']).not.toHaveProperty('title');
+  });
+
+  it('starts when the page is published for the first time', async () => {
+    const { id } = mockStore.add('concept-pages', { slug: 'neu', topics: [] });
+    await save(id, { title: 'Entwurf', _status: 'draft' });
+    expect(mockRecordPageChange).not.toHaveBeenCalled();
+    await save(id, { title: 'Neu', _status: 'published' });
+    const [, change] = mockRecordPageChange.mock.lastCall as [unknown, Record<string, unknown>];
+    expect(change).toMatchObject({ before: undefined, after: { title: 'Neu' } });
+  });
 });
 
 describe('saving the form of a concept page in the admin panel', () => {

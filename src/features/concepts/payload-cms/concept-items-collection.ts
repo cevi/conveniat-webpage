@@ -45,5 +45,27 @@ export const ConceptItemsCollection: CollectionConfig = {
     { name: 'closedBy', type: 'relationship', relationTo: 'users' },
     { name: 'closedByName', type: 'text' },
     { name: 'closedViaMcp', type: 'checkbox' },
+    // the times it was closed before it was opened again, with who did both
+    {
+      name: 'closings',
+      type: 'array',
+      fields: [
+        { name: 'at', type: 'date', required: true },
+        { name: 'byName', type: 'text' },
+        { name: 'viaMcp', type: 'checkbox' },
+        { name: 'until', type: 'date', required: true },
+        { name: 'untilByName', type: 'text' },
+        { name: 'untilViaMcp', type: 'checkbox' },
+      ],
+    },
+    // when entries stood here that their authors deleted; nothing else is kept of them
+    {
+      name: 'deleted',
+      type: 'array',
+      fields: [
+        { name: 'from', type: 'date', required: true },
+        { name: 'until', type: 'date', required: true },
+      ],
+    },
   ],
 };

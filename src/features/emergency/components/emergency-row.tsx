@@ -39,7 +39,19 @@ export const EmergencyRowBody: React.FC<{
   </>
 );
 
-/** The round button at the end of a row that dials with one tap. */
+/** The round phone at the end of a row that dials. */
+export const CallCircle: React.FC<{ tone: EmergencyTone }> = ({ tone }) => (
+  <span
+    className={cn(
+      'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition-colors',
+      CALL_CLASS[tone],
+    )}
+  >
+    <Phone className="h-5 w-5" aria-hidden="true" />
+  </span>
+);
+
+/** The phone as a button of its own, for a row that opens something when tapped. */
 export const CallButton: React.FC<{ href: string; label: string; tone: EmergencyTone }> = ({
   href,
   label,
@@ -48,11 +60,8 @@ export const CallButton: React.FC<{ href: string; label: string; tone: Emergency
   <a
     href={href}
     aria-label={label}
-    className={cn(
-      'focus-visible:focus-surface-filled mr-3.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition-colors',
-      CALL_CLASS[tone],
-    )}
+    className="focus-visible:focus-surface-filled mr-3.5 shrink-0 rounded-full"
   >
-    <Phone className="h-5 w-5" aria-hidden="true" />
+    <CallCircle tone={tone} />
   </a>
 );

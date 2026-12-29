@@ -1,3 +1,4 @@
+import { claimHeadingAnchor } from '@/features/concepts/markdown/anchors';
 import { inlineToText } from '@/features/concepts/markdown/inline-text';
 import type { ConceptProblem } from '@/features/concepts/markdown/problems';
 import { conceptProblems } from '@/features/concepts/markdown/problems';
@@ -6,6 +7,7 @@ import type {
   ConceptInline,
   ConceptMark,
   ConceptPicture,
+  ConceptReference,
   ConceptSource,
   ConceptStep,
   ConceptTopic,
@@ -35,7 +37,13 @@ const MAX_KEY_LENGTH = 60;
 export const isConceptKey = (key: string): boolean => key.length <= MAX_KEY_LENGTH && KEY.test(key);
 
 const PICTURE_SCHEME = 'bild:';
-const ALLOWED_LINK = /^(?:https?:\/\/|mailto:|#|\/(?!\/))/i;
+// a phone link holds a number and nothing else: codes like *21* forward the calls of whoever taps them
+const ALLOWED_LINK = /^(?:https?:\/\/|mailto:|#|\/(?!\/)|tel:\+?\d{3,15}$)/i;
+
+/** A source: "Quelle: Titel, Kapitel". The first comma ends the title. */
+const REFERENCE = /^quelle:\s*([^,]*?)\s*(?:,\s*(.*))?$/i;
+/** One without an address, which is plain text to Markdown, and an address Markdown did not take. */
+const REFERENCE_IN_TEXT = /\[(quelle:[^[\]]*)\](?:\(([^()]*)\))?/gi;
 
 const BLOCK_START = /^:::\s*([\p{L}\d_-]+)\s*(?:\{([^}]*)\})?\s*$/u;
 const BLOCK_END = /^:::\s*$/;
@@ -124,12 +132,14 @@ const placeOf = (
 
 /** Turns the Markdown inside one segment into our own blocks, which hold nothing we do not draw. */
 const createConverter = (
+  topicKey: string,
   report: Report,
 ): {
   toBlocks: ToBlocks;
 } => {
   // where the Markdown that is being read starts in its topic
   let offset = 0;
+  const anchors = new Set<string>();
 
   const pictureOf = ({ url, alt, position }: Image): ConceptPicture | undefined => {
     const key = url.startsWith(PICTURE_SCHEME) ? url.slice(PICTURE_SCHEME.length) : '';
@@ -147,12 +157,52 @@ const createConverter = (
     return undefined;
   };
 
+  /** A source, or undefined without a title. A wrong address is left out, the source is not. */
+  const referenceOf = (text: string, address = ''): ConceptReference | undefined => {
+    const [, title = '', chapter = ''] = REFERENCE.exec(text.replaceAll(/\s+/g, ' ').trim()) ?? [];
+    if (title === '') {
+      report(conceptProblems.sourceWithoutTitle());
+      return undefined;
+    }
+    const reference: ConceptReference = {
+      type: 'reference',
+      title,
+      ...(chapter === '' ? {} : { chapter }),
+    };
+    // the editor starts a source with an empty address, which may stay empty
+    if (address === '' || /^https:\/*$/i.test(address)) return reference;
+    if (/^https:\/\/\S+$/i.test(address) && URL.canParse(address)) {
+      return { ...reference, href: address };
+    }
+    report(
+      conceptProblems.badSourceAddress(chapter === '' ? title : `${title}, ${chapter}`, address),
+    );
+    return reference;
+  };
+
+  /** Plain text with the sources in it that have no address. */
+  const withReferences = (value: string): ConceptInline[] => {
+    const nodes: ConceptInline[] = [];
+    let end = 0;
+    for (const { 0: whole, 1: text = '', 2: address, index } of value.matchAll(REFERENCE_IN_TEXT)) {
+      const reference = referenceOf(text, address);
+      if (reference === undefined) continue;
+      if (index > end) nodes.push({ type: 'text', value: value.slice(end, index) });
+      nodes.push(reference);
+      end = index + whole.length;
+    }
+    if (end < value.length || nodes.length === 0) {
+      nodes.push({ type: 'text', value: value.slice(end) });
+    }
+    return nodes;
+  };
+
   /** The text of a paragraph; its pictures go to `pictures`, as they never stand inside a line. */
   const toInline = (nodes: PhrasingContent[], pictures: ConceptPicture[]): ConceptInline[] =>
     nodes.flatMap((node): ConceptInline[] => {
       switch (node.type) {
         case 'text': {
-          return [{ type: 'text', value: node.value }];
+          return withReferences(node.value);
         }
         case 'inlineCode': {
           return [{ type: 'code', value: node.value }];
@@ -166,6 +216,11 @@ const createConverter = (
         }
         case 'link': {
           const children = toInline(node.children, pictures);
+          const text = inlineToText(children).trim();
+          if (/^quelle:/i.test(text)) {
+            const reference = referenceOf(text, node.url);
+            return reference === undefined ? children : [reference];
+          }
           if (ALLOWED_LINK.test(node.url)) return [{ type: 'link', href: node.url, children }];
           report(conceptProblems.badLink(node.url));
           return children;
@@ -211,6 +266,7 @@ const createConverter = (
                 {
                   type: 'heading',
                   level: node.depth <= 3 ? 3 : 4,
+                  anchor: claimHeadingAnchor(topicKey, inlineToText(children), anchors),
                   children,
                   source: placeOf(offset, node.children[0], node.children.at(-1)),
                 },
@@ -457,7 +513,7 @@ export const parseTopic = (
       : [lines.slice(first + 1), lineStart + (lines[first] ?? '').length + 1];
   const titleStart = lineStart + marks.length;
 
-  const { toBlocks } = createConverter(report);
+  const { toBlocks } = createConverter(key, report);
   const readTitle = (text: string): string => {
     const plain = toBlocks(text, titleStart)
       .flatMap((block) => ('children' in block && block.type === 'paragraph' ? [block] : []))
@@ -474,3 +530,26 @@ export const parseTopic = (
     heading === undefined ? undefined : { start: titleStart, end: titleStart + heading.length };
   return { topic: { key, title, titleSource, blocks }, problems };
 };
+
+/** Cuts a question or a task with its `:::` lines out of the Markdown of a topic. */
+export const cutBlock = (
+  markdown: string,
+  name: 'frage' | 'aufgabe',
+  key: string,
+): { block: string; rest: string } | undefined => {
+  const lines = normalizeMarkdown(markdown).split('\n');
+  const start = lines.findIndex((line) => {
+    const [, block, attributes = ''] = BLOCK_START.exec(line) ?? [];
+    return block === name && parseAttributes(attributes).key === key;
+  });
+  const end = lines.findIndex((line, index) => index > start && BLOCK_END.test(line));
+  if (start === -1 || end === -1) return undefined;
+  return {
+    block: lines.slice(start, end + 1).join('\n'),
+    rest: [...lines.slice(0, start), ...lines.slice(end + 1)].join('\n'),
+  };
+};
+
+/** Takes a question off the page and keeps it in the text, and with it its answers. */
+export const archiveBlock = (block: string): string =>
+  block.replace(/^([^\n]*?)(\s+archiviert)?\s*\}/, '$1 archiviert}');

@@ -35,7 +35,7 @@ A task for the app team, shown in place.
 
 Pictures:
 - Upload the bare screenshot. Never draw numbers, arrows, frames or circles into it: only ":::schritte" numbers a place, as a blue square, with the same number in the list below.
-- Pink is what readers wrote: comments, answers, ticks, and the ground of a passage somebody commented on. Never use pink, or a bubble with a number, in a picture or as a mark of your own.
+- Pink is what readers wrote: comments, answers, ticks, and the ground of a passage somebody commented on. A settled comment is paler, a hollow bubble that is nearly grey. Never use pink, or a bubble with a number, in a picture or as a mark of your own.
 - Put a frame around the thing itself, a point beside a small button, and never cover the text it is about. Number in the order somebody does it.
 - In the text a step is "Schritt 2", a question "Frage 2" and a comment "Kommentar 2", never a bare number.
 - An animation is a GIF in ":::bilder", never in ":::schritte", because its marks would stay while the screen moves. It shows one action in at most ten seconds, and the text says the same in words. Its first frame has to make sense alone: the PDF and readers who asked for less motion see only that.
@@ -46,6 +46,10 @@ Concept and readers:
 - The white sheet is the concept, in our voice. What a reader wrote stays in their answer or comment. When you take it over, write what is decided as text of the concept, without a name, a quote or "laut Kommentar".
 - Readers change the text on the page themselves, several at once, and it is live at once. Before you change a topic read it again with getConcept, build on their words, and never put an older text back over them.
 - A comment on a passage keeps the words it is about. Change them only when you mean to, because the page then shows the comment as about an earlier text.
+
+A phone number is a link people can tap, with the country code: "[+41 27 000 00 00](tel:+41270000000)".
+
+A source is the document something comes from, like the original concept: "[Quelle: Sanitätskonzept, 10.1.3](https://…)", the title and, behind a comma, the chapter, which may be left out. Without an address write "[Quelle: Sanitätskonzept, 10.1.3]"; it looks the same and only leads nowhere. Never invent an address, and leave it out for a document that was only handed over as a file. The page and the PDF draw a grey mark with a document symbol, the title and the chapter, without the word "Quelle" and the comma, so write the sentence around it as if only the title stood there: "laut [Quelle: Sanitätskonzept, 10.1.3] kommen alle". Use it wherever the text names such a document, and an ordinary link for everything else. An address starts with https://; many readers may not open the document, so the text still says itself what matters. The first comma ends the title, so a title has none, and nothing in the brackets is bold.
 
 Links to another part of the page are "#thema-<key>" and "#frage-<key>". A question that already had a number elsewhere keeps it with ":::frage{#key nr=3}" when it is first published.`;
 

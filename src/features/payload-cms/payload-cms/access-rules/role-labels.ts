@@ -45,9 +45,9 @@ export const ROLE_DESCRIPTIONS: Record<Roles, StaticTranslationString> = {
     fr: 'Tout sauf la facturation',
   },
   [Roles.WebCoreTeam]: {
-    de: 'Inhalte der Webseite und der App verwalten',
-    en: 'Manage the content of the website and the app',
-    fr: 'Gérer les contenus du site et de l’app',
+    de: 'Inhalte der Webseite und der App verwalten, ausser der Story',
+    en: 'Manage the content of the website and the app, except the story',
+    fr: 'Gérer les contenus du site et de l’app, sauf l’histoire',
   },
   [Roles.TranslationTeam]: {
     de: 'Seiten, Formulare, Helfende Jobs und Story bearbeiten, aber nicht löschen',

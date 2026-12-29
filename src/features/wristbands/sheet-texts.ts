@@ -25,9 +25,9 @@ const sheetTexts = {
   written: { de: 'Band ist bereit.', en: 'Band is ready.', fr: 'Le bracelet est prêt.' },
   cancelled: { de: 'Abgebrochen.', en: 'Cancelled.', fr: 'Annulé.' },
   failed: {
-    de: 'Das hat nicht geklappt. Was zu tun ist, steht in der App.',
-    en: 'That did not work. The app says what to do.',
-    fr: 'Ça n’a pas marché. L’app indique quoi faire.',
+    de: 'Nicht geklappt. Mehr dazu in der App.',
+    en: 'That did not work. See the app.',
+    fr: 'Échec. Voir dans l’app.',
   },
 } satisfies Record<string, StaticTranslationString>;
 

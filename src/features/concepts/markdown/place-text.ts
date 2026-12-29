@@ -8,7 +8,8 @@ export const TASKS_PLACE = '#aufgaben';
 
 const captionOf = ({ caption }: ConceptPicture): string => caption;
 
-const blockText = (block: ConceptBlock): string => {
+/** What a block says, without its formatting. */
+export const blockText = (block: ConceptBlock): string => {
   switch (block.type) {
     case 'paragraph':
     case 'heading': {

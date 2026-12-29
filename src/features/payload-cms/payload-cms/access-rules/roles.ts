@@ -6,9 +6,11 @@ level on a single collection or global, in `/admin/access-overview`, see `access
 group may hold several roles.
 
 - full admin: can do everything but the billing, and alone reads the chats between participants
-- web core team: can create collection entries, the content of the website and the app
+- web core team: can create collection entries, the content of the website and the app, but not the
+  story, which it does not even read
 - translation team: can read and update collection entries, but not create or delete
-- program team: only the pages it was named on (field allowsEditsByUser on some collections)
+- program team: the story, and the pages it was named on (field allowsEditsByUser on some
+  collections)
 - billing team: the billing in the admin panel and nothing else
 - material team: runs the material depot in the app (/app/material)
 - Hof dashboard reviewers: review what the Höfe hand in on the Hof dashboard, without the
@@ -200,7 +202,8 @@ export const hasEditorialAccess: ({ req }: { req: PayloadRequest }) => boolean =
  * the content points at, like the Quartiere, the Funktionen and the places on the map. What an
  * editor may write is up to the rule of each collection. Being an editor opens no data about
  * people: the participant exports and the enrolments follow the rule of the collection they
- * belong to. The Helferpool is not one: it would write the story and read the Programmblöcke.
+ * belong to. Nor does it open the story, see `STORY_EDITOR_ROLES`. The Helferpool is not an editor:
+ * it would read the Programmblöcke.
  */
 export const EDITOR_ROLES: Roles[] = [
   Roles.FullAdmin,
@@ -396,15 +399,25 @@ export const canManageForum: ({ req }: { req: PayloadRequest }) => boolean = ({ 
 export const CHAT_OVERSIGHT_ROLES: Roles[] = [Roles.FullAdmin];
 
 /**
- * Who writes the story of the camp, its Ereignisse, Figuren and Challenges: the full admins, the
- * web core team, and the program team, which the story team is part of. The translation team
- * translates the story like every other content, but does not create or delete it.
+ * Who writes the story of the camp, its Ereignisse, Figuren and Challenges: the full admins and
+ * the program team, which the story team is part of.
  */
-export const STORY_ROLES: Roles[] = [Roles.FullAdmin, Roles.WebCoreTeam, Roles.ProgramTeam];
+export const STORY_ROLES: Roles[] = [Roles.FullAdmin, Roles.ProgramTeam];
 
 /** Who creates and deletes story entries, see `STORY_ROLES`. */
 export const canWriteStory: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
   hasAccessToThis({ req, requiredRoles: STORY_ROLES });
+
+/**
+ * Who reads and changes the story in the admin panel: whoever writes it, and the translation team,
+ * which translates it but does not create or delete it. The web core team is left out on purpose:
+ * the collections hold the whole story before it happens.
+ */
+export const STORY_EDITOR_ROLES: Roles[] = [...STORY_ROLES, Roles.TranslationTeam];
+
+/** Whether the user reads and changes the story, see `STORY_EDITOR_ROLES`. */
+export const canEditStory: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
+  hasAccessToThis({ req, requiredRoles: STORY_EDITOR_ROLES });
 
 /** Any editor, see `EDITOR_ROLES`. */
 export const isEditor: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
@@ -573,5 +586,8 @@ export const shouldHideInAdminPanel = hiddenUnlessRole(ADMIN_OR_WEB_ROLES);
 
 /** Keeps the Schichteinsätze out of the sidebar of everyone who may not plan them. */
 export const shouldHideHelperShifts = hiddenUnlessRole(HELPER_SHIFT_ROLES);
+
+/** Keeps the story out of the sidebar of everyone who may not read it. */
+export const shouldHideStory = hiddenUnlessRole(STORY_EDITOR_ROLES);
 
 export const shouldHideInAdminPanelIfNotAdmin = hiddenUnlessRole([Roles.FullAdmin]);

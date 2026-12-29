@@ -1,7 +1,8 @@
 import {
+  canEditStory,
   canWriteStory,
   getUserGroups,
-  isEditor,
+  shouldHideStory,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { generateImageName } from '@/features/payload-cms/payload-cms/collections/image-collection';
 import { isLeader } from '@/features/payload-cms/payload-cms/utils/is-leader';
@@ -9,12 +10,12 @@ import { storyAdminGroup } from '@/features/story/payload-cms/story-fields';
 import type { Access, CollectionBeforeOperationHook, CollectionConfig } from 'payload';
 
 /**
- * A picture is read, and its file served, to the editors always, and to Leitende once the figure
- * it shows is visible. `visibleFrom` is copied from the figures by `syncStoryImageVisibility`;
- * a picture no figure uses yet has none and stays hidden.
+ * A picture is read, and its file served, to whoever edits the story always, and to Leitende once
+ * the figure it shows is visible. `visibleFrom` is copied from the figures by
+ * `syncStoryImageVisibility`; a picture no figure uses yet has none and stays hidden.
  */
 export const readStoryImage: Access = async ({ req }) => {
-  if (isEditor({ req })) return true;
+  if (canEditStory({ req })) return true;
   if (req.user === null) return false;
   const viewer = { uuid: String(req.user.id), group_ids: getUserGroups(req.user).map((g) => g.id) };
   if (!(await isLeader(req.payload, viewer))) return false;
@@ -43,13 +44,14 @@ export const StoryImagesCollection: CollectionConfig = {
   },
   admin: {
     group: storyAdminGroup,
+    hidden: shouldHideStory,
     // the stored file name is random, see `randomizeFilename`; the description says who it shows
     useAsTitle: 'alt',
     defaultColumns: ['filename', 'alt', 'visibleFrom'],
   },
   access: {
     read: readStoryImage,
-    update: isEditor,
+    update: canEditStory,
     create: canWriteStory,
     delete: canWriteStory,
   },

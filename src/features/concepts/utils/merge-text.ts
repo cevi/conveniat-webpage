@@ -13,13 +13,15 @@ const MAX_LETTERS = 3000;
 /** A text with more differences than this counts as written anew. */
 const MAX_DIFFERENCES = 4000;
 
-const sharedStart = (one: string, other: string): number => {
+/** How many letters two texts have in common at their start. */
+export const sharedStart = (one: string, other: string): number => {
   let length = 0;
   while (length < one.length && length < other.length && one[length] === other[length]) length += 1;
   return length;
 };
 
-const sharedEnd = (one: string, other: string): number => {
+/** How many letters two texts have in common at their end. */
+export const sharedEnd = (one: string, other: string): number => {
   let length = 0;
   while (
     length < one.length &&

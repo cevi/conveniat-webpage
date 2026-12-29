@@ -4,6 +4,7 @@ import { GET as getPdf } from '@/app/api/concepts/[slug]/pdf/route';
 import { syncConceptItems } from '@/features/concepts/api/concept-items';
 import { readConceptRequest } from '@/features/concepts/api/concept-request';
 import { conceptRouter } from '@/features/concepts/api/concept-router';
+import { recordPageChange } from '@/features/concepts/api/concept-text-changes';
 import { createGuestToken, guestCookieName } from '@/features/concepts/api/guest-token';
 import { loadConceptPage } from '@/features/concepts/api/load-concept-page';
 import {
@@ -12,6 +13,7 @@ import {
   DuplicateKeyError,
 } from '@/features/concepts/test-support/in-memory-payload';
 import type { ConceptFeedback } from '@/features/concepts/types';
+import type { ConceptPage } from '@/features/payload-cms/payload-types';
 import type { Context } from '@/trpc/init';
 import { createCallerFactory } from '@/trpc/init';
 import { generatePreviewToken, getPreviewTokenId } from '@/utils/preview-token';
@@ -660,9 +662,9 @@ describe('changing the text of a page', () => {
     await as(anna).updateText({ ...lager, base: START, text: START.replace('Hof', 'Hof A') });
     const page = mockStore.rows('concept-pages').find(({ slug }) => slug === 'lager');
     await open('lager', addLink(page?.id ?? '', { showAnswers: false }));
-    const [change] = await as().getTextHistory(lager);
-    expect(change).toBeDefined();
-    expect(JSON.stringify(change)).not.toContain('Anna');
+    const { stops } = await as().getHistory({ slug: 'lager' });
+    expect(stops.at(-1)).toMatchObject({ event: 'textChanged', topics: [{ key: 'lager' }] });
+    expect(JSON.stringify(stops)).not.toContain('Anna');
   });
 
   it('makes one change of what somebody types in one go, and takes it back on its own', async () => {
@@ -675,10 +677,10 @@ describe('changing the text of a page', () => {
       base: second,
       text: second.replace('Der Hof', 'Jeder Hof'),
     });
-    const history = await as(reviewer).getTextHistory(lager);
-    expect(history.map(({ by }) => by)).toEqual([reviewer.name, anna.name]);
+    const { stops } = await as(reviewer).getHistory({ slug: 'lager' });
+    expect(stops.map(({ by }) => by)).toEqual([undefined, anna.name, reviewer.name]);
 
-    await as(reviewer).undoTextChange({ slug: 'lager', id: history[1]?.id ?? '' });
+    await as(reviewer).undoTextChange({ slug: 'lager', id: stops[1]?.changes[0]?.id ?? '' });
     expect(await textNow()).toBe(START.replace('Der Hof', 'Jeder Hof'));
   });
 
@@ -693,6 +695,19 @@ describe('changing the text of a page', () => {
       code: 'BAD_REQUEST',
     });
     expect(await textNow()).toBe(START);
+  });
+
+  it('takes a source with or without an address, and says when the address is wrong', async () => {
+    const text = START.replace('das Material', '[Quelle: Regeln, 2](http://example.org)');
+    await expect(as(anna).updateText({ ...lager, base: START, text })).rejects.toMatchObject({
+      reason: 'badSource',
+    });
+    expect(await textNow()).toBe(START);
+    const without = text.replace('(http://example.org)', '');
+    await as(anna).updateText({ ...lager, base: START, text: without });
+    const whole = text.replace('http:', 'https:');
+    await as(anna).updateText({ ...lager, base: without, text: whole });
+    expect(await textNow()).toBe(whole);
   });
 
   it('is only for full admins once the text is final', async () => {
@@ -730,5 +745,277 @@ describe('changing the text of a page', () => {
     await expect(
       as(outsider).updateText({ ...lager, base: START, text: `${START} x` }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+});
+
+/** Two things of a test never happen in the same millisecond. */
+const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 3));
+
+type PastPage = Awaited<ReturnType<ReturnType<typeof as>['getPastPage']>>;
+
+const now = async (): Promise<string> => {
+  await tick();
+  const at = new Date().toISOString();
+  await tick();
+  return at;
+};
+const titles = ({ text }: PastPage): string[] => text.topics.map(({ title }) => title);
+
+describe('the history of a page', () => {
+  const slug = 'zelte';
+  const [ONE, TWO] = [
+    '## Aufbau\n\nWir bauen am Morgen.\n\n:::frage{#wann}\nWann?\n:::',
+    '## Abbau\n\nWir räumen auf.\n\n![Der Platz](bild:start)',
+  ];
+  let id: string;
+  beforeEach(async () => {
+    id = await addPage(slug, {
+      topics: [
+        { key: 'aufbau', markdown: ONE },
+        { key: 'abbau', markdown: TWO },
+      ],
+      createdAt: new Date().toISOString(),
+    });
+    mockStore.add('concept-images', { page: id, key: 'start' });
+    // the first visit notes the outline
+    await as(anna).getFeedback({ slug });
+    await tick();
+  });
+  const livePage = (): ConceptPage | undefined =>
+    mockStore.rows('concept-pages').find((page) => page.id === id) as ConceptPage | undefined;
+  const past = (at: string, user: typeof mockUser = anna): Promise<PastPage> =>
+    as(user).getPastPage({ slug, at, changes: [] });
+  const write = (
+    from: string,
+    to: string,
+    user: typeof mockUser = anna,
+    topic = 'aufbau',
+  ): Promise<unknown> => as(user).updateText({ slug, topic, base: from, text: to });
+  const questionAt = async (
+    at: string,
+  ): Promise<ConceptFeedback['questions'][number] | undefined> => {
+    const { feedback } = await past(at);
+    return feedback.questions[0];
+  };
+
+  it('shows every state in between, also within one change', async () => {
+    const [second, third] = [ONE.replace('Morgen', 'Mittag'), ONE.replace('Morgen', 'Abend')];
+    const times = [await now()];
+    await write(ONE, second);
+    times.push(await now());
+    await write(second, third);
+    times.push(await now());
+    const states = await Promise.all(times.map((at) => past(at)));
+    expect(states.map(({ text }) => JSON.stringify(text.topics[0]))).toEqual([
+      expect.stringContaining('am Morgen'),
+      expect.stringContaining('am Mittag'),
+      expect.stringContaining('am Abend'),
+    ]);
+    const { stops } = await as(anna).getHistory({ slug });
+    expect(stops.map(({ event }) => event)).toEqual(['start', 'textChanged']);
+  });
+
+  it('keeps what an entry said, when it was closed, and only that one was deleted', async () => {
+    const target = { kind: 'question', key: 'wann' } as const;
+    const empty = await now();
+    await as(anna).createEntry({ slug, target, text: 'Am Freitag' });
+    const written = await now();
+    const { questions } = await as(anna).getFeedback({ slug });
+    const entry = questions[0]?.entries[0]?.id ?? '';
+    await as(anna).updateEntry({ slug, id: entry, text: 'Am Samstag' });
+    const changed = await now();
+    await as(admin).setItemClosed({ slug, target, isClosed: true });
+    const closed = await now();
+    await as(admin).setItemClosed({ slug, target, isClosed: false });
+    const reopened = await now();
+
+    expect(await questionAt(empty)).toMatchObject({ state: 'open', entries: [] });
+    expect(await questionAt(written)).toMatchObject({
+      state: 'answered',
+      entries: [{ text: 'Am Freitag', isEdited: false }],
+    });
+    expect(await questionAt(changed)).toMatchObject({
+      entries: [{ text: 'Am Samstag', isEdited: true }],
+    });
+    expect(await questionAt(closed)).toMatchObject({ state: 'closed', closed: { by: admin.name } });
+    expect(await questionAt(reopened)).toMatchObject({ state: 'answered' });
+
+    await as(anna).deleteEntry({ slug, id: entry });
+    const deleted = await questionAt(changed);
+    expect(deleted?.entries).toMatchObject([{ isDeleted: true, text: '', by: '' }]);
+    expect(JSON.stringify([deleted, mockStore.rows('concept-items')])).not.toMatch(
+      /Freitag|Samstag/,
+    );
+    expect(await questionAt(await now())).toMatchObject({ entries: [] });
+    const { stops } = await as(anna).getHistory({ slug });
+    expect(stops.map(({ event }) => event)).toEqual([
+      'start',
+      'settled',
+      'reopened',
+      'entryDeleted',
+    ]);
+  });
+
+  it('tells a guest who does not see others nothing about them', async () => {
+    const target = { kind: 'question', key: 'wann' } as const;
+    await as(anna).createEntry({ slug, target, text: 'Am Freitag' });
+    const spot = { kind: 'spot', picture: 'start', x: 1, y: 1 } as const;
+    await as(anna).createEntry({ slug, target: spot, text: 'Zu klein' });
+    const { pins } = await as(anna).getFeedback({ slug });
+    await as(admin).setItemClosed({
+      slug,
+      target: { kind: 'pin', id: pins[0]?.id ?? '' },
+      isClosed: true,
+    });
+    await write(ONE, ONE.replace('Morgen', 'Mittag'));
+    const written = await now();
+    await as(anna).deleteEntry({ slug, id: pins[0]?.entries[0]?.id ?? '' });
+
+    await open(slug, addLink(id, { showAnswers: false }));
+    const { stops } = await as().getHistory({ slug });
+    expect(stops.map(({ event }) => event)).toEqual(['start', 'textChanged']);
+    const { feedback } = await as().getPastPage({ slug, at: written, changes: [] });
+    expect(feedback.pins).toEqual([]);
+    expect(feedback.questions[0]?.entries).toEqual([]);
+    expect(JSON.stringify([stops, feedback])).not.toMatch(/Anna|Carla|Freitag|klein/);
+  });
+
+  it('marks what a change put in and took out, and not where a comment is', async () => {
+    await write(ONE, ONE.replace('am Morgen', 'erst am Nachmittag'));
+    const { stops } = await as(anna).getHistory({ slug });
+    const last = stops.at(-1);
+    const { text, undoable } = await as(anna).getPastPage({
+      slug,
+      at: last?.at ?? '',
+      changes: last?.changes.map((change) => change.id) ?? [],
+    });
+    const [paragraph] = text.topics[0]?.blocks ?? [];
+    expect(paragraph).toMatchObject({
+      children: [
+        { type: 'text', value: 'Wir bauen ' },
+        { type: 'added', children: [{ value: 'erst ' }] },
+        { type: 'text', value: 'am ' },
+        { type: 'removed', children: [{ value: 'Morgen' }] },
+        { type: 'added', children: [{ value: 'Nachmittag' }] },
+        { type: 'text', value: '.' },
+      ],
+    });
+    expect(undoable).toEqual(last?.changes.map((change) => change.id));
+  });
+
+  it('lets a guest bring one topic back, as a change of its own', async () => {
+    const before = await now();
+    await write(ONE, ONE.replace('Morgen', 'Mittag'));
+    await write(TWO, TWO.replace('auf', 'alles auf'), reviewer, 'abbau');
+    await open(slug, addLink(id));
+    await as().restorePage({ slug, at: before, topic: 'aufbau', guest: guestName });
+
+    const { markdowns } = await as(anna).getText({ slug });
+    expect(markdowns['aufbau']).toBe(ONE);
+    expect(markdowns['abbau']).toContain('alles auf');
+    const { stops } = await as(anna).getHistory({ slug });
+    expect(stops.at(-1)).toMatchObject({
+      event: 'restored',
+      by: 'Emil Gastmann',
+      isGuest: true,
+      restoredFrom: before,
+    });
+  });
+
+  it('brings the whole page back and loses neither answers nor newer topics', async () => {
+    const before = await now();
+    const added = '## Neu\n\n:::frage{#neu}\nNeu?\n:::\n\n:::frage{#wann}\nWann genau?\n:::';
+    const topics = [
+      { key: 'neu', markdown: added },
+      { key: 'aufbau', markdown: '## Aufbau\n\nKurz.' },
+    ];
+    const live = livePage();
+    await recordPageChange(
+      mockStore.payload,
+      { pageId: id, before: live, after: { title: 'Neuer Titel', topics } },
+      { authorName: admin.name },
+    );
+    await mockStore.payload.update({
+      collection: 'concept-pages',
+      id,
+      data: { title: 'Neuer Titel', topics },
+    });
+    await syncConceptItems(mockStore.payload, { id, topics });
+    const target = { kind: 'question', key: 'neu' } as const;
+    await as(anna).createEntry({ slug, target, text: 'Ja' });
+    const after = await now();
+    expect(titles(await past(before))).toEqual(['Aufbau', 'Abbau']);
+    expect(titles(await past(after))).toEqual(['Neu', 'Aufbau']);
+
+    const restored = await as(anna).restorePage({ slug, at: before });
+    expect(restored.topics.map(({ title }) => title)).toEqual(['Aufbau', 'Abbau']);
+    expect(restored.title).not.toBe('Neuer Titel');
+    const { questions } = await as(anna).getFeedback({ slug });
+    expect(questions.map(({ key }) => key)).toEqual(['wann']);
+
+    // and the way back to what was there before
+    await as(anna).restorePage({ slug, at: after });
+    expect(titles(await past(await now()))).toEqual(['Neu', 'Aufbau']);
+    const again = await as(anna).getFeedback({ slug });
+    expect(again.questions.find(({ key }) => key === 'neu')?.entries).toHaveLength(1);
+  });
+
+  it('keeps the draft of an editor when a state is brought back', async () => {
+    const before = await now();
+    const changed = ONE.replace('Morgen', 'Mittag');
+    await write(ONE, changed);
+    await mockStore.payload.update({
+      collection: 'concept-pages',
+      id,
+      draft: true,
+      data: {
+        topics: [
+          { key: 'abbau', markdown: TWO },
+          { key: 'aufbau', markdown: changed.replace('Wir', 'Alle') },
+        ],
+        _status: 'draft',
+      },
+    });
+    await as(anna).restorePage({ slug, at: before });
+    const draft = await as(admin).getText({ slug, preview: true });
+    expect(draft.topics.map(({ key }) => key)).toEqual(['abbau', 'aufbau']);
+    expect(draft.markdowns['aufbau']).toContain('Alle bauen am Morgen.');
+  });
+
+  it('is only brought back by full admins once the text is final', async () => {
+    const before = await now();
+    await write(ONE, ONE.replace('Morgen', 'Mittag'));
+    Object.assign(livePage() ?? {}, { textLocked: true });
+    expect(await past(before)).toMatchObject({ restorable: { page: false, topics: [] } });
+    await expect(as(anna).restorePage({ slug, at: before })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    await as(admin).restorePage({ slug, at: before });
+  });
+
+  it('is closed to whoever does not see the page', async () => {
+    const at = await now();
+    await expect(as(outsider).getHistory({ slug })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(past(at, outsider)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(as(outsider).restorePage({ slug, at })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+  });
+
+  it('still serves a picture that left the page, and none of a draft', async () => {
+    const topics = [{ key: 'aufbau', markdown: ONE }];
+    await recordPageChange(
+      mockStore.payload,
+      {
+        pageId: id,
+        before: livePage(),
+        after: { topics },
+      },
+      { authorName: admin.name },
+    );
+    await mockStore.payload.update({ collection: 'concept-pages', id, data: { topics } });
+    mockUser = anna;
+    expect(await pictureStatus('start', slug)).toBe(200);
+    expect(await pictureStatus('entwurf', slug)).toBe(404);
   });
 });

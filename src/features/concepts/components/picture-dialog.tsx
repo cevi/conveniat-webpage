@@ -22,7 +22,7 @@ export const PictureDialog: React.FC<{
   const dialog = useModal();
   const { width, height } = page.dimensions[picture.key] ?? { width: 1, height: 1 };
   const pins = feedback.pins.filter((pin) => pin.picture === picture.key);
-  const takesComments = !page.isPreview && !isFormer;
+  const takesComments = !page.isReadOnly && !isFormer;
   return (
     <dialog
       ref={dialog}

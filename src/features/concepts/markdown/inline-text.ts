@@ -12,6 +12,13 @@ export const inlineToText = (nodes: readonly ConceptInline[]): string =>
         case 'break': {
           return ' ';
         }
+        case 'reference': {
+          return node.chapter === undefined ? node.title : `${node.title} ${node.chapter}`;
+        }
+        // the history shows it struck through
+        case 'removed': {
+          return '';
+        }
         default: {
           return inlineToText(node.children);
         }

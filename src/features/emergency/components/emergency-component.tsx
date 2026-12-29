@@ -1,15 +1,12 @@
 'use client';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { listRowClassName } from '@/components/ui/list-row';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import { EmergencyCardRow } from '@/features/emergency/components/emergency-card-row';
 import { EmergencyCardsSkeleton } from '@/features/emergency/components/emergency-cards-skeleton';
-import {
-  CallButton,
-  EMERGENCY_ROW_CLASS,
-  EmergencyRowBody,
-} from '@/features/emergency/components/emergency-row';
+import { CallCircle, EmergencyRowBody } from '@/features/emergency/components/emergency-row';
 import { ConfirmationSlider } from '@/features/emergency/components/slide-to-confirm';
 import type { CachedEmergencyCard } from '@/features/emergency/utils/emergency-sections';
 import { sectionOf } from '@/features/emergency/utils/emergency-sections';
@@ -359,21 +356,20 @@ export const EmergencyComponent: React.FC = () => {
           strip reaches up by as much as the website's logo hangs out of the header, over the label */}
       <div className="bg-page sticky top-[calc(var(--app-header-height)+var(--page-bar-height,0px)+var(--offline-banner-height,0px))] z-20 -mx-4 mt-[calc(var(--app-logo-overhang,0px)*-1)] px-4 pt-[calc(var(--app-logo-overhang,0px)+8px)] pb-2">
         <Card>
-          <div className={EMERGENCY_ROW_CLASS}>
-            <div className="flex min-h-[62px] min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5">
-              <EmergencyRowBody
-                icon={Phone}
-                tone="danger"
-                title={emergencyPhoneName}
-                sub={emergencyPhoneNumber}
-              />
-            </div>
-            <CallButton
-              href={emergencyPhoneHref}
-              label={`${emergencyPhoneName}, ${emergencyPhoneNumber}: ${callText[locale]}`}
+          {/* the whole row dials, so a shaking thumb hits it */}
+          <a
+            href={emergencyPhoneHref}
+            aria-label={`${emergencyPhoneName}, ${emergencyPhoneNumber}: ${callText[locale]}`}
+            className={cn(listRowClassName(), 'min-h-[62px] px-3.5')}
+          >
+            <EmergencyRowBody
+              icon={Phone}
               tone="danger"
+              title={emergencyPhoneName}
+              sub={emergencyPhoneNumber}
             />
-          </div>
+            <CallCircle tone="danger" />
+          </a>
         </Card>
       </div>
 

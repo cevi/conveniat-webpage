@@ -27,7 +27,7 @@ const DetailLine: React.FC<{ line: string }> = ({ line }) =>
 
 const Person: React.FC<{ event: DescribedAuditEvent }> = ({ event }) => (
   <>
-    {event.person}
+    {event.person === '' ? <Secondary>–</Secondary> : event.person}
     {event.channel !== '' && <Secondary>{event.channel}</Secondary>}
     {event.roles !== '' && <Secondary>{event.roles}</Secondary>}
   </>

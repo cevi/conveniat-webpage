@@ -6,12 +6,6 @@ import AccordionClientContainer from '@/features/payload-cms/components/accordio
 import type { AccordionBlocks } from '@/features/payload-cms/payload-types';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
-// the real module pulls in the Next.js server renderer, which jsdom cannot load
-jest.mock('@/utils/node-to-anchor-reference', () => ({
-  // like the real one, it cannot take a missing text
-  replaceUmlautsAndAccents: (text: string): string => text.toLowerCase(),
-}));
-
 type Entry = NonNullable<AccordionBlocks['accordionBlocks']>[number];
 
 const entry = (id: string, title: string): Entry => ({

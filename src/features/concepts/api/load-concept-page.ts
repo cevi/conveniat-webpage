@@ -1,13 +1,24 @@
-import { loadConceptFeedback } from '@/features/concepts/api/concept-feedback';
+import {
+  buildConceptFeedback,
+  loadConceptFeedback,
+} from '@/features/concepts/api/concept-feedback';
+import { loadEntriesAt, loadPageAt } from '@/features/concepts/api/concept-history';
 import { loadConceptItems, questionNumbers } from '@/features/concepts/api/concept-items';
 import { loadPictureDimensions } from '@/features/concepts/api/concept-pictures';
-import { mayChangeText } from '@/features/concepts/api/concept-text';
+import { isUndoable, mayChangeText } from '@/features/concepts/api/concept-text';
+import { isSameOutline, outlineOf, topicText } from '@/features/concepts/api/concept-text-changes';
 import type { ConceptAccess } from '@/features/concepts/api/concept-viewer';
-import type { ConceptPageData, ConceptText } from '@/features/concepts/components/concept-context';
+import type {
+  ConceptPageData,
+  ConceptText,
+  PastConcept,
+} from '@/features/concepts/components/concept-context';
+import { compareBlocks, compareTopics } from '@/features/concepts/markdown/compare-topics';
 import { numberQuestions, parseConcept } from '@/features/concepts/markdown/parse-page';
 import { normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
 import { visibleTopics } from '@/features/concepts/markdown/visible-topics';
 import type { ConceptFeedback, ConceptViewer } from '@/features/concepts/types';
+import type { ConceptPage } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
 import type { BasePayload } from 'payload';
 
@@ -69,10 +80,93 @@ export const loadConceptPage = async (
   const feedback = await loadConceptFeedback(payload, page, viewer);
   return {
     slug: page.slug,
-    isPreview,
+    isReadOnly: isPreview,
     locale,
     viewer: toPageViewer(viewer),
     ...(await loadConceptText(payload, access, feedback)),
     feedback,
+  };
+};
+
+/** Whether two states of a page have the same title and show the same topics in the same order. */
+const hasSameShape = (one: ConceptPage, other: ConceptPage): boolean => {
+  const [first, second] = [one, other].map((state) => {
+    const { title, topics } = outlineOf(state);
+    return { title, topics: topics.filter(({ archived }) => !archived) };
+  });
+  return isSameOutline(first ?? null, second ?? null);
+};
+
+/**
+ * The page as it was at a time, for one viewer. In the topics of `changes`, what these changed is
+ * marked in the text.
+ */
+export const loadPastConcept = async (
+  payload: BasePayload,
+  { page, viewer }: ConceptAccess,
+  { at, changes }: { at: string; changes: readonly string[] },
+): Promise<PastConcept> => {
+  const [past, { items, entries }, { docs }] = await Promise.all([
+    loadPageAt(payload, page, at),
+    loadEntriesAt(payload, page.id, at),
+    payload.find({
+      collection: 'concept-text-changes',
+      where: { and: [{ id: { in: [...changes] } }, { page: { equals: page.id } }] },
+      depth: 0,
+      pagination: false,
+    }),
+  ]);
+  const feedback = buildConceptFeedback({
+    page: past,
+    parsed: parseConcept(past.topics),
+    items,
+    entries,
+    viewer,
+  });
+  const textBefore = new Map(docs.map(({ topic, before }) => [topic, before ?? '']));
+  const former = {
+    ...past,
+    topics: (past.topics ?? []).map((topic) => ({
+      ...topic,
+      markdown: textBefore.get(topic.key) ?? topic.markdown,
+    })),
+  };
+  const [text, before] = await Promise.all([
+    loadConceptText(payload, { page: past, viewer }, feedback),
+    loadConceptText(payload, { page: former, viewer }, feedback),
+  ]);
+
+  const mayRestore = mayChangeText(page, viewer);
+  const differing = (past.topics ?? []).filter(
+    ({ key, markdown, archived }) =>
+      archived !== true &&
+      (topicText(page, key) !== normalizeMarkdown(markdown) ||
+        page.topics?.find((topic) => topic.key === key)?.archived === true),
+  );
+  return {
+    text: {
+      ...text,
+      topics: text.topics.map((topic) => {
+        const other = before.topics.find(({ key }) => key === topic.key);
+        // a topic that is new as a whole is not marked word for word
+        return other === undefined || textBefore.get(topic.key) === ''
+          ? topic
+          : compareTopics(other, topic);
+      }),
+      tasks: compareBlocks(before.tasks, text.tasks) as ConceptText['tasks'],
+      dimensions: { ...before.dimensions, ...text.dimensions },
+      markdowns: {},
+    },
+    feedback,
+    restorable: {
+      page:
+        mayRestore &&
+        (past.topics ?? []).length > 0 &&
+        (differing.length > 0 || !hasSameShape(page, past)),
+      topics: mayRestore ? differing.map(({ key }) => key) : [],
+    },
+    undoable: mayRestore
+      ? docs.filter((change) => isUndoable(change)).map((change) => change.id)
+      : [],
   };
 };

@@ -6,12 +6,16 @@ import {
   updateConceptEntry,
 } from '@/features/concepts/api/concept-actions';
 import { loadConceptFeedback } from '@/features/concepts/api/concept-feedback';
-import { changeConceptText, undoTextChange } from '@/features/concepts/api/concept-text';
-import { loadTextHistory } from '@/features/concepts/api/concept-text-changes';
+import { loadConceptHistory } from '@/features/concepts/api/concept-history';
+import {
+  changeConceptText,
+  restoreConcept,
+  undoTextChange,
+} from '@/features/concepts/api/concept-text';
 import type { ConceptAccess } from '@/features/concepts/api/concept-viewer';
 import { resolveConceptAccess } from '@/features/concepts/api/concept-viewer';
 import type { EntryAuthor } from '@/features/concepts/api/entry-author';
-import { loadConceptText } from '@/features/concepts/api/load-concept-page';
+import { loadConceptText, loadPastConcept } from '@/features/concepts/api/load-concept-page';
 import type { ConceptText } from '@/features/concepts/components/concept-context';
 import {
   MAX_ENTRY_LENGTH,
@@ -37,6 +41,10 @@ const key = z.string().min(1).max(80);
 const id = z.string().regex(/^[0-9a-f]{24}$/);
 const text = z.string().trim().min(1).max(MAX_ENTRY_LENGTH);
 const percent = z.number().min(0).max(100);
+const time = z.iso.datetime().transform((value) => new Date(value).toISOString());
+
+/** More topics than somebody publishes at once. */
+const MAX_CHANGES = 200;
 
 /** One line of text without anything that could break out of a line. */
 const namePart = z
@@ -153,11 +161,25 @@ export const conceptRouter = createTRPCRouter({
       return textOf(payload, { page, viewer });
     }),
 
-  getTextHistory: conceptProcedure
-    .input(z.object({ topic: key }))
+  /** Every point in the history of the page. */
+  getHistory: conceptProcedure.query(({ ctx: { payload, page, viewer } }) =>
+    loadConceptHistory(payload, page, viewer),
+  ),
+
+  /** The page as it was at a point of its history, with what the changes of that point changed. */
+  getPastPage: conceptProcedure
+    .input(z.object({ at: time, changes: z.array(id).max(MAX_CHANGES) }))
     .query(({ ctx: { payload, page, viewer }, input }) =>
-      loadTextHistory(payload, page.id, input.topic, viewer),
+      loadPastConcept(payload, { page, viewer }, input),
     ),
+
+  /** Brings the page or one topic back to what it was, see `restoreConcept`. */
+  restorePage: writeProcedure
+    .input(z.object({ at: time, topic: key.optional(), guest: guestName.optional() }))
+    .mutation(async ({ ctx: { payload, viewer }, input: { slug, guest, ...past } }) => {
+      const page = await restoreConcept(payload, slug, past, authorOf(viewer, guest));
+      return textOf(payload, { page, viewer });
+    }),
 
   /** Takes one change of the text back. */
   undoTextChange: writeProcedure

@@ -1,11 +1,96 @@
 'use client';
 
 import { useConcept } from '@/features/concepts/components/concept-context';
+import {
+  changeClassNames,
+  referenceClassName,
+} from '@/features/concepts/components/concept-styles';
 import { EditableText, isInField } from '@/features/concepts/components/editable-text';
 import { PictureRow } from '@/features/concepts/components/picture-row';
+import { SectionHeading } from '@/features/concepts/components/section-heading';
 import { StepsBlock } from '@/features/concepts/components/steps-block';
-import type { ConceptBlock, ConceptCell, ConceptInline } from '@/features/concepts/types';
+import { inlineToText } from '@/features/concepts/markdown/inline-text';
+import { conceptText } from '@/features/concepts/texts';
+import type {
+  ConceptBlock,
+  ConceptCell,
+  ConceptChange,
+  ConceptInline,
+  ConceptReference,
+} from '@/features/concepts/types';
+import { cn } from '@/utils/tailwindcss-override';
+import { ArrowUpRight, FileText } from 'lucide-react';
 import type React from 'react';
+
+/** A source: a mark with the document and the chapter, and a link when the document has an address. */
+const Reference: React.FC<{ reference: ConceptReference }> = ({ reference }) => {
+  const { locale } = useConcept().page;
+  const { href, title, chapter } = reference;
+  const content = (
+    <>
+      <FileText
+        role="img"
+        aria-label={conceptText('source', locale)}
+        className="mt-[0.22em] h-[0.95em] w-[0.95em] shrink-0 text-[#53655b]"
+      />
+      <span className="min-w-0 self-baseline">
+        {title}
+        {chapter !== undefined && (
+          <span className="font-normal text-[#53655b]">{` ${chapter}`}</span>
+        )}
+        {href !== undefined && (
+          <>
+            {/* the arrow never stands on a line of its own */}
+            {'\u00A0'}
+            <ArrowUpRight
+              role="img"
+              aria-label={conceptText('newTab', locale)}
+              className="inline h-[0.85em] w-[0.85em] align-[-0.08em] text-[#53655b]"
+            />
+          </>
+        )}
+      </span>
+    </>
+  );
+  if (href === undefined) return <span className={referenceClassName}>{content}</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(referenceClassName, 'hover:bg-[#e6ece8]')}
+    >
+      {content}
+    </a>
+  );
+};
+
+/**
+ * A part of the text the history shows as put in or taken out. What was taken out is not a part of
+ * the page any more, so no comment is looked for in it.
+ */
+export const Changed: React.FC<{
+  change: ConceptChange | undefined;
+  isInline?: boolean;
+  children: React.ReactNode;
+}> = ({ change, isInline = false, children }) => {
+  if (change === undefined) return children;
+  const Tag = change === 'added' ? 'ins' : 'del';
+  return (
+    <Tag
+      data-change={change}
+      {...(change === 'removed' ? { 'data-label': true } : {})}
+      className={cn(
+        changeClassNames[change],
+        isInline
+          ? 'rounded-[3px] box-decoration-clone px-[1px]'
+          : 'mb-[10px] block rounded-[6px] px-[8px] py-[4px] shadow-none [&>:last-child]:mb-0',
+      )}
+    >
+      {children}
+    </Tag>
+  );
+};
 
 /** Running text. The parser lets through nothing but these nodes and checked links. */
 export const InlineText: React.FC<{ nodes: ConceptInline[] }> = ({ nodes }) =>
@@ -39,14 +124,26 @@ export const InlineText: React.FC<{ nodes: ConceptInline[] }> = ({ nodes }) =>
           </em>
         );
       }
+      case 'reference': {
+        return <Reference key={key} reference={node} />;
+      }
+      case 'added':
+      case 'removed': {
+        return (
+          <Changed key={key} change={node.type} isInline>
+            <InlineText nodes={node.children} />
+          </Changed>
+        );
+      }
       case 'link': {
-        const isOnThisPage = node.href.startsWith('#');
+        // a phone link in a new tab leaves an empty tab behind the call
+        const opensInPlace = node.href.startsWith('#') || /^tel:/i.test(node.href);
         return (
           <a
             key={key}
             href={node.href}
             className="text-[#35598f] underline underline-offset-2"
-            {...(isOnThisPage ? {} : { target: '_blank', rel: 'noreferrer' })}
+            {...(opensInPlace ? {} : { target: '_blank', rel: 'noreferrer' })}
           >
             <InlineText nodes={node.children} />
           </a>
@@ -101,11 +198,17 @@ const Block: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, top
       );
     }
     case 'heading': {
-      const Heading = block.level === 3 ? 'h3' : 'h4';
       return (
-        <Heading className="text-heading font-body mt-[16px] mb-[6px] text-[17px] leading-[1.3] font-bold first:mt-0">
+        <SectionHeading
+          as={block.level === 3 ? 'h3' : 'h4'}
+          anchor={block.anchor}
+          title={inlineToText(block.children)}
+          className="text-heading font-body text-[17px] leading-[1.3] font-bold"
+          isTarget
+          wrapperClassName="mt-[16px] mb-[6px] first:mt-0"
+        >
           <InlineText nodes={block.children} />
-        </Heading>
+        </SectionHeading>
       );
     }
     case 'list': {
@@ -160,7 +263,12 @@ const Block: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, top
 const PlainBlocks: React.FC<{ blocks: ConceptBlock[]; topicKey: string }> = ({
   blocks,
   topicKey,
-}) => blocks.map((block, index) => <Block key={index} block={block} topicKey={topicKey} />);
+}) =>
+  blocks.map((block, index) => (
+    <Changed key={index} change={block.change}>
+      <Block block={block} topicKey={topicKey} />
+    </Changed>
+  ));
 
 /** What cannot be changed in one piece: a table by its cells, pictures by their captions. */
 const HAS_PIECES = new Set<ConceptBlock['type']>(['table', 'pictures', 'steps']);
@@ -180,7 +288,11 @@ export const Blocks: React.FC<{
     !HAS_PIECES.has(block.type) && isInField(field, topicKey, block.source);
   const first = blocks.findIndex((block) => isOpen(block));
   return blocks.map((block, index) => {
-    const content = <Block key={index} block={block} topicKey={topicKey} />;
+    const content = (
+      <Changed key={index} change={block.change}>
+        <Block block={block} topicKey={topicKey} />
+      </Changed>
+    );
     if (HAS_PIECES.has(block.type)) return content;
     if (isOpen(block) && index !== first) return;
     return (

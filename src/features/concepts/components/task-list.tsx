@@ -10,7 +10,7 @@ import {
   readerChipClassName,
 } from '@/features/concepts/components/concept-styles';
 import { EditableText } from '@/features/concepts/components/editable-text';
-import { Blocks, InlineText } from '@/features/concepts/components/rich-text';
+import { Blocks, Changed, InlineText } from '@/features/concepts/components/rich-text';
 import { conceptErrorTexts } from '@/features/concepts/error-texts';
 import { useSetItemClosed } from '@/features/concepts/hooks/use-concept-feedback';
 import { TASKS_PLACE } from '@/features/concepts/markdown/place-text';
@@ -31,12 +31,12 @@ const doneText = ({ at, by, isViaClaude }: ConceptClosing, locale: Locale): stri
 
 const TaskRow: React.FC<{ task: ConceptPageData['tasks'][number] }> = ({ task }) => {
   const { page, feedback } = useConcept();
-  const { slug, locale, viewer, isPreview } = page;
+  const { slug, locale, viewer, isReadOnly } = page;
   const setClosed = useSetItemClosed(slug);
   const done = feedback.tasks.find(({ key }) => key === task.key)?.done;
   // the box shows the tap at once, the name follows from the server
   const isDone = setClosed.isPending ? setClosed.variables.isClosed : done !== undefined;
-  const canTick = viewer.kind === 'user' && !isPreview;
+  const canTick = viewer.kind === 'user' && !isReadOnly;
 
   return (
     <li className="border-b border-[#ecd5ae] py-[10px] last:border-0 last:pb-[2px]">
@@ -115,7 +115,9 @@ export const TaskList: React.FC = () => {
         </h2>
         <ul data-place={TASKS_PLACE} className="mt-[6px]">
           {tasks.map((task) => (
-            <TaskRow key={task.key} task={task} />
+            <Changed key={task.key} change={task.change}>
+              <TaskRow task={task} />
+            </Changed>
           ))}
         </ul>
       </div>

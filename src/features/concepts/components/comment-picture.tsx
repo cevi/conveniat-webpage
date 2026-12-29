@@ -2,6 +2,7 @@
 
 import { useConcept } from '@/features/concepts/components/concept-context';
 import {
+  changeClassNames,
   mutedClassName,
   pinClassName,
   pinColorClassNames,
@@ -10,6 +11,7 @@ import {
 } from '@/features/concepts/components/concept-styles';
 import { EditableText } from '@/features/concepts/components/editable-text';
 import { PictureDialog } from '@/features/concepts/components/picture-dialog';
+import { InlineText } from '@/features/concepts/components/rich-text';
 import { conceptText } from '@/features/concepts/texts';
 import type { ConceptMark, ConceptPicture, ConceptPin } from '@/features/concepts/types';
 import { SPOT_DRAFT } from '@/features/concepts/utils/draft-store';
@@ -81,6 +83,7 @@ const Pin: React.FC<{ pin: ConceptPin; isHighlighted: boolean; label: string }> 
   return (
     <button
       type="button"
+      data-pin={pin.id}
       aria-label={label}
       onClick={() => showNote(pin.id)}
       className={cn(
@@ -204,7 +207,23 @@ export const CommentPicture: React.FC<{
   const { page, openPicture, shownPicture } = useConcept();
   const topicKey = page.pictures.find(({ key }) => key === picture.key)?.topicKey ?? '';
   return (
-    <figure>
+    <figure
+      data-picture={picture.key}
+      {...(picture.change === undefined ? {} : { 'data-change': picture.change })}
+      // a picture that was taken out is no longer a part of the page
+      {...(picture.change === 'removed' ? { 'data-label': true } : {})}
+    >
+      {picture.change !== undefined && (
+        <p
+          data-label
+          className={cn(
+            changeClassNames[picture.change],
+            'mb-[5px] w-fit rounded-[5px] px-[8px] text-[13px] font-semibold no-underline',
+          )}
+        >
+          {conceptText(picture.change === 'added' ? 'pictureAdded' : 'pictureRemoved', page.locale)}
+        </p>
+      )}
       <PictureFrame
         picture={picture}
         marks={marks}
@@ -223,7 +242,11 @@ export const CommentPicture: React.FC<{
       {picture.caption !== '' && (
         <figcaption className={cn(mutedClassName, 'mt-[5px] text-[14px] leading-[1.45]')}>
           <EditableText topicKey={topicKey} source={picture.source} kind="line">
-            {picture.caption}
+            {picture.captionChange === undefined ? (
+              picture.caption
+            ) : (
+              <InlineText nodes={picture.captionChange} />
+            )}
           </EditableText>
         </figcaption>
       )}

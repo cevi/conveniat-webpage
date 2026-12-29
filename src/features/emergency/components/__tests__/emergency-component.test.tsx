@@ -126,6 +126,19 @@ describe('EmergencyComponent', () => {
     ).toHaveAttribute('href', 'tel:+41440000000');
   });
 
+  it('calls the Einsatzzentrale from anywhere on its row', async () => {
+    renderEmergency(
+      () => [card],
+      undefined,
+      () => ({ emergencyPhoneNumber: '+41 44 000 00 00' }),
+    );
+
+    for (const text of ['Einsatzzentrale', '+41 44 000 00 00']) {
+      const shown = await screen.findByText(text);
+      expect(shown.closest('a')).toHaveAttribute('href', 'tel:+41440000000');
+    }
+  });
+
   it('shows the cards by section, in the order the server sent them', async () => {
     renderEmergency(() => [
       { ...card, id: '1', title: 'Lagerregeln', section: 'info' },

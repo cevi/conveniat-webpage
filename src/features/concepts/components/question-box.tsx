@@ -12,9 +12,10 @@ import {
 } from '@/features/concepts/components/concept-styles';
 import { EditableText } from '@/features/concepts/components/editable-text';
 import { answersNote, countText } from '@/features/concepts/components/note';
-import { Blocks } from '@/features/concepts/components/rich-text';
+import { Blocks, InlineText } from '@/features/concepts/components/rich-text';
+import { SectionHeading } from '@/features/concepts/components/section-heading';
 import { SettleButton } from '@/features/concepts/components/settle-button';
-import { questionAnchor } from '@/features/concepts/markdown/visible-topics';
+import { questionAnchor } from '@/features/concepts/markdown/anchors';
 import { conceptText } from '@/features/concepts/texts';
 import type { ConceptQuestion } from '@/features/concepts/types';
 import { questionDraft } from '@/features/concepts/utils/draft-store';
@@ -43,11 +44,20 @@ export const QuestionBox: React.FC<{ question: ConceptQuestion; topicKey: string
       <p data-label className={cn(labelClassName, labelClassNames[tone])}>
         {state === 'open' ? label : `${label}, ${conceptText(state, locale)}`}
       </p>
-      <h3 className={boxTitleClassName}>
+      <SectionHeading
+        as="h3"
+        anchor={questionAnchor(question.key)}
+        title={question.title}
+        className={boxTitleClassName}
+      >
         <EditableText topicKey={topicKey} source={question.titleSource} kind="line">
-          {question.title}
+          {question.titleChange === undefined ? (
+            question.title
+          ) : (
+            <InlineText nodes={question.titleChange} />
+          )}
         </EditableText>
-      </h3>
+      </SectionHeading>
       {state === 'closed' ? (
         <>
           <details>
@@ -66,7 +76,7 @@ export const QuestionBox: React.FC<{ question: ConceptQuestion; topicKey: string
       ) : (
         <>
           <Blocks blocks={question.children} topicKey={topicKey} />
-          {entries.length === 0 && !page.isPreview && drafts.texts[draftKey] === undefined && (
+          {entries.length === 0 && !page.isReadOnly && drafts.texts[draftKey] === undefined && (
             <button
               type="button"
               className={cn(textButtonClassName, labelClassNames.reader)}

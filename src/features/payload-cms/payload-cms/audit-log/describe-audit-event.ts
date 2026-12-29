@@ -7,6 +7,7 @@ import {
   AUDIT_AREAS,
   AUDIT_LOG_ENTITY,
   CHAT_ENTITY,
+  MCP_ENTITY,
   PRIVATE_CHAT_REASONS,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
@@ -68,6 +69,7 @@ const reasonName = (reason: string, locale: Locale): string => {
 const entityLabel = (entity: string, { entities, locale }: DescriptionContext): string => {
   if (entity === AUDIT_LOG_ENTITY) return texts.title[locale];
   if (entity === CHAT_ENTITY) return texts.chat[locale];
+  if (entity === MCP_ENTITY) return texts.mcpServer[locale];
   return (
     entities.find((candidate) => `${candidate.type}/${candidate.slug}` === entity)?.label ?? entity
   );
@@ -95,6 +97,9 @@ const summarise = (action: string, details: AuditDetails, context: DescriptionCo
   if (details.operation !== undefined) {
     return operationLabels[details.operation]?.[locale] ?? details.operation;
   }
+  if (details.refused !== undefined) {
+    return `${details.refused.missing + details.refused.wrong} ${texts.requests[locale]}`;
+  }
   return details.count === undefined ? '' : `${details.count} ${texts.entries[locale]}`;
 };
 
@@ -111,6 +116,12 @@ const listDetails = (action: string, details: AuditDetails, locale: Locale): str
     ],
     [texts.note[locale], details.note === undefined ? undefined : [details.note]],
     [texts.mcpKey[locale], details.mcpKey === undefined ? undefined : [details.mcpKey]],
+    [texts.wrongKey[locale], details.refused === undefined ? undefined : [details.refused.wrong]],
+    [
+      texts.missingKey[locale],
+      details.refused === undefined ? undefined : [details.refused.missing],
+    ],
+    [texts.mcpRequest[locale], details.mcpRequest === undefined ? undefined : [details.mcpRequest]],
   ];
   return lines.flatMap(([label, values]) =>
     values === undefined || values.length === 0 ? [] : [`${label}: ${values.join(', ')}`],
@@ -162,7 +173,8 @@ export const describeAuditEvent = (
     roles: event.actorRoles
       .map((role) => (isRole(role) ? ROLE_LABELS[role][locale] : role))
       .join(', '),
-    channel: channel ?? '',
+    // the way in belongs to the person, and some entries have none
+    channel: event.actorName === '' ? '' : (channel ?? ''),
     area: area === undefined ? event.area : areaLabels[area][locale],
     action: action === undefined ? event.action : actionLabels[action][locale],
     hasFailed: event.outcome === 'failed',

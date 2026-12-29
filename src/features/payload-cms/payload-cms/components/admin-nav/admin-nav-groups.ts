@@ -1,12 +1,12 @@
 import { environmentVariables } from '@/config/environment-variables';
 import {
-  EDITOR_ROLES,
   FORUM_ZENTRALE_ROLES,
   getUserGroups,
   hasAccessToThisUser,
   HELPER_SHIFT_ROLES,
   MATERIAL_DEPOT_ROLES,
   Roles,
+  STORY_EDITOR_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { AdminPanelDashboardGroupKey } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
@@ -69,7 +69,7 @@ const ADMIN_VIEW_LINKS: AdminViewLink[] = [
     path: '/story-board',
     label: { de: 'Story-Board', en: 'Story board', fr: 'Story-Board' },
     group: 'AppStory',
-    requiredRoles: EDITOR_ROLES,
+    requiredRoles: STORY_EDITOR_ROLES,
     first: true,
   },
   {

@@ -9,9 +9,9 @@ import type { StaticTranslationString } from '@/types/types';
 export const auditLogTexts = {
   title: { de: 'Protokoll', en: 'Audit log', fr: 'Journal d’audit' },
   intro: {
-    de: 'Wer Rechte geändert, Rechnungsdaten geöffnet oder exportiert, private Chats geöffnet und im Adminpanel etwas gespeichert oder gelöscht hat. Einträge lassen sich nicht ändern und verschwinden nach zwei Jahren; auch das Öffnen dieser Seite wird festgehalten.',
-    en: 'Who changed rights, opened or exported billing data, opened private chats, and saved or deleted something in the admin panel. Entries cannot be changed and disappear after two years; opening this page is recorded as well.',
-    fr: 'Qui a modifié des droits, ouvert ou exporté des données de facturation, ouvert des chats privés, et enregistré ou supprimé quelque chose dans le panneau d’administration. Les entrées ne peuvent pas être modifiées et disparaissent après deux ans ; l’ouverture de cette page est elle aussi enregistrée.',
+    de: 'Wer Rechte geändert, Rechnungsdaten geöffnet oder exportiert, private Chats geöffnet und im Adminpanel etwas gespeichert oder gelöscht hat, dazu jede Anfrage mit einem MCP-Schlüssel und höchstens einmal pro Stunde die Zahl der Anfragen ohne gültigen Schlüssel. Einträge lassen sich nicht ändern und verschwinden nach zwei Jahren; auch das Öffnen dieser Seite wird festgehalten.',
+    en: 'Who changed rights, opened or exported billing data, opened private chats, and saved or deleted something in the admin panel, and every request made with an MCP key and, at most once an hour, the number of requests without a valid one. Entries cannot be changed and disappear after two years; opening this page is recorded as well.',
+    fr: 'Qui a modifié des droits, ouvert ou exporté des données de facturation, ouvert des chats privés, et enregistré ou supprimé quelque chose dans le panneau d’administration, ainsi que chaque requête faite avec une clé MCP et, au plus une fois par heure, le nombre de requêtes sans clé valable. Les entrées ne peuvent pas être modifiées et disparaissent après deux ans ; l’ouverture de cette page est elle aussi enregistrée.',
   },
   all: { de: 'Alles', en: 'Everything', fr: 'Tout' },
   time: { de: 'Zeit', en: 'Time', fr: 'Heure' },
@@ -53,6 +53,15 @@ export const auditLogTexts = {
   reason: { de: 'Grund', en: 'Reason', fr: 'Motif' },
   note: { de: 'Begründung', en: 'Explanation', fr: 'Explication' },
   mcpKey: { de: 'MCP-Schlüssel', en: 'MCP key', fr: 'Clé MCP' },
+  mcpRequest: { de: 'MCP-Anfrage', en: 'MCP request', fr: 'Requête MCP' },
+  requests: { de: 'Anfragen', en: 'requests', fr: 'requêtes' },
+  wrongKey: {
+    de: 'Mit falschem Schlüssel',
+    en: 'With a wrong key',
+    fr: 'Avec une clé incorrecte',
+  },
+  missingKey: { de: 'Ohne Schlüssel', en: 'Without a key', fr: 'Sans clé' },
+  mcpServer: { de: 'MCP-Server', en: 'MCP server', fr: 'Serveur MCP' },
   history: { de: 'Verlauf der Rechte', en: 'History of the rights', fr: 'Historique des droits' },
   wholeHistory: { de: 'Ganzer Verlauf', en: 'Whole history', fr: 'Tout l’historique' },
 } as const satisfies Record<string, StaticTranslationString>;
@@ -62,6 +71,7 @@ export const areaLabels: Record<AuditArea, StaticTranslationString> = {
   billing: { de: 'Rechnungen', en: 'Billing', fr: 'Facturation' },
   content: { de: 'Inhalte', en: 'Content', fr: 'Contenus' },
   chat: { de: 'Chats', en: 'Chats', fr: 'Chats' },
+  mcp: { de: 'MCP', en: 'MCP', fr: 'MCP' },
   log: { de: 'Protokoll', en: 'Audit log', fr: 'Journal' },
 };
 
@@ -120,6 +130,12 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     en: 'Guest link revoked',
     fr: 'Lien invité révoqué',
   },
+  'mcp-request': { de: 'MCP-Anfrage', en: 'MCP request', fr: 'Requête MCP' },
+  'mcp-refused': {
+    de: 'MCP-Anfragen abgelehnt',
+    en: 'MCP requests refused',
+    fr: 'Requêtes MCP refusées',
+  },
 };
 
 export const privateChatReasonLabels: Record<PrivateChatReason, StaticTranslationString> = {
@@ -140,7 +156,10 @@ export const channelLabels: Record<AuditChannel, StaticTranslationString | undef
   login: { de: 'bei der Anmeldung', en: 'at login', fr: 'à la connexion' },
 };
 
-/** The exports and billing actions by the last part of their address, or the action in it. */
+/**
+ * The exports and billing actions by the last part of their address, or the action in it, and the
+ * MCP requests that call none of our tools by their method. A tool is shown by its name.
+ */
 export const operationLabels: Record<string, StaticTranslationString> = {
   'export-csv': { de: 'CSV-Export', en: 'CSV export', fr: 'Export CSV' },
   'export-xlsx': { de: 'Excel-Export', en: 'Excel export', fr: 'Export Excel' },
@@ -215,4 +234,22 @@ export const operationLabels: Record<string, StaticTranslationString> = {
   reissue: { de: 'Rechnung neu ausgestellt', en: 'Bill issued again', fr: 'Facture réémise' },
   reduce: { de: 'Personen abgemeldet', en: 'Persons deregistered', fr: 'Personnes désinscrites' },
   'mark-paid': { de: 'Als bezahlt markiert', en: 'Marked as paid', fr: 'Marquée comme payée' },
+  initialize: { de: 'Verbindung aufgebaut', en: 'Connected', fr: 'Connexion établie' },
+  'notifications/initialized': {
+    de: 'Verbindung bestätigt',
+    en: 'Connection confirmed',
+    fr: 'Connexion confirmée',
+  },
+  'tools/list': { de: 'Werkzeuge aufgelistet', en: 'Tools listed', fr: 'Outils listés' },
+  'tools/call': {
+    de: 'Unbekanntes Werkzeug aufgerufen',
+    en: 'Unknown tool called',
+    fr: 'Outil inconnu appelé',
+  },
+  'open-stream': {
+    de: 'Dauerverbindung angefragt',
+    en: 'Permanent connection requested',
+    fr: 'Connexion permanente demandée',
+  },
+  unknown: { de: 'Unbekannte Anfrage', en: 'Unknown request', fr: 'Requête inconnue' },
 };

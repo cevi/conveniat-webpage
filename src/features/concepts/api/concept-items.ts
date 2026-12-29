@@ -147,6 +147,10 @@ export const deleteConceptData = async (payload: BasePayload, pageId: string): P
     'concept-images',
     'concept-text-changes',
   ] as const) {
-    await payload.delete({ collection, where: { page: { equals: pageId } } });
+    await payload.delete({
+      collection,
+      where: { page: { equals: pageId } },
+      context: { deletesConceptPage: true },
+    });
   }
 };

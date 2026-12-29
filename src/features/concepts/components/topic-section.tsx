@@ -10,11 +10,12 @@ import {
 } from '@/features/concepts/components/concept-styles';
 import { EditableText } from '@/features/concepts/components/editable-text';
 import { QuestionBox } from '@/features/concepts/components/question-box';
-import { Blocks } from '@/features/concepts/components/rich-text';
+import { Blocks, Changed, InlineText } from '@/features/concepts/components/rich-text';
+import { SectionHeading } from '@/features/concepts/components/section-heading';
 import { SheetRow } from '@/features/concepts/components/sheet-row';
 import { TextHistory } from '@/features/concepts/components/text-history';
 import { TopicNotes } from '@/features/concepts/components/topic-notes';
-import { topicAnchor } from '@/features/concepts/markdown/visible-topics';
+import { topicAnchor } from '@/features/concepts/markdown/anchors';
 import { conceptText } from '@/features/concepts/texts';
 import type { ConceptBlock, ConceptTopic } from '@/features/concepts/types';
 import { cn } from '@/utils/tailwindcss-override';
@@ -37,16 +38,22 @@ const TopicBlocks: React.FC<{ blocks: ConceptBlock[]; topicKey: string }> = ({
   return groups.map((group, index) => {
     const [box] = group;
     if (box?.type === 'question') {
-      return <QuestionBox key={index} question={box} topicKey={topicKey} />;
+      return (
+        <Changed key={index} change={box.change}>
+          <QuestionBox question={box} topicKey={topicKey} />
+        </Changed>
+      );
     }
     if (box?.type === 'appTeam') {
       return (
-        <div key={index} className={cn(boxClassName, boxClassNames.appTeam, 'my-[14px]')}>
-          <p data-label className={cn(labelClassName, labelClassNames.appTeam, 'mb-[4px]')}>
-            {conceptText('appTeam', locale)}
-          </p>
-          <Blocks blocks={box.children} topicKey={topicKey} />
-        </div>
+        <Changed key={index} change={box.change}>
+          <div className={cn(boxClassName, boxClassNames.appTeam, 'my-[14px]')}>
+            <p data-label className={cn(labelClassName, labelClassNames.appTeam, 'mb-[4px]')}>
+              {conceptText('appTeam', locale)}
+            </p>
+            <Blocks blocks={box.children} topicKey={topicKey} />
+          </div>
+        </Changed>
       );
     }
     return <Blocks key={index} blocks={group} topicKey={topicKey} />;
@@ -62,9 +69,16 @@ const picturesIn = (blocks: readonly ConceptBlock[]): string[] =>
 
 /** One topic: its text on the sheet, and next to it what readers wrote about it. */
 export const TopicSection: React.FC<{ topic: ConceptTopic }> = ({ topic }) => {
-  const { key, title, titleSource, blocks } = topic;
+  const { key, title, titleChange, titleSource, blocks } = topic;
+  const { isOn: isEditing } = useConcept().editor;
   return (
-    <section id={topicAnchor(key)} aria-label={title} data-place={key} className="scroll-mt-[12px]">
+    <section
+      id={topicAnchor(key)}
+      aria-label={title}
+      data-place={key}
+      // while the text is being edited a bar stays at the top
+      className={isEditing ? 'scroll-mt-[86px]' : 'scroll-mt-[12px]'}
+    >
       <SheetRow
         notes={
           <TopicNotes
@@ -75,11 +89,16 @@ export const TopicSection: React.FC<{ topic: ConceptTopic }> = ({ topic }) => {
         }
       >
         <div className="border-t border-[#dbe3de] pt-[24px]">
-          <h2 className={topicTitleClassName}>
+          <SectionHeading
+            as="h2"
+            anchor={topicAnchor(key)}
+            title={title}
+            className={topicTitleClassName}
+          >
             <EditableText topicKey={key} source={titleSource} kind="line">
-              {title}
+              {titleChange === undefined ? title : <InlineText nodes={titleChange} />}
             </EditableText>
-          </h2>
+          </SectionHeading>
           <TextHistory topicKey={key} />
         </div>
         <TopicBlocks blocks={blocks} topicKey={key} />

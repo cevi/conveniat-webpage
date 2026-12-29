@@ -1,3 +1,4 @@
+import { shouldHideStory } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
 import {
   campDayField,
@@ -31,6 +32,7 @@ export const StoryEventsCollection: CollectionConfig = {
   },
   admin: {
     group: storyAdminGroup,
+    hidden: shouldHideStory,
     useAsTitle: 'title',
     defaultColumns: ['title', 'day', 'visibleFrom', 'figures'],
     description: {

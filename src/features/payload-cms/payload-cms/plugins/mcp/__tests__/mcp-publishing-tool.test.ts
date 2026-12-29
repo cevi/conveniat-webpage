@@ -63,7 +63,10 @@ describe('setPublishingStatus', () => {
       locale: 'de',
       draft: false,
       // the key, for the audit log
-      context: { mcpKeyAccessSettings: { user, ...MAY_UPDATE_HELPER_JOBS } },
+      context: {
+        mcpKeyAccessSettings: { user, ...MAY_UPDATE_HELPER_JOBS },
+        mcpRequestId: expect.any(String) as string,
+      },
       data: { _status: 'published', _localized_status: { published: true }, _locale: 'de' },
     });
   });
