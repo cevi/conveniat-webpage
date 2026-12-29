@@ -333,7 +333,7 @@ const formSubmissionIdOf = (email: OutgoingEmail): string | undefined => {
 };
 
 /** Stops the queue for a while after the server refused a mail for its limit. */
-const holdQueue = async (payload: Payload, emailId: string): Promise<void> => {
+export const holdQueue = async (payload: Payload, emailId: string): Promise<void> => {
   await redis.set(HOLD_KEY, '1', 'PX', HOLD_MS);
   payload.logger.warn(
     `Mail server refused mail ${emailId} for its limit of outgoing mail; the outgoing queue holds for ${String(HOLD_MS / 60_000)} minutes.`,
@@ -452,6 +452,62 @@ export const sendFormEmail = async (
 };
 
 /**
+ * Sends a mail a person asked for by hand in the admin panel, right away.
+ *
+ * When the server refuses it because its limit of outgoing mail is reached, it goes into the
+ * queue, ahead of everything that was scheduled. The result then says `queued`.
+ */
+export const sendEmailByHand = async (
+  payload: Payload,
+  email: SendEmailOptions,
+  {
+    formSubmissionId,
+    billParticipantId,
+    beforeQueued,
+  }: {
+    formSubmissionId?: string;
+    /** one participation for a bill, several for a reminder to a Hof */
+    billParticipantId?: string | string[];
+    /** Runs before the mail can leave the queue. When it throws, the mail fails instead. */
+    beforeQueued?: () => Promise<void>;
+  },
+): Promise<TrackedEmailResult> => {
+  const result = await sendTrackedEmail(
+    payload,
+    email,
+    formSubmissionId,
+    billParticipantId,
+    undefined,
+    async () => {
+      const queuedAttachments = await storeAttachments(payload, attachmentsOf(email));
+      try {
+        await beforeQueued?.();
+      } catch (error) {
+        await deleteStoredAttachments(payload, queuedAttachments);
+        throw error;
+      }
+      return { queuedAttachments, queuedHeaders: readQueuedHeaders(email), queuedByHand: true };
+    },
+  );
+  if (result.rateLimited === true) await holdQueue(payload, result.outgoingEmailId);
+  return result;
+};
+
+/**
+ * Takes a mail out of the queue to send it, and says whether it was still there: the queue and
+ * a person resending the mail may reach for it at the same moment, and only one may send it.
+ */
+export const claimQueuedEmail = async (payload: Payload, id: string): Promise<boolean> => {
+  const claimed = await payload.update({
+    collection: 'outgoing-emails',
+    where: { and: [{ id: { equals: id } }, { deliveryStatus: { equals: 'queued' } }] },
+    data: { deliveryStatus: 'pending' },
+    depth: 0,
+  });
+  return claimed.docs.length > 0;
+};
+
+/**
  * A send takes at most a few minutes: the transport gives up on a silent socket after ten.
  * A form mail still `pending` after this was cut off, by a restart or a crash.
  */
@@ -497,28 +553,39 @@ const requeueAbandonedFormEmails = async (payload: Payload): Promise<number> => 
   return abandoned.docs.length;
 };
 
-type QueueClause = Record<string, { exists: boolean }>;
+type QueueClause = Record<string, { exists: boolean } | { equals: true } | { not_equals: true }>;
 
 /**
  * The order the queue sends in, first to last. Mails of a form come first: somebody submitted
- * it and waits for the answer. Bills come last. They are the one kind of mail that arrives by
+ * it and waits for the answer. Then what a person sent by hand, and after it what was
+ * scheduled. Bills come last. They are the one kind of mail that arrives by
  * the thousand, and a weekly report or a reminder queued behind them would otherwise wait for
  * days. Within one kind, the oldest goes first.
  */
 const QUEUE_ORDER: QueueClause[][] = [
   [{ formSubmission: { exists: true } }],
-  [{ formSubmission: { exists: false } }, { billParticipant: { exists: false } }],
-  [{ formSubmission: { exists: false } }, { billParticipant: { exists: true } }],
+  [{ formSubmission: { exists: false } }, { queuedByHand: { equals: true } }],
+  [
+    { formSubmission: { exists: false } },
+    { queuedByHand: { not_equals: true } },
+    { billParticipant: { exists: false } },
+  ],
+  [
+    { formSubmission: { exists: false } },
+    { queuedByHand: { not_equals: true } },
+    { billParticipant: { exists: true } },
+  ],
 ];
 
 const hasValue = (value: unknown): boolean => value !== undefined && value !== null;
 
 /** Where a mail stands in `QUEUE_ORDER`. */
 const queuePositionOf = (
-  email: Pick<OutgoingEmail, 'formSubmission' | 'billParticipant'>,
+  email: Pick<OutgoingEmail, 'formSubmission' | 'billParticipant' | 'queuedByHand'>,
 ): number => {
   if (hasValue(email.formSubmission)) return 0;
-  return hasValue(email.billParticipant) ? 2 : 1;
+  if (email.queuedByHand === true) return 1;
+  return hasValue(email.billParticipant) ? 3 : 2;
 };
 
 /** The oldest queued mails, at most as many as an hour's budget could ever send. */
@@ -542,7 +609,7 @@ const findQueued = async (
  */
 export const countQueuedAhead = async (
   payload: Payload,
-  email: Pick<OutgoingEmail, 'createdAt' | 'formSubmission' | 'billParticipant'>,
+  email: Pick<OutgoingEmail, 'createdAt' | 'formSubmission' | 'billParticipant' | 'queuedByHand'>,
 ): Promise<number> => {
   const position = queuePositionOf(email);
   const counts = await Promise.all(
@@ -605,11 +672,8 @@ export const drainEmailOutbox = async (
         break;
       }
 
-      await payload.update({
-        collection: 'outgoing-emails',
-        id: email.id,
-        data: { deliveryStatus: 'pending' },
-      });
+      // Somebody resent it since this run read the queue.
+      if (!(await claimQueuedEmail(payload, email.id))) continue;
 
       let delivered = false;
       try {

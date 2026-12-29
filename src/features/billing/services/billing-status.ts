@@ -332,7 +332,16 @@ export const ALLOWED_TRANSITIONS: Record<BillingStatus, readonly BillingStatus[]
   ],
   bill_sent: ['reminder_sent', 'paid', 'needs_manual_review', 'new', 'removed'],
   reminder_sent: ['bill_sent', 'paid', 'needs_manual_review', 'new', 'removed'],
-  needs_manual_review: ['new', 'bill_created', 'bill_sent', 'reminder_sent', 'paid', 'removed'],
+  // `bill_mail_pending` when an operator sends the bill again and its mail has to wait.
+  needs_manual_review: [
+    'new',
+    'bill_created',
+    'bill_mail_pending',
+    'bill_sent',
+    'reminder_sent',
+    'paid',
+    'removed',
+  ],
   // Settled. Reissuing would put a second bill against money already received, so the only
   // way on is a cancellation, after which the refund is the finance team's.
   paid: ['removed'],

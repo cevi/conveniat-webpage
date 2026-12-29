@@ -510,6 +510,16 @@ export const OutgoingEmails: CollectionConfig = {
       },
     },
     {
+      // Set on a mail a person sent by hand that had to wait for the mail server's limit. The
+      // queue sends it ahead of scheduled mail. See `sendEmailByHand`.
+      name: 'queuedByHand',
+      type: 'checkbox',
+      admin: {
+        hidden: true,
+        readOnly: true,
+      },
+    },
+    {
       name: 'createdAt',
       type: 'date',
       index: true,

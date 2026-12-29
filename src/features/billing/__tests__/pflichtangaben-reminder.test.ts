@@ -1,12 +1,10 @@
 jest.mock('@/lib/hitobito', () => ({
   HITOBITO_CONFIG: { baseUrl: 'https://db.cevi.test', apiToken: 'mock' },
 }));
-jest.mock('@/features/payload-cms/payload-cms/utils/send-tracked-email', () => ({
-  sendTrackedEmail: jest.fn(),
-}));
 // The weekly run queues its mails; only a reminder an operator sends by hand goes out directly.
 jest.mock('@/features/payload-cms/payload-cms/utils/email-outbox', () => ({
   queueBackgroundEmail: jest.fn(),
+  sendEmailByHand: jest.fn(),
 }));
 // The real adapter reaches Redis, which reads the validated environment at module load.
 jest.mock('@/features/billing/adapters/redis-run-lock.adapter', () => ({
@@ -23,8 +21,10 @@ import {
   selectOverdueParticipants,
   sendPflichtangabenReminders,
 } from '@/features/billing/services/pflichtangaben-reminder';
-import { queueBackgroundEmail } from '@/features/payload-cms/payload-cms/utils/email-outbox';
-import { sendTrackedEmail } from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
+import {
+  queueBackgroundEmail,
+  sendEmailByHand,
+} from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import type { BillParticipant } from '@/features/payload-cms/payload-types';
 import type { Payload } from 'payload';
 
@@ -375,8 +375,8 @@ describe('selectNotRecentlyReminded', () => {
 
 describe('sendPflichtangabenReminders', () => {
   beforeEach(() => {
-    (sendTrackedEmail as jest.Mock).mockReset();
-    (sendTrackedEmail as jest.Mock).mockResolvedValue({ success: true, outgoingEmailId: 'e1' });
+    (sendEmailByHand as jest.Mock).mockReset();
+    (sendEmailByHand as jest.Mock).mockResolvedValue({ success: true, outgoingEmailId: 'e1' });
     (queueBackgroundEmail as jest.Mock).mockReset();
     (queueBackgroundEmail as jest.Mock).mockResolvedValue({ success: true, outgoingEmailId: 'q1' });
     mockRelease.mockReset();
@@ -404,7 +404,7 @@ describe('sendPflichtangabenReminders', () => {
 
     expect(summary).toMatchObject({ sent: true, mailCount: 1, participantCount: 2, errors: [] });
     // Queued, not sent: the outgoing mail queue paces the weekly run.
-    expect(sendTrackedEmail).not.toHaveBeenCalled();
+    expect(sendEmailByHand).not.toHaveBeenCalled();
     expect(queueBackgroundEmail).toHaveBeenCalledTimes(1);
     const [, options, ids] = (queueBackgroundEmail as jest.Mock).mock.calls[0] as [
       unknown,
@@ -435,7 +435,7 @@ describe('sendPflichtangabenReminders', () => {
 
     const summary = await sendPflichtangabenReminders(payload, { force: true });
 
-    expect(sendTrackedEmail).not.toHaveBeenCalled();
+    expect(sendEmailByHand).not.toHaveBeenCalled();
     expect(queueBackgroundEmail).not.toHaveBeenCalled();
     expect(summary.sent).toBe(false);
     expect(summary.errors[0]).toContain('Hof Schlatt');
@@ -451,7 +451,7 @@ describe('sendPflichtangabenReminders', () => {
     const summary = await sendPflichtangabenReminders(payload);
 
     expect(summary.sent).toBe(false);
-    expect(sendTrackedEmail).not.toHaveBeenCalled();
+    expect(sendEmailByHand).not.toHaveBeenCalled();
     expect(queueBackgroundEmail).not.toHaveBeenCalled();
   });
 
@@ -465,7 +465,7 @@ describe('sendPflichtangabenReminders', () => {
 
     expect(summary).toMatchObject({ sent: true, mailCount: 1, participantCount: 1 });
     // Somebody is waiting for this one, so it does not go through the queue.
-    expect(sendTrackedEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmailByHand).toHaveBeenCalledTimes(1);
     expect(queueBackgroundEmail).not.toHaveBeenCalled();
     expect(updateGlobal).not.toHaveBeenCalled();
   });
@@ -477,7 +477,7 @@ describe('sendPflichtangabenReminders', () => {
 
     expect(summary.sent).toBe(false);
     expect(summary.reason).toContain('keine Pflichtangaben');
-    expect(sendTrackedEmail).not.toHaveBeenCalled();
+    expect(sendEmailByHand).not.toHaveBeenCalled();
     expect(queueBackgroundEmail).not.toHaveBeenCalled();
   });
 
@@ -500,7 +500,7 @@ describe('sendPflichtangabenReminders', () => {
   });
 
   it('does not count a mail that the SMTP server refused', async () => {
-    (sendTrackedEmail as jest.Mock).mockResolvedValue({
+    (sendEmailByHand as jest.Mock).mockResolvedValue({
       success: false,
       outgoingEmailId: 'e1',
       error: 'Connection refused',
@@ -522,8 +522,23 @@ describe('sendPflichtangabenReminders', () => {
     expect(warn).toHaveBeenCalled();
   });
 
+  it('counts a reminder that waits for the limit of the mail server as on its way', async () => {
+    (sendEmailByHand as jest.Mock).mockResolvedValue({
+      success: false,
+      rateLimited: true,
+      queued: true,
+      outgoingEmailId: 'e1',
+    });
+    const { payload, update } = mockPayload(settings, [participant({ id: 'a', eventId: '11' })]);
+
+    const summary = await sendPflichtangabenReminders(payload, { force: true, participantId: 'a' });
+
+    expect(summary).toMatchObject({ sent: true, mailCount: 1, queuedCount: 1, errors: [] });
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
   it.each([true, false])('logs the mail and not its recipients (sent: %s)', async (success) => {
-    (sendTrackedEmail as jest.Mock).mockResolvedValue({
+    (sendEmailByHand as jest.Mock).mockResolvedValue({
       success,
       outgoingEmailId: 'e1',
       ...(success ? {} : { error: '550 5.1.1 <muster.person@example.org> unknown user' }),
@@ -563,7 +578,7 @@ describe('sendPflichtangabenReminders', () => {
 
     const summary = await sendPflichtangabenReminders(payload, { force: true });
 
-    expect(sendTrackedEmail).not.toHaveBeenCalled();
+    expect(sendEmailByHand).not.toHaveBeenCalled();
     expect(queueBackgroundEmail).not.toHaveBeenCalled();
     expect(summary.mailCount).toBe(0);
   });
@@ -592,7 +607,7 @@ describe('sendPflichtangabenReminders', () => {
     });
 
     expect(summary).toMatchObject({ sent: false, duplicate: true, mailCount: 0, errors: [] });
-    expect(sendTrackedEmail).not.toHaveBeenCalled();
+    expect(sendEmailByHand).not.toHaveBeenCalled();
     expect(queueBackgroundEmail).not.toHaveBeenCalled();
     expect(info).toHaveBeenCalled();
   });
@@ -609,7 +624,7 @@ describe('sendPflichtangabenReminders', () => {
     expect(summary.sent).toBe(false);
     expect(summary.duplicate).toBeUndefined();
     expect(summary.errors).toEqual(['Es läuft bereits ein Erinnerungsversand.']);
-    expect(sendTrackedEmail).not.toHaveBeenCalled();
+    expect(sendEmailByHand).not.toHaveBeenCalled();
     expect(queueBackgroundEmail).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalled();
   });

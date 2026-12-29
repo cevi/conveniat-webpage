@@ -5,9 +5,14 @@ import {
   ANMELDESTATUS_WRITTEN_ACTION,
   revertAnmeldestatus,
   writeBackAnmeldestatus,
+  type AnmeldestatusWriteBackResult,
   type WriteBackParticipation,
 } from '@/features/billing/services/anmeldestatus-writeback';
-import { NEEDS_MANUAL_REVIEW } from '@/features/billing/services/billing-status';
+import {
+  canTransition,
+  describeRefusedTransition,
+  NEEDS_MANUAL_REVIEW,
+} from '@/features/billing/services/billing-status';
 import { isRoutine, type SyncHistoryEntry } from '@/features/billing/services/sync-history-summary';
 import type { BillParticipant, OutgoingEmail } from '@/features/payload-cms/payload-types';
 import type { Payload } from 'payload';
@@ -26,6 +31,18 @@ const AWAITING_BILL_STATUSES: ReadonlySet<string> = new Set([
   'reminder_sent',
   NEEDS_MANUAL_REVIEW,
 ]);
+
+/** Statuses that say the participant has the bill. A resend that waits does not change them. */
+const DELIVERED_BILL_STATUSES: ReadonlySet<string> = new Set(['bill_sent', 'reminder_sent']);
+
+/** Whether a mail was written before the current bill, and so carries one since replaced. */
+const isOfReplacedBill = (
+  email: Pick<OutgoingEmail, 'createdAt'>,
+  participant: Pick<BillParticipant, 'billCreatedDate'>,
+): boolean => {
+  const billCreated = participant.billCreatedDate ?? '';
+  return billCreated !== '' && Date.parse(email.createdAt) < Date.parse(billCreated);
+};
 
 const relationId = (relation: unknown): string | undefined => {
   if (typeof relation === 'string') return relation;
@@ -101,7 +118,8 @@ const isParkedOnlyFor = (history: readonly HistoryEntry[], emailId: string): boo
  *
  * From `bill_mail_pending`, the ordinary case. From `needs_manual_review` only when this very
  * mail parked the row and nothing else has come up since; the Cevi.DB then reads
- * "Rechnung gestellt" again. Every other row keeps the status an operator or a sync gave it.
+ * "Rechnung gestellt" again. A bill sent again by hand that had to wait keeps its status and
+ * gets the new date. Every other row keeps the status an operator or a sync gave it.
  *
  * The row is re-read here because the mail may leave days after it was queued, and the
  * history has grown since.
@@ -109,7 +127,7 @@ const isParkedOnlyFor = (history: readonly HistoryEntry[], emailId: string): boo
 export const markBillMailSent = async (
   payload: Payload,
   participantId: string,
-  email: Pick<OutgoingEmail, 'id' | 'to'>,
+  email: Pick<OutgoingEmail, 'id' | 'to' | 'queuedByHand'>,
   connect: ConnectCeviDB = connectWithStoredCookie,
 ): Promise<void> => {
   const participant = await payload.findByID({
@@ -130,6 +148,16 @@ export const markBillMailSent = async (
       id: participantId,
       context: { internal: true },
       data: { status: 'bill_sent', billSentDate: sentAt, syncHistory: [...history, sentEntry] },
+    });
+    return;
+  }
+
+  if (email.queuedByHand === true && DELIVERED_BILL_STATUSES.has(participant.status)) {
+    await payload.update({
+      collection: 'bill-participants',
+      id: participantId,
+      context: { internal: true },
+      data: { billSentDate: sentAt, syncHistory: [...history, sentEntry] },
     });
     return;
   }
@@ -191,14 +219,15 @@ export const markBillMailSent = async (
  *
  * Only the current bill counts. A mail of a bill that has since been replaced says nothing
  * about the new one, and once any mail of the current bill has arrived, the participant has
- * it, whatever a later or earlier attempt reports.
+ * it, whatever a later or earlier attempt reports. A resend by hand that failed in the queue is
+ * then only noted in the history, because nobody was at the screen to see it fail.
  *
  * The row is re-read, because a bounce arrives hours or days after the mail left.
  */
 export const markBillMailFailed = async (
   payload: Payload,
   participantId: string,
-  email: Pick<OutgoingEmail, 'id' | 'to' | 'createdAt'>,
+  email: Pick<OutgoingEmail, 'id' | 'to' | 'createdAt' | 'queuedByHand'>,
   connect: ConnectCeviDB = connectWithStoredCookie,
 ): Promise<void> => {
   const participant = await payload.findByID({
@@ -210,8 +239,8 @@ export const markBillMailFailed = async (
   });
   if (participant === null || !AWAITING_BILL_STATUSES.has(participant.status)) return;
 
+  if (isOfReplacedBill(email, participant)) return;
   const billCreated = participant.billCreatedDate ?? '';
-  if (billCreated !== '' && Date.parse(email.createdAt) < Date.parse(billCreated)) return;
 
   const delivered = await payload.find({
     collection: 'outgoing-emails',
@@ -227,7 +256,31 @@ export const markBillMailFailed = async (
     limit: 1,
     context: { internal: true },
   });
-  if (delivered.docs.length > 0) return;
+  if (delivered.docs.length > 0) {
+    if (email.queuedByHand !== true) return;
+    await payload.update({
+      collection: 'bill-participants',
+      id: participantId,
+      context: { internal: true },
+      data: {
+        // Sent again out of a review, it waited as `bill_mail_pending`, and no mail is left to end that.
+        ...(participant.status === BILL_MAIL_PENDING ? { status: 'bill_sent' } : {}),
+        syncHistory: [
+          ...historyOf(participant),
+          {
+            date: new Date().toISOString(),
+            action: `${MAIL_FAILED_ACTION_PREFIX}${email.to}`,
+            outgoingEmail: email.id,
+            reviewReason:
+              `Der erneute Versand an ${email.to} ist fehlgeschlagen. Eine frühere E-Mail mit ` +
+              `dieser Rechnung ist angekommen. Warum, steht im Zustellverlauf der ausgehenden ` +
+              `E-Mail ${email.id}.`,
+          },
+        ],
+      },
+    });
+    return;
+  }
 
   await parkAndRevert(
     payload,
@@ -279,6 +332,67 @@ export const markBillMailNotQueued = async (
   payload.logger.warn(
     `Bill mail for participant ${participantId} could not be queued; parked for manual review.`,
   );
+};
+
+/**
+ * Records that a bill an operator sent by hand waits in the outgoing queue, because the mail
+ * server had reached its limit, and tells the Cevi.DB "Rechnung gestellt" as the bulk run does.
+ *
+ * A bill the participant already has keeps its status: only the resend waits. Every other one
+ * becomes `bill_mail_pending`, which it leaves with its mail.
+ *
+ * Has to run before the mail is `queued`: the queue discards the mail of a bill that does not
+ * wait for one, see {@link staleBillMailReason}. Throws when the bill has nothing to wait for.
+ *
+ * @param email without `createdAt` for a mail written just now, for the current bill
+ */
+export const markBillMailQueuedByHand = async (
+  payload: Payload,
+  participantId: string,
+  email: Pick<OutgoingEmail, 'to'> & { createdAt?: string },
+  connect: ConnectCeviDB = connectWithStoredCookie,
+): Promise<AnmeldestatusWriteBackResult> => {
+  const participant = await payload.findByID({
+    collection: 'bill-participants',
+    id: participantId,
+    depth: 0,
+    context: { internal: true },
+  });
+  if (
+    email.createdAt !== undefined &&
+    isOfReplacedBill({ createdAt: email.createdAt }, participant)
+  ) {
+    throw new Error('The bill of this mail has been replaced.');
+  }
+  const status = DELIVERED_BILL_STATUSES.has(participant.status)
+    ? participant.status
+    : BILL_MAIL_PENDING;
+  if (!canTransition(participant.status, status)) {
+    throw new Error(describeRefusedTransition(participant.status, status));
+  }
+
+  const queuedAt = new Date().toISOString();
+  const writeBack = await writeBackAnmeldestatus(
+    await connect(payload),
+    participationOf(participant),
+    queuedAt,
+    payload.logger,
+  );
+  await payload.update({
+    collection: 'bill-participants',
+    id: participantId,
+    context: { internal: true },
+    data: {
+      status,
+      ...(writeBack.anmeldestatus === undefined ? {} : { anmeldestatus: writeBack.anmeldestatus }),
+      syncHistory: [
+        ...historyOf(participant),
+        { date: queuedAt, action: `bill_queued_for_${email.to}` },
+        ...writeBack.historyEntries,
+      ],
+    },
+  });
+  return writeBack;
 };
 
 /**
@@ -338,11 +452,13 @@ const parkAndRevert = async (
  *
  * A bill can wait in the queue for days. In that time the registration may have been
  * cancelled, parked for review or given a new bill, and the queued mail still carries the
- * old PDF. Anything but `bill_mail_pending` means the mail has been overtaken.
+ * old PDF. Anything but `bill_mail_pending` means the mail has been overtaken, except for a bill
+ * an operator sent again by hand: the participant has it, so its status says so while the
+ * resend waits.
  */
 export const staleBillMailReason = async (
   payload: Payload,
-  email: Pick<OutgoingEmail, 'billParticipant'>,
+  email: Pick<OutgoingEmail, 'billParticipant' | 'createdAt' | 'queuedByHand'>,
 ): Promise<string | undefined> => {
   const participantId = billParticipantIdOf(email);
   if (participantId === undefined) return undefined;
@@ -355,7 +471,11 @@ export const staleBillMailReason = async (
     context: { internal: true },
   });
   if (participant === null) return 'the registration no longer exists';
-  return participant.status === BILL_MAIL_PENDING
+  const isResend =
+    email.queuedByHand === true &&
+    DELIVERED_BILL_STATUSES.has(participant.status) &&
+    !isOfReplacedBill(email, participant);
+  return participant.status === BILL_MAIL_PENDING || isResend
     ? undefined
     : `the registration is now "${String(participant.status)}"`;
 };

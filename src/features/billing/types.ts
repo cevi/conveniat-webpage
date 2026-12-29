@@ -92,7 +92,10 @@ export interface SendSummary {
   relatedDocuments?: BillingAdminDocumentKey[];
   /** Bills sent on the spot, which is the single bill an operator asked for. */
   sentCount: number;
-  /** Bills a bulk run put into the outgoing mail queue. They leave from there. */
+  /**
+   * Bills in the outgoing mail queue, which they leave from: those of a bulk run, and a single
+   * one the mail server refused for its limit.
+   */
   queuedCount?: number;
   failedCount: number;
   errors: string[];
