@@ -1,7 +1,6 @@
 'use client';
 
 import type { LeaderNotes } from '@/features/schedule/api/viewer';
-import { useOnlineStatus } from '@/hooks/use-online-status';
 import type { RouterOutputs } from '@/trpc/client';
 import { useTRPC } from '@/trpc/client';
 import { isUnavailable, queryAvailability } from '@/utils/query-availability';
@@ -49,7 +48,6 @@ export const useLeaderNotes = (
   retry: () => void;
 } => {
   const trpc = useTRPC();
-  const isOnline = useOnlineStatus();
   const notesQuery = useQuery(
     trpc.schedule.getLeaderNotes.queryOptions(
       { id },
@@ -65,16 +63,15 @@ export const useLeaderNotes = (
   let leaderNotes = notesQuery.data;
   if (saved.data !== undefined && saved.dataUpdatedAt >= notesQuery.dataUpdatedAt) {
     // a block the programme got after the download is not in the saved answer
-    leaderNotes = saved.data?.[id] ?? (saved.data && hasLeaderSection ? undefined : null);
+    leaderNotes = saved.data?.[id] ?? (saved.data && hasLeaderSection ? notesQuery.data : null);
   }
 
+  const availability = queryAvailability(notesQuery);
   const isMissing = leaderNotes === undefined && hasLeaderSection && isLeader === true;
-  let missingLeaderNotes: 'offline' | 'error' | undefined;
-  if (isMissing && !isOnline) missingLeaderNotes = 'offline';
-  else if (isMissing) {
-    const availability = queryAvailability(notesQuery);
-    if (isUnavailable(availability)) missingLeaderNotes = availability;
-  }
 
-  return { leaderNotes, missingLeaderNotes, retry: () => void notesQuery.refetch() };
+  return {
+    leaderNotes,
+    missingLeaderNotes: isMissing && isUnavailable(availability) ? availability : undefined,
+    retry: () => void notesQuery.refetch(),
+  };
 };

@@ -13,9 +13,6 @@ jest.mock(
   () =>
     jest.requireActual<typeof import('@/trpc/test-trpc')>('@/trpc/test-trpc').mockTrpcClientModule,
 );
-jest.mock('@/hooks/use-online-status', () => ({
-  useOnlineStatus: (): boolean => onlineManager.isOnline(),
-}));
 
 const HOUR = 60 * 60 * 1000;
 const saved = { 'entry-1': { safety: 'Helm tragen.' } };
