@@ -19,6 +19,12 @@ const resendingLabel: StaticTranslationString = {
   fr: 'Envoi…',
 };
 
+const queuedMessage: StaticTranslationString = {
+  en: 'The mail server has reached its limit. The email is queued and will be sent automatically.',
+  de: 'Das Limit des Mailservers ist erreicht. Die E-Mail ist in der Warteschlange und wird automatisch versendet.',
+  fr: "La limite du serveur de messagerie est atteinte. L'e-mail est en file d'attente et sera envoyé automatiquement.",
+};
+
 export interface ResendEmailButtonProperties {
   fullAdminGroupIds?: number[];
 }
@@ -64,6 +70,7 @@ export const ResendEmailButton: React.FC<ResendEmailButtonProperties> = ({ fullA
 
       const data = (await response.json().catch(() => ({}))) as {
         success?: boolean;
+        queued?: boolean;
         error?: string;
       };
 
@@ -80,6 +87,8 @@ export const ResendEmailButton: React.FC<ResendEmailButtonProperties> = ({ fullA
         );
         // Reload page to show new status
         globalThis.location.reload();
+      } else if (data.queued === true) {
+        toast.info(queuedMessage[lang]);
       } else {
         toast.error(data.error ?? 'Failed to resend email');
       }

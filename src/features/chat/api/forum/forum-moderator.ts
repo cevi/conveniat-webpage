@@ -17,8 +17,8 @@ export interface ForumUser {
  * Why someone may change a post they did not write. Besides `FORUM_ZENTRALE_ROLES`, the
  * forum's rights come from three places that are no role: the topic's chat membership (its
  * Kernteam are owners and admins), the piket schedule, and an open forward of the post.
- * AGENTS.md records this as the deliberate exception to "every right comes from a role", next
- * to chat membership.
+ * docs/agents/access-and-audit.md records this as the deliberate exception to "every right comes
+ * from a role", next to chat membership.
  */
 export type ForumModerator =
   | { capacity: 'AUTOMATIC' }

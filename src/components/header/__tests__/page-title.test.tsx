@@ -38,6 +38,12 @@ describe('the title in the header', () => {
     [['(app-pages)', 'app', 'map'], 'Lagerplatz', 'Terrain du camp', 'Campsite'],
     [['(app-pages)', 'app', 'chat', '0f6c', 'details'], 'Chats', 'Conversations', 'Chats'],
     [['(app-pages)', 'app', 'emergency'], 'Notfall', 'Urgence', 'Emergency'],
+    [
+      ['(app-pages)', 'app', 'emergency', 'practice'],
+      'Alarm üben',
+      'S’exercer à l’alerte',
+      'Practise the alarm',
+    ],
     [['(app-pages)', 'app', 'settings'], 'Einstellungen', 'Paramètres', 'Settings'],
     [
       ['(app-pages)', 'app', 'material', 'ausgeben'],

@@ -35,6 +35,9 @@ const labels = {
   figuresSub: { de: 'Neues über …', en: 'News about …', fr: 'Du nouveau sur …' },
   challenges: { de: 'Challenges', en: 'Challenges', fr: 'Défis' },
   challengesSub: { de: 'Stadtleben, Freizeit', en: 'Stadtleben, free time', fr: 'Temps libre' },
+  draft: { de: 'Entwurf', en: 'draft', fr: 'brouillon' },
+  changed: { de: 'geändert', en: 'changed', fr: 'modifié' },
+  untitled: { de: 'Ohne Titel', en: 'Untitled', fr: 'Sans titre' },
   visible: { de: 'sichtbar', en: 'visible', fr: 'visible' },
   noStory: { de: 'keine Story', en: 'no story', fr: 'pas d’histoire' },
   link: { de: 'verknüpfen', en: 'link', fr: 'lier' },
@@ -88,17 +91,30 @@ const fromPickerValue = (value: Date): Date | undefined =>
 const atCampTime = (dayKey: string, minutes: number): string | undefined =>
   campInstantOf(dayKey, minutes)?.toISOString();
 
-/** Whether a card is visible yet, or from when. */
-const VisibilityPill: React.FC<{ card: BoardCard; locale: Locale }> = ({ card, locale }) =>
-  card.isVisible || card.visibleFrom === undefined ? (
-    <Pill size="small" pillStyle="light" className="text-xs">
-      {labels.visible[locale]}
-    </Pill>
-  ) : (
-    <Pill size="small" className="text-xs" pillStyle="light-gray">
-      {formatStoryMoment(card.visibleFrom, locale)}
-    </Pill>
+/** Whether a card is in the app yet, or from when, and whether the app lags behind it. */
+const StatePills: React.FC<{ card: BoardCard; locale: Locale }> = ({ card, locale }) => {
+  if (!card.isPublished) {
+    return (
+      <Pill size="small" pillStyle="warning" className="text-xs">
+        {labels.draft[locale]}
+      </Pill>
+    );
+  }
+  return (
+    <>
+      <Pill size="small" pillStyle={card.isVisible ? 'light' : 'light-gray'} className="text-xs">
+        {card.isVisible || card.visibleFrom === undefined
+          ? labels.visible[locale]
+          : formatStoryMoment(card.visibleFrom, locale)}
+      </Pill>
+      {card.hasUnpublishedChanges && (
+        <Pill size="small" pillStyle="warning" className="text-xs">
+          {labels.changed[locale]}
+        </Pill>
+      )}
+    </>
   );
+};
 
 /** Refreshes the board after a document was saved or deleted in a drawer. */
 const useRefreshBoard = (): (() => void) => {
@@ -131,7 +147,9 @@ const Card: React.FC<{ card: BoardCard; locale: Locale }> = ({ card, locale }) =
             <span className="block font-semibold">{card.figureName}</span>
           )}
           <span className={cn({ 'font-semibold': card.figureName === undefined })}>
-            {card.title}
+            {card.title === '' && (card.figureName ?? '') === ''
+              ? labels.untitled[locale]
+              : card.title}
           </span>
         </button>
         {card.figureNames.length > 0 && (
@@ -140,7 +158,7 @@ const Card: React.FC<{ card: BoardCard; locale: Locale }> = ({ card, locale }) =
           </p>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-(--theme-elevation-600)">
-          <VisibilityPill card={card} locale={locale} />
+          <StatePills card={card} locale={locale} />
           {card.linkedBlocks > 0 && (
             <span className="inline-flex items-center gap-1">
               <CalendarDays className="size-3" aria-hidden />
@@ -160,17 +178,15 @@ const useCreateDrawer = (
   initialData: Record<string, unknown>,
 ): [drawer: React.ReactNode, open: () => void] => {
   const refresh = useRefreshBoard();
-  const [DocumentDrawer, , { openDrawer, closeDrawer }] = useDocumentDrawer({ collectionSlug });
+  const [DocumentDrawer, , { openDrawer }] = useDocumentDrawer({ collectionSlug });
   return [
     <DocumentDrawer
       key={collectionSlug}
       initialData={initialData}
-      // stay on the board: back to it with the new card, not to the document's own page
+      // stay on the board, not on to the document's own page
       redirectAfterCreate={false}
-      onSave={() => {
-        closeDrawer();
-        refresh();
-      }}
+      // every keystroke is saved as a draft, so a save does not mean that somebody is done
+      onSave={refresh}
     />,
     openDrawer,
   ];
@@ -275,7 +291,7 @@ const AddMenu: React.FC<{
 
 const Block: React.FC<{ block: BoardBlock; locale: Locale }> = ({ block, locale }) => {
   const refresh = useRefreshBoard();
-  const [DocumentDrawer, , { openDrawer, closeDrawer }] = useDocumentDrawer({
+  const [DocumentDrawer, , { openDrawer }] = useDocumentDrawer({
     collectionSlug: 'story-events',
   });
   const isLinked = block.storyTitles.length > 0;
@@ -315,10 +331,7 @@ const Block: React.FC<{ block: BoardBlock; locale: Locale }> = ({ block, locale 
             : { visibleFrom: block.newEvent.visibleFrom }),
         }}
         redirectAfterCreate={false}
-        onSave={() => {
-          closeDrawer();
-          refresh();
-        }}
+        onSave={refresh}
       />
     </div>
   );

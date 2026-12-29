@@ -2,7 +2,6 @@
 
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/buttons/button';
-import { bandUidOf, isBandLink } from '@/features/wristbands/band-link';
 import { personDetails } from '@/features/wristbands/components/band-labels';
 import { ScanNoticeBox } from '@/features/wristbands/components/scan-notice-box';
 import type { GiveStep } from '@/features/wristbands/hooks/use-give-band';
@@ -12,6 +11,7 @@ import { translate } from '@/features/wristbands/texts';
 import type { HofPerson, HofWristbandList } from '@/features/wristbands/types';
 import { claimAppLinks } from '@/hooks/use-app-webview-navigate';
 import type { Locale } from '@/types/types';
+import { bandUidOf, isBandLink } from '@/utils/band-link';
 import { cn } from '@/utils/tailwindcss-override';
 import { Check, ChevronRight, Loader2, Nfc, RefreshCw } from 'lucide-react';
 import type React from 'react';

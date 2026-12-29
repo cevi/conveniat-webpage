@@ -1,9 +1,11 @@
+import type { PublishingStatusType } from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/type';
+import type { RawStory } from '@/features/story/api/published-story';
 import type {
   RawStoryChallenge,
   RawStoryEvent,
   RawStoryFigure,
 } from '@/features/story/api/story-visibility';
-import { hasAppeared, idOf } from '@/features/story/api/story-visibility';
+import { idOf, visibleStoryAt } from '@/features/story/api/story-visibility';
 import { storyDayKeyOf } from '@/features/story/utils/story-time';
 import { campInstantOf } from '@/utils/camp-clock';
 
@@ -17,8 +19,12 @@ export interface BoardCard {
   /** the figure's name, for a section of what is known about it */
   figureName?: string;
   visibleFrom: string | undefined;
-  /** appeared at the moment the board shows */
+  /** in the app from its time on; what is not published stays hidden, whatever its time */
+  isPublished: boolean;
+  /** Leitende see it at the moment the board shows */
   isVisible: boolean;
+  /** published, and changed since in a language that is published */
+  hasUnpublishedChanges: boolean;
   linkedBlocks: number;
   figureNames: string[];
 }
@@ -40,6 +46,14 @@ export interface BoardColumn {
   figureNews: BoardCard[];
   challenges: BoardCard[];
 }
+
+/** An entry as the story team last saved it, published or not. */
+type Draft<Entry> = Entry & { publishingStatus?: unknown };
+
+const hasUnpublishedChanges = ({ publishingStatus }: Draft<object>): boolean =>
+  Object.values((publishingStatus ?? {}) as PublishingStatusType).some(
+    ({ published, pendingChanges }) => published && pendingChanges,
+  );
 
 export interface RawScheduleBlock {
   id: string;
@@ -83,20 +97,23 @@ const daysBetween = (first: string, last: string): string[] => {
 
 /**
  * The Story-Board: one column per camp day, the backstory first, with the Rollenspiel blocks of
- * the programme, the events, the news about figures and the challenges of each day. `asOf` is
- * the moment the board pretends it is, to check what Leitende would see then.
+ * the programme, the events, the news about figures and the challenges of each day. The cards show
+ * the drafts, which is what the story team works on. `asOf` is the moment the board pretends it is:
+ * what Leitende would see then comes from the `published` story, by the rules of the app.
  */
 export const buildStoryBoard = ({
   events,
   figures,
   challenges,
+  published,
   blocks,
   programmeDates,
   asOf,
 }: {
-  events: RawStoryEvent[];
-  figures: RawStoryFigure[];
-  challenges: RawStoryChallenge[];
+  events: Draft<RawStoryEvent>[];
+  figures: Draft<RawStoryFigure>[];
+  challenges: Draft<RawStoryChallenge>[];
+  published: RawStory;
   blocks: RawScheduleBlock[];
   /** the dates of the programme's first and last block: every day between gets a column */
   programmeDates?: { first: string | null | undefined; last: string | null | undefined };
@@ -119,6 +136,39 @@ export const buildStoryBoard = ({
   if (programmeStart !== undefined && programmeEnd !== undefined) {
     for (const day of daysBetween(programmeStart, programmeEnd)) column(day);
   }
+  const visible = visibleStoryAt(published, asOf);
+  const publishedById = new Map(
+    [...published.events, ...published.figures, ...published.challenges].map((entry) => [
+      entry.id,
+      entry,
+    ]),
+  );
+  const visibleIds = new Set(
+    [
+      ...visible.events,
+      ...visible.figures,
+      ...visible.challenges,
+      ...visible.figures.flatMap((figure) => figure.knowledge),
+    ].map(({ id }) => id),
+  );
+  const publishedSections = new Map(
+    published.figures
+      .flatMap((figure) => figure.knowledge ?? [])
+      .map((section) => [section.id ?? '', section]),
+  );
+  /** What a card says of its entry; the time is the one that counts in the app. */
+  const stateOf = (
+    entry: Draft<{ id: string; visibleFrom?: string | null }>,
+  ): Pick<BoardCard, 'visibleFrom' | 'isPublished' | 'isVisible' | 'hasUnpublishedChanges'> => {
+    const live = publishedById.get(entry.id);
+    return {
+      visibleFrom: (live ?? entry).visibleFrom ?? undefined,
+      isPublished: live !== undefined,
+      isVisible: visibleIds.has(entry.id),
+      hasUnpublishedChanges: live !== undefined && hasUnpublishedChanges(entry),
+    };
+  };
+
   const figureName = new Map(figures.map((figure) => [figure.id, figure.name ?? '']));
   const namesOf = (references: RawStoryEvent['figures']): string[] =>
     (references ?? []).flatMap((reference) => figureName.get(idOf(reference) ?? '') ?? []);
@@ -130,8 +180,7 @@ export const buildStoryBoard = ({
       collection: 'story-events',
       id: event.id,
       title: event.title ?? '',
-      visibleFrom: event.visibleFrom ?? undefined,
-      isVisible: hasAppeared(event.visibleFrom, asOf),
+      ...stateOf(event),
       linkedBlocks: (event.scheduleEntries ?? []).length,
       figureNames: namesOf(event.figures),
     });
@@ -155,8 +204,7 @@ export const buildStoryBoard = ({
         id: figure.id,
         title: figure.role ?? '',
         figureName: figure.name ?? '',
-        visibleFrom: figure.visibleFrom ?? undefined,
-        isVisible: hasAppeared(figure.visibleFrom, asOf),
+        ...stateOf(figure),
         linkedBlocks: 0,
         figureNames: [],
       });
@@ -174,10 +222,10 @@ export const buildStoryBoard = ({
         title: section.text ?? '',
         figureName: figure.name ?? '',
         visibleFrom: visibleFrom ?? undefined,
-        isVisible:
-          hasAppeared(visibleFrom, asOf) &&
-          hasAppeared(figure.visibleFrom, asOf) &&
-          (event === undefined || hasAppeared(event.visibleFrom, asOf)),
+        isPublished: publishedSections.has(section.id ?? ''),
+        isVisible: visibleIds.has(section.id ?? ''),
+        // said once, on the card of the figure
+        hasUnpublishedChanges: false,
         linkedBlocks: 0,
         figureNames: [],
       });
@@ -191,8 +239,7 @@ export const buildStoryBoard = ({
       collection: 'story-challenges',
       id: challenge.id,
       title: challenge.title ?? '',
-      visibleFrom: challenge.visibleFrom ?? undefined,
-      isVisible: hasAppeared(challenge.visibleFrom, asOf),
+      ...stateOf(challenge),
       linkedBlocks: (challenge.scheduleEntries ?? []).length,
       figureNames: figureName.has(idOf(challenge.from) ?? '')
         ? [figureName.get(idOf(challenge.from) ?? '') ?? '']

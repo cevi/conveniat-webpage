@@ -18,6 +18,7 @@ export const PublishingStatusBadges: React.FC<{
           key={locale}
           published={status.published}
           pendingChanges={status.pendingChanges}
+          outdated={status.outdated}
           label={locale}
         />
       ))}

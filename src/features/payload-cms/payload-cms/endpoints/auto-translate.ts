@@ -5,10 +5,16 @@ import {
 } from '@/features/payload-cms/payload-cms/services/field-introspection';
 import {
   translateLexicalRichText,
-  translateTexts,
+  translateTextsKeepingNames,
 } from '@/features/payload-cms/payload-cms/services/google-translate';
-import type { PayloadHandler } from 'payload';
+import type { PayloadHandler, PayloadRequest } from 'payload';
 import { APIError } from 'payload';
+
+/**
+ * The names a translation leaves as they are, for a collection that has some. It is set as
+ * `custom.namesToKeep` and applies to text and textarea fields, not to rich text.
+ */
+export type NamesToKeep = (request: PayloadRequest) => Promise<string[]>;
 
 // Deep object traversal modifying localized values in-place
 async function translateData(
@@ -16,6 +22,7 @@ async function translateData(
   paths: LocalizedFieldReference[],
   targetLang: string,
   sourceLang: string,
+  namesToKeep: string[],
 ): Promise<Record<string, unknown>> {
   // Precompute a lookup map for translatable paths
   const pathMap = new Map<string, LocalizedFieldReference>();
@@ -78,7 +85,7 @@ async function translateData(
   // Batch translate all plaintext fields
   if (plainTextFields.length > 0) {
     const texts = plainTextFields.map((f) => f.text);
-    const results = await translateTexts(texts, targetLang, sourceLang);
+    const results = await translateTextsKeepingNames(texts, targetLang, sourceLang, namesToKeep);
     for (const [index, plainTextField] of plainTextFields.entries()) {
       plainTextField.obj[plainTextField.key] =
         results[index]?.translatedText ?? plainTextField.text;
@@ -88,6 +95,10 @@ async function translateData(
   return data;
 }
 
+/**
+ * Translates the draft of one language into another and saves the result as a draft. An editor
+ * proofreads it and publishes it, so nothing a machine wrote goes live by itself.
+ */
 export const autoTranslateHandler: PayloadHandler = async (request) => {
   try {
     request.context['autoTranslating'] = true;
@@ -130,7 +141,7 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
     // update, and nothing else. Without it the endpoint read and overwrote any document of any
     // collection by id, the users and the billing included.
 
-    // Fetch the document in the SOURCE locale
+    // The draft in the SOURCE locale: what the editor sees in the form, published or not
 
     const sourceData = await payload.findByID({
       req: request,
@@ -138,6 +149,7 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
       collection: collection as never,
       id: id,
       locale: sourceLocale,
+      draft: true,
       depth: 0,
     });
 
@@ -149,6 +161,9 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
       collection: collection as never,
       id: id,
       locale: targetLocale,
+      // the status of the source is not the status of a target that was never saved
+      fallbackLocale: false,
+      draft: true,
       depth: 0,
     });
 
@@ -167,13 +182,23 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
     };
 
     // Let's actually execute the deep translation
-    await translateData(fieldsToTranslate, localizedFieldPaths, targetLocale, sourceLocale);
+    const readNamesToKeep = collectionConfig.custom['namesToKeep'] as NamesToKeep | undefined;
+    await translateData(
+      fieldsToTranslate,
+      localizedFieldPaths,
+      targetLocale,
+      sourceLocale,
+      (await readNamesToKeep?.(request)) ?? [],
+    );
 
     // Keep the target locale's existing publishing status unchanged
     fieldsToTranslate['_localized_status'] = currentStatus;
 
     // Ensure the internal _locale field matches the target
     fieldsToTranslate['_locale'] = targetLocale;
+
+    // A published document would publish the translation, and the drafts of every language with it
+    fieldsToTranslate['_status'] = 'draft';
 
     // Save back to the payload using the TARGET locale
     const result = await payload.update({
@@ -182,6 +207,7 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
       collection: collection as never,
       id: id,
       locale: targetLocale as never,
+      draft: true,
       data: fieldsToTranslate as never,
     });
 

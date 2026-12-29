@@ -1,5 +1,11 @@
 import type { PublishingStatusType } from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/type';
+import {
+  fingerprintGermanText,
+  TRANSLATED_FROM,
+} from '@/features/payload-cms/payload-cms/hooks/outdated-translations';
 import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
+import { getLocalizedFieldPaths } from '@/features/payload-cms/payload-cms/services/field-introspection';
+import { bookkeepingAdmin } from '@/features/payload-cms/payload-cms/shared-fields/bookkeeping-admin';
 import { replaceInlinedDocumentWithDocumentId } from '@/features/payload-cms/payload-cms/utils/link-field-logic';
 import type { Config } from '@/features/payload-cms/payload-types';
 import type {
@@ -10,6 +16,7 @@ import type {
   GlobalConfig,
   GlobalSlug,
   JSONField,
+  Field as PayloadField,
   Tab,
 } from 'payload';
 
@@ -123,6 +130,7 @@ const ignoredFields = new Set([
   '_localized_status',
   '_locale',
   '_disable_unpublishing',
+  TRANSLATED_FROM,
   STORED_PUBLISHING_STATUS,
   'internalPageName',
   'internalStatus',
@@ -415,26 +423,45 @@ const localeStates = (
   originalDocument: PayloadDocument,
   draftDocument: PayloadDocument,
 ): PublishingStatusType => {
-  const getLocaleState = (
-    locale: Config['locale'],
-  ): {
-    pendingChanges: boolean;
-    published: boolean;
-  } => ({
-    pendingChanges: hasDiffs(locale, fieldDefinition, draftDocument, originalDocument),
+  const getLocaleState = (locale: Config['locale']): PublishingStatusType[string] => {
     // A locale that was never saved has no entry, e.g. `en` on a konekta document.
-    published:
+    const published =
       (
         originalDocument['_localized_status']?.[locale] as unknown as
           { published?: boolean } | undefined
-      )?.published === true,
-  });
+      )?.published === true;
+    return {
+      pendingChanges: hasDiffs(locale, fieldDefinition, draftDocument, originalDocument),
+      published,
+      ...(published && isOutdated(locale, fieldDefinition, originalDocument, draftDocument)
+        ? { outdated: true }
+        : {}),
+    };
+  };
 
   return {
     de: getLocaleState(LOCALE.DE),
     en: getLocaleState(LOCALE.EN),
     fr: getLocaleState(LOCALE.FR),
   };
+};
+
+/**
+ * Whether German has changed since a translation was published. A translation published ahead of
+ * the German draft it was made from is not outdated, so both German texts count.
+ */
+const isOutdated = (
+  locale: Config['locale'],
+  fieldDefinition: Field[],
+  originalDocument: PayloadDocument,
+  draftDocument: PayloadDocument,
+): boolean => {
+  const translatedFrom = originalDocument[TRANSLATED_FROM]?.[locale];
+  if (locale === LOCALE.DE || typeof translatedFrom !== 'string') return false;
+  const references = getLocalizedFieldPaths(fieldDefinition as unknown as PayloadField[]);
+  return [originalDocument, draftDocument].every(
+    (document_) => fingerprintGermanText(references, document_) !== translatedFrom,
+  );
 };
 
 /** The status shown while it cannot be worked out, e.g. for a document without a draft yet. */
@@ -494,7 +521,7 @@ export const getPublishingStatusGlobal =
 export const storedPublishingStatusField: JSONField = {
   name: STORED_PUBLISHING_STATUS,
   type: 'json',
-  admin: { disabled: true },
+  admin: bookkeepingAdmin,
   access: {
     create: () => false,
     update: () => false,

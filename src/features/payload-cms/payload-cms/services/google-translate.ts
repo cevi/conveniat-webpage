@@ -127,6 +127,41 @@ export async function translateTexts(
   return results;
 }
 
+const escapeRegExp = (text: string): string =>
+  text.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
+
+/**
+ * Translates plain texts and leaves the given names as they are, like «Greif», which is a house
+ * of the camp and no bird of prey. Google keeps what is marked in HTML, so the texts travel as HTML.
+ */
+export async function translateTextsKeepingNames(
+  texts: string[],
+  targetLang: string,
+  sourceLang: string,
+  names: string[],
+): Promise<TranslateResult[]> {
+  // the longest first, so «Der rote Ritter» is not cut into «Ritter» and the rest
+  const kept = names
+    .map((name) => escapeHTML(name.trim()))
+    .filter((name) => name !== '')
+    .toSorted((a, b) => b.length - a.length);
+  if (kept.length === 0) return translateTexts(texts, targetLang, sourceLang);
+
+  const pattern = new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(?:${kept.map((name) => escapeRegExp(name)).join('|')})(?![\p{L}\p{N}])`,
+    'gu',
+  );
+  const marked = texts.map((text) =>
+    escapeHTML(text).replaceAll(pattern, '<span translate="no">$&</span>').replaceAll('\n', '<br>'),
+  );
+  const results = await translateTexts(marked, targetLang, sourceLang, 'html');
+  return results.map(({ translatedText }) => ({
+    translatedText: decodeHTMLEntities(
+      translatedText.replaceAll(/ *<br ?\/?> */g, '\n').replaceAll(/<[^>]*>/g, ''),
+    ),
+  }));
+}
+
 export interface LexicalNode {
   type?: string;
   text?: string;

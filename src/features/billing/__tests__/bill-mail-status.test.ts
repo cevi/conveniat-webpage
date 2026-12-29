@@ -1,6 +1,7 @@
 import {
   markBillMailFailed,
   markBillMailNotQueued,
+  markBillMailQueuedByHand,
   markBillMailSent,
   staleBillMailReason,
 } from '@/features/billing/services/bill-mail-status';
@@ -412,26 +413,117 @@ describe('staleBillMailReason', () => {
   it('lets the mail of a bill that is still waiting for it go out', async () => {
     const { payload } = payloadDouble({ status: 'bill_mail_pending' });
 
-    expect(await staleBillMailReason(payload, { billParticipant: 'p1' })).toBeUndefined();
+    expect(await staleBillMailReason(payload, { ...mail, billParticipant: 'p1' })).toBeUndefined();
   });
 
   it('stops the mail of a registration that was cancelled while it waited', async () => {
     const { payload } = payloadDouble({ status: 'removed' });
 
-    expect(await staleBillMailReason(payload, { billParticipant: 'p1' })).toContain('removed');
+    expect(await staleBillMailReason(payload, { ...mail, billParticipant: 'p1' })).toContain(
+      'removed',
+    );
   });
 
   it('stops the mail of a registration that no longer exists', async () => {
     const { payload } = payloadDouble(null);
 
     expect(
-      await staleBillMailReason(payload, { billParticipant: { id: 'p1' } as never }),
+      await staleBillMailReason(payload, { ...mail, billParticipant: { id: 'p1' } as never }),
     ).toContain('no longer exists');
   });
 
   it('has no opinion on a mail that is not a bill', async () => {
     const { payload } = payloadDouble(null);
 
-    expect(await staleBillMailReason(payload, {})).toBeUndefined();
+    expect(await staleBillMailReason(payload, mail)).toBeUndefined();
   });
+});
+
+describe('a bill sent by hand that has to wait in the queue', () => {
+  const byHand = { ...mail, queuedByHand: true };
+
+  it.each(['bill_created', 'bill_mail_pending', 'needs_manual_review'])(
+    'waits for its mail when it was "%s", and the Cevi.DB is told',
+    async (status) => {
+      const { payload, row } = payloadDouble({
+        ...registration,
+        anmeldestatus: 'erfasst durch AVP',
+        status,
+        syncHistory: [],
+      });
+
+      await markBillMailQueuedByHand(payload, 'p1', mail, ceviDB(WRITTEN).connect);
+
+      expect(row.status).toBe('bill_mail_pending');
+      expect(row.anmeldestatus).toBe('Rechnung gestellt');
+      expect(actionsOf(row)).toEqual([
+        'bill_queued_for_eltern@example.com',
+        'anmeldestatus_written_to_cevidb',
+      ]);
+    },
+  );
+
+  it.each(['bill_sent', 'reminder_sent'])(
+    'stays "%s", waits without being discarded, and gets the new date',
+    async (status) => {
+      const { payload, row } = payloadDouble({ ...registration, status, syncHistory: [] });
+
+      await markBillMailQueuedByHand(payload, 'p1', mail, ceviDB(WRITTEN).connect);
+      expect(row.status).toBe(status);
+      expect(
+        await staleBillMailReason(payload, { ...byHand, billParticipant: 'p1' }),
+      ).toBeUndefined();
+
+      await markBillMailSent(payload, 'p1', byHand);
+      expect(row.status).toBe(status);
+      expect(typeof row.billSentDate).toBe('string');
+      expect(actionsOf(row)).toContain('bill_sent_to_eltern@example.com');
+    },
+  );
+
+  it.each(['paid', 'removed', 'new'])(
+    'is refused when the registration is "%s"',
+    async (status) => {
+      const { payload, update } = payloadDouble({ ...registration, status });
+
+      await expect(
+        markBillMailQueuedByHand(payload, 'p1', mail, ceviDB(WRITTEN).connect),
+      ).rejects.toThrow();
+      expect(update).not.toHaveBeenCalled();
+      expect(await staleBillMailReason(payload, { ...byHand, billParticipant: 'p1' })).toContain(
+        status,
+      );
+    },
+  );
+
+  it('is refused and discarded when the bill has been replaced since', async () => {
+    const { payload, update } = payloadDouble({
+      ...registration,
+      status: 'bill_sent',
+      billCreatedDate: '2027-01-11T08:00:00.000Z',
+    });
+
+    await expect(
+      markBillMailQueuedByHand(payload, 'p1', mail, ceviDB(WRITTEN).connect),
+    ).rejects.toThrow('replaced');
+    expect(update).not.toHaveBeenCalled();
+    expect(await staleBillMailReason(payload, { ...byHand, billParticipant: 'p1' })).toBeDefined();
+  });
+
+  it.each(['bill_sent', 'bill_mail_pending'])(
+    'notes a failed resend and reads as sent when an earlier mail arrived (from "%s")',
+    async (status) => {
+      const { payload, row } = payloadDouble({ ...registration, status, syncHistory: [written] }, [
+        { id: 'mail-0' },
+      ]);
+      const { connect } = ceviDB(REVERTED);
+
+      await markBillMailFailed(payload, 'p1', byHand, connect);
+
+      expect(row.status).toBe('bill_sent');
+      expect(row.syncHistory?.at(-1)?.reviewReason).toContain('erneute Versand');
+      // the participant has the bill, so the Cevi.DB keeps saying so
+      expect(connect).not.toHaveBeenCalled();
+    },
+  );
 });
