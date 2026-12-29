@@ -1,10 +1,10 @@
 # conveniat27
 
-conveniat27 is the website and the app of the conveniat27 camp. One Next.js 16 App Router
-deployment serves the public site, the installed PWA, and the Payload CMS admin panel that editors
-use to write the content. The same codebase ships a second time as konekta, built from `main` and
-dispatched to `cevi/konekta-webpage` by `.github/workflows/konekta-build.yml`, with fewer locales
-and a different set of feature flags.
+conveniat27 is the website and the app of the conveniat27 camp. One Next.js 16 App Router deployment
+serves the public site, the installed PWA, and the Payload CMS admin panel that editors use to write
+the content. The same codebase ships a second time as konekta, built from every release and
+dispatched to `cevi/konekta-webpage` by `.github/workflows/konekta-build.yml`, in German and French
+only and with a different set of feature flags.
 
 ## A note from the maintainer
 
@@ -18,8 +18,8 @@ boundary; feature code and components stay boring.
 When a CMS-shaped question comes up and the answer changes the data model, ask me instead of
 guessing. Editors live with that decision for years and a migration is expensive.
 
-Logging and tracing are part of the product. I have spent real evenings reading Loki because
-someone logged at the wrong level.
+Logging and tracing are part of the product. I have spent real evenings reading Loki because someone
+logged at the wrong level.
 
 Users run this on cheap phones over camp wifi, often with no signal. Weigh every dependency,
 animation and round trip against that.
@@ -28,24 +28,27 @@ If a rule here fights the task in front of you, say so and ask. Do not break it 
 
 ## Read before you start
 
-These files hold the rules for one area each. Before you plan or write anything in an area, read
-its file in full. Where this file touches the same topic, it gives only the headline.
+These files hold the rules for one area each. Before you plan or write anything in an area, read its
+file in full. Where this file touches the same topic, it gives only the headline.
 
 - **Camp words.** Before German text, a CMS label, or a camp term like Hof, AVP, LVZ or Kernteam:
   [camp-glossary.md](docs/agents/camp-glossary.md).
-- **App screens.** Before you build or change a screen of the app or the website:
+- **App screens.** Before you build or change a screen of the app:
   [design-app.md](docs/agents/design-app.md).
-- **Admin panel.** Before you build or change a page, panel or field component in `/admin`:
-  [design-admin.md](docs/agents/design-admin.md).
-- **Rights and audit log.** Before you touch a role, an access rule, `access-grants`, an MCP key or
-  tool, the audit log, a billing export, or who sees what in a chat or the forum:
+- **Admin panel.** Before you build or change anything an editor sees in `/admin`, like a page, a
+  panel, a field, a list cell or an edit view: [design-admin.md](docs/agents/design-admin.md).
+- **Rights and audit log.** Before you add a collection or a global, a field that holds personal data
+  or a credential, or an endpoint that returns billing data, and before you touch a role, an access
+  rule, a hook that hides a field, an MCP key or tool, the audit log, or a procedure that reads,
+  counts, pushes or changes chat messages or forum posts:
   [access-and-audit.md](docs/agents/access-and-audit.md).
 - **Payload patches.** Before you change a collection, global, block, field or plugin option, or
   the Payload version: [payload-patches.md](docs/agents/payload-patches.md).
-- **Server code.** Before you add or change an error a router throws, a metric, or a browser upload:
-  [server-code.md](docs/agents/server-code.md).
-- **Releases and `/konzepte`.** Before you prepare a release, or write a page, a screenshot or a GIF
-  for a concept or an Anleitung: [concepts-and-releases.md](docs/agents/concepts-and-releases.md).
+- **Server code.** Before you add or change an error a router throws or a component shows, a metric,
+  or a browser upload: [server-code.md](docs/agents/server-code.md).
+- **Releases and `/konzepte`.** Before you prepare a release, change a CI workflow or
+  `src/features/concepts`, or write a page, a screenshot or a GIF for a concept or an Anleitung:
+  [concepts-and-releases.md](docs/agents/concepts-and-releases.md).
 - **Native app.** Before you test the native app, the PWA on Android, or a bad network:
   [native-app-testing.md](docs/agents/native-app-testing.md).
 
@@ -72,8 +75,9 @@ export PATH="$HOME/.nvm/versions/node/v24.11.1/bin:$PATH"
 - `pnpm setup:worktree` creates the gitignored Prisma client, `src/build.ts` and `.env`. Run it in a
   fresh clone or worktree, and after a rebase that changed `prisma/schema`. Without it `typecheck`
   fails on dozens of missing modules.
-- `pnpm dev` runs Next.js on the host, without the service worker and with an in-memory cache. For
-  the service worker use `docker compose --profile service-worker up --watch --build`.
+- `pnpm dev` starts the Compose dependencies and runs Next.js on the host, without the service worker
+  and with an in-memory cache. `docker compose --profile dev up` runs Payload in a container instead,
+  `docker compose --profile service-worker up --watch --build` runs the service worker.
 - Never build with `next build` alone: it skips the type check, `pnpm build` runs it first.
 - `tsc` is TypeScript 7. The package `typescript` is version 6, because ESLint needs its API.
 - Stop only what you started, and only by a process id you captured yourself.
@@ -83,8 +87,9 @@ export PATH="$HOME/.nvm/versions/node/v24.11.1/bin:$PATH"
 shares it. Installing on the host changes nothing the container runs. When the container is up, use
 `docker compose exec payload pnpm ...`.
 
-**`pnpm db:seed` resets the database** and is local only. The `db:tunnel-*` scripts open real
-databases: read through them and nothing else, unless I asked for exactly that.
+**`pnpm db:seed` resets the database** and is local only. `pnpm db:push-dev` overwrites the remote
+dev databases, and the `db:tunnel-*` scripts open real ones: read through a tunnel and nothing else,
+unless I asked for exactly that.
 
 ## Verifying
 
@@ -132,8 +137,8 @@ after your deploy. Read new fields defensively or you crash returning users.
   `getLocaleFromCookies()`.
 - Client components: `useCurrentLocale(i18nConfig)` from `@/hooks/use-current-locale`.
 
-**Both deployments.** A change gated on nothing ships to both. Put a difference behind a feature flag
-or an env value, never behind a hostname check inside a component.
+**Both deployments.** A change gated on nothing ships to both. Put a difference behind a feature
+flag or an env value, never behind a hostname check inside a component.
 
 **The CMS round trip.** A change that renders correctly but drops a CMS field is still wrong.
 
@@ -144,9 +149,9 @@ or an env value, never behind a hostname check inside a component.
 - A changed block field needs a restart of the running Payload process. Until then Payload strips the
   field from what the renderer receives, which looks exactly like a rendering bug.
 
-**Our patches of Payload.** Check that each patch in `patches/` still does its job, and say in the
-pull request what you checked. pnpm notices a patch that no longer applies, not one that no longer
-works.
+**Our patches of Payload.** After a change to the CMS schema, a plugin option or the Payload
+version, check that each patch in `patches/` still does its job, and say in the pull request what
+you checked. pnpm notices a patch that no longer applies, not one that no longer works.
 
 **Draft and preview.** Preview bypasses `'use cache'` through `?preview=true` and
 `?preview-token=...`. We do not use `draftMode()`, because its cookie would disable caching across
@@ -164,8 +169,9 @@ its entries reused across deployments.
 ## Where code lives
 
 `src/app` imports from `src/features`, and both import from the shared directories. Nothing goes the
-other way. Features do not import each other, except `payload-cms`, `next-auth` and `billing-core`,
-which are open to everyone. `billing-core` is what the camp bills and the Besuchstag bills share,
+other way. Features do not import each other, except `payload-cms` and `billing-core`, which every
+feature may import. `payload-cms` may import any feature, and the shared directories may import
+`payload-cms` and `next-auth`. `billing-core` is what the camp bills and the Besuchstag bills share,
 and imports no feature but `payload-cms`. The Cevi.DB client lives in `src/lib/hitobito`.
 `src/proxy.ts` is what Next.js called `middleware.ts` before version 16.
 
@@ -174,14 +180,15 @@ Do not add an exception.
 
 ## Conventions
 
-**Code.** `fetch`, never `require`. JSDoc on exported functions and classes. Comments say why, and
-they move when the code moves.
+**Code.** ES modules, never `require`, and `fetch` for HTTP. UPPER_SNAKE_CASE for constants. JSDoc
+on exported functions and classes. Comments say why, and they move when the code moves.
 
 **Components.** Server Components until they need state, effects or browser APIs. Effect logic goes
 in a named hook, not inline in a component. Style with Tailwind, combine classes with `cn()` from
 `@/utils/tailwindcss-override`, no template literals. Icons come from `lucide-react` alone. The app
-and the website use `src/components/ui` and the colour roles in `src/app/tailwind.config.ts`; `/admin`
-uses `@payloadcms/ui` and Payload's theme variables.
+uses `src/components/ui` and the colour roles in `src/app/tailwind.config.ts`, the website shares
+the components and follows the colours of the blocks around it, `/admin` uses `@payloadcms/ui` and
+Payload's theme variables.
 
 **Data.** Client components fetch and mutate through tRPC; server components read Payload directly,
 which keeps preview and drafts working. Add no new Server Actions. The files that already use
@@ -191,8 +198,9 @@ anything else after what it does, like `archiveChat`.
 
 **Errors.** A router never sends a sentence. A refusal a legitimate client can trigger, the offline
 outbox and a stale cache included, throws a reason through the feature's `createErrorThrower`. A
-call our own client never makes gets `invariantError(code, message)`. Never add a bare `TRPCError`,
-and branch on the reason, never on the message.
+call our own client never makes gets `invariantError(code, message)`. Neither is a bare `TRPCError`,
+which stays for a missing session and a server fault. A component shows an error with
+`userErrorMessage(error, locale, texts)`, never `error.message`, and branches on the reason.
 
 **Logs.** Server code uses `req.payload.logger` when a Payload request is in scope, otherwise
 `createLogger(name)` from `@/utils/server-logger`. Anything per request, per render or per cache
@@ -204,8 +212,8 @@ Browser and service worker code keeps `console.*` and cannot read `process.env`,
 build inlines nothing. ESLint cannot tell the two apart, so list a new browser file that needs
 `console` by name in `eslint.config.mjs`, and never a server file.
 
-**Metrics.** Define them with the helpers in `@/lib/telemetry/metrics`, never `metrics.getMeter()`. A
-renamed metric or label breaks a dashboard in `cevi/cevi-tools-infrastructure` without an error.
+**Metrics.** Define them with the helpers in `@/lib/telemetry/metrics`, never `metrics.getMeter()`.
+A renamed metric or label breaks a dashboard in `cevi/cevi-tools-infrastructure` without an error.
 
 **Uploads.** A browser upload goes through `createPresignedUploadUrl` with an `UploadPolicy`. Check
 the object again once it is uploaded, and delete it when you refuse it.
@@ -216,7 +224,8 @@ participant, so an omitted `create` is a collection any of them can write over t
 `() => false` where only the local API should write, and `() => true` where the answer really is
 everybody.
 
-- Say who with a named rule from `access-rules/roles.ts`, never a group id or a second list of groups.
+- Say who with a named rule from `access-rules/roles.ts`, never a group id or a second list of
+  groups.
 - `admin.hidden` is not access control. It keeps an entry out of the sidebar and nothing more, so
   give the entry a real rule as well and keep the two saying the same thing.
 - A private chat reaches somebody who is not a member of it through `openPrivateChat` alone.
@@ -228,7 +237,8 @@ everybody.
 - Never open a pull request unless I asked for one. One concern per pull request. If the description
   says "also", split it.
 - Write conventional commit titles in plain language, like
-  `fix(chat): unread badge clears on reopen`. The type decides the next version, so never bump it in `package.json` yourself.
+  `fix(chat): unread badge clears on reopen`. The type decides the next
+  version, so never bump it in `package.json` yourself.
 - Request a second Greptile review only when a human explicitly tells you to, not because you pushed
   fixes for the first one.
 - A release pull request is ready to merge once its description says which `/konzepte` pages you

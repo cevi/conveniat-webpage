@@ -2,6 +2,9 @@
 
 ## Releases
 
+A release merges `dev` into `main` with a merge commit, never squashed: the version and the changelog
+come from the single commit titles.
+
 Do not bump the version in `package.json` yourself. Every merge into `main` accumulates in one
 open release pull request that release-please keeps up to date. Its version comes from the commit
 titles since the last tag: `feat:` a minor, `fix:`, `perf:` and `chore(deps):` a patch, a `!` or a
