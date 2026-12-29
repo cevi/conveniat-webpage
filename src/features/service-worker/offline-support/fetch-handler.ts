@@ -157,18 +157,7 @@ async function matchCachedPage(originalUrl: string): Promise<Response | undefine
     }
   }
 
-  // 8. EMERGENCY FALLBACK
-  if (cleanPath.startsWith('/app/emergency')) {
-    const emergencyKey = keys.find(
-      (keyRequest) => getCleanAppPath(new URL(keyRequest.url).pathname) === '/app/emergency',
-    );
-    if (emergencyKey) {
-      match = await pagesCache.match(emergencyKey, { ignoreVary: true, ignoreSearch: true });
-      if (match) return match;
-    }
-  }
-
-  // 9. MAP FALLBACK
+  // 8. MAP FALLBACK
   if (cleanPath.startsWith('/app/map')) {
     const mapKey = keys.find(
       (keyRequest) => getCleanAppPath(new URL(keyRequest.url).pathname) === '/app/map',
@@ -178,6 +167,9 @@ async function matchCachedPage(originalUrl: string): Promise<Response | undefine
       if (match) return match;
     }
   }
+
+  // No fallback below /app/emergency: in place of the page that practises the alarm it would show
+  // the slider that raises a real one.
 
   // No fallback to another section's page: answering /app/material with the dashboard showed
   // the dashboard under the material URL, with the tab bar pointing at a page that was not

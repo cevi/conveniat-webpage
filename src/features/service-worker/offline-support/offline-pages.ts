@@ -43,8 +43,9 @@ export const offlinePages = [
   // Helper Portal page
   '/app/helper-portal',
 
-  // emergency information page
+  // emergency information page, and the page that practises the alarm
   '/app/emergency',
+  '/app/emergency/practice',
 
   // Map viewer with tile caching
   '/app/map',

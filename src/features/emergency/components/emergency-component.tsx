@@ -1,15 +1,22 @@
 'use client';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { listRowClassName } from '@/components/ui/list-row';
+import { ListRow, listRowClassName } from '@/components/ui/list-row';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
 import { EmergencyCardRow } from '@/features/emergency/components/emergency-card-row';
 import { EmergencyCardsSkeleton } from '@/features/emergency/components/emergency-cards-skeleton';
 import { CallCircle, EmergencyRowBody } from '@/features/emergency/components/emergency-row';
 import { ConfirmationSlider } from '@/features/emergency/components/slide-to-confirm';
+import {
+  callText,
+  emergencyCallText,
+  operationsCentreText,
+  practiceTitle,
+} from '@/features/emergency/emergency-texts';
 import type { CachedEmergencyCard } from '@/features/emergency/utils/emergency-sections';
 import { sectionOf } from '@/features/emergency/utils/emergency-sections';
+import { locatePhone } from '@/features/emergency/utils/locate-phone';
 import { startPhoneCall } from '@/features/emergency/utils/start-phone-call';
 import { EMERGENCY_CARD_SECTIONS } from '@/features/payload-cms/payload-cms/collections/emergency-card-sections';
 import { phoneNumberToTelHref } from '@/features/payload-cms/utils/phone-number';
@@ -31,32 +38,13 @@ import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { TRPCClientError } from '@trpc/client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BriefcaseMedical, Phone } from 'lucide-react';
+import { BriefcaseMedical, ChevronRight, CirclePlay, Phone } from 'lucide-react';
 import { getSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-
-const operationsCentreText: StaticTranslationString = {
-  de: 'Einsatzzentrale',
-  en: 'Operations centre',
-  fr: 'Centrale d’intervention',
-};
-
-/** Names 112 while the number of the Einsatzzentrale is not known. */
-const emergencyCallText: StaticTranslationString = {
-  de: 'Notruf',
-  en: 'Emergency call',
-  fr: 'Appel d’urgence',
-};
-
-const callText: StaticTranslationString = {
-  de: 'Anrufen',
-  en: 'Call',
-  fr: 'Appeler',
-};
 
 const noAlertsFound: StaticTranslationString = {
   de: 'Keine Notfallkarten gefunden',
@@ -124,11 +112,20 @@ const errorStatusText: StaticTranslationString = {
   fr: 'Échec de l’alerte – appelle',
 };
 
+const prepareText: StaticTranslationString = {
+  de: 'Vorbereiten',
+  en: 'Be prepared',
+  fr: 'Se préparer',
+};
+
+const practiceHint: StaticTranslationString = {
+  de: 'Ausprobieren, ohne jemanden zu alarmieren',
+  en: 'Try it out without alerting anyone',
+  fr: 'Essaie sans alerter personne',
+};
+
 /** How long the alarm waits for the location. One that comes later is sent after it. */
 const LOCATION_WAIT_MS = 1000;
-
-/** How long the phone may look for its location, not counting the time it asks for permission. */
-const LOCATION_TIMEOUT_MS = 30_000;
 
 /**
  * The call starts this long after sliding at the latest, also when the server has not answered
@@ -142,18 +139,10 @@ const ALARM_RETRIES = 3;
 const sleep = (milliseconds: number): Promise<undefined> =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-/**
- * The position of the phone, or undefined when it is denied or unknown. Stays open for as long as
- * the phone asks for permission, and for good when that question is dismissed by leaving the app.
- */
+/** The position of the phone, or undefined when it is denied or unknown. */
 const currentPosition = async (): Promise<GeolocationPosition | undefined> => {
   try {
-    return await new Promise<GeolocationPosition>((resolve, reject) => {
-      navigator.geolocation.getCurrentPosition(resolve, reject, {
-        timeout: LOCATION_TIMEOUT_MS,
-        maximumAge: 60_000,
-      });
-    });
+    return await locatePhone();
   } catch (error) {
     console.warn('Failed to get location (denied or timeout):', error);
     return undefined;
@@ -506,6 +495,21 @@ export const EmergencyComponent: React.FC = () => {
       </div>
 
       {renderCards()}
+
+      <section className="mt-6">
+        <SectionLabel className="mb-2">{prepareText[locale]}</SectionLabel>
+        <Card>
+          <ListRow href="/app/emergency/practice" className="min-h-[62px] px-3.5">
+            <EmergencyRowBody
+              icon={CirclePlay}
+              tone="neutral"
+              title={practiceTitle[locale]}
+              sub={practiceHint[locale]}
+            />
+            <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
+          </ListRow>
+        </Card>
+      </section>
 
       <div
         className={cn(
