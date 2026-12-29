@@ -1,11 +1,18 @@
 import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
+import { pushAudienceEndpoints } from '@/features/payload-cms/payload-cms/chat-channels/channel-endpoints';
+import type { PeopleSelection } from '@/features/payload-cms/payload-cms/chat-channels/people-selection';
+import { pushAudienceFields } from '@/features/payload-cms/payload-cms/chat-channels/push-audience-fields';
 import { translateAnnouncementHandler } from '@/features/payload-cms/payload-cms/endpoints/translate-announcement';
 import type { LocaleCode } from '@/features/payload-cms/payload-cms/locales';
 import { enabledLocales, LOCALE, locales } from '@/features/payload-cms/payload-cms/locales';
 import { minimalEditorFeatures } from '@/features/payload-cms/payload-cms/plugins/lexical-editor';
 import type { AnnouncementLocalePayload } from '@/features/payload-cms/payload-cms/utils/announcement-message-payload';
 import { buildAnnouncementMessagePayload } from '@/features/payload-cms/payload-cms/utils/announcement-message-payload';
+import {
+  limitToPushSelection,
+  pushSelectionOf,
+} from '@/features/payload-cms/payload-cms/utils/announcement-push-audience';
 import type { Announcement } from '@/features/payload-cms/payload-types';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import prisma from '@/lib/db/prisma';
@@ -33,8 +40,10 @@ interface PublishAnnouncementArguments {
   messageUuid: string;
   channelId: string;
   localizedPayload: Record<string, AnnouncementLocalePayload>;
-  /** Reaches the whole channel, whatever its members turned off or muted. */
+  /** Reaches everybody the push is for, whatever they turned off or muted. */
   isWarning: boolean;
+  /** The people the push is limited to; the whole channel without one. */
+  pushSelection: PeopleSelection | undefined;
   authorUuid: string;
   publishedAt: Date;
   request: PayloadRequest;
@@ -46,6 +55,7 @@ const publishAnnouncementToPostgres = async ({
   channelId,
   localizedPayload,
   isWarning,
+  pushSelection,
   authorUuid,
   publishedAt,
   request,
@@ -67,9 +77,13 @@ const publishAnnouncementToPostgres = async ({
     where: { chatId: chatUuid },
   });
 
-  const recipientUserIds = chatMemberships
-    .filter((m) => m.userId !== authorUuid)
-    .map((m) => m.userId);
+  // before the message is written, so that a failure here leaves nothing half sent
+  const recipientUserIds = await limitToPushSelection(
+    request.payload,
+    chatMemberships.filter((m) => m.userId !== authorUuid).map((m) => m.userId),
+    pushSelection,
+    request,
+  );
 
   // 3. Determine a valid sender UUID in PostgreSQL (fallback to any owner or member if author is not in db)
   let senderUuid = authorUuid;
@@ -132,7 +146,7 @@ const publishAnnouncementToPostgres = async ({
     });
 
   // 7. Trigger Native & Web Push Notifications
-  // One push goes out to everyone, so it carries German, the one language every
+  // The same push goes out to every recipient, so it carries German, the one language every
   // published announcement has.
   const defaultText =
     localizedPayload['de']?.text ?? Object.values(localizedPayload)[0]?.text ?? '';
@@ -339,6 +353,7 @@ const afterAnnouncementChange: CollectionAfterChangeHook<Announcement> = async (
       channelId: relationId(doc.channel) ?? '',
       localizedPayload,
       isWarning: doc.isWarning === true,
+      pushSelection: pushSelectionOf(doc),
       authorUuid: relationId(doc.author) ?? request.user?.id ?? '',
       publishedAt: new Date(doc.publishedAt ?? Date.now()),
       request,
@@ -418,6 +433,7 @@ export const AnnouncementsCollection: CollectionConfig = {
       method: 'post',
       handler: translateAnnouncementHandler,
     },
+    ...pushAudienceEndpoints(hasAdminOrWebAccess),
   ],
   versions: {
     maxPerDoc: 100,
@@ -548,6 +564,7 @@ export const AnnouncementsCollection: CollectionConfig = {
       relationTo: 'announcement-channels',
       required: true,
     },
+    ...pushAudienceFields(),
     {
       name: 'isWarning',
       label: {
@@ -559,9 +576,9 @@ export const AnnouncementsCollection: CollectionConfig = {
       defaultValue: false,
       admin: {
         description: {
-          en: 'Only for real warnings, like a storm, a blocked area or undrinkable water. The push then also reaches those who turned announcements off or muted the channel. Set it before publishing: a change afterwards sends no new push.',
-          de: 'Nur für echte Warnungen, zum Beispiel vor einem Gewitter, einem gesperrten Gelände oder ungeniessbarem Wasser. Der Push erreicht dann auch alle, die Ankündigungen ausgeschaltet oder den Kanal stumm geschaltet haben. Vor dem Veröffentlichen setzen: Eine Änderung danach löst keinen neuen Push aus.',
-          fr: "Uniquement pour de vrais avertissements, comme un orage, un terrain fermé ou de l'eau non potable. La notification push atteint alors aussi les personnes qui ont désactivé les annonces ou mis le canal en sourdine. À cocher avant la publication : une modification ultérieure n'envoie pas de nouvelle notification.",
+          en: 'Only for real warnings, like a storm, a blocked area or undrinkable water. The push then also reaches those who turned announcements off or muted the channel. With a limited push, that only means the people it is for. Set it before publishing: a change afterwards sends no new push.',
+          de: 'Nur für echte Warnungen, zum Beispiel vor einem Gewitter, einem gesperrten Gelände oder ungeniessbarem Wasser. Der Push erreicht dann auch alle, die Ankündigungen ausgeschaltet oder den Kanal stumm geschaltet haben. Ist der Push begrenzt, gilt das nur für die Auswahl. Vor dem Veröffentlichen setzen: Eine Änderung danach löst keinen neuen Push aus.',
+          fr: "Uniquement pour de vrais avertissements, comme un orage, un terrain fermé ou de l'eau non potable. La notification push atteint alors aussi les personnes qui ont désactivé les annonces ou mis le canal en sourdine. Si la notification est limitée, cela ne vaut que pour la sélection. À cocher avant la publication : une modification ultérieure n'envoie pas de nouvelle notification.",
         },
       },
     },

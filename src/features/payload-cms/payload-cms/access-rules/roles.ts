@@ -340,6 +340,7 @@ export const EMERGENCY_READER_ROLES: Roles[] = [
  * Who handles the emergency alerts: answers, marks them as read, closes and reopens them, adds
  * people and plans the emergency piket. The full admins and the Einsatzzentrale alone, so that
  * whoever reported an emergency is answered by one team, and a read mark means that it saw it.
+ * They alone read the mobile number a person left for emergencies, with an alert of that person.
  */
 export const EMERGENCY_HANDLER_ROLES: Roles[] = [Roles.FullAdmin, Roles.EmergencyCenter];
 

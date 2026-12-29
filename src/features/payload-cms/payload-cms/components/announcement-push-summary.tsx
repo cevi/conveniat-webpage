@@ -20,9 +20,9 @@ const notSentYet: StaticTranslationString = {
   fr: "Envoyées lors de la publication de l'annonce.",
 };
 const noRecipients: StaticTranslationString = {
-  en: 'Nobody in this channel has push notifications turned on.',
-  de: 'In diesem Kanal hat niemand Push-Benachrichtigungen aktiviert.',
-  fr: "Personne dans ce canal n'a activé les notifications push.",
+  en: 'Nobody this push was for has push notifications turned on.',
+  de: 'Niemand, für den dieser Push war, hat Push-Benachrichtigungen aktiviert.',
+  fr: "Aucun des destinataires n'a activé les notifications push.",
 };
 const sentTo = (count: number): StaticTranslationString => ({
   en: `Sent to ${String(count)} ${count === 1 ? 'person' : 'people'}`,

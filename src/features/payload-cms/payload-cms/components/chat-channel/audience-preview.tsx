@@ -1,14 +1,10 @@
 'use client';
 
-import { useChannelApiPath } from '@/features/payload-cms/payload-cms/components/chat-channel/use-channel-api-path';
+import { useAudienceCount } from '@/features/payload-cms/payload-cms/components/chat-channel/use-audience-count';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import type { StaticTranslationString } from '@/types/types';
 import { Banner, useFormFields, useTranslation } from '@payloadcms/ui';
 import type React from 'react';
-import { useEffect, useState } from 'react';
-
-/** Long enough to let a burst of clicks in the role list settle into one request. */
-const DELAY_MS = 400;
 
 const GROUP_ID_PATH = /^targetCeviGroups\.\d+\.groupId$/;
 
@@ -36,47 +32,6 @@ const avpLabel: StaticTranslationString = {
   de: 'Erreicht die Leitung jedes Hofs (AVP).',
   en: 'Reaches the leader of every Hof (AVP).',
   fr: 'Atteint la direction de chaque Hof (AVP).',
-};
-
-type CountState = { status: 'loading' } | { status: 'failed' } | { status: 'done'; count: number };
-
-/**
- * Counts the logged-in people the audience being edited reaches, again whenever it changes.
- * `audience` is the request body, as a string so an unchanged audience sends nothing.
- */
-const useAudienceCount = (audience: string): CountState => {
-  const channelApiPath = useChannelApiPath();
-  // the answer remembers its audience, so a changed selection reads as loading until it lands
-  const [answer, setAnswer] = useState<{ audience: string; state: CountState } | undefined>();
-
-  useEffect(() => {
-    if (channelApiPath === undefined) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      fetch(`${channelApiPath}/audience-preview`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: audience,
-        signal: controller.signal,
-      })
-        .then(async (response) => {
-          if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
-          const { count } = (await response.json()) as { count: number };
-          setAnswer({ audience, state: { status: 'done', count } });
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) setAnswer({ audience, state: { status: 'failed' } });
-        });
-    }, DELAY_MS);
-    return (): void => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [channelApiPath, audience]);
-
-  if (channelApiPath === undefined) return { status: 'failed' };
-  return answer?.audience === audience ? answer.state : { status: 'loading' };
 };
 
 /** Shows below the audience fields how many people the current selection reaches. */
