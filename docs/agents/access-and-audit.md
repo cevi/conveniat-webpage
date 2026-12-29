@@ -2,6 +2,14 @@
 
 ## Roles and grants
 
+Say who with a named rule from `access-rules/roles.ts`, not an inline group check: `isFullAdmin`,
+`hasAdminOrWebAccess`, `hasEditorialAccess` for admin, web core team and translation team,
+`isEditor` for those three and the program team, `canAccessBilling` for the billing team.
+`hasAccessToThisHelper({ requiredRoles })` is for a combination that has no name yet; the second
+time you write the same list, name it in `roles.ts` instead. A rule may return a `Where` to narrow
+to single documents, which is how `ProgramTeamAccessForGenericPage` lets the program team reach
+the pages it was named on.
+
 Every right comes from a role, and a role is held through a Cevi.DB group. `roles.ts` is the only
 place that reads the group settings, so a new right is a role or a named set of roles there, never
 a group id in a rule and never a second list of groups to keep in sync. On top of the settings,

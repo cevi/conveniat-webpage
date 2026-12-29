@@ -29,7 +29,7 @@ If a rule here fights the task in front of you, say so and ask. Do not break it 
 ## Read before you start
 
 These files hold the rules for one area each. Before you plan or write anything in an area, read
-its file in full. This file does not repeat what is in them.
+its file in full. Where this file touches the same topic, it gives only the headline.
 
 - **Camp words.** Before German text, a CMS label, or a camp term like Hof, AVP, LVZ or Kernteam:
   [camp-glossary.md](docs/agents/camp-glossary.md).
@@ -40,6 +40,10 @@ its file in full. This file does not repeat what is in them.
 - **Rights and audit log.** Before you touch a role, an access rule, `access-grants`, an MCP key or
   tool, the audit log, a billing export, or who sees what in a chat or the forum:
   [access-and-audit.md](docs/agents/access-and-audit.md).
+- **Payload patches.** Before you change a collection, global, block, field or plugin option, or
+  the Payload version: [payload-patches.md](docs/agents/payload-patches.md).
+- **Server code.** Before you add or change an error a router throws, a metric, or a browser upload:
+  [server-code.md](docs/agents/server-code.md).
 - **Releases and `/konzepte`.** Before you prepare a release, or write a page, a screenshot or a GIF
   for a concept or an Anleitung: [concepts-and-releases.md](docs/agents/concepts-and-releases.md).
 - **Native app.** Before you test the native app, the PWA on Android, or a bad network:
@@ -47,12 +51,8 @@ its file in full. This file does not repeat what is in them.
 
 ## Words
 
-- **Editor**: writes content at `/admin`, cannot deploy, and inherits whatever you make brittle.
-- **User**: a camp participant on a phone. Everybody who logs in through Cevi.DB is one.
-- **Deployment**: one built instance, conveniat27 with `de`, `fr` and `en`, or konekta with `de` and `fr`.
-- **Feature**: a module under `src/features/`.
-- **Block**: a Payload block an editor places on a page, paired with a React converter.
-- **The stack**: the local Docker Compose environment.
+An editor writes content at `/admin`, cannot deploy, and inherits whatever you make brittle. A user
+is a camp participant on a phone, and everybody who logs in through Cevi.DB is one.
 
 Use the camp's words in every German text, CMS label and example, before the Cevi.DB role names: an
 editor reads "AVP", not "Adressverwalter". Examples name real Höfe, like "Cevi Uster" or "Züri 11".
@@ -71,16 +71,11 @@ export PATH="$HOME/.nvm/versions/node/v24.11.1/bin:$PATH"
 
 - `pnpm setup:worktree` creates the gitignored Prisma client, `src/build.ts` and `.env`. Run it in a
   fresh clone or worktree, and after a rebase that changed `prisma/schema`. Without it `typecheck`
-  fails on dozens of missing modules. T3 Code runs it when it creates a worktree.
-- `pnpm dev` starts the Compose dependencies and runs Next.js on the host, without the service worker
-  and with the in-memory cache of Next.js.
-- `docker compose --profile dev up` runs Payload in a container on port 3000, with Prisma Studio on
-  51212 and metrics on 9464.
-- `docker compose --profile service-worker up --watch --build` runs the service worker.
-- `pnpm build` runs `pnpm typecheck` first and turns off the type check of `next build`, so never
-  build with `next build` alone.
-- `tsc` is TypeScript 7, from `@typescript/native`. The package `typescript` is TypeScript 6, because
-  ESLint needs its JavaScript API.
+  fails on dozens of missing modules.
+- `pnpm dev` runs Next.js on the host, without the service worker and with an in-memory cache. For
+  the service worker use `docker compose --profile service-worker up --watch --build`.
+- Never build with `next build` alone: it skips the type check, `pnpm build` runs it first.
+- `tsc` is TypeScript 7. The package `typescript` is version 6, because ESLint needs its API.
 - Stop only what you started, and only by a process id you captured yourself.
 
 **The host and the container have separate dependency trees.** A named volume mounts over
@@ -93,7 +88,8 @@ databases: read through them and nothing else, unless I asked for exactly that.
 
 ## Verifying
 
-Run this before you call a task done or write a commit, and do not substitute a narrower check:
+Run this once, when the work is finished, and again only if you changed something after it. Do not
+substitute a narrower check:
 
 ```bash
 pnpm verify
@@ -148,23 +144,9 @@ or an env value, never behind a hostname check inside a component.
 - A changed block field needs a restart of the running Payload process. Until then Payload strips the
   field from what the renderer receives, which looks exactly like a rendering bug.
 
-**Our patches of Payload.** `patches/` changes three Payload packages. After every change to the CMS,
-a new Payload version as much as a collection, global, block, field or plugin option, check that
-each patch still does its job, and say in the pull request what you checked. pnpm stops the install
-when a patch no longer applies, but not when it applies and Payload now works around it.
-
-- `payload`: publishing one language pairs the rows of arrays and blocks by id, so every text stays
-  on its row. `publish-one-locale.test.ts` runs the patched function. For a new kind of nested
-  field, add a case there.
-- `@payloadcms/plugin-mcp`: the schemas of the MCP tools are built once per config and language,
-  because building them blocks the server. No test covers it. Call `/api/mcp` twice, the second
-  answer is fast, and look at the schema of the tool you changed. A schema that depends on anything
-  else of the request, like the person, must not be kept this way.
-- `@payloadcms/next`: a list grouped by a select field shows the label of the option, not its
-  value. No test covers it. Group such a list in the admin panel, in German and in French.
-
-With a new version, compare the patched files with the new source, and drop a patch once Payload
-has the fix itself.
+**Our patches of Payload.** Check that each patch in `patches/` still does its job, and say in the
+pull request what you checked. pnpm notices a patch that no longer applies, not one that no longer
+works.
 
 **Draft and preview.** Preview bypasses `'use cache'` through `?preview=true` and
 `?preview-token=...`. We do not use `draftMode()`, because its cookie would disable caching across
@@ -181,30 +163,19 @@ its entries reused across deployments.
 
 ## Where code lives
 
-```plaintext
-src/
-├── app/          # App Router: (frontend), (onboarding), (payload), api
-├── features/     # domain modules: chat, billing, map, schedule, payload-cms, and others
-├── components/   # shared UI, shadcn/ui and Headless UI
-├── hooks/  lib/  types/  utils/  config/  context/  schemas/  trpc/
-├── proxy.ts      # Next.js 16 renamed middleware.ts to proxy.ts
-└── instrumentation.ts, tracing.ts
-```
-
 `src/app` imports from `src/features`, and both import from the shared directories. Nothing goes the
 other way. Features do not import each other, except `payload-cms`, `next-auth` and `billing-core`,
 which are open to everyone. `billing-core` is what the camp bills and the Besuchstag bills share,
 and imports no feature but `payload-cms`. The Cevi.DB client lives in `src/lib/hitobito`.
+`src/proxy.ts` is what Next.js called `middleware.ts` before version 16.
 
 A failing `import/no-restricted-paths` means the code is in the wrong place. Move the shared part.
 Do not add an exception.
 
 ## Conventions
 
-**TypeScript.** Strict. Annotate parameters and return types, and narrow `unknown` where you would
-reach for `any`. `import type React from 'react'`. ES modules and `fetch`, never `require`.
-camelCase, PascalCase for components and interfaces, UPPER_SNAKE_CASE for constants. JSDoc on
-exported functions and classes. Comments say why, and they move when the code moves.
+**Code.** `fetch`, never `require`. JSDoc on exported functions and classes. Comments say why, and
+they move when the code moves.
 
 **Components.** Server Components until they need state, effects or browser APIs. Effect logic goes
 in a named hook, not inline in a component. Style with Tailwind, combine classes with `cn()` from
@@ -218,18 +189,10 @@ which keeps preview and drafts working. Add no new Server Actions. The files tha
 queries `getThing` and `getThingList`, mutations `createThing`, `updateThing` and `deleteThing`, and
 anything else after what it does, like `archiveChat`.
 
-**Errors.** A router never sends a sentence, and code branches on the reason, never on the message.
-
-- A refusal a legitimate client can trigger throws a reason with its parameters. That includes the
-  offline outbox replaying a send and a stale persisted cache. Throw it with the thrower the feature
-  builds from `createErrorThrower` in `@/trpc/error-formatter`, put the texts in the feature's
-  `error-texts.ts`, and translate in the browser with `userErrorMessage(error, locale, texts)` from
-  `@/utils/user-error-message`. The server knows the locale only from a cookie, and the page may be
-  in another one. Anything thrown without a reason reaches the user as the fallback.
-- A refusal of a call our own client never makes, like a message of another chat, is
-  `invariantError(code, message)` from the same file, thrown from a rate-limited procedure. The tRPC
-  route logs it at `warn`, because a hit is a client bug or someone probing.
-- A bare `TRPCError` predates this split. When you touch one, decide which of the two it is.
+**Errors.** A router never sends a sentence. A refusal a legitimate client can trigger, the offline
+outbox and a stale cache included, throws a reason through the feature's `createErrorThrower`. A
+call our own client never makes gets `invariantError(code, message)`. Never add a bare `TRPCError`,
+and branch on the reason, never on the message.
 
 **Logs.** Server code uses `req.payload.logger` when a Payload request is in scope, otherwise
 `createLogger(name)` from `@/utils/server-logger`. Anything per request, per render or per cache
@@ -241,18 +204,11 @@ Browser and service worker code keeps `console.*` and cannot read `process.env`,
 build inlines nothing. ESLint cannot tell the two apart, so list a new browser file that needs
 `console` by name in `eslint.config.mjs`, and never a server file.
 
-**Metrics.** Use `defineCounter`, `defineUpDownCounter`, `defineHistogram` and
-`defineObservableGauges` from `@/lib/telemetry/metrics`, never `metrics.getMeter()`: a meter taken
-before `sdk.start()` records nothing for the life of the process. The name is the one Prometheus
-scrapes: a counter ends in `_total`, a histogram in `_seconds` or `_bytes`. Every histogram names its
-buckets. Attribute values are a union of literals; an id, a path or an error message is a series per
-value. A renamed metric or label breaks a panel in `cevi/cevi-tools-infrastructure` without an
-error, so change the dashboard in the same breath.
+**Metrics.** Define them with the helpers in `@/lib/telemetry/metrics`, never `metrics.getMeter()`. A
+renamed metric or label breaks a dashboard in `cevi/cevi-tools-infrastructure` without an error.
 
-**Uploads.** A browser upload goes straight to the bucket through `createPresignedUploadUrl` from
-`@/lib/presigned-urls`, with an `UploadPolicy` naming the allowed types and the largest size. A
-failing `no-restricted-imports` there means the upload needs a policy, not an exception. Check the
-object again once it is uploaded, and delete it when you refuse it.
+**Uploads.** A browser upload goes through `createPresignedUploadUrl` with an `UploadPolicy`. Check
+the object again once it is uploaded, and delete it when you refuse it.
 
 **Access.** Declare every operation: `read`, `create`, `update` and `delete` on a collection, `read`
 and `update` on a global. Payload fills in what you omit with `Boolean(user)`, which is every camp
@@ -260,29 +216,21 @@ participant, so an omitted `create` is a collection any of them can write over t
 `() => false` where only the local API should write, and `() => true` where the answer really is
 everybody.
 
-- Say who with a named rule from `access-rules/roles.ts`, never a group id: `isFullAdmin`,
-  `hasAdminOrWebAccess`, `hasEditorialAccess` for admin, web core team and translation team,
-  `isEditor` for those three and the program team, `canAccessBilling` for the billing team.
-  `hasAccessToThisHelper({ requiredRoles })` is for a combination without a name; the second time you
-  write the same list, name it in `roles.ts`. A rule may return a `Where` to narrow to single
-  documents, like `ProgramTeamAccessForGenericPage`.
+- Say who with a named rule from `access-rules/roles.ts`, never a group id or a second list of groups.
 - `admin.hidden` is not access control. It keeps an entry out of the sidebar and nothing more, so
   give the entry a real rule as well and keep the two saying the same thing.
 - A private chat reaches somebody who is not a member of it through `openPrivateChat` alone.
 
 ## Git and pull requests
 
-- Branch from `dev`. `dev` and `main` are protected: everything goes through a pull request with
-  `eslint`, `typecheck` (Prettier, the Payload artifact check and `tsc`) and the tests green, however
-  small. Releases merge `dev` into `main` without squashing. Force push your own feature branches
-  only.
+- Branch from `dev`. `dev` and `main` are protected: everything goes through a pull request with green
+  checks, however small. Force push your own feature branches only.
 - Never open a pull request unless I asked for one. One concern per pull request. If the description
   says "also", split it.
-- Write conventional commit titles in plain language, like `fix(chat): unread badge clears on
-reopen`. The type decides the next version and the changelog. Never bump the version in
-  `package.json` yourself.
-- Request a second Greptile review only when a human explicitly tells you to. Pushing fixes for the
-  findings of the first one is not a reason.
+- Write conventional commit titles in plain language, like
+  `fix(chat): unread badge clears on reopen`. The type decides the next version, so never bump it in `package.json` yourself.
+- Request a second Greptile review only when a human explicitly tells you to, not because you pushed
+  fixes for the first one.
 - A release pull request is ready to merge once its description says which `/konzepte` pages you
   checked and which wait as a draft, or that no page is affected.
 
