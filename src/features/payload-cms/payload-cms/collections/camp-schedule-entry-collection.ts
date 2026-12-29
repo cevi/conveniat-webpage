@@ -142,7 +142,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
     disableCopyToLocale: true,
     defaultColumns: [
       'title',
-      'timeslot',
+      'timeslotSummary',
       'quartiere',
       'location',
       'participants_max',
@@ -783,6 +783,20 @@ export const CampScheduleEntryCollection: CollectionConfig = {
       },
     },
     LastEditedByUserField,
+    {
+      name: 'timeslotSummary',
+      type: 'ui',
+      label: {
+        en: 'Time slot',
+        de: 'Zeitfenster',
+        fr: 'Créneau horaire',
+      },
+      admin: {
+        components: {
+          Cell: '@/features/payload-cms/payload-cms/components/timeslot-cell',
+        },
+      },
+    },
     {
       name: 'enrolledStatus',
       type: 'ui',

@@ -93,6 +93,9 @@ export const Changed: React.FC<{
   );
 };
 
+/** A link leads to a new tab, unless it stays on the page or calls: a call leaves an empty tab behind. */
+export const opensNewTab = (href: string): boolean => !href.startsWith('#') && !/^tel:/i.test(href);
+
 /** Running text. The parser lets through nothing but these nodes and checked links. */
 export const InlineText: React.FC<{ nodes: ConceptInline[] }> = ({ nodes }) =>
   nodes.map((node, index) => {
@@ -137,14 +140,12 @@ export const InlineText: React.FC<{ nodes: ConceptInline[] }> = ({ nodes }) =>
         );
       }
       case 'link': {
-        // a phone link in a new tab leaves an empty tab behind the call
-        const opensInPlace = node.href.startsWith('#') || /^tel:/i.test(node.href);
         return (
           <a
             key={key}
             href={node.href}
             className="text-[#35598f] underline underline-offset-2"
-            {...(opensInPlace ? {} : { target: '_blank', rel: 'noreferrer' })}
+            {...(opensNewTab(node.href) ? { target: '_blank', rel: 'noreferrer' } : {})}
           >
             <InlineText nodes={node.children} />
           </a>

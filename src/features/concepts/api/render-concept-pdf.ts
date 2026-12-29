@@ -193,8 +193,14 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
   const pinsOf = (key: string): ConceptPin[] =>
     feedback?.pins.filter(({ picture }) => picture === key) ?? [];
 
+  const captionRows = ({ caption, href }: ConceptPicture, width: number): PdfRow[] => {
+    if (href === undefined) return caption === '' ? [] : plain(caption, width, SMALL);
+    const text = caption === '' ? href : caption;
+    return rich([{ type: 'link', href, children: plainText(text) }], width, SMALL);
+  };
+
   const drawPicture = (
-    { key }: ConceptPicture,
+    { key, href }: ConceptPicture,
     width: number,
     height: number,
     x: number,
@@ -226,6 +232,12 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
       const top = Math.max((pin.y / 100) * height, BUBBLE * 2);
       bubble(pin, x + left, y + top);
     }
+    const target = href === undefined ? undefined : resolveLink(href);
+    if (target?.startsWith('#') === true) {
+      document_.goTo(x, y, width, height, target.slice(1));
+    } else if (target !== undefined) {
+      document_.link(x, y, width, height, target);
+    }
   };
 
   const sizeOf = (key: string, maxWidth: number, maxHeight: number): [number, number] => {
@@ -254,9 +266,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
     }
     return lines.flatMap((line) => {
       if (line.length === 0) return [];
-      const captions = line.map(({ picture, width: w }) =>
-        picture.caption === '' ? [] : plain(picture.caption, w, SMALL),
-      );
+      const captions = line.map(({ picture, width: w }) => captionRows(picture, w));
       const captionHeight = Math.max(
         ...captions.map((rows) => rows.reduce((sum, row) => sum + row.height, 0)),
       );
@@ -391,7 +401,7 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
               draw: (x, y): void =>
                 drawPicture(block.picture, pictureWidth, pictureHeight, x, y, marks),
             },
-            ...(block.picture.caption === '' ? [] : plain(block.picture.caption, width, SMALL)),
+            ...captionRows(block.picture, width),
             gap(6),
             ...block.steps.flatMap((step, index) => [
               ...withMarker(indent(blockRows(step.children, width - 20), 20), (x, y, height) =>

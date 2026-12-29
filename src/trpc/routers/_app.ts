@@ -2,6 +2,7 @@ import { adminRouter } from '@/features/admin/api/admin-router';
 import { chatRouter } from '@/features/chat/api/chat-router';
 import { forumRouter } from '@/features/chat/api/forum/forum-router';
 import { conceptRouter } from '@/features/concepts/api/concept-router';
+import { emergencyPhoneNumberRouter } from '@/features/emergency/api/emergency-phone-number-router';
 import { emergencyRouter } from '@/features/emergency/api/emergency-router';
 import { hofDashboardRouter } from '@/features/hof-dashboard/api/hof-dashboard-router';
 import { mapRouter } from '@/features/map/api/map-router';
@@ -28,6 +29,7 @@ export const appRouter = createTRPCRouter({
   chat: chatRouter,
   forum: forumRouter,
   emergency: emergencyRouter,
+  emergencyPhoneNumber: emergencyPhoneNumberRouter,
   map: mapRouter,
   presence: presenceRouter,
   schedule: scheduleRouter,

@@ -1,6 +1,7 @@
 'use client';
 
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
+import { AlertReporterCard } from '@/features/chat/components/admin/alert-reporter-card';
 import { alertKindOf, alertShortNameOf } from '@/features/chat/components/admin/alert-texts';
 import { ChatManagementHeader } from '@/features/chat/components/admin/chat-management-header';
 import {
@@ -332,6 +333,7 @@ const AlertManagementContent: React.FC = () => {
                   loading={loadingMessages}
                   locale={locale}
                   chatType={ChatType.EMERGENCY}
+                  opening={<AlertReporterCard chatId={selectedChat.id} locale={locale} />}
                 />
                 {canHandle ? (
                   <ChatManagementInput

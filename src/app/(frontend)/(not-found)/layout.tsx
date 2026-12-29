@@ -15,7 +15,8 @@ import { Suspense } from 'react';
 const LocalizedHeader: React.FC = async () => {
   const locale = await getLocaleFromCookies();
   const isInAppDesign = await renderInAppDesign();
-  return <HeaderComponent locale={locale} inAppDesign={isInAppDesign} />;
+  // the top navigation needs the providers of the AppShell, which this layout does not have
+  return <HeaderComponent locale={locale} inAppDesign={isInAppDesign} navigationMode="side-nav" />;
 };
 
 /**

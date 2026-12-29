@@ -13,6 +13,9 @@ jest.mock('next/cache', () => ({
   revalidateTag: jest.fn(),
 }));
 
+// the rate limiter imports the client, whose connection would keep Jest from exiting
+jest.mock('@/lib/db/redis', () => ({ redis: {} }));
+
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {},

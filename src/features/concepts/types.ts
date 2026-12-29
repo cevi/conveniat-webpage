@@ -33,6 +33,8 @@ export interface ConceptSource {
 export interface ConceptPicture {
   key: string;
   caption: string;
+  /** where a click on the picture and its caption leads, checked like every other link */
+  href?: string;
   /** where the caption is written */
   source?: ConceptSource | undefined;
   change?: ConceptChange;

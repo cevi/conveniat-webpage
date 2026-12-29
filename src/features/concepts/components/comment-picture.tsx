@@ -11,11 +11,12 @@ import {
 } from '@/features/concepts/components/concept-styles';
 import { EditableText } from '@/features/concepts/components/editable-text';
 import { PictureDialog } from '@/features/concepts/components/picture-dialog';
-import { InlineText } from '@/features/concepts/components/rich-text';
+import { InlineText, opensNewTab } from '@/features/concepts/components/rich-text';
 import { conceptText } from '@/features/concepts/texts';
 import type { ConceptMark, ConceptPicture, ConceptPin } from '@/features/concepts/types';
 import { SPOT_DRAFT } from '@/features/concepts/utils/draft-store';
 import { cn } from '@/utils/tailwindcss-override';
+import { ArrowUpRight } from 'lucide-react';
 import type React from 'react';
 import { useState, useSyncExternalStore } from 'react';
 
@@ -72,7 +73,8 @@ const tipAt = ({ x, y }: { x: number; y: number }): React.CSSProperties => ({
   left: `min(${x}%, 100% - 26px)`,
   top: `max(${y}%, 26px)`,
 });
-const pinOnPictureClassName = 'absolute -translate-y-full shadow-[0_0_0_2px_#fff,0_2px_6px_#0005]';
+const pinOnPictureClassName =
+  'absolute z-1 -translate-y-full shadow-[0_0_0_2px_#fff,0_2px_6px_#0005]';
 
 const Pin: React.FC<{ pin: ConceptPin; isHighlighted: boolean; label: string }> = ({
   pin,
@@ -187,7 +189,7 @@ const PictureFrame: React.FC<{
       {size.isAnimated && (
         <button
           type="button"
-          className={cn(textButtonClassName, 'text-left text-[#53655b]')}
+          className={cn(textButtonClassName, 'relative z-1 text-left text-[#53655b]')}
           onClick={toggle}
         >
           {conceptText(isPlaying ? 'pauseGif' : 'playGif', locale)}
@@ -197,7 +199,39 @@ const PictureFrame: React.FC<{
   );
 };
 
-/** A picture in the text. A click opens it large, where it can be commented on. */
+/**
+ * The caption of a picture that leads somewhere. The link reaches over the whole figure, below the
+ * comments, so the picture and its caption are one target for the mouse and the keyboard.
+ */
+const PictureLink: React.FC<{ href: string; children: React.ReactNode }> = ({ href, children }) => {
+  const { locale } = useConcept().page;
+  const isNewTab = opensNewTab(href);
+  return (
+    <a
+      href={href}
+      className="[overflow-wrap:anywhere] text-[#35598f] underline underline-offset-2 outline-none after:absolute after:-inset-[4px] after:rounded-[10px] after:outline-[#5f8bd0] hover:after:bg-[#5f8bd0]/10 focus-visible:after:outline-2"
+      {...(isNewTab ? { target: '_blank', rel: 'noreferrer' } : {})}
+    >
+      {children}
+      {isNewTab && (
+        <>
+          {/* the arrow never stands on a line of its own */}
+          {'\u00A0'}
+          <ArrowUpRight
+            role="img"
+            aria-label={conceptText('newTab', locale)}
+            className="inline h-[0.95em] w-[0.95em] align-[-0.12em]"
+          />
+        </>
+      )}
+    </a>
+  );
+};
+
+/**
+ * A picture in the text. A click opens it large, where it can be commented on, or follows the link
+ * the text gives it.
+ */
 export const CommentPicture: React.FC<{
   picture: ConceptPicture;
   marks?: NumberedMark[];
@@ -206,8 +240,16 @@ export const CommentPicture: React.FC<{
 }> = ({ picture, marks = [], isFormer = false }) => {
   const { page, openPicture, shownPicture } = useConcept();
   const topicKey = page.pictures.find(({ key }) => key === picture.key)?.topicKey ?? '';
+  const { href } = picture;
+  const caption =
+    picture.captionChange === undefined ? (
+      picture.caption
+    ) : (
+      <InlineText nodes={picture.captionChange} />
+    );
   return (
     <figure
+      className="relative isolate"
       data-picture={picture.key}
       {...(picture.change === undefined ? {} : { 'data-change': picture.change })}
       // a picture that was taken out is no longer a part of the page
@@ -228,24 +270,28 @@ export const CommentPicture: React.FC<{
         picture={picture}
         marks={marks}
         alt=""
-        renderSurface={(image) => (
-          <button
-            type="button"
-            aria-label={conceptText('openPicture', page.locale, { caption: picture.caption })}
-            className="block w-full cursor-zoom-in rounded-[8px]"
-            onClick={() => openPicture(picture.key)}
-          >
-            {image}
-          </button>
-        )}
+        renderSurface={(image) =>
+          href === undefined ? (
+            <button
+              type="button"
+              aria-label={conceptText('openPicture', page.locale, { caption: picture.caption })}
+              className="block w-full cursor-zoom-in rounded-[8px]"
+              onClick={() => openPicture(picture.key)}
+            >
+              {image}
+            </button>
+          ) : (
+            image
+          )
+        }
       />
-      {picture.caption !== '' && (
+      {(picture.caption !== '' || href !== undefined) && (
         <figcaption className={cn(mutedClassName, 'mt-[5px] text-[14px] leading-[1.45]')}>
           <EditableText topicKey={topicKey} source={picture.source} kind="line">
-            {picture.captionChange === undefined ? (
-              picture.caption
+            {href === undefined ? (
+              caption
             ) : (
-              <InlineText nodes={picture.captionChange} />
+              <PictureLink href={href}>{picture.caption === '' ? href : caption}</PictureLink>
             )}
           </EditableText>
         </figcaption>

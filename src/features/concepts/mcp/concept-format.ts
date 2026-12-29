@@ -6,6 +6,7 @@ Six blocks, each on its own lines and closed with ":::":
 ![Beschreibung](bild:warnung-start)
 :::
 Pictures by the name given to createConceptImage, shown side by side, up to four in a row; a wide one has a row of its own. Put pictures that show one flow into one block, in its order.
+A picture that leads somewhere, like a QR code, is [![Beschreibung](bild:qr-app)](https://example.org/app): the picture and its caption are one link. Never write the address into the caption, it does not fit there. A click then follows the link and does not open the picture, so nobody can put a comment on it; leave the link away on a screenshot.
 
 :::frage{#warnstufen}
 ### Wie sollen die Warnstufen gelten?
@@ -48,10 +49,12 @@ A task for the app team, shown in place.
 
 Pictures:
 - Upload the bare screenshot. Never draw numbers, arrows, frames or circles into it: only ":::schritte" numbers a place, as a blue square, with the same number in the list below.
+- A screen of the app is shown in the app design, with the tab bar at the bottom, never in the website design a plain browser gets, with the round logo at the top. Send the header "x-app-mode: true" with every request to the site.
 - Pink is what readers wrote: comments, answers, ticks, and the ground of a passage somebody commented on. A settled comment is paler, a hollow bubble that is nearly grey. Never use pink, or a bubble with a number, in a picture or as a mark of your own.
 - Put a frame around the thing itself, a point beside a small button, and never cover the text it is about. Number in the order somebody does it.
 - In the text a step is "Schritt 2", a question "Frage 2" and a comment "Kommentar 2", never a bare number.
 - An animation is a GIF in ":::bilder", never in ":::schritte", because its marks would stay while the screen moves. It shows one action in at most ten seconds, and the text says the same in words. Its first frame has to make sense alone: the PDF and readers who asked for less motion see only that. When something set in the admin panel shows in the app, put both into one GIF, the admin panel on the left and the app on the right, one GIF per task.
+- A picture of a feature the app does not have yet carries the word ENTWURF across it, large and in pale red (#c8102e at 13 % opacity), twice on a phone screen and once on an admin screen. It is the one thing drawn into a picture, and no text has to say that it is a draft.
 - Screens show invented content like "Cevi Uster", Fuchs and Luchs, never real names, numbers or messages.
 - A changed picture gets a new name, so the comments stay with the old one. Read them with getConceptFeedback before you replace it.
 
@@ -62,7 +65,7 @@ Concept and readers:
 
 A phone number is a link people can tap, with the country code: "[+41 27 000 00 00](tel:+41270000000)".
 
-A source is the document something comes from, like the original concept: "[Quelle: Sanitätskonzept, 10.1.3](https://…)", the title and, behind a comma, the chapter, which may be left out. Without an address write "[Quelle: Sanitätskonzept, 10.1.3]"; it looks the same and only leads nowhere. Never invent an address, and leave it out for a document that was only handed over as a file. The page and the PDF draw a grey mark with a document symbol, the title and the chapter, without the word "Quelle" and the comma, so write the sentence around it as if only the title stood there: "laut [Quelle: Sanitätskonzept, 10.1.3] kommen alle". Use it wherever the text names such a document, and an ordinary link for everything else. An address starts with https://; many readers may not open the document, so the text still says itself what matters. The first comma ends the title, so a title has none, and nothing in the brackets is bold.
+A source is the document something comes from, like the original concept: "[Quelle: Sanitätskonzept, 10.1.3](https://…)", the title and, behind a comma, the chapter, which may be left out. Without an address write "[Quelle: Sanitätskonzept, 10.1.3]"; it looks the same and only leads nowhere. Never invent an address, and leave it out for a document that was only handed over as a file. The page and the PDF draw a grey mark with a document symbol, the title and the chapter, without the word "Quelle" and the comma, so write the sentence around it as if only the title stood there: "laut [Quelle: Sanitätskonzept, 10.1.3] kommen alle". Use it wherever the text names such a document, and for another concept page, with the topic it means: "[Quelle: Konzept Ressort Sicherheit, Warnstufen](https://conveniat27.ch/konzepte/sicherheit#thema-warnstufen)". Everything else is an ordinary link. An address starts with https://; many readers may not open the document, so the text still says itself what matters. The first comma ends the title, so a title has none, and nothing in the brackets is bold.
 
 Links to another part of the page are "#thema-<key>" and "#frage-<key>". A question that already had a number elsewhere keeps it with ":::frage{#key nr=3}" when it is first published.`;
 

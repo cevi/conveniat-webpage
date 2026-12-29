@@ -235,6 +235,33 @@ Farben anpassen
     expect(page.topics[0]?.blocks).toMatchObject([{ type: 'code', value: ':::frage{#menu}\n:::' }]);
   });
 
+  it('makes a picture inside a link lead there, and keeps no empty link in the text', () => {
+    const markdown =
+      '## App\n\n:::bilder\n[![Der Plan](bild:qr-plan)](https://example.org/plan)\n![Die Liste](bild:liste)\n:::';
+    const { topics, problems } = parseConcept([{ key: 'app', markdown }]);
+    expect(problems).toEqual([]);
+    const [block] = topics[0]?.blocks ?? [];
+    expect(topics[0]?.blocks).toHaveLength(1);
+    if (block?.type !== 'pictures') throw new Error('no pictures');
+    const [linked, plain] = block.pictures;
+    expect(linked).toMatchObject({
+      key: 'qr-plan',
+      caption: 'Der Plan',
+      href: 'https://example.org/plan',
+    });
+    expect(markdown.slice(linked?.source?.start, linked?.source?.end)).toBe('Der Plan');
+    expect(plain).not.toHaveProperty('href');
+  });
+
+  it('shows a picture without its link when the address is not allowed', () => {
+    const { pictures, problems, topics } = parseConcept([
+      { key: 'app', markdown: '## App\n\n[![Der Plan](bild:qr-plan)](javascript:alert)' },
+    ]);
+    expect(problems).toHaveLength(1);
+    expect(pictures.map(({ key }) => key)).toEqual(['qr-plan']);
+    expect(JSON.stringify(topics)).not.toContain('javascript');
+  });
+
   it('knows where every piece of text is written that can be changed on the page', () => {
     const markdown =
       '\n## Material **holen**\r\n\nErst der Text.\n\n- eins\n- zwei\n\n:::frage{#wann}\n### Wann?\nAm Abend.\n:::\n\n| Ort | Zeit |\n| --- | --- |\n| Zelt | acht |\n\n![Die Liste](bild:liste)\n\n:::schritte\n![Plan](bild:plan)\n\n1. Öffnen {1,2,3,4}\n:::';

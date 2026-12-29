@@ -32,7 +32,7 @@ import { formatCampDateTime, isShiftOver } from '@/features/schedule/utils/unenr
 import { useNow } from '@/hooks/use-now';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
-import { formatScheduleDateTime } from '@/utils/format-schedule-date-time';
+import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowLeft, CalendarX, Clock, Flag, Lock, LockOpen, MapPin, Users } from 'lucide-react';
@@ -260,12 +260,7 @@ export const ShiftDetailView: React.FC<{
   ]
     .filter((part) => part !== '')
     .join(' · ');
-  // "So., 25. Juli" reads "So, 25. Juli" in a line that already has its separators
-  const date = formatScheduleDateTime(
-    locale,
-    shift.timeslot.date,
-    shift.timeslot.time,
-  ).formattedDate.replace(/^(\p{L}+)\.,/u, '$1,');
+  const date = formatScheduleDay(locale, shift.timeslot.date);
 
   return (
     <>
