@@ -192,6 +192,7 @@ describe('formatMessageContent of an announcement', () => {
 
   it('prefers the language of the reader, then German', () => {
     const announcement = { de: { text: 'Kein Wasser' }, en: { text: 'No water' } };
+    expect(formatMessageContent(announcement, 'de')).toEqual(['Kein Wasser']);
     expect(formatMessageContent(announcement, 'en')).toEqual(['No water']);
     expect(formatMessageContent(announcement, 'fr')).toEqual(['Kein Wasser']);
   });

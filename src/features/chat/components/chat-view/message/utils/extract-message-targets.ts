@@ -1,3 +1,4 @@
+import { localizedEntriesOf } from '@/features/chat/components/chat-view/message/utils/localized-payload';
 import type { AnnouncementTargetPayload } from '@/features/payload-cms/payload-cms/utils/announcement-targets';
 import type { Locale } from '@/types/types';
 
@@ -26,9 +27,7 @@ const isMessageTarget = (value: unknown): value is MessageTarget => {
  */
 export const extractMessageTargets = (payload: unknown, locale: Locale): MessageTarget[] => {
   if (typeof payload !== 'object' || payload === null) return [];
-  const translations = payload as Record<string, unknown>;
-  for (const language of [locale, 'de', 'en', 'fr']) {
-    const translation = translations[language];
+  for (const translation of localizedEntriesOf(payload, locale)) {
     if (typeof translation !== 'object' || translation === null) continue;
     const targets = (translation as Record<string, unknown>)['targets'];
     return Array.isArray(targets) ? targets.filter((target) => isMessageTarget(target)) : [];
