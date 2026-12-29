@@ -533,6 +533,12 @@ the text. Save it as a draft: it goes live when I say so, once the release is on
 into the description of the release pull request which pages you checked and which wait as a draft,
 or that no page is affected. A release without that line is not ready to merge.
 
+A concept page describes the app and nothing else: what it does today, which features are missing, and
+where it differs from what the Ressort wants in its own concept. A difference belongs on the page only
+when one side of it is the app, like a form that asks for more than their concept does. Never list
+where their own papers contradict each other, that is theirs to sort out. Missing or outdated content,
+on the website, on the map or in their documents, goes on the page only when I ask for it.
+
 Pictures for a concept page or an Anleitung follow one rule, which `CONCEPT_FORMAT` in
 `src/features/concepts/mcp/concept-format.ts` spells out for whoever writes through MCP: a blue
 square is a step the page explains, a pink bubble is a comment a reader wrote. Take the screenshot
