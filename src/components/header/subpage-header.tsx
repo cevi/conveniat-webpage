@@ -1,11 +1,10 @@
 'use client';
 
 import { SetHideHeader } from '@/components/header/hide-header-context';
+import { useGoBack } from '@/hooks/use-go-back';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { ArrowLeft } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import type React from 'react';
-import { useState } from 'react';
 
 const backText: StaticTranslationString = { de: 'Zurück', en: 'Back', fr: 'Retour' };
 
@@ -20,22 +19,7 @@ export const SubpageHeader: React.FC<{
   /** where back leads when the page was opened straight from a link or a push */
   fallbackHref: string;
 }> = ({ title, locale, fallbackHref }) => {
-  const router = useRouter();
-  // opened straight from a link or a push, there is nothing in the app to go back to
-  const [isEntryPage] = useState(
-    () =>
-      typeof location !== 'undefined' &&
-      // missing in older WebViews
-      typeof performance.getEntriesByType === 'function' &&
-      performance.getEntriesByType('navigation')[0]?.name === location.href,
-  );
-  const goBack = (): void => {
-    if (isEntryPage) {
-      router.replace(fallbackHref);
-      return;
-    }
-    router.back();
-  };
+  const goBack = useGoBack(fallbackHref);
   return (
     // in the place of the hidden app header, which the page below still leaves room for, and
     // like it from the very top: its white reaches under the status bar, or the page scrolls

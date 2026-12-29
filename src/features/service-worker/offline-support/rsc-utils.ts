@@ -7,13 +7,15 @@ import { CACHE_NAMES } from '@/features/service-worker/constants';
  *
  * Note: Schedule pages are now fully client-side rendered and don't need
  * a separate offline shell - the main page works offline via tRPC cache.
+ *
+ * The emergency page is left out on purpose: in place of the page that practises the alarm it
+ * would show the slider that raises a real one.
  */
 const RSC_SHELL_MAPPINGS: Record<string, string> = {
   '/app/schedule': '/app/schedule',
   '/app/chat': '/app/chat',
   '/app/forum': '/app/forum',
   '/app/helper-portal': '/app/helper-portal',
-  '/app/emergency': '/app/emergency',
   '/app/map': '/app/map',
   '/app/dashboard': '/app/dashboard',
   '/app/settings': '/app/settings',
