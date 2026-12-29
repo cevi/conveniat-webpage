@@ -5,6 +5,7 @@ import {
   invalidDateText,
   invalidEmailText,
   invalidNumberText,
+  invalidPhoneNumberText,
   invalidSelectionText,
 } from '@/features/payload-cms/components/form/static-form-texts';
 import type { ExtendedFormType, FormSection } from '@/features/payload-cms/components/form/types';
@@ -186,6 +187,10 @@ export const useFormSubmission = ({
                 }
                 case 'invalid_number': {
                   message = invalidNumberText[locale];
+                  break;
+                }
+                case 'invalid_phone_number': {
+                  message = invalidPhoneNumberText[locale];
                   break;
                 }
                 case 'invalid_date': {

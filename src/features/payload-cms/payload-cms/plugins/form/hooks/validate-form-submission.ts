@@ -12,6 +12,7 @@ import { uploadedBySenderWhere } from '@/features/payload-cms/payload-cms/plugin
 import { formRefusal } from '@/features/payload-cms/payload-cms/plugins/form/hooks/form-refusal';
 import type { Form, FormSubmission } from '@/features/payload-cms/payload-types';
 import { auth } from '@/utils/auth';
+import { toInternationalPhoneNumber } from '@/utils/international-phone-number';
 import type { CollectionBeforeChangeHook } from 'payload';
 import { APIError } from 'payload';
 
@@ -150,6 +151,8 @@ export const validateFormSubmission: CollectionBeforeChangeHook<FormSubmission> 
   }
 
   const fieldErrors: { field: string; message: string }[] = [];
+  /** The phone numbers in the one form they are stored in, by field name. */
+  const phoneNumbers = new Map<string, string>();
 
   interface CeviDatabaseSession {
     user?: {
@@ -251,6 +254,15 @@ export const validateFormSubmission: CollectionBeforeChangeHook<FormSubmission> 
       case 'number': {
         if (Number.isNaN(Number(value))) {
           fieldErrors.push({ field: fieldName, message: 'invalid_number' });
+        }
+        break;
+      }
+      case 'phone': {
+        const phoneNumber = toInternationalPhoneNumber(value);
+        if (phoneNumber === undefined) {
+          fieldErrors.push({ field: fieldName, message: 'invalid_phone_number' });
+        } else {
+          phoneNumbers.set(fieldName, phoneNumber);
         }
         break;
       }
@@ -392,5 +404,12 @@ export const validateFormSubmission: CollectionBeforeChangeHook<FormSubmission> 
     throw new APIError('Validation Error', 400, fieldErrors, true);
   }
 
-  return data;
+  if (phoneNumbers.size === 0) return data;
+  return {
+    ...data,
+    submissionData: data.submissionData.map((item) => ({
+      ...item,
+      value: phoneNumbers.get(item.field) ?? item.value,
+    })),
+  };
 };

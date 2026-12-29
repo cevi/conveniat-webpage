@@ -24,6 +24,12 @@ export const invalidNumberText: StaticTranslationString = {
   fr: 'Veuillez entrer un nombre valide.',
 };
 
+export const invalidPhoneNumberText: StaticTranslationString = {
+  en: 'This number is not right. Check the country code and that no digit is missing.',
+  de: 'Diese Nummer stimmt nicht. Prüfe die Vorwahl und ob alle Ziffern da sind.',
+  fr: 'Ce numéro n’est pas correct. Vérifie l’indicatif et qu’il ne manque aucun chiffre.',
+};
+
 export const invalidDateText: StaticTranslationString = {
   en: 'Please enter a valid date.',
   de: 'Bitte geben Sie ein gültiges Datum ein.',
