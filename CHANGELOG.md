@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.80.0](https://github.com/cevi/conveniat-webpage/compare/v1.79.0...v1.80.0) (2026-12-29)
+
+
+### Features
+
+* **announcements:** limit a push to Quartiere, Höfe or groups ([1c294d4](https://github.com/cevi/conveniat-webpage/commit/1c294d411769e52d8ac43c7c8915a889a1eb7c85))
+* **concepts:** a picture of a concept page can be a link ([bed78c9](https://github.com/cevi/conveniat-webpage/commit/bed78c910791a69f0d3381a9e2a169ced6b4f2dd))
+* **emergency:** ask for the emergency contact and a call-back number in the onboarding ([57f2c67](https://github.com/cevi/conveniat-webpage/commit/57f2c675259f95c174f3811a88ee8c4ed695824d))
+* **emergency:** confirm an alarm with a push to whoever raised it ([f2b09eb](https://github.com/cevi/conveniat-webpage/commit/f2b09ebfdeec5fc125e34a6bc861d182a6724c0f))
+* **emergency:** name the saved contact in the onboarding instead of a file ([5af5a37](https://github.com/cevi/conveniat-webpage/commit/5af5a37a3232c7e7a7589d0d68e06621d6b392bb))
+* **emergency:** show who raised an alarm as a card in the chat of the case ([3322597](https://github.com/cevi/conveniat-webpage/commit/3322597984332c73073eedb97a2f947301c87a6a))
+* **emergency:** take call-back numbers from any country ([3760da1](https://github.com/cevi/conveniat-webpage/commit/3760da1407e3b4164bcac4f7ba5a599325d3b00a))
+
+
+### Bug Fixes
+
+* **chat:** an announcement written only in German is no longer empty in French ([51a963a](https://github.com/cevi/conveniat-webpage/commit/51a963a10ce9594b95f91bcb17684c5a0223641d))
+* **concepts:** the page around a concept is always in German ([36d92eb](https://github.com/cevi/conveniat-webpage/commit/36d92ebba91884848a924c4321c476b6cf0b09f5))
+* **quartier:** the house of Quartier 7 is written Phönix ([1c8c5bc](https://github.com/cevi/conveniat-webpage/commit/1c8c5bcdd5c88d058011ab908da7c6de7ec67069))
+
 ## [1.79.0](https://github.com/cevi/conveniat-webpage/compare/v1.78.0...v1.79.0) (2026-12-29)
 
 
