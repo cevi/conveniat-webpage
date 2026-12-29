@@ -1,14 +1,13 @@
-import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import type { ChatMessage } from '@/features/chat/api/types';
+import { AppLinkContent } from '@/features/chat/components/chat-view/message/app-link-content';
 import { ChatImage } from '@/features/chat/components/chat-view/message/chat-image';
 import { ImageMessage } from '@/features/chat/components/chat-view/message/image-message';
-import { MapLinkContent } from '@/features/chat/components/chat-view/message/map-link-content';
+import {
+  extractAppLinks,
+  localizedMessageTextOf,
+} from '@/features/chat/components/chat-view/message/utils/app-links';
 import { extractMessageImages } from '@/features/chat/components/chat-view/message/utils/extract-message-images';
 import { formatMessageContent } from '@/features/chat/components/chat-view/message/utils/format-message-content';
-import {
-  extractMapLinkLocationIds,
-  localizedMessageTextOf,
-} from '@/features/chat/components/chat-view/message/utils/map-links';
 import {
   editedLabelText,
   isMessageEdited,
@@ -107,7 +106,7 @@ interface MessageBubbleContentProperties {
 
 /**
  * What a bubble holds: the quote, then the image of an image message, or images and text. A text
- * that links to places on the camp map shows them as cards above it.
+ * that links to a place, a programme block or a shift shows it as a card below.
  */
 export const MessageBubbleContent: React.FC<MessageBubbleContentProperties> = ({
   message,
@@ -133,19 +132,21 @@ export const MessageBubbleContent: React.FC<MessageBubbleContentProperties> = ({
   // "Bearbeitet" goes in front of the time
   if (isEdited) metaWidthClassName = isCurrentUser ? 'w-[130px]' : 'w-[104px]';
 
-  const renderText = (content: ChatMessage['messagePayload']): React.JSX.Element => (
+  const renderText = (
+    content: ChatMessage['messagePayload'],
+    hasCards = false,
+  ): React.JSX.Element => (
     <div className="text-[15px] leading-[21px]">
       {formatMessageContent(content, locale)}
       {/* keeps the end of the last line free for the time, which sits on it, or moves to a
-          line of its own when the text runs to the edge */}
-      {reserveMeta && (
+          line of its own when the text runs to the edge; below a card it has its own line */}
+      {reserveMeta && !hasCards && (
         <span aria-hidden="true" className={cn('inline-block h-px', metaWidthClassName)} />
       )}
     </div>
   );
 
   const text = localizedMessageTextOf(message.messagePayload, locale) ?? '';
-  const locationIds = extractMapLinkLocationIds(text);
 
   return (
     <>
@@ -157,18 +158,19 @@ export const MessageBubbleContent: React.FC<MessageBubbleContentProperties> = ({
           ))}
         </div>
       )}
-      {locationIds.length === 0 ? (
+      {extractAppLinks(text).length === 0 ? (
         renderText(message.messagePayload)
       ) : (
-        // a card that fails leaves the message readable
-        <SafeErrorBoundary fallback={renderText(message.messagePayload)}>
-          <MapLinkContent
-            text={text}
-            locationIds={locationIds}
-            locale={locale}
-            renderText={renderText}
-          />
-        </SafeErrorBoundary>
+        <AppLinkContent
+          text={text}
+          locale={locale}
+          renderText={renderText}
+          // reaches into the bubble's padding, so that the bubble frames the card with a thin edge
+          cardsClassName={cn(
+            '-mx-2.5 w-[300px] max-w-[calc(100%+1.25rem)] first:-mt-1',
+            reserveMeta ? 'mb-4' : '-mb-1',
+          )}
+        />
       )}
     </>
   );

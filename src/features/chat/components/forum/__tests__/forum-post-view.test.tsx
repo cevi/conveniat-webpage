@@ -13,6 +13,7 @@ import type React from 'react';
 
 const POST_ID = '5b0f3c1e-0000-4000-8000-000000000001';
 
+jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
 jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
 jest.mock('@/hooks/use-online-status', () => ({ useOnlineStatus: (): boolean => true }));
 jest.mock('@/components/offline-banner', () => ({ OfflineBanner: (): null => null }));

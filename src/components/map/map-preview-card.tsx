@@ -12,7 +12,8 @@ import Link from 'next/link';
 import type React from 'react';
 import { useCallback, useRef, useState } from 'react';
 
-const openOnMapText: StaticTranslationString = {
+/** What a link to a place on the Karte offers. */
+export const openOnMapText: StaticTranslationString = {
   de: 'Auf der Karte öffnen',
   en: 'Open on map',
   fr: 'Ouvrir sur la carte',
