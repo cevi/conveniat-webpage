@@ -240,6 +240,48 @@ describe('server-shutdown', () => {
       expect(exit).toHaveBeenCalledWith(143);
     });
 
+    it('flushes and exits at the deadline when a request never finishes', async () => {
+      // A large download on a slow phone outlasts the grace period of the container.
+      let signalRequestStarted: (() => void) | undefined;
+      const requestStarted = new Promise<void>((resolve): void => {
+        signalRequestStarted = resolve;
+      });
+      const server = http.createServer(() => signalRequestStarted?.());
+      await new Promise<void>((resolve): void => {
+        server.listen(0, '127.0.0.1', () => resolve());
+      });
+      const port = (server.address() as AddressInfo).port;
+      // eslint-disable-next-line n/no-process-env
+      process.env['PORT'] = String(port);
+      const request = http.get({ port, host: '127.0.0.1' });
+      request.on('error', (): void => {
+        // the test ends the request itself
+      });
+      await requestStarted;
+
+      const exit = captureExit();
+      const flushTelemetry = jest.fn((): Promise<void> => Promise.resolve());
+      mockDrain.mockImplementation((): Promise<void> => Promise.resolve());
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      try {
+        const shutdown = handleShutdown({ flushTelemetry });
+        await jest.advanceTimersByTimeAsync(19_000);
+        expect(flushTelemetry).not.toHaveBeenCalled();
+
+        await jest.advanceTimersByTimeAsync(1000);
+        await shutdown;
+        expect(flushTelemetry).toHaveBeenCalledTimes(1);
+        expect(exit).toHaveBeenCalledWith(143);
+      } finally {
+        jest.useRealTimers();
+        const closed = new Promise<void>((resolve): void => {
+          server.once('close', () => resolve());
+        });
+        request.destroy();
+        await closed;
+      }
+    });
+
     it('does not wait for the keep-alive timeout on the sockets the closed streams leave', async () => {
       // A long-lived response, like an SSE stream. The drain ends it; its socket
       // then sits idle on a server that is already closed, and the keep-alive
