@@ -88,6 +88,10 @@ async function translateData(
   return data;
 }
 
+/**
+ * Translates the draft of one language into another and saves the result as a draft. An editor
+ * proofreads it and publishes it, so nothing a machine wrote goes live by itself.
+ */
 export const autoTranslateHandler: PayloadHandler = async (request) => {
   try {
     request.context['autoTranslating'] = true;
@@ -130,7 +134,7 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
     // update, and nothing else. Without it the endpoint read and overwrote any document of any
     // collection by id, the users and the billing included.
 
-    // Fetch the document in the SOURCE locale
+    // The draft in the SOURCE locale: what the editor sees in the form, published or not
 
     const sourceData = await payload.findByID({
       req: request,
@@ -138,6 +142,7 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
       collection: collection as never,
       id: id,
       locale: sourceLocale,
+      draft: true,
       depth: 0,
     });
 
@@ -149,6 +154,9 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
       collection: collection as never,
       id: id,
       locale: targetLocale,
+      // the status of the source is not the status of a target that was never saved
+      fallbackLocale: false,
+      draft: true,
       depth: 0,
     });
 
@@ -175,6 +183,9 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
     // Ensure the internal _locale field matches the target
     fieldsToTranslate['_locale'] = targetLocale;
 
+    // A published document would publish the translation, and the drafts of every language with it
+    fieldsToTranslate['_status'] = 'draft';
+
     // Save back to the payload using the TARGET locale
     const result = await payload.update({
       req: request,
@@ -182,6 +193,7 @@ export const autoTranslateHandler: PayloadHandler = async (request) => {
       collection: collection as never,
       id: id,
       locale: targetLocale as never,
+      draft: true,
       data: fieldsToTranslate as never,
     });
 
