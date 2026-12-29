@@ -1,3 +1,4 @@
+import type { ConceptPageSlug } from '@/features/concepts/payload-cms/concept-page-names';
 import type { CollectionSlug, GlobalSlug } from 'payload';
 
 /** A page of the admin panel, as its address names it behind `/admin/`. */
@@ -11,15 +12,15 @@ type AdminPage =
 
 /** A topic of a concept page, by the address of the page and the key of the topic. */
 export interface ConceptHelpTopic {
-  page: string;
+  page: ConceptPageSlug;
   topic: string;
 }
 
 const WRITING_THE_STORY: ConceptHelpTopic[] = [{ page: 'story', topic: 'schreiben' }];
 
 /**
- * The topics that explain a page of the admin panel, the best one first. The next one stands in
- * for readers who may not see the concept page of the one before it.
+ * The topics that explain a page of the admin panel, the best one first. Whoever may read several
+ * chooses from them in this order.
  */
 const CONCEPT_HELP_TOPICS: Partial<Record<AdminPage, ConceptHelpTopic[]>> = {
   'collections/emergency-cards': [{ page: 'sicherheit', topic: 'anleitung' }],
