@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.78.0](https://github.com/cevi/conveniat-webpage/compare/v1.77.0...v1.78.0) (2026-12-29)
+
+
+### Features
+
+* **concepts:** categories, Quartiere and the camp map link to their guide ([14239f0](https://github.com/cevi/conveniat-webpage/commit/14239f0e57c0949745e28c76b1aea64b9f6df233))
+* **concepts:** choose between the guides of an admin page ([6252391](https://github.com/cevi/conveniat-webpage/commit/625239151f1c9e71a72cc4f2ba92815faf105380))
+* **concepts:** Forum-Protokoll links to its Anleitung ([66d1d26](https://github.com/cevi/conveniat-webpage/commit/66d1d26628fb2e17f92fc6ce567817d1aae8719a))
+* **emergency:** sliding to raise the alarm also calls the Einsatzzentrale ([fb35f7e](https://github.com/cevi/conveniat-webpage/commit/fb35f7e09e0b7d44b07652fc881323dcea917b78))
+
+
+### Bug Fixes
+
+* **concepts:** the story pictures link to their guide too ([cddaad1](https://github.com/cevi/conveniat-webpage/commit/cddaad1f6b25202a71f9d89d90de4e3ce78bf802))
+* **emergency:** no second call for whoever calls from the chat ([2ffada1](https://github.com/cevi/conveniat-webpage/commit/2ffada1f3ab5d4d4785b01e3ef4578c4ebe97b55))
+* **emergency:** the alarm and the call get through on a weak network ([4369e7e](https://github.com/cevi/conveniat-webpage/commit/4369e7e2d15e883cba61260a9d7ef6633fdadc78))
+
 ## [1.77.0](https://github.com/cevi/conveniat-webpage/compare/v1.76.0...v1.77.0) (2026-12-29)
 
 
