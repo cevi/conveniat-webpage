@@ -182,8 +182,8 @@ const isRefusal = (error: unknown): boolean => {
 };
 
 /**
- * Loads what a participant must have at camp without signal: the programme, the emergency cards
- * and numbers, the places on the map and the list of their chats. Rejects when one of them could
+ * Loads what a participant must have at camp without signal: the programme, with its notes for
+ * Leitende where the user may read them, the emergency cards and numbers, the places on the map and the list of their chats. Rejects when one of them could
  * not be had; a refusal is an answer, there is nothing to save for this person.
  */
 const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<void> => {
@@ -195,6 +195,7 @@ const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<vo
   const loaded = Promise.all(
     [
       queryClient.query(trpc.schedule.getScheduleEntries.queryOptions(undefined, essential)),
+      queryClient.query(trpc.schedule.getLeaderNotesList.queryOptions(undefined, essential)),
       queryClient.query(trpc.emergency.getAlertSettings.queryOptions(undefined, essential)),
       queryClient.query(trpc.emergency.getEmergencyCards.queryOptions(undefined, essential)),
       queryClient.query(trpc.chat.chats.queryOptions({}, essential)),
@@ -211,6 +212,7 @@ const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<vo
     // or the next try would wait for the same unanswered requests instead of sending its own
     for (const queryKey of [
       trpc.schedule.getScheduleEntries.queryKey(),
+      trpc.schedule.getLeaderNotesList.queryKey(),
       trpc.emergency.getAlertSettings.queryKey(),
       trpc.emergency.getEmergencyCards.queryKey(),
       trpc.chat.chats.queryKey({}),

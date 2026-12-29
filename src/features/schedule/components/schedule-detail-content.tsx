@@ -14,6 +14,7 @@ import { ScheduleDetailActions } from '@/features/schedule/components/schedule-d
 import type { DetailTab } from '@/features/schedule/components/schedule-detail-tabs';
 import {
   DetailTabBar,
+  LeaderNotesMissing,
   leaderTabsOf,
   MaterialTab,
   SafetyTab,
@@ -134,6 +135,9 @@ interface ScheduleDetailContentProperties {
   onOpenEntry?: (entryId: string) => void;
   /** what the block holds for the people running it; absent for everybody else */
   leaderNotes?: LeaderNotes | null | undefined;
+  /** why a leader does not see the notes this block has, see `useLeaderNotes` */
+  missingLeaderNotes?: 'offline' | 'error' | undefined;
+  onRetryLeaderNotes?: () => void;
 }
 
 const startOf = (entry: Pick<CampScheduleEntryFrontendType, 'timeslot'>): string =>
@@ -194,6 +198,8 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
   whatComesNext,
   onOpenEntry,
   leaderNotes,
+  missingLeaderNotes,
+  onRetryLeaderNotes,
 }) => {
   const [selectedTab, setSelectedTab] = useState<DetailTab>('overview');
   const location = resolveLocation(entry.location);
@@ -330,6 +336,14 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
               entryId={shown.id}
               timeslot={shown.timeslot}
               locationId={location?.id}
+              locale={locale}
+            />
+          )}
+
+          {missingLeaderNotes !== undefined && !isEditing && (
+            <LeaderNotesMissing
+              reason={missingLeaderNotes}
+              onRetry={onRetryLeaderNotes}
               locale={locale}
             />
           )}

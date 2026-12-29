@@ -1,4 +1,7 @@
-import { LEADER_NOTES_CONTEXT } from '@/features/payload-cms/payload-cms/collections/camp-schedule-entry-collection';
+import {
+  hasLeaderNotes,
+  LEADER_NOTES_CONTEXT,
+} from '@/features/payload-cms/payload-cms/collections/camp-schedule-entry-collection';
 import type { HofQuartier } from '@/features/payload-cms/payload-cms/utils/hof-directory';
 import { getHofDirectory } from '@/features/payload-cms/payload-cms/utils/hof-directory';
 import { toHofIds } from '@/features/payload-cms/payload-cms/utils/hof-membership';
@@ -74,4 +77,33 @@ export const getLeaderNotesOfEntry = async (
     disableErrors: true,
   });
   return entry?.leaders ?? undefined;
+};
+
+/**
+ * The same as `getLeaderNotesOfEntry` for the whole programme, by the id of the block, so the
+ * offline download needs a single request. Blocks without anything for Leitende are left out.
+ */
+export const getLeaderNotesByEntry = async (
+  viewer: Viewer,
+  locale: Locale,
+): Promise<Record<string, LeaderNotes> | undefined> => {
+  if (!(await isLeader(viewer))) return undefined;
+
+  const payload = await getPayload({ config });
+  const { docs } = await payload.find({
+    collection: 'camp-schedule-entry',
+    depth: 1,
+    locale,
+    fallbackLocale: 'de',
+    pagination: false,
+    select: { leaders: true },
+    // what the material tab lists; a document also holds the text of its whole PDF
+    populate: { documents: { title: true, filename: true, url: true } },
+    context: { [LEADER_NOTES_CONTEXT]: true },
+  });
+  return Object.fromEntries(
+    docs.flatMap(({ id, leaders }) =>
+      leaders !== undefined && hasLeaderNotes(leaders) ? [[id, leaders]] : [],
+    ),
+  );
 };

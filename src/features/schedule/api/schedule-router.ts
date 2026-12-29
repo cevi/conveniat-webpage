@@ -87,6 +87,16 @@ export const scheduleRouter = createTRPCRouter({
     }),
 
   /**
+   * The notes of `getLeaderNotes` for every block at once, by the id of the block, for the phone
+   * to keep offline. `null` for everybody who is not a leader.
+   */
+  getLeaderNotesList: publicProcedure.query(async ({ ctx }) => {
+    if (!ctx.user) return null;
+    const { getLeaderNotesByEntry } = await import('./viewer');
+    return (await getLeaderNotesByEntry(ctx.user, ctx.locale)) ?? null;
+  }),
+
+  /**
    * Whether the logged-in user may read the part of a block for Leitende, by the same rule as
    * `getLeaderNotes`. The programme offers the filter "Für Leitende" to them only.
    */
