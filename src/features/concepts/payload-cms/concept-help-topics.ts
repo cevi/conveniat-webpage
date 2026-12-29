@@ -46,6 +46,7 @@ const CONCEPT_HELP_TOPICS: Partial<Record<AdminPage, ConceptHelpTopic[]>> = {
   'collections/story-events': WRITING_THE_STORY,
   'collections/story-figures': WRITING_THE_STORY,
   'collections/story-challenges': WRITING_THE_STORY,
+  'collections/story-images': WRITING_THE_STORY,
 };
 
 /** The topics for the address of an admin page, whose lists and documents share them. */
