@@ -19,6 +19,7 @@ import { reportNetworkStatus } from '@/features/service-worker/offline-support/n
 import { clearPersonalCaches } from '@/features/service-worker/offline-support/personal-caches';
 import {
   cachePageAndScrape,
+  cancelRunningDownload,
   isOfflineSupportEnabled,
   prefetchOfflinePages,
 } from '@/features/service-worker/offline-support/prefetch';
@@ -141,7 +142,7 @@ self.addEventListener('message', (event) => {
     event.source instanceof Client
   ) {
     const clientId = event.source.id;
-    const { locale } = data as { locale?: unknown };
+    const { locale, isInBackground } = data as { locale?: unknown; isInBackground?: unknown };
     event.waitUntil(
       (async (): Promise<void> => {
         const client = await self.clients.get(clientId);
@@ -157,6 +158,7 @@ self.addEventListener('message', (event) => {
           clientId,
           onProgress,
           typeof locale === 'string' ? locale : undefined,
+          isInBackground === true,
         ).catch((error: unknown) => {
           console.error('[SW] Offline download failed:', error);
           return false;
@@ -170,6 +172,8 @@ self.addEventListener('message', (event) => {
       })(),
     );
   }
+
+  if (data?.type === ServiceWorkerMessages.CANCEL_OFFLINE_DOWNLOAD) cancelRunningDownload();
 
   const messageData = data as { type?: string; urls?: string[] } | undefined;
   if (

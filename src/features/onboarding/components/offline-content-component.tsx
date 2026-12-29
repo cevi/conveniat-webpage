@@ -14,7 +14,6 @@ import {
 } from '@/features/onboarding/onboarding-constants';
 import { useOfflineDownload } from '@/hooks/use-offline-download';
 import { syncAllOfflineData } from '@/lib/chat-sync';
-import { writePreference } from '@/lib/preferences';
 import type { Locale } from '@/types/types';
 import { motion } from 'framer-motion';
 import { Check, CircleAlert, CloudOff } from 'lucide-react';
@@ -37,7 +36,7 @@ export const OfflineContentEntrypointComponent: React.FC<
   const queryClient = useQueryClient();
   const router = useRouter();
 
-  const { status, progress, startDownload } = useOfflineDownload({
+  const { status, progress, startDownload, forgetDownload } = useOfflineDownload({
     checkSwReadyOnMount: true,
     onSuccess: () => callback(),
     dataSyncFn: () => syncAllOfflineData({ trpc, queryClient }),
@@ -66,12 +65,12 @@ export const OfflineContentEntrypointComponent: React.FC<
   };
 
   const handleNotNow = (): void => {
+    forgetDownload();
     callback();
   };
 
-  // Leaving ends what this page still fetches; the worker's own download goes on.
+  // Leaving ends what this page still fetches. The app goes on with it (`useOnboardingRecheck`).
   const handleContinueInBackground = (): void => {
-    writePreference('offline-data-sync-pending', true);
     callback();
   };
 

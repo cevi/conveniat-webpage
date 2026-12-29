@@ -38,6 +38,7 @@ const pLimit = (concurrency: number) => {
 const limit = pLimit(TIMEOUTS.PREFETCH_CONCURRENCY);
 // A page task waits for its chunks in `limit`, so it must never hold a slot of `limit` itself.
 const pageLimit = pLimit(TIMEOUTS.PAGE_PREFETCH_CONCURRENCY);
+const backgroundLimit = pLimit(TIMEOUTS.BACKGROUND_PREFETCH_CONCURRENCY);
 
 export function getCacheNameForUrl(url: string): string {
   if (/\.css(\?.*)?$/i.test(url)) return CACHE_NAMES.CSS;
@@ -179,18 +180,24 @@ export async function setOfflineSupportEnabled(enabled: boolean): Promise<void> 
 }
 
 /**
- * Bumped when the offline download is thrown away, on a logout. A download still running then
- * stops writing pages it fetched with the previous user's cookie and does not report itself as
- * done.
+ * Bumped when the offline download is thrown away, on a logout or by the user. A download still
+ * running then asks for nothing more, stops writing pages it fetched with the previous user's
+ * cookie and does not report itself as done.
  */
 let downloadGeneration = 0;
 
 /** Page fetches in progress, shared by concurrent requests for the same page. */
 const inFlightPageRequests = new Map<string, Promise<boolean>>();
 
+type ProgressListener = (total: number, current: number) => void;
+
+/** The download that runs, and who hears of its progress. */
+let runningDownload: { result: Promise<boolean>; listeners: Set<ProgressListener> } | undefined;
+
 /** Stops a running offline download from writing any further pages or setting its flag. */
 export function cancelRunningDownload(): void {
   downloadGeneration++;
+  runningDownload = undefined;
   // The cancelled fetches keep running but no longer write; a new download must not wait on
   // them and end up with those pages missing.
   inFlightPageRequests.clear();
@@ -566,7 +573,8 @@ export async function cachePageAndScrape(pageUrl: string): Promise<boolean> {
 }
 
 /**
- * Downloads every page and asset kept for offline use.
+ * Downloads every page and asset kept for offline use, or joins the download that runs: the page
+ * that started it may be gone, and the next one asks again.
  *
  * A failed download changes nothing about an earlier one: what that saved stays, and so does its
  * flag. This also runs after an update of the worker, where nobody would see it fail.
@@ -575,14 +583,40 @@ export async function cachePageAndScrape(pageUrl: string): Promise<boolean> {
  * @param onProgress called after each page or asset, and every few seconds as a sign of life
  * @param savedLocale the language the reader chose, as the page read it from the locale cookie:
  *   a worker sees that cookie only where the browser has the Cookie Store API
+ * @param isInBackground whether the user is doing something else meanwhile, see
+ *   `BACKGROUND_PREFETCH_CONCURRENCY`
  * @returns whether the download is complete, and recorded as done. A page the server did not
  *   answer for or without its scripts, or a connection that is gone, leaves the app incomplete
  *   offline. Map tiles and images may be missing.
  */
 export async function prefetchOfflinePages(
   clientId?: string,
-  onProgress?: (total: number, current: number) => void,
+  onProgress?: ProgressListener,
   savedLocale?: string,
+  isInBackground = false,
+): Promise<boolean> {
+  const listener = clientId === undefined || clientId === '' ? undefined : onProgress;
+  if (runningDownload !== undefined) {
+    if (listener) runningDownload.listeners.add(listener);
+    return runningDownload.result;
+  }
+  const listeners = new Set(listener ? [listener] : []);
+  const download = {
+    result: downloadPagesAndAssets(listeners, savedLocale, isInBackground),
+    listeners,
+  };
+  runningDownload = download;
+  try {
+    return await download.result;
+  } finally {
+    if (runningDownload === download) runningDownload = undefined;
+  }
+}
+
+async function downloadPagesAndAssets(
+  listeners: Set<ProgressListener>,
+  savedLocale: string | undefined,
+  isInBackground: boolean,
 ): Promise<boolean> {
   const generation = downloadGeneration;
   const startedAt = Date.now();
@@ -612,9 +646,7 @@ export async function prefetchOfflinePages(
   );
 
   const reportProgress = (): void => {
-    if (clientId !== undefined && clientId !== '' && onProgress !== undefined) {
-      onProgress(totalItems, Math.min(processedItems, totalItems));
-    }
+    for (const listener of listeners) listener(totalItems, Math.min(processedItems, totalItems));
   };
   const updateProgress = (): void => {
     processedItems++;
@@ -626,7 +658,8 @@ export async function prefetchOfflinePages(
   // 1. Prefetch Core HTML Pages FIRST so page shells are immediately available offline
   await Promise.all(
     [...pagesToPrefetch].map((pageUrl) =>
-      pageLimit(async () => {
+      (isInBackground ? backgroundLimit : pageLimit)(async () => {
+        if (generation !== downloadGeneration) return;
         try {
           if (!(await cachePageAndScrape(pageUrl))) failedPages++;
         } catch (error) {
@@ -642,7 +675,8 @@ export async function prefetchOfflinePages(
   // 2. Prefetch Registry Assets & Serwist Manifest Assets
   await Promise.all(
     [...allAssetsToPrefetch].map((url) =>
-      limit(async () => {
+      (isInBackground ? backgroundLimit : limit)(async () => {
+        if (generation !== downloadGeneration) return;
         try {
           await cacheAsset(url);
         } catch (error) {
@@ -658,7 +692,7 @@ export async function prefetchOfflinePages(
   if (downloadStartedAt === startedAt) downloadStartedAt = undefined;
 
   if (generation !== downloadGeneration) {
-    console.log('[SW] Offline download was cancelled by a logout.');
+    console.log('[SW] Offline download was cancelled.');
     return false;
   }
   if (failedPages > 0 || !navigator.onLine) {

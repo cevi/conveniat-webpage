@@ -100,13 +100,14 @@ const preferences = {
     scope: 'session',
   }),
   /**
-   * The onboarding was left while its download still fetched the chats, the programme and the
-   * other data into the query cache. The app fetches them on its next start (`useOnboardingRecheck`).
+   * The user started the offline download, and its pages or its data are not all there yet. The
+   * app goes on with it on every start until they are (`useOnboardingRecheck`). Kept when the
+   * session expires, because nobody asks about the download again after the next login.
    */
   'offline-data-sync-pending': definePreference({
     schema: z.boolean(),
     fallback: false,
-    scope: 'session',
+    scope: 'account',
   }),
   /** The last queries of the site search, newest first, offered while its field is empty. */
   'recent-searches': definePreference({
