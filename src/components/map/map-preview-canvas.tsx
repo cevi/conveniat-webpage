@@ -9,8 +9,11 @@ import { useEffect, useRef } from 'react';
 
 const CAMP_MAP_STYLE = '/vector-map/camp_style.json';
 
-/** Close enough to recognise a place by the paths and buildings around it. */
-const MAX_ZOOM = 16;
+/**
+ * Close enough to recognise a place by the paths and buildings around it, and far enough that a
+ * place in the middle of a field still has some around it.
+ */
+const MAX_ZOOM = 15;
 
 /** Keeps the outline of an area off the edges of the strip, in pixels. */
 const OUTLINE_PADDING = 20;
