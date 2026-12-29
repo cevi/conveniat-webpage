@@ -47,7 +47,7 @@ file in full. Where this file touches the same topic, it gives only the headline
 - **Server code.** Before you add or change a tRPC procedure, show an error in a component, add or
   rename a metric, or build a browser upload: [server-code.md](docs/agents/server-code.md).
 - **Releases and `/konzepte`.** Before you prepare or merge a release, change a CI workflow or
-  `src/features/concepts`, or write a page, a screenshot or a GIF for a concept or an Anleitung:
+  `src/features/concepts`, or write a page, a screenshot or a GIF for a concept or a guide:
   [concepts-and-releases.md](docs/agents/concepts-and-releases.md).
 - **Native app.** Before you test the native app, the PWA on Android, or a bad network:
   [native-app-testing.md](docs/agents/native-app-testing.md).

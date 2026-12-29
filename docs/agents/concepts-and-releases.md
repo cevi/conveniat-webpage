@@ -16,8 +16,8 @@ auto-merges once the checks are green and only wants you when the merge conflict
 
 ## Before a release
 
-The concept pages and the Anleitungen at `/konzepte` live in the CMS, so no check notices when the
-code moves away from them. Before a release, go through what changed since the last tag and compare
+The concept pages and the guides ("Anleitung") at `/konzepte` live in the CMS, so no check notices
+when the code moves away from them. Before a release, go through what changed since the last tag and compare
 it with every page that shows or explains a changed screen, in the app or in `/admin`. Read the
 pages with the MCP tools `getConceptList` and `getConcept`. Where a screenshot, a GIF or a step no
 longer fits, take the picture again from the code of the release with invented content, and correct
@@ -33,7 +33,7 @@ when one side of it is the app, like a form that asks for more than their concep
 where their own papers contradict each other, that is theirs to sort out. Missing or outdated content,
 on the website, on the map or in their documents, goes on the page only when I ask for it.
 
-Pictures for a concept page or an Anleitung follow one rule, which `CONCEPT_FORMAT` in
+Pictures for a concept page or a guide follow one rule, which `CONCEPT_FORMAT` in
 `src/features/concepts/mcp/concept-format.ts` spells out for whoever writes through MCP: a blue
 square is a step the page explains, a pink bubble is a comment a reader wrote. Take the screenshot
 bare and let `:::schritte` draw the numbers, never the picture itself. A GIF carries no steps, shows
