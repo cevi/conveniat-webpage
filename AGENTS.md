@@ -6,21 +6,25 @@ use to write the content. The same codebase ships a second time as konekta, buil
 dispatched to `cevi/konekta-webpage` by `.github/workflows/konekta-build.yml`, with fewer locales
 and a different set of feature flags.
 
-<!-- Cyrill: the section below is my draft of your voice, written from what you have actually
-enforced in this repo. Rewrite it in your own words or delete it. Claude Code strips block-level
-HTML comments before loading this file, so this note costs no context. -->
-
 ## A note from the maintainer
 
 I would rather read a small diff that fixes the cause than a large one that routes around it. If a
 bug needs a workaround in three call sites, you have not found it yet.
 
 Do not add an abstraction for a second case that has not arrived. Do not keep complexity because it
-is already there. When a CMS-shaped question comes up and the answer changes the data model, ask me
-instead of guessing, because editors live with that decision for years and a migration is expensive.
+is already there. Complexity belongs in the Payload converters, the cache handler and the tRPC
+boundary; feature code and components stay boring.
 
-Logging and tracing are part of the product here, not decoration. I have spent real evenings reading
-Loki because someone logged at the wrong level.
+When a CMS-shaped question comes up and the answer changes the data model, ask me instead of
+guessing. Editors live with that decision for years and a migration is expensive.
+
+Logging and tracing are part of the product. I have spent real evenings reading Loki because
+someone logged at the wrong level.
+
+Users run this on cheap phones over camp wifi, often with no signal. Weigh every dependency,
+animation and round trip against that.
+
+If a rule here fights the task in front of you, say so and ask. Do not break it quietly.
 
 ## Read before you start
 
@@ -41,162 +45,113 @@ its file in full. This file does not repeat what is in them.
 - **Native app.** Before you test the native app, the PWA on Android, or a bad network:
   [native-app-testing.md](docs/agents/native-app-testing.md).
 
-## Glossary
+## Words
 
-- **you** is the agent reading this file.
-- **editor** is a person writing content at `/admin`. They cannot deploy. They inherit whatever you
-  make brittle in the CMS.
-- **user** is a camp participant on a phone, often with no signal.
-- **deployment** is one built instance, either conveniat27 with all locales or konekta with German
-  and French.
-- **feature** is a module under `src/features/`.
-- **block** is a Payload block, a content unit an editor places on a page, paired with a React
-  converter.
-- **the stack** is the local Docker Compose environment. Mongo, Postgres, Redis, SeaweedFS, a fake OAuth
-  server, and Grafana with Loki, Tempo and Prometheus.
+- **Editor**: writes content at `/admin`, cannot deploy, and inherits whatever you make brittle.
+- **User**: a camp participant on a phone. Everybody who logs in through Cevi.DB is one.
+- **Deployment**: one built instance, conveniat27 with `de`, `fr` and `en`, or konekta with `de` and `fr`.
+- **Feature**: a module under `src/features/`.
+- **Block**: a Payload block an editor places on a page, paired with a React converter.
+- **The stack**: the local Docker Compose environment.
 
-### Camp terms
+Use the camp's words in every German text, CMS label and example, before the Cevi.DB role names: an
+editor reads "AVP", not "Adressverwalter". Examples name real Höfe, like "Cevi Uster" or "Züri 11".
 
-These are the words conveniat27 uses with its people. Use them in every user-facing German string,
-in the CMS labels and in the examples you give, and prefer them over the Cevi.DB role names: an
-editor reads "AVP", not "Adressverwalter". Examples name real Höfe, like "Cevi Uster" or "Züri 11",
-not invented ones like "Hof Süd".
-
-The member database is **Cevi.DB**, written exactly like that, in every label, help text, button and
-message a user or an editor reads. Never "Hitobito", "CeviDB" or "Cevi DB" there. Hitobito is the
-software Cevi.DB runs on; keep that name in code, identifiers, logs, spans and comments.
-
-## What has to keep working
-
-Offline. The service worker, the precached shell and the persisted query cache are features, and
-`e2e/offline-*.spec.ts` exists because they keep breaking.
-
-Editor control. Pages come from Payload. A change that renders correctly but drops a CMS field is
-still wrong.
-
-Three locales. Every string an editor does not own is a `StaticTranslationString` with `de`, `fr`
-and `en`. German is the fallback and the prefix-less locale, so a deployment without it cannot
-serve a page. See `src/features/payload-cms/payload-cms/locales.ts`.
-
-Two deployments from one tree. Put deployment differences behind a feature flag or an env value,
-never behind a hostname check inside a component.
-
-Usable logs. Server code logs through a logger at a level that matches how often the line fires.
-
-## Ways to break things
-
-**Confusing the host and container dependency trees.** A named Docker volume mounts over
-`node_modules` inside the `payload` container, so the host tree and the container tree are separate
-installs. Installing on the host changes nothing the container runs, and every worktree using the
-default Compose project name shares that one volume. When the container is up, run package manager
-commands in it with `docker compose exec payload pnpm ...`, which does not depend on the generated
-container name.
-
-**Regenerating Payload artifacts in the wrong environment.** CI hashes
-`src/features/payload-cms/payload-types.ts` and `src/app/(payload)/admin/importMap.js`, regenerates
-both, and fails on any difference. Generate them with the same feature flags and enabled locales CI
-uses, and commit the result with your change.
-
-**Pointing destructive commands at a remote database.** `pnpm db:seed` resets, and it is local
-only. The `db:tunnel-*` scripts open real databases, so read through them and nothing else unless
-I asked for exactly that.
-
-**Force pushing.** Your feature branches are yours. Coordinate on `dev`. Never on `main`, which is
-protected anyway.
-
-**Widening an import boundary to silence ESLint.** A failing `import/no-restricted-paths` means the
-code is in the wrong place. Move the shared part. Do not add an exception.
-
-**Leaving a Payload access operation undeclared.** Payload fills in whatever you omit with
-`Boolean(user)`, and a user here is every camp participant who has logged in through Cevi.DB, not
-an editor. An omitted `create` is a collection any participant can write over the REST API, and it
-reads as an intentional blank in the config. Declare all four.
+The member database is written **Cevi.DB** wherever a user or an editor reads it, never "Hitobito",
+"CeviDB" or "Cevi DB". Hitobito is the software it runs on; keep that name in code, identifiers,
+logs, spans and comments.
 
 ## Environment
 
-Use pnpm. Never npm, yarn or bun. Node 24.
-
-Two TypeScript versions are installed. `tsc`, and with it `pnpm typecheck`, is TypeScript 7, from the
-package `@typescript/native`. The package `typescript` is TypeScript 6, because ESLint needs its
-JavaScript API. `pnpm build` runs `pnpm typecheck` first and turns off the type check of `next build`,
-so never build with `next build` alone.
-
-Non-interactive shells do not load NVM, so prepend the Node binary directory before running package
-manager or git commands:
+Use pnpm, never npm, yarn or bun, and Node 24. Non-interactive shells do not load NVM:
 
 ```bash
 export PATH="$HOME/.nvm/versions/node/v24.11.1/bin:$PATH"
 ```
 
-`pnpm dev` starts the Compose dependencies and runs Next.js on the host. `docker compose --profile
-dev up` runs Payload in a container instead, on port 3000, with Prisma Studio on 51212 and metrics
-on 9464. The service worker is off in normal development, so exercise it with `docker compose
---profile service-worker up --watch --build`.
+- `pnpm setup:worktree` creates the gitignored Prisma client, `src/build.ts` and `.env`. Run it in a
+  fresh clone or worktree, and after a rebase that changed `prisma/schema`. Without it `typecheck`
+  fails on dozens of missing modules. T3 Code runs it when it creates a worktree.
+- `pnpm dev` starts the Compose dependencies and runs Next.js on the host, without the service worker
+  and with the in-memory cache of Next.js.
+- `docker compose --profile dev up` runs Payload in a container on port 3000, with Prisma Studio on
+  51212 and metrics on 9464.
+- `docker compose --profile service-worker up --watch --build` runs the service worker.
+- `pnpm build` runs `pnpm typecheck` first and turns off the type check of `next build`, so never
+  build with `next build` alone.
+- `tsc` is TypeScript 7, from `@typescript/native`. The package `typescript` is TypeScript 6, because
+  ESLint needs its JavaScript API.
+- Stop only what you started, and only by a process id you captured yourself.
 
-Local configuration comes from `.env`, starting from `.env.example`. The Redis and filesystem cache
-handler is disabled in development, where Next.js uses its in-memory cache.
+**The host and the container have separate dependency trees.** A named volume mounts over
+`node_modules` in the `payload` container, and every worktree with the default Compose project name
+shares it. Installing on the host changes nothing the container runs. When the container is up, use
+`docker compose exec payload pnpm ...`.
 
-Stop only what you started, and only by a process id you captured yourself.
+**`pnpm db:seed` resets the database** and is local only. The `db:tunnel-*` scripts open real
+databases: read through them and nothing else, unless I asked for exactly that.
 
 ## Verifying
 
-A fresh clone or worktree lacks the gitignored Prisma client, `src/build.ts` and `.env`, and
-`typecheck` fails on dozens of missing modules without them. Run `pnpm setup:worktree` first, and
-again after a rebase that changed `prisma/schema`. T3 Code runs it when it creates a worktree.
-
-Run the local checks before you call a task done or write a commit:
+Run this before you call a task done or write a commit, and do not substitute a narrower check:
 
 ```bash
 pnpm verify
 ```
 
-It runs `prettier:changed`, `typecheck`, `lint:changed` and `test:changed`, in that order. Do not skip
-it and do not substitute a narrower check for it. The `:changed` scripts look only at the files that
-differ from `origin/dev` and, for the tests, at every suite that imports one of them. They check
-everything when a config, the lockfile or the Prisma schema changed. CI always checks the whole
-project.
+It runs `prettier:changed`, `typecheck`, `lint:changed` and `test:changed` on what differs from
+`origin/dev`, and on everything when a config, the lockfile or the Prisma schema changed. CI always
+checks the whole project.
 
-When you change a type or a signature that many files use, run `pnpm lint:check` as well, because the
-lint error can land in a file you did not touch.
-
-Only one worktree verifies at a time. When `pnpm verify` prints that it is waiting, another worktree
-holds the lock: let it wait, with a timeout long enough for both runs.
-
-Format with `pnpm prettier`, never `npx prettier` or a global binary.
-
-Jest covers unit and integration tests. Playwright lives behind `pnpm test:e2e` and is not part of
-`verify`, so run it yourself when you touch caching, the service worker, or offline behaviour.
-
-If `pnpm test` fails in files you never opened, check for stale agent worktrees. `jest.config.ts`
-ignores `worktrees/` and `.claude/` for that reason.
-
-Test behaviour someone can observe. A test that restates the implementation earns nothing.
+- When it prints that it is waiting, another worktree holds the lock. Let it wait, with a timeout
+  long enough for both runs.
+- When you change a type or a signature that many files use, run `pnpm lint:check` as well: the
+  error can land in a file you did not touch.
+- Playwright, `pnpm test:e2e`, is not part of it. Run it when you touch caching, the service worker
+  or offline behaviour.
+- Format with `pnpm prettier`, never `npx prettier` or a global binary.
+- If tests fail in files you never opened, look for stale agent worktrees. `jest.config.ts` ignores
+  `worktrees/` and `.claude/` for that reason.
+- Test behaviour someone can observe. A test that restates the implementation earns nothing.
 
 ## Every surface a change touches
 
 Most defects here are correct on the one path someone tried. Walk this list and say which entries
 applied.
 
-**Locales.** All three, in the same commit. A page or layout that receives `locale` uses it.
-Server components under `[locale]/[design]` otherwise read it from the URL with
-`getRouteLocale()`. tRPC, Route Handlers and the other root layouts, which root params do not
-reach, use `getLocaleFromCookies()`. Client components use `useCurrentLocale(i18nConfig)` from
-`@/hooks/use-current-locale`.
+**Offline.** The service worker, the precached shell and the persisted query cache are features, and
+`e2e/offline-*.spec.ts` exists because they keep breaking.
 
-**Both deployments.** konekta serves German and French with its own flags. A change gated on
-nothing ships to both.
+**The client cache.** Browsers restore yesterday's persisted TanStack query blob from IndexedDB
+after your deploy. Read new fields defensively or you crash returning users.
 
-**The CMS round trip.** Two artifacts with two different triggers. Any schema change to a
-collection, global, block or field needs `pnpm generate:types`. Any change to a referenced admin
-component needs `pnpm generate:importmap`, or the admin panel cannot resolve it. Run both when you
-are unsure, and commit the result. A changed block field also needs a restart of the running Payload
-process. Until it restarts, Payload strips the new field from the data the renderer receives, which
-looks exactly like a rendering bug and wastes an hour.
+**Locales.** Every string an editor does not own is a `StaticTranslationString` with `de`, `fr` and
+`en`, all in the same commit, indexed by locale. The type and `i18nConfig` come from
+`@/types/types`. German is the fallback and the prefix-less locale, see
+`src/features/payload-cms/payload-cms/locales.ts`. Where the locale comes from:
 
-**Our patches of Payload.** `patches/` changes three Payload packages. After every change to the
-CMS, a new Payload version as much as a collection, global, block, field or plugin option, check
-that each patch still does its job, and say in the pull request what you checked. pnpm stops the
-install when a patch no longer applies, but not when it applies and Payload now works around it.
+- A page or layout that receives `locale` uses it.
+- Other server components under `[locale]/[design]`: `getRouteLocale()`.
+- tRPC, Route Handlers and the other root layouts, which root params do not reach:
+  `getLocaleFromCookies()`.
+- Client components: `useCurrentLocale(i18nConfig)` from `@/hooks/use-current-locale`.
+
+**Both deployments.** A change gated on nothing ships to both. Put a difference behind a feature flag
+or an env value, never behind a hostname check inside a component.
+
+**The CMS round trip.** A change that renders correctly but drops a CMS field is still wrong.
+
+- A changed collection, global, block or field needs `pnpm generate:types`, a changed reference to an
+  admin component `pnpm generate:importmap`. Run both when you are unsure and commit the result. CI
+  regenerates `payload-types.ts` and `importMap.js` and fails on any difference, so generate them
+  with the feature flags and locales CI uses.
+- A changed block field needs a restart of the running Payload process. Until then Payload strips the
+  field from what the renderer receives, which looks exactly like a rendering bug.
+
+**Our patches of Payload.** `patches/` changes three Payload packages. After every change to the CMS,
+a new Payload version as much as a collection, global, block, field or plugin option, check that
+each patch still does its job, and say in the pull request what you checked. pnpm stops the install
+when a patch no longer applies, but not when it applies and Payload now works around it.
 
 - `payload`: publishing one language pairs the rows of arrays and blocks by id, so every text stays
   on its row. `publish-one-locale.test.ts` runs the patched function. For a new kind of nested
@@ -211,26 +166,18 @@ install when a patch no longer applies, but not when it applies and Payload now 
 With a new version, compare the patched files with the new source, and drop a patch once Payload
 has the fix itself.
 
-**Draft and preview.** Preview bypasses `'use cache'` through the `?preview=true` and
-`?preview-token=...` parameters. We do not use `draftMode()`, because its cookie would disable
-caching across the admin panel. Drafts also skip field validation, so the renderer sees values the
-CMS would have rejected. Handle missing and malformed input.
+**Draft and preview.** Preview bypasses `'use cache'` through `?preview=true` and
+`?preview-token=...`. We do not use `draftMode()`, because its cookie would disable caching across
+the admin panel. Drafts skip field validation, so the renderer has to handle missing and malformed
+input.
 
 **Caching.** Page data flows through `'use cache'` helpers and the custom cache handler, with
-`cacheComponents: true` in `next.config.ts`. Adding a request-bound read inside a cached path
-changes what can be cached. Say so when you do it.
-`'use cache: remote'` gains nothing here: it uses the same Redis handler as `'use cache'`. On
-Next.js 16.5 we measured entries being reused across deployments, although its docs say they are
-not, but never by a function that imports `payload` or `@/config/environment-variables`, and that
-is every CMS helper.
-
-**The client cache.** Browsers restore yesterday's persisted TanStack query blob from IndexedDB
-after your deploy. Read new fields defensively or you crash returning users.
+`cacheComponents: true`. A request-bound read inside a cached path changes what can be cached, so
+say so when you add one. `'use cache: remote'` gains nothing: it uses the same Redis handler, and no
+function that imports `payload` or `@/config/environment-variables`, which is every CMS helper, has
+its entries reused across deployments.
 
 **Reverse states.** If you added a way in, add the way out and the way to see it.
-
-**Server against browser.** Server code uses the logger. Browser and service worker code keeps
-`console.*` and cannot read `process.env`, because the Serwist build inlines nothing.
 
 ## Where code lives
 
@@ -244,126 +191,100 @@ src/
 └── instrumentation.ts, tracing.ts
 ```
 
-`eslint.config.mjs` enforces the direction with `import/no-restricted-paths`. `src/app` imports from
-`src/features`, and both import from the shared directories. Nothing goes the other way. Features do
-not import each other, with `payload-cms`, `next-auth` and `billing-core` open to everyone.
-`billing-core` is what the camp bills and the Besuchstag bills share: the QR reference, the
-payment ledger and the bank import. It imports no feature but `payload-cms`. The Cevi.DB client lives
-in `src/lib/hitobito`, so every feature reaches it without an exception.
+`src/app` imports from `src/features`, and both import from the shared directories. Nothing goes the
+other way. Features do not import each other, except `payload-cms`, `next-auth` and `billing-core`,
+which are open to everyone. `billing-core` is what the camp bills and the Besuchstag bills share,
+and imports no feature but `payload-cms`. The Cevi.DB client lives in `src/lib/hitobito`.
+
+A failing `import/no-restricted-paths` means the code is in the wrong place. Move the shared part.
+Do not add an exception.
 
 ## Conventions
 
-camelCase for variables and functions, PascalCase for components and interfaces, UPPER_SNAKE_CASE
-for constants. JSDoc on exported functions and classes. ES modules and `fetch`, never `require`.
+**TypeScript.** Strict. Annotate parameters and return types, and narrow `unknown` where you would
+reach for `any`. `import type React from 'react'`. ES modules and `fetch`, never `require`.
+camelCase, PascalCase for components and interfaces, UPPER_SNAKE_CASE for constants. JSDoc on
+exported functions and classes. Comments say why, and they move when the code moves.
 
-TypeScript is strict. Annotate parameters and return types. Reach for `unknown` and narrow it rather
-than `any`. Import React as a type with `import type React from 'react'`.
+**Components.** Server Components until they need state, effects or browser APIs. Effect logic goes
+in a named hook, not inline in a component. Style with Tailwind, combine classes with `cn()` from
+`@/utils/tailwindcss-override`, no template literals. Icons come from `lucide-react` alone. The app
+and the website use `src/components/ui` and the colour roles in `src/app/tailwind.config.ts`; `/admin`
+uses `@payloadcms/ui` and Payload's theme variables.
 
-Server code never calls `console.log`, `info`, `debug` or `trace`, and ESLint blocks it. Use
-`req.payload.logger` when a Payload request is in scope, otherwise `createLogger(name)` from
-`@/utils/server-logger`. Anything firing per request, per render or per cache write is `debug`.
-Logs carry IDs, never names, addresses or message content. Each ID is a field of its own, like
-`'outgoing_email.id'`, and the message is a fixed text.
-`console.error` is not a way to make a debug line reach Loki. Three of them once produced 82% of a
-day's error volume and made the error rate meaningless.
+**Data.** Client components fetch and mutate through tRPC; server components read Payload directly,
+which keeps preview and drafts working. Add no new Server Actions. The files that already use
+`'use server'` stay, and Payload admin components are an exception where tRPC is not reachable. Name
+queries `getThing` and `getThingList`, mutations `createThing`, `updateThing` and `deleteThing`, and
+anything else after what it does, like `archiveChat`.
 
-Metrics go through `@/lib/telemetry/metrics`: `defineCounter`, `defineUpDownCounter`,
-`defineHistogram` and `defineObservableGauges`, never `metrics.getMeter()`, which ESLint blocks.
-The JS metrics API has no proxy for a provider that is not registered yet, so a meter taken
-before `sdk.start()` records nothing for the life of the process, and the helper binds on first
-use instead. The name is the one Prometheus scrapes, because the dashboards and alerts query it:
-a counter ends in `_total`, a histogram in `_seconds` or `_bytes`, and the unit follows from that.
-Every histogram names its buckets for what it measures. Attribute values come from small fixed
-sets, typed as a union of literals: an id, a path or an error message is a series per value. A
-renamed metric or label breaks a panel in `cevi/cevi-tools-infrastructure` without an error, so
-change the dashboard in the same breath.
+**Errors.** A router never sends a sentence, and code branches on the reason, never on the message.
 
-ESLint cannot tell a client file from a server one, so `no-console` covers all of `src`, and the
-browser files that need `console` are listed by name in `eslint.config.mjs`. Add a browser file
-there when it needs one. A server file on that list is the same mistake as widening an import
-boundary.
+- A refusal a legitimate client can trigger throws a reason with its parameters. That includes the
+  offline outbox replaying a send and a stale persisted cache. Throw it with the thrower the feature
+  builds from `createErrorThrower` in `@/trpc/error-formatter`, put the texts in the feature's
+  `error-texts.ts`, and translate in the browser with `userErrorMessage(error, locale, texts)` from
+  `@/utils/user-error-message`. The server knows the locale only from a cookie, and the page may be
+  in another one. Anything thrown without a reason reaches the user as the fallback.
+- A refusal of a call our own client never makes, like a message of another chat, is
+  `invariantError(code, message)` from the same file, thrown from a rate-limited procedure. The tRPC
+  route logs it at `warn`, because a hit is a client bug or someone probing.
+- A bare `TRPCError` predates this split. When you touch one, decide which of the two it is.
 
-No hardcoded user-facing strings. Declare a `StaticTranslationString` and index it by locale. Both
-that type and `i18nConfig` come from `@/types/types`.
+**Logs.** Server code uses `req.payload.logger` when a Payload request is in scope, otherwise
+`createLogger(name)` from `@/utils/server-logger`. Anything per request, per render or per cache
+write is `debug`. The message is a fixed text and each ID a field of its own, like
+`'outgoing_email.id'`; names, addresses and message content never appear. `console.error` is not a
+way to make a debug line reach Loki: three of them once produced 82% of a day's error volume.
 
-A router never sends a sentence. When it refuses a call the user should hear about, it throws a
-reason with its parameters, through the thrower its feature builds with `createErrorThrower` from
-`@/trpc/error-formatter`. The texts sit in the feature's `error-texts.ts`, which the routers and the
-components share, and the browser translates the reason with `userErrorMessage(error, locale,
-texts)` from `@/utils/user-error-message`. The server knows the locale only from a cookie, and the
-page may be in another one. Anything thrown without a reason reaches the user as the fallback, so
-an English message never does. Branch on the reason, never on the message.
+Browser and service worker code keeps `console.*` and cannot read `process.env`, because the Serwist
+build inlines nothing. ESLint cannot tell the two apart, so list a new browser file that needs
+`console` by name in `eslint.config.mjs`, and never a server file.
 
-A refusal a legitimate client can trigger gets a reason, and that includes the offline outbox
-replaying a send and a stale persisted cache, not only what the current UI offers. A refusal of a
-call our own client never makes, like an image or a message of another chat, is
-`invariantError(code, message)` from the same file, thrown from a rate-limited procedure: no text
-to translate, and the tRPC route logs it at `warn`, because a hit is a client bug or someone
-probing. A bare `TRPCError` predates this
-split; when you touch one, decide which of the two it is.
+**Metrics.** Use `defineCounter`, `defineUpDownCounter`, `defineHistogram` and
+`defineObservableGauges` from `@/lib/telemetry/metrics`, never `metrics.getMeter()`: a meter taken
+before `sdk.start()` records nothing for the life of the process. The name is the one Prometheus
+scrapes: a counter ends in `_total`, a histogram in `_seconds` or `_bytes`. Every histogram names its
+buckets. Attribute values are a union of literals; an id, a path or an error message is a series per
+value. A renamed metric or label breaks a panel in `cevi/cevi-tools-infrastructure` without an
+error, so change the dashboard in the same breath.
 
-Style with Tailwind and combine classes with `cn()` from `@/utils/tailwindcss-override`. No template literals for
-class names. Icons come from `lucide-react` and nowhere else.
+**Uploads.** A browser upload goes straight to the bucket through `createPresignedUploadUrl` from
+`@/lib/presigned-urls`, with an `UploadPolicy` naming the allowed types and the largest size. A
+failing `no-restricted-imports` there means the upload needs a policy, not an exception. Check the
+object again once it is uploaded, and delete it when you refuse it.
 
-Components are Server Components until they need state, effects or browser APIs. Keep effect logic
-in a named hook instead of inlining `useEffect` in a component.
+**Access.** Declare every operation: `read`, `create`, `update` and `delete` on a collection, `read`
+and `update` on a global. Payload fills in what you omit with `Boolean(user)`, which is every camp
+participant, so an omitted `create` is a collection any of them can write over the REST API. Write
+`() => false` where only the local API should write, and `() => true` where the answer really is
+everybody.
 
-Declare access on a collection or global for every operation — `read`, `create`, `update` and
-`delete`, or `read` and `update` on a global. There is no safe default to fall back on, see above.
-Write `() => false` where nothing but the local API should write, and `() => true` where the answer
-really is everybody.
-
-Say who with a named rule from `access-rules/roles.ts`, not an inline group check: `isFullAdmin`,
-`hasAdminOrWebAccess`, `hasEditorialAccess` for admin, web core team and translation team,
-`isEditor` for those three and the program team, `canAccessBilling` for the billing team.
-`hasAccessToThisHelper({ requiredRoles })` is for a combination that has no name yet; the second
-time you write the same list, name it in `roles.ts` instead. A rule may return a `Where` to narrow
-to single documents, which is how `ProgramTeamAccessForGenericPage` lets the program team reach
-the pages it was named on.
-
-`admin.hidden` is not access control. It keeps an entry out of the sidebar and nothing more, so give
-the entry a real rule as well and keep the two saying the same thing.
-
-A browser upload goes straight to the bucket through `createPresignedUploadUrl` from
-`@/lib/presigned-urls`, with an `UploadPolicy` naming the allowed types and the largest size. It
-signs the type and the size into the URL and picks the object name. ESLint keeps the presigner out
-of every other file; a failing `no-restricted-imports` there means the upload needs a policy, not
-an exception. Check the object again once it is uploaded, and delete it when you refuse it.
-
-Client components fetch and mutate through tRPC. Do not add new Server Actions. This is about
-data flowing to and from the client: server components still read Payload directly, which is what
-keeps preview, drafts and content resolution working. The eight files that already use `'use server'`
-stay as they are, and Payload admin components are a standing exception where tRPC is not
-reachable. Name queries `getThing` and `getThingList`, mutations `createThing`, `updateThing`
-and `deleteThing`, and anything else after what it does, like `archiveChat`.
+- Say who with a named rule from `access-rules/roles.ts`, never a group id: `isFullAdmin`,
+  `hasAdminOrWebAccess`, `hasEditorialAccess` for admin, web core team and translation team,
+  `isEditor` for those three and the program team, `canAccessBilling` for the billing team.
+  `hasAccessToThisHelper({ requiredRoles })` is for a combination without a name; the second time you
+  write the same list, name it in `roles.ts`. A rule may return a `Where` to narrow to single
+  documents, like `ProgramTeamAccessForGenericPage`.
+- `admin.hidden` is not access control. It keeps an entry out of the sidebar and nothing more, so
+  give the entry a real rule as well and keep the two saying the same thing.
+- A private chat reaches somebody who is not a member of it through `openPrivateChat` alone.
 
 ## Git and pull requests
 
-Branch from `dev`. `dev` is protected too, so everything reaching it goes through a pull request
-with `eslint`, `typecheck` and the test suite green — no size of change is small enough to push
-straight to it. `typecheck` is Prettier, the Payload artifact check and `tsc` in one job.
-`main` is protected the same way, and releases merge `dev` into `main` without squashing.
-
-Write conventional commit titles in plain language, like `fix(chat): unread badge clears on
-reopen`.
-
-Never open a pull request unless I asked for one. One concern per pull request. If the description
-says "also", split it.
-
-Request a second Greptile review of a pull request only when a human explicitly tells you to.
-Pushing fixes for the findings of the first one is not a reason to ask for another.
-
-## Taste
-
-Write the smallest change that makes the behaviour obvious. Complexity belongs in the Payload
-converters, the cache handler and the tRPC boundary. Feature code and components stay boring.
-
-Comments say why, and they move when the code moves.
-
-Users run this on cheap phones over camp wifi. Weigh every dependency, animation and round trip
-against that.
-
-If a rule here fights the task in front of you, say so and ask. Do not break it quietly.
+- Branch from `dev`. `dev` and `main` are protected: everything goes through a pull request with
+  `eslint`, `typecheck` (Prettier, the Payload artifact check and `tsc`) and the tests green, however
+  small. Releases merge `dev` into `main` without squashing. Force push your own feature branches
+  only.
+- Never open a pull request unless I asked for one. One concern per pull request. If the description
+  says "also", split it.
+- Write conventional commit titles in plain language, like `fix(chat): unread badge clears on
+reopen`. The type decides the next version and the changelog. Never bump the version in
+  `package.json` yourself.
+- Request a second Greptile review only when a human explicitly tells you to. Pushing fixes for the
+  findings of the first one is not a reason.
+- A release pull request is ready to merge once its description says which `/konzepte` pages you
+  checked and which wait as a draft, or that no page is affected.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
