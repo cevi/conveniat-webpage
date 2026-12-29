@@ -29,6 +29,13 @@ type CampMapAnnotation =
 
 type TargetKind = MessageTarget['kind'];
 
+interface MapPlace {
+  title: string;
+  /** One for a marker, several for the outline of an area. */
+  coordinates: [number, number][];
+  quartier?: CampMapAnnotation['quartier'];
+}
+
 /** A target whose card can be drawn: what the card says and where it leads. */
 interface KnownTarget {
   key: string;
@@ -38,8 +45,8 @@ interface KnownTarget {
   title: string;
   /** The lines under the title of a row. */
   lines: string[];
-  /** The place itself, for the picture of the map. */
-  place?: { annotation: CampMapAnnotation; coordinates: [number, number][] };
+  /** The place itself, or where a block or a shift takes place, for the picture of the map. */
+  place?: MapPlace | undefined;
   /** Its time or place is not what it was when the announcement was sent. */
   hasChanged?: boolean;
 }
@@ -104,11 +111,29 @@ const coordinatesOf = (annotation: {
 const formatSlot = (timeslot: { date: string; time: string }, locale: Locale): string =>
   `${formatScheduleDay(locale, timeslot.date)} · ${timeslot.time.replace(' - ', '–')}`;
 
-/** The name of a place, which is only an id while unpopulated and `null` once it is deleted. */
-const placeNameOf = (location: unknown): string | undefined =>
-  typeof location === 'object' && location !== null && 'title' in location
-    ? String(location.title)
-    : undefined;
+/**
+ * The place of a block or a shift as Payload stores it, without coordinates when an editor has
+ * not placed it yet. It is only an id while unpopulated and `null` once it is deleted.
+ */
+const placeOf = (location: unknown): MapPlace | undefined => {
+  if (typeof location !== 'object' || location === null || !('title' in location)) return undefined;
+  const { title, geometry, polygonCoordinates } = location as {
+    title: unknown;
+    geometry?: unknown;
+    polygonCoordinates?: unknown;
+  };
+  const corners: unknown[] = Array.isArray(polygonCoordinates) ? polygonCoordinates : [];
+  const outline = corners.map((corner) => {
+    const { longitude, latitude } = (corner ?? {}) as { longitude?: unknown; latitude?: unknown };
+    return [longitude, latitude];
+  });
+  return {
+    title: String(title),
+    coordinates: isCoordinate(geometry)
+      ? [geometry]
+      : outline.filter((entry) => isCoordinate(entry)),
+  };
+};
 
 const isLine = (line: string | undefined): line is string => line !== undefined && line !== '';
 
@@ -195,7 +220,7 @@ const useLiveTargets = (links: AppLink[], locale: Locale): ((link: AppLink) => L
                 ...base,
                 title: annotation.title,
                 lines: [openOnMapText[locale]],
-                place: { annotation, coordinates },
+                place: { title: annotation.title, coordinates, quartier: annotation.quartier },
               },
         isMissing: annotation === undefined && annotations.length > 0,
         updatedAt: places.dataUpdatedAt,
@@ -217,12 +242,14 @@ const useLiveTargets = (links: AppLink[], locale: Locale): ((link: AppLink) => L
     }
     const { date, time } = data.timeslot;
     const meetingPoint = 'meetingPoint' in data ? data.meetingPoint : undefined;
-    const place = isLine(meetingPoint) ? meetingPoint : placeNameOf(data.location);
+    const place = placeOf(data.location);
+    const placeName = isLine(meetingPoint) ? meetingPoint : place?.title;
     return {
       target: {
         ...base,
         title: data.title,
-        lines: [formatSlot({ date, time }, locale), place].filter((line) => isLine(line)),
+        lines: [formatSlot({ date, time }, locale), placeName].filter((line) => isLine(line)),
+        place,
       },
       facts: {
         date,
@@ -293,12 +320,12 @@ const useKnownTargets = (
   return [...new Map([...linked, ...targets].map((target) => [target.key, target])).values()];
 };
 
-const TargetRow: React.FC<{ target: KnownTarget; locale: Locale }> = ({
+const TargetDetails: React.FC<{ target: KnownTarget; locale: Locale }> = ({
   target: { kind, href, title, lines, hasChanged },
   locale,
 }) => {
-  const content = (
-    <>
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-3">
       <IconTile icon={icons[kind]} className={cn(href === undefined && 'bg-chip text-green-700')} />
       <span className="min-w-0 flex-1">
         <span className="font-heading text-heading block text-[15px] leading-5 font-bold">
@@ -316,41 +343,51 @@ const TargetRow: React.FC<{ target: KnownTarget; locale: Locale }> = ({
           </span>
         )}
       </span>
-    </>
+    </span>
   );
-  if (href === undefined) {
-    return <div className="bg-quiet flex min-h-14 items-center gap-3 px-3 py-2.5">{content}</div>;
+};
+
+const TargetRow: React.FC<{ target: KnownTarget; locale: Locale }> = ({ target, locale }) => {
+  const content = <TargetDetails target={target} locale={locale} />;
+  if (target.href === undefined) {
+    return <div className="bg-quiet flex min-h-14 items-center px-3 py-2.5">{content}</div>;
   }
   return (
-    <ListRow href={href} draggable={false} className="px-3">
+    <ListRow href={target.href} draggable={false} className="px-3">
       {content}
       <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
     </ListRow>
   );
 };
 
-/** One place as a picture of the map; anything else as the rows of one card. */
+/** One target with a picture of the map where its place is known; several as rows of one card. */
 const TargetCards: React.FC<{ targets: KnownTarget[]; locale: Locale }> = ({ targets, locale }) => {
   const [first] = targets;
-  if (targets.length === 1 && first?.place !== undefined && first.href !== undefined) {
-    const { annotation, coordinates } = first.place;
-    return (
-      <MapPreviewCard
-        title={annotation.title}
-        pinLabel={annotation.title}
-        href={first.href}
-        coordinates={coordinates}
-        quartier={annotation.quartier}
-        locale={locale}
-      />
-    );
-  }
-  return (
+  const rows = (
     <Card divided>
       {targets.map((target) => (
         <TargetRow key={target.key} target={target} locale={locale} />
       ))}
     </Card>
+  );
+  if (targets.length !== 1 || first?.place === undefined || first.href === undefined) return rows;
+
+  const { title, coordinates, quartier } = first.place;
+  if (coordinates.length === 0) return rows;
+  const isPlace = first.kind === 'place';
+  return (
+    <MapPreviewCard
+      title={title}
+      pinLabel={title}
+      href={first.href}
+      coordinates={coordinates}
+      quartier={quartier}
+      locale={locale}
+      // a block and a shift say all they have to without the map
+      unavailableFallback={isPlace ? undefined : rows}
+    >
+      {isPlace ? undefined : <TargetDetails target={first} locale={locale} />}
+    </MapPreviewCard>
   );
 };
 
