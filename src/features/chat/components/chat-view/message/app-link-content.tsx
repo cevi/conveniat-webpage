@@ -95,11 +95,9 @@ const useKnownTargets = (links: AppLink[], locale: Locale): KnownTarget[] => {
     ),
   );
   const { data: blocks } = useQuery(
-    // a chat stays open for long, and does not ask for the programme every two minutes
-    trpc.schedule.getScheduleEntries.queryOptions(undefined, {
-      enabled: has('block'),
-      refetchInterval: false,
-    }),
+    // asks again every two minutes like the programme does, see `makeQueryClient`: the first
+    // answer after an edit may still be the old one, and a card must not keep the old time
+    trpc.schedule.getScheduleEntries.queryOptions(undefined, { enabled: has('block') }),
   );
   // asked for one by one: the list leaves out a full shift
   const shifts = useQueries({
