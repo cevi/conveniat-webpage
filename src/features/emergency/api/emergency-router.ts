@@ -102,13 +102,10 @@ const alarmReceivedTitle: StaticTranslationString = {
 };
 
 /** Short, so that it fits on the one line of a banner. */
-const alarmReceivedBody = (locale: Locale, caseNumber: string): string => {
-  const text: StaticTranslationString = {
-    de: `Fall ${caseNumber}. Tippe für den Chat.`,
-    en: `Case ${caseNumber}. Tap for the chat.`,
-    fr: `Cas ${caseNumber}. Touche pour le chat.`,
-  };
-  return text[locale];
+const alarmReceivedBody: StaticTranslationString = {
+  de: 'Ruf jetzt die Einsatzzentrale an.',
+  en: 'Call the operations centre now.',
+  fr: 'Appelle maintenant la centrale d’intervention.',
 };
 
 const STAND_IN_ALERTED: Record<Exclude<AlertedTeam, 'piket'>, StaticTranslationString> = {
@@ -461,18 +458,12 @@ export const emergencyRouter = createTRPCRouter({
       // On the regular channel: the siren is for those who have to come, and whoever raises an
       // alarm may be hiding from somebody.
       ctx.afterTransactionCommit(() => {
-        sendNotification(
-          alarmReceivedBody(ctx.locale, caseNumber),
-          [user.uuid],
-          chatUuid,
-          undefined,
-          {
-            kind: PushNotificationKind.EMERGENCY,
-            offSwitch: 'none',
-            title: alarmReceivedTitle[ctx.locale],
-            delaySeconds: ALARM_RECEIVED_DELAY_SECONDS,
-          },
-        ).catch((error: unknown) => {
+        sendNotification(alarmReceivedBody[ctx.locale], [user.uuid], chatUuid, undefined, {
+          kind: PushNotificationKind.EMERGENCY,
+          offSwitch: 'none',
+          title: alarmReceivedTitle[ctx.locale],
+          delaySeconds: ALARM_RECEIVED_DELAY_SECONDS,
+        }).catch((error: unknown) => {
           logger.error('Failed to confirm the emergency alert to its reporter', {
             error,
             'chat.id': chatUuid,

@@ -3,6 +3,7 @@ import {
   iconButtonClasses,
   outlineButtonClasses,
 } from '@/features/chat/components/admin/admin-chat-styles';
+import { CallReporterButton } from '@/features/chat/components/admin/alert-reporter-card';
 import { alertKindOf, alertNameOf } from '@/features/chat/components/admin/alert-texts';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
 import { ChatStatus } from '@/lib/prisma/enums';
@@ -142,18 +143,21 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
             </Pill>
           </span>
         )}
-        <button
-          type="button"
-          onClick={onToggleMaximize}
-          aria-label={sizeLabel}
-          title={sizeLabel}
-          className={cn(iconButtonClasses, '-my-[6px] -mr-[10px] ml-auto', {
-            // without a map above the chat, a phone has no more room to give
-            '@max-[960px]:hidden': alert?.location === undefined,
-          })}
-        >
-          <SizeIcon className="size-[18px]" aria-hidden />
-        </button>
+        <div className="-my-[6px] ml-auto flex shrink-0 gap-[4px]">
+          <CallReporterButton chatId={selectedChat.id} locale={locale} />
+          <button
+            type="button"
+            onClick={onToggleMaximize}
+            aria-label={sizeLabel}
+            title={sizeLabel}
+            className={cn(iconButtonClasses, '-mr-[10px]', {
+              // without a map above the chat, a phone has no more room to give
+              '@max-[960px]:hidden': alert?.location === undefined,
+            })}
+          >
+            <SizeIcon className="size-[18px]" aria-hidden />
+          </button>
+        </div>
       </div>
       <div className="mt-[4px] flex flex-wrap gap-x-[6px] @min-[960px]:block">
         {alert && (

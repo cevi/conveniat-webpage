@@ -59,6 +59,11 @@ before two years; a new kind of entry is a new literal in `audit-events.ts`, not
 
 ## Rights inside the app
 
+The mobile number a person leaves for emergencies is in a table of its own, `EmergencyPhoneNumber`, so
+that no query of a `User` carries it along. We promise its owner that only the Einsatzzentrale sees it,
+and only with an alarm of theirs: `admin.getAlertReporter` is the one place that reads it for somebody
+else, for `EMERGENCY_HANDLER_ROLES` alone. Do not show it in a contact list, a chat or an export.
+
 Inside the app, chat membership is the other source of rights: what someone may do in a chat
 comes from their membership of it, not from a role. The forum adds two more of the same kind,
 deliberately: the piket schedule, whose entries for forum chats let whoever is on duty change
