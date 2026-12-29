@@ -55,7 +55,9 @@ file in full. Where this file touches the same topic, it gives only the headline
 ## Words
 
 An editor writes content at `/admin`, cannot deploy, and inherits whatever you make brittle. A user
-is a camp participant on a phone, and everybody who logs in through Cevi.DB is one.
+is a Leitende, a Helfende or a member of a Ressort on a phone, and everybody who logs in through
+Cevi.DB is one. The Teilnehmende, the children of the camp, do not use the app: never name them as its
+readers or writers.
 
 Use the camp's words in every German text, CMS label and example, before the Cevi.DB role names: an
 editor reads "AVP", not "Adressverwalter". Examples name real Höfe, like "Cevi Uster" or "Züri 11".
