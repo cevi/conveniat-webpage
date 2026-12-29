@@ -29,7 +29,10 @@ const CONCEPT_HELP_TOPICS: Partial<Record<AdminPage, ConceptHelpTopic[]>> = {
     { page: 'sicherheit', topic: 'zentrale' },
     { page: 'lvz', topic: 'alarme' },
   ],
-  'collections/piket-schedules': [{ page: 'lvz', topic: 'piket' }],
+  'collections/piket-schedules': [
+    { page: 'lvz', topic: 'piket' },
+    { page: 'sicherheit', topic: 'piket' },
+  ],
   'collections/forum-topics': [{ page: 'lvz', topic: 'themen' }],
   'globals/forum-intro': [{ page: 'lvz', topic: 'einfuehrung' }],
   'forum-protocol': [{ page: 'lvz', topic: 'weg' }],
