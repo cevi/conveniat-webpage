@@ -27,7 +27,7 @@ export const extractMessageAudience = (
   locale: Locale,
 ): MessageAudience | undefined => {
   if (!isRecord(payload)) return undefined;
-  for (const candidate of [payload[locale], payload['en'], payload['de'], payload['fr']]) {
+  for (const candidate of [payload[locale], payload['de'], payload['en'], payload['fr']]) {
     if (!isRecord(candidate) || !isRecord(candidate['audience'])) continue;
     const { quartiere, names } = candidate['audience'];
     const audience: MessageAudience = {

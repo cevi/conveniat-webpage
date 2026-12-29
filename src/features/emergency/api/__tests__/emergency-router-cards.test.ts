@@ -27,24 +27,52 @@ jest.mock('superjson', () => ({
 import { emergencyRouter } from '@/features/emergency/api/emergency-router';
 import { getPayload } from 'payload';
 
-const getTitles = async (cards: { title: string; order: number }[]): Promise<string[]> => {
+interface StoredCard {
+  id: string;
+  title: string;
+  order: number;
+  createdAt: string;
+}
+
+const card = (title: string, order: number, day = 1, id = title): StoredCard => ({
+  id,
+  title,
+  order,
+  createdAt: `2026-12-0${day}T00:00:00.000Z`,
+});
+
+/** The titles in the order of the page, from what is published in each language. */
+const getTitles = async (
+  locale: 'de' | 'en',
+  published: { de: StoredCard[]; en?: StoredCard[] },
+): Promise<string[]> => {
   (getPayload as jest.Mock).mockResolvedValue({
-    find: jest.fn().mockResolvedValue({ docs: cards }),
+    find: jest.fn((query: { locale: 'de' | 'en' }) =>
+      Promise.resolve({ docs: published[query.locale] ?? [] }),
+    ),
   });
-  const caller = createCallerFactory(emergencyRouter)({ locale: 'de' } as unknown as Context);
+  const caller = createCallerFactory(emergencyRouter)({ locale } as unknown as Context);
   const result = await caller.getEmergencyCards();
-  return result.map((card) => card.title);
+  return result.map(({ title }) => title);
 };
 
 describe('getEmergencyCards', () => {
-  it('puts the smaller order first, and leaves cards of the same order newest first', async () => {
-    const newestFirst = [
-      { title: 'Neu', order: 100 },
-      { title: 'Zweite', order: 20 },
-      { title: 'Älter', order: 100 },
-      { title: 'Erste', order: 10 },
-    ];
+  it('puts the smaller order first, and cards of the same order newest first', async () => {
+    const de = [card('Älter', 100, 1), card('Zweite', 20), card('Neu', 100, 2), card('Erste', 10)];
 
-    expect(await getTitles(newestFirst)).toEqual(['Erste', 'Zweite', 'Neu', 'Älter']);
+    expect(await getTitles('de', { de })).toEqual(['Erste', 'Zweite', 'Neu', 'Älter']);
+  });
+
+  it('shows a card in German, in its place, when it is not published in the language', async () => {
+    const de = [card('Feuer', 10, 1, 'fire'), card('Sturm', 20), card('Arzt', 30, 1, 'doctor')];
+    const en = [card('Fire', 10, 1, 'fire'), card('Doctor', 30, 1, 'doctor')];
+
+    expect(await getTitles('en', { de, en })).toEqual(['Fire', 'Sturm', 'Doctor']);
+  });
+
+  it('keeps a card that is published in the language alone', async () => {
+    const en = [card('Embassies', 40)];
+
+    expect(await getTitles('en', { de: [card('Sturm', 20)], en })).toEqual(['Sturm', 'Embassies']);
   });
 });
