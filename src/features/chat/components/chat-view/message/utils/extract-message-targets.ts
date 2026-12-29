@@ -18,7 +18,7 @@ const isMessageTarget = (value: unknown): value is MessageTarget => {
 };
 
 /**
- * The targets of an announcement in the reader's language, or in one it was written in. Every
+ * The targets of an announcement in the reader's language or, like its text, in German. Every
  * other message has none.
  *
  * @param payload the raw message payload
@@ -27,7 +27,7 @@ const isMessageTarget = (value: unknown): value is MessageTarget => {
 export const extractMessageTargets = (payload: unknown, locale: Locale): MessageTarget[] => {
   if (typeof payload !== 'object' || payload === null) return [];
   const translations = payload as Record<string, unknown>;
-  for (const language of [locale, 'en', 'de', 'fr']) {
+  for (const language of [locale, 'de', 'en', 'fr']) {
     const translation = translations[language];
     if (typeof translation !== 'object' || translation === null) continue;
     const targets = (translation as Record<string, unknown>)['targets'];
