@@ -165,6 +165,7 @@ export default async function ForumProtocolView({
   initPageResult,
   params,
   searchParams,
+  viewActions,
 }: AdminViewServerProps): Promise<React.ReactElement> {
   const { req, permissions, visibleEntities, locale: adminLocale } = initPageResult;
   const { payload, i18n, user } = req;
@@ -233,6 +234,7 @@ export default async function ForumProtocolView({
       permissions={permissions}
       {...(searchParams === undefined ? {} : { searchParams })}
       user={user}
+      {...(viewActions === undefined ? {} : { viewActions })}
       visibleEntities={visibleEntities}
     >
       <SetStepNav nav={[{ label: title[locale] }]} />
