@@ -1,5 +1,6 @@
 'use client';
 import { SetHeaderActions } from '@/components/header/header-actions';
+import { SetOfflineNote } from '@/components/offline-banner';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { useScheduleEntries } from '@/context/schedule-entries-context';
 import { DateCarouselViewWrapper } from '@/features/schedule/components/date-carousel-view-wrapper';
@@ -18,6 +19,7 @@ import {
 import { programmeLabels } from '@/features/schedule/constants/schedule-labels';
 import { ScheduleStatusProvider } from '@/features/schedule/context/schedule-status-context';
 import { useSavedLeaderNotes } from '@/features/schedule/hooks/use-leader-notes';
+import { useProgrammeAgeText } from '@/features/schedule/hooks/use-programme-age-text';
 import { useSchedule } from '@/features/schedule/hooks/use-schedule';
 import { useScheduleFilters } from '@/features/schedule/hooks/use-schedule-filter';
 import { useScheduleScope } from '@/features/schedule/hooks/use-schedule-scope';
@@ -88,15 +90,15 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
   // rendered from the persisted query cache at once, and refreshed as `query-client.ts` sets
 
   const entriesQuery = useQuery(trpc.schedule.getScheduleEntries.queryOptions());
-  const { data: scheduleEntries } = entriesQuery;
+  const { data: scheduleEntries, dataUpdatedAt: entriesFetchedAt } = entriesQuery;
   const availability = queryAvailability(entriesQuery);
 
   // Sync fresh server entries into local offline storage
   useEffect(() => {
     if (scheduleEntries != undefined && scheduleEntries.length > 0) {
-      syncFromServer(scheduleEntries);
+      syncFromServer(scheduleEntries, entriesFetchedAt);
     }
-  }, [scheduleEntries, syncFromServer]);
+  }, [scheduleEntries, entriesFetchedAt, syncFromServer]);
 
   // Combine network entries with local DB offline entries fallback
   const effectiveScheduleEntries = useMemo(() => {
@@ -242,6 +244,9 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
     ]);
   }, [queryClient, syncStars, trpc]);
 
+  // on a desktop the banner speaks for the block beside the list as well
+  const ageText = useProgrammeAgeText(locale, openId ?? suggestedId);
+
   // Show loading skeleton while fetching data
   if (availability === 'loading' && effectiveScheduleEntries.length === 0) {
     return (
@@ -255,6 +260,7 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
 
   return (
     <>
+      <SetOfflineNote note={ageText} />
       {/* outside the day's slide: its transform would pin a fixed pane to the list */}
       {renderBesideList?.(suggestedId)}
       <DateCarouselViewWrapper

@@ -118,6 +118,15 @@ const preferences = {
     fallback: false,
     scope: 'session',
   }),
+  /**
+   * When the server sent the programme kept in `scheduleEntriesCollection`, in milliseconds
+   * since the epoch, 0 while that is not known. Stays on logout, as the copy does.
+   */
+  'programme-fetched-at': definePreference({
+    schema: z.number(),
+    fallback: 0,
+    scope: 'device',
+  }),
   /** The last queries of the site search, newest first, offered while its field is empty. */
   'recent-searches': definePreference({
     schema: z.array(z.string()),
