@@ -15,6 +15,7 @@ jest.mock('@/config/environment-variables', () => ({
 jest.mock('@/features/payload-cms/payload-cms/utils/is-leader', () => ({
   isLeader: (): Promise<boolean> => Promise.resolve(false),
 }));
+jest.mock('payload', () => ({ restoreVersionOperation: jest.fn() }));
 
 import { StoryChallengesCollection } from '@/features/story/payload-cms/story-challenges-collection';
 import { StoryEventsCollection } from '@/features/story/payload-cms/story-events-collection';
@@ -40,9 +41,12 @@ const userIn = (groupIds: number[]): TypedUser =>
 
 const OPERATIONS = ['read', 'update', 'create', 'delete'] as const;
 
+const argumentsFor = (groupIds: number[]): Parameters<Access>[0] =>
+  ({ req: { user: userIn(groupIds), payload: {} } }) as unknown as Parameters<Access>[0];
+
 /** What the groups may do with a collection without any restriction. */
 const allowed = async (collection: CollectionConfig, groupIds: number[]): Promise<string[]> => {
-  const args = { req: { user: userIn(groupIds), payload: {} } } as unknown as Parameters<Access>[0];
+  const args = argumentsFor(groupIds);
   const answers = await Promise.all(
     OPERATIONS.map(async (operation) => (await collection.access?.[operation]?.(args)) === true),
   );
@@ -78,5 +82,20 @@ describe.each(collections)('who works on $slug in the admin panel', ({ collectio
   ])('refuses $who everything and does not list it', async ({ groups }) => {
     await expect(allowed(collection, groups)).resolves.toEqual([]);
     expect(isListed(collection, groups)).toBe(false);
+  });
+});
+
+const entryCollections = collections.filter(({ slug }) => slug !== 'story-images');
+
+describe.each(entryCollections)('who reads the drafts and versions of $slug', ({ collection }) => {
+  it.each([
+    { who: 'the full admins', groups: [FULL_ADMIN], reads: true },
+    { who: 'the program team', groups: [PROGRAM_TEAM], reads: true },
+    { who: 'the translation team', groups: [TRANSLATION_TEAM], reads: true },
+    { who: 'the web core team', groups: [WEB_CORE_TEAM], reads: false },
+    { who: 'a participant', groups: [PARTICIPANT], reads: false },
+  ])('$who: $reads', async ({ groups, reads }) => {
+    const answer = await collection.access?.readVersions?.(argumentsFor(groups));
+    expect(answer === true).toBe(reads);
   });
 });

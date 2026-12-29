@@ -1,3 +1,4 @@
+import { loadPublishedStory } from '@/features/story/api/published-story';
 import type {
   VisibleChallenge,
   VisibleEvent,
@@ -151,8 +152,8 @@ const loadLookups = async (
 };
 
 /**
- * The story as it stands now, with what its ids point at. The database only returns what has
- * appeared, and `visibleStoryAt` checks every entry, section and link once more.
+ * The story as it stands now, with what its ids point at. The database only returns what is
+ * published and has appeared, and `visibleStoryAt` checks every entry, section and link once more.
  */
 export class StoryReader {
   private constructor(
@@ -163,40 +164,10 @@ export class StoryReader {
 
   /** Reads the story for `locale` as it stands at `now`. */
   static async load(payload: Payload, locale: Locale, now: Date): Promise<StoryReader> {
-    const read = {
-      where: { visibleFrom: { less_than_equal: now.toISOString() } },
-      depth: 0,
-      locale,
-      fallbackLocale: 'de',
-      overrideAccess: true,
-    } as const;
-    const [events, figures, challenges] = await Promise.all([
-      payload.find({
-        collection: 'story-events',
-        ...read,
-        sort: 'visibleFrom',
-        limit: 0,
-        pagination: false,
-      }),
-      payload.find({
-        collection: 'story-figures',
-        ...read,
-        sort: 'name',
-        limit: 0,
-        pagination: false,
-      }),
-      payload.find({
-        collection: 'story-challenges',
-        ...read,
-        sort: 'visibleFrom',
-        limit: 0,
-        pagination: false,
-      }),
-    ]);
-    const story = visibleStoryAt(
-      { events: events.docs, figures: figures.docs, challenges: challenges.docs },
-      now,
-    );
+    const published = await loadPublishedStory(payload, locale, {
+      visibleFrom: { less_than_equal: now.toISOString() },
+    });
+    const story = visibleStoryAt(published, now);
     return new StoryReader(story, await loadLookups(payload, story, locale, now), now);
   }
 

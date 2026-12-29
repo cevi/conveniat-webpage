@@ -6,13 +6,16 @@ import type { CollectionConfig, DateField } from 'payload';
 /**
  * The story is for Leitende and appears bit by bit, so nobody but `STORY_EDITOR_ROLES` reads it
  * through the API: the app reads it on the server with `src/features/story/api/story-reader.ts`,
- * which drops everything that is not visible yet. The translation team updates it like any content.
+ * which drops everything that is not published or not visible yet. The translation team updates
+ * and publishes it like any content.
  */
 export const storyAccess: NonNullable<CollectionConfig['access']> = {
   read: canEditStory,
   update: canEditStory,
   create: canWriteStory,
   delete: canWriteStory,
+  // every draft and every version holds the whole text
+  readVersions: canEditStory,
 };
 
 export const storyAdminGroup = AdminPanelDashboardGroups.AppStory.label;

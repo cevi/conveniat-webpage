@@ -1,9 +1,6 @@
 import { shouldHideStory } from '@/features/payload-cms/payload-cms/access-rules/roles';
-import {
-  storyAccess,
-  storyAdminGroup,
-  visibleFromField,
-} from '@/features/story/payload-cms/story-fields';
+import { asStoryEntryCollection } from '@/features/story/payload-cms/story-entry-collection';
+import { storyAdminGroup, visibleFromField } from '@/features/story/payload-cms/story-fields';
 import {
   syncDeletedFigureImageVisibility,
   syncStoryImageVisibility,
@@ -14,7 +11,7 @@ import type { CollectionConfig } from 'payload';
  * A figure of the story, with what is known about it, in dated sections. Every section and every
  * relationship appears on its own date, so what Leitende read grows with the week.
  */
-export const StoryFiguresCollection: CollectionConfig = {
+export const StoryFiguresCollection: CollectionConfig = asStoryEntryCollection({
   slug: 'story-figures',
   labels: {
     singular: { de: 'Figur', en: 'Story figure', fr: 'Personnage' },
@@ -24,7 +21,7 @@ export const StoryFiguresCollection: CollectionConfig = {
     group: storyAdminGroup,
     hidden: shouldHideStory,
     useAsTitle: 'name',
-    defaultColumns: ['name', 'role', 'belongsTo', 'visibleFrom'],
+    defaultColumns: ['name', 'role', 'belongsTo', 'visibleFrom', 'publishingStatus'],
     description: {
       de: 'Die Figuren der Story. Was über sie bekannt ist, erscheint abschnittweise.',
       en: 'The figures of the story. What is known about them appears section by section.',
@@ -32,7 +29,6 @@ export const StoryFiguresCollection: CollectionConfig = {
     },
   },
   defaultSort: 'name',
-  access: storyAccess,
   hooks: {
     afterChange: [syncStoryImageVisibility],
     afterDelete: [syncDeletedFigureImageVisibility],
@@ -249,4 +245,4 @@ export const StoryFiguresCollection: CollectionConfig = {
       fr: 'Avant, le personnage n’existe pas dans l’app.',
     }),
   ],
-};
+});

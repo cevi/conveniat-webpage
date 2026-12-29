@@ -51,9 +51,9 @@ const pendingDescription: StaticTranslationString = {
 const liveTitle: StaticTranslationString = { de: 'Live', en: 'Live', fr: 'En ligne' };
 
 const liveDescription: StaticTranslationString = {
-  de: 'Dieser Stand ist auf der Webseite sichtbar.',
-  en: 'This is what the website shows.',
-  fr: 'Cet état est visible sur le site web.',
+  de: 'Dieser Stand gilt auf der Webseite und in der App.',
+  en: 'This is what the website and the app use.',
+  fr: 'Cet état est celui du site web et de l’app.',
 };
 
 const earlierTitle: StaticTranslationString = {
@@ -80,6 +80,12 @@ const pendingChangesLabel: StaticTranslationString = {
   de: 'Unveröffentlichte Änderungen',
   en: 'Unpublished changes',
   fr: 'Modifications non publiées',
+};
+
+const outdatedLabel: StaticTranslationString = {
+  de: 'Deutsch seither geändert',
+  en: 'German changed since',
+  fr: 'Allemand modifié depuis',
 };
 
 const autosavedLabel: StaticTranslationString = {
@@ -326,6 +332,11 @@ const renderLanguageStatus = (
           {state?.published === true && state.pendingChanges && (
             <Pill pillStyle="warning" size="small">
               {pendingChangesLabel[locale]}
+            </Pill>
+          )}
+          {state?.outdated === true && (
+            <Pill pillStyle="warning" size="small">
+              {outdatedLabel[locale]}
             </Pill>
           )}
         </span>

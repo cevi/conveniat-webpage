@@ -16,6 +16,10 @@ export const languageStatusClasses = cva(
         true: '',
         false: '',
       },
+      outdated: {
+        true: '',
+        false: '',
+      },
       published: {
         true: 'border-solid border-2',
         false:
@@ -32,6 +36,14 @@ export const languageStatusClasses = cva(
       {
         published: true,
         pendingChanges: false,
+        outdated: true,
+        className:
+          'border-amber-300 bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300 dark:border-amber-500',
+      },
+      {
+        published: true,
+        pendingChanges: false,
+        outdated: false,
         className:
           'border-green-300 bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300 dark:border-green-500',
       },
@@ -39,6 +51,7 @@ export const languageStatusClasses = cva(
     defaultVariants: {
       published: false,
       pendingChanges: false,
+      outdated: false,
     },
   },
 );
@@ -61,24 +74,34 @@ const upToDateTooltip: StaticTranslationString = {
   fr: 'Publié et à jour',
 };
 
+const outdatedTooltip: StaticTranslationString = {
+  de: 'Veröffentlicht, aber Deutsch wurde seither geändert',
+  en: 'Published, but German has changed since',
+  fr: 'Publié, mais l’allemand a changé depuis',
+};
+
 export const LanguageStatus: React.FC<{
   published: boolean;
   pendingChanges: boolean;
+  outdated?: boolean | undefined;
   label: string;
-}> = ({ published, pendingChanges, label }) => {
+}> = ({ published, pendingChanges, outdated = false, label }) => {
   const { i18n } = useTranslation();
   const locale = resolveAdminLocale(i18n.language);
 
   // a language that is not live differs from its draft by definition; say only that it is not live
   let tooltip = notPublishedTooltip[locale];
   if (published) {
-    tooltip = pendingChanges ? pendingChangesTooltip[locale] : upToDateTooltip[locale];
+    tooltip = outdated ? outdatedTooltip[locale] : upToDateTooltip[locale];
+    if (pendingChanges) tooltip = pendingChangesTooltip[locale];
   }
   return (
     <TooltipProvider>
       <Tooltip delayDuration={200}>
         <TooltipTrigger asChild>
-          <span className={languageStatusClasses({ published, pendingChanges })}>{label}</span>
+          <span className={languageStatusClasses({ published, pendingChanges, outdated })}>
+            {label}
+          </span>
         </TooltipTrigger>
         <TooltipContent side="top" className="rounded-sm bg-gray-700 px-2 py-1 text-xs text-white">
           {tooltip}
@@ -102,6 +125,7 @@ export const PublishingStatusBadges: React.FC<{
           key={locale}
           published={status.published}
           pendingChanges={status.pendingChanges}
+          outdated={status.outdated}
           label={locale}
         />
       ))}
@@ -114,6 +138,7 @@ const PublishingStatus: React.FC<{
     [locale: string]: {
       published: boolean;
       pendingChanges: boolean;
+      outdated?: boolean;
     };
   };
   data?: {
@@ -121,6 +146,7 @@ const PublishingStatus: React.FC<{
       [locale: string]: {
         published: boolean;
         pendingChanges: boolean;
+        outdated?: boolean;
       };
     };
   };

@@ -1,4 +1,5 @@
 import { default as default_a7ff98973d56a39b3183d8ad49f7b649 } from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/publishing-status'
+import { default as default_ca95ac2914555571a03ff5379dd4d3f1 } from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/no-diff'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { RscEntryLexicalField as RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { LexicalDiffComponent as LexicalDiffComponent_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -63,6 +64,7 @@ import { HelperShiftCopyDrawer as HelperShiftCopyDrawer_de17d464a146566851b994a4
 import { HelperShiftParticipationExport as HelperShiftParticipationExport_89d83a7906586cd6985566aeea8b4a8d } from '@/features/payload-cms/payload-cms/components/helper-shift-participation-export'
 import { HelperShiftOrganiserExport as HelperShiftOrganiserExport_706abe738905a3a68008c96f8846494b } from '@/features/payload-cms/payload-cms/components/helper-shift-organiser-export'
 import { HelperShiftCopyMenuItem as HelperShiftCopyMenuItem_de17d464a146566851b994a48e3927cb } from '@/features/payload-cms/payload-cms/components/helper-shift-copy-drawer'
+import { default as default_0994faba9f0d5f2d4448c55983711abd } from '@/features/payload-cms/payload-cms/components/multi-lang-publishing/outdated-translation-hint'
 import { ExportListMenuItem as ExportListMenuItem_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { ImportListMenuItem as ImportListMenuItem_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { default as default_de57a7a0310123dd259a53c03db574b9 } from '@/features/payload-cms/components/push-notification/push-notification-panel'
@@ -172,6 +174,7 @@ import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc056
 /** @type import('payload').ImportMap */
 export const importMap = {
   "@/features/payload-cms/payload-cms/components/multi-lang-publishing/publishing-status#default": default_a7ff98973d56a39b3183d8ad49f7b649,
+  "@/features/payload-cms/payload-cms/components/multi-lang-publishing/no-diff#default": default_ca95ac2914555571a03ff5379dd4d3f1,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalField": RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#LexicalDiffComponent": LexicalDiffComponent_44fe37237e0ebf4470c9990d8cb7b07e,
@@ -236,6 +239,7 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/components/helper-shift-participation-export#HelperShiftParticipationExport": HelperShiftParticipationExport_89d83a7906586cd6985566aeea8b4a8d,
   "@/features/payload-cms/payload-cms/components/helper-shift-organiser-export#HelperShiftOrganiserExport": HelperShiftOrganiserExport_706abe738905a3a68008c96f8846494b,
   "@/features/payload-cms/payload-cms/components/helper-shift-copy-drawer#HelperShiftCopyMenuItem": HelperShiftCopyMenuItem_de17d464a146566851b994a48e3927cb,
+  "@/features/payload-cms/payload-cms/components/multi-lang-publishing/outdated-translation-hint#default": default_0994faba9f0d5f2d4448c55983711abd,
   "@payloadcms/plugin-import-export/rsc#ExportListMenuItem": ExportListMenuItem_cdf7e044479f899a31f804427d568b36,
   "@payloadcms/plugin-import-export/rsc#ImportListMenuItem": ImportListMenuItem_cdf7e044479f899a31f804427d568b36,
   "@/features/payload-cms/components/push-notification/push-notification-panel#default": default_de57a7a0310123dd259a53c03db574b9,

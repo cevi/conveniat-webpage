@@ -1,4 +1,8 @@
 import { getPublishingStatusGlobal } from '@/features/payload-cms/payload-cms/hooks/publishing-status';
+import {
+  bookkeepingAdmin,
+  noDiffComponent,
+} from '@/features/payload-cms/payload-cms/shared-fields/bookkeeping-admin';
 import { rememberDraftSaveGlobal } from '@/features/payload-cms/payload-cms/utils/flush-page-cache-on-change';
 import { localizedStatusSchema } from '@/features/payload-cms/payload-cms/utils/localized-status-schema';
 import type { GlobalConfig } from 'payload';
@@ -50,6 +54,7 @@ export const asLocalizedGlobal = (config: GlobalConfig): GlobalConfig => {
           hidden: true,
           components: {
             Cell: '@/features/payload-cms/payload-cms/components/multi-lang-publishing/publishing-status',
+            Diff: noDiffComponent,
           },
         },
         access: {
@@ -74,25 +79,19 @@ export const asLocalizedGlobal = (config: GlobalConfig): GlobalConfig => {
         // we use a custom JSON schema for the field
         // in order to generate the correct types
         jsonSchema: localizedStatusSchema,
-        admin: {
-          disabled: true,
-        },
+        admin: bookkeepingAdmin,
       },
       {
         name: '_locale',
         type: 'text',
         required: true,
         localized: true,
-        admin: {
-          disabled: true,
-        },
+        admin: bookkeepingAdmin,
       },
       {
         name: '_disable_unpublishing',
         type: 'checkbox',
-        admin: {
-          disabled: true,
-        },
+        admin: bookkeepingAdmin,
         localized: false,
         defaultValue: false,
       },
