@@ -37,7 +37,7 @@ export const OnboardingProcessContent: React.FC = () => {
     handleLanguageChange,
     answerCookiesCallback,
     handlePushNotification,
-    emergencyPhoneNumber,
+    emergencyContacts,
     handleEmergencyContact,
     handleOwnNumber,
     handleOfflineContent,
@@ -118,7 +118,7 @@ export const OnboardingProcessContent: React.FC = () => {
       screen = (
         <EmergencyContactStep
           locale={locale}
-          phoneNumber={emergencyPhoneNumber}
+          contacts={emergencyContacts}
           isHandedOver={isContactHandedOver}
           onHandedOver={() => setIsContactHandedOver(true)}
           onContinue={handleEmergencyContact}

@@ -1,5 +1,6 @@
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
 import { CHAT_PAGE_SIZE } from '@/lib/chat-shared';
+import { chunkCourseIds } from '@/lib/course-status-chunks';
 import { scheduleEntryFingerprint } from '@/lib/schedule-entry-fingerprint';
 import type { TrpcQueries } from '@/trpc/client';
 import { asOfflineFile } from '@/utils/offline-file';
@@ -93,6 +94,13 @@ export const syncEmergencyOffline = async ({ trpc, queryClient }: TrpcQueries): 
     // 1. Fetch and cache emergency alert settings
     // eslint-disable-next-line unicorn/no-useless-undefined
     await queryClient.query(trpc.emergency.getAlertSettings.queryOptions(undefined));
+
+    // the numbers for the address book, which the settings show; the locale is part of their key
+    await Promise.all(
+      (['de', 'en', 'fr'] as const).map((locale) =>
+        queryClient.query(trpc.emergency.getEmergencyContacts.queryOptions({ locale })),
+      ),
+    );
 
     // 2. Fetch and cache emergency cards
 
@@ -356,13 +364,8 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
           .filter((id): id is string => typeof id === 'string' && id.length > 0);
 
         if (courseIds.length > 0) {
-          const CHUNK_SIZE = 40;
-          const chunks = Array.from(
-            { length: Math.ceil(courseIds.length / CHUNK_SIZE) },
-            (_, index) => courseIds.slice(index * CHUNK_SIZE, index * CHUNK_SIZE + CHUNK_SIZE),
-          );
-
-          for (const chunk of chunks) {
+          // the same chunks the Programm asks for, so the prefetch lands on their query keys
+          for (const chunk of chunkCourseIds(courseIds)) {
             await safePrefetch(
               queryClient.query(trpc.schedule.getCourseStatuses.queryOptions({ courseIds: chunk })),
             );
