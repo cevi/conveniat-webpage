@@ -14,6 +14,8 @@ interface ChatManagementMessagesProperties {
   loading: boolean;
   locale: Locale;
   chatType: ChatType;
+  /** What the chat starts with, under its first date. */
+  opening: React.ReactNode;
 }
 
 const loadingMessagesText: StaticTranslationString = {
@@ -34,6 +36,7 @@ export const ChatManagementMessages: React.FC<ChatManagementMessagesProperties> 
   loading,
   locale,
   chatType,
+  opening,
 }) => {
   const messagesEndReference = useRef<HTMLDivElement>(null);
 
@@ -62,13 +65,14 @@ export const ChatManagementMessages: React.FC<ChatManagementMessagesProperties> 
     // reversed, so that the newest message stays in view when the chat changes its size
     <div className="admin-chat-log flex min-h-0 flex-1 flex-col-reverse overflow-y-auto px-[12px] py-[14px]">
       <div className="mb-auto">
-        {Object.entries(messagesByDate).map(([date, messagesForDate]) => (
+        {Object.entries(messagesByDate).map(([date, messagesForDate], dateIndex) => (
           <div key={date}>
             <div className="mb-[8px] px-[8px]">
               <div className="text-[13px] font-semibold text-(--theme-elevation-600)">
                 {date === new Date().toLocaleDateString() ? todayText[locale] : date}
               </div>
             </div>
+            {dateIndex === 0 && opening}
             <div className="mb-[20px]">
               {messagesForDate.map((message, index) => {
                 const previousMessage = index > 0 ? messagesForDate[index - 1] : undefined;

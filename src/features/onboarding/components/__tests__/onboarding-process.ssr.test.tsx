@@ -60,6 +60,10 @@ jest.mock('@/features/onboarding/components/push-notification-subscription-manag
 jest.mock('@/features/onboarding/components/offline-content-component', () => ({
   OfflineContentEntrypointComponent: (): undefined => undefined,
 }));
+jest.mock('@/features/onboarding/components/own-number-step', () => ({
+  OwnNumberStep: (): undefined => undefined,
+  continueWithoutNumberText: { de: '', fr: '', en: '' },
+}));
 jest.mock('@/features/onboarding/components/no-internet-component', () => ({
   NoInternetComponent: (): undefined => undefined,
 }));

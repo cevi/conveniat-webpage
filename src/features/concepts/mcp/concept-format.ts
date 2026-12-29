@@ -6,6 +6,7 @@ Five blocks, each on its own lines and closed with ":::":
 ![Beschreibung](bild:warnung-start)
 :::
 Pictures by the name given to createConceptImage, shown side by side, up to four in a row; a wide one has a row of its own. Put pictures that show one flow into one block, in its order.
+A picture that leads somewhere, like a QR code, is [![Beschreibung](bild:qr-app)](https://example.org/app): the picture and its caption are one link. Never write the address into the caption, it does not fit there. A click then follows the link and does not open the picture, so nobody can put a comment on it; leave the link away on a screenshot.
 
 :::frage{#warnstufen}
 ### Wie sollen die Warnstufen gelten?
@@ -35,6 +36,7 @@ A task for the app team, shown in place.
 
 Pictures:
 - Upload the bare screenshot. Never draw numbers, arrows, frames or circles into it: only ":::schritte" numbers a place, as a blue square, with the same number in the list below.
+- A screen of the app is shown in the app design, with the tab bar at the bottom, never in the website design a plain browser gets, with the round logo at the top. Send the header "x-app-mode: true" with every request to the site.
 - Pink is what readers wrote: comments, answers, ticks, and the ground of a passage somebody commented on. A settled comment is paler, a hollow bubble that is nearly grey. Never use pink, or a bubble with a number, in a picture or as a mark of your own.
 - Put a frame around the thing itself, a point beside a small button, and never cover the text it is about. Number in the order somebody does it.
 - In the text a step is "Schritt 2", a question "Frage 2" and a comment "Kommentar 2", never a bare number.

@@ -56,6 +56,7 @@ jest.mock('superjson', () => ({
 }));
 
 import { adminRouter } from '@/features/admin/api/admin-router';
+import { getPayload } from 'payload';
 
 const ALERT_CHAT_ID = '0190a5b2-0000-7000-8000-000000000002';
 const PRIVATE_CHAT_ID = '0190a5b2-0000-7000-8000-000000000003';
@@ -72,6 +73,8 @@ const CHAT_TYPES: Record<string, string> = {
 const mockChatFindMany = jest.fn();
 const mockChatCount = jest.fn();
 const mockMessageFindMany = jest.fn();
+const mockMessageFindFirst = jest.fn();
+const mockPhoneNumberFindUnique = jest.fn();
 const mockMessageCreate = jest.fn();
 const mockChatUpdate = jest.fn();
 interface Member {
@@ -115,7 +118,14 @@ const prisma = {
     },
   },
   messageEvent: { createMany: jest.fn().mockResolvedValue({}) },
+  user: {
+    findUnique: jest
+      .fn()
+      .mockResolvedValue({ hofIds: ['hof-1'], avpHofIds: ['hof-1'], funktionIds: ['funktion-1'] }),
+  },
+  emergencyPhoneNumber: { findUnique: mockPhoneNumberFindUnique },
   message: {
+    findFirst: mockMessageFindFirst,
     findMany: mockMessageFindMany,
     create: mockMessageCreate,
     groupBy: jest.fn().mockResolvedValue([]),
@@ -218,6 +228,81 @@ describe('reading the emergency alerts', () => {
     await expect(
       callerAs(emergencyCenter).listSupportChats({ type: 'EMERGENCY' } as object),
     ).resolves.toEqual([]);
+  });
+});
+
+describe('who raised an alert', () => {
+  const reporter = {
+    name: 'Anna Muster v/o Mungo',
+    hof: 'AVP, Cevi Uster',
+    funktion: 'Lagerleitung',
+  };
+  const directories: Record<string, unknown[]> = {
+    hoefe: [{ id: 'hof-1', name: 'Cevi Uster' }],
+    funktionen: [{ id: 'funktion-1', label: { de: 'Lagerleitung' }, groupName: '', order: 1 }],
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getPayload).mockResolvedValue({
+      find: ({ collection }: { collection: string }) =>
+        Promise.resolve({ docs: directories[collection] ?? [] }),
+    } as never);
+    mockPhoneNumberFindUnique.mockResolvedValue({ phoneNumber: '+41795550123' });
+    mockMessageFindFirst.mockResolvedValue({
+      contentVersions: [
+        {
+          payload: {
+            system_msg_type: 'emergency_alert',
+            userUuid: 'participant-1',
+            userName: 'Anna Muster',
+            userNickname: 'Mungo',
+          },
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ['the Einsatzzentrale', emergencyCenter],
+    ['the full admins', fullAdmin],
+  ])('comes with the number to call back on for %s', async (_, user) => {
+    await expect(callerAs(user).getAlertReporter({ chatId: ALERT_CHAT_ID })).resolves.toEqual({
+      ...reporter,
+      phoneNumber: '+41795550123',
+    });
+    expect(mockPhoneNumberFindUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userUuid: 'participant-1' } }),
+    );
+  });
+
+  it.each([
+    ['the LVZ', lvz],
+    ['the Ressort Sicherheit', safetyTeam],
+  ])('leaves the number out for %s, and does not even read it', async (_, user) => {
+    await expect(callerAs(user).getAlertReporter({ chatId: ALERT_CHAT_ID })).resolves.toEqual(
+      reporter,
+    );
+    expect(mockPhoneNumberFindUnique).not.toHaveBeenCalled();
+  });
+
+  it('is refused to everybody else, and for any other chat', async () => {
+    for (const user of [participant, webCoreTeam]) {
+      await expect(
+        callerAs(user).getAlertReporter({ chatId: ALERT_CHAT_ID }),
+      ).rejects.toMatchObject(forbidden);
+    }
+    await expect(
+      callerAs(emergencyCenter).getAlertReporter({ chatId: PRIVATE_CHAT_ID }),
+    ).rejects.toMatchObject(forbidden);
+    expect(mockPhoneNumberFindUnique).not.toHaveBeenCalled();
+  });
+
+  it('still has the number when the Höfe cannot be read', async () => {
+    jest.mocked(getPayload).mockRejectedValue(new Error('no connection'));
+    await expect(
+      callerAs(emergencyCenter).getAlertReporter({ chatId: ALERT_CHAT_ID }),
+    ).resolves.toEqual({ ...reporter, hof: '', funktion: '', phoneNumber: '+41795550123' });
   });
 });
 

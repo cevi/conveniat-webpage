@@ -1,8 +1,11 @@
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
+import { QuartierBadge } from '@/components/quartier/quartier-badge';
 import type { ChatMessage } from '@/features/chat/api/types';
 import { ChatImage } from '@/features/chat/components/chat-view/message/chat-image';
 import { ImageMessage } from '@/features/chat/components/chat-view/message/image-message';
 import { MapLinkContent } from '@/features/chat/components/chat-view/message/map-link-content';
+import type { MessageAudience } from '@/features/chat/components/chat-view/message/utils/extract-message-audience';
+import { extractMessageAudience } from '@/features/chat/components/chat-view/message/utils/extract-message-audience';
 import { extractMessageImages } from '@/features/chat/components/chat-view/message/utils/extract-message-images';
 import { formatMessageContent } from '@/features/chat/components/chat-view/message/utils/format-message-content';
 import {
@@ -15,7 +18,8 @@ import {
 } from '@/features/chat/components/chat-view/message/utils/message-editing';
 import { formatMessageTimeOnlyRaw } from '@/features/chat/hooks/use-format-date';
 import { MessageEventType, MessageType } from '@/lib/prisma/enums';
-import type { Locale } from '@/types/types';
+import type { Locale, StaticTranslationString } from '@/types/types';
+import { shortQuartierName } from '@/utils/quartier-names';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
 
@@ -95,6 +99,26 @@ export const MessageRow: React.FC<MessageRowProperties> = ({
   </div>
 );
 
+const forLabel: StaticTranslationString = { en: 'For', de: 'Für', fr: 'Pour' };
+
+/** Whom an announcement is for, when its push went to a part of the channel only. */
+const AudienceLine: React.FC<{ audience: MessageAudience; locale: Locale }> = ({
+  audience,
+  locale,
+}) => (
+  <div className="mb-1.5 flex flex-wrap items-center gap-1 text-xs font-bold text-green-900">
+    <span className="mr-0.5">{forLabel[locale]}</span>
+    {audience.quartiere.map((quartier) => (
+      <QuartierBadge key={shortQuartierName(quartier)} quartier={quartier} withRufname />
+    ))}
+    {audience.names.map((name) => (
+      <span key={name} className="bg-chip rounded-md px-1.5 py-1">
+        {name}
+      </span>
+    ))}
+  </div>
+);
+
 interface MessageBubbleContentProperties {
   message: ChatMessage;
   isCurrentUser: boolean;
@@ -146,10 +170,12 @@ export const MessageBubbleContent: React.FC<MessageBubbleContentProperties> = ({
 
   const text = localizedMessageTextOf(message.messagePayload, locale) ?? '';
   const locationIds = extractMapLinkLocationIds(text);
+  const audience = extractMessageAudience(message.messagePayload, locale);
 
   return (
     <>
       {quote}
+      {audience !== undefined && <AudienceLine audience={audience} locale={locale} />}
       {attachedImages.length > 0 && (
         <div className="mb-2 flex flex-col gap-2">
           {attachedImages.map((image) => (

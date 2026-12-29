@@ -9,6 +9,8 @@ const steps = [
   OnboardingStep.Initial,
   OnboardingStep.Login,
   OnboardingStep.PushNotifications,
+  OnboardingStep.EmergencyContact,
+  OnboardingStep.OwnNumber,
   OnboardingStep.OfflineContent,
 ];
 
