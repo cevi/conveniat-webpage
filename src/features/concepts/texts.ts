@@ -1,7 +1,10 @@
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { formatErrorText } from '@/utils/user-error-message';
 
-/** What the page around a concept says. The concept itself is in German only. */
+/**
+ * What the page around a concept says. The page itself shows it in `CONCEPT_LOCALE`; the admin
+ * panel and the screen for somebody without access show it in the reader's language.
+ */
 export const conceptTexts = {
   version: { de: 'Version vom {date}', en: 'Version of {date}', fr: 'Version du {date}' },
   notPublished: {

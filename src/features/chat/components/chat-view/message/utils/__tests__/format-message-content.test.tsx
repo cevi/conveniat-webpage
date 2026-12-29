@@ -120,19 +120,6 @@ describe('formatMessageContent line breaks', () => {
   });
 });
 
-describe('formatMessageContent of an announcement without the language of the reader', () => {
-  const de = { title: 'Gewitter', body: 'Zelte sichern', text: 'Zelte sichern' };
-  const en = { title: 'Storm', body: 'Secure the tents', text: 'Secure the tents' };
-
-  it.each(['en', 'fr'] as const)('shows the German text in %s', (locale) => {
-    expect(formatMessageContent({ de }, locale)).toEqual(['Zelte sichern']);
-  });
-
-  it('prefers German to English', () => {
-    expect(formatMessageContent({ de, en }, 'fr')).toEqual(['Zelte sichern']);
-  });
-});
-
 type RenderedElement = React.ReactElement<{ href?: string; children?: React.ReactNode }>;
 
 const elementsOfType = (nodes: React.ReactNode[], type: string): RenderedElement[] =>
@@ -190,5 +177,22 @@ describe('formatMessageContent underscores', () => {
   it('does not italicise an underscore next to a letter', () => {
     const text = 'Grüsse_aus_Uster';
     expect(formatMessageContent(text, 'de')).toEqual([text]);
+  });
+});
+
+describe('formatMessageContent of an announcement', () => {
+  it.each(['de', 'fr', 'en'] as const)(
+    'shows an announcement written only in German to a reader in %s',
+    (locale) => {
+      expect(formatMessageContent({ de: { text: 'Kein Wasser' } }, locale)).toEqual([
+        'Kein Wasser',
+      ]);
+    },
+  );
+
+  it('prefers the language of the reader, then German', () => {
+    const announcement = { de: { text: 'Kein Wasser' }, en: { text: 'No water' } };
+    expect(formatMessageContent(announcement, 'en')).toEqual(['No water']);
+    expect(formatMessageContent(announcement, 'fr')).toEqual(['Kein Wasser']);
   });
 });

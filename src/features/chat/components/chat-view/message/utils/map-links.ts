@@ -1,5 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { localizedPayloadOf } from '@/features/chat/components/chat-view/message/utils/localized-payload';
+import { localizedEntryOf } from '@/features/chat/components/chat-view/message/utils/localized-payload';
 import { messageTextOf } from '@/features/chat/components/chat-view/message/utils/message-editing';
 import type { Locale } from '@/types/types';
 import { isStaticTranslationString } from '@/utils/type-guards';
@@ -28,7 +28,7 @@ const locationIdOf = (link: string): string | undefined => {
 export const localizedMessageTextOf = (payload: unknown, locale: Locale): string | undefined =>
   messageTextOf(
     (isStaticTranslationString(payload)
-      ? localizedPayloadOf(payload, locale)
+      ? localizedEntryOf(payload, locale)
       : payload) as Parameters<typeof messageTextOf>[0],
   );
 

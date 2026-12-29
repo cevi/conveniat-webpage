@@ -76,6 +76,7 @@ describe('localizedMessageTextOf', () => {
     expect(localizedMessageTextOf(announcement, 'de')).toBe('Hallo');
     expect(localizedMessageTextOf(announcement, 'en')).toBe('Hello');
     expect(localizedMessageTextOf(announcement, 'fr')).toBe('Hallo');
+    expect(localizedMessageTextOf({ de: { text: 'Hallo' } }, 'fr')).toBe('Hallo');
     expect(localizedMessageTextOf({ url: 'x' }, 'de')).toBeUndefined();
   });
 });

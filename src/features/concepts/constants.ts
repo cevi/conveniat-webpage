@@ -1,3 +1,9 @@
+/**
+ * The language of a concept page, of everything around its text and of its PDF. Concepts are
+ * written in German only, so the language the reader picked in the app does not matter here.
+ */
+export const CONCEPT_LOCALE = 'de';
+
 /** Where the pages are: `/konzepte/<slug>`. */
 export const CONCEPT_PATH = '/konzepte';
 

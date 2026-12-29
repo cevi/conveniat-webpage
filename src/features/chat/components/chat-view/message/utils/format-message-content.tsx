@@ -4,7 +4,7 @@ import {
   getJoinGroupMessagePayload,
   getLeftGroupMessagePayload,
 } from '@/features/chat/api/utils/system-message-helpers';
-import { localizedPayloadOf } from '@/features/chat/components/chat-view/message/utils/localized-payload';
+import { localizedEntryOf } from '@/features/chat/components/chat-view/message/utils/localized-payload';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT } from '@/lib/chat-shared';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { isStaticTranslationString } from '@/utils/type-guards';
@@ -62,7 +62,7 @@ export const formatMessageContent = (
   locale: Locale,
 ): React.ReactNode[] => {
   if (isStaticTranslationString(text)) {
-    const localizedValue = (localizedPayloadOf(text, locale) ?? '') as unknown;
+    const localizedValue = localizedEntryOf(text, locale);
     if (typeof localizedValue === 'object' && localizedValue !== null) {
       const innerText =
         (localizedValue as Record<string, unknown>)['text'] ??

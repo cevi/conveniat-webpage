@@ -4509,7 +4509,26 @@ export interface Announcement {
   images?: (string | Image)[] | null;
   channel: string | AnnouncementChannel;
   /**
-   * Only for real warnings, like a storm, a blocked area or undrinkable water. The push then also reaches those who turned announcements off or muted the channel. Set it before publishing: a change afterwards sends no new push.
+   * Everyone in the channel can read the announcement in any case. Choose before publishing: a change afterwards sends no new push.
+   */
+  pushAudience?: ('all' | 'selection') | null;
+  pushQuartiere?: (string | Quartier)[] | null;
+  /**
+   * The push reaches everyone registered at one of these Höfe or at a Hof of these Quartiers, and their AVPs.
+   */
+  pushHoefe?: (string | Hof)[] | null;
+  /**
+   * For people without a Hof, like a Ressort. The name of the group is shown in the app.
+   */
+  pushCeviGroups?:
+    | {
+        groupId: number;
+        groupName?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Only for real warnings, like a storm, a blocked area or undrinkable water. The push then also reaches those who turned announcements off or muted the channel. With a limited push, that only means the people it is for. Set it before publishing: a change afterwards sends no new push.
    */
   isWarning?: boolean | null;
   status: 'scheduled' | 'published';
@@ -8082,6 +8101,16 @@ export interface AnnouncementsSelect<T extends boolean = true> {
       };
   images?: T;
   channel?: T;
+  pushAudience?: T;
+  pushQuartiere?: T;
+  pushHoefe?: T;
+  pushCeviGroups?:
+    | T
+    | {
+        groupId?: T;
+        groupName?: T;
+        id?: T;
+      };
   isWarning?: T;
   status?: T;
   scheduledAt?: T;

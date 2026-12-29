@@ -24,7 +24,7 @@ export interface CeviLogoMarker {
   title: string;
 }
 
-/** The Quartier an area belongs to: "Quartier 7 - Phoenix", number 7, Rufname "Phoenix". */
+/** The Quartier an area belongs to: "Quartier 7 - Phönix", number 7, Rufname "Phönix". */
 export interface MapQuartier {
   name: string;
   number?: number | undefined;

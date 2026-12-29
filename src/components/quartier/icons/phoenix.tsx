@@ -1,7 +1,7 @@
 import type React from 'react';
 
 /**
- * The Phoenix, the animal of Quartier 7, cut from its house banner. Filled with
+ * The Phönix, the animal of Quartier 7, cut from its house banner. Filled with
  * `currentColor`; decorative, so the text next to it names the Quartier.
  */
 export const PhoenixIcon: React.FC<{ className?: string }> = ({ className }) => (

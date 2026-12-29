@@ -109,10 +109,10 @@ describe('useAnnotationPolygons', () => {
     );
     expect(titlesIn(sources.get('all-polygons-source'))).toEqual(['Quartier 7']);
 
-    rerender({ areas: [area('Quartier 7 - Phoenix')] });
+    rerender({ areas: [area('Quartier 7 - Phönix')] });
 
     expect(removed).not.toHaveBeenCalled();
-    expect(titlesIn(sources.get('all-polygons-source'))).toEqual(['Quartier 7 - Phoenix']);
+    expect(titlesIn(sources.get('all-polygons-source'))).toEqual(['Quartier 7 - Phönix']);
   });
 
   it('leaves the zoom levels to the layers instead of filtering on every frame', () => {
