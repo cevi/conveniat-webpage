@@ -72,7 +72,7 @@ const storeChatPayloadOf = async (build: string): Promise<void> => {
     ),
   );
   setOnline(true);
-  await fetchRsc('/app/chat?_rsc=online', { 'x-deployment-id': build });
+  await fetchRsc('/app/chat?_rsc=tap', { 'x-deployment-id': build });
 };
 
 describe('offline RSC answers for navigations', () => {
@@ -111,9 +111,9 @@ describe('offline RSC answers for navigations', () => {
     setOnline(true);
   });
 
-  test('answers an offline navigation with a navigation payload, never a prefetched route tree', async () => {
+  test('answers an offline navigation from the page it was stored from, never with a prefetched route tree', async () => {
     setOnline(true);
-    // The dashboard prefetches the chat link, then the user opens the chats from the map.
+    // The map prefetches the chat link, then the user opens the chats.
     await fetchRsc('/app/chat?_rsc=tree', {
       'Next-Router-Prefetch': '1',
       'Next-Router-Segment-Prefetch': '/_tree',
@@ -121,12 +121,37 @@ describe('offline RSC answers for navigations', () => {
     await fetchRsc('/app/chat?_rsc=from-map', { 'Next-Router-State-Tree': 'map' });
 
     setOnline(false);
-    // Offline, from the dashboard: another router state, so another `_rsc` hash.
+    // with a parameter, so it is not the very same URL
+    const response = await fetchRsc('/app/chat?filter=all&_rsc=from-map', {
+      'Next-Router-State-Tree': 'map',
+    });
+
+    expect(await response.text()).toBe('navigation payload');
+  });
+
+  test('has the router load the document when the stored payload is for another router state', async () => {
+    setOnline(true);
+    await fetchRsc('/app/chat?_rsc=from-map', { 'Next-Router-State-Tree': 'map' });
+
+    setOnline(false);
+    // The payload lacks what the router already had on the map, so the page would never open.
     const response = await fetchRsc('/app/chat?_rsc=from-dashboard', {
       'Next-Router-State-Tree': 'dashboard',
     });
 
-    expect(await response.text()).toBe('navigation payload');
+    expect(response.status).toBe(503);
+  });
+
+  test('answers a navigation from any router state with the page the download stored', async () => {
+    const rsc = await caches.open('next-rsc-cache-v1');
+    await rsc.put(`${ORIGIN}/app/chat?_rsc`, new Response('whole page'));
+
+    setOnline(false);
+    const response = await fetchRsc('/app/chat?_rsc=from-dashboard', {
+      'Next-Router-State-Tree': 'dashboard',
+    });
+
+    expect(await response.text()).toBe('whole page');
   });
 
   test('answers an offline prefetch with an empty 503 and still serves the tap that follows', async () => {
@@ -159,7 +184,7 @@ describe('offline RSC answers for navigations', () => {
       await storeChatPayloadOf('1_46_1-6b1e0a2c');
 
       setOnline(false);
-      const response = await fetchRsc('/app/chat?_rsc=offline', {
+      const response = await fetchRsc('/app/chat?_rsc=tap', {
         'x-deployment-id': '1_46_2-0ca1769e',
       });
 
@@ -170,7 +195,7 @@ describe('offline RSC answers for navigations', () => {
       await storeChatPayloadOf('1_46_2-0ca1769e');
 
       setOnline(false);
-      const response = await fetchRsc('/app/chat?_rsc=offline', {
+      const response = await fetchRsc('/app/chat?_rsc=tap', {
         'x-deployment-id': '1_46_2-0ca1769e',
       });
 

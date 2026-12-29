@@ -9,6 +9,8 @@ export const ServiceWorkerMessages = {
   GET_CLIENT_URL: 'GET_CLIENT_URL',
   CACHE_DYNAMIC_ROUTES: 'CACHE_DYNAMIC_ROUTES',
   CLEAR_PERSONAL_CACHES: 'CLEAR_PERSONAL_CACHES',
+  /** Page to worker: `{ locale }`, keep the programme for offline use. */
+  SAVE_PROGRAMME: 'SAVE_PROGRAMME',
   /** Worker to page: `{ reachable }`. Page to worker: a request for the current state. */
   NETWORK_STATUS: 'NETWORK_STATUS',
   /** Worker to page: `{ serverBuild }`. Page to worker: a request for the build it last saw. */

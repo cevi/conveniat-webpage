@@ -22,6 +22,7 @@ import {
   isOfflineSupportEnabled,
   prefetchOfflinePages,
 } from '@/features/service-worker/offline-support/prefetch';
+import { saveProgramme } from '@/features/service-worker/offline-support/saved-programme';
 import { pruneUnusedStaticFiles } from '@/features/service-worker/offline-support/static-file-pruning';
 import {
   notificationClickHandler,
@@ -187,6 +188,11 @@ self.addEventListener('message', (event) => {
         }
       })(),
     );
+  }
+
+  if (data?.type === ServiceWorkerMessages.SAVE_PROGRAMME) {
+    const { locale } = data as { locale?: unknown };
+    if (typeof locale === 'string') event.waitUntil(saveProgramme(locale));
   }
 
   if (data?.type === ServiceWorkerMessages.NETWORK_STATUS && event.source instanceof Client) {

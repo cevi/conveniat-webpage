@@ -29,6 +29,7 @@ import {
   matchCachedRsc,
   sanitizeRscResponse,
 } from '@/features/service-worker/offline-support/rsc-utils';
+import { forgetSavedProgramme } from '@/features/service-worker/offline-support/saved-programme';
 import {
   distrustSavedStart,
   isStartDocument,
@@ -639,9 +640,8 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
     const isAppStart =
       isDocument && isStartDocument(url) && (isAppMode || event.resultingClientId === '');
     if (isAppStart || (isAppMode && (isDocument || isRsc))) {
-      // Only navigation payloads are cached. Offline, `matchCachedRsc` answers a navigation
-      // with any entry for the same path, and a prefetch response there (a route tree or a
-      // single segment) is one the router cannot use, so it reloaded the whole page.
+      // Only pages and navigation payloads are cached. A prefetch response (a route tree or a
+      // single segment) is not one the router can use for a navigation.
       const isPrefetch = event.request.headers.has('Next-Router-Prefetch');
 
       const startedAt = Date.now();
@@ -822,7 +822,11 @@ let sessionGeneration = 0;
 /** Drops the cached session, and any session answer still on its way in. */
 export async function forgetCachedSession(): Promise<void> {
   sessionGeneration++;
-  await Promise.all([caches.delete(CACHE_NAMES.AUTH_SESSION), distrustSavedStart()]);
+  await Promise.all([
+    caches.delete(CACHE_NAMES.AUTH_SESSION),
+    distrustSavedStart(),
+    forgetSavedProgramme(),
+  ]);
 }
 
 /** Keeps the session of a logged-in user for offline use and forgets it on a logout. */
