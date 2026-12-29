@@ -1,3 +1,8 @@
+import type {
+  AnnouncementAudienceLabel,
+  AnnouncementPushAudience,
+} from '@/features/payload-cms/payload-cms/utils/announcement-push-audience';
+import { describePushAudience } from '@/features/payload-cms/payload-cms/utils/announcement-push-audience';
 import {
   loadAnnouncementTargets,
   type AnnouncementTargetPayload,
@@ -7,6 +12,7 @@ import {
   getImageCaptionInLocale,
   getRelativeImageUrl,
 } from '@/features/payload-cms/payload-cms/utils/images-meta-fields';
+import { loadInternalLinkUrls } from '@/features/payload-cms/payload-cms/utils/internal-link-urls';
 import { getLexicalText } from '@/features/payload-cms/payload-cms/utils/lexical-to-markdown';
 import type { Image } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
@@ -38,6 +44,8 @@ export interface AnnouncementLocalePayload {
   body: string;
   images?: AnnouncementImagePayload[];
   targets?: AnnouncementTargetPayload[];
+  /** Whom the push was limited to; absent when it went to the whole channel. */
+  audience?: AnnouncementAudienceLabel;
 }
 
 /** The chat message payload of an announcement, one entry per translated locale. */
@@ -134,7 +142,7 @@ export interface AnnouncementTranslations {
 
 interface BuildAnnouncementPayloadArguments {
   payload: Payload;
-  announcement: AnnouncementTranslations;
+  announcement: AnnouncementTranslations & Partial<AnnouncementPushAudience>;
   /** The raw value of the announcement's `images` field. */
   imageReferences?: unknown;
 }
@@ -144,20 +152,27 @@ interface BuildAnnouncementPayloadArguments {
  *
  * The result is stored verbatim as the message content in PostgreSQL and is what the chat
  * renders, so every locale carries the plain-text rendition of the rich text as well as
- * the attached images and targets. A language the editor left empty is left out, and the chat falls
- * back to another one.
+ * the attached images, the targets and whom the push was limited to. A language the editor left
+ * empty is left out, and the chat falls back to another one.
  */
 export const buildAnnouncementMessagePayload = async ({
   payload,
   announcement,
   imageReferences,
 }: BuildAnnouncementPayloadArguments): Promise<AnnouncementMessagePayload> => {
-  const images = await loadAnnouncementImages(payload, imageReferences);
+  const [images, audienceIn] = await Promise.all([
+    loadAnnouncementImages(payload, imageReferences),
+    describePushAudience(payload, announcement),
+  ]);
 
   const localizedPayload: AnnouncementMessagePayload = {};
   for (const locale of ANNOUNCEMENT_LOCALES) {
     const title = announcement.title?.[locale] ?? '';
-    const formattedContent = getLexicalText(announcement.content?.[locale]);
+    const content = announcement.content?.[locale];
+    const formattedContent = getLexicalText(
+      content,
+      await loadInternalLinkUrls(payload, content, locale),
+    );
 
     if (title === '' && formattedContent === '') continue;
 
@@ -169,6 +184,7 @@ export const buildAnnouncementMessagePayload = async ({
       body: formattedContent,
       ...(localeImages === undefined ? {} : { images: localeImages }),
       ...(targets.length === 0 ? {} : { targets }),
+      ...(audienceIn === undefined ? {} : { audience: audienceIn(locale) }),
     };
   }
 

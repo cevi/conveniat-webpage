@@ -360,12 +360,12 @@ describe('emergencyRouter.newAlert', () => {
   });
 
   describe('confirming the alarm to whoever raised it', () => {
-    it('pushes the case and the chat to them in the language of their app, without the siren', async () => {
+    it('tells them to call and leads to the chat, in the language of their app, without the siren', async () => {
       const { chatId } = await raiseAlert('fr');
 
       expect(pushes().filter((push) => isForReporter(push))).toEqual([
         [
-          'Cas 2026-07-28-001. Touche pour le chat.',
+          'Appelle maintenant la centrale d’intervention.',
           ['reporter-1'],
           chatId,
           undefined,
