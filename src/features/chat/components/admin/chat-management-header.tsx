@@ -3,6 +3,7 @@ import {
   iconButtonClasses,
   outlineButtonClasses,
 } from '@/features/chat/components/admin/admin-chat-styles';
+import { AlertReporterCard } from '@/features/chat/components/admin/alert-reporter-card';
 import { alertKindOf, alertNameOf } from '@/features/chat/components/admin/alert-texts';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
 import { ChatStatus } from '@/lib/prisma/enums';
@@ -168,6 +169,7 @@ export const ChatManagementHeader: React.FC<ChatManagementHeaderProperties> = ({
           {noLocationText[locale]}
         </div>
       )}
+      <AlertReporterCard chatId={selectedChat.id} locale={locale} />
       {canHandle && (
         <div className="mt-[12px] flex flex-wrap gap-[8px] @max-[960px]:*:flex-1">
           {isClosed ? (

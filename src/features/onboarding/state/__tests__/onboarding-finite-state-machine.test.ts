@@ -1,3 +1,4 @@
+import type { OnboardingContext } from '@/features/onboarding/state/onboarding-finite-state-machine';
 import {
   determineNextStep,
   initialOnboardingContext,
@@ -120,6 +121,7 @@ describe('Onboarding Finite State Machine', () => {
         ...initialOnboardingContext,
         hasAnsweredCookieBanner: true,
         authStatus: 'authenticated',
+        hasAnsweredOwnNumber: true,
         hasPushSubscription: true,
         hasCachedContent: true,
         hasDownloadedContent: false,
@@ -168,6 +170,7 @@ describe('Onboarding Finite State Machine', () => {
         ...initialOnboardingContext,
         hasAnsweredCookieBanner: true,
         authStatus: 'authenticated', // or unauthenticated + skipped
+        hasAnsweredOwnNumber: true,
         hasPushSubscription: false,
         hasAnsweredPush: true,
         offlineContentHandled: false,
@@ -185,6 +188,66 @@ describe('Onboarding Finite State Machine', () => {
         offlineContentHandled: true,
       });
       expect(step).toBe(OnboardingStep.Loading);
+    });
+  });
+
+  describe('the steps for the emergency', () => {
+    const context: OnboardingContext = {
+      ...initialOnboardingContext,
+      hasAnsweredCookieBanner: true,
+      authStatus: 'authenticated',
+      hasAnsweredPush: true,
+      hasEmergencyNumber: true,
+    };
+
+    it('offer the emergency number, then ask for the own one, then the download', () => {
+      const contact = onboardingReducer(initialOnboardingState, {
+        type: OnboardingAction.UPDATE_CONTEXT,
+        payload: context,
+      });
+      expect(contact.step).toBe(OnboardingStep.EmergencyContact);
+
+      const ownNumber = onboardingReducer(contact, {
+        type: OnboardingAction.USER_ACTION_ANSWER_EMERGENCY_CONTACT,
+      });
+      expect(ownNumber.step).toBe(OnboardingStep.OwnNumber);
+
+      const download = onboardingReducer(ownNumber, {
+        type: OnboardingAction.USER_ACTION_ANSWER_OWN_NUMBER,
+      });
+      expect(download.step).toBe(OnboardingStep.OfflineContent);
+    });
+
+    it('ask a guest for no number, whose alarm would reach nobody', () => {
+      const guest = { ...context, authStatus: 'unauthenticated' as const, hasSkippedLogin: true };
+      expect(determineNextStep(guest)).toBe(OnboardingStep.EmergencyContact);
+      expect(determineNextStep({ ...guest, hasAnsweredEmergencyContact: true })).toBe(
+        OnboardingStep.OfflineContent,
+      );
+    });
+
+    it('offer no contact while there is no number to save', () => {
+      expect(determineNextStep({ ...context, hasEmergencyNumber: false })).toBe(
+        OnboardingStep.OwnNumber,
+      );
+    });
+
+    it('hold nobody up who is through the onboarding, or offline', () => {
+      const isThrough = { ...context, offlineContentHandled: true, hasCachedContent: true };
+      expect(determineNextStep(isThrough)).toBe(OnboardingStep.Loading);
+      const isOffline = { ...context, hasCachedContent: true, isOnline: false };
+      expect(determineNextStep(isOffline)).toBe(OnboardingStep.Loading);
+    });
+
+    it('stay on screen when the connection drops, and never interrupt a later step', () => {
+      const isOffline = { ...context, isOnline: false };
+      for (const step of [OnboardingStep.EmergencyContact, OnboardingStep.OwnNumber]) {
+        expect(determineNextStep(isOffline, step)).toBe(step);
+      }
+      expect(determineNextStep(context, OnboardingStep.OwnNumber)).toBe(OnboardingStep.OwnNumber);
+      expect(determineNextStep(context, OnboardingStep.OfflineContent)).toBe(
+        OnboardingStep.OfflineContent,
+      );
     });
   });
 
@@ -300,6 +363,7 @@ describe('Onboarding Finite State Machine', () => {
           ...initialOnboardingContext,
           hasAnsweredCookieBanner: true,
           authStatus: 'authenticated' as const,
+          hasAnsweredOwnNumber: true,
           hasSkippedLogin: false,
           hasPushSubscription: false,
           // Assuming default permissions
@@ -341,6 +405,7 @@ describe('Onboarding Finite State Machine', () => {
         ...initialOnboardingContext,
         hasAnsweredCookieBanner: true,
         authStatus: 'authenticated',
+        hasAnsweredOwnNumber: true,
         hasPushSubscription: true,
         offlineContentHandled: false,
         hasCachedContent: false, // failed to find content

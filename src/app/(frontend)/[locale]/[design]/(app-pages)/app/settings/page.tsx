@@ -1,6 +1,7 @@
 import { SectionLabel } from '@/components/ui/section-label';
 import { SettingsCard } from '@/features/settings/components/settings-row';
 import { ProfileSkeleton } from '@/features/settings/components/settings-skeleton';
+import { EmergencySettings } from '@/features/settings/emergency-settings';
 import { HelpSettings } from '@/features/settings/help-settings';
 import { LanguageSettings } from '@/features/settings/language-settings';
 import { OfflineContentSettings } from '@/features/settings/offline-content-settings';
@@ -50,6 +51,8 @@ const Settings: React.FC<{ params: Promise<{ locale: Locale }> }> = async ({ par
             <OfflineContentSettings locale={locale} />
           </SettingsCard>
         </section>
+
+        <EmergencySettings locale={locale} />
 
         <HelpSettings locale={locale} webBuild={build} />
 

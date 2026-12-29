@@ -10,6 +10,12 @@ export interface OnboardingContext {
   /** The browser has not said yet whether it holds a subscription. */
   isCheckingPush: boolean;
   hasPushSubscription: boolean;
+  /** There is a number of the Einsatzzentrale to save; false until the server named it. */
+  hasEmergencyNumber: boolean;
+  /** The step that offers that number for the address book was answered, saved or not. */
+  hasAnsweredEmergencyContact: boolean;
+  /** The step that asks for the user's own number was answered, with a number or without. */
+  hasAnsweredOwnNumber: boolean;
   offlineContentHandled: boolean;
   /** The app can start without a connection: the page the entrypoint hands over to is cached. */
   hasCachedContent: boolean;
@@ -31,6 +37,8 @@ export type OnboardingEvent =
   | { type: OnboardingAction.USER_ACTION_ANSWER_COOKIES }
   | { type: OnboardingAction.USER_ACTION_SKIP_LOGIN }
   | { type: OnboardingAction.USER_ACTION_ANSWER_PUSH }
+  | { type: OnboardingAction.USER_ACTION_ANSWER_EMERGENCY_CONTACT }
+  | { type: OnboardingAction.USER_ACTION_ANSWER_OWN_NUMBER }
   | { type: OnboardingAction.USER_ACTION_HANDLE_OFFLINE };
 
 export const initialOnboardingContext: OnboardingContext = {
@@ -40,6 +48,9 @@ export const initialOnboardingContext: OnboardingContext = {
   hasAnsweredPush: false,
   isCheckingPush: false,
   hasPushSubscription: false,
+  hasEmergencyNumber: false,
+  hasAnsweredEmergencyContact: false,
+  hasAnsweredOwnNumber: false,
   offlineContentHandled: false,
   hasCachedContent: false,
   hasDownloadedContent: false,
@@ -53,10 +64,30 @@ export const initialOnboardingState: OnboardingState = {
 };
 
 /**
+ * The two steps for the emergency, or undefined when neither is left. They belong to an onboarding
+ * that still has its last step ahead: whoever finished one starts the app without being asked, for
+ * example from the push of an emergency.
+ */
+const nextEmergencyStep = (
+  context: OnboardingContext,
+  currentStep: OnboardingStep,
+): OnboardingStep | undefined => {
+  const wantsContact = !context.hasAnsweredEmergencyContact;
+  const wantsOwnNumber = context.authStatus === 'authenticated' && !context.hasAnsweredOwnNumber;
+
+  if (wantsContact && currentStep === OnboardingStep.EmergencyContact) return currentStep;
+  if (wantsOwnNumber && currentStep === OnboardingStep.OwnNumber) return currentStep;
+  // a late answer of the server must not take the download away from under the user
+  if (!context.isOnline || currentStep === OnboardingStep.OfflineContent) return undefined;
+  if (wantsContact && context.hasEmergencyNumber) return OnboardingStep.EmergencyContact;
+  return wantsOwnNumber ? OnboardingStep.OwnNumber : undefined;
+};
+
+/**
  * Pure function to determine the next step based on the current context.
  * This encapsulates the business rules for the onboarding flow.
  *
- * @param currentStep the step on screen. The push and the download step stay until they are
+ * @param currentStep the step on screen. From the push step on, a step stays until it is
  *   answered: a short loss of the connection, or a subscription the server has not confirmed yet,
  *   must not take them away from under the user.
  */
@@ -113,6 +144,10 @@ export const determineNextStep = (
   // Offer the offline download until it was answered or has run. Offline there is
   // nothing to download, so the offer waits for the connection.
   const showOffline = !offlineContentHandled && !hasDownloadedContent;
+  if (showOffline) {
+    const emergencyStep = nextEmergencyStep(context, currentStep);
+    if (emergencyStep !== undefined) return emergencyStep;
+  }
   if (showOffline && (isOnline || currentStep === OnboardingStep.OfflineContent)) {
     return OnboardingStep.OfflineContent;
   }
@@ -165,6 +200,22 @@ export const onboardingReducer = (
 
     case OnboardingAction.USER_ACTION_ANSWER_PUSH: {
       const newContext = { ...state.context, hasAnsweredPush: true };
+      return {
+        step: determineNextStep(newContext, state.step),
+        context: newContext,
+      };
+    }
+
+    case OnboardingAction.USER_ACTION_ANSWER_EMERGENCY_CONTACT: {
+      const newContext = { ...state.context, hasAnsweredEmergencyContact: true };
+      return {
+        step: determineNextStep(newContext, state.step),
+        context: newContext,
+      };
+    }
+
+    case OnboardingAction.USER_ACTION_ANSWER_OWN_NUMBER: {
+      const newContext = { ...state.context, hasAnsweredOwnNumber: true };
       return {
         step: determineNextStep(newContext, state.step),
         context: newContext,
