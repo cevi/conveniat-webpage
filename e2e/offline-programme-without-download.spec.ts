@@ -49,6 +49,8 @@ const useAppOnline = async (
   await page.goto('/app/dashboard');
   await waitForPersisted(page, 'schedule.getScheduleEntries');
   if (opensProgramme) {
+    // the router has loaded the tab ahead by now, so its answer to the tap leaves that part out
+    await page.waitForLoadState('networkidle');
     await programmeTab(page).click();
     await expect(page.getByRole('link', { name: scheduleEntry.title })).toBeVisible();
   }
