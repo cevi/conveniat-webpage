@@ -22,9 +22,21 @@ describe('quotedSnippetOf', () => {
 
 describe('describeQuotedMessage', () => {
   it('names an image the way the chat list does, in the reader’s locale', () => {
-    expect(describeQuotedMessage(IMAGE, 'de')).toEqual({ text: 'Bild', icon: 'image' });
-    expect(describeQuotedMessage(IMAGE, 'fr')).toEqual({ text: 'Image', icon: 'image' });
-    expect(describeQuotedMessage(IMAGE, 'en')).toEqual({ text: 'Image', icon: 'image' });
+    expect(describeQuotedMessage(IMAGE, 'de')).toEqual({
+      text: 'Bild',
+      icon: 'image',
+      imageUrl: IMAGE.url,
+    });
+    expect(describeQuotedMessage(IMAGE, 'fr')).toEqual({
+      text: 'Image',
+      icon: 'image',
+      imageUrl: IMAGE.url,
+    });
+    expect(describeQuotedMessage(IMAGE, 'en')).toEqual({
+      text: 'Image',
+      icon: 'image',
+      imageUrl: IMAGE.url,
+    });
   });
 
   it('names a location behind its icon', () => {

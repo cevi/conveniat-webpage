@@ -64,6 +64,19 @@ export const extractAppLinks = (text: string): AppLink[] => {
 };
 
 /**
+ * The text with the name of its target in place of every bare address, for a line that has no
+ * card below it.
+ *
+ * @param text the text of the message
+ * @param titles the names of the known targets by their {@link appLinkKey}
+ */
+export const nameAppLinks = (text: string, titles: ReadonlyMap<string, string>): string =>
+  text.replaceAll(linkRegex, (link: string) => {
+    const target = appLinkOf(link);
+    return (target === undefined ? undefined : titles.get(appLinkKey(target))) ?? link;
+  });
+
+/**
  * The text without the bare addresses that a card already shows. At the end of a line the
  * address goes; within a sentence the name of its target stands in for it, so the sentence
  * stays whole. Markdown links keep the words their writer gave them.
