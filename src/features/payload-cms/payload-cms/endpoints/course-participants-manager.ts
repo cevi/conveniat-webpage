@@ -8,6 +8,14 @@ import { isCancelled, TAKES_PLACE } from '@/utils/cancelled-entry';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type { PayloadHandler } from 'payload';
 
+/** Why a person cannot be enrolled by hand. The admin panel puts it into words. */
+export type EnrolmentRefusal = 'cancelled' | 'full' | 'shift_conflict' | 'programme_conflict';
+
+/** @param conflict the title of the entry the person is already enrolled in at that time */
+const refuseEnrolment = (reason: EnrolmentRefusal, conflict?: string): Response =>
+  Response.json({ reason, conflict }, { status: 400 });
+
+/** Enrols a person in a Schichteinsatz or Programmblock by hand, or takes them out again. */
 export const handleParticipantMutation: PayloadHandler = async (request) => {
   try {
     const hasAccess = canManageCourseEnrolments(request, courseCollectionOf(request.url));
@@ -74,7 +82,7 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
         return Response.json({ error: 'Course not found' }, { status: 404 });
       }
       if (isCancelled(course)) {
-        return Response.json({ error: 'This course is cancelled.' }, { status: 400 });
+        return refuseEnrolment('cancelled');
       }
 
       // The tRPC enrolment takes the same lock (`enrollInCourse`, `enrollInShift`), so a
@@ -92,7 +100,7 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
           course.participants_max !== undefined &&
           currentCount >= course.participants_max
         ) {
-          return Response.json({ error: 'This course is already full.' }, { status: 400 });
+          return refuseEnrolment('full');
         }
 
         // Check time overlap
@@ -129,10 +137,7 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
                   String(other.timeslot.date),
                 )
               ) {
-                return Response.json(
-                  { error: `Time conflict with shift: ${String(other.title)}` },
-                  { status: 400 },
-                );
+                return refuseEnrolment('shift_conflict', other.title);
               }
             }
           }
@@ -158,10 +163,7 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
                   String(other.timeslot.date),
                 )
               ) {
-                return Response.json(
-                  { error: `Time conflict with programme/workshop: ${String(other.title)}` },
-                  { status: 400 },
-                );
+                return refuseEnrolment('programme_conflict', other.title);
               }
             }
           }
