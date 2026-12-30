@@ -16,9 +16,9 @@ const title: StaticTranslationString = {
 };
 
 const intro: StaticTranslationString = {
-  de: 'Wie viele Schichteinsätze jeder Hof pro Tag übernimmt, verteilt nach der Zahl seiner Leitenden. Zwei Einsätze einer Person zählen doppelt. Das Kontingent ist ein Ziel, keine Grenze: die AVP sieht es und den Stand ihres Hofs in der App.',
-  en: 'How many shifts each Hof takes on per day, spread by the number of its leaders. Two shifts of one person count twice. The quota is a target, not a limit: the AVP sees it and where their Hof stands in the app.',
-  fr: 'Combien de services chaque Hof assure par jour, répartis selon le nombre de ses responsables. Deux services d’une même personne comptent deux fois. Le quota est un objectif, pas une limite : l’AVP le voit dans l’app, avec l’avancement de son Hof.',
+  de: 'Wie viele Schichteinsätze jeder Hof pro Tag übernehmen muss, verteilt nach der Zahl seiner Leitenden. Zwei Einsätze einer Person zählen doppelt. Die AVP sorgt dafür, dass ihr Hof das Kontingent erfüllt, und sieht den Stand in der App. Mehr Anmeldungen sind erlaubt.',
+  en: 'How many shifts each Hof has to take on per day, spread by the number of its leaders. Two shifts of one person count twice. The AVP makes sure their Hof meets the quota and sees where it stands in the app. More enrolments are allowed.',
+  fr: 'Combien de services chaque Hof doit assurer par jour, répartis selon le nombre de ses responsables. Deux services d’une même personne comptent deux fois. L’AVP veille à ce que son Hof remplisse le quota et voit l’avancement dans l’app. Davantage d’inscriptions sont permises.',
 };
 
 /**

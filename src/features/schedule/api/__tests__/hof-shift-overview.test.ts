@@ -9,9 +9,14 @@ jest.mock('@/features/payload-cms/payload-cms/access-rules/accessible-hoefe', ()
 const mockShifts = jest.fn();
 const mockQuotas = jest.fn();
 const mockEnrolments = jest.fn();
+const mockCounts = jest.fn();
+const mockLeaders = jest.fn();
 jest.mock('@/features/payload-cms/payload-cms/utils/hof-shift-quotas', () => ({
   listQuotaShifts: (): unknown => mockShifts(),
   loadQuotas: (hofIds: string[]): unknown => mockQuotas(hofIds),
+  countShiftEnrolments: (ids: string[]): unknown => mockCounts(ids),
+  listLeadersWithoutShift: (_: unknown, hofId: string, userIds: string[]): unknown =>
+    mockLeaders(hofId, userIds),
   listHofEnrolments: (hofIds: string[]): unknown => mockEnrolments(hofIds),
 }));
 
@@ -38,10 +43,33 @@ const enrolment = (
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockCounts.mockResolvedValue(new Map());
+  mockLeaders.mockResolvedValue([]);
   mockShifts.mockResolvedValue([
-    { id: 'abwasch', title: 'Abwasch', day: '2027-07-26', time: '18:30 - 21:00', places: 6 },
-    { id: 'verkehr', title: 'Verkehrsdienst', day: '2027-07-26', time: '09:00 - 12:00', places: 4 },
-    { id: 'infostand', title: 'Infostand', day: '2027-07-27', time: '15:00 - 18:00', places: 2 },
+    {
+      id: 'abwasch',
+      title: 'Abwasch',
+      day: '2027-07-26',
+      time: '18:30 - 21:00',
+      places: 6,
+      takesEnrolments: true,
+    },
+    {
+      id: 'verkehr',
+      title: 'Verkehrsdienst',
+      day: '2027-07-26',
+      time: '09:00 - 12:00',
+      places: 4,
+      takesEnrolments: true,
+    },
+    {
+      id: 'infostand',
+      title: 'Infostand',
+      day: '2027-07-27',
+      time: '15:00 - 18:00',
+      places: 2,
+      takesEnrolments: true,
+    },
   ]);
   mockQuotas.mockResolvedValue(
     new Map([
@@ -119,5 +147,89 @@ describe('what the AVP sees of their Hof', () => {
         ],
       }),
     );
+  });
+
+  it('lists where there is a place left, only on the days the Hof is short', async () => {
+    mockListAvpHoefe.mockResolvedValue([USTER]);
+    mockShifts.mockResolvedValue([
+      { id: 'late', title: 'Bar', day: '2027-07-28', time: '20:00 - 23:00', takesEnrolments: true },
+      {
+        id: 'early',
+        title: 'Zmorge',
+        day: '2027-07-28',
+        time: '06:00 - 08:00',
+        places: 6,
+        takesEnrolments: true,
+      },
+      {
+        id: 'full',
+        title: 'Abwasch',
+        day: '2027-07-28',
+        time: '13:00 - 15:00',
+        places: 4,
+        takesEnrolments: true,
+      },
+      {
+        id: 'closed',
+        title: 'Aufbau',
+        day: '2027-07-28',
+        time: '09:00 - 11:00',
+        places: 4,
+        takesEnrolments: false,
+      },
+      {
+        id: 'abwasch',
+        title: 'Abwasch',
+        day: '2027-07-26',
+        time: '18:30 - 21:00',
+        places: 6,
+        takesEnrolments: true,
+      },
+    ]);
+    mockQuotas.mockResolvedValue(
+      new Map([
+        [
+          'uster',
+          new Map([
+            ['2027-07-26', 1],
+            ['2027-07-28', 2],
+          ]),
+        ],
+      ]),
+    );
+    mockCounts.mockResolvedValue(
+      new Map([
+        ['early', 5],
+        ['full', 4],
+      ]),
+    );
+
+    const overview = await getHofShiftOverview(avp);
+
+    expect(overview.days.map(({ day, openShifts }) => ({ day, openShifts }))).toEqual([
+      { day: '2027-07-26', openShifts: [] },
+      {
+        day: '2027-07-28',
+        openShifts: [
+          { id: 'early', title: 'Zmorge', time: '06:00 - 08:00', placesLeft: 1 },
+          // a shift without a maximum takes any number, so it names none
+          { id: 'late', title: 'Bar', time: '20:00 - 23:00' },
+        ],
+      },
+    ]);
+  });
+
+  it('names the Leitende without a shift; an enrolment of a deleted shift is none', async () => {
+    mockListAvpHoefe.mockResolvedValue([USTER]);
+    mockLeaders.mockResolvedValue([{ ceviDatabaseId: '4711', name: 'Alma Muster v/o Spatz' }]);
+
+    const overview = await getHofShiftOverview(avp);
+
+    expect(overview.leadersWithoutShift).toEqual([{ id: '4711', name: 'Alma Muster v/o Spatz' }]);
+    expect(mockLeaders).toHaveBeenCalledWith('uster', [
+      'Mira v/o Pixel',
+      'Lucas v/o Fuchs',
+      'Jolien',
+    ]);
   });
 });
