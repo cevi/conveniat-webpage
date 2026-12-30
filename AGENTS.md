@@ -49,6 +49,8 @@ file in full. Where this file touches the same topic, it gives only the headline
 - **Releases and `/konzepte`.** Before you prepare or merge a release, change a CI workflow or
   `src/features/concepts`, or write a page, a screenshot or a GIF for a concept or a guide:
   [concepts-and-releases.md](docs/agents/concepts-and-releases.md).
+- **Production data.** Before you try anything out on a deployed instance, or write to production:
+  [production-data.md](docs/agents/production-data.md).
 - **Native app.** Before you test the native app, the PWA on Android, or a bad network:
   [native-app-testing.md](docs/agents/native-app-testing.md).
 
@@ -96,6 +98,10 @@ checkout, whichever worktree you call it from. `pnpm db:push-dev` overwrites the
 databases, and the `db:tunnel-*` scripts open real ones: read through a tunnel and nothing else,
 unless I asked for exactly that. Payload stores in Mongo; the chats, the forum and the audit log are
 in Postgres, through Prisma.
+
+**Never test on production.** conveniat27.ch holds the real camp, and what you star, book, post or
+move there reaches real people. Test on your local stack or on the test environment,
+`conveniat27.cevi.tools`. Write to production only when I asked for exactly that change.
 
 ## Verifying
 
