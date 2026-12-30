@@ -63,6 +63,8 @@ const deliveries = defineCounter<{ recipient: 'owner' | 'admin'; delivery: Deliv
 export interface WatchedLogin extends SessionOwner {
   /** the Cevi.DB groups of the person */
   groupIds: readonly number[];
+  /** whether the login returns to the admin panel; a login in the app or on the website does not */
+  isAdminPanelLogin: boolean;
   origin: LoginOrigin;
   at: Date;
   /** the language the person used the site in */
@@ -70,11 +72,15 @@ export interface WatchedLogin extends SessionOwner {
 }
 
 /**
- * Whether a person's logins are watched for new devices and places: everybody who may open the
- * admin panel, by a role or by a single entry a full admin gave their group.
+ * Whether a login is watched for new devices and places: a login into the admin panel by somebody
+ * who may open it, by a role or by a single entry a full admin gave their group. Logins in the app
+ * and on the website are only recorded.
  */
-export const isWatched = (groupIds: readonly number[]): boolean =>
-  getAdminPanelGroupIds().some((groupId) => groupIds.includes(groupId));
+export const isWatched = ({
+  groupIds,
+  isAdminPanelLogin,
+}: Pick<WatchedLogin, 'groupIds' | 'isAdminPanelLogin'>): boolean =>
+  isAdminPanelLogin && getAdminPanelGroupIds().some((groupId) => groupIds.includes(groupId));
 
 const isSameDevice = (seen: LoginDetails, origin: LoginOrigin): boolean =>
   seen.browser === origin.browser && seen.os === origin.os && seen.country === origin.country;
@@ -261,7 +267,7 @@ export const alertFullAdmins = async (
  */
 export const recordLogin = async (payload: Payload, login: WatchedLogin): Promise<void> => {
   try {
-    const watched = isWatched(login.groupIds);
+    const watched = isWatched(login);
     const isNew = watched && (await isNewDeviceOrPlace(login.userId, login.origin));
     const eventId = await recordSessionEvent('login', login, {
       ...loginDetailsOf(login.origin),

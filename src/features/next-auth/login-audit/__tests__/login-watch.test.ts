@@ -146,6 +146,7 @@ const loginOf = (overrides: Partial<WatchedLogin> = {}): WatchedLogin => ({
   userName: 'Pia Muster',
   roles: ['web-core-team'],
   groupIds: [WEB_CORE_GROUP],
+  isAdminPanelLogin: true,
   sessionId: 'session-1',
   origin: FIREFOX_WINDOWS,
   at: AFTERNOON,
@@ -316,6 +317,24 @@ describe('recordLogin', () => {
     );
 
     expect(pushedTo()).toEqual(['editor-1']);
+  });
+
+  it('records the logins of an admin in the app and never tells anybody', async () => {
+    mockWithDevice.add('editor-1');
+    await recordLogin(payload, loginOf({ isAdminPanelLogin: false }));
+    await recordLogin(
+      payload,
+      loginOf({
+        isAdminPanelLogin: false,
+        sessionId: 'session-2',
+        origin: { ...FIREFOX_WINDOWS, country: 'DE' },
+      }),
+    );
+
+    expect(loginEvents()).toHaveLength(2);
+    expect(loginEvents()[1]?.details).toEqual({ login: { ...FIREFOX_WINDOWS, country: 'DE' } });
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockMail).not.toHaveBeenCalled();
   });
 
   it('records the logins of somebody who may not open the admin panel and never tells anybody', async () => {

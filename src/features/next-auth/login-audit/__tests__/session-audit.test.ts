@@ -10,9 +10,19 @@ jest.mock('@/config/environment-variables', () => ({
 jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
   getRolesOfGroups: (): string[] => [],
 }));
+/** The cookies of the request, or undefined outside of one. */
+let mockCookies: Record<string, string> | undefined;
 jest.mock('next/headers', () => ({
   headers: (): Promise<Headers> => Promise.reject(new Error('outside a request')),
-  cookies: (): Promise<never> => Promise.reject(new Error('outside a request')),
+  cookies: (): Promise<unknown> =>
+    mockCookies === undefined
+      ? Promise.reject(new Error('outside a request'))
+      : Promise.resolve({
+          get: (name: string): { value: string } | undefined => {
+            const value = mockCookies?.[name];
+            return value === undefined ? undefined : { value };
+          },
+        }),
 }));
 jest.mock('next/server', () => ({
   after: (): never => {
@@ -47,7 +57,10 @@ const until = async (isDone: () => boolean): Promise<void> => {
   for (let tries = 0; tries < 200 && !isDone(); tries++) await flush();
 };
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockCookies = undefined;
+});
 
 describe('withFailedLoginAudit', () => {
   it('records a callback that ends on the login page with an error, with what Auth.js hit', async () => {
@@ -101,7 +114,29 @@ describe('auditLogin', () => {
     await until(() => mockRecordLogin.mock.calls.length > 0);
     expect(mockRecordLogin).toHaveBeenCalledWith(
       {},
-      expect.objectContaining({ userId: 'user-1', sessionId: 'session-1' }),
+      expect.objectContaining({
+        userId: 'user-1',
+        sessionId: 'session-1',
+        isAdminPanelLogin: false,
+      }),
     );
   });
+
+  it.each([
+    ['__Secure-authjs.callback-url', 'https://x.example/admin/collections/users', true],
+    ['authjs.callback-url', 'http://localhost:3000/admin', true],
+    ['__Secure-authjs.callback-url', 'https://x.example/app/schedule', false],
+    ['__Secure-authjs.callback-url', 'https://x.example/administration', false],
+  ])(
+    'tells from the cookie %s=%s whether the login is into the admin panel',
+    async (name, url, isAdminPanelLogin) => {
+      mockCookies = { [name]: url };
+      auditLogin({ uuid: 'user-1', session_id: 'session-1', group_ids: [] });
+      await until(() => mockRecordLogin.mock.calls.length > 0);
+      expect(mockRecordLogin).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({ isAdminPanelLogin }),
+      );
+    },
+  );
 });
