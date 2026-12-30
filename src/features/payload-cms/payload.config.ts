@@ -131,6 +131,9 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       },
     ],
     Nav: '@/features/payload-cms/payload-cms/components/admin-nav/admin-nav',
+    header: [
+      '@/features/payload-cms/payload-cms/components/admin-rights-expired/admin-rights-expired-header',
+    ],
     actions: ['@/features/concepts/payload-cms/components/concept-help-link'],
     providers: [
       '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
@@ -138,6 +141,12 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       '@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles',
     ],
     views: {
+      // replaces Payload's own page, to tell whose admin rights expired how to get them back
+      unauthorized: {
+        Component:
+          '@/features/payload-cms/payload-cms/components/admin-rights-expired/admin-unauthorized-view#default',
+        path: '/unauthorized',
+      },
       accessOverview: {
         Component: '@/features/payload-cms/payload-cms/views/access-overview-view#default',
         path: '/access-overview',

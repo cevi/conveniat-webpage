@@ -8,6 +8,10 @@ declare module 'next-auth' {
       group_ids?: number[] | undefined;
       /** Unix seconds of the last time the groups were read from Cevi.DB. */
       groups_synced_at?: number | undefined;
+      /** Unix seconds of the login with Cevi.DB, see `admin-rights-lifetime.ts`. */
+      signed_in_at?: number | undefined;
+      /** Whether `group_ids` lacks groups whose rights a new login would give back. */
+      admin_rights_expired?: boolean | undefined;
       nickname?: string | null | undefined;
       firstName?: string | undefined;
       lastName?: string | undefined;
@@ -34,6 +38,11 @@ declare module 'next-auth/jwt' {
     session_id?: string | undefined;
     /** Unix seconds of the sign-in or refresh that issued the current refresh token. */
     refreshed_at?: number | undefined;
+    /**
+     * Unix seconds of the login with Cevi.DB. A refresh keeps it, so it says how long ago the
+     * person last logged in, see `admin-rights-lifetime.ts`.
+     */
+    signed_in_at?: number | undefined;
     uuid?: string | undefined;
     cevi_db_uuid?: number | undefined;
     group_ids?: number[] | undefined;

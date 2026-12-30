@@ -35,6 +35,14 @@ read in full, those in the layer of "conveniat27" (4331), so put a new group wit
 `/admin/access-overview` renders every Cevi.DB group and any person against the real rules, so
 open it after you change one and check the group you meant to change, and no other.
 
+A login gives the admin rights for `ADMIN_RIGHTS_LIFETIME_HOURS`, the session lasts for days.
+After that the session's `group_ids` and Payload's `req.user.groups` lack the groups of
+`EXPIRING_ROLES` and those given single entries, so every role check sees a participant, in
+Payload, tRPC, a route or a server component alike; `admin-rights-lifetime.ts` is the one place.
+Read the acting person's roles from the session or `req.user`, never from a user you loaded
+yourself, or the check skips the expiry. Who belongs to a role, like a channel's audience, reads
+the stored users, which keep their groups. The emergency roles do not expire.
+
 To give a role one more collection, write a rule for that collection. Never add the role to a wider
 set, like the editors: it gets everything else they can open. Then try it logged in as that role, and
 as one that must not get in.

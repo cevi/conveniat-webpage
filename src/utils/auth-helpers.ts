@@ -1,3 +1,4 @@
+import { withoutExpiredAdminGroups } from '@/features/payload-cms/payload-cms/access-rules/admin-rights-lifetime';
 import type { User } from '@/features/payload-cms/payload-types';
 import type { HitobitoNextAuthUser } from '@/types/hitobito-next-auth-user';
 import { HitobitoNextAuthUserSchema } from '@/types/hitobito-next-auth-user';
@@ -42,6 +43,9 @@ export async function getPayloadUserFromNextAuthUser(
 /**
  * Payload's auth strategy for a Cevi.DB session. No user is `null`, as Payload's contract has it:
  * `payload.auth()` passes the value on, and its callers check for `null`.
+ *
+ * Once the login is older than the rights of the admin panel last, the user lacks the groups
+ * that give them, see `admin-rights-lifetime.ts`. The stored user keeps its groups.
  */
 export const getAuthenticateUsingCeviDB: AuthStrategyFunction = async ({ payload }) => {
   const session = await getCachedSession();
@@ -61,6 +65,15 @@ export const getAuthenticateUsingCeviDB: AuthStrategyFunction = async ({ payload
   return {
     user: {
       ...user,
+      ...(user.groups === undefined
+        ? {}
+        : {
+            groups: withoutExpiredAdminGroups(
+              user.groups,
+              nextAuthUser.signed_in_at,
+              Math.floor(Date.now() / 1000),
+            ),
+          }),
       collection: 'users',
     },
   };

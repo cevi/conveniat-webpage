@@ -1,4 +1,7 @@
 jest.mock('@/utils/auth', () => ({ getCachedSession: jest.fn() }));
+jest.mock('@/config/environment-variables', () => ({
+  environmentVariables: { ADMIN_RIGHTS_LIFETIME_HOURS: 8 },
+}));
 
 import { getCachedSession } from '@/utils/auth';
 import { getAuthenticateUsingCeviDB } from '@/utils/auth-helpers';

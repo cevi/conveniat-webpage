@@ -3,6 +3,10 @@ import type { HitobitoProfile } from '@/features/next-auth/types/hitobito-profil
 import { createAuthJsLogger } from '@/features/next-auth/utils/auth-js-logger';
 import { reportSessionTokenKept } from '@/features/next-auth/utils/session-token-change';
 import { shareRefreshAcrossReplicas } from '@/features/next-auth/utils/shared-refresh';
+import {
+  holdsExpiredAdminRights,
+  withoutExpiredAdminGroupIds,
+} from '@/features/payload-cms/payload-cms/access-rules/admin-rights-lifetime';
 import { recordGroupChanges } from '@/features/payload-cms/payload-cms/audit-log/record-group-changes';
 import type { User } from '@/features/payload-cms/payload-types';
 import { measureCeviDatabaseFetch, routeTemplate } from '@/lib/hitobito/request-metrics';
@@ -750,15 +754,21 @@ export const authOptions: NextAuthConfig = {
     // warning: these fields are also exposed to the client
     // The session callback is called whenever a session is checked.
     // By default, only a subset of the token is returned for increased security.
+    // The groups whose rights ended with the lifetime of the login are left out, see
+    // `admin-rights-lifetime.ts`; the token keeps them.
     session({ session, token }) {
       const identity = TokenIdentitySchema.parse(token);
+      const groupIds = token.group_ids ?? [];
+      const nowSeconds = Math.floor(Date.now() / 1000);
 
       session.user = {
         ...session.user,
         uuid: identity.uuid,
         cevi_db_uuid: identity.cevi_db_uuid,
-        group_ids: token.group_ids ?? [],
+        group_ids: withoutExpiredAdminGroupIds(groupIds, token.signed_in_at, nowSeconds),
+        admin_rights_expired: holdsExpiredAdminRights(groupIds, token.signed_in_at, nowSeconds),
         groups_synced_at: token.groups_synced_at,
+        signed_in_at: token.signed_in_at,
         nickname: token.nickname,
         firstName: token.firstName,
         lastName: token.lastName,
@@ -788,6 +798,7 @@ export const authOptions: NextAuthConfig = {
           expires_at: account.expires_at ?? Math.floor(Date.now() / 1000) + 3600,
           session_id: randomUUID(),
           refreshed_at: Math.floor(Date.now() / 1000),
+          signed_in_at: Math.floor(Date.now() / 1000),
           uuid: payloadCMSUser.id,
           cevi_db_uuid: payloadCMSUser.cevi_db_uuid ?? undefined, // the id of the user in the CeviDB as number
           group_ids: profile.roles.map((role) => role.group_id),

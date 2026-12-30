@@ -6,6 +6,8 @@ export const HitobitoNextAuthUserSchema = z.object({
   email: z.email(),
   name: z.string().min(1),
   nickname: z.string().nullish(),
+  /** Unix seconds of the login with Cevi.DB, see `admin-rights-lifetime.ts`. */
+  signed_in_at: z.number().optional(),
 });
 
 export type HitobitoNextAuthUser = z.infer<typeof HitobitoNextAuthUserSchema>;
