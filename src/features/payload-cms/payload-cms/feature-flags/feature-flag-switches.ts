@@ -232,6 +232,30 @@ export const FEATURE_FLAG_GROUPS: {
       },
     ],
   },
+  {
+    title: { de: 'Notfall', en: 'Emergency', fr: 'Urgence' },
+    switches: [
+      {
+        name: 'elsWebhookEnabled',
+        label: {
+          de: 'Alarme an das Einsatzleitsystem (ELS) senden',
+          en: 'Send alarms to the Einsatzleitsystem (ELS)',
+          fr: 'Envoyer les alertes au système de conduite des interventions (ELS)',
+        },
+        whenOff: {
+          de: 'Die Einsatzzentrale erfährt von einem Alarm nur durch den Anruf und den Alarm in der App. Das ELS erhält keine Alarme und kein Lebenszeichen.',
+          en: 'The Einsatzzentrale learns of an alarm only from the call and the alarm in the app. The ELS gets no alarms and no sign of life.',
+          fr: 'La centrale d’intervention n’apprend une alerte que par l’appel et l’alerte dans l’app. L’ELS ne reçoit ni alertes ni signe de vie.',
+        },
+        hint: {
+          de: 'Wirkt nur, wenn für diese Installation Adresse und Token des ELS hinterlegt sind.',
+          en: 'Works only where this deployment has the address and the token of the ELS.',
+          fr: 'N’agit que si l’adresse et le jeton de l’ELS sont configurés pour cette installation.',
+        },
+        guide: 'notfall--alarme-an-das-els',
+      },
+    ],
+  },
 ];
 
 const SWITCHES: ReadonlyMap<string, FeatureFlagSwitch> = new Map(

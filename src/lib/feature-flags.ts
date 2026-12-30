@@ -51,6 +51,11 @@ export const featureFlags = {
   },
   /** voice calls in one-to-one chats, a prototype: off until an admin switches it on */
   voiceCallsEnabled: { key: 'voice_calls_enabled', default: false, whenUnavailable: false },
+  /**
+   * sends every emergency alert to the Einsatzleitsystem as well, see `@/lib/els-webhook`: off
+   * until an admin switches it on, and inert without `ELS_WEBHOOK_URL` and `ELS_WEBHOOK_TOKEN`
+   */
+  elsWebhookEnabled: { key: 'els_webhook_enabled', default: false, whenUnavailable: false },
 } as const satisfies Record<string, FeatureFlagDefinition>;
 
 export type FeatureFlagName = keyof typeof featureFlags;

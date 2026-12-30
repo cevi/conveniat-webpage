@@ -166,8 +166,9 @@ reason and `admin-mode-country-changed` stand on the app session, next to its lo
 
 The mobile number a person leaves for emergencies is in a table of its own, `EmergencyPhoneNumber`, so
 that no query of a `User` carries it along. We promise its owner that only the Einsatzzentrale sees it,
-and only with an alarm of theirs: `admin.getAlertReporter` is the one place that reads it for somebody
-else, for `EMERGENCY_HANDLER_ROLES` alone. Do not show it in a contact list, a chat or an export.
+and only with an alarm of theirs: `admin.getAlertReporter` reads it for somebody else, for
+`EMERGENCY_HANDLER_ROLES` alone, and `readEmergencyPayload` sends it with the alarm to the
+Einsatzleitsystem of the Einsatzzentrale. Do not show it in a contact list, a chat or an export.
 
 Inside the app, chat membership is the other source of rights: what someone may do in a chat
 comes from their membership of it, not from a role. The forum adds two more of the same kind,

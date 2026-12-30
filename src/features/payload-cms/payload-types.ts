@@ -286,6 +286,7 @@ export interface Config {
       extractPdfPages: TaskExtractPdfPages;
       publishScheduledAnnouncements: TaskPublishScheduledAnnouncements;
       drainPushQueue: TaskDrainPushQueue;
+      sendElsWebhooks: TaskSendElsWebhooks;
       drainEmailOutbox: TaskDrainEmailOutbox;
       keepCeviDbSessionAlive: TaskKeepCeviDbSessionAlive;
       syncActivePiketMembers: TaskSyncActivePiketMembers;
@@ -6457,6 +6458,7 @@ export interface PayloadJob {
           | 'extractPdfPages'
           | 'publishScheduledAnnouncements'
           | 'drainPushQueue'
+          | 'sendElsWebhooks'
           | 'drainEmailOutbox'
           | 'keepCeviDbSessionAlive'
           | 'syncActivePiketMembers'
@@ -6520,6 +6522,7 @@ export interface PayloadJob {
         | 'extractPdfPages'
         | 'publishScheduledAnnouncements'
         | 'drainPushQueue'
+        | 'sendElsWebhooks'
         | 'drainEmailOutbox'
         | 'keepCeviDbSessionAlive'
         | 'syncActivePiketMembers'
@@ -11323,6 +11326,7 @@ export interface AppFeatureFlag {
   forumEnabled?: boolean | null;
   forumModerationRequired?: boolean | null;
   voiceCallsEnabled?: boolean | null;
+  elsWebhookEnabled?: boolean | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -12248,6 +12252,7 @@ export interface AppFeatureFlagsSelect<T extends boolean = true> {
   forumEnabled?: T;
   forumModerationRequired?: T;
   voiceCallsEnabled?: T;
+  elsWebhookEnabled?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;
@@ -12595,6 +12600,14 @@ export interface TaskPublishScheduledAnnouncements {
  * via the `definition` "TaskDrainPushQueue".
  */
 export interface TaskDrainPushQueue {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSendElsWebhooks".
+ */
+export interface TaskSendElsWebhooks {
   input?: unknown;
   output?: unknown;
 }
