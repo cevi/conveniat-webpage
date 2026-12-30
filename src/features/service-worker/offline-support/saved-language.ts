@@ -29,7 +29,7 @@ const localeOfSavedPage = async (page: Response): Promise<string | undefined> =>
 };
 
 /**
- * The saved screens of the app that are in another language than `locale`. Only those: their
+ * The paths of the saved screens of the app that are in another language than `locale`. Only those: their
  * address names no language, while every other page keeps the one of its address.
  *
  * With a finished download it also names the homepage in that language when it is missing, as the
@@ -39,13 +39,14 @@ const pagesToReplace = async (locale: Locale): Promise<string[]> => {
   const pages = await caches.open(CACHE_NAMES.PAGES);
   const outdated: string[] = [];
   for (const key of await pages.keys()) {
-    if (!new URL(key.url).pathname.startsWith('/app/')) continue;
+    const { pathname, search } = new URL(key.url);
+    if (!pathname.startsWith('/app/')) continue;
     const saved = await pages.match(key, { ignoreVary: true });
     const savedLocale = saved && (await localeOfSavedPage(saved));
-    if (savedLocale !== undefined && savedLocale !== locale) outdated.push(key.url);
+    if (savedLocale !== undefined && savedLocale !== locale) outdated.push(pathname + search);
   }
 
-  const home = new URL(`/${locale}`, location.origin).href;
+  const home = `/${locale}`;
   if (
     locale !== i18nConfig.defaultLocale &&
     (await isOfflineSupportEnabled()) &&

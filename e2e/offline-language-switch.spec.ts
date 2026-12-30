@@ -6,9 +6,9 @@ import {
   downloadOfflinePages,
   mockAppBackend,
   NATIVE_APP_USER_AGENT,
+  readPersisted,
   scheduleEntry,
   trpcAnswer,
-  waitForPersisted,
   waitForServiceWorker,
 } from './fixtures/offline-app-data';
 import { signIn } from './fixtures/sign-in';
@@ -47,9 +47,11 @@ const savedPages = async (page: Page): Promise<{ count: number; languages: strin
     return { count: keys.length, languages: [...languages] };
   });
 
-/** Chooses a language with the switcher on the app's settings screen. */
+/** Chooses a language with the switcher on the app's settings screen, which loads the page again. */
 const chooseLanguage = async (page: Page, language: string): Promise<void> => {
+  const reloaded = page.waitForEvent('load');
   await page.locator(`button[lang="${language}"]:visible`).click();
+  await reloaded;
 };
 
 /** Closes the app and opens the programme without a connection. */
@@ -90,7 +92,9 @@ test.describe('switching the language of the app', () => {
       .toMatchObject({ languages: ['fr'] });
     const translated = await savedPages(page);
     expect(translated.count).toBeGreaterThanOrEqual(downloaded.count);
-    await waitForPersisted(page, 'schedule.getScheduleEntries');
+    await expect
+      .poll(async () => await readPersisted(page), { timeout: 30_000 })
+      .toContain(titleIn('fr'));
 
     const offline = await openProgrammeOffline(page, context);
     await expect(offline.locator('html')).toHaveAttribute('lang', 'fr');
@@ -124,7 +128,6 @@ test.describe('switching the language of the app', () => {
 
     await context.setOffline(true);
     await chooseLanguage(page, 'fr');
-    await page.waitForLoadState('load');
     // the saved page under its own address, still readable in the old language
     await expect(page).toHaveURL('/app/settings');
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');

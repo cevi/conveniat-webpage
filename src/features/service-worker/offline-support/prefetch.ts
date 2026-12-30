@@ -601,6 +601,7 @@ export const isDownloadRunning = (): boolean => downloadStartedAt !== undefined;
  * Fetches pages with their scripts and styles, and puts them in place of the saved ones only once
  * all of them are there. Until then, and when it fails, the saved pages stay as they are.
  *
+ * @param pageUrls their paths, with the query
  * @param isUsable whether a fetched page is what the caller asked for
  * @returns whether the pages were replaced
  */
@@ -626,7 +627,9 @@ export async function replaceSavedPages(
     if (failed.length > 0) return false;
 
     // a payload in the cache answers before the page does, under a key of its own per link
-    const replaced = new Set(fetched.map(({ url }) => getCleanAppPath(new URL(url).pathname)));
+    const replaced = new Set(
+      fetched.map(({ url }) => getCleanAppPath(new URL(url, location.origin).pathname)),
+    );
     const rscCache = await caches.open(CACHE_NAMES.RSC);
     for (const key of await rscCache.keys()) {
       if (replaced.has(getCleanAppPath(new URL(key.url).pathname))) await rscCache.delete(key);

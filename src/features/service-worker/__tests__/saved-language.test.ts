@@ -177,6 +177,10 @@ describe('the pages saved for offline use after a switch of the language', () =>
     save(OFFLINE_ENABLED_FLAG, new Response('true'), CACHE_NAMES.OFFLINE_STATUS);
     await keepSavedPagesInLanguage('fr');
     expect(await savedLanguages()).toEqual({ '/fr': 'fr' });
+    expect([...storeOf(CACHE_NAMES.RSC).keys()].toSorted()).toEqual([
+      `${ORIGIN}/fr`,
+      `${ORIGIN}/fr?_rsc`,
+    ]);
   });
 
   it('never come back after a logout', async () => {
