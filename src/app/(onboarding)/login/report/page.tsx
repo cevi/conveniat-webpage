@@ -40,15 +40,15 @@ const reportedText: StaticTranslationString = {
 };
 
 const failedText: StaticTranslationString = {
-  de: 'Das hat nicht geklappt. Versuch es nochmals oder melde dich direkt bei einem Full Admin.',
-  en: "That didn't work. Try again, or tell a full admin directly.",
-  fr: 'Cela n’a pas fonctionné. Réessaie ou contacte directement un admin complet.',
+  de: 'Das hat nicht geklappt. Versuch es nochmals oder wende dich direkt an das App-Team.',
+  en: "That didn't work. Try again, or contact the app team directly.",
+  fr: 'Cela n’a pas fonctionné. Réessaie ou adresse-toi directement à l’équipe app.',
 };
 
 const unknownText: StaticTranslationString = {
-  de: 'Dieser Link ist abgelaufen oder ungültig. Bist du unsicher, ob jemand anderes in deinem Konto ist, melde dich bei einem Full Admin.',
-  en: 'This link has expired or is not valid. If you are unsure whether somebody else is in your account, tell a full admin.',
-  fr: 'Ce lien a expiré ou n’est pas valable. Si tu n’es pas sûr que personne d’autre n’utilise ton compte, contacte un admin complet.',
+  de: 'Dieser Link ist abgelaufen oder ungültig. Bist du unsicher, ob jemand anderes in deinem Konto ist, wende dich an das App-Team.',
+  en: 'This link has expired or is not valid. If you are unsure whether somebody else is in your account, contact the app team.',
+  fr: 'Ce lien a expiré ou n’est pas valable. Si tu n’es pas sûr que personne d’autre n’utilise ton compte, adresse-toi à l’équipe app.',
 };
 
 const nextStepsLabel: StaticTranslationString = {
@@ -69,9 +69,9 @@ const nextSteps: StaticTranslationString[] = [
     fr: 'Déconnecte-toi sur tes propres appareils et reconnecte-toi.',
   },
   {
-    de: 'Erzähl einem Full Admin, was du weisst, etwa wo du zuletzt angemeldet warst.',
-    en: 'Tell a full admin what you know, such as where you last logged in.',
-    fr: 'Raconte à un admin complet ce que tu sais, par exemple où tu t’es connecté en dernier.',
+    de: 'Wende dich an das App-Team und erzähl, was du weisst, etwa wo du zuletzt angemeldet warst.',
+    en: 'Contact the app team and tell them what you know, such as where you last logged in.',
+    fr: 'Adresse-toi à l’équipe app et raconte ce que tu sais, par exemple où tu t’es connecté en dernier.',
   },
 ];
 
