@@ -57,7 +57,7 @@ export const loadMapAnnotations = async (
     loadPlaceProblems(payload, locale),
   ]);
 
-  await resolveLinksInArray(annotations.docs, payload, locale);
+  await resolveLinksInArray(annotations.docs, locale);
 
   const quartierOf = new Map(
     quartiere.docs.flatMap((quartier) => {

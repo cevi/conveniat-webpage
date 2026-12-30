@@ -35,15 +35,17 @@ export interface LinkFields {
  * e.g. for a generic page: /page-slug.
  *
  * @param fields
+ * @returns the URL, or undefined when the target of the link is not there
  *
  */
 
-const resolveInternalLink = (fields: LinkFields, currentLocale?: Locale): string => {
+const resolveInternalLink = (fields: LinkFields, currentLocale?: Locale): string | undefined => {
   const url = fields.url ?? '';
   let baseUrl: string | undefined;
 
-  if (typeof fields.doc.value === 'string') {
-    baseUrl = `/${url}`;
+  // an id was not resolved, and Payload populates a deleted target as null
+  if (typeof fields.doc.value === 'string' || (fields.doc.value as unknown) === null) {
+    return undefined;
   } else {
     const documentValue = fields.doc.value;
 
@@ -141,7 +143,10 @@ const createLinkConverter =
       }
 
       if (fields.linkType === 'internal') {
-        url = resolveInternalLink(fields, locale);
+        const internalUrl = resolveInternalLink(fields, locale);
+        // a link without a target to open is rendered as plain text
+        if (internalUrl === undefined) return <>{children}</>;
+        url = internalUrl;
       }
 
       return (
