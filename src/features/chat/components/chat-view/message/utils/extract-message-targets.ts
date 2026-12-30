@@ -1,4 +1,7 @@
-import { localizedEntriesOf } from '@/features/chat/components/chat-view/message/utils/localized-payload';
+import {
+  localizedEntriesOf,
+  localizedEntryOf,
+} from '@/features/chat/components/chat-view/message/utils/localized-payload';
 import type { AnnouncementTargetPayload } from '@/features/payload-cms/payload-cms/utils/announcement-targets';
 import type { Locale } from '@/types/types';
 
@@ -33,4 +36,18 @@ export const extractMessageTargets = (payload: unknown, locale: Locale): Message
     return Array.isArray(targets) ? targets.filter((target) => isMessageTarget(target)) : [];
   }
   return [];
+};
+
+/**
+ * The id of the forum post an announcement points to, the same in every language.
+ *
+ * @param payload the raw message payload
+ * @param locale the locale the chat is currently rendered in
+ */
+export const extractMessageForumPost = (payload: unknown, locale: Locale): string | undefined => {
+  if (typeof payload !== 'object' || payload === null) return undefined;
+  const entry = localizedEntryOf(payload, locale);
+  if (typeof entry !== 'object' || entry === null) return undefined;
+  const forumPost = (entry as Record<string, unknown>)['forumPost'];
+  return typeof forumPost === 'string' && forumPost !== '' ? forumPost : undefined;
 };
