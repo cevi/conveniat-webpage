@@ -17,6 +17,7 @@ import {
 } from '@/features/schedule/components/search-filter-bar';
 import { programmeLabels } from '@/features/schedule/constants/schedule-labels';
 import { ScheduleStatusProvider } from '@/features/schedule/context/schedule-status-context';
+import { useSavedLeaderNotes } from '@/features/schedule/hooks/use-leader-notes';
 import { useSchedule } from '@/features/schedule/hooks/use-schedule';
 import { useScheduleFilters } from '@/features/schedule/hooks/use-schedule-filter';
 import { useScheduleScope } from '@/features/schedule/hooks/use-schedule-scope';
@@ -120,6 +121,9 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
       staleTime: 1000 * 60 * 5,
     }),
   );
+
+  // keeps the notes a download saved up to date for the blocks nobody opens
+  useSavedLeaderNotes();
 
   // Get enrolled courses
   const enrollmentsQuery = useQuery(

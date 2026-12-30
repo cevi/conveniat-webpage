@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.81.0](https://github.com/cevi/conveniat-webpage/compare/v1.80.0...v1.81.0) (2026-12-30)
+
+
+### Features
+
+* **announcements:** an announcement can point to a target in the app ([bf30462](https://github.com/cevi/conveniat-webpage/commit/bf30462c10990f3cddddbcbc128c951670c04a1d))
+* **chat:** a link to a programme block or a shift shows as a card ([59a3cbf](https://github.com/cevi/conveniat-webpage/commit/59a3cbf9d14e12706f1412ad21e8aabecde0d8e0))
+* **chat:** a shared location opens on the map of the app ([488b135](https://github.com/cevi/conveniat-webpage/commit/488b1352354e82f2bcdf34e55a7eca8c8f0897d8))
+* **concepts:** draw a flow whose every box and arrow can be commented on ([2d8b649](https://github.com/cevi/conveniat-webpage/commit/2d8b649d655e3d6ea272b4ca0ca67aba669888db))
+* **forms:** ask for a phone number with its country code ([69466a0](https://github.com/cevi/conveniat-webpage/commit/69466a06c1358e3b4d0aff8db380babf5c960252)), refs [#3073](https://github.com/cevi/conveniat-webpage/issues/3073)
+* **map:** offer the places of the camp map as a WMTS ([448c845](https://github.com/cevi/conveniat-webpage/commit/448c845a65564f8fe9cc7bac198f4ab44ed23b94))
+* **onboarding:** save the number of the psychological help as a second contact ([e8978a5](https://github.com/cevi/conveniat-webpage/commit/e8978a5508aa127bec60b3c32f5cb828d8ae3e3d))
+
+
+### Bug Fixes
+
+* **announcements:** internal links stay links in the push and the chat ([b5eb316](https://github.com/cevi/conveniat-webpage/commit/b5eb3167ad88a5ea21f1a0719e891dce8c7da23d))
+* **app:** content missing in a language falls back to German ([f15cf66](https://github.com/cevi/conveniat-webpage/commit/f15cf665d59b82a025efaf784fd6d68276e4f9e2))
+* **chat:** a request that never finishes no longer blocks the final flush ([eb6ed96](https://github.com/cevi/conveniat-webpage/commit/eb6ed9659df96ec9cfa106ccb850f6bf7a632d63))
+* **chat:** drain before flushing and own the SIGTERM exit ([90986ec](https://github.com/cevi/conveniat-webpage/commit/90986ec6043bab3479709384ce351a5349d49243))
+* **chat:** link cards of an announcement fall back to German like its text ([2a95f3f](https://github.com/cevi/conveniat-webpage/commit/2a95f3f36cb2269749880ab32fa44b20fddc7612))
+* **concepts:** a long address in a caption stays under its picture ([506d1fb](https://github.com/cevi/conveniat-webpage/commit/506d1fb5e0b25712d04b87169f2e216a35dc6994))
+* **concepts:** a slow save no longer overwrites newer text ([302fb08](https://github.com/cevi/conveniat-webpage/commit/302fb0876adb9c2f27dcb0aeed13621c3907a651))
+* **map:** tiles of the camp map survive a change, a release and an outage ([0a4dd42](https://github.com/cevi/conveniat-webpage/commit/0a4dd42d800a824d31d0d72dcd8984f50be95d84))
+* **menu:** a new instance shows the top navigation ([0d9ee83](https://github.com/cevi/conveniat-webpage/commit/0d9ee83bc38906edf7540b87aeca2a42b36cc8b4))
+* **onboarding:** the app keeps the language of the phone when it is opened again ([9938c75](https://github.com/cevi/conveniat-webpage/commit/9938c7583f0ca1e933cb7d69c1c7e0f9cc875ab0))
+* **schedule:** time conflict names the other block in the reader's language ([f7c41aa](https://github.com/cevi/conveniat-webpage/commit/f7c41aa73b402e60f7e8cf92d902d6d5c4b6dab0))
+
+
+### Performance
+
+* **chat:** drain SSE streams and flush telemetry on SIGTERM ([9a0c7d4](https://github.com/cevi/conveniat-webpage/commit/9a0c7d49bbf4b9fcdd0589f4658f879d901a3d11))
+* **schedule:** enrolment updates only the chunk it changed ([288b86f](https://github.com/cevi/conveniat-webpage/commit/288b86ffc01a91e2d123bcf9c69d45f1cb6b38c2))
+
 ## [1.80.0](https://github.com/cevi/conveniat-webpage/compare/v1.79.0...v1.80.0) (2026-12-29)
 
 

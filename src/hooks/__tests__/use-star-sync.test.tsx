@@ -23,6 +23,7 @@ const updateStars = jest.fn(
 );
 
 jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => 'authenticated' }));
+jest.mock('@/hooks/use-user-id', () => ({ useUserId: (): string => 'user-1' }));
 jest.mock('@/hooks/use-online-status', () => ({ useOnlineStatus: (): boolean => online }));
 jest.mock(
   '@/trpc/client',

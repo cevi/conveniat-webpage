@@ -1,4 +1,4 @@
-import { fetchMapFile } from '@/features/map/picture/map-features';
+import { fetchMapFile, MapFileError } from '@/features/map/picture/map-features';
 import type { Point, Size } from '@/features/map/picture/projection';
 import type { Color } from '@maplibre/maplibre-gl-style-spec';
 import { PbfReader } from 'pbf';
@@ -84,6 +84,33 @@ const readGlyphs = (data: ArrayBuffer): Map<number, Glyph> => {
   return new PbfReader(data).readFields(readFonts, new Map<number, Glyph>());
 };
 
+/** The files that were loaded, by address. They never change, and there are only a few. */
+const glyphFiles = new Map<string, Promise<Map<number, Glyph>>>();
+
+const isNotFound = (error: unknown): boolean =>
+  error instanceof MapFileError && error.status === 404;
+
+/**
+ * Loads a file of a font once. Its server stalls for some seconds at times, hence the second try. An
+ * answer like 429 or 403 gets none, because swisstopo asks its clients to wait or to stop then.
+ */
+const loadGlyphs = (url: string): Promise<Map<number, Glyph>> => {
+  const known = glyphFiles.get(url);
+  if (known !== undefined) return known;
+  const load = async (): Promise<Map<number, Glyph>> => {
+    try {
+      return readGlyphs(await fetchMapFile(url));
+    } catch (error) {
+      if (error instanceof MapFileError) throw error;
+      return readGlyphs(await fetchMapFile(url));
+    }
+  };
+  const glyphs = load();
+  glyphFiles.set(url, glyphs);
+  glyphs.catch(() => glyphFiles.delete(url));
+  return glyphs;
+};
+
 /**
  * Loads the letters some texts are written with.
  * @param urlTemplate the `glyphs` of the map's style
@@ -99,21 +126,25 @@ export const loadFonts = async (
       Array.from(text, (letter) => `${font}/${(letter.codePointAt(0) ?? 0) >> 8}`),
     ),
   );
+  const names = [...wanted];
   const files = await Promise.allSettled(
-    Array.from(wanted, async (file) => {
+    names.map(async (file) => {
       const [font = '', block] = file.split('/');
       const first = Number(block) * 256;
       const url = urlTemplate
         .replace('{fontstack}', encodeURIComponent(font))
         .replace('{range}', `${first}-${first + 255}`);
-      return { font, glyphs: readGlyphs(await fetchMapFile(url)) };
+      return { font, glyphs: await loadGlyphs(url) };
     }),
   );
   const fonts = new Map<string, Map<number, Glyph>>();
   let missing = 0;
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
     if (file.status === 'rejected') {
-      missing++;
+      // A font has no file for letters it does not know, like an emoji: no later try finds them.
+      // The first block has the Latin letters, so without it the font itself is not there.
+      const isFirstBlock = names[index]?.endsWith('/0') === true;
+      if (isFirstBlock || !isNotFound(file.reason)) missing++;
       continue;
     }
     const { font, glyphs } = file.value;

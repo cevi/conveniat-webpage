@@ -23,6 +23,7 @@ jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
 
 jest.mock('@/features/payload-cms/payload-cms/collections/camp-schedule-entry-collection', () => ({
   LEADER_NOTES_CONTEXT: 'scheduleLeaderNotes',
+  hasLeaderNotes: (leaders: { safety?: string }): boolean => leaders.safety !== undefined,
 }));
 
 const getHofDirectory = jest.fn();
@@ -32,7 +33,11 @@ jest.mock('@/features/payload-cms/payload-cms/utils/hof-directory', () => ({
 
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
 
-import { getLeaderNotesOfEntry, getQuartiereOfViewer } from '@/features/schedule/api/viewer';
+import {
+  getLeaderNotesByEntry,
+  getLeaderNotesOfEntry,
+  getQuartiereOfViewer,
+} from '@/features/schedule/api/viewer';
 
 const viewer = { uuid: 'user-1', group_ids: [] };
 const notes = { safety: 'Gutes Schuhwerk.' };
@@ -86,6 +91,38 @@ describe('getLeaderNotesOfEntry', () => {
 
     await expect(getLeaderNotesOfEntry(viewer, 'entry-1', 'de')).resolves.toEqual(notes);
     expect(find).not.toHaveBeenCalled();
+  });
+});
+
+/** What `payload.find` answers: the registrations, or the blocks with their notes. */
+const programmeFor = (roleType: string): void => {
+  find.mockImplementation(({ collection }: { collection: string }) =>
+    Promise.resolve({
+      docs:
+        collection === 'camp-schedule-entry'
+          ? [{ id: 'entry-1', leaders: notes }, { id: 'entry-2', leaders: {} }, { id: 'entry-3' }]
+          : [{ roleType }],
+    }),
+  );
+};
+const readsOfTheProgramme = (): unknown[] =>
+  find.mock.calls.filter(
+    ([{ collection }]: [{ collection: string }]) => collection === 'camp-schedule-entry',
+  );
+
+describe('getLeaderNotesByEntry', () => {
+  it('hands a leader the notes of every block that has some, in one read', async () => {
+    programmeFor('Event::Role::AssistantLeader');
+
+    await expect(getLeaderNotesByEntry(viewer, 'de')).resolves.toEqual({ 'entry-1': notes });
+    expect(readsOfTheProgramme()).toHaveLength(1);
+  });
+
+  it('keeps them from a participant, and never reads the programme for one', async () => {
+    programmeFor('Event::Camp::Role::Participant');
+
+    await expect(getLeaderNotesByEntry(viewer, 'de')).resolves.toBeUndefined();
+    expect(readsOfTheProgramme()).toHaveLength(0);
   });
 });
 

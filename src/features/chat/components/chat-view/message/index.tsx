@@ -8,12 +8,13 @@ import { FailedMessageActions } from '@/features/chat/components/chat-view/messa
 import { LocationMessage } from '@/features/chat/components/chat-view/message/location-message';
 import { MessageActionsSheet } from '@/features/chat/components/chat-view/message/message-actions-sheet';
 import {
-  bubbleColorClassName,
+  MessageBody,
   MessageBubble,
-  MessageBubbleContent,
   MessageRow,
+  messageBoxClassName,
 } from '@/features/chat/components/chat-view/message/message-bubble';
 import { MessageFrame } from '@/features/chat/components/chat-view/message/message-frame';
+import { MessageQuote } from '@/features/chat/components/chat-view/message/message-quote';
 import { ReactionBadge } from '@/features/chat/components/chat-view/message/message-reaction-menus';
 import { ReactionDetailsDialog } from '@/features/chat/components/chat-view/message/reaction-details-dialog';
 import {
@@ -26,7 +27,6 @@ import { ThreadSummary } from '@/features/chat/components/chat-view/message/thre
 import { messageTextOf } from '@/features/chat/components/chat-view/message/utils/message-editing';
 import { KernteamBadge } from '@/features/chat/components/forum/kernteam-badge';
 import { DoubleCheck } from '@/features/chat/components/ui/double-check';
-import { MessagePreviewIcon } from '@/features/chat/components/ui/message-preview-icon';
 import { useChatActions } from '@/features/chat/context/chat-actions-context';
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { formatMessageTimeOnlyRaw } from '@/features/chat/hooks/use-format-date';
@@ -310,35 +310,36 @@ export const MessageComponent: React.FC<MessageProperties> = ({
     setSwipeX(0);
   };
 
-  const renderMessageStatus = (): React.JSX.Element => {
+  const renderMessageStatus = (isOnBrand: boolean): React.JSX.Element => {
     if (!isCurrentUser) return <></>;
     if (message.isPendingOffline) {
       return (
         <span title={pendingOfflineText[locale]}>
-          <Clock className="ml-1 h-3.5 w-3.5 text-white/80" />
+          <Clock className="ml-1 h-3.5 w-3.5" />
         </span>
       );
     }
     if (message.sendFailed === true) {
-      return <AlertCircle className="ml-1 h-3.5 w-3.5 text-white" aria-hidden="true" />;
+      return <AlertCircle className="ml-1 h-3.5 w-3.5" aria-hidden="true" />;
     }
     if (message.status === MessageEventType.CREATED || message.status === ('CREATED' as unknown)) {
       return (
         <span title={sendingText[locale]}>
-          <Clock className="ml-1 h-3.5 w-3.5 text-white/80" />
+          <Clock className="ml-1 h-3.5 w-3.5" />
         </span>
       );
     }
+    const surface = isOnBrand ? 'brand' : 'white';
     // the ticks take the time's colour; read fills them instead of changing colour
     switch (message.status) {
       case MessageEventType.STORED: {
         return <Check className="ml-1 h-3.5 w-3.5" strokeWidth={2.5} />;
       }
       case MessageEventType.RECEIVED: {
-        return <DoubleCheck surface="brand" className="ml-1" />;
+        return <DoubleCheck surface={surface} className="ml-1" />;
       }
       case MessageEventType.READ: {
-        return <DoubleCheck read surface="brand" className="ml-1" />;
+        return <DoubleCheck read surface={surface} className="ml-1" />;
       }
 
       default: {
@@ -462,44 +463,31 @@ export const MessageComponent: React.FC<MessageProperties> = ({
     message.isPendingOffline !== true &&
     message.status !== MessageEventType.CREATED;
   // what this message answers; it scrolls there
-  const quoteBlock = quotedMessageId !== undefined && (
-    <button
-      type="button"
-      onClick={(event_) => {
-        event_.stopPropagation();
-        scrollToMessage(quotedMessageId);
-      }}
-      className={cn(
-        'relative mt-0.5 mb-2 block w-full cursor-pointer rounded-[8px] border-l-[3px] py-1.5 pr-2 pl-2.5 text-left transition-colors',
-        // brand green on the white bubble; on the green one a white bar and white text,
-        // both above 4.5:1 on the lightened green
-        isCurrentUser
-          ? 'border-white bg-white/15 text-white'
-          : 'border-conveniat-green bg-quiet text-green-700',
-      )}
-    >
-      {quotedAuthor !== undefined && (
-        <span
-          className={cn(
-            'block truncate text-[13px] leading-snug font-semibold',
-            isCurrentUser ? 'text-white' : 'text-green-900',
-          )}
-        >
-          {quotedAuthor}
-        </span>
-      )}
-      {isQuoteDeleted ? (
-        <span className="line-clamp-2 text-[13px] leading-snug italic">
-          {deletedQuoteText[activeLocale]}
-        </span>
-      ) : (
-        <span className="line-clamp-2 text-[13px] leading-snug">
-          <MessagePreviewIcon icon={quotePreview?.icon} />
-          {quoteText}
-        </span>
-      )}
-    </button>
-  );
+  const renderQuote =
+    quotedMessageId === undefined
+      ? undefined
+      : (isOnBrand: boolean): React.ReactNode => (
+          <button
+            type="button"
+            onClick={(event_) => {
+              event_.stopPropagation();
+              scrollToMessage(quotedMessageId);
+            }}
+            className="mb-1 flex w-full cursor-pointer py-1"
+          >
+            <MessageQuote
+              title={quotedAuthor}
+              quoted={
+                isQuoteDeleted
+                  ? { text: deletedQuoteText[activeLocale] }
+                  : { ...quotePreview, text: quoteText }
+              }
+              locale={activeLocale}
+              isOnBrand={isOnBrand}
+              isDeleted={isQuoteDeleted}
+            />
+          </button>
+        );
   return (
     <>
       <MessageRow
@@ -563,8 +551,8 @@ export const MessageComponent: React.FC<MessageProperties> = ({
             isFirstInGroup={isFirstInGroup}
             isLastInGroup={isLastInGroup}
             showMeta={showMeta}
-            quote={quoteBlock}
-            status={renderMessageStatus()}
+            renderQuote={renderQuote}
+            renderStatus={renderMessageStatus}
             isPressed={isPressing}
             aside={
               /* beside the bubble, towards the middle: the time where the bubble does not show
@@ -656,16 +644,15 @@ export const MessageComponent: React.FC<MessageProperties> = ({
             <div
               inert
               className={cn(
-                'max-h-[35dvh] max-w-[85%] min-w-[64px] overflow-hidden rounded-[16px] px-3.5 py-2 wrap-anywhere',
-                bubbleColorClassName(isCurrentUser, message.byTopicAdmin === true),
+                messageBoxClassName,
+                'max-h-[35dvh] max-w-[85%] overflow-hidden rounded-[16px]',
               )}
             >
-              <MessageBubbleContent
+              <MessageBody
                 message={message}
                 isCurrentUser={isCurrentUser}
                 locale={activeLocale}
-                quote={quoteBlock}
-                reserveMeta={false}
+                renderQuote={renderQuote}
               />
             </div>
           }

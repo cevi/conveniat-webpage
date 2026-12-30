@@ -39,9 +39,9 @@ jest.mock('@/hooks/use-online-status', () => ({
 jest.mock('@/features/schedule/context/schedule-status-context', () => ({
   ScheduleStatusProvider: ({ children }: { children: React.ReactNode }): React.ReactNode =>
     children,
-  useCourseStatus: (): { status: undefined; isLoading: boolean } => ({
+  useCourseStatus: (): { status: undefined; availability: string } => ({
     status: undefined,
-    isLoading: false,
+    availability: 'ready',
   }),
 }));
 

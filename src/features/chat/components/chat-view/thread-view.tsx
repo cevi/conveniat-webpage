@@ -132,12 +132,16 @@ const ThreadRoot: React.FC<{
           {links.length === 0 ? (
             formatMessageContent(message.messagePayload, locale)
           ) : (
-            <AppLinkContent
-              text={text}
-              locale={locale}
-              renderText={(content) => formatMessageContent(content, locale)}
-              cardsClassName="max-w-[340px] mb-2"
-            />
+            <AppLinkContent text={text} locale={locale}>
+              {(content, renderCards) => (
+                <>
+                  {formatMessageContent(content, locale)}
+                  {renderCards !== undefined && (
+                    <div className="mt-2 mb-2 max-w-[340px]">{renderCards()}</div>
+                  )}
+                </>
+              )}
+            </AppLinkContent>
           )}
         </div>
       )}

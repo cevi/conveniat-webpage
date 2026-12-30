@@ -14,6 +14,7 @@ import { ScheduleDetailActions } from '@/features/schedule/components/schedule-d
 import type { DetailTab } from '@/features/schedule/components/schedule-detail-tabs';
 import {
   DetailTabBar,
+  LeaderNotesMissing,
   leaderTabsOf,
   MaterialTab,
   SafetyTab,
@@ -71,13 +72,17 @@ const labels = {
 const EnrollmentSection: React.FC<{
   courseId: string;
   timeslot: CampScheduleEntry['timeslot'];
+  /** what the block itself says, for as long as its status is missing */
+  isEnrolmentEnabled: boolean;
   locale: Locale;
-}> = ({ courseId, timeslot, locale }) => {
-  const { status, isLoading } = useCourseStatus(courseId);
+}> = ({ courseId, timeslot, isEnrolmentEnabled, locale }) => {
+  const { status, availability } = useCourseStatus(courseId);
 
-  if (isLoading || !status?.enableEnrolment) {
-    return <></>;
-  }
+  const hasEnrolment =
+    status === undefined
+      ? isEnrolmentEnabled && availability !== 'ready'
+      : status.enableEnrolment === true;
+  if (!hasEnrolment) return <></>;
 
   return (
     <section>
@@ -134,6 +139,9 @@ interface ScheduleDetailContentProperties {
   onOpenEntry?: (entryId: string) => void;
   /** what the block holds for the people running it; absent for everybody else */
   leaderNotes?: LeaderNotes | null | undefined;
+  /** why a leader does not see the notes this block has, see `useLeaderNotes` */
+  missingLeaderNotes?: 'offline' | 'error' | undefined;
+  onRetryLeaderNotes?: () => void;
 }
 
 const startOf = (entry: Pick<CampScheduleEntryFrontendType, 'timeslot'>): string =>
@@ -194,6 +202,8 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
   whatComesNext,
   onOpenEntry,
   leaderNotes,
+  missingLeaderNotes,
+  onRetryLeaderNotes,
 }) => {
   const [selectedTab, setSelectedTab] = useState<DetailTab>('overview');
   const location = resolveLocation(entry.location);
@@ -330,6 +340,14 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
               entryId={shown.id}
               timeslot={shown.timeslot}
               locationId={location?.id}
+              locale={locale}
+            />
+          )}
+
+          {missingLeaderNotes !== undefined && !isEditing && (
+            <LeaderNotesMissing
+              reason={missingLeaderNotes}
+              onRetry={onRetryLeaderNotes}
               locale={locale}
             />
           )}
@@ -527,7 +545,12 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
 
               {/* Enrollment Section (when enabled & not editing) */}
               {!isEditing && (
-                <EnrollmentSection courseId={entry.id} timeslot={entry.timeslot} locale={locale} />
+                <EnrollmentSection
+                  courseId={entry.id}
+                  timeslot={entry.timeslot}
+                  isEnrolmentEnabled={entry.enable_enrolment === true}
+                  locale={locale}
+                />
               )}
 
               {/* Participant List (organisers only, when enrolment is enabled & not editing) */}

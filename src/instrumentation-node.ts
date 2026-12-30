@@ -1,5 +1,6 @@
 import build from '@/build';
 import { initHttpClient } from '@/lib/http-client';
+import { registerGracefulShutdown } from '@/lib/server-shutdown';
 import { bindDatabaseInstrumentations, sdk, startRuntimeMetrics } from '@/tracing';
 import { installConsoleOtelBridge } from '@/utils/otel-console-bridge';
 
@@ -34,4 +35,11 @@ export const registerNodeInstrumentation = (): void => {
   // Must come after sdk.start(): before the SDK registers a LoggerProvider the
   // logs API hands back a no-op logger, so anything captured earlier is dropped.
   installConsoleOtelBridge();
+
+  // On SIGTERM, drain the chat SSE streams over a window so clients reconnect spread
+  // out instead of all at once, then flush the telemetry, so the last batch of a
+  // rollout reaches the collector. With NEXT_MANUAL_SIG_HANDLE set, which the image
+  // does, this handler also stops the listener and owns the exit; see
+  // src/lib/server-shutdown.ts. See #2794 and #2218.
+  registerGracefulShutdown({ flushTelemetry: (): Promise<void> => sdk.shutdown() });
 };

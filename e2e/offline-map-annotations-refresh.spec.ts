@@ -533,6 +533,8 @@ test.describe('Map annotations edited in the CMS reach an installed app', () => 
     server.mapVersion = 'v3';
     await page.goto('/app/settings');
     await waitForServiceWorker(page);
+    // Playwright's offline mode does not reach the requests the service worker forwards
+    server.failTrpc = true;
     await context.setOffline(true);
 
     const updateMs = await pressUpdateAndWait(

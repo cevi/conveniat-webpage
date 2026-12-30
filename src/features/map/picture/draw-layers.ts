@@ -38,7 +38,7 @@ export interface LayersToDraw {
   size: Size;
 }
 
-type Box = Point & Size;
+export type Box = Point & Size;
 
 /** A layer with its values at the zoom of the picture. */
 interface EvaluatedLayer {
@@ -282,25 +282,32 @@ const placeSymbols = (
 const fontOf = ({ valueOf }: EvaluatedLayer, feature: MapFeature): string =>
   valueOf<string[]>('text-font', feature).join(',');
 
-export interface DrawnLayers {
-  jpeg: Buffer;
-  /** the `id` of every feature of the camp map that is drawn, by its shape or its icon */
-  drawnIds: Set<string>;
+/** A layer whose names and icons have their place. */
+interface LaidOutLayer extends EvaluatedLayer {
+  symbols: PlacedSymbol[];
+}
+
+export interface LaidOutLayers {
+  /** the first one at the bottom */
+  layers: LaidOutLayer[];
   /** how many files of the fonts did not load */
   missing: number;
 }
 
-/** Draws the layers, the first one at the bottom. */
-export const drawLayers = async ({
+/**
+ * Finds the room for all names and icons of the layers, the first layer at the bottom.
+ * @param textScale how much larger the names are than the layers say
+ */
+export const layOutLayers = async ({
   layers,
   sources,
   images,
   glyphs,
-  definitions,
   zoom,
-  size,
-}: LayersToDraw): Promise<DrawnLayers> => {
-  const { width, height } = size;
+  textScale = 1,
+}: Omit<LayersToDraw, 'definitions' | 'size'> & {
+  textScale?: number;
+}): Promise<LaidOutLayers> => {
   const evaluated = layers
     .filter((layer) => isShown(layer, zoom))
     .map((layer) => {
@@ -317,47 +324,133 @@ export const drawLayers = async ({
 
   // the topmost layer chooses its room first
   const taken: Box[] = [];
-  const placed = new Map<string, PlacedSymbol[]>();
-  for (const layer of evaluated.toReversed()) {
+  const placed = evaluated.toReversed().map((layer): LaidOutLayer => {
     const { valueOf, symbols } = layer;
     const blocks = symbols.map((symbol) => {
       const { feature, text } = symbol;
       const style = {
         font: fontOf(layer, feature),
-        size: valueOf<number>('text-size', feature),
+        size: valueOf<number>('text-size', feature) * textScale,
         maxWidth: valueOf<number>('text-max-width', feature),
         letterSpacing: valueOf<number>('text-letter-spacing', feature),
       };
       const block = text === '' ? undefined : layOutText(text, style, fonts);
       return { ...symbol, block: block?.width === 0 ? undefined : block };
     });
-    placed.set(layer.layer.id, placeSymbols(blocks, valueOf, taken));
+    return { ...layer, symbols: placeSymbols(blocks, valueOf, taken) };
+  });
+  return { layers: placed.toReversed(), missing };
+};
+
+/** Room for what reaches out of its own box: a line's width, a halo and the shadow of a badge. */
+const REACH = 16;
+
+const boxOfShape = (shape: readonly Point[][]): Box => {
+  const xs = shape.flatMap((points) => points.map(({ x }) => x));
+  const ys = shape.flatMap((points) => points.map(({ y }) => y));
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+};
+
+/** Only what of the layers may be seen in a part of the map. A layer without any of it is left out. */
+export const layersWithin = (layers: readonly LaidOutLayer[], part: Box): LaidOutLayer[] => {
+  const isNear = (box: Box): boolean => overlaps(grow(box, REACH), part);
+  return layers
+    .map((layer) => ({
+      ...layer,
+      features:
+        layer.layer.type === 'symbol'
+          ? []
+          : layer.features.filter(({ feature }) => isNear(boxOfShape(feature.shape()))),
+      symbols: layer.symbols.flatMap(({ feature, icon, text }): PlacedSymbol[] => {
+        const seen = {
+          icon: icon !== undefined && isNear(icon) ? icon : undefined,
+          text: text !== undefined && isNear(boxOfText(text)) ? text : undefined,
+        };
+        return seen.icon === undefined && seen.text === undefined ? [] : [{ feature, ...seen }];
+      }),
+    }))
+    .filter(({ features, symbols }) => features.length > 0 || symbols.length > 0);
+};
+
+const contains = ({ x, y, width, height }: Box, at: Point): boolean =>
+  at.x >= x && at.x <= x + width && at.y >= y && at.y <= y + height;
+
+/** Whether a point is inside of a shape, by how often a line from it crosses the outline. */
+const isInside = (shape: readonly Point[][], at: Point): boolean => {
+  let crossings = 0;
+  for (const points of shape) {
+    for (const [index, from] of points.entries()) {
+      const to = points[(index + 1) % points.length] ?? from;
+      if (from.y > at.y === to.y > at.y) continue;
+      if (at.x < from.x + ((at.y - from.y) / (to.y - from.y)) * (to.x - from.x)) crossings++;
+    }
   }
+  return crossings % 2 === 1;
+};
 
-  const drawnIds = new Set<string>();
-  const note = ({ properties: { id } }: MapFeature): void => {
-    if (typeof id === 'string') drawnIds.add(id);
-  };
+const sizeOf = (feature: MapFeature): number => {
+  const { width, height } = boxOfShape(feature.shape());
+  return width * height;
+};
 
+const idsOf = (features: readonly MapFeature[]): string[] =>
+  features.flatMap(({ properties: { id } }) => (typeof id === 'string' ? id : []));
+
+/**
+ * What is at a point of the map: the pins whose badge or name is there, the topmost first, or
+ * without any the areas around it, the smallest first.
+ * @returns the `id` of each
+ */
+export const idsAt = (layers: readonly LaidOutLayer[], at: Point): string[] => {
+  const pins = layers
+    .toReversed()
+    .flatMap(({ symbols }) =>
+      symbols
+        .filter(
+          ({ icon, text }) =>
+            (icon !== undefined && contains(icon, at)) ||
+            (text !== undefined && contains(boxOfText(text), at)),
+        )
+        .map(({ feature }) => feature),
+    );
+  const pinIds = idsOf(pins);
+  if (pinIds.length > 0) return [...new Set(pinIds)];
+
+  const areas = layers
+    .filter(({ layer }) => layer.type === 'fill')
+    .flatMap(({ features }) => features.map(({ feature }) => feature))
+    .filter((feature) => isInside(feature.shape(), at));
+  return idsOf(areas.toSorted((one, other) => sizeOf(one) - sizeOf(other)));
+};
+
+/** Draws a part of the map as pictures to put on top of each other, for sharp. */
+const toOverlays = (
+  layers: readonly LaidOutLayer[],
+  { definitions, zoom, part }: { definitions: string; zoom: number; part: Box },
+): object[] => {
+  const { x, y, width, height } = part;
   // shapes are drawn as SVG and texts pixel by pixel, in the order of the layers
   const overlays: object[] = [];
   let shapes = '';
   const finishShapes = (): void => {
     if (shapes === '') return;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><defs>${definitions}</defs>${shapes}</svg>`;
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" ` +
+      `viewBox="${x} ${y} ${width} ${height}"><defs>${definitions}</defs>${shapes}</svg>`;
     overlays.push({ input: Buffer.from(svg) });
     shapes = '';
   };
-  for (const layer of evaluated) {
-    const symbols = placed.get(layer.layer.id) ?? [];
+  for (const layer of layers) {
+    const { symbols } = layer;
     switch (layer.layer.type) {
       case 'background': {
-        shapes += `<rect width="100%" height="100%" fill="${String(layer.valueOf<Color>('background-color'))}"/>`;
+        const color = String(layer.valueOf<Color>('background-color'));
+        shapes += `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${color}"/>`;
         break;
       }
       case 'fill': {
         shapes += drawFills(layer);
-        for (const { feature } of layer.features) note(feature);
         break;
       }
       case 'line': {
@@ -368,23 +461,78 @@ export const drawLayers = async ({
         break;
       }
     }
-    for (const { feature, icon } of symbols) {
+    for (const { icon } of symbols) {
       if (icon === undefined) continue;
-      note(feature);
       const scale = icon.width / icon.image.width;
       shapes += `<g transform="translate(${icon.x.toFixed(2)} ${icon.y.toFixed(2)}) scale(${scale})">${icon.image.svg}</g>`;
     }
-    const texts = symbols.flatMap(({ text }) => text ?? []);
+    const texts = symbols.flatMap(({ text }) =>
+      text === undefined ? [] : { ...text, at: { x: text.at.x - x, y: text.at.y - y } },
+    );
     if (texts.length === 0) continue;
     finishShapes();
     const pixels = new Uint8ClampedArray(width * height * 4);
-    drawTexts(pixels, size, texts);
+    drawTexts(pixels, part, texts);
     overlays.push({ input: Buffer.from(pixels.buffer), raw: { width, height, channels: 4 } });
   }
   finishShapes();
+  return overlays;
+};
 
+/** Draws a part of the map as a PNG that is see-through where the layers have nothing. */
+export const drawTransparent = async (
+  layers: readonly LaidOutLayer[],
+  options: Parameters<typeof toOverlays>[1],
+): Promise<Buffer> => {
+  const { width, height } = options.part;
+  const background = { r: 0, g: 0, b: 0, alpha: 0 };
+  return (await sharp({ create: { width, height, channels: 4, background } })
+    .composite(toOverlays(layers, options))
+    .png()
+    .toBuffer()) as Buffer;
+};
+
+/** Puts pictures next to each other on a see-through PNG. */
+export const joinPictures = async (
+  pictures: readonly { input: Buffer; left: number; top: number }[],
+  { width, height }: Size,
+): Promise<Buffer> =>
+  (await sharp({
+    create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .composite([...pictures])
+    .png()
+    .toBuffer()) as Buffer;
+
+export interface DrawnLayers {
+  jpeg: Buffer;
+  /** the `id` of every feature of the camp map that is drawn, by its shape or its icon */
+  drawnIds: Set<string>;
+  /** how many files of the fonts did not load */
+  missing: number;
+}
+
+/** Draws the layers, the first one at the bottom. */
+export const drawLayers = async ({
+  definitions,
+  size,
+  ...toLayOut
+}: LayersToDraw): Promise<DrawnLayers> => {
+  const { layers, missing } = await layOutLayers(toLayOut);
+  const drawn = layers.flatMap(({ layer, features, symbols }) => [
+    ...(layer.type === 'fill' ? features : []),
+    ...symbols.filter(({ icon }) => icon !== undefined),
+  ]);
+  const drawnIds = new Set(
+    drawn.flatMap(({ feature: { properties } }) =>
+      typeof properties['id'] === 'string' ? properties['id'] : [],
+    ),
+  );
+
+  const { width, height } = size;
+  const part = { x: 0, y: 0, ...size };
   const jpeg = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
-    .composite(overlays)
+    .composite(toOverlays(layers, { definitions, zoom: toLayOut.zoom, part }))
     .jpeg({ quality: 85 })
     .toBuffer();
   return { jpeg, drawnIds, missing };

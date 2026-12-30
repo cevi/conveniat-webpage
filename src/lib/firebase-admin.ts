@@ -109,7 +109,6 @@ export async function sendFcmNotification(
       chatId?: string;
       messageId?: string;
       notificationId?: string;
-      ignoreIfAppOpen?: string;
       ignoreIfUrlMatches?: string;
       /**
        * Selects the presentation the native shell applies. Defaults to `default`;
@@ -182,9 +181,6 @@ export async function sendFcmNotification(
       notificationId,
       ...(payload.data.chatId !== undefined && { chatId: payload.data.chatId }),
       ...(payload.data.messageId !== undefined && { messageId: payload.data.messageId }),
-      ...(payload.data.ignoreIfAppOpen !== undefined && {
-        ignoreIfAppOpen: payload.data.ignoreIfAppOpen,
-      }),
       ...(payload.data.ignoreIfUrlMatches !== undefined && {
         ignoreIfUrlMatches: payload.data.ignoreIfUrlMatches,
       }),

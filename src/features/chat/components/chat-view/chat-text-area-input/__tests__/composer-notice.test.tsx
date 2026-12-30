@@ -12,6 +12,7 @@ jest.mock(
     jest.requireActual<typeof import('@/trpc/test-trpc')>('@/trpc/test-trpc').mockTrpcClientModule,
 );
 jest.mock('@/hooks/use-current-locale', () => ({ useCurrentLocale: (): string => 'de' }));
+jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
 
 let details: object;
 jest.mock('@/features/chat/hooks/use-chats', () => ({

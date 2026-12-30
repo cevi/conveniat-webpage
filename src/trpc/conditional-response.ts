@@ -21,6 +21,7 @@ const matchesEntityTag = (ifNoneMatch: string | null, entityTag: string): boolea
  * browser stores the answer and revalidates it on its own, so the tRPC client still receives the
  * full body. `private` keeps it out of shared caches, because many answers belong to one user,
  * and a tag is the hash of the body, so a stored answer is only reused for the identical one.
+ * An answer marked `no-store` stays as it is: signing out cannot clear the browser's HTTP cache.
  * @param request the request the answer is for
  * @param response the answer of the tRPC handler
  * @returns the answer with an entity tag, or a 304 when the client holds it already
@@ -28,6 +29,7 @@ const matchesEntityTag = (ifNoneMatch: string | null, entityTag: string): boolea
 export const withEntityTag = async (request: Request, response: Response): Promise<Response> => {
   // mutations are POSTs, and a failed or partly failed batch is not worth keeping
   if (request.method !== 'GET' || response.status !== 200) return response;
+  if (response.headers.get('Cache-Control') === 'no-store') return response;
 
   const body = await response.arrayBuffer();
   const digest = await crypto.subtle.digest('SHA-256', body);

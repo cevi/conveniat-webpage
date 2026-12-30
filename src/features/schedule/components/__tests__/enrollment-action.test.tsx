@@ -30,7 +30,8 @@ jest.mock('@/features/schedule/context/schedule-status-context', () => ({
       isEnrolled: mockIsEnrolled,
       enableEnrolment: true,
     },
-    isLoading: false,
+    isEnrolled: mockIsEnrolled,
+    availability: 'ready',
     isOnline: true,
   }),
 }));

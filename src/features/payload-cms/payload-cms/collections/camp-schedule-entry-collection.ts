@@ -45,7 +45,7 @@ const scheduleDescriptionLexicalEditorSettings = lexicalEditor({
 
 /**
  * Set on a request that may read the part of a block written for Leitende. The schedule's
- * `getLeaderNotes` query sets it after it has checked who is asking.
+ * `getLeaderNotes` and `getLeaderNotesList` queries set it after they have checked who is asking.
  */
 export const LEADER_NOTES_CONTEXT = 'scheduleLeaderNotes';
 

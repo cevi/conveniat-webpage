@@ -1,5 +1,6 @@
 'use client';
 import { SESSION_EXPIRED_ENTRYPOINT } from '@/features/onboarding/onboarding-constants';
+import { resumeOfflineDownload } from '@/hooks/use-offline-download';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { syncAllOfflineData } from '@/lib/chat-sync';
 import { flushPersonalData } from '@/lib/flush-personal-data';
@@ -25,6 +26,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 /** How often a web app tells the server that its push subscription is still in use. */
 const PUSH_CHECK_IN_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
+/** How long the start of the app has the connection for itself before the download goes on. */
+const RESUME_DOWNLOAD_DELAY_MS = 5000;
+
 const isOnboardingComplete = (): boolean => {
   try {
     return localStorage.getItem(ONBOARDING_COMPLETE_KEY) === 'true';
@@ -49,7 +53,8 @@ const isOnboardingComplete = (): boolean => {
  *   that still has its subscription checks in once a day instead, so the admin panel can tell a
  *   device in use from one that is gone. Withdrawn permission brings no step back: the push
  *   step shows once.
- * - **Offline data.** A download the user left running in the onboarding is finished here.
+ * - **Offline download.** One the user started and that was cut short goes on here, on every
+ *   start and whenever the connection returns, until its pages and its data are there.
  */
 export const useOnboardingRecheck = (locale: Locale): void => {
   const trpc = useTRPC();
@@ -58,7 +63,6 @@ export const useOnboardingRecheck = (locale: Locale): void => {
   const isOnline = useOnlineStatus();
   const hasCheckedSession = useRef(false);
   const hasCheckedPushSubscription = useRef(false);
-  const hasResumedDataSync = useRef(false);
   const { mutateAsync: confirmPushSubscription } = useMutation(
     trpc.pushTracking.confirmWebPushSubscription.mutationOptions(),
   );
@@ -90,15 +94,12 @@ export const useOnboardingRecheck = (locale: Locale): void => {
   }, [isOnline]);
 
   useEffect(() => {
-    if (!isOnline || hasResumedDataSync.current) return;
-    if (!readPreference('offline-data-sync-pending')) return;
-    hasResumedDataSync.current = true;
-    syncAllOfflineData({ trpc, queryClient })
-      .then(() => {
-        // a connection lost on the way leaves gaps, which the next start fills
-        if (navigator.onLine) writePreference('offline-data-sync-pending', false);
-      })
-      .catch((error: unknown) => console.warn('Failed to finish the offline download', error));
+    if (!isOnline) return;
+    const timer = setTimeout(
+      () => resumeOfflineDownload(() => syncAllOfflineData({ trpc, queryClient })),
+      RESUME_DOWNLOAD_DELAY_MS,
+    );
+    return (): void => clearTimeout(timer);
   }, [isOnline, trpc, queryClient]);
 
   useEffect(() => {
