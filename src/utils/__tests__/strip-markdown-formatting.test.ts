@@ -17,6 +17,12 @@ describe('stripMarkdownFormatting', () => {
     );
   });
 
+  it('keeps a phone link readable by its label', () => {
+    expect(stripMarkdownFormatting('Ruf das [Lagerbüro](tel:+41441234567) an.')).toBe(
+      'Ruf das Lagerbüro an.',
+    );
+  });
+
   it('leaves a bare URL untouched, markers inside it included', () => {
     const url = 'https://conveniat27.ch/a_b_c/d*e*f';
     expect(stripMarkdownFormatting(url)).toBe(url);

@@ -20,7 +20,7 @@
 const boldRegex = /^\*(.+)\*$/;
 const italicRegex = /^_(.+)_$/;
 const strikethroughRegex = /^~(.+)~$/;
-const markdownLinkRegex = /^\[(.+?)]\((https?:\/\/[^\s)]+)\)$/;
+const markdownLinkRegex = /^\[(.+?)]\(((?:https?:\/\/|tel:)[^\s)]+)\)$/;
 
 /**
  * Formatting tokens, in the renderer's order. Bare URLs are matched too, even
@@ -30,7 +30,7 @@ const markdownLinkRegex = /^\[(.+?)]\((https?:\/\/[^\s)]+)\)$/;
  * exactly as the renderer does.
  */
 const formattingTokenRegex =
-  /\*.*?\*|_.*?_|~.*?~|\[[^\]]+]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)]+/g;
+  /\*.*?\*|_.*?_|~.*?~|\[[^\]]+]\((?:https?:\/\/|tel:)[^\s)]+\)|https?:\/\/[^\s)]+/g;
 
 /**
  * Nesting depth to unwrap. The renderer only ever unwraps one layer, but the
