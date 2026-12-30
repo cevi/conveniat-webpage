@@ -139,11 +139,17 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       (candidate) => quartiereOf(candidate).length > 0 && isForQuartiere(candidate, myQuartierIds),
     )?.id;
   }, [allEntries, initialId, myQuartierIds]);
-  // Once the own slot is deleted it leaves the list, and the page would move on to the slot the
-  // link names without a word. It stays on the deleted one and says so.
-  const [deletedSlot, setDeletedSlot] = useState<{ linkedId: string; id: string }>();
-  const deletedSlotId = deletedSlot?.linkedId === initialId ? deletedSlot.id : undefined;
-  const id = openedId ?? deletedSlotId ?? ownSlotId ?? initialId;
+  // The page stays on the slot it chose when the list loses that slot or the one the link names:
+  // only the server's answer about the slot itself says whether it is gone.
+  const [chosenSlot, setChosenSlot] = useState<{ linkedId: string; id: string }>();
+  const chosenSlotId = chosenSlot?.linkedId === initialId ? chosenSlot.id : undefined;
+  const isChosenSlotListed = allEntries.some((candidate) => candidate.id === chosenSlotId);
+  const slotId =
+    chosenSlotId !== undefined && !isChosenSlotListed ? chosenSlotId : (ownSlotId ?? chosenSlotId);
+  if (slotId !== undefined && slotId !== chosenSlotId) {
+    setChosenSlot({ linkedId: initialId, id: slotId });
+  }
+  const id = openedId ?? slotId ?? initialId;
 
   const cachedEntry = localEntries.find((entry) => entry.id === id);
   const listCachedEntry =
@@ -158,7 +164,6 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
   // `null` is the server's word that the block is gone, `undefined` that it has not answered.
   // Only the first may hide a stored copy.
   const isDeleted = fetchedEntry === null;
-  if (isDeleted && deletedSlotId !== id) setDeletedSlot({ linkedId: initialId, id });
   useForgetDeletedEntry(id, isDeleted);
 
   // Prefer fetched/cached entry

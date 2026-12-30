@@ -38,8 +38,15 @@ jest.mock('@/features/schedule/components/schedule-edit-header-actions', () => (
   ScheduleEditHeaderActions: (): React.ReactNode => <></>,
 }));
 jest.mock('@/features/schedule/components/schedule-detail-content', () => ({
-  ScheduleDetailContent: ({ entry }: { entry: { title: string } }): React.ReactNode => (
-    <h1>{entry.title}</h1>
+  ScheduleDetailContent: ({
+    entry,
+  }: {
+    entry: { title: string; quartiere: { name: string }[] };
+  }): React.ReactNode => (
+    <>
+      <h1>{entry.title}</h1>
+      <p>{entry.quartiere.map(({ name }) => name).join(', ')}</p>
+    </>
   ),
 }));
 
@@ -163,6 +170,52 @@ describe('ScheduleDetailView', () => {
       await waitFor(() => expect(listedIds(testTrpc)).toEqual(['open']));
       expect(screen.getByText(DELETED)).toBeInTheDocument();
     });
+
+    it('waits for the answer about the own slot when the list drops it first', async () => {
+      const slots = [
+        blockAt('open', 'Ballspiele', 'einhorn'),
+        blockAt('own', 'Ballspiele', 'phoenix'),
+      ];
+      let answerOwn: (() => void) | undefined;
+      const testTrpc = await openStoredBlock(
+        (input) =>
+          (input as { id: string }).id === 'own'
+            ? new Promise((resolve) => {
+                answerOwn = (): void => resolve(null);
+              })
+            : slots[0],
+        {
+          stored: slots,
+          getScheduleEntries: () => [slots[0]],
+          myQuartiere: [{ id: 'phoenix', name: 'phoenix' }],
+        },
+      );
+      await waitFor(() => expect(listedIds(testTrpc)).toEqual(['open']));
+      expect(screen.queryByText('einhorn')).toBeNull();
+
+      act(() => answerOwn?.());
+
+      expect(await screen.findByText(DELETED)).toBeInTheDocument();
+    });
+  });
+
+  it('stays on the own slot when the slot the link names is deleted', async () => {
+    const slots = [
+      blockAt('open', 'Ballspiele', 'einhorn'),
+      blockAt('own', 'Ballspiele', 'phoenix'),
+    ];
+    const testTrpc = await openStoredBlock(
+      (input) => ((input as { id: string }).id === 'own' ? slots[1] : null),
+      {
+        stored: slots,
+        getScheduleEntries: () => [slots[1]],
+        myQuartiere: [{ id: 'phoenix', name: 'phoenix' }],
+      },
+    );
+    await waitFor(() => expect(listedIds(testTrpc)).toEqual(['own']));
+
+    expect(screen.getByText('phoenix')).toBeInTheDocument();
+    expect(screen.queryByText(DELETED)).toBeNull();
   });
 
   describe('without an answer', () => {
