@@ -14,19 +14,22 @@ import type {
   CeviLogoMarker,
   MapControlOptions,
 } from '@/features/map/types/types';
+import type { FoundIds } from '@/features/map/utils/found-places';
 import type React from 'react';
 
 export const MaplibreMap: React.FC<{
   openAnnotation: CampMapAnnotationPoint | CampMapAnnotationPolygon | undefined;
-  setOpenAnnotation: React.Dispatch<
-    React.SetStateAction<CampMapAnnotationPoint | CampMapAnnotationPolygon | undefined>
-  >;
+  setOpenAnnotation: (
+    annotation: CampMapAnnotationPoint | CampMapAnnotationPolygon | undefined,
+  ) => void;
   campMapAnnotationPoints: CampMapAnnotationPoint[];
   campMapAnnotationPolygons: CampMapAnnotationPolygon[];
-  /** the areas of the whole map, also those a search leaves out */
+  /** the areas of the whole map, also those a filter leaves out */
   allAreas: CampMapAnnotationPolygon[];
-  /** a search or a filter is on: what it found is drawn at every zoom level */
-  isSearching?: boolean;
+  /** a filter is on: what it found is drawn at every zoom level */
+  isFiltered?: boolean;
+  /** what the search is about: the map shows these places strong and all others faint */
+  foundIds?: FoundIds;
   /** the Karte, not one of the small maps */
   isCampMap?: boolean;
   ceviLogoMarkers: CeviLogoMarker[];
@@ -40,7 +43,8 @@ export const MaplibreMap: React.FC<{
   campMapAnnotationPoints,
   campMapAnnotationPolygons,
   allAreas,
-  isSearching = false,
+  isFiltered = false,
+  foundIds,
   isCampMap = false,
   ceviLogoMarkers,
   mapControlOptions,
@@ -54,15 +58,17 @@ export const MaplibreMap: React.FC<{
   useAnnotationPointMarkers(campMapAnnotationPoints, openAnnotation, setOpenAnnotation, {
     areas: allAreas,
     runningPlaceIds,
-    showAllZoomLevels: isSearching,
+    showAllZoomLevels: isFiltered,
+    foundIds,
   });
   useAnnotationPolygons(campMapAnnotationPolygons, openAnnotation, setOpenAnnotation, {
-    // areas shown as the ground were not searched for, so they keep their zoom levels
-    showAllZoomLevels: isSearching && !dimAreas,
+    // areas shown as the ground were not looked for, so they keep their zoom levels
+    showAllZoomLevels: isFiltered && !dimAreas,
     dimAreas,
+    foundIds,
   });
-  useQuartierLabels(campMapAnnotationPolygons, dimAreas);
-  useHomeMarker(campMapAnnotationPolygons, isCampMap, dimAreas);
+  useQuartierLabels(campMapAnnotationPolygons, dimAreas, foundIds);
+  useHomeMarker(campMapAnnotationPolygons, isCampMap, dimAreas, foundIds);
 
   return <></>;
 };

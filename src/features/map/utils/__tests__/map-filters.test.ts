@@ -5,6 +5,7 @@ import {
   descriptionTextOf,
   matchesFilter,
   matchesSearch,
+  rankPlaces,
 } from '@/features/map/utils/map-filters';
 
 type Description = CampMapAnnotationPoint['description'];
@@ -123,5 +124,26 @@ describe('the filters', () => {
 
     expect(matchesFilter(kitchen, 'food', nothingStarred)).toBe(false);
     expect(matchesFilter(kitchen, 'favourites', new Set(['Küche']))).toBe(true);
+  });
+});
+
+describe('rankPlaces', () => {
+  it('puts names that start with the term first and what only a description mentions last', () => {
+    const places = ['Kiosk', 'Altes Zelt', 'Materialzelt', 'Zelt 10', 'Zelt 2'].map((title) => ({
+      title,
+    }));
+    expect(rankPlaces(places, ' zelt').map(({ title }) => title)).toEqual([
+      'Zelt 2',
+      'Zelt 10',
+      'Altes Zelt',
+      'Materialzelt',
+      'Kiosk',
+    ]);
+  });
+
+  it('goes by the full name of a Quartier', () => {
+    const quartier = { name: 'Quartier 5 - Greif', number: 5, rufname: 'Greif' };
+    const places = [{ title: 'Beim Greif' }, { title: 'Areal', quartier }];
+    expect(rankPlaces(places, 'quartier')[0]?.title).toBe('Areal');
   });
 });

@@ -119,6 +119,21 @@ describe('useFitToSearchResults', () => {
     expect(fitBounds).toHaveBeenCalledTimes(2);
   });
 
+  it('stays where it is while the next search is typed over a filter, and shows a search again', () => {
+    const wc = [place('WC 1'), place('WC 2')];
+    const { rerender } = render(<Page mode="visible" term="WC" filterId="wc" results={wc} />);
+    jest.runAllTimers();
+    expect(fitBounds).toHaveBeenCalledTimes(1);
+
+    rerender(<Page mode="visible" term="" filterId="wc" results={[place('WC 1')]} />);
+    jest.runAllTimers();
+    expect(fitBounds).toHaveBeenCalledTimes(1);
+
+    rerender(<Page mode="visible" term="WC" filterId="wc" results={wc} />);
+    jest.runAllTimers();
+    expect(fitBounds).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     ['above', 'a phone', { right: 390, bottom: 148 }, { top: 160, left: 40 }],
     ['beside', 'a desktop', { right: 380, bottom: 244 }, { top: 40, left: 420 }],

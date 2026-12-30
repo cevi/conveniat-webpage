@@ -1,6 +1,8 @@
 import { SELECTED_MARKER_COLOR } from '@/features/map/components/maplibre-renderer/dynamic-lucid-icon-renderer';
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
+import type { FoundIds } from '@/features/map/utils/found-places';
+import { byFound, FAINT } from '@/features/map/utils/found-places';
 import {
   AREA_LABELS_SOURCE_ID,
   areaFillOpacity,
@@ -35,14 +37,23 @@ interface ClickedFeaturesState {
 
 const SELECTED_AREA_SOURCE_ID = 'selected-polygon-source';
 
-/** How much of their strength the areas keep as the ground behind the pins of a filter. */
+/** How much of their strength the areas keep as the ground behind what was looked for. */
 const DIMMED = 0.45;
 
-const applyStrength = (map: MapLibreMap, dimAreas: boolean): void => {
-  map.setPaintProperty(AREA_FILL_LAYER_ID, 'fill-opacity', areaFillOpacity(dimAreas ? DIMMED : 1));
-  map.setPaintProperty(AREA_OUTLINE_LAYER_ID, 'line-opacity', dimAreas ? DIMMED : 1);
-  // the names of the areas would only be in the way of what was looked for
-  map.setPaintProperty(AREA_LABELS_LAYER_ID, 'text-opacity', dimAreas ? 0 : 1);
+const applyStrength = (map: MapLibreMap, dimAreas: boolean, foundIds: FoundIds): void => {
+  const strength = dimAreas ? DIMMED : 1;
+  map.setPaintProperty(
+    AREA_FILL_LAYER_ID,
+    'fill-opacity',
+    byFound(foundIds, areaFillOpacity(strength), areaFillOpacity(DIMMED)),
+  );
+  map.setPaintProperty(AREA_OUTLINE_LAYER_ID, 'line-opacity', byFound(foundIds, strength, DIMMED));
+  // the names of the areas would only be in the way of what a filter found
+  map.setPaintProperty(
+    AREA_LABELS_LAYER_ID,
+    'text-opacity',
+    dimAreas ? 0 : byFound(foundIds, 1, FAINT),
+  );
 };
 
 export interface AreaOptions {
@@ -50,6 +61,8 @@ export interface AreaOptions {
   showAllZoomLevels?: boolean;
   /** fades the areas to the ground behind the pins a filter found */
   dimAreas?: boolean;
+  /** draws these at every zoom level and fades all others */
+  foundIds?: FoundIds;
 }
 
 export const useAnnotationPolygons = (
@@ -58,7 +71,7 @@ export const useAnnotationPolygons = (
   setCurrentAnnotation: (
     annotation: CampMapAnnotationPoint | CampMapAnnotationPolygon | undefined,
   ) => void,
-  { showAllZoomLevels = false, dimAreas = false }: AreaOptions = {},
+  { showAllZoomLevels = false, dimAreas = false, foundIds }: AreaOptions = {},
 ): void => {
   const map = useMap();
 
@@ -74,7 +87,7 @@ export const useAnnotationPolygons = (
     return whenStyleIsReady(map, AREAS_SOURCE_ID, () => {
       const areas = buildAreaCollection(annotations);
       const labels = buildAreaLabelCollection(annotations);
-      const filter = areaFilter(showAllZoomLevels);
+      const filter = areaFilter(showAllZoomLevels, foundIds);
 
       const source = map.getSource<GeoJSONSource>(AREAS_SOURCE_ID);
       if (source !== undefined) {
@@ -84,16 +97,16 @@ export const useAnnotationPolygons = (
         for (const id of [AREA_FILL_LAYER_ID, AREA_OUTLINE_LAYER_ID, AREA_LABELS_LAYER_ID]) {
           map.setFilter(id, filter);
         }
-        applyStrength(map, dimAreas);
+        applyStrength(map, dimAreas, foundIds);
         return;
       }
 
       map.addSource(AREAS_SOURCE_ID, { type: 'geojson', data: areas });
       map.addSource(AREA_LABELS_SOURCE_ID, { type: 'geojson', data: labels });
-      for (const layer of areaLayers(showAllZoomLevels)) addCampLayer(map, layer);
-      applyStrength(map, dimAreas);
+      for (const layer of areaLayers(showAllZoomLevels, foundIds)) addCampLayer(map, layer);
+      applyStrength(map, dimAreas, foundIds);
     });
-  }, [map, annotations, showAllZoomLevels, dimAreas]);
+  }, [map, annotations, showAllZoomLevels, dimAreas, foundIds]);
 
   // The outline of the selected area
   useEffect(() => {

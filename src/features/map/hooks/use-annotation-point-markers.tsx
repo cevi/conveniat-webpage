@@ -1,7 +1,11 @@
 import { DynamicLucidIconRenderer } from '@/features/map/components/maplibre-renderer/dynamic-lucid-icon-renderer';
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
+import type { FoundIds } from '@/features/map/utils/found-places';
+import { FAINT } from '@/features/map/utils/found-places';
 import {
+  FOUND_TIER,
+  foundPinsLayer,
   overviewFilter,
   pinLayers,
   POINTS_SOURCE_ID,
@@ -14,13 +18,20 @@ import { addBadgeImage, getBadgeImageId } from '@/lib/camp-map/camp-map-images';
 import {
   addCampLayer,
   CLOSE_UP_PINS_LAYER_ID,
+  LANDMARK_LABELS_LAYER_ID,
+  LANDMARK_PINS_LAYER_ID,
   OVERVIEW_PINS_LAYER_ID,
   PIN_LAYER_IDS,
   whenStyleIsReady,
 } from '@/lib/camp-map/camp-map-layers';
 import { PIN_RANK, pinOf } from '@/lib/camp-map/pin-tiers';
 import { reactToDomElement } from '@/utils/react-to-dom-element';
-import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'maplibre-gl';
+import type {
+  ExpressionSpecification,
+  GeoJSONSource,
+  MapLayerMouseEvent,
+  Map as MapLibreMap,
+} from 'maplibre-gl';
 import { Marker } from 'maplibre-gl';
 import { useEffect } from 'react';
 
@@ -31,6 +42,8 @@ export interface PinOptions {
   runningPlaceIds: ReadonlySet<string>;
   /** draws every pin at every zoom level, for a map that shows only what was looked for */
   showAllZoomLevels?: boolean;
+  /** draws these above all others, which turn faint */
+  foundIds?: FoundIds;
 }
 
 /**
@@ -44,11 +57,24 @@ const showEveryPin = (map: MapLibreMap, isOn: boolean): void => {
   }
 };
 
+/** Fades the pins the search is not about. The Notfallzentrum is never faint. */
+const fadeOthers = (map: MapLibreMap, isOn: boolean): void => {
+  const strength = isOn ? FAINT : 1;
+  map.setPaintProperty(OVERVIEW_PINS_LAYER_ID, 'icon-opacity', strength);
+  map.setPaintProperty(CLOSE_UP_PINS_LAYER_ID, 'icon-opacity', strength);
+  map.setPaintProperty(CLOSE_UP_PINS_LAYER_ID, 'text-opacity', strength);
+  const besidesNotfall: number | ExpressionSpecification = isOn
+    ? ['case', ['==', ['get', 'tier'], 'emergency'], 1, FAINT]
+    : 1;
+  map.setPaintProperty(LANDMARK_PINS_LAYER_ID, 'icon-opacity', besidesNotfall);
+  map.setPaintProperty(LANDMARK_LABELS_LAYER_ID, 'text-opacity', besidesNotfall);
+};
+
 export const useAnnotationPointMarkers = (
   annotations: CampMapAnnotationPoint[],
   currentAnnotation: CampMapAnnotationPoint | CampMapAnnotationPolygon | undefined,
   setCurrentAnnotation: (annotation: CampMapAnnotationPoint | undefined) => void,
-  { areas, runningPlaceIds, showAllZoomLevels = false }: PinOptions,
+  { areas, runningPlaceIds, showAllZoomLevels = false, foundIds }: PinOptions,
 ): void => {
   const map = useMap();
   const { starredEntries } = useStar();
@@ -78,10 +104,16 @@ export const useAnnotationPointMarkers = (
           position: annotation.geometry.coordinates,
         };
       });
+    const isFound = (pin: (typeof pins)[number]): boolean =>
+      foundIds?.has(pin.annotation.id) === true;
+    const others = pins.filter((pin) => !isFound(pin));
     // only what was looked for is counted: elsewhere the collision detection makes room
-    const groups = showAllZoomLevels
-      ? groupPinsAtSameSpot(pins)
-      : pins.map((pin): [typeof pin] => [pin]);
+    const groups = [
+      ...groupPinsAtSameSpot(pins.filter((pin) => isFound(pin))),
+      ...(showAllZoomLevels
+        ? groupPinsAtSameSpot(others)
+        : others.map((pin): [typeof pin] => [pin])),
+    ];
     const drawnPins = groups.flatMap((group) =>
       group.map((pin, index) => ({
         ...pin,
@@ -113,7 +145,7 @@ export const useAnnotationPointMarkers = (
             // an annotation can opt out of having its title on the map
             label: annotation.showLabel === false ? '' : annotation.title,
             badge: getBadgeImageId(badge),
-            tier: badge.tier,
+            tier: foundIds?.has(annotation.id) === true ? FOUND_TIER : badge.tier,
             rank,
             groupBadge: getBadgeImageId(group.groupBadge),
             groupSize: group.groupSize,
@@ -125,11 +157,14 @@ export const useAnnotationPointMarkers = (
       const source = map.getSource<GeoJSONSource>(POINTS_SOURCE_ID);
       if (source === undefined) {
         map.addSource(POINTS_SOURCE_ID, { type: 'geojson', data });
-        for (const layer of pinLayers(showAllZoomLevels)) addCampLayer(map, layer);
+        for (const layer of [...pinLayers(showAllZoomLevels), foundPinsLayer]) {
+          addCampLayer(map, layer);
+        }
       } else {
         void source.setData(data);
       }
       showEveryPin(map, showAllZoomLevels);
+      fadeOthers(map, foundIds !== undefined);
     };
 
     const stopWaiting = whenStyleIsReady(map, POINTS_SOURCE_ID, () => {
@@ -144,7 +179,16 @@ export const useAnnotationPointMarkers = (
       cancelled = true;
       stopWaiting();
     };
-  }, [map, annotations, areas, selectedId, starredEntries, runningPlaceIds, showAllZoomLevels]);
+  }, [
+    map,
+    annotations,
+    areas,
+    selectedId,
+    starredEntries,
+    runningPlaceIds,
+    showAllZoomLevels,
+    foundIds,
+  ]);
 
   // the selected annotation, drawn as a dropped pin with its name
   useEffect(() => {

@@ -6,16 +6,12 @@ import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/feature
 import { LngLatBounds } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 
-/** waits for a pause in typing, so the map does not jump with every letter */
-const SETTLE_MS = 350;
 /** a single place is shown close enough to read its name, no closer */
 const MAX_ZOOM = 17;
 /** the scale and the swisstopo credit cover the bottom of the map */
 const PADDING = { top: 12, bottom: 48, left: 40, right: 40 };
 /** where the search leaves the top free, as on a desktop */
 const PADDING_TOP_FREE = 40;
-
-const NOTHING_FITTED = { term: '', filterId: undefined };
 
 /** every corner of a place: a polygon's outline, a point's position */
 const cornersOf = (
@@ -31,6 +27,7 @@ const cornersOf = (
 /**
  * Moves the map to what a search or a filter found: the place itself when there is one, all of
  * them when there are several. A match left off-screen would look as if nothing had happened.
+ * @param searchTerm the search whose places the map was asked to show, empty while it is typed
  */
 export const useFitToSearchResults = (
   searchTerm: string,
@@ -41,15 +38,19 @@ export const useFitToSearchResults = (
   // The map moves when the search or the filter changes, not whenever this effect runs again: the
   // results are refreshed in the background, and a page shown again runs its effects anew. Either
   // would move the map back to the search while the user looks at something else.
-  const fitted = useRef<{ term: string; filterId: string | undefined }>(NOTHING_FITTED);
+  const fitted = useRef<{ term: string; filterId: string | undefined }>({
+    term: '',
+    filterId: undefined,
+  });
 
   useEffect(() => {
     const term = searchTerm.trim();
-    if (term === '' && filterId === undefined) {
-      fitted.current = NOTHING_FITTED;
+    const isNewFilter = filterId !== fitted.current.filterId;
+    // nothing new to show, and the map stays where the user is
+    if (term === '' && (filterId === undefined || !isNewFilter)) {
+      fitted.current = { term, filterId };
       return;
     }
-    const isNewFilter = filterId !== fitted.current.filterId;
     if (map === undefined || (term === fitted.current.term && !isNewFilter)) return;
     const coordinates = results.flatMap((annotation) => cornersOf(annotation));
     const [first] = coordinates;
@@ -78,8 +79,8 @@ export const useFitToSearchResults = (
         duration: reduceMotion ? 0 : 400,
       });
     };
-    // a tap on a filter is a finished choice, a letter may be followed by the next
-    const timer = setTimeout(move, isNewFilter ? 0 : SETTLE_MS);
+    // once the page is drawn: the place that was open may have just closed
+    const timer = setTimeout(move, 0);
     return (): void => clearTimeout(timer);
   }, [map, searchTerm, filterId, results]);
 };
