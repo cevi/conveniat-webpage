@@ -142,8 +142,8 @@ interface MessageBodyProperties {
   isLastInGroup?: boolean;
   /** Shows the time, and the status of an own message. */
   showMeta?: boolean;
-  /** The message this one answers, above its content. */
-  quote?: React.ReactNode;
+  /** Draws the message this one answers, above its content: in the bubble, or on the page. */
+  renderQuote?: ((isOnBrand: boolean) => React.ReactNode) | undefined;
   /** How far an own message got, after its time: on the brand green of the bubble, or below a card. */
   renderStatus?: ((isOnBrand: boolean) => React.ReactNode) | undefined;
 }
@@ -152,7 +152,8 @@ interface MessageBodyProperties {
  * What a message says: a bubble with the quote, the images and the text, its time laid over the
  * end. A message that links to a place, a programme block or a shift, or an announcement that
  * points to something, shows it as a card of its own below the bubble, both of the same width,
- * and has its time below the card.
+ * and has its time below the card. A reply that is only such a card has its quote on the page
+ * above it, so no bubble stands there with nothing of its own to say.
  */
 export const MessageBody: React.FC<MessageBodyProperties> = ({
   message,
@@ -161,7 +162,7 @@ export const MessageBody: React.FC<MessageBodyProperties> = ({
   isFirstInGroup = true,
   isLastInGroup = true,
   showMeta = false,
-  quote,
+  renderQuote,
   renderStatus,
 }) => {
   const isEdited = isMessageEdited(message);
@@ -205,7 +206,7 @@ export const MessageBody: React.FC<MessageBodyProperties> = ({
   if (message.type === MessageType.IMAGE_MSG) {
     return renderBubble(
       <>
-        {quote}
+        {renderQuote?.(isCurrentUser)}
         <div className={cn(showMeta && 'pb-4')}>
           <ImageMessage message={message} />
         </div>
@@ -224,7 +225,7 @@ export const MessageBody: React.FC<MessageBodyProperties> = ({
     hasCard = false,
   ): React.JSX.Element => (
     <>
-      {quote}
+      {renderQuote?.(isCurrentUser)}
       {audience !== undefined && <AudienceLine audience={audience} locale={locale} />}
       {attachedImages.length > 0 && (
         <div className="mb-2 flex flex-col gap-2 last:mb-0">
@@ -253,7 +254,7 @@ export const MessageBody: React.FC<MessageBodyProperties> = ({
     return renderBubble(renderContent(message.messagePayload));
   }
 
-  const hasMoreThanText = Boolean(quote) || audience !== undefined || attachedImages.length > 0;
+  const hasMoreThanText = audience !== undefined || attachedImages.length > 0;
   return (
     <AppLinkContent
       text={text}
@@ -268,6 +269,9 @@ export const MessageBody: React.FC<MessageBodyProperties> = ({
         return (
           <>
             {hasBubble && renderBubble(renderContent(remainingText, true), true)}
+            {!hasBubble && renderQuote !== undefined && (
+              <div className={cn(cardWidthClassName, 'pt-1.5')}>{renderQuote(false)}</div>
+            )}
             <div className={cn(cardWidthClassName, hasBubble && 'mt-0.5')}>
               {renderCards(
                 cn(

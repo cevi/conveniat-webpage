@@ -17,5 +17,5 @@ const previewIcons: Record<MessagePreviewIconName, LucideIcon> = {
 export const MessagePreviewIcon: React.FC<{ icon: unknown }> = ({ icon }) => {
   if (typeof icon !== 'string' || !Object.hasOwn(previewIcons, icon)) return <></>;
   const Icon = previewIcons[icon as MessagePreviewIconName];
-  return <Icon className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />;
+  return <Icon className="mr-1 inline h-[14px] w-[14px] align-[-2px]" aria-hidden="true" />;
 };

@@ -8,6 +8,7 @@ import { ListRow } from '@/components/ui/list-row';
 import {
   appLinkKey,
   extractAppLinks,
+  nameAppLinks,
   replaceAppLinks,
   type AppLink,
 } from '@/features/chat/components/chat-view/message/utils/app-links';
@@ -530,6 +531,48 @@ export const AppLinkContent: React.FC<AppLinkContentProperties> = (properties) =
     // a card that fails leaves the text readable
     <SafeErrorBoundary fallback={<>{children(text)}</>}>
       <LinkedText {...properties} links={links} />
+    </SafeErrorBoundary>
+  );
+};
+
+interface AppLinkNamesProperties {
+  text: string;
+  locale: Locale;
+  /**
+   * Draws the text. `target` is there when the text is one link and nothing else: its icon, and
+   * for a block or a shift when it takes place.
+   */
+  children: (
+    text: string,
+    target?: { icon: LucideIcon; slot: string | undefined },
+  ) => React.ReactNode;
+}
+
+const NamedText: React.FC<AppLinkNamesProperties & { links: AppLink[] }> = ({
+  text,
+  links,
+  locale,
+  children,
+}) => {
+  const targets = useKnownTargets(links, [], undefined, locale);
+  const namedText = nameAppLinks(text, new Map(targets.map(({ key, title }) => [key, title])));
+  const [first] = targets;
+  if (first?.title !== namedText.trim()) return <>{children(namedText)}</>;
+  const slot = first.kind === 'place' ? undefined : first.lines[0];
+  return <>{children(namedText, { icon: icons[first.kind], slot })}</>;
+};
+
+/**
+ * A short text, like a quote, with the names of the places, programme blocks and shifts it links
+ * to. A link whose target is not known stays the address it is.
+ */
+export const AppLinkNames: React.FC<AppLinkNamesProperties> = (properties) => {
+  const { text, children } = properties;
+  const links = extractAppLinks(text);
+  if (links.length === 0) return <>{children(text)}</>;
+  return (
+    <SafeErrorBoundary fallback={<>{children(text)}</>}>
+      <NamedText {...properties} links={links} />
     </SafeErrorBoundary>
   );
 };

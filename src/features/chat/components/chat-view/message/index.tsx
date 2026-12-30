@@ -14,6 +14,7 @@ import {
   messageBoxClassName,
 } from '@/features/chat/components/chat-view/message/message-bubble';
 import { MessageFrame } from '@/features/chat/components/chat-view/message/message-frame';
+import { MessageQuote } from '@/features/chat/components/chat-view/message/message-quote';
 import { ReactionBadge } from '@/features/chat/components/chat-view/message/message-reaction-menus';
 import { ReactionDetailsDialog } from '@/features/chat/components/chat-view/message/reaction-details-dialog';
 import {
@@ -26,7 +27,6 @@ import { ThreadSummary } from '@/features/chat/components/chat-view/message/thre
 import { messageTextOf } from '@/features/chat/components/chat-view/message/utils/message-editing';
 import { KernteamBadge } from '@/features/chat/components/forum/kernteam-badge';
 import { DoubleCheck } from '@/features/chat/components/ui/double-check';
-import { MessagePreviewIcon } from '@/features/chat/components/ui/message-preview-icon';
 import { useChatActions } from '@/features/chat/context/chat-actions-context';
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { formatMessageTimeOnlyRaw } from '@/features/chat/hooks/use-format-date';
@@ -463,44 +463,31 @@ export const MessageComponent: React.FC<MessageProperties> = ({
     message.isPendingOffline !== true &&
     message.status !== MessageEventType.CREATED;
   // what this message answers; it scrolls there
-  const quoteBlock = quotedMessageId !== undefined && (
-    <button
-      type="button"
-      onClick={(event_) => {
-        event_.stopPropagation();
-        scrollToMessage(quotedMessageId);
-      }}
-      className={cn(
-        'relative mt-0.5 mb-2 block w-full cursor-pointer rounded-[8px] border-l-[3px] py-1.5 pr-2 pl-2.5 text-left transition-colors last:mb-0.5',
-        // brand green on the white bubble; on the green one a white bar and white text,
-        // both above 4.5:1 on the lightened green
-        isCurrentUser
-          ? 'border-white bg-white/15 text-white'
-          : 'border-conveniat-green bg-quiet text-green-700',
-      )}
-    >
-      {quotedAuthor !== undefined && (
-        <span
-          className={cn(
-            'block truncate text-[13px] leading-snug font-semibold',
-            isCurrentUser ? 'text-white' : 'text-green-900',
-          )}
-        >
-          {quotedAuthor}
-        </span>
-      )}
-      {isQuoteDeleted ? (
-        <span className="line-clamp-2 text-[13px] leading-snug italic">
-          {deletedQuoteText[activeLocale]}
-        </span>
-      ) : (
-        <span className="line-clamp-2 text-[13px] leading-snug">
-          <MessagePreviewIcon icon={quotePreview?.icon} />
-          {quoteText}
-        </span>
-      )}
-    </button>
-  );
+  const renderQuote =
+    quotedMessageId === undefined
+      ? undefined
+      : (isOnBrand: boolean): React.ReactNode => (
+          <button
+            type="button"
+            onClick={(event_) => {
+              event_.stopPropagation();
+              scrollToMessage(quotedMessageId);
+            }}
+            className="mb-1 flex w-full cursor-pointer py-1"
+          >
+            <MessageQuote
+              title={quotedAuthor}
+              quoted={
+                isQuoteDeleted
+                  ? { text: deletedQuoteText[activeLocale] }
+                  : { ...quotePreview, text: quoteText }
+              }
+              locale={activeLocale}
+              isOnBrand={isOnBrand}
+              isDeleted={isQuoteDeleted}
+            />
+          </button>
+        );
   return (
     <>
       <MessageRow
@@ -564,7 +551,7 @@ export const MessageComponent: React.FC<MessageProperties> = ({
             isFirstInGroup={isFirstInGroup}
             isLastInGroup={isLastInGroup}
             showMeta={showMeta}
-            quote={quoteBlock}
+            renderQuote={renderQuote}
             renderStatus={renderMessageStatus}
             isPressed={isPressing}
             aside={
@@ -665,7 +652,7 @@ export const MessageComponent: React.FC<MessageProperties> = ({
                 message={message}
                 isCurrentUser={isCurrentUser}
                 locale={activeLocale}
-                quote={quoteBlock}
+                renderQuote={renderQuote}
               />
             </div>
           }

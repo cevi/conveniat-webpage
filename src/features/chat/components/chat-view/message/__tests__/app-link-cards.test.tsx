@@ -483,7 +483,7 @@ describe('where a card stands', () => {
     expect(bubbleOf(container)).toBeNull();
   });
 
-  it('keeps the quote of a reply that is only a link, and the status off the brand green', () => {
+  it('puts the quote and the status of a reply that is only a link on the page, without a bubble', () => {
     const { container, rerender } = renderText('Hallo');
     testTrpc.queryClient.setQueryData(
       testTrpc.trpc.map.getMapAnnotations.queryKey({ locale: 'de' }),
@@ -495,12 +495,13 @@ describe('where a card stands', () => {
         isCurrentUser
         locale="de"
         showMeta
-        quote={<p>Wo seid ihr?</p>}
+        renderQuote={(isOnBrand) => <p>{isOnBrand ? 'Zitat auf Grün' : 'Zitat auf der Seite'}</p>}
         renderStatus={(isOnBrand) => (isOnBrand ? 'auf Grün' : 'unter der Karte')}
       />,
     );
 
-    expect(bubbleOf(container)?.textContent).toBe('Wo seid ihr?');
+    expect(bubbleOf(container)).toBeNull();
+    expect(container.textContent).toContain('Zitat auf der Seite');
     expect(container.textContent).toContain('unter der Karte');
   });
 });
