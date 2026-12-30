@@ -5,6 +5,7 @@ import { AppLinkNames } from '@/features/chat/components/chat-view/message/app-l
 import { MessagePreviewIcon } from '@/features/chat/components/ui/message-preview-icon';
 import { useChatImageUrl } from '@/features/chat/hooks/use-chat-image-url';
 import type { QuotedMessageDescription } from '@/features/chat/utils/quoted-snippet';
+import { useImageLoad } from '@/hooks/use-image-load';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
@@ -35,6 +36,7 @@ export const MessageQuote: React.FC<MessageQuoteProperties> = ({
   isCompact = false,
 }) => {
   const { displayUrl } = useChatImageUrl(imageUrl);
+  const image = useImageLoad(displayUrl);
   const lineClassName = isCompact ? 'block truncate' : 'line-clamp-2';
 
   return (
@@ -81,14 +83,25 @@ export const MessageQuote: React.FC<MessageQuoteProperties> = ({
           </AppLinkNames>
         </span>
       </span>
-      {displayUrl !== undefined && displayUrl !== '' && (
-        // the line beside it already says that it is an image
-        <img
-          src={displayUrl}
-          alt=""
-          loading="lazy"
-          className="h-[36px] w-[36px] shrink-0 rounded-[6px] object-cover"
-        />
+      {imageUrl !== undefined && imageUrl !== '' && (
+        <span
+          className={cn(
+            'h-[36px] w-[36px] shrink-0 overflow-hidden rounded-[6px]',
+            isOnBrand ? 'bg-white/15' : 'bg-quiet',
+          )}
+        >
+          {displayUrl !== undefined && image.status !== 'failed' && (
+            // the line beside it already says that it is an image
+            <img
+              src={displayUrl}
+              alt=""
+              loading="lazy"
+              className="size-full object-cover"
+              onLoad={image.handleLoad}
+              onError={image.handleError}
+            />
+          )}
+        </span>
       )}
     </span>
   );

@@ -42,6 +42,7 @@ const toSendInput = (message: OfflineMessage): SendMessageInput => {
     chatId: message.chatId,
     content: message.content,
     type: message.messageType,
+    image: message.image,
     timestamp: Number.isNaN(queuedAt.getTime()) ? new Date() : queuedAt,
     quotedMessageId: message.quotedMessageId,
     parentId: message.parentId,

@@ -34,10 +34,10 @@ const config: Config = {
   },
 
   // `fractional-indexing` (pulled in by @tanstack/db), `file-type` with the tokenizers it
-  // reads files through, `superjson` with `copy-anything`, `serwist`, `@mapbox/vector-tile` with
+  // reads files through, `superjson` with `copy-anything`, `thumbhash`, `serwist`, `@mapbox/vector-tile` with
   // `pbf`, and the Markdown parser of the concept pages (`mdast-util-from-markdown` with what it imports) ship untranspiled ESM, and so does `payload`
   transformIgnorePatterns: [
-    String.raw`/node_modules/(?!(\.pnpm|@t3-oss|fractional-indexing|file-type|strtok3|token-types|uint8array-extras|@tokenizer|@borewit|superjson|copy-anything|serwist|@serwist|@mapbox|pbf|mdast-util-[^/]+|micromark[^/]*|unist-util-[^/]+|decode-named-character-reference|character-entities[^/]*|devlop|dequal|ccount|markdown-table|longest-streak|zwitch|escape-string-regexp|payload|@payloadcms|uuid)/)`,
+    String.raw`/node_modules/(?!(\.pnpm|@t3-oss|fractional-indexing|file-type|strtok3|token-types|uint8array-extras|@tokenizer|@borewit|superjson|copy-anything|thumbhash|serwist|@serwist|@mapbox|pbf|mdast-util-[^/]+|micromark[^/]*|unist-util-[^/]+|decode-named-character-reference|character-entities[^/]*|devlop|dequal|ccount|markdown-table|longest-streak|zwitch|escape-string-regexp|payload|@payloadcms|uuid)/)`,
   ],
 
   testPathIgnorePatterns: [

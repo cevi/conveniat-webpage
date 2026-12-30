@@ -23,6 +23,7 @@ jest.mock('@/features/chat/hooks/use-message-send', () => ({
 // the browser's image decoding is not what these tests are about
 jest.mock('@/utils/prepare-chat-image', () => ({
   prepareChatImage: (file: File): Promise<File> => Promise.resolve(file),
+  describeChatImage: (): Promise<object> => Promise.resolve({ width: 1200, height: 1600 }),
 }));
 
 const imagesDisabled = (): Error =>
@@ -53,7 +54,10 @@ describe('useImageUpload', () => {
     await act(async () => {
       isUploaded = await result.current.uploadImage(photo());
     });
-    const [[, options]] = mockSend.mock.calls as [[unknown, { onError: (error: unknown) => void }]];
+    const [[message, options]] = mockSend.mock.calls as [
+      [unknown, { onError: (error: unknown) => void }],
+    ];
+    expect(message).toMatchObject({ image: { width: 1200, height: 1600 } });
     const refusal = imagesDisabled();
     options.onError(refusal);
 

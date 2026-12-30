@@ -5,6 +5,7 @@ import {
 import { useAutoResizeTextarea } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-auto-resize-textarea';
 import { useImageUpload } from '@/features/chat/hooks/use-image-upload';
 import { CHAT_MESSAGE_MAX_LENGTH } from '@/features/chat/limits';
+import type { ChatImageDetails } from '@/lib/chat-images';
 import type { MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -20,7 +21,7 @@ interface ChatManagementInputProperties {
   chatId: string;
   /** Who reads the message, for the empty field. */
   recipient: string;
-  onSendMessage: (content: string, type?: MessageType) => Promise<void>;
+  onSendMessage: (content: string, type?: MessageType, image?: ChatImageDetails) => Promise<void>;
   sending: boolean;
   disabled: boolean;
   locale: Locale;
@@ -117,8 +118,8 @@ export const ChatManagementInput: React.FC<ChatManagementInputProperties> = ({
     },
     uploadUrlMutation: adminGetUploadUrlMutation,
     sendMessageMutation: {
-      mutate: ({ content, type }) => {
-        void onSendMessage(content, type);
+      mutate: ({ content, type, image }) => {
+        void onSendMessage(content, type, image);
       },
       isPending: sending,
     },

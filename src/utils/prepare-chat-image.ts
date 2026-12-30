@@ -1,4 +1,6 @@
-import { decodeImage, encodeJpeg } from '@/utils/image-file';
+import type { ChatImageDetails } from '@/lib/chat-images';
+import { decodeImage, encodeJpeg, scaledSize } from '@/utils/image-file';
+import { rgbaToThumbHash } from 'thumbhash';
 
 /**
  * The long edge a chat photo is sent at. WhatsApp's standard quality uses the same, which is
@@ -27,5 +29,40 @@ export const prepareChatImage = async (file: File): Promise<File> => {
     return new File([jpeg], `${name}.jpg`, { type: 'image/jpeg' });
   } finally {
     bitmap.close();
+  }
+};
+
+/** The longest edge an image may have to be turned into a ThumbHash. */
+const THUMB_HASH_MAX_EDGE = 100;
+
+const toThumbHash = (bitmap: ImageBitmap): string | undefined => {
+  const { width, height } = scaledSize(bitmap.width, bitmap.height, THUMB_HASH_MAX_EDGE);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (context === null) return undefined;
+  context.drawImage(bitmap, 0, 0, width, height);
+  const { data } = context.getImageData(0, 0, width, height);
+  return btoa(String.fromCodePoint(...rgbaToThumbHash(width, height, data)));
+};
+
+/**
+ * What the message says about the image it sends, see `chatImageDetailsSchema`.
+ *
+ * @param image - the image as it is uploaded, from {@link prepareChatImage}
+ * @returns undefined when the browser cannot read the image, which is sent all the same
+ */
+export const describeChatImage = async (image: File): Promise<ChatImageDetails | undefined> => {
+  try {
+    const bitmap = await decodeImage(image);
+    try {
+      const { width, height } = bitmap;
+      return { width, height, preview: toThumbHash(bitmap) };
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return undefined;
   }
 };

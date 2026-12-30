@@ -118,7 +118,13 @@ const ThreadRoot: React.FC<{
       {images.length > 0 && (
         <div className="mt-3 flex flex-col gap-2">
           {images.map((image) => (
-            <ChatImage key={image.url} url={image.url} alt={image.alt} caption={image.caption} />
+            <ChatImage
+              key={image.url}
+              url={image.url}
+              alt={image.alt}
+              caption={image.caption}
+              details={image.details}
+            />
           ))}
         </div>
       )}

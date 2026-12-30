@@ -68,6 +68,29 @@ export const chatImageUploadInputSchema = z.object({
   ...uploadInputShape(CHAT_IMAGE_UPLOAD),
 });
 
+/**
+ * What a message says about its image beside the storage key, so that the chat keeps the image's
+ * space free before it has loaded. Absent in messages from before it was sent along, and when the
+ * sender's browser could not read the image.
+ */
+export const chatImageDetailsSchema = z.object({
+  width: z.number().int().positive().max(100_000),
+  height: z.number().int().positive().max(100_000),
+  /** A ThumbHash in base64: the image in some 25 bytes, drawn blurred until it has loaded. */
+  preview: z.base64().max(64).optional(),
+});
+
+export type ChatImageDetails = z.infer<typeof chatImageDetailsSchema>;
+
+/**
+ * Reads the details back from a stored message, or from one a phone cached.
+ *
+ * @param payload - the message payload, whatever it holds
+ * @returns the details, or undefined when the message has none
+ */
+export const readChatImageDetails = (payload: unknown): ChatImageDetails | undefined =>
+  chatImageDetailsSchema.safeParse(payload).data;
+
 export type ChatImageUploadInput = z.infer<typeof chatImageUploadInputSchema>;
 
 /**

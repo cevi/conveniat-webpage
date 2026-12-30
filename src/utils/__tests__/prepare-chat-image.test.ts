@@ -1,8 +1,10 @@
 /**
  * @jest-environment jsdom
  */
+import { chatImageDetailsSchema } from '@/lib/chat-images';
+import { previewBackground } from '@/utils/chat-image-preview';
 import { isHeicFile, scaledSize } from '@/utils/image-file';
-import { prepareChatImage } from '@/utils/prepare-chat-image';
+import { describeChatImage, prepareChatImage } from '@/utils/prepare-chat-image';
 
 const mockHeicTo = jest.fn();
 jest.mock('@/utils/heic-decoder', () => ({
@@ -32,6 +34,9 @@ beforeEach(() => {
   ) {
     return {
       fillRect: jest.fn(),
+      getImageData: (_x: number, _y: number, width: number, height: number): object => ({
+        data: new Uint8ClampedArray(width * height * 4).fill(200),
+      }),
       drawImage: (): void => {
         drawnSize = { width: this.width, height: this.height };
       },
@@ -113,5 +118,28 @@ describe('prepareChatImage', () => {
     const gif = photo('jubel.gif', 'image/gif');
 
     expect(await prepareChatImage(gif)).toBe(gif);
+  });
+});
+
+describe('describeChatImage', () => {
+  it('knows the size of the image that is sent', async () => {
+    decodedSize = { width: 1600, height: 1200 };
+    expect(await describeChatImage(photo('zeltplatz.jpg', 'image/jpeg'))).toMatchObject({
+      width: 1600,
+      height: 1200,
+    });
+  });
+
+  it('carries a preview of a few bytes that the chat can draw', async () => {
+    const details = await describeChatImage(photo('zeltplatz.jpg', 'image/jpeg'));
+
+    expect(chatImageDetailsSchema.safeParse(details).success).toBe(true);
+    expect(drawnSize).toEqual({ width: 100, height: 75 });
+    expect(previewBackground(details?.preview)).toMatch(/^url\(data:image\/png;base64,/);
+  });
+
+  it('says nothing about an image the browser cannot read, which still goes out', async () => {
+    canDecode = false;
+    expect(await describeChatImage(photo('kaputt.gif', 'image/gif'))).toBeUndefined();
   });
 });

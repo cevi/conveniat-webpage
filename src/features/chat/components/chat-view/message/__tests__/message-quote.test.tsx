@@ -18,7 +18,7 @@ jest.mock(
 import { MessageQuote } from '@/features/chat/components/chat-view/message/message-quote';
 import type { QuotedMessageDescription } from '@/features/chat/utils/quoted-snippet';
 import { createTestTrpc } from '@/trpc/test-trpc';
-import { render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 
 const BLOCK_ID = '6650c1f2a9e47d0013b8a5e4';
 const link = `https://conveniat27.ch/app/schedule?id=${BLOCK_ID}`;
@@ -66,5 +66,20 @@ describe('MessageQuote', () => {
     await waitFor(() =>
       expect(container.querySelector('img')?.src).toBe('https://example.org/signed.jpg'),
     );
+  });
+
+  it('shows no broken image when a quoted upload fails, and loads it once online again', async () => {
+    const onLine = jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const container = renderQuote({ text: 'Bild', icon: 'image', imageUrl: '/zeltplatz.jpg' });
+    const photo = container.querySelector('img');
+    if (photo === null) throw new Error('the quote shows no image');
+
+    fireEvent.error(photo);
+    expect(container.querySelector('img')).toBeNull();
+
+    onLine.mockReturnValue(true);
+    act(() => void globalThis.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(container.querySelector('img')).not.toBeNull());
+    onLine.mockRestore();
   });
 });
