@@ -14,6 +14,7 @@ import {
 } from '@/features/chat/components/chat-view/message/utils/app-links';
 import type { MessageTarget } from '@/features/chat/components/chat-view/message/utils/extract-message-targets';
 import { ForumStatePills } from '@/features/chat/components/forum/forum-post-row';
+import { useMapPlaces } from '@/hooks/use-map-places';
 import { forumPostPath, type ForumPostSummary } from '@/lib/forum-shared';
 import { useTRPC, type RouterOutputs } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -42,6 +43,7 @@ type CampMapAnnotation =
 type TargetKind = MessageTarget['kind'] | 'forumPost';
 
 interface MapPlace {
+  id?: string | undefined;
   title: string;
   /** One for a marker, several for the outline of an area. */
   coordinates: [number, number][];
@@ -150,8 +152,10 @@ const formatSlot = (timeslot: { date: string; time: string }, locale: Locale): s
  */
 const placeOf = (location: unknown): MapPlace | undefined => {
   if (typeof location !== 'object' || location === null || !('title' in location)) return undefined;
-  const { title, geometry, polygonCoordinates } = location as {
+  const { id, title, annotationType, geometry, polygonCoordinates } = location as {
+    id?: string;
     title: unknown;
+    annotationType?: unknown;
     geometry?: unknown;
     polygonCoordinates?: unknown;
   };
@@ -161,10 +165,13 @@ const placeOf = (location: unknown): MapPlace | undefined => {
     return [longitude, latitude];
   });
   return {
+    id,
     title: String(title),
-    coordinates: isCoordinate(geometry)
-      ? [geometry]
-      : outline.filter((entry) => isCoordinate(entry)),
+    // an area carries the default point of the collection beside its outline
+    coordinates:
+      annotationType !== 'polygon' && isCoordinate(geometry)
+        ? [geometry]
+        : outline.filter((entry) => isCoordinate(entry)),
   };
 };
 
@@ -199,18 +206,7 @@ const useLiveTargets = (links: AppLink[], locale: Locale): ((link: AppLink) => L
     .filter(({ kind, id }) => kind === 'shift' && objectIdRegex.test(id))
     .map(({ id }) => id);
 
-  // A chat is no reason to refresh the places: the Karte does that, and the card leads there.
-  const places = useQuery(
-    trpc.map.getMapAnnotations.queryOptions(
-      { locale },
-      {
-        enabled: has('place'),
-        staleTime: Infinity,
-        refetchInterval: false,
-        refetchOnWindowFocus: false,
-      },
-    ),
-  );
+  const places = useMapPlaces(locale, { enabled: has('place') });
   const blocks = useQuery(
     // asks again every two minutes like the programme does, see `makeQueryClient`: the first
     // answer after an edit may still be the old one, and a card must not keep the old time
@@ -253,7 +249,7 @@ const useLiveTargets = (links: AppLink[], locale: Locale): ((link: AppLink) => L
                 ...base,
                 title: annotation.title,
                 lines: [openOnMapText[locale]],
-                place: { title: annotation.title, coordinates, quartier: annotation.quartier },
+                place: { id, title: annotation.title, coordinates, quartier: annotation.quartier },
               },
         isMissing: annotation === undefined && annotations.length > 0,
         updatedAt: places.dataUpdatedAt,
@@ -447,12 +443,13 @@ const TargetCards: React.FC<{
   );
   if (targets.length !== 1 || first?.place === undefined || first.href === undefined) return rows;
 
-  const { title, coordinates, quartier } = first.place;
+  const { id: placeId, title, coordinates, quartier } = first.place;
   if (coordinates.length === 0) return rows;
   const isPlace = first.kind === 'place';
   return (
     <MapPreviewCard
       title={title}
+      placeId={placeId}
       pinLabel={title}
       href={first.href}
       coordinates={coordinates}

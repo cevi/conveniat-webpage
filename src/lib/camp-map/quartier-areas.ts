@@ -4,7 +4,7 @@ import type {
   CampMapAnnotationPoint,
   CampMapAnnotationPolygon,
   MapQuartier,
-} from '@/features/map/types/types';
+} from '@/types/camp-map';
 import { formatHexColor } from '@/utils/format-hex-color';
 import type { QuartierLabel } from '@/utils/quartier-names';
 import { shortQuartierName } from '@/utils/quartier-names';

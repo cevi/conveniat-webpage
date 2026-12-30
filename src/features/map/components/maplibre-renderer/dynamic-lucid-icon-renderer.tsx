@@ -1,20 +1,10 @@
-import { getMarkerLabelColor } from '@/features/map/utils/marker-label-color';
 import type { CampMapAnnotation } from '@/features/payload-cms/payload-types';
+import { getAnnotationIcon } from '@/lib/camp-map/annotation-icons';
+import { getMarkerLabelColor } from '@/lib/camp-map/marker-label-color';
 import { formatHexColor } from '@/utils/format-hex-color';
 import { cn } from '@/utils/tailwindcss-override';
-import type { LucideProps } from 'lucide-react';
-import {
-  BriefcaseMedical,
-  Flag,
-  GlassWater,
-  HelpCircle,
-  Recycle,
-  Tent,
-  Theater,
-  Toilet,
-  Utensils,
-} from 'lucide-react';
 import type React from 'react';
+import { createElement } from 'react';
 
 /**
  * Solid white outline around the label, drawn as eight offset shadows plus a soft one. A blurred
@@ -54,38 +44,6 @@ const MARKER_LABEL_POSITION_STYLE: React.CSSProperties = {
  * for Notfall, and the Notfallzentrum is itself a red annotation.
  */
 export const SELECTED_MARKER_COLOR = '#26302A';
-
-/**
- * What an annotation shows when it names no icon, or names one this renderer does not know.
- *
- * Deliberately not the pin: the pin marks the annotation somebody is looking at, and a fallback
- * that reached for it would put that symbol on the map for annotations nobody selected.
- */
-const UNSPECIFIED_ICON = Flag;
-
-const ANNOTATION_ICONS: Record<string, React.ElementType<LucideProps>> = {
-  Tent: Tent,
-  Utensils: Utensils,
-  Flag: Flag,
-  HelpCircle: HelpCircle,
-  Recycle: Recycle,
-  GlassWater: GlassWater,
-  Toilet: Toilet,
-  Stage: Theater,
-  BriefcaseMedical: BriefcaseMedical,
-};
-
-/**
- * The lucide icon an annotation is drawn with, falling back to a flag for a missing or unknown one.
- * @param icon the icon name stored on the annotation
- * @returns the icon component
- */
-export const getAnnotationIcon = (
-  icon: CampMapAnnotation['icon'] | undefined,
-): React.ElementType<LucideProps> =>
-  icon === undefined || icon === null
-    ? UNSPECIFIED_ICON
-    : (ANNOTATION_ICONS[icon] ?? UNSPECIFIED_ICON);
 
 /**
  * A dropped pin: the selected annotation, or a spot somebody pressed on the map.
@@ -251,17 +209,11 @@ export const DynamicLucidIconRenderer: React.FC<{
    * it is the same thing every other map does with a dropped pin. What the annotation is stays
    * on screen anyway: its label sits next to the marker and its drawer is open below it.
    */
-  const categoryIcon =
-    (icon === undefined || icon === null ? undefined : ANNOTATION_ICONS[icon]) ?? UNSPECIFIED_ICON;
-
-  // What the annotation is stays readable from its label and its open drawer; while it is
-  // selected the marker's job is to say where, not what.
   if (isSelected) return <LocationPin color={SELECTED_MARKER_COLOR} label={label} />;
 
-  const CategoryIcon = categoryIcon;
   return (
     <CirclePin color={hexColor} isStarred={isStarred} label={label}>
-      <CategoryIcon size={24} className="text-white" />
+      {createElement(getAnnotationIcon(icon), { size: 24, className: 'text-white' })}
     </CirclePin>
   );
 };

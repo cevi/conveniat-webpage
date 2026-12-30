@@ -1,8 +1,8 @@
 import type { QuartierHouse } from '@/components/quartier/quartier-houses';
-import type { CampMapAnnotationPolygon, MapQuartier } from '@/features/map/types/types';
-import { QUARTIER_LABELS_LAYER_ID } from '@/features/map/utils/camp-map-layers';
-import { getMarkerLabelColor } from '@/features/map/utils/marker-label-color';
-import { centreOfArea, houseOfArea } from '@/features/map/utils/quartier-areas';
+import { QUARTIER_LABELS_LAYER_ID } from '@/lib/camp-map/camp-map-layers';
+import { getMarkerLabelColor } from '@/lib/camp-map/marker-label-color';
+import { centreOfArea, houseOfArea } from '@/lib/camp-map/quartier-areas';
+import type { CampMapAnnotationPolygon, MapQuartier } from '@/types/camp-map';
 import type { ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
 
 /*

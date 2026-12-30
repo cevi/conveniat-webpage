@@ -15,6 +15,17 @@ jest.mock('maplibre-gl', () => ({
       once: (_: string, listener: () => void): void => listener(),
       addSource: mockAddSource,
       addLayer: jest.fn(),
+      getSource: jest.fn(),
+      hasImage: (): boolean => true,
+      project: ([x]: [number, number]): { x: number } => ({ x }),
+      getCenter: (): object => ({ toArray: (): number[] => [8.3, 46.5] }),
+      getContainer: (): object => ({ clientWidth: 300, clientHeight: 144 }),
+      getBounds: (): object => ({
+        getWest: (): number => 8.29,
+        getEast: (): number => 8.32,
+        getSouth: (): number => 46.49,
+        getNorth: (): number => 46.52,
+      }),
       remove: mockRemove,
     };
   }),
@@ -146,6 +157,17 @@ beforeEach(() => {
     });
 });
 
+const landmark = (id: string): object => ({
+  id,
+  title: id,
+  icon: 'Stage',
+  importance: 'high',
+  geometry: { coordinates: [8.3, 46.5] },
+});
+
+const pinOnMap = (container: HTMLElement): Element | null =>
+  container.querySelector('svg[viewBox="-2 -2 28 36"]');
+
 describe('a message with a link to a place on the camp map', () => {
   it('shows the place as a card below the text, without the address and without a request', () => {
     const { container } = renderText(`Wir treffen uns um 14:00 hier: ${linkTo(MARKER_ID)}`);
@@ -177,15 +199,19 @@ describe('a message with a link to a place on the camp map', () => {
     ['turned like the Karte in the app', 53],
     ['north up where nothing says how the Karte lies', undefined],
   ])('shows the map %s', async (_, bearing) => {
+    const { wrapper: TrpcProvider } = createTestTrpc({ 'map.getMapAnnotations': neverAnswers });
     render(
       <LocationMessage message={messageOf({ location: { latitude: 46.5, longitude: 8.3 } })} />,
       {
-        wrapper: ({ children }: { children: React.ReactNode }) =>
-          bearing === undefined ? (
-            children
-          ) : (
-            <CampMapBearingProvider bearing={bearing}>{children}</CampMapBearingProvider>
-          ),
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <TrpcProvider>
+            {bearing === undefined ? (
+              children
+            ) : (
+              <CampMapBearingProvider bearing={bearing}>{children}</CampMapBearingProvider>
+            )}
+          </TrpcProvider>
+        ),
       },
     );
     reportOnScreen?.(true);
@@ -193,6 +219,33 @@ describe('a message with a link to a place on the camp map', () => {
     await waitFor(() => expect(mockMap).toHaveBeenCalledTimes(1));
     const [[options]] = mockMap.mock.calls as [[{ fitBoundsOptions: { bearing: number } }]];
     expect(options.fitBoundsOptions.bearing).toBe(bearing ?? 0);
+  });
+
+  it('shows the landmarks around the place, and not the place itself a second time', async () => {
+    renderText(linkTo(MARKER_ID), {
+      campMapAnnotationPoints: [landmark(MARKER_ID), landmark('stage'), landmark('info')],
+      campMapAnnotationPolygons: [],
+    });
+    reportOnScreen?.(true);
+
+    await waitFor(() => expect(mockAddSource).toHaveBeenCalledTimes(1));
+    const [[, source]] = mockAddSource.mock.calls as [
+      [string, { data: { features: { properties: { role: string } }[] } }],
+    ];
+    const roles = source.data.features.map(({ properties }) => properties.role);
+    expect(roles.filter((role) => role === 'landmark')).toHaveLength(2);
+  });
+
+  it('marks a marker with a pin and an area with its outline and name alone', async () => {
+    const marker = renderText(linkTo(MARKER_ID));
+    expect(pinOnMap(marker.container)).not.toBeNull();
+    marker.unmount();
+
+    const area = renderText(linkTo(AREA_ID));
+    reportOnScreen?.(true);
+    // on the map and below it
+    await waitFor(() => expect(screen.getAllByText('Bar')).toHaveLength(2));
+    expect(pinOnMap(area.container)).toBeNull();
   });
 
   it('draws the outline of an area', async () => {
@@ -286,10 +339,12 @@ describe('a message with a link to a programme block or a shift', () => {
   });
 
   it.each([
-    ['a marker', { geometry: [8.3, 46.5] }, false],
+    ['a marker', { annotationType: 'marker', geometry: [8.3, 46.5] }, false],
     [
       'an area',
       {
+        annotationType: 'polygon',
+        geometry: [8.3, 46.5],
         polygonCoordinates: [
           { longitude: 8.3, latitude: 46.5 },
           { longitude: 8.31, latitude: 46.5 },

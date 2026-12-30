@@ -1,24 +1,24 @@
 import { DynamicLucidIconRenderer } from '@/features/map/components/maplibre-renderer/dynamic-lucid-icon-renderer';
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
-import type { BadgeImage } from '@/features/map/utils/camp-map-images';
-import { addBadgeImage, getBadgeImageId } from '@/features/map/utils/camp-map-images';
-import {
-  addCampLayer,
-  CLOSE_UP_PINS_LAYER_ID,
-  OVERVIEW_PINS_LAYER_ID,
-  PIN_LAYER_IDS,
-  whenStyleIsReady,
-} from '@/features/map/utils/camp-map-layers';
 import {
   overviewFilter,
   pinLayers,
   POINTS_SOURCE_ID,
   SPLIT_GROUPS_MIN_ZOOM,
 } from '@/features/map/utils/pin-layers';
-import { PIN_RANK, pinOf } from '@/features/map/utils/pin-tiers';
 import { groupPinsAtSameSpot } from '@/features/map/utils/pins-at-same-spot';
 import { useStar } from '@/hooks/use-star';
+import type { BadgeImage } from '@/lib/camp-map/camp-map-images';
+import { addBadgeImage, getBadgeImageId } from '@/lib/camp-map/camp-map-images';
+import {
+  addCampLayer,
+  CLOSE_UP_PINS_LAYER_ID,
+  OVERVIEW_PINS_LAYER_ID,
+  PIN_LAYER_IDS,
+  whenStyleIsReady,
+} from '@/lib/camp-map/camp-map-layers';
+import { PIN_RANK, pinOf } from '@/lib/camp-map/pin-tiers';
 import { reactToDomElement } from '@/utils/react-to-dom-element';
 import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'maplibre-gl';
 import { Marker } from 'maplibre-gl';
