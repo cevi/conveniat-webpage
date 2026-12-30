@@ -16,3 +16,26 @@ patchedDependencies:
 overrides:
   '@types/react': 19.3.0
   '@types/react-dom': 19.3.0
+  # Security overrides. Each parent below pins a vulnerable version in its newest release.
+  # Drop an entry once the parent ships a version that no longer needs it.
+  # monaco-editor 0.55.1 (code field of @payloadcms/ui) pins DOMPurify 3.2.7, and its newest
+  # release pins 3.4.17: GHSA-x4vx-rjvf-j5p4 and the other DOMPurify XSS advisories, fixed in 3.5.0.
+  'monaco-editor>dompurify': ^3.5.2
+  # @lexical/headless (via @payloadcms/richtext-lexical) wants happy-dom ^20:
+  # GHSA-c8p4-j97h-3vg8 (SSRF) and GHSA-834v-8h66-3h79 (code execution), fixed in 21.0.4.
+  '@lexical/headless>happy-dom': ^21.0.4
+  # exceljs 4.4.0 is its newest release. GHSA-2756-j7rr-9464 (Zip Slip), fixed in unzipper 0.12.5.
+  'exceljs>unzipper': ^0.12.5
+  # exceljs 4.4.0 wants uuid ^8: CVE-2026-41907, fixed in uuid 11.1.1.
+  'exceljs>uuid': ^11.1.1
+  # prisma 7.10.1 pins effect 3.20.0 through @prisma/config: GHSA-7589-6fvf-x4pw (ReDoS), fixed in 3.22.1.
+  '@prisma/config>effect': ^3.22.6
+  # prisma 7.10.1 pins mysql2 3.24.4: GHSA-f763-mv98-7rv9 (SQL injection), fixed in 3.25.0.
+  'prisma>mysql2': ^3.27.0
+  # next-devtools-mcp 0.4.2 (dev only) pins @modelcontextprotocol/sdk 1.25.2: CVE-2026-25536,
+  # CVE-2026-104850, CVE-2026-111767, CVE-2026-111769 and CVE-2026-111771, fixed in 1.32.0.
+  'next-devtools-mcp>@modelcontextprotocol/sdk': ^1.32.3
+  # jest 30 (dev only) wants glob ^13 and test-exclude wants minimatch ^10: CVE-2026-137196
+  # (glob, fixed in 14.0.6), CVE-2026-118764 and CVE-2026-140006 (minimatch, fixed in 11.0.8).
+  'glob@>=13.0.5 <14.0.6': ^14.0.9
+  'minimatch@>=7.0.0 <11.0.8': ^11.0.31
