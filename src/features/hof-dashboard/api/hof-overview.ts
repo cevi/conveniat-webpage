@@ -8,7 +8,6 @@ import {
   needsAcceptance,
   sortDashboardForms,
   statusOf,
-  syncedContactsOf,
 } from '@/features/hof-dashboard/api/hof-dashboard-data';
 import type { HofDashboardArea, HofEntryStatus } from '@/features/hof-dashboard/constants';
 import {
@@ -72,8 +71,8 @@ export interface HofOverviewRow {
   areas: Record<HofDashboardArea, HofAreaSummary>;
   /** By form, for every form of the dashboard. */
   forms: Record<string, HofGridState>;
-  /** The addresses of its AVP, to write to those who have not handed something in. */
-  contacts: string[];
+  /** Always empty, and read by a page that stayed open over a release. */
+  contacts: [];
   /** A Hof for tests: listed, but not counted. */
   excluded: boolean;
   /**
@@ -166,7 +165,7 @@ export const getHofOverview = async (
       depth: 0,
       pagination: false,
       overrideAccess: true,
-      select: { addressManagerEmails: true, addressManagers: true, excludedFromReport: true },
+      select: { excludedFromReport: true },
     }),
   ]);
   const storedHoefe = new Map(hofDocuments.docs.map((hof) => [hof.id, hof]));
@@ -246,8 +245,7 @@ export const getHofOverview = async (
       name: hof.name,
       areas: summaries,
       forms: standings,
-      contacts:
-        details === undefined ? [] : syncedContactsOf(details).map((contact) => contact.email),
+      contacts: [],
       excluded: details?.excludedFromReport === true,
       files: filesByHof.get(hof.id) ?? 0,
     };

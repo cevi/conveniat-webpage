@@ -503,7 +503,7 @@ const overviewRow = (
     material: areaSummary(['missing']),
   },
   forms: { 'form-plan': states[0], 'form-tent': states[1] },
-  contacts: [`avp@${hof.id}.example.com`],
+  contacts: [],
   excluded: false,
   files,
 });
@@ -565,25 +565,25 @@ test.describe('Hof dashboard', () => {
     const here = page.getByRole('navigation', { name: 'Pfad' }).locator('[aria-current="page"]');
     await expect(allHoefe(page)).toBeVisible();
     const rows = page.getByRole('button', { name: /^Dashboard von .* öffnen$/ });
-    const write = page.getByRole('link', { name: 'Diese Höfe anschreiben' });
+    const states = page.getByRole('list').filter({ hasText: 'Zu überarbeiten' });
 
     // the form due next, and who owes it first
-    await expect(page.getByText('2 ohne Schlafzelt')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Schlafzelt', level: 2 })).toBeVisible();
+    await expect(page.getByText(/^Frist .+, in 3 Tagen$/)).toBeVisible();
+    await expect(states).toHaveText('Freigegeben 1Eingereicht 0Zu überarbeiten 0Fehlt 2');
     await expect(rows).toHaveText(['Hof Nord', 'Züri 11', 'Hof Süd']);
-    await expect(write).toHaveAttribute(
-      'href',
-      'mailto:?bcc=avp%40hof-nord.example.com,avp%40hof-west.example.com',
-    );
     await page.getByRole('button', { name: 'Hofplan', exact: true }).click();
-    await expect(page.getByText('1 ohne Hofplan')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hofplan', level: 2 })).toBeVisible();
+    await expect(states).toHaveText('Freigegeben 1Eingereicht 1Zu überarbeiten 0Fehlt 1');
     await expect(rows).toHaveText(['Züri 11', 'Hof Nord', 'Hof Süd']);
-    await expect(write).toHaveAttribute('href', 'mailto:?bcc=avp%40hof-west.example.com');
     await expect(page.getByRole('row', { name: /^3 Höfe/ })).toHaveText(/21$/);
 
     // without the accents a phone keyboard leaves out
     const search = page.getByRole('searchbox', { name: 'Hof suchen' });
     await search.fill('sud');
     await expect(rows).toHaveText(['Hof Süd']);
+    // the summary stays over every Hof, whatever is searched
+    await expect(states).toHaveText('Freigegeben 1Eingereicht 1Zu überarbeiten 0Fehlt 1');
     await search.fill('genf');
     await expect(page.getByText('Kein Hof passt zur Suche.')).toBeVisible();
     await search.fill('');

@@ -171,7 +171,8 @@ describe('getHofOverview', () => {
         },
       },
       forms: { 'form-plan': 'waiting', 'form-stand': 'waiting', 'form-order': 'missing' },
-      contacts: ['anna@example.com', 'bau@example.com'],
+      // the addresses of its AVP stay on the server
+      contacts: [],
       excluded: false,
       // two files handed in, and a PDF of each of the four submissions
       files: 6,
@@ -205,7 +206,7 @@ describe('getHofOverview', () => {
         },
       },
       forms: { 'form-plan': 'missing', 'form-stand': 'missing', 'form-order': 'missing' },
-      contacts: ['chris@example.com'],
+      contacts: [],
       excluded: true,
       // a file of a form not on the dashboard is not the Hof's to download here
       files: 0,
