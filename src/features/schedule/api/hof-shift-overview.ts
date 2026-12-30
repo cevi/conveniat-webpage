@@ -1,7 +1,9 @@
 import { listAvpHoefe } from '@/features/payload-cms/payload-cms/access-rules/accessible-hoefe';
 import type { CampDay } from '@/features/payload-cms/payload-cms/utils/hof-shift-quotas';
 import {
+  countShiftEnrolments,
   listHofEnrolments,
+  listLeadersWithoutShift,
   listQuotaShifts,
   loadQuotas,
 } from '@/features/payload-cms/payload-cms/utils/hof-shift-quotas';
@@ -14,6 +16,8 @@ const logger = createLogger('schedule:hof-shifts');
 
 /** One person of the Hof on one shift, as the AVP sees them. */
 export interface HofShiftPerson {
+  /** the app's user, since two people can carry the same name */
+  personId: string;
   name: string;
   shiftId: string;
   shiftTitle: string;
@@ -24,6 +28,15 @@ export interface HofShiftPerson {
   attendance: 'PRESENT' | 'ABSENT' | null;
 }
 
+/** A Schichteinsatz that still takes helpers. */
+export interface OpenShift {
+  id: string;
+  title: string;
+  time: string;
+  /** absent when the shift takes any number of helpers */
+  placesLeft?: number;
+}
+
 /** One camp day of a Hof: what it should take on and who of it enrolled. */
 export interface HofShiftDay {
   day: CampDay;
@@ -32,6 +45,8 @@ export interface HofShiftDay {
   /** the enrolments that count: everyone enrolled, less those marked absent */
   enrolled: number;
   people: HofShiftPerson[];
+  /** the shifts of the day with a free place, only on a day the Hof has not reached its quota */
+  openShifts: OpenShift[];
 }
 
 export interface HofShiftOverview {
@@ -40,12 +55,14 @@ export interface HofShiftOverview {
   /** the Hof shown, absent when the user is AVP of none */
   hofId?: string;
   days: HofShiftDay[];
+  /** the Leitende of the Hof who are enrolled in no shift, absent when there is no Hof */
+  leadersWithoutShift?: { id: string; name: string }[];
 }
 
 /**
  * What the AVP of a Hof sees of its Schichteinsätze: per camp day the quota the Helferpool set,
  * how many enrolments of people of the Hof count towards it, and who enrolled for which shift
- * and when. A person who is AVP of several Höfe picks one; anyone else gets no Hof at all.
+ * and when, where there are places left, and which Leitende have no shift yet. A person who is AVP of several Höfe picks one; anyone else gets no Hof at all.
  */
 export const getHofShiftOverview = async (
   user: HitobitoNextAuthUser,
@@ -74,6 +91,7 @@ export const getHofShiftOverview = async (
       ...(quota === undefined ? {} : { quota }),
       enrolled: 0,
       people: [],
+      openShifts: [],
     };
     days.set(day, entry);
     return entry;
@@ -88,6 +106,7 @@ export const getHofShiftOverview = async (
     // still does, so a Schichtleitung that never marks does not empty the Hof's day
     if (enrolment.attendance !== 'ABSENT') entry.enrolled += 1;
     entry.people.push({
+      personId: enrolment.userId,
       name: enrolment.userName,
       shiftId: shift.id,
       shiftTitle: shift.title,
@@ -103,6 +122,32 @@ export const getHofShiftOverview = async (
     });
   }
 
+  const enrolledUserIds = [
+    ...new Set(
+      enrolments.filter(({ shiftId }) => shiftById.has(shiftId)).map(({ userId }) => userId),
+    ),
+  ];
+  const isShort = (day: CampDay): boolean => {
+    const entry = days.get(day);
+    return entry?.quota !== undefined && entry.enrolled < entry.quota;
+  };
+  const candidates = shifts.filter((shift) => shift.takesEnrolments && isShort(shift.day));
+  const [enrolledIn, leadersWithoutShift] = await Promise.all([
+    countShiftEnrolments(candidates.map((shift) => shift.id)),
+    listLeadersWithoutShift(payload, hof.id, enrolledUserIds),
+  ]);
+  for (const shift of candidates.toSorted((a, b) => a.time.localeCompare(b.time))) {
+    const placesLeft =
+      shift.places === undefined ? undefined : shift.places - (enrolledIn.get(shift.id) ?? 0);
+    if (placesLeft !== undefined && placesLeft <= 0) continue;
+    days.get(shift.day)?.openShifts.push({
+      id: shift.id,
+      title: shift.title,
+      time: shift.time,
+      ...(placesLeft === undefined ? {} : { placesLeft }),
+    });
+  }
+
   logger.debug('Built the Schichteinsätze of a Hof for its AVP', {
     'hof_shifts.days': days.size,
     'hof_shifts.enrolments': enrolments.length,
@@ -111,5 +156,9 @@ export const getHofShiftOverview = async (
     hoefe: hoefe.map(({ id, name }) => ({ id, name })),
     hofId: hof.id,
     days: [...days.values()].toSorted((a, b) => a.day.localeCompare(b.day)),
+    leadersWithoutShift: leadersWithoutShift.map(({ ceviDatabaseId, name }) => ({
+      id: ceviDatabaseId,
+      name,
+    })),
   };
 };
