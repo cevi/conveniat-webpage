@@ -41,6 +41,7 @@ const mockEnvironment = {
   CEVIDB_GROUP_REGION_MANAGERS: [],
   CEVIDB_GROUP_EMERGENCY_CENTER: [],
   CEVIDB_GROUP_SAFETY_TEAM: [],
+  CEVIDB_GROUP_INTERNATIONAL_TEAM: [5],
   CEVIDB_GROUP_LVZ: [],
   CEVIDB_GROUP_HELPER_POOL: [],
 };
@@ -254,6 +255,13 @@ describe('who sees a concept page', () => {
     ['somebody without a login', undefined],
   ])('gives %s none of them', async (_, user) => {
     await expect(reads(user)).resolves.toEqual([false, 'FORBIDDEN', 404, 404]);
+  });
+
+  it('opens the pages shared with the Ressort International to it, and no other', async () => {
+    await addPage('international', { audience: ['international-team'] });
+    mockUser = { uuid: 'international', name: 'Finn Beispiel', group_ids: [5] };
+    await expect(hasAccess('international')).resolves.toBe(true);
+    await expect(hasAccess('material')).resolves.toBe(false);
   });
 
   it('is closed to everybody while the feature is off', async () => {

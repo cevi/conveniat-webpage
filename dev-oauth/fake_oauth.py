@@ -97,6 +97,13 @@ SELECTABLE_GROUPS = [
         "description": "Handles the emergency alerts and plans the emergency piket.",
     },
     {
+        "id": get_env_int("CEVIDB_GROUP_INTERNATIONAL_TEAM", 114),
+        "group_name": "Ressort International",
+        "role_name": "Ressort International",
+        "role_class": "editor",
+        "description": "Reads and answers the concept pages shared with it.",
+    },
+    {
         "id": 120,
         "group_name": "Regionsverantwortliche Zürich",
         "role_name": "Mitglied",
