@@ -52,6 +52,9 @@ export const TIMEOUTS = {
   // Pages of the offline download run in a pool of their own: a page waits for its chunks, so
   // sharing the asset pool deadlocks as soon as the pages fill it.
   PAGE_PREFETCH_CONCURRENCY: 6,
+  // For the pages, and then for the assets, of a download that goes on while the app is in use.
+  // Few, so that what the user opens does not have to share a slow connection with it.
+  BACKGROUND_PREFETCH_CONCURRENCY: 2,
   ASSET_FETCH: 15_000, // 15 seconds per asset
   // An offline download that got no byte for this long gives up on everything it still lacks.
   // Two unanswered attempts at a file fit in, so one dropped connection does not end it.

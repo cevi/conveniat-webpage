@@ -1,6 +1,9 @@
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG } from '@/features/service-worker/constants';
 import { offlineRegistry } from '@/features/service-worker/offline-support/offline-registry';
-import { prefetchOfflinePages } from '@/features/service-worker/offline-support/prefetch';
+import {
+  cancelRunningDownload,
+  prefetchOfflinePages,
+} from '@/features/service-worker/offline-support/prefetch';
 
 const ORIGIN = 'https://conveniat27.ch';
 const MAP_TILE = 'https://vectortiles0.geo.admin.ch/tiles/1.pbf';
@@ -190,6 +193,55 @@ describe('whether the offline download succeeded', () => {
     expect(await download()).toBe(false);
 
     expect(page('/app/schedule')).toContain('v1');
+  });
+
+  it('is joined, not repeated, by a page that asks while it runs', async () => {
+    const listener = jest.fn();
+    const first = prefetchOfflinePages('client', jest.fn());
+    const second = prefetchOfflinePages('next-client', listener);
+    await jest.advanceTimersByTimeAsync(5000);
+
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(listener).toHaveBeenCalled();
+    const schedule = jest
+      .mocked(globalThis.fetch)
+      .mock.calls.filter(([url]) => url === '/app/schedule');
+    expect(schedule).toHaveLength(1);
+  });
+
+  it('asks for nothing more once it is cancelled, and the next one starts afresh', async () => {
+    let answer: (() => void) | undefined;
+    const isAnswered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server = (path): Promise<Response> => isAnswered.then(() => release('v1')(path));
+    const cancelled = prefetchOfflinePages('client', jest.fn());
+    await jest.advanceTimersByTimeAsync(10);
+    cancelRunningDownload();
+    answer?.();
+    await jest.advanceTimersByTimeAsync(5000);
+
+    expect(await cancelled).toBe(false);
+    expect(isMarkedDone()).toBe(false);
+    expect(jest.mocked(globalThis.fetch)).not.toHaveBeenCalledWith(MAP_TILE, expect.anything());
+    expect(await download()).toBe(true);
+  });
+
+  it('has few requests open at a time while the user does something else', async () => {
+    let open = 0;
+    let most = 0;
+    server = async (path): Promise<Response> => {
+      open++;
+      most = Math.max(most, open);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      open--;
+      return release('v1')(path);
+    };
+    const saved = prefetchOfflinePages('client', jest.fn(), undefined, true);
+    await jest.advanceTimersByTimeAsync(60_000);
+
+    expect(await saved).toBe(true);
+    expect(most).toBeLessThanOrEqual(2);
   });
 
   it('ends within a minute or so when no request is ever answered', async () => {
