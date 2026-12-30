@@ -3,6 +3,7 @@ import type { QuotaDistributionSettings } from '@/features/payload-cms/payload-c
 import { DEFAULT_DISTRIBUTION_SETTINGS } from '@/features/payload-cms/payload-cms/utils/hof-shift-quota-formula';
 import prisma from '@/lib/db/prisma';
 import { CourseType } from '@/lib/prisma/enums';
+import { TAKES_PLACE } from '@/utils/cancelled-entry';
 import type { Payload } from 'payload';
 
 /** A camp day as `YYYY-MM-DD`, in Zurich. */
@@ -26,7 +27,7 @@ export const zurichDayOf = (value: string): CampDay =>
 const dayOfDate = (value: Date): CampDay => value.toISOString().slice(0, 10);
 const dateOfDay = (day: CampDay): Date => new Date(`${day}T00:00:00.000Z`);
 
-/** Every Schichteinsatz, in German, with its Zurich day. */
+/** Every Schichteinsatz that takes place, in German, with its Zurich day. */
 export const listQuotaShifts = async (payload: Pick<Payload, 'find'>): Promise<QuotaShift[]> => {
   const { docs } = await payload.find({
     collection: 'helper-shifts',
@@ -34,6 +35,7 @@ export const listQuotaShifts = async (payload: Pick<Payload, 'find'>): Promise<Q
     depth: 0,
     pagination: false,
     overrideAccess: true,
+    where: TAKES_PLACE,
     select: { title: true, timeslot: true, participants_max: true },
   });
   return docs.map((shift) => ({

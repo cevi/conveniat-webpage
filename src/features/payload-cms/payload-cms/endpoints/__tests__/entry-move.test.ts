@@ -1,14 +1,11 @@
-jest.mock('@/features/payload-cms/payload-cms/endpoints/course-access', () => ({
-  courseCollectionOf: (url: string): string =>
-    url.includes('camp-schedule-entry') ? 'camp-schedule-entry' : 'helper-shifts',
-}));
-jest.mock('@/features/schedule/api/notify-moved-entry', () => ({
+jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({}));
+jest.mock('@/features/schedule/api/notify-entry-change', () => ({
   previewEntryMove: jest.fn(() => Promise.resolve()),
-  notifyMovedEntry: jest.fn().mockResolvedValue(37),
+  notifyEntryChange: jest.fn().mockResolvedValue(37),
 }));
 
 import { entryMoveEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-move';
-import { notifyMovedEntry, previewEntryMove } from '@/features/schedule/api/notify-moved-entry';
+import { notifyEntryChange, previewEntryMove } from '@/features/schedule/api/notify-entry-change';
 import type { PayloadRequest } from 'payload';
 
 const call = async (
@@ -44,18 +41,18 @@ describe('the move endpoints', () => {
     await expect(call('get', onlyShifts)).resolves.toMatchObject({ status: 401 });
     await expect(call('post', onlyShifts)).resolves.toMatchObject({ status: 401 });
     expect(previewEntryMove).not.toHaveBeenCalled();
-    expect(notifyMovedEntry).not.toHaveBeenCalled();
+    expect(notifyEntryChange).not.toHaveBeenCalled();
   });
 
   it('counting sends nothing', async () => {
     const response = await call('get', { blocks: true, shifts: false });
     await expect(response.json()).resolves.toEqual({});
-    expect(notifyMovedEntry).not.toHaveBeenCalled();
+    expect(notifyEntryChange).not.toHaveBeenCalled();
   });
 
   it('sending answers with how many people get the push', async () => {
     const response = await call('post', { blocks: false, shifts: true }, 'helper-shifts/e1/move');
     await expect(response.json()).resolves.toEqual({ notified: 37 });
-    expect(notifyMovedEntry).toHaveBeenCalledWith({ id: 'e1', type: 'SHIFT' });
+    expect(notifyEntryChange).toHaveBeenCalledWith({ id: 'e1', type: 'SHIFT' }, 'moved');
   });
 });

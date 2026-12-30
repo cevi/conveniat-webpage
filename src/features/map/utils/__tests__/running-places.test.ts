@@ -39,12 +39,13 @@ describe('runningPlaceIdsAt', () => {
     expect(idsAt(concert, '2027-07-26T22:30:00Z')).toEqual([]);
   });
 
-  it('leaves out meals, walks and Fixpunkte, and what has no place or no readable time', () => {
+  it('leaves out meals, walks, Fixpunkte, cancelled blocks, and what has no place or time', () => {
     const entries = [
       entry('meal', '14:00 - 16:00', { kind: 'meal' }),
       entry('walk', '14:00 - 16:00', { kind: 'transfer' }),
       entry('unreadable', 'nachmittags'),
       { ...entry('gone', '14:00 - 16:00'), location: null },
+      { ...entry('off', '14:00 - 16:00'), cancelledAt: '2027-07-25T08:00:00.000Z' },
       { ...entry('', '14:00 - 16:00'), location: 'unpopulated' },
     ];
     expect(idsAt(entries, '2027-07-26T13:00:00Z')).toEqual(['unpopulated']);

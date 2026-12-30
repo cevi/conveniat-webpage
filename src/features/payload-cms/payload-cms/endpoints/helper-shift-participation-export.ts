@@ -9,6 +9,7 @@ import type { CourseSummary } from '@/features/payload-cms/payload-cms/utils/cou
 import { aggregateCourseParticipation } from '@/features/payload-cms/payload-cms/utils/course-participation';
 import prisma from '@/lib/db/prisma';
 import { CourseType } from '@/lib/prisma/enums';
+import { TAKES_PLACE } from '@/utils/cancelled-entry';
 import type { PayloadHandler } from 'payload';
 
 /**
@@ -32,6 +33,7 @@ export const helperShiftParticipationExportHandler: PayloadHandler = async (requ
 
     const shiftsResult = await request.payload.find({
       collection: 'helper-shifts',
+      where: TAKES_PLACE,
       limit: QUERY_LIMIT,
       depth: 0,
       locale,

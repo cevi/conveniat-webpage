@@ -1,4 +1,5 @@
 import type { CampScheduleEntryFrontendType } from '@/features/schedule/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { parseTimeslot } from '@/utils/timeslot';
 
 export type EntryKind = 'program' | 'fixpoint' | 'meal' | 'transfer';
@@ -118,14 +119,18 @@ export interface NowAndNext<T> {
  *
  * Transfers are skipped on both sides: "now: 15 min Verschiebung" tells nobody where to be,
  * the block they are walking to does. Meals and fixed points count, because the next thing
- * after a game is often lunch.
+ * after a game is often lunch. A cancelled entry is neither now nor next.
  */
-export const findNowAndNext = <T extends Pick<CampScheduleEntryFrontendType, 'timeslot' | 'kind'>>(
+export const findNowAndNext = <
+  T extends Pick<CampScheduleEntryFrontendType, 'timeslot' | 'kind' | 'cancelledAt'>,
+>(
   entriesOfToday: readonly T[],
   minutesOfDay: number,
 ): NowAndNext<T> => {
   const candidates = entriesOfToday
-    .filter((entry) => kindOf(entry) !== 'transfer' && slotOf(entry) !== undefined)
+    .filter(
+      (entry) => kindOf(entry) !== 'transfer' && !isCancelled(entry) && slotOf(entry) !== undefined,
+    )
     .sort(byStart);
 
   // the latest to have started wins, so a programme block beats the all-day entry around it
@@ -246,7 +251,10 @@ export const hasRichText = (value: unknown): boolean =>
  * stop, often a meal, and the next block, which has a page to open.
  */
 export const findWhatComesNext = <
-  T extends Pick<CampScheduleEntryFrontendType, 'id' | 'kind' | 'timeslot' | 'quartiere'>,
+  T extends Pick<
+    CampScheduleEntryFrontendType,
+    'id' | 'kind' | 'timeslot' | 'quartiere' | 'cancelledAt'
+  >,
 >(
   entries: readonly T[],
   current: T,
@@ -258,6 +266,7 @@ export const findWhatComesNext = <
       (entry) =>
         entry.id !== current.id &&
         kindOf(entry) !== 'transfer' &&
+        !isCancelled(entry) &&
         entry.timeslot.date === current.timeslot.date &&
         (slotOf(entry)?.start ?? -1) >= end &&
         isForQuartiere(entry, quartierIds),

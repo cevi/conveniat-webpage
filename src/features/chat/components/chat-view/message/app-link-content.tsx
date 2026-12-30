@@ -2,6 +2,7 @@
 
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import { MapPreviewCard, openOnMapText } from '@/components/map/map-preview-card';
+import { CancelledPill } from '@/components/ui/cancelled-pill';
 import { Card } from '@/components/ui/card';
 import { IconTile } from '@/components/ui/icon-tile';
 import { ListRow } from '@/components/ui/list-row';
@@ -18,6 +19,7 @@ import { useMapPlaces } from '@/hooks/use-map-places';
 import { forumPostPath, type ForumPostSummary } from '@/lib/forum-shared';
 import { useTRPC, type RouterOutputs } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { cn } from '@/utils/tailwindcss-override';
 import { errorReasonOf } from '@/utils/user-error-message';
@@ -63,6 +65,8 @@ interface KnownTarget {
   place?: MapPlace | undefined;
   /** Its time or place is not what it was when the announcement was sent. */
   hasChanged?: boolean;
+  /** It was cancelled, and still has its page. */
+  isOff?: boolean;
   /** The forum post, for where it stands. */
   forumPost?: ForumPostSummary;
 }
@@ -279,6 +283,7 @@ const useLiveTargets = (links: AppLink[], locale: Locale): ((link: AppLink) => L
         title: data.title,
         lines: [formatSlot({ date, time }, locale), placeName].filter((line) => isLine(line)),
         place,
+        isOff: isCancelled(data),
       },
       facts: {
         date,
@@ -383,7 +388,7 @@ const useForumPostTarget = (postId: string | undefined, locale: Locale): KnownTa
 };
 
 const TargetDetails: React.FC<{ target: KnownTarget; locale: Locale }> = ({
-  target: { kind, href, title, lines, hasChanged, forumPost },
+  target: { kind, href, title, lines, hasChanged, isOff, forumPost },
   locale,
 }) => {
   return (
@@ -398,6 +403,7 @@ const TargetDetails: React.FC<{ target: KnownTarget; locale: Locale }> = ({
             {line}
           </span>
         ))}
+        {isOff === true && <CancelledPill locale={locale} className="mt-1" />}
         {hasChanged === true && (
           <span className="border-tint-line bg-tint mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] leading-4 font-semibold text-green-900">
             <Clock className="h-3 w-3" aria-hidden="true" />

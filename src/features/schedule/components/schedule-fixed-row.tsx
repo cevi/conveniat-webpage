@@ -1,3 +1,4 @@
+import { CancelledPill } from '@/components/ui/cancelled-pill';
 import {
   ScheduleTimelineItem,
   TimelineTimes,
@@ -11,7 +12,9 @@ import type { TimelineStop, TimelineTransfer } from '@/features/schedule/utils/t
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { formatQuartierRange } from '@/utils/quartier-names';
+import { cn } from '@/utils/tailwindcss-override';
 import { Clock, Moon, Route, Sunrise, Utensils } from 'lucide-react';
 import React from 'react';
 
@@ -45,27 +48,43 @@ export const ScheduleFixedRow: React.FC<{
   /** "Läuft · noch 12 min", when it is running */
   runningLabel?: string | undefined;
 }> = ({ stop, isPast, runningLabel }) => {
+  const locale = useCurrentLocale(i18nConfig) as Locale;
   const first = stop.slots[0];
   const [start = '', end = ''] = first.timeslot.time.split(' - ');
   const isGrouped = stop.slots.length > 1;
+  const isOff = stop.slots.every((entry) => isCancelled(entry));
 
   return (
     <ScheduleTimelineItem
       isPast={isPast}
-      time={<TimelineTimes start={start} end={isGrouped ? undefined : end} isBlock={false} />}
+      time={
+        <TimelineTimes
+          start={start}
+          end={isGrouped ? undefined : end}
+          isBlock={false}
+          isCancelled={isOff}
+        />
+      }
       node={<span className="border-rail-node bg-page h-2.5 w-2.5 rounded-full border-2" />}
     >
       <div className="flex items-start gap-2 pb-4">
         <FixedRowIcon entry={first} />
         <div className="min-w-0 flex-1">
-          <div className="text-[15px] leading-5 font-medium text-green-900">{first.title}</div>
+          <div
+            className={cn(
+              'text-[15px] leading-5 font-medium text-green-900',
+              isOff && 'text-green-700 line-through',
+            )}
+          >
+            {first.title}
+          </div>
           {isGrouped && (
             <div className="mt-0.5 text-[13px] leading-[18px] text-green-700 tabular-nums">
               {stop.slots.map((entry, index) => (
                 <React.Fragment key={entry.id}>
                   {index > 0 && ' · '}
                   {/* one group and its time stay together; the line breaks between groups */}
-                  <span className="whitespace-nowrap">
+                  <span className={cn('whitespace-nowrap', isCancelled(entry) && 'line-through')}>
                     <b className="font-bold text-green-900">
                       {formatQuartierRange(quartiereOf(entry))}
                     </b>{' '}
@@ -74,6 +93,9 @@ export const ScheduleFixedRow: React.FC<{
                 </React.Fragment>
               ))}
             </div>
+          )}
+          {stop.slots.some((entry) => isCancelled(entry)) && (
+            <CancelledPill locale={locale} className="mt-1" />
           )}
           {runningLabel !== undefined && (
             <span className="bg-live-soft text-live-text mt-1 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold">

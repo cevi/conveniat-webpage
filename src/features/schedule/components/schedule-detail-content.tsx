@@ -1,4 +1,5 @@
 import { QuartierBadge, QuartierGroupBadge } from '@/components/quartier/quartier-badge';
+import { CancelledPill } from '@/components/ui/cancelled-pill';
 import { FactRow } from '@/components/ui/fact-row';
 import { textInputClassName } from '@/components/ui/field';
 import { MarkdownEditor } from '@/components/ui/markdown-editor';
@@ -42,6 +43,7 @@ import { formatDuration } from '@/features/schedule/utils/time-utils';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 
 import type { Locale } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { cn } from '@/utils/tailwindcss-override';
 import { AlertTriangle, ChevronRight, Clock, MapPin, Target, Users } from 'lucide-react';
@@ -219,6 +221,7 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
   // the facts are about the user's own slot of the block, where they have one
   const shown = slotEntry ?? entry;
   const slot = slotOf(shown);
+  const isOff = isCancelled(shown);
   const date = formatScheduleDay(locale, shown.timeslot.date);
   const steps = entry.steps ?? [];
   const bring = entry.bring ?? [];
@@ -314,7 +317,13 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
                 {label.join(' · ')}
               </div>
             )}
-            <h1 className="font-heading text-heading text-[28px] leading-[1.15] font-extrabold text-balance">
+            {isOff && <CancelledPill locale={locale} />}
+            <h1
+              className={cn(
+                'font-heading text-heading text-[28px] leading-[1.15] font-extrabold text-balance',
+                isOff && 'text-green-700 line-through',
+              )}
+            >
               {entry.title}
             </h1>
             {isEditing && editData ? (
@@ -335,7 +344,7 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
           </header>
 
           {/* the reminder is for the slot shown, the user's own where they have one */}
-          {!isEditing && (
+          {!isEditing && !isOff && (
             <ScheduleDetailActions
               entryId={shown.id}
               timeslot={shown.timeslot}
@@ -383,7 +392,7 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
                 <FactRow
                   icon={Clock}
                   title={
-                    <span className="tabular-nums">
+                    <span className={cn('tabular-nums', isOff && 'line-through')}>
                       {date !== '' && `${date} · `}
                       {shown.timeslot.time.replace(' - ', '–')}
                     </span>
@@ -512,7 +521,13 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
                                   myQuartierIds={myQuartierIds}
                                 />
                               </span>
-                              <span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-green-900 tabular-nums">
+                              {isCancelled(other) && <CancelledPill locale={locale} />}
+                              <span
+                                className={cn(
+                                  'shrink-0 text-[13px] font-semibold whitespace-nowrap text-green-900 tabular-nums',
+                                  isCancelled(other) && 'text-green-700 line-through',
+                                )}
+                              >
                                 {other.timeslot.time.replace(' - ', '–')}
                               </span>
                               {isMine && (
@@ -544,7 +559,7 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
               )}
 
               {/* Enrollment Section (when enabled & not editing) */}
-              {!isEditing && (
+              {!isEditing && !isCancelled(entry) && (
                 <EnrollmentSection
                   courseId={entry.id}
                   timeslot={entry.timeslot}

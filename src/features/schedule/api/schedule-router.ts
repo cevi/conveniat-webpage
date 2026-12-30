@@ -24,6 +24,7 @@ import { createTRPCRouter, publicProcedure, trpcBaseProcedure } from '@/trpc/ini
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
 import { ensureUserExistsMiddleware } from '@/trpc/middleware/ensure-user-exists';
 import { rateLimit } from '@/trpc/middleware/rate-limit';
+import { isCancelled, TAKES_PLACE } from '@/utils/cancelled-entry';
 import { convertLexicalToMarkdown, convertMarkdownToLexical } from '@/utils/markdown-to-lexical';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
@@ -270,6 +271,10 @@ export const scheduleRouter = createTRPCRouter({
         throw scheduleError('BAD_REQUEST', 'workshopEnrolmentClosed');
       }
 
+      if (isCancelled(course)) {
+        throw scheduleError('BAD_REQUEST', 'workshopCancelled');
+      }
+
       if (isShiftOver(course.timeslot)) {
         throw scheduleError('BAD_REQUEST', 'workshopOver');
       }
@@ -298,6 +303,7 @@ export const scheduleRouter = createTRPCRouter({
           collection: 'camp-schedule-entry',
           where: {
             id: { in: userEnrollments.map((enrollment_) => enrollment_.courseId) },
+            ...TAKES_PLACE,
           },
           pagination: false,
           depth: 0,
@@ -335,6 +341,7 @@ export const scheduleRouter = createTRPCRouter({
           collection: 'helper-shifts',
           where: {
             id: { in: userShiftEnrollments.map((enrollment_) => enrollment_.courseId) },
+            ...TAKES_PLACE,
           },
           pagination: false,
           depth: 0,
@@ -492,6 +499,10 @@ export const scheduleRouter = createTRPCRouter({
         throw scheduleError('BAD_REQUEST', 'workshopEnrolmentClosed');
       }
 
+      if (isCancelled(toCourse)) {
+        throw scheduleError('BAD_REQUEST', 'workshopCancelled');
+      }
+
       if (isShiftOver(toCourse.timeslot)) {
         throw scheduleError('BAD_REQUEST', 'workshopOver');
       }
@@ -538,6 +549,7 @@ export const scheduleRouter = createTRPCRouter({
           collection: 'camp-schedule-entry',
           where: {
             id: { in: remainingProgramEnrollments.map((event_) => event_.courseId) },
+            ...TAKES_PLACE,
           },
           pagination: false,
           depth: 0,
@@ -571,6 +583,7 @@ export const scheduleRouter = createTRPCRouter({
           collection: 'helper-shifts',
           where: {
             id: { in: remainingShiftEnrollments.map((event_) => event_.courseId) },
+            ...TAKES_PLACE,
           },
           pagination: false,
           depth: 0,

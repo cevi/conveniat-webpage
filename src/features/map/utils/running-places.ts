@@ -1,5 +1,6 @@
 import type { RouterOutputs } from '@/trpc/client';
 import { campClockOf } from '@/utils/camp-clock';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { parseTimeslot } from '@/utils/timeslot';
 
 type ScheduleEntry = RouterOutputs['schedule']['getScheduleEntries'][number];
@@ -28,13 +29,14 @@ const isRunning = (
  * "Lagerplatz".
  */
 export const runningPlaceIdsAt = (
-  entries: readonly Pick<ScheduleEntry, 'timeslot' | 'kind' | 'location'>[],
+  entries: readonly Pick<ScheduleEntry, 'timeslot' | 'kind' | 'location' | 'cancelledAt'>[],
   now: Date,
 ): Set<string> => {
   const clock = campClockOf(now);
   const ids = new Set<string>();
-  for (const { kind, location, timeslot } of entries) {
+  for (const { kind, location, timeslot, cancelledAt } of entries) {
     if (typeof kind === 'string' && kind !== 'program') continue;
+    if (isCancelled({ cancelledAt })) continue;
     const id = typeof location === 'string' ? location : location?.id;
     if (id !== undefined && isRunning({ timeslot }, clock)) ids.add(id);
   }
