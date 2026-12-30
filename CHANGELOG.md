@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.82.1](https://github.com/cevi/conveniat-webpage/compare/v1.82.0...v1.82.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **chat:** workshop, shift and alert chats show who wrote a message ([2295610](https://github.com/cevi/conveniat-webpage/commit/2295610c0feac05c0fbf03ab4a6566c58e69a3b9)), refs [#3313](https://github.com/cevi/conveniat-webpage/issues/3313)
+* **emergency:** an alert no longer wakes the full admins ([312a571](https://github.com/cevi/conveniat-webpage/commit/312a571f15caea9af13875290938bae0e731b929))
+
 ## [1.82.0](https://github.com/cevi/conveniat-webpage/compare/v1.81.0...v1.82.0) (2026-12-30)
 
 
