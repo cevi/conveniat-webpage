@@ -373,6 +373,57 @@ export const layersWithin = (layers: readonly LaidOutLayer[], part: Box): LaidOu
     .filter(({ features, symbols }) => features.length > 0 || symbols.length > 0);
 };
 
+const contains = ({ x, y, width, height }: Box, at: Point): boolean =>
+  at.x >= x && at.x <= x + width && at.y >= y && at.y <= y + height;
+
+/** Whether a point is inside of a shape, by how often a line from it crosses the outline. */
+const isInside = (shape: readonly Point[][], at: Point): boolean => {
+  let crossings = 0;
+  for (const points of shape) {
+    for (const [index, from] of points.entries()) {
+      const to = points[(index + 1) % points.length] ?? from;
+      if (from.y > at.y === to.y > at.y) continue;
+      if (at.x < from.x + ((at.y - from.y) / (to.y - from.y)) * (to.x - from.x)) crossings++;
+    }
+  }
+  return crossings % 2 === 1;
+};
+
+const sizeOf = (feature: MapFeature): number => {
+  const { width, height } = boxOfShape(feature.shape());
+  return width * height;
+};
+
+const idsOf = (features: readonly MapFeature[]): string[] =>
+  features.flatMap(({ properties: { id } }) => (typeof id === 'string' ? id : []));
+
+/**
+ * What is at a point of the map: the pins whose badge or name is there, the topmost first, or
+ * without any the areas around it, the smallest first.
+ * @returns the `id` of each
+ */
+export const idsAt = (layers: readonly LaidOutLayer[], at: Point): string[] => {
+  const pins = layers
+    .toReversed()
+    .flatMap(({ symbols }) =>
+      symbols
+        .filter(
+          ({ icon, text }) =>
+            (icon !== undefined && contains(icon, at)) ||
+            (text !== undefined && contains(boxOfText(text), at)),
+        )
+        .map(({ feature }) => feature),
+    );
+  const pinIds = idsOf(pins);
+  if (pinIds.length > 0) return [...new Set(pinIds)];
+
+  const areas = layers
+    .filter(({ layer }) => layer.type === 'fill')
+    .flatMap(({ features }) => features.map(({ feature }) => feature))
+    .filter((feature) => isInside(feature.shape(), at));
+  return idsOf(areas.toSorted((one, other) => sizeOf(one) - sizeOf(other)));
+};
+
 /** Draws a part of the map as pictures to put on top of each other, for sharp. */
 const toOverlays = (
   layers: readonly LaidOutLayer[],
@@ -440,6 +491,18 @@ export const drawTransparent = async (
     .png()
     .toBuffer()) as Buffer;
 };
+
+/** Puts pictures next to each other on a see-through PNG. */
+export const joinPictures = async (
+  pictures: readonly { input: Buffer; left: number; top: number }[],
+  { width, height }: Size,
+): Promise<Buffer> =>
+  (await sharp({
+    create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .composite([...pictures])
+    .png()
+    .toBuffer()) as Buffer;
 
 export interface DrawnLayers {
   jpeg: Buffer;
