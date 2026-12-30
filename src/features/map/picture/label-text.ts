@@ -84,6 +84,30 @@ const readGlyphs = (data: ArrayBuffer): Map<number, Glyph> => {
   return new PbfReader(data).readFields(readFonts, new Map<number, Glyph>());
 };
 
+/** The files that were loaded, by address. They never change, and there are only a few. */
+const glyphFiles = new Map<string, Promise<Map<number, Glyph>>>();
+
+const isNotFound = (error: unknown): boolean =>
+  error instanceof MapFileError && error.status === 404;
+
+/** Loads a file of a font once. Its server stalls for some seconds at times, hence the second try. */
+const loadGlyphs = (url: string): Promise<Map<number, Glyph>> => {
+  const known = glyphFiles.get(url);
+  if (known !== undefined) return known;
+  const load = async (): Promise<Map<number, Glyph>> => {
+    try {
+      return readGlyphs(await fetchMapFile(url));
+    } catch (error) {
+      if (isNotFound(error)) throw error;
+      return readGlyphs(await fetchMapFile(url));
+    }
+  };
+  const glyphs = load();
+  glyphFiles.set(url, glyphs);
+  glyphs.catch(() => glyphFiles.delete(url));
+  return glyphs;
+};
+
 /**
  * Loads the letters some texts are written with.
  * @param urlTemplate the `glyphs` of the map's style
@@ -107,7 +131,7 @@ export const loadFonts = async (
       const url = urlTemplate
         .replace('{fontstack}', encodeURIComponent(font))
         .replace('{range}', `${first}-${first + 255}`);
-      return { font, glyphs: readGlyphs(await fetchMapFile(url)) };
+      return { font, glyphs: await loadGlyphs(url) };
     }),
   );
   const fonts = new Map<string, Map<number, Glyph>>();
@@ -117,8 +141,7 @@ export const loadFonts = async (
       // A font has no file for letters it does not know, like an emoji: no later try finds them.
       // The first block has the Latin letters, so without it the font itself is not there.
       const isFirstBlock = names[index]?.endsWith('/0') === true;
-      const isUnknown = file.reason instanceof MapFileError && file.reason.status === 404;
-      if (isFirstBlock || !isUnknown) missing++;
+      if (isFirstBlock || !isNotFound(file.reason)) missing++;
       continue;
     }
     const { font, glyphs } = file.value;

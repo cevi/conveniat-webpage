@@ -36,12 +36,7 @@ const logger = createLogger('map:tiles');
 const MAX_AGE_MS = 30_000;
 
 /** How long to wait with another try after the fonts did not load. */
-export const FONTS_RETRY_MS = 10_000;
-
-/** The fonts of the names could not be loaded, so a tile would lack them. */
-export class MissingFontsError extends Error {
-  override name = 'MissingFontsError';
-}
+const FONTS_RETRY_MS = 10_000;
 
 /** The corners of the area that has tiles. */
 export const tiledArea = (): { southWest: Position; northEast: Position } => {
@@ -82,17 +77,23 @@ export const tileRange = (resolution: Resolution): TileRange => {
   };
 };
 
+interface DrawnTile {
+  png: Buffer;
+  /** false if it may lack names, because their fonts did not load */
+  isComplete: boolean;
+}
+
 export interface CampMapTiles {
   /** changes with everything a tile shows, so a tile of one version never changes */
   version: string;
-  drawTile: (tile: { resolution: Resolution; column: number; row: number }) => Promise<Buffer>;
+  drawTile: (tile: { resolution: Resolution; column: number; row: number }) => Promise<DrawnTile>;
 }
 
 const layOut = async (
   places: readonly MapPlace[],
   resolution: Resolution,
   zoom: number,
-): Promise<LaidOutLayers['layers']> => {
+): Promise<LaidOutLayers> => {
   const images = new Map<string, MapImage>();
   const { layers, sources } = drawingOf(places, {
     allAreas: places.filter(({ isArea }) => isArea).map((place) => toArea(place)),
@@ -103,7 +104,7 @@ const layOut = async (
   const toPixel = (position: Position): ReturnType<typeof toGridPixel> =>
     toGridPixel(position, resolution);
   const { glyphs } = await loadGroundStyle();
-  const laidOut = await layOutLayers({
+  return layOutLayers({
     layers,
     sources: Object.fromEntries(
       Object.entries(sources).map(([id, features]) => [id, [toSourcePart(features, { toPixel })]]),
@@ -112,30 +113,37 @@ const layOut = async (
     glyphs: String(glyphs),
     zoom,
   });
-  if (laidOut.missing > 0) throw new MissingFontsError(`${laidOut.missing} files did not load`);
-  return laidOut.layers;
 };
 
 const createTiles = (version: string, places: readonly MapPlace[]): CampMapTiles => {
   const latitude = openingView().centre[1];
-  const layouts = new Map<Resolution, { layout: ReturnType<typeof layOut>; retryAt?: number }>();
+  const layouts = new Map<Resolution, { layout: ReturnType<typeof layOut>; retryAt: number }>();
   let emptyTile: Buffer | undefined;
 
   const layoutAt = (resolution: Resolution, zoom: number): ReturnType<typeof layOut> => {
     const known = layouts.get(resolution);
-    if (known !== undefined && Date.now() < (known.retryAt ?? Infinity)) return known.layout;
-    const layout = layOut(places, resolution, zoom);
-    layouts.set(resolution, { layout });
-    layout.catch((error: unknown) => {
-      layouts.set(resolution, { layout, retryAt: Date.now() + FONTS_RETRY_MS });
-      logger.warn('Laid out no tiles of the camp map', { error, 'map.resolution': resolution });
-    });
-    return layout;
+    if (known !== undefined && Date.now() < known.retryAt) return known.layout;
+    const entry = { layout: layOut(places, resolution, zoom), retryAt: Infinity };
+    layouts.set(resolution, entry);
+    const retryLater = (reason: Record<string, unknown>): void => {
+      entry.retryAt = Date.now() + FONTS_RETRY_MS;
+      logger.warn('Laid out the camp map without all of its names', {
+        ...reason,
+        'map.resolution': resolution,
+      });
+    };
+    entry.layout.then(
+      ({ missing }) => {
+        if (missing > 0) retryLater({ 'map.missing_files': missing });
+      },
+      (error: unknown) => retryLater({ error }),
+    );
+    return entry.layout;
   };
 
   return {
     version,
-    drawTile: async ({ resolution, column, row }): Promise<Buffer> => {
+    drawTile: async ({ resolution, column, row }): Promise<DrawnTile> => {
       const zoom = zoomOf(resolution, latitude);
       const part = {
         x: column * TILE_SIZE,
@@ -143,11 +151,15 @@ const createTiles = (version: string, places: readonly MapPlace[]): CampMapTiles
         width: TILE_SIZE,
         height: TILE_SIZE,
       };
-      const layers = layersWithin(await layoutAt(resolution, zoom), part);
+      const { layers: all, missing } = await layoutAt(resolution, zoom);
+      const isComplete = missing === 0;
+      const layers = layersWithin(all, part);
       const options = { definitions: BADGE_DEFINITIONS, zoom, part };
-      if (layers.length > 0) return drawTransparent(layers, options);
+      if (layers.length > 0) {
+        return { png: await drawTransparent(layers, options), isComplete };
+      }
       emptyTile ??= await drawTransparent([], options);
-      return emptyTile;
+      return { png: emptyTile, isComplete };
     },
   };
 };
