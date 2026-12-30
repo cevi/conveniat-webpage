@@ -8,12 +8,19 @@ import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 
 const logger = createLogger('trpc');
 
+/** What only Leitende may read, and what must be gone from a phone once they sign out. */
+const NEVER_STORED_PATHS = new Set(['schedule.getLeaderNotes', 'schedule.getLeaderNotesList']);
+
 const handleTrpcRequest = (request: Request): Promise<Response> =>
   fetchRequestHandler({
     endpoint: '/api/trpc',
     req: request,
     router: appRouter,
     createContext: createTRPCContext,
+    responseMeta: ({ info }) =>
+      info?.calls.some(({ path }) => NEVER_STORED_PATHS.has(path)) === true
+        ? { headers: new Headers({ 'Cache-Control': 'no-store' }) }
+        : {},
     onError: ({ path, error, req, ctx }) => {
       if (error.code === 'UNAUTHORIZED') {
         const cookieHeader = req.headers.get('cookie');

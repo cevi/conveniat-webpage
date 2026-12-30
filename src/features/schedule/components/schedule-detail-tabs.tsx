@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/buttons/button';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionLabel } from '@/components/ui/section-label';
 import type { LeaderNotes } from '@/features/schedule/api/viewer';
@@ -6,6 +7,7 @@ import type { CampScheduleEntryFrontendType } from '@/features/schedule/types/ty
 import { withClockTimes } from '@/features/schedule/utils/programme-utils';
 import { formatMinutesAsTime } from '@/features/schedule/utils/time-utils';
 import type { Locale } from '@/types/types';
+import { retryButtonTranslation } from '@/utils/shared-translations';
 import { cn } from '@/utils/tailwindcss-override';
 import { ChevronRight, CloudRain, FileText, Lock, ShieldCheck, Users } from 'lucide-react';
 import type React from 'react';
@@ -49,6 +51,31 @@ const LeadersOnlyNote: React.FC<{ locale: Locale }> = ({ locale }) => (
     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
     {programmeLabels.leadersOnly[locale]}
   </p>
+);
+
+/** Says that the leader tabs of a block could not be loaded, where they would be missing unseen. */
+export const LeaderNotesMissing: React.FC<{
+  reason: 'offline' | 'error';
+  onRetry: (() => void) | undefined;
+  locale: Locale;
+}> = ({ reason, onRetry, locale }) => (
+  <div
+    role="status"
+    className="bg-quiet flex items-center gap-3 rounded-[14px] px-3.5 py-3 text-[13px] text-green-700"
+  >
+    <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+    <div className="min-w-0 flex-1">
+      <p className="font-semibold text-green-900">{programmeLabels.leaderNotesMissing[locale]}</p>
+      <p>
+        {programmeLabels[reason === 'offline' ? 'leaderNotesOffline' : 'leaderNotesFailed'][locale]}
+      </p>
+    </div>
+    {reason === 'error' && (
+      <Button variant="outlined" size="touch" onClick={onRetry}>
+        {retryButtonTranslation[locale]}
+      </Button>
+    )}
+  </div>
 );
 
 type Steps = NonNullable<CampScheduleEntryFrontendType['steps']>;
