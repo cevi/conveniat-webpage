@@ -20,8 +20,8 @@ import {
   createLoginReportToken,
 } from '@/features/next-auth/login-audit/login-report-token';
 import {
-  PERSONAL_DATA_ADMIN_ROLES,
   Roles,
+  getAdminPanelGroupIds,
   getRoleGroupIds,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { LoginDetails } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
@@ -61,15 +61,20 @@ const deliveries = defineCounter<{ recipient: 'owner' | 'admin'; delivery: Deliv
 
 /** A login that just happened, with everything its entry and its notifications need. */
 export interface WatchedLogin extends SessionOwner {
+  /** the Cevi.DB groups of the person */
+  groupIds: readonly number[];
   origin: LoginOrigin;
   at: Date;
   /** the language the person used the site in */
   locale: Locale;
 }
 
-/** Whether a person's logins are watched for new devices and places. */
-export const isWatched = (roles: readonly string[]): boolean =>
-  PERSONAL_DATA_ADMIN_ROLES.some((role) => roles.includes(role));
+/**
+ * Whether a person's logins are watched for new devices and places: everybody who may open the
+ * admin panel, by a role or by a single entry a full admin gave their group.
+ */
+export const isWatched = (groupIds: readonly number[]): boolean =>
+  getAdminPanelGroupIds().some((groupId) => groupIds.includes(groupId));
 
 const isSameDevice = (seen: LoginDetails, origin: LoginOrigin): boolean =>
   seen.browser === origin.browser && seen.os === origin.os && seen.country === origin.country;
@@ -256,7 +261,7 @@ export const alertFullAdmins = async (
  */
 export const recordLogin = async (payload: Payload, login: WatchedLogin): Promise<void> => {
   try {
-    const watched = isWatched(login.roles);
+    const watched = isWatched(login.groupIds);
     const isNew = watched && (await isNewDeviceOrPlace(login.userId, login.origin));
     const eventId = await recordSessionEvent('login', login, {
       ...loginDetailsOf(login.origin),

@@ -88,7 +88,13 @@ export const auditLogin = (token: JWT): JWT => {
       import('payload'),
       import('@payload-config'),
     ]);
-    await recordLogin(await getPayload({ config }), { ...owner(), origin, at, locale });
+    await recordLogin(await getPayload({ config }), {
+      ...owner(),
+      groupIds: token.group_ids ?? [],
+      origin,
+      at,
+      locale,
+    });
   });
   return token;
 };

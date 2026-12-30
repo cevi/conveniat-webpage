@@ -78,7 +78,8 @@ device is new is decided on the families and the country, so a browser update or
 at home stays silent. The country comes from DB-IP's IP to Country Lite (CC BY 4.0), which the
 image fetches at build time; the report page names the source, as the licence asks.
 
-The logins of `PERSONAL_DATA_ADMIN_ROLES` are watched (`login-watch.ts`): one with a browser,
+The logins of everybody who may open the admin panel are watched (`login-watch.ts`, by
+`getAdminPanelGroupIds`, so a group given a single entry counts too): one with a browser,
 system or country not seen from that person in 90 days is pushed to them, mailed when no device
 takes pushes, never through the queue of background mail and at most three times a day. The mail
 and the page of its link show the IP address, so the person can recognise their own network. The

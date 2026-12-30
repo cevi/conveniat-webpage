@@ -4,6 +4,9 @@ import type { Payload } from 'payload';
 
 const FULL_ADMIN_GROUP = 541;
 const WEB_CORE_GROUP = 105;
+const MATERIAL_GROUP = 230;
+/** a group a full admin gave a single collection */
+const GIVEN_ENTRY_GROUP = 377;
 
 const mockEnvironment = {
   APP_HOST_URL: 'https://conveniat27.example',
@@ -13,7 +16,7 @@ const mockEnvironment = {
   CEVIDB_GROUP_TRANSLATION_TEAM: [],
   CEVIDB_GROUP_PROGRAM_TEAM: [],
   BILLING_ADMIN_GROUP_ID: [],
-  CEVIDB_GROUP_MATERIAL_TEAM: [],
+  CEVIDB_GROUP_MATERIAL_TEAM: [MATERIAL_GROUP],
   CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [],
   CEVIDB_GROUP_REGION_MANAGERS: [],
   CEVIDB_GROUP_EMERGENCY_CENTER: [],
@@ -32,7 +35,7 @@ jest.mock('@payload-config', () => ({}), { virtual: true });
 jest.mock('server-only', () => ({}));
 jest.mock('@/features/payload-cms/payload-cms/access-rules/access-grants', () => ({
   getGroupIdsGivenRole: (): number[] => [],
-  getGroupIdsGivenEntries: (): number[] => [],
+  getGroupIdsGivenEntries: (): number[] => [GIVEN_ENTRY_GROUP],
 }));
 
 interface StoredEvent {
@@ -142,6 +145,7 @@ const loginOf = (overrides: Partial<WatchedLogin> = {}): WatchedLogin => ({
   userId: 'editor-1',
   userName: 'Pia Muster',
   roles: ['web-core-team'],
+  groupIds: [WEB_CORE_GROUP],
   sessionId: 'session-1',
   origin: FIREFOX_WINDOWS,
   at: AFTERNOON,
@@ -295,11 +299,35 @@ describe('recordLogin', () => {
     expect(pushedTo()).toEqual(['admin-1', 'admin-2']);
   });
 
-  it('records the logins of somebody without admin rights and never tells anybody', async () => {
-    await recordLogin(payload, loginOf({ roles: [] }));
+  it.each([
+    ['the material team', MATERIAL_GROUP],
+    ['a group given a single collection', GIVEN_ENTRY_GROUP],
+  ])('watches %s, who may open the admin panel too', async (_name, groupId) => {
+    mockWithDevice.add('editor-1');
+    await recordLogin(payload, loginOf({ roles: [], groupIds: [groupId] }));
     await recordLogin(
       payload,
-      loginOf({ roles: [], sessionId: 'session-2', origin: { ...FIREFOX_WINDOWS, country: 'DE' } }),
+      loginOf({
+        roles: [],
+        groupIds: [groupId],
+        sessionId: 'session-2',
+        origin: { ...FIREFOX_WINDOWS, browser: 'Chrome' },
+      }),
+    );
+
+    expect(pushedTo()).toEqual(['editor-1']);
+  });
+
+  it('records the logins of somebody who may not open the admin panel and never tells anybody', async () => {
+    await recordLogin(payload, loginOf({ roles: [], groupIds: [] }));
+    await recordLogin(
+      payload,
+      loginOf({
+        roles: [],
+        groupIds: [],
+        sessionId: 'session-2',
+        origin: { ...FIREFOX_WINDOWS, country: 'DE' },
+      }),
     );
 
     expect(loginEvents()).toHaveLength(2);

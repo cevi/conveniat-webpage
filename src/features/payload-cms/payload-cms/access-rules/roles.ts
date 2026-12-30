@@ -272,13 +272,6 @@ export const ADMIN_PANEL_ROLES: Roles[] = [
 export const BILLING_ROLES: Roles[] = [Roles.BillingTeam];
 
 /**
- * Who reads data about people in the admin panel: the editors and the billing team. Their logins
- * are watched, and a login from a device or a place not seen before is told to them, see
- * `login-watch.ts`.
- */
-export const PERSONAL_DATA_ADMIN_ROLES: Roles[] = [...EDITOR_ROLES, Roles.BillingTeam];
-
-/**
  * Who runs the material depot: the material team and the full admins. Checked on the tRPC side
  * with the session user for the app, and by the depot setup in the admin panel, which is the
  * only admin page the material team may open.
