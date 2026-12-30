@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.83.0](https://github.com/cevi/conveniat-webpage/compare/v1.82.1...v1.83.0) (2026-12-30)
+
+
+### Features
+
+* **admin:** the enrolled people of a shift are easier to manage ([a14cea5](https://github.com/cevi/conveniat-webpage/commit/a14cea5130ef7a9f0799757fcd7f9f702fce4ccb))
+
+
+### Bug Fixes
+
+* **deps:** patch the open security advisories ([2da2c99](https://github.com/cevi/conveniat-webpage/commit/2da2c995684579880c93c746046ce6422a3866f8))
+
 ## [1.82.1](https://github.com/cevi/conveniat-webpage/compare/v1.82.0...v1.82.1) (2026-12-30)
 
 
