@@ -72,6 +72,50 @@ test.describe('Offline Schedule Details', () => {
     await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
   });
 
+  test('should say how old the programme is offline, also once the query cache has expired', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/app/schedule');
+    await waitForServiceWorker(page);
+    await page.goto('/app/schedule');
+    await expect(scheduleListEntry(page)).toBeVisible();
+    await waitForPersisted(page, 'schedule.getScheduleEntries');
+    await expect(page.getByText(/^Stand: /)).toHaveCount(0);
+
+    await context.setOffline(true);
+    await cutTrpc(context);
+
+    await page.goto('/app/schedule');
+    await expect(page.getByText(/^Stand: (heute|gestern), \d\d:\d\d$/)).toBeVisible();
+    await scheduleListEntry(page).click();
+    await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
+    await expect(page.getByText(/^Stand: (heute|gestern), \d\d:\d\d$/).last()).toBeInViewport();
+
+    // a phone not opened for longer than the query cache lasts has only the copy left; from a
+    // page without the app, which would write its cache back
+    await page.goto('/manifest.webmanifest');
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('conveniat-db');
+          open.addEventListener('error', () => reject(new Error('no database')));
+          open.addEventListener('success', () => {
+            const write = open.result.transaction('keyval', 'readwrite');
+            write.objectStore('keyval').delete('conveniat-query-cache-idb');
+            write.addEventListener('complete', () => {
+              open.result.close();
+              resolve();
+            });
+          });
+        }),
+    );
+    await page.goto('/app/schedule');
+    await expect(scheduleListEntry(page)).toBeVisible();
+    await expect(page.getByText(/^Stand: (heute|gestern), \d\d:\d\d$/)).toBeVisible();
+  });
+
   test('should open the list offline when only the page of a block was saved', async ({
     page,
     context,

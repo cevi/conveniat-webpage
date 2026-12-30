@@ -28,7 +28,10 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/hooks/use-current-locale', () => ({
   useCurrentLocale: (): string => 'de',
 }));
-jest.mock('@/hooks/use-online-status', () => ({ recheckNetwork: jest.fn() }));
+jest.mock('@/hooks/use-online-status', () => ({
+  recheckNetwork: jest.fn(),
+  useOnlineStatus: (): boolean => true,
+}));
 
 // the app shell and the parts of the page that have data of their own
 jest.mock('@/components/header/hide-header-context', () => ({

@@ -1,6 +1,7 @@
 'use client';
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import { SetHideHeader } from '@/components/header/hide-header-context';
+import { OfflineBanner } from '@/components/offline-banner';
 import { Button } from '@/components/ui/buttons/button';
 import { floatingButtonClassName } from '@/components/ui/buttons/floating-button';
 import { ShareLinkButton } from '@/components/ui/buttons/share-link-button';
@@ -14,6 +15,7 @@ import { ScheduleDetailSkeleton } from '@/features/schedule/components/schedule-
 import { ScheduleEditHeaderActions } from '@/features/schedule/components/schedule-edit-header-actions';
 import { useForgetDeletedEntry } from '@/features/schedule/hooks/use-forget-deleted-entry';
 import { useLeaderNotes } from '@/features/schedule/hooks/use-leader-notes';
+import { useProgrammeAgeText } from '@/features/schedule/hooks/use-programme-age-text';
 import { useScheduleEdit } from '@/features/schedule/hooks/use-schedule-edit';
 import { useScheduleScope } from '@/features/schedule/hooks/use-schedule-scope';
 import {
@@ -173,6 +175,8 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       (directGetById as unknown as CampScheduleEntry | undefined) ??
       (listCachedEntry as unknown as CampScheduleEntry | undefined) ??
       (cachedEntry as unknown as CampScheduleEntry | undefined));
+
+  const ageText = useProgrammeAgeText(locale, id);
 
   // 4. Get course status for admin check
   const { data: courseStatus } = useQuery(
@@ -354,8 +358,11 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
 
       {/* Fills the screen above the bottom navigation, which stays */}
       <div className={containerClassName}>
+        {/* on a phone the page covers the app's banner, a desktop shows that one */}
+        <OfflineBanner locale={locale} note={ageText} className="xl:hidden" />
+
         {/* Floating over the map: the way back on the left, sharing and the star on the right */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between p-3 [&>*]:pointer-events-auto">
+        <div className="pointer-events-none absolute inset-x-0 top-(--offline-banner-height,0px) z-20 flex items-start justify-between p-3 [&>*]:pointer-events-auto">
           {/* holds the place of the way back, so the actions stay on the right */}
           {backButton ?? <span />}
           <ScheduleEditHeaderActions
