@@ -1,9 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 /**
  * A hook to manage a single search parameter in the URL with conditional history synchronization.
  * It uses pushState only when transitioning from no value to having a value,
  * and replaceState for all subsequent changes.
+ *
+ * Next.js keeps a page that was left and shows it again with its old value, while the address
+ * may already name a new one. Then the address wins, and no history entry is added.
  */
 export const useQueryState = (
   key: string,
@@ -11,6 +14,9 @@ export const useQueryState = (
   onChange: (newValue: string | undefined) => void,
   enabled: boolean = true,
 ): void => {
+  /** The value of the last sync; the same one again means the page is only shown again. */
+  const syncedValue = useRef<{ value: string | undefined }>(undefined);
+
   // Effect 1: Read initial value from URL on mount
   useEffect(() => {
     if (!enabled) return;
@@ -30,10 +36,15 @@ export const useQueryState = (
     const url = new URL(globalThis.location.href);
     const currentValue = url.searchParams.get(key);
     const newValue = value;
+    const isShownAgain = syncedValue.current !== undefined && syncedValue.current.value === value;
+    syncedValue.current = { value };
 
     // an absent parameter is `null` here and `undefined` in the value: both mean none. Unequal,
     // they rewrote an unchanged address on every mount, which cancelled a tab tapped meanwhile.
     if ((newValue ?? '') === (currentValue ?? '')) return;
+
+    // the effect above has just read the new value, and it arrives with the next render
+    if (isShownAgain && currentValue !== null && currentValue !== '') return;
 
     if (newValue !== undefined && newValue !== '') {
       url.searchParams.set(key, newValue);
@@ -44,7 +55,7 @@ export const useQueryState = (
     const isNewSelection =
       (currentValue === null || currentValue === '') && newValue !== undefined && newValue !== '';
 
-    if (isNewSelection) {
+    if (isNewSelection && !isShownAgain) {
       globalThis.history.pushState({}, '', url.toString());
     } else {
       globalThis.history.replaceState({}, '', url.toString());
