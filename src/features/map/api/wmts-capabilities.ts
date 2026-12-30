@@ -13,13 +13,13 @@ const MATRIX_SET = 'ch.swisstopo.2056';
 /** Meters per pixel to the scale of a map, with the pixel of 0.28 mm the standard counts with. */
 const PIXEL_METERS = 0.000_28;
 
-const layerTitle: StaticTranslationString = {
+export const layerTitle: StaticTranslationString = {
   de: 'conveniat27 Lagerplatz',
   fr: 'Terrain de camp conveniat27',
   en: 'conveniat27 campsite',
 };
 
-const layerAbstract: StaticTranslationString = {
+export const layerAbstract: StaticTranslationString = {
   de: 'Die Orte und Bereiche auf dem Lagerplatz des conveniat27.',
   fr: 'Les lieux et les zones sur le terrain de camp de conveniat27.',
   en: 'The places and areas on the conveniat27 campsite.',

@@ -40,11 +40,15 @@ export const toLv95 = ([longitude, latitude]: Position): [east: number, north: n
   ];
 };
 
+/** From Swiss coordinates to the pixel of the grid at a resolution. */
+export const lv95ToGridPixel = (
+  [east, north]: readonly [east: number, north: number],
+  resolution: number,
+): Point => ({ x: (east - GRID.west) / resolution, y: (GRID.north - north) / resolution });
+
 /** From a position to the pixel of the grid at a resolution. */
-export const toGridPixel = (position: Position, resolution: Resolution): Point => {
-  const [east, north] = toLv95(position);
-  return { x: (east - GRID.west) / resolution, y: (GRID.north - north) / resolution };
-};
+export const toGridPixel = (position: Position, resolution: number): Point =>
+  lv95ToGridPixel(toLv95(position), resolution);
 
 /** How many tiles the whole grid has at a resolution. */
 export const gridSize = (resolution: Resolution): { columns: number; rows: number } => ({
@@ -53,5 +57,5 @@ export const gridSize = (resolution: Resolution): { columns: number; rows: numbe
 });
 
 /** The zoom level of MapLibre that shows a place as large as a resolution does. */
-export const zoomOf = (resolution: Resolution, latitude: number): number =>
+export const zoomOf = (resolution: number, latitude: number): number =>
   Math.log2((EQUATOR * Math.cos((latitude * Math.PI) / 180)) / (worldSize(0) * resolution));

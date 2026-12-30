@@ -226,7 +226,7 @@ export const environmentVariables = createEnv({
       .transform((value) => value === 'true')
       .default(false),
 
-    /** the places of the camp map as a WMTS for other maps, like map.geo.admin.ch */
+    /** the places of the camp map as a WMTS and a WMS for other maps, like map.geo.admin.ch */
     FEATURE_ENABLE_CAMP_MAP_WMTS: z
       .string()
       .transform((value) => value === 'true')
