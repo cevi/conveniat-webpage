@@ -66,7 +66,7 @@ describe('McpConnectorInstructions', () => {
     expect(screen.getByText('Keine. Hake mindestens eine Berechtigung an.')).toBeInTheDocument();
   });
 
-  it('fills a freshly generated key into the header value and the command', () => {
+  it('fills a freshly generated key into the header value and what the clients need to copy', () => {
     mockDocumentId = undefined;
     formFields = { apiKey: { value: 'new-key' } };
     render(<McpConnectorInstructions />);
@@ -77,6 +77,9 @@ describe('McpConnectorInstructions', () => {
         'claude mcp add --transport http cms https://cms.example/api/mcp --header "Authorization: Bearer new-key"',
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText(/^\[mcp_servers\.cms\]/, { selector: 'code' }).textContent).toBe(
+      '[mcp_servers.cms]\nurl = "https://cms.example/api/mcp"\nhttp_headers = { Authorization = "Bearer new-key" }',
+    );
     expect(screen.queryByLabelText('API-Schlüssel einsetzen')).not.toBeInTheDocument();
   });
 

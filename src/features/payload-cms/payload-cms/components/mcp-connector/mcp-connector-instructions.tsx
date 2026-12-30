@@ -62,55 +62,127 @@ const reconnectText: StaticTranslationString = {
   fr: 'Le client lit les outils à la connexion. Reconnectez-le après avoir modifié les capacités.',
 };
 
+const examplesTitle: StaticTranslationString = {
+  de: 'Beispiele: So schreibst du im Chat',
+  en: 'Examples: what to write in the chat',
+  fr: 'Exemples : comment écrire dans le chat',
+};
+const examplesNote: StaticTranslationString = {
+  de: 'Seiten, Formulare und Helfende Jobs bleiben Entwürfe, bis jemand sie veröffentlicht. Auf der Lagerplatzkarte gilt jede Änderung sofort. Personendaten sieht der Client nicht.',
+  en: 'Pages, forms and helper jobs stay drafts until somebody publishes them. On the camp map every change is live at once. The client sees no personal data.',
+  fr: 'Les pages, les formulaires et les jobs de bénévoles restent des brouillons jusqu’à ce que quelqu’un les publie. Sur la carte du camp, chaque modification est visible tout de suite. Le client ne voit aucune donnée personnelle.',
+};
+
+const examples: { goal: StaticTranslationString; prompt: StaticTranslationString }[] = [
+  {
+    goal: { de: 'Prüfen, ob es klappt', en: 'Check that it works', fr: 'Vérifier que ça marche' },
+    prompt: {
+      de: '«Welche Helfenden Jobs gibt es? Ändere nichts.»',
+      en: '“Which helper jobs are there? Do not change anything.”',
+      fr: '« Quels jobs de bénévoles existe-t-il ? Ne change rien. »',
+    },
+  },
+  {
+    goal: { de: 'Neu anlegen', en: 'Create something', fr: 'Créer' },
+    prompt: {
+      de: '«Erstelle einen Helfenden-Job für den Aufbau, 12. bis 16. Juli, höchstens 10 Personen. Frag nach, wenn etwas fehlt.»',
+      en: '“Create a helper job for the set-up, 12 to 16 July, at most 10 people. Ask me if something is missing.”',
+      fr: '« Crée un job de bénévoles pour le montage, du 12 au 16 juillet, 10 personnes au maximum. Demande-moi s’il manque quelque chose. »',
+    },
+  },
+  {
+    goal: { de: 'Übersetzen', en: 'Translate', fr: 'Traduire' },
+    prompt: {
+      de: '«Übersetze den Job Küche: Zmorge vorbereiten auf Französisch. Lass es als Entwurf.»',
+      en: '“Translate the job Kitchen: preparing breakfast into French. Leave it as a draft.”',
+      fr: '« Traduis le job Cuisine : préparer le petit-déjeuner en allemand. Laisse-le en brouillon. »',
+    },
+  },
+  {
+    goal: { de: 'Karte ändern', en: 'Change the map', fr: 'Modifier la carte' },
+    prompt: {
+      de: '«Trinkwasser 3 steht 60 Meter weiter östlich. Zeig es mir zuerst auf der Karte.»',
+      en: '“Drinking water 3 is 60 metres further east. Show it to me on the map first.”',
+      fr: '« Eau potable 3 se trouve 60 mètres plus à l’est. Montre-le-moi d’abord sur la carte. »',
+    },
+  },
+];
+
 interface ClientInstructions {
   name: string;
   steps: Record<keyof StaticTranslationString, string[]>;
+  /** what the client needs as text to copy, below the steps */
+  snippet?: (url: string, headerValue: string) => string;
+  isOpen?: boolean;
 }
 
 const clients: ClientInstructions[] = [
   {
-    name: 'ChatGPT',
+    name: 'Claude',
+    isOpen: true,
     steps: {
       de: [
-        'Öffne chatgpt.com/plugins, klicke auf das Plus und füge einen benutzerdefinierten MCP-Server hinzu.',
-        'Gib dem Konnektor einen Namen und trage die Konnektor-URL ein.',
-        'Wähle bei der Authentifizierung den API-Schlüssel als Bearer-Token und füge ihn ein. Fehlt diese Option in deinem Konto, richte den Server in der ChatGPT-Desktop-App unter Einstellungen > MCP-Server als «Streamable HTTP» ein.',
-        'Bestätige den Risikohinweis, erstelle das Plugin und füge es hinzu. Sobald «Verbunden» steht, müssen dort dieselben Tools wie hier erscheinen.',
-        'Tippe im Chat @ und wähle den Konnektor aus.',
+        'Öffne claude.ai/customize/connectors, klicke auf «+ Add» und «Add custom connector».',
+        'Trage die Konnektor-URL ein und klicke auf «Continue».',
+        'Wähle bei «Sign-in method» «API key», füge den Schlüssel ein und wähle bei «Send as» «Authorization: Bearer».',
+        'Klicke auf «Add». Schalte den Konnektor im Chat unter «+» und «Connectors» ein.',
       ],
       en: [
-        'Open chatgpt.com/plugins, click the plus and add a custom MCP server.',
-        'Give the connector a name and enter the connector URL.',
-        'For authentication, choose the API key as a bearer token and paste the key. If your account does not offer this, set the server up in the ChatGPT desktop app under Settings > MCP servers as “Streamable HTTP”.',
-        'Confirm the risk warning, create the plugin and install it. Once it says connected, it must list the same tools as here.',
-        'Type @ in the chat and select the connector.',
+        'Open claude.ai/customize/connectors, click “+ Add” and “Add custom connector”.',
+        'Enter the connector URL and click “Continue”.',
+        'Choose “API key” as the “Sign-in method”, paste the key and choose “Authorization: Bearer” under “Send as”.',
+        'Click “Add”. Switch the connector on in the chat under “+” and “Connectors”.',
       ],
       fr: [
-        'Ouvrez chatgpt.com/plugins, cliquez sur le plus et ajoutez un serveur MCP personnalisé.',
-        'Donnez un nom au connecteur et saisissez l’URL du connecteur.',
-        'Pour l’authentification, choisissez la clé API comme jeton Bearer et collez la clé. Si votre compte ne le propose pas, configurez le serveur dans l’app de bureau ChatGPT sous Paramètres > Serveurs MCP en « Streamable HTTP ».',
-        'Confirmez l’avertissement, créez le plugin et ajoutez-le. Une fois connecté, il doit afficher les mêmes outils qu’ici.',
-        'Tapez @ dans le chat et sélectionnez le connecteur.',
+        'Ouvrez claude.ai/customize/connectors, cliquez sur « + Add » puis « Add custom connector ».',
+        'Saisissez l’URL du connecteur et cliquez sur « Continue ».',
+        'Sous « Sign-in method », choisissez « API key », collez la clé et choisissez « Authorization: Bearer » sous « Send as ».',
+        'Cliquez sur « Add ». Activez le connecteur dans le chat sous « + » et « Connectors ».',
       ],
     },
   },
   {
-    name: 'Claude',
+    name: 'ChatGPT',
     steps: {
       de: [
-        'Öffne claude.ai/customize/connectors und füge einen benutzerdefinierten Connector hinzu.',
-        'Gib ihm einen Namen und trage die Konnektor-URL ein.',
-        'Wähle «Keine Anmeldung» und füge unter «Request-Header» den Header authorization mit dem Wert von oben hinzu. Fehlt dieser Abschnitt, ist er für dein Konto noch nicht freigeschaltet; nimm dann Claude Code.',
+        'Das geht nur in der ChatGPT-App am Computer: Im Browser und auf dem Handy nimmt ChatGPT keinen API-Schlüssel an.',
+        'Öffne die Datei .codex/config.toml in deinem Benutzerordner mit einem Texteditor, oder erstelle sie, und füge am Ende den Text unten ein. Der Schlüssel steht danach lesbar in dieser Datei.',
+        'Starte die App neu. Im Chat zeigt /mcp, ob «cms» verbunden ist.',
       ],
       en: [
-        'Open claude.ai/customize/connectors and add a custom connector.',
-        'Give it a name and enter the connector URL.',
-        'Choose “No sign-in” and, under “Request headers”, add the header authorization with the value from above. If that section is missing, your account does not have it yet; use Claude Code instead.',
+        'This only works in the ChatGPT app on a computer: in the browser and on the phone, ChatGPT takes no API key.',
+        'Open the file .codex/config.toml in your user folder with a text editor, or create it, and paste the text below at the end. The key can then be read in that file.',
+        'Restart the app. In the chat, /mcp shows whether “cms” is connected.',
       ],
       fr: [
-        'Ouvrez claude.ai/customize/connectors et ajoutez un connecteur personnalisé.',
-        'Donnez-lui un nom et saisissez l’URL du connecteur.',
-        'Choisissez « Pas de connexion » et ajoutez sous « En-têtes de requête » l’en-tête authorization avec la valeur ci-dessus. Si cette section manque, votre compte n’y a pas encore accès ; utilisez alors Claude Code.',
+        'Cela ne marche que dans l’app ChatGPT sur ordinateur : dans le navigateur et sur le téléphone, ChatGPT n’accepte pas de clé API.',
+        'Ouvrez le fichier .codex/config.toml de votre dossier utilisateur avec un éditeur de texte, ou créez-le, et collez le texte ci-dessous à la fin. La clé est ensuite lisible dans ce fichier.',
+        'Redémarrez l’app. Dans le chat, /mcp indique si « cms » est connecté.',
+      ],
+    },
+    snippet: (url, headerValue) =>
+      `[mcp_servers.cms]\nurl = "${url}"\nhttp_headers = { Authorization = "${headerValue}" }`,
+  },
+  {
+    name: 'Gemini',
+    steps: {
+      de: [
+        'Die Gemini-App nimmt in der Schweiz keine eigenen Server an. Installiere Antigravity, Googles Programm für den Computer (antigravity.google).',
+        'Klicke unter «Plugins» > «Installed» bei «MCP Servers» auf «+» und «+ Custom». Fehlt der Abschnitt, stelle unter «Settings» > «General» das «Interface Layout» auf «Software Engineering».',
+        'Trage die Konnektor-URL ein und klicke auf «Continue».',
+        'Klicke unter «Other options» auf «+ Add extra header», trage den Header Authorization mit dem Wert von oben ein und klicke auf «Add».',
+      ],
+      en: [
+        'The Gemini app takes no custom servers in Switzerland. Install Antigravity, Google’s program for the computer (antigravity.google).',
+        'Under “Plugins” > “Installed”, click “+” and “+ Custom” at “MCP Servers”. If that section is missing, set the “Interface Layout” to “Software Engineering” under “Settings” > “General”.',
+        'Enter the connector URL and click “Continue”.',
+        'Under “Other options”, click “+ Add extra header”, enter the header Authorization with the value from above and click “Add”.',
+      ],
+      fr: [
+        'L’app Gemini n’accepte pas de serveurs personnalisés en Suisse. Installez Antigravity, le programme de Google pour ordinateur (antigravity.google).',
+        'Sous « Plugins » > « Installed », cliquez sur « + » puis « + Custom » à côté de « MCP Servers ». Si cette section manque, réglez « Interface Layout » sur « Software Engineering » sous « Settings » > « General ».',
+        'Saisissez l’URL du connecteur et cliquez sur « Continue ».',
+        'Sous « Other options », cliquez sur « + Add extra header », saisissez l’en-tête Authorization avec la valeur ci-dessus et cliquez sur « Add ».',
       ],
     },
   },
@@ -121,6 +193,8 @@ const clients: ClientInstructions[] = [
       en: ['Copy this command and run it in a terminal:'],
       fr: ['Copiez cette commande et exécutez-la dans un terminal :'],
     },
+    snippet: (url, headerValue) =>
+      `claude mcp add --transport http cms ${url} --header "Authorization: ${headerValue}"`,
   },
 ];
 
@@ -145,13 +219,13 @@ const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, ch
 
 const Copyable: React.FC<{ value: string }> = ({ value }) => (
   <span className="flex items-start gap-2">
-    <code className="min-w-0 break-all">{value}</code>
+    <code className="min-w-0 break-all whitespace-pre-wrap">{value}</code>
     <CopyToClipboard value={value} />
   </span>
 );
 
 /**
- * Explains on an MCP API key how to enter it in ChatGPT, Claude and Claude Code, with the
+ * Explains on an MCP API key how to enter it in each client and what to write in the chat, with the
  * connector URL of this deployment, the key as long as it is known, and the tools it currently offers.
  */
 const McpConnectorInstructions: React.FC = () => {
@@ -175,7 +249,6 @@ const McpConnectorInstructions: React.FC = () => {
   const knownKey =
     typeof generatedKey === 'string' && generatedKey !== '' ? generatedKey : pastedKey.trim();
   const headerValue = `Bearer ${knownKey === '' ? KEY_PLACEHOLDER : knownKey}`;
-  const command = `claude mcp add --transport http cms ${url} --header "Authorization: ${headerValue}"`;
 
   return (
     <section className="field-type mt-8 mb-8">
@@ -209,8 +282,18 @@ const McpConnectorInstructions: React.FC = () => {
       </dl>
       <p className="m-0 mb-4 text-(--theme-elevation-500)">{reconnectText[locale]}</p>
       <div className="flex flex-col gap-3">
-        {clients.map(({ name, steps }) => (
-          <Collapsible key={name} header={name} initCollapsed>
+        <Collapsible header={examplesTitle[locale]}>
+          <dl className="m-0 mb-2 grid gap-x-6 gap-y-2 sm:grid-cols-[max-content_1fr]">
+            {examples.map(({ goal, prompt }) => (
+              <Row key={goal.en} label={goal[locale]}>
+                {prompt[locale]}
+              </Row>
+            ))}
+          </dl>
+          <p className="m-0 text-(--theme-elevation-500)">{examplesNote[locale]}</p>
+        </Collapsible>
+        {clients.map(({ name, steps, snippet, isOpen }) => (
+          <Collapsible key={name} header={name} initCollapsed={isOpen !== true}>
             <ol className="m-0 list-decimal pl-6">
               {steps[locale].map((step) => (
                 <li key={step} className="mb-2">
@@ -218,7 +301,7 @@ const McpConnectorInstructions: React.FC = () => {
                 </li>
               ))}
             </ol>
-            {name === 'Claude Code' && <Copyable value={command} />}
+            {snippet !== undefined && <Copyable value={snippet(url, headerValue)} />}
           </Collapsible>
         ))}
       </div>
