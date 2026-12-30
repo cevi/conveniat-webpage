@@ -1,4 +1,4 @@
-import { fetchMapFile } from '@/features/map/picture/map-features';
+import { fetchMapFile, MapFileError } from '@/features/map/picture/map-features';
 import type { Point, Size } from '@/features/map/picture/projection';
 import type { Color } from '@maplibre/maplibre-gl-style-spec';
 import { PbfReader } from 'pbf';
@@ -113,7 +113,9 @@ export const loadFonts = async (
   let missing = 0;
   for (const file of files) {
     if (file.status === 'rejected') {
-      missing++;
+      // a font has no file for letters it does not know, like an emoji: no later try finds them
+      const isUnknown = file.reason instanceof MapFileError && file.reason.status === 404;
+      if (!isUnknown) missing++;
       continue;
     }
     const { font, glyphs } = file.value;

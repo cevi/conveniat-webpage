@@ -20,10 +20,19 @@ export interface SourcePart {
 
 const TIMEOUT_MS = 8000;
 
+/** The server of the map's ground answered, and not with the file. */
+export class MapFileError extends Error {
+  override name = 'MapFileError';
+
+  constructor(readonly status: number) {
+    super(`The map file answered with ${status}`);
+  }
+}
+
 /** Loads a file of the map's ground, which has to be there soon or not at all. */
 export const fetchMapFile = async (url: string): Promise<ArrayBuffer> => {
   const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`The map file answered with ${response.status}`);
+  if (!response.ok) throw new MapFileError(response.status);
   return response.arrayBuffer();
 };
 
@@ -112,7 +121,7 @@ const TYPES = { Point: 1, Polygon: 3 } as const;
 /** The features of a GeoJSON source, as the app gives them to its map. */
 export const toSourcePart = (
   features: readonly GeoJSON.Feature<GeoJSON.Point | GeoJSON.Polygon>[],
-  { toPixel }: Projection,
+  { toPixel }: Pick<Projection, 'toPixel'>,
 ): SourcePart => {
   const all = features.map(({ geometry, properties }) => ({
     type: TYPES[geometry.type],
