@@ -54,7 +54,7 @@ export interface UseOfflineDownloadResult {
  * pages called a user who only browsed a few pages "downloaded", and turned a deleted download
  * back on after a handful of page loads.
  */
-const isDownloadDone = async (): Promise<boolean> => {
+export const isDownloadDone = async (): Promise<boolean> => {
   try {
     const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
     return (await statusCache.match(OFFLINE_ENABLED_FLAG)) !== undefined;
