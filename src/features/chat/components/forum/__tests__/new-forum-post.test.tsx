@@ -1,13 +1,17 @@
 /**
  * @jest-environment jsdom
  */
+import { Toaster } from '@/components/ui/toast';
 import { NewForumPost } from '@/features/chat/components/forum/new-forum-post';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type React from 'react';
+import { Activity } from 'react';
 
 const createPost = jest.fn<unknown, [unknown]>();
 const replace = jest.fn();
 let address: string;
+let pathname: string;
 let postsHere: unknown[];
 let isOnline: boolean;
 
@@ -18,12 +22,21 @@ jest.mock('@/components/header/hide-header-context', () => ({ SetHideHeader: ():
 jest.mock('@/components/footer/hide-footer-context', () => ({
   AppFooterController: (): null => null,
 }));
+// the composer as far as this page is concerned: it can be written in and sent
 jest.mock('@/features/chat/components/forum/forum-composer', () => ({
-  ForumComposer: (): string => 'Neuer Beitrag',
+  ForumComposer: ({ onSent }: { onSent: () => void }): React.ReactNode => (
+    <>
+      <input aria-label="Neuer Beitrag" />
+      <button type="button" onClick={onSent}>
+        Veröffentlichen
+      </button>
+    </>
+  ),
 }));
 jest.mock('next/navigation', () => ({
   useRouter: (): object => ({ replace, back: jest.fn() }),
   useSearchParams: (): URLSearchParams => new URLSearchParams(address),
+  usePathname: (): string => pathname,
 }));
 jest.mock(
   '@/trpc/client',
@@ -34,7 +47,14 @@ jest.mock(
 const atToilet =
   'report=1&kind=PROBLEM&lng=8.301&lat=46.502&annotation=wc-nord&label=WC-Anlage+Nord';
 
-const openPage = (parameters: string): void => {
+interface Page {
+  /** another page is open, and Next.js keeps this one hidden */
+  leave: () => void;
+  /** the page is open again, at this address */
+  open: (parameters: string) => void;
+}
+
+const openPage = (parameters: string): Page => {
   address = parameters;
   const topics = [{ id: 'topic', name: 'Platz & Infrastruktur', isAdmin: false }];
   const settings = { moderationRequired: false };
@@ -47,7 +67,29 @@ const openPage = (parameters: string): void => {
   });
   queryClient.setQueryData(trpc.forum.getForumTopicList.queryKey({}), topics as never);
   queryClient.setQueryData(trpc.forum.getForumSettings.queryKey({}), settings as never);
-  render(<NewForumPost />, { wrapper });
+  // Next.js keeps a page that was left, hidden
+  const pageIn = (mode: 'visible' | 'hidden'): React.ReactElement => (
+    <>
+      <Activity mode={mode}>
+        <NewForumPost />
+      </Activity>
+      <Toaster locale="de" />
+    </>
+  );
+  const { rerender } = render(pageIn('visible'), { wrapper });
+  return {
+    leave: (): void => {
+      // the address of the map, which a hidden page reads as well
+      pathname = '/app/map';
+      address = 'pickForum=1&lng=8.4&lat=46.6';
+      rerender(pageIn('hidden'));
+    },
+    open: (next): void => {
+      pathname = '/app/forum/new';
+      address = next;
+      rerender(pageIn('visible'));
+    },
+  };
 };
 
 const problemField = (): HTMLElement => screen.getByRole('textbox', { name: 'Was ist los?' });
@@ -69,6 +111,7 @@ beforeEach(() => {
   sessionStorage.clear();
   postsHere = [];
   isOnline = true;
+  pathname = '/app/forum/new';
   createPost.mockImplementation(() => ({ id: 'new-post', pending: false }));
 });
 
@@ -77,9 +120,66 @@ describe('a new post', () => {
     'is written in the composer for "%s"',
     (parameters) => {
       openPage(parameters);
-      expect(screen.getByText('Neuer Beitrag')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Neuer Beitrag' })).toBeInTheDocument();
     },
   );
+});
+
+describe('a page that was left and is opened again', () => {
+  const atShowers = 'report=1&kind=PROBLEM&lng=8.302&lat=46.503&annotation=duschen&label=Duschen';
+  const picked = 'report=1&kind=PROBLEM&lng=8.303&lat=46.504&picked=1';
+
+  it('starts empty for another place', () => {
+    const page = openPage(atToilet);
+    write('Das Papier ist leer');
+    page.leave();
+    page.open(atShowers);
+
+    expect(screen.getByRole('link', { name: /Duschen/ })).toBeInTheDocument();
+    expect(problemField()).toHaveValue('');
+  });
+
+  it('keeps what was written for the same place, and for the spot picked on the map', () => {
+    const page = openPage(atToilet);
+    write('Das Papier ist leer');
+    page.leave();
+    page.open(atToilet);
+    expect(problemField()).toHaveValue('Das Papier ist leer');
+
+    page.leave();
+    page.open(picked);
+    expect(problemField()).toHaveValue('Das Papier ist leer');
+    expect(screen.getByRole('link', { name: /Gewählter Ort/ })).toBeInTheDocument();
+
+    // back from there, over the address it was opened with
+    page.open(atToilet);
+    expect(problemField()).toHaveValue('Das Papier ist leer');
+  });
+
+  it('keeps the next report when the one before arrives late', async () => {
+    const answer = Promise.withResolvers<unknown>();
+    createPost.mockReturnValueOnce(answer.promise);
+    const page = openPage(atToilet);
+    write('Das Papier ist leer');
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(createPost).toHaveBeenCalledTimes(1));
+    page.leave();
+    page.open(atShowers);
+    write('Kein warmes Wasser');
+    answer.resolve({ id: 'new-post', pending: false });
+
+    expect(await screen.findByText('Gemeldet')).toBeInTheDocument();
+    expect(problemField()).toHaveValue('Kein warmes Wasser');
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('gives a new post its own composer after one was sent', () => {
+    openPage('private=1');
+    const composer = screen.getByRole('textbox', { name: 'Neuer Beitrag' });
+    fireEvent.change(composer, { target: { value: 'Eine Frage' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Veröffentlichen' }));
+    expect(screen.getByRole('textbox', { name: 'Neuer Beitrag' })).toHaveValue('');
+  });
 });
 
 describe('the form for a problem', () => {
@@ -127,9 +227,15 @@ describe('the form for a problem', () => {
 
     place.addEventListener('click', (event) => event.preventDefault());
     fireEvent.click(place);
-    document.body.replaceChildren();
-    openPage('report=1&lng=8.302&lat=46.503');
+    // Next.js has dropped the page meanwhile
+    cleanup();
+    openPage('report=1&lng=8.302&lat=46.503&picked=1');
     expect(problemField()).toHaveValue('Das Papier ist leer');
+
+    // a report somewhere else is another one
+    cleanup();
+    openPage('report=1&lng=8.4&lat=46.6&annotation=duschen&label=Duschen');
+    expect(problemField()).toHaveValue('');
   });
 
   it('keeps what was written when sending fails', async () => {
@@ -145,6 +251,36 @@ describe('the form for a problem', () => {
     expect(problemField()).toHaveValue('Das Papier ist leer');
     expect(replace).not.toHaveBeenCalled();
     logged.mockRestore();
+  });
+
+  it('leaves whoever went on meanwhile where they are, and says that it arrived', async () => {
+    const answer = Promise.withResolvers<unknown>();
+    createPost.mockReturnValue(answer.promise);
+    const { leave } = openPage(atToilet);
+    write('Das Papier ist leer');
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(createPost).toHaveBeenCalledTimes(1));
+    leave();
+    answer.resolve({ id: 'new-post', pending: false });
+
+    expect(await screen.findByText('Gemeldet')).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('shows a picked photo until it is removed, and keeps nothing of it', () => {
+    const release = jest.fn();
+    URL.createObjectURL = (): string => 'blob:photo';
+    URL.revokeObjectURL = release;
+    const { leave } = openPage(atToilet);
+    const photo = new File([new Uint8Array(10)], 'papier.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Galerie'), { target: { files: [photo, photo] } });
+    expect(document.querySelectorAll('img[src="blob:photo"]')).toHaveLength(2);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Foto entfernen' })[0] as HTMLElement);
+    expect(document.querySelectorAll('img[src="blob:photo"]')).toHaveLength(1);
+    expect(release).toHaveBeenCalledTimes(1);
+    leave();
+    expect(release).toHaveBeenCalledTimes(2);
   });
 
   it('cannot be sent without a connection', () => {

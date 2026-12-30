@@ -2,6 +2,7 @@
 import { SubpageHeader } from '@/components/header/subpage-header';
 import { textInputClassName } from '@/components/ui/field';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
+import { toast } from '@/components/ui/toast';
 import { clearDraft, readDraft, saveDraft } from '@/features/chat/components/forum/composer-draft';
 import { forumKindExplain, forumText } from '@/features/chat/components/forum/forum-texts';
 import {
@@ -11,6 +12,7 @@ import {
 } from '@/features/chat/components/forum/use-composer-location';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useIsShown } from '@/hooks/use-is-shown';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { usePublishForumPost } from '@/hooks/use-publish-forum-post';
 import { useToggleForumLike } from '@/hooks/use-toggle-forum-like';
@@ -35,9 +37,9 @@ import { userErrorMessage } from '@/utils/user-error-message';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Camera, ImageIcon, Loader2, Lock, MapPin, Search, ThumbsUp, Users, X } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import type React from 'react';
-import { useState } from 'react';
+import { startTransition, useState } from 'react';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 
@@ -55,16 +57,21 @@ interface PickedImage {
  * already say the same are shown first, each with "Ich auch": a like there is worth more than a
  * second post the Zentrale has to read.
  */
-export const ForumComposer: React.FC = () => {
+export const ForumComposer: React.FC<{
+  /** the address the post is written at */
+  parameters: URLSearchParams;
+  /** the post is out */
+  onSent: () => void;
+}> = ({ parameters, onSent }) => {
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const router = useRouter();
-  const parameters = useSearchParams();
+  const isShown = useIsShown();
   const isOnline = useOnlineStatus();
 
   const topics = useQuery(trpc.forum.getForumTopicList.queryOptions({}));
   const settings = useQuery(trpc.forum.getForumSettings.queryOptions({}));
-  const [draft] = useState(readDraft);
+  const [draft] = useState(() => readDraft(parameters));
   const [chosenTopicId, setChosenTopicId] = useState<string | undefined>(
     parameters.get('topic') ?? draft?.topicId,
   );
@@ -171,10 +178,17 @@ export const ForumComposer: React.FC = () => {
         ...(location === undefined ? {} : { location: toPostLocation(location) }),
       });
       clearDraft();
-      router.replace(`/app/forum/${id}`);
+      startTransition(() => {
+        // whoever left meanwhile stays where they are, and hears of it there
+        if (isShown()) router.replace(`/app/forum/${id}`);
+        else toast.success(forumText.sent[locale], { description: title.trim() });
+        onSent();
+      });
     } catch (error_) {
       console.error('Failed to publish the forum post:', error_);
-      setError(userErrorMessage(error_, locale, forumErrorTexts, forumText.changeFailed));
+      const message = userErrorMessage(error_, locale, forumErrorTexts, forumText.changeFailed);
+      setError(message);
+      if (!isShown()) toast.error(message, { description: title.trim() });
     } finally {
       setIsBusy(false);
     }
@@ -190,7 +204,7 @@ export const ForumComposer: React.FC = () => {
       ? {}
       : { lng: location.longitude.toFixed(6), lat: location.latitude.toFixed(6) }),
   }).toString()}`;
-  const keepDraft = (): void => saveDraft({ title, text, topicId });
+  const keepDraft = (): void => saveDraft({ title, text, topicId, address: parameters.toString() });
   const canPublish = isOnline && title.trim() !== '' && !isBusy && topicId !== undefined;
   const matching = (suggestions.data ?? []).slice(0, 3);
   let publishHint = forumText.publishHint;

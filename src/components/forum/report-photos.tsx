@@ -8,12 +8,12 @@ import { isHeicFile } from '@/utils/image-file';
 import { cn } from '@/utils/tailwindcss-override';
 import { Camera, ImageIcon, Images, X } from 'lucide-react';
 import type React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /** A photo picked for a report, uploaded once it is sent. */
 export interface PickedPhoto {
+  id: string;
   file: File;
-  preview: string;
 }
 
 const PhotoPreview: React.FC<{ photo: PickedPhoto; onRemove: () => void; locale: Locale }> = ({
@@ -23,16 +23,26 @@ const PhotoPreview: React.FC<{ photo: PickedPhoto; onRemove: () => void; locale:
 }) => {
   // a HEIC outside Safari has no preview until it is converted on sending
   const [isBroken, setIsBroken] = useState(false);
+  const [preview, setPreview] = useState<string | undefined>();
+
+  // the address keeps the photo in memory, so it lives only as long as the preview is shown
+  useEffect(() => {
+    const address = URL.createObjectURL(photo.file);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- made and released together
+    setPreview(address);
+    return (): void => URL.revokeObjectURL(address);
+  }, [photo.file]);
+
   return (
     <li className="relative h-[72px] w-[72px] overflow-hidden rounded-[14px]">
-      {isBroken ? (
+      {isBroken || preview === undefined ? (
         <div className="bg-quiet flex h-full w-full items-center justify-center text-green-700">
           <ImageIcon className="h-7 w-7" aria-hidden="true" />
         </div>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element -- a local preview blob
         <img
-          src={photo.preview}
+          src={preview}
           alt=""
           onError={() => setIsBroken(true)}
           className="h-full w-full object-cover"
@@ -66,7 +76,7 @@ const PhotoSource: React.FC<{
     <label
       className={cn(
         'border-line focus-within:ring-conveniat-green hover:bg-quiet flex cursor-pointer items-center justify-center gap-2 border bg-white text-[14px] font-semibold text-green-900 focus-within:ring-2',
-        isTile ? 'h-[72px] w-[72px] rounded-[14px]' : 'h-12 flex-1 rounded-xl',
+        isTile ? 'h-[72px] w-[72px] rounded-[14px]' : 'min-h-12 flex-1 rounded-xl px-3',
       )}
     >
       <Icon className="h-5 w-5" aria-hidden="true" />
@@ -101,7 +111,7 @@ export const ReportPhotos: React.FC<{
     if (usable.length < files.length) onRefused();
     const added = usable
       .slice(0, FORUM_POST_MAX_IMAGES - photos.length)
-      .map((file) => ({ file, preview: URL.createObjectURL(file) }));
+      .map((file) => ({ id: crypto.randomUUID(), file }));
     if (added.length > 0) onChange([...photos, ...added]);
   };
   const isTile = compact || photos.length > 0;
@@ -112,13 +122,10 @@ export const ReportPhotos: React.FC<{
         <ul className="contents">
           {photos.map((photo) => (
             <PhotoPreview
-              key={photo.preview}
+              key={photo.id}
               photo={photo}
               locale={locale}
-              onRemove={() => {
-                URL.revokeObjectURL(photo.preview);
-                onChange(photos.filter((other) => other !== photo));
-              }}
+              onRemove={() => onChange(photos.filter((other) => other !== photo))}
             />
           ))}
         </ul>

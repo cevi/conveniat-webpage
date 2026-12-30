@@ -9,6 +9,7 @@ import { SetHideHeader } from '@/components/header/hide-header-context';
 import { Button } from '@/components/ui/buttons/button';
 import { textInputClassName } from '@/components/ui/field';
 import { IconTile } from '@/components/ui/icon-tile';
+import { toast } from '@/components/ui/toast';
 import { clearDraft, readDraft, saveDraft } from '@/features/chat/components/forum/composer-draft';
 import type { PickedLocation } from '@/features/chat/components/forum/use-composer-location';
 import {
@@ -17,6 +18,7 @@ import {
 } from '@/features/chat/components/forum/use-composer-location';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useGoBack } from '@/hooks/use-go-back';
+import { useIsShown } from '@/hooks/use-is-shown';
 import { usePublishForumPost } from '@/hooks/use-publish-forum-post';
 import { useReportTopic } from '@/hooks/use-report-topic';
 import { forumChangeFailedText, forumErrorTexts } from '@/lib/forum-error-texts';
@@ -31,7 +33,7 @@ import { userErrorMessage } from '@/utils/user-error-message';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, MapPin, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import type React from 'react';
 import { startTransition, useState } from 'react';
 
@@ -106,16 +108,18 @@ const PlaceCard: React.FC<{
  * "Problem"; everything else a post can be is left to the composer.
  */
 export const ProblemReportForm: React.FC<{
-  /** the report is out and its post opens */
+  /** the address the report is written at */
+  parameters: URLSearchParams;
+  /** the report is out */
   onSent: () => void;
-}> = ({ onSent }) => {
+}> = ({ parameters, onSent }) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const router = useRouter();
-  const parameters = useSearchParams();
   const goBack = useGoBack('/app/map');
   const publishPost = usePublishForumPost();
+  const isShown = useIsShown();
 
-  const [draft] = useState(readDraft);
+  const [draft] = useState(() => readDraft(parameters));
   const target = useReportTopic(parameters.get('topic') ?? draft?.topicId);
   const [location] = useComposerLocation(parameters);
   const [postId] = useState(() => crypto.randomUUID());
@@ -145,14 +149,22 @@ export const ProblemReportForm: React.FC<{
         ...(location === undefined ? {} : { location: toPostLocation(location) }),
       });
       clearDraft();
+      if (!isShown()) {
+        // whoever left meanwhile stays where they are, and hears of it there
+        toast.success(problemReportText.sent[locale], { description: problem.trim() });
+        onSent();
+        return;
+      }
       startTransition(() => {
         router.replace(`/app/forum/${id}?${REPORTED_PARAMETER}=1`);
         onSent();
       });
     } catch (error_) {
       console.error('Failed to send the problem report:', error_);
-      setError(userErrorMessage(error_, locale, forumErrorTexts, forumChangeFailedText));
+      const message = userErrorMessage(error_, locale, forumErrorTexts, forumChangeFailedText);
+      setError(message);
       setIsSending(false);
+      if (!isShown()) toast.error(message, { description: problem.trim() });
     }
   };
 
@@ -192,7 +204,9 @@ export const ProblemReportForm: React.FC<{
           <PlaceCard
             location={location}
             href={mapPickHref}
-            onLeave={() => saveDraft({ title: problem, text, topicId })}
+            onLeave={() =>
+              saveDraft({ title: problem, text, topicId, address: parameters.toString() })
+            }
             locale={locale}
           />
 

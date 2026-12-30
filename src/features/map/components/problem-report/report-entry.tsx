@@ -13,6 +13,7 @@ import { cn } from '@/utils/tailwindcss-override';
 import { ChevronRight, Loader2, LogIn, MessageCircleQuestion, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
+import { useEffect, useRef } from 'react';
 
 const loginHint: StaticTranslationString = {
   de: 'Melde dich dafür mit der Cevi.DB an.',
@@ -63,11 +64,17 @@ export const ReportEntry: React.FC<{
   formHref: string;
   /** opens the usual problems; missing for a place without any */
   onChooseProblem: (() => void) | undefined;
+  /** the user just came back from the usual problems, whose button is gone */
+  takesFocus: boolean;
   locale: Locale;
-}> = ({ access, openReportCount, formHref, onChooseProblem, locale }) => {
+}> = ({ access, openReportCount, formHref, onChooseProblem, takesFocus, locale }) => {
   const isOnline = useOnlineStatus();
   const { login, isConnecting } = useLogin();
   const title = problemReportText.title[locale];
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (takesFocus) chooseButton.current?.focus({ preventScroll: true });
+  }, [takesFocus]);
 
   if (!isOnline) {
     return (
@@ -105,6 +112,7 @@ export const ReportEntry: React.FC<{
   // while the session loads, the row stands where it will be used a moment later
   return onChooseProblem !== undefined || access === 'loading' ? (
     <button
+      ref={chooseButton}
       type="button"
       onClick={onChooseProblem}
       disabled={access === 'loading'}

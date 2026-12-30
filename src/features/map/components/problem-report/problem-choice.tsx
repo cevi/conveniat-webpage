@@ -5,6 +5,7 @@ import { IconTile } from '@/components/ui/icon-tile';
 import type { PlaceProblem } from '@/features/map/types/types';
 import { problemReportText } from '@/lib/problem-report-texts';
 import type { Locale } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
 import { Ellipsis } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
@@ -32,7 +33,7 @@ export const ProblemChoice: React.FC<{
           <span className="min-w-0">
             <span className={tileLabelClassName}>{problem.label}</span>
             {isReported(problem) && (
-              <span className="block text-[12px] leading-4 text-green-700">
+              <span className="block text-[12px] leading-4 break-words hyphens-auto text-green-700">
                 {problemReportText.alreadyReported[locale]}
               </span>
             )}
@@ -43,7 +44,9 @@ export const ProblemChoice: React.FC<{
     <li className="grid">
       <Link href={formHref} className={tileClassName}>
         <IconTile icon={Ellipsis} />
-        <span className={tileLabelClassName}>{problemReportText.somethingElse[locale]}</span>
+        <span className={cn(tileLabelClassName, 'min-w-0')}>
+          {problemReportText.somethingElse[locale]}
+        </span>
       </Link>
     </li>
   </ul>

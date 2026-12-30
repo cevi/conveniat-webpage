@@ -1,10 +1,11 @@
 import { loadPlaceProblems } from '@/features/map/api/place-problems';
 import type { Payload } from 'payload';
 
-const payloadWith = (problems: unknown): Payload =>
-  ({
-    find: () => Promise.resolve({ docs: [{ id: 'wc', problems }] }),
-  }) as unknown as Payload;
+const find = jest.fn();
+const payloadWith = (problems: unknown): Payload => {
+  find.mockResolvedValue({ docs: [{ id: 'wc', problems }] });
+  return { find } as unknown as Payload;
+};
 
 const load = async (problems: unknown, locale: 'de' | 'fr' = 'fr'): Promise<unknown> => {
   const lists = await loadPlaceProblems(payloadWith(problems), locale);
@@ -34,6 +35,13 @@ describe('loadPlaceProblems', () => {
       expect.objectContaining({ label: 'Verstopft', allLabels: ['Verstopft'] }),
       expect.objectContaining({ label: 'Verschmutzt', allLabels: ['Verschmutzt'] }),
     ]);
+  });
+
+  it('reads every language, for guests too, who may not read the collection', async () => {
+    await load([]);
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({ overrideAccess: true, locale: 'all' }),
+    );
   });
 
   it('leaves out a row without a name', async () => {

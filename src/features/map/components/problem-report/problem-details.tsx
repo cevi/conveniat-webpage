@@ -6,6 +6,8 @@ import { ReportTopicChoice } from '@/components/forum/report-topic-choice';
 import { ReportedHere } from '@/components/forum/reported-here';
 import { Button } from '@/components/ui/buttons/button';
 import { textInputClassName } from '@/components/ui/field';
+import { toast } from '@/components/ui/toast';
+import { useIsShown } from '@/hooks/use-is-shown';
 import { usePublishForumPost } from '@/hooks/use-publish-forum-post';
 import { useReportTopic } from '@/hooks/use-report-topic';
 import { forumChangeFailedText, forumErrorTexts } from '@/lib/forum-error-texts';
@@ -43,6 +45,7 @@ export const ProblemDetails: React.FC<{
 }> = ({ problem, reported, coordinates, annotationId, onSent, onWrite, locale }) => {
   const publishPost = usePublishForumPost();
   const target = useReportTopic();
+  const isShown = useIsShown();
   const [postId] = useState(() => crypto.randomUUID());
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
@@ -64,10 +67,14 @@ export const ProblemDetails: React.FC<{
         location: { longitude: coordinates[0], latitude: coordinates[1], annotationId },
       });
       onSent({ postId: id, topicName: target.topic.name, isPending: pending });
+      // whoever went on to another place meanwhile hears of it there
+      if (!isShown()) toast.success(problemReportText.sent[locale], { description: problem });
     } catch (error_) {
       console.error('Failed to send the problem report:', error_);
-      setError(userErrorMessage(error_, locale, forumErrorTexts, forumChangeFailedText));
+      const message = userErrorMessage(error_, locale, forumErrorTexts, forumChangeFailedText);
+      setError(message);
       setIsSending(false);
+      if (!isShown()) toast.error(message, { description: problem });
     }
   };
 

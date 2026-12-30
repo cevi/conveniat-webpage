@@ -278,6 +278,7 @@ export const ForumLocationPicker: React.FC<{
                 composerHrefFor(centre, withEntry ? nearby : undefined, topicId, {
                   report: parameters.get('report') === '1',
                   private: parameters.get('private') === '1',
+                  picked: true,
                 }),
               );
             }}

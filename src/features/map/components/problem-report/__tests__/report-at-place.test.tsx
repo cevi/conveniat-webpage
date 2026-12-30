@@ -1,12 +1,15 @@
 /**
  * @jest-environment jsdom
  */
+import { Toaster } from '@/components/ui/toast';
 import { AnnotationDetailsDrawer } from '@/features/map/components/map-annotations/annotation-details-drawer';
 import type { CampMapAnnotationPoint, PlaceProblem } from '@/features/map/types/types';
+import { ANNOTATION_DRAWER_ATTRIBUTE } from '@/features/map/utils/annotation-focus';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { handleLogin } from '@/utils/login-handler';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
+import type React from 'react';
 
 let forumEnabled: boolean;
 // whether a topic of the user takes private conversations with its Kernteam
@@ -66,7 +69,7 @@ const reportOf = (title: string): object => ({
 const openAs = (
   status: 'authenticated' | 'unauthenticated',
   annotation: CampMapAnnotationPoint = toilet,
-): { closeDrawer: jest.Mock } => {
+): { closeDrawer: jest.Mock; showPlace: (place: CampMapAnnotationPoint) => void } => {
   jest.mocked(useSession).mockReturnValue({ status } as ReturnType<typeof useSession>);
   const dashboard = { featureFlags: { forumEnabled } };
   const topics = [
@@ -94,18 +97,23 @@ const openAs = (
     postsHere as never,
   );
   const closeDrawer = jest.fn();
-  render(
-    <AnnotationDetailsDrawer closeDrawer={closeDrawer} annotation={annotation} locale="de" />,
-    {
-      wrapper,
-    },
+  const drawerOf = (place: CampMapAnnotationPoint): React.ReactElement => (
+    <>
+      <AnnotationDetailsDrawer closeDrawer={closeDrawer} annotation={place} locale="de" />
+      <Toaster locale="de" />
+    </>
   );
-  return { closeDrawer };
+  const { rerender } = render(drawerOf(annotation), { wrapper });
+  return { closeDrawer, showPlace: (other) => rerender(drawerOf(other)) };
 };
 
 const button = (name: string | RegExp): HTMLElement => screen.getByRole('button', { name });
 const hrefOf = (name: string | RegExp): URL =>
   new URL(screen.getByRole('link', { name }).getAttribute('href') ?? '', 'http://localhost');
+
+/** how far the sheet is pulled up */
+const sheetHeight = (): string | undefined =>
+  document.querySelector<HTMLElement>(`[${ANNOTATION_DRAWER_ATTRIBUTE}]`)?.style.height;
 
 /** from the open place to the last step of a report about `problem` */
 const chooseProblem = (problem: RegExp): void => {
@@ -250,6 +258,44 @@ describe('reporting one of the usual problems', () => {
     logged.mockRestore();
   });
 
+  describe('and going on to another place before it arrived', () => {
+    const showers = { ...toilet, id: 'duschen', title: 'Duschen' };
+
+    /** sends a report, starts the next one, and lets the first one end */
+    const reportTwice = async (end: 'arrives' | 'fails'): Promise<void> => {
+      const answer = Promise.withResolvers<unknown>();
+      createPost.mockReturnValueOnce(answer.promise);
+      const { showPlace } = openAs('authenticated');
+      chooseProblem(/Kein Papier/);
+      fireEvent.click(button('Melden'));
+      await waitFor(() => expect(createPost).toHaveBeenCalledTimes(1));
+      showPlace(showers);
+      chooseProblem(/Verschmutzt/);
+      fireEvent.change(screen.getByRole('textbox', { name: /Was genau/ }), {
+        target: { value: 'Der ganze Boden' },
+      });
+      if (end === 'arrives') answer.resolve({ id: 'new-post', pending: false });
+      else answer.reject(testTrpcError('INTERNAL_SERVER_ERROR'));
+    };
+
+    it('keeps what is being written there, and says that the first one arrived', async () => {
+      await reportTwice('arrives');
+
+      expect(await screen.findByText('Gemeldet')).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Verschmutzt' })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: /Was genau/ })).toHaveValue('Der ganze Boden');
+    });
+
+    it('says that the first one failed', async () => {
+      const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+      await reportTwice('fails');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Kein Papier');
+      expect(screen.getByRole('textbox', { name: /Was genau/ })).toHaveValue('Der ganze Boden');
+      logged.mockRestore();
+    });
+  });
+
   it('marks a problem that is reported, whatever language it was reported in', () => {
     openPosts = [reportOf('No paper')];
     openAs('authenticated');
@@ -266,6 +312,20 @@ describe('reporting one of the usual problems', () => {
     expect(button(/Ich auch/)).toBeInTheDocument();
   });
 
+  it('starts another place, and the same one later, on its details', () => {
+    const { showPlace } = openAs('authenticated');
+    const atPeek = sheetHeight();
+    fireEvent.click(button(/Problem melden/));
+    expect(sheetHeight()).not.toBe(atPeek);
+
+    showPlace({ ...toilet, id: 'duschen', title: 'Duschen' });
+    expect(screen.getByRole('dialog', { name: 'Duschen' })).toBeInTheDocument();
+    expect(sheetHeight()).toBe(atPeek);
+
+    showPlace(toilet);
+    expect(screen.getByRole('dialog', { name: 'WC-Anlage Nord' })).toBeInTheDocument();
+  });
+
   it('leads to the form for anything else, and back to the place', async () => {
     openAs('authenticated');
     fireEvent.click(button(/Problem melden/));
@@ -280,5 +340,7 @@ describe('reporting one of the usual problems', () => {
     await waitFor(() =>
       expect(screen.getByRole('dialog', { name: 'WC-Anlage Nord' })).toBeInTheDocument(),
     );
+    // the back button is gone, so the focus is on what led here
+    expect(button(/Problem melden/)).toHaveFocus();
   });
 });

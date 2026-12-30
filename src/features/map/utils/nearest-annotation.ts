@@ -1,5 +1,6 @@
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
 import { distanceInMetres } from '@/lib/forum-shared';
+import { PICKED_PARAMETER } from '@/lib/problem-report-texts';
 
 export interface NearbyAnnotation {
   id: string;
@@ -62,6 +63,8 @@ export const composerHrefFor = (
     report?: boolean;
     /** the composer on "Privat", a conversation with a topic's Kernteam instead of a post */
     private?: boolean;
+    /** back to the post that is being written, with the spot that was picked for it */
+    picked?: boolean;
   } = {},
 ): string => {
   const parameters = new URLSearchParams({
@@ -77,5 +80,6 @@ export const composerHrefFor = (
   parameters.set('kind', 'PROBLEM');
   if (options.report === true) parameters.set('report', '1');
   if (options.private === true) parameters.set('private', '1');
+  if (options.picked === true) parameters.set(PICKED_PARAMETER, '1');
   return `/app/forum/new?${parameters.toString()}`;
 };

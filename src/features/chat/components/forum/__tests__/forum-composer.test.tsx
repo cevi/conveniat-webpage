@@ -32,7 +32,6 @@ let address = '';
 const back = jest.fn();
 jest.mock('next/navigation', () => ({
   useRouter: (): object => ({ replace: jest.fn(), back }),
-  useSearchParams: (): URLSearchParams => new URLSearchParams(address),
 }));
 jest.mock(
   '@/trpc/client',
@@ -53,7 +52,9 @@ const renderComposer = (): { calls: { path: string; input: unknown }[] } => {
   });
   queryClient.setQueryData(trpc.forum.getForumTopicList.queryKey({}), topics as never);
   queryClient.setQueryData(trpc.forum.getForumSettings.queryKey({}), settings as never);
-  render(<ForumComposer />, { wrapper });
+  render(<ForumComposer parameters={new URLSearchParams(address)} onSent={jest.fn()} />, {
+    wrapper,
+  });
   return { calls };
 };
 

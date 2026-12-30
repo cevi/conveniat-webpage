@@ -251,9 +251,10 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
   };
 
   // the top of the sheet stays below the header of the app, and its foot above the tab bar or the
-  // on-screen keyboard, whichever reaches higher
+  // on-screen keyboard, whichever reaches higher. iOS scrolls the page under the keyboard, so the
+  // sheet is never higher than what is left to see either.
   const maxHeight =
-    'max-h-[calc(100dvh-var(--app-content-top,0px)-max(var(--app-tab-bar-height,0px),var(--visual-viewport-bottom,0px))-12px)]';
+    'max-h-[calc(min(100dvh-var(--app-content-top,0px)-max(var(--app-tab-bar-height,0px),var(--visual-viewport-bottom,0px)),var(--visual-viewport-height,100dvh))-12px)]';
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>

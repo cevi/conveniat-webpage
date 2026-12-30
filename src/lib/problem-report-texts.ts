@@ -63,6 +63,7 @@ export const problemReportText = {
     en: 'You are in no topic of the forum that takes reports.',
     fr: 'Tu n’es dans aucun thème du forum qui accepte des signalements.',
   },
+  topicName: { de: '«{topic}»', en: '“{topic}”', fr: '« {topic} »' },
   goesTo: { de: 'Geht an', en: 'Goes to', fr: 'Va à' },
   back: { de: 'Zurück', en: 'Back', fr: 'Retour' },
   sent: { de: 'Gemeldet', en: 'Reported', fr: 'Signalé' },
@@ -88,6 +89,9 @@ export const problemReportText = {
 /** Puts names into a text; a function as replacement, so a `$` in a name stays a `$`. */
 export const fillReportText = (text: string, values: Record<string, string>): string =>
   text.replaceAll(/\{(\w+)\}/g, (placeholder, name: string) => values[name] ?? placeholder);
+
+/** Set on the form when the map hands a picked spot back to the post that is being written. */
+export const PICKED_PARAMETER = 'picked';
 
 /** Set on the page of a post right after it was reported, to say that it arrived. */
 export const REPORTED_PARAMETER = 'reported';

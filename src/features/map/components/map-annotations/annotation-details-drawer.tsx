@@ -107,10 +107,18 @@ export const AnnotationDetailsDrawer: React.FC<{
 }> = ({ closeDrawer, annotation, locale, enableSearch = false, campCenter }) => {
   const [snap, setSnap] = useState<SheetSnap>('peek');
   const [openStep, setOpenStep] = useState<{ placeId: string; step: ReportStep } | undefined>();
+  // the row that led to the steps takes the focus back once they are left
+  const [hasSteppedBack, setHasSteppedBack] = useState(false);
   // another place starts on its details, whatever was being reported at the one before
+  if (openStep !== undefined && openStep.placeId !== annotation.id) {
+    setOpenStep(undefined);
+    setHasSteppedBack(false);
+    setSnap('peek');
+  }
   const step = openStep?.placeId === annotation.id ? openStep.step : undefined;
   const goTo = (next?: ReportStep): void => {
     setOpenStep(next === undefined ? undefined : { placeId: annotation.id, step: next });
+    setHasSteppedBack(next === undefined);
     // a step is worth its full height, the details of the place start at their peek
     setSnap(next === undefined ? 'peek' : 'full');
   };
@@ -178,7 +186,14 @@ export const AnnotationDetailsDrawer: React.FC<{
             reported={openReports.filter((post) => isAbout(post, problem))}
             coordinates={coordinates}
             annotationId={annotation.id}
-            onSent={(report) => goTo({ name: 'sent', problem, report })}
+            onSent={(report) =>
+              // only while this report is still open: by now it can be another one, half written
+              setOpenStep((current) =>
+                current?.step === step
+                  ? { placeId: annotation.id, step: { name: 'sent', problem, report } }
+                  : current,
+              )
+            }
             onWrite={() => setSnap('full')}
             locale={locale}
           />
@@ -222,6 +237,7 @@ export const AnnotationDetailsDrawer: React.FC<{
             openReportCount={openReports.length}
             formHref={composerHrefFor(coordinates, place, undefined, { report: true })}
             onChooseProblem={problems.length > 0 ? chooseProblem : undefined}
+            takesFocus={hasSteppedBack}
             locale={locale}
           />
         )}

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReportTarget } from '@/hooks/use-report-topic';
-import { problemReportText } from '@/lib/problem-report-texts';
+import { fillReportText, problemReportText } from '@/lib/problem-report-texts';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
@@ -20,7 +20,9 @@ export const ReportTopicChoice: React.FC<{ target: ReportTarget; locale: Locale 
       <div className="flex min-h-11 items-center gap-1 text-[14px] text-green-700">
         <span className="min-w-0 truncate">
           {problemReportText.goesTo[locale]}{' '}
-          <span className="font-semibold text-green-900">«{topic.name}»</span>
+          <span className="font-semibold text-green-900">
+            {fillReportText(problemReportText.topicName[locale], { topic: topic.name })}
+          </span>
         </span>
         <button
           type="button"
