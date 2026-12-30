@@ -90,7 +90,10 @@ const glyphFiles = new Map<string, Promise<Map<number, Glyph>>>();
 const isNotFound = (error: unknown): boolean =>
   error instanceof MapFileError && error.status === 404;
 
-/** Loads a file of a font once. Its server stalls for some seconds at times, hence the second try. */
+/**
+ * Loads a file of a font once. Its server stalls for some seconds at times, hence the second try. An
+ * answer like 429 or 403 gets none, because swisstopo asks its clients to wait or to stop then.
+ */
 const loadGlyphs = (url: string): Promise<Map<number, Glyph>> => {
   const known = glyphFiles.get(url);
   if (known !== undefined) return known;
@@ -98,7 +101,7 @@ const loadGlyphs = (url: string): Promise<Map<number, Glyph>> => {
     try {
       return readGlyphs(await fetchMapFile(url));
     } catch (error) {
-      if (isNotFound(error)) throw error;
+      if (error instanceof MapFileError) throw error;
       return readGlyphs(await fetchMapFile(url));
     }
   };

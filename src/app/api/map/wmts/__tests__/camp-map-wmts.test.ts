@@ -245,6 +245,19 @@ it('gets over a stall of the font server, and asks it only once for a file', asy
   expect(letters).toHaveBeenCalledTimes(requests);
 });
 
+it('does not ask again right away when the font server turns it down', async () => {
+  showPlaces([marker('Bühne Ж', CENTRE)]);
+  const version = await currentVersion();
+  const letters = jest.spyOn(globalThis, 'fetch');
+  letters.mockClear();
+  letters.mockImplementation(() => Promise.resolve(new Response('', { status: 429 })));
+  const response = await fetchTile(version, tileOf(CENTRE));
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  const urls = letters.mock.calls.map(([url]) => url as string);
+  expect(urls).not.toHaveLength(0);
+  expect(new Set(urls).size).toBe(urls.length);
+});
+
 it('draws a name with an emoji without the emoji', async () => {
   showPlaces([marker('Bühne 🎪', CENTRE)]);
   jest.spyOn(globalThis, 'fetch').mockImplementation((url) => {
