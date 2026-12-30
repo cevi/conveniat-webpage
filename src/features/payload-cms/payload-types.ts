@@ -4428,6 +4428,7 @@ export interface AnnouncementChannel {
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
+        | 'international-team'
       )[]
     | null;
   /**
@@ -4499,6 +4500,7 @@ export interface ForumTopic {
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
+        | 'international-team'
       )[]
     | null;
   /**
@@ -5764,6 +5766,7 @@ export interface ConceptPage {
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
+        | 'international-team'
       )[]
     | null;
   /**
