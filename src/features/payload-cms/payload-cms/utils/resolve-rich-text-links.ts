@@ -1,94 +1,71 @@
+import { getLinkTargetURLCached } from '@/features/payload-cms/api/cached-link-target';
+import type { LinkFieldDataType } from '@/features/payload-cms/payload-cms/shared-fields/link-field';
 import type { Locale } from '@/types/types';
-import type {
-  SerializedEditorState,
-  SerializedLexicalNode,
-} from '@payloadcms/richtext-lexical/lexical';
-import type { BasePayload, CollectionSlug } from 'payload';
+import { createLogger } from '@/utils/server-logger';
+import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical';
 
-interface LinkNode extends SerializedLexicalNode {
-  fields?: {
-    linkType?: string;
-    doc?: {
-      value: string | object;
-      relationTo: string;
-    };
+const logger = createLogger('pages:render');
+
+/** An internal link as it is stored: it names its target by id. */
+interface UnresolvedLinkNode {
+  fields: {
+    linkType: string;
+    url?: string;
+    fragment?: string | null;
+    doc?: { relationTo: NonNullable<LinkFieldDataType['reference']>['relationTo']; value: string };
   };
-  children?: SerializedLexicalNode[];
 }
 
-/**
- * Recursively resolves internal links in Lexical rich text that have depth 0 (only ID).
- * This ensures that the client bundle doesn't need to resolve these links itself.
- */
-export async function resolveRichTextLinks(
-  richText: SerializedEditorState,
-  payload: BasePayload,
-  locale: Locale,
-): Promise<SerializedEditorState> {
-  const linksToResolve: Array<{ node: LinkNode }> = [];
-
-  const walk = (nodes: SerializedLexicalNode[]): void => {
-    for (const node of nodes) {
-      const linkNode = node as unknown as LinkNode;
-      if (
-        (linkNode.type === 'link' || linkNode.type === 'autolink') &&
-        linkNode.fields?.linkType === 'internal' &&
-        typeof linkNode.fields.doc?.value === 'string'
-      ) {
-        linksToResolve.push({ node: linkNode });
-      }
-      if (linkNode.children) {
-        walk(linkNode.children);
-      }
-    }
+const isUnresolvedLinkNode = (node: object): node is UnresolvedLinkNode => {
+  const { type, fields } = node as {
+    type?: unknown;
+    fields?: { linkType?: unknown; doc?: { value?: unknown } | null } | null;
   };
+  return (
+    (type === 'link' || type === 'autolink') &&
+    fields?.linkType === 'internal' &&
+    typeof fields.doc?.value === 'string'
+  );
+};
 
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition, @typescript-eslint/strict-boolean-expressions
-  if (!richText?.root?.children) {
-    return richText;
-  }
+const findUnresolvedLinks = (content: unknown): UnresolvedLinkNode[] => {
+  if (typeof content !== 'object' || content === null) return [];
+  if (isUnresolvedLinkNode(content)) return [content];
+  return Object.values(content).flatMap((value) => findUnresolvedLinks(value));
+};
 
-  walk(richText.root.children);
-
-  if (linksToResolve.length === 0) {
-    return richText;
-  }
-
-  // Resolve all links in parallel
+/**
+ * Gives every internal link in `content` the address of its target, in place. Payload populates
+ * the links of a page's own texts, but not those further down, like the ones in a form a page
+ * shows, which reach the renderer as a bare id.
+ *
+ * @param content a rich text, or anything that holds some, like the sections of a form
+ * @param locale the language the content is shown in
+ */
+export async function resolveRichTextLinks(content: unknown, locale: Locale): Promise<void> {
   await Promise.all(
-    linksToResolve.map(async ({ node }) => {
-      const documentInfo = node.fields?.doc;
-      if (!documentInfo || typeof documentInfo.value !== 'string') return;
+    findUnresolvedLinks(content).map(async ({ fields }) => {
+      const { doc, fragment } = fields;
+      if (doc === undefined) return;
 
       try {
-        const fetchedDocument = await payload.findByID({
-          collection: documentInfo.relationTo as never,
-          id: documentInfo.value,
-          depth: 1,
-          // A direct read ignores `defaultPopulate`, and the resolved rich text reaches the
-          // client through the map router. Select what Payload would have populated.
-          select: payload.collections[documentInfo.relationTo as CollectionSlug].config
-            .defaultPopulate as never,
-          locale,
-          fallbackLocale: false,
-        });
+        const url = await getLinkTargetURLCached(doc.relationTo, doc.value, locale);
+        // without an address the link stays as it is, and the renderer shows its text alone
+        if (url === undefined) return;
 
-        // Inject the fetched document back into the node
-        documentInfo.value = fetchedDocument;
+        const anchor = fragment?.trim().replace(/^#/, '') ?? '';
+        fields.linkType = 'custom';
+        fields.url = anchor === '' ? url : `${url}#${encodeURIComponent(anchor)}`;
+        delete fields.doc;
       } catch (error) {
-        payload.logger.warn(
-          {
-            err: error,
-            'payload.link_relation_to': documentInfo.relationTo,
-            'payload.link_document_id': documentInfo.value,
-          },
-          'Failed to resolve a rich text link',
-        );
+        logger.warn('Failed to resolve a rich text link', {
+          error,
+          'payload.link_relation_to': doc.relationTo,
+          'payload.link_document_id': doc.value,
+        });
       }
     }),
   );
-
-  return richText;
 }
 
 /**
@@ -96,15 +73,8 @@ export async function resolveRichTextLinks(
  */
 export async function resolveLinksInArray<T extends { description?: SerializedEditorState }>(
   items: T[],
-  payload: BasePayload,
   locale: Locale,
 ): Promise<T[]> {
-  await Promise.all(
-    items.map(async (item) => {
-      if (item.description) {
-        await resolveRichTextLinks(item.description, payload, locale);
-      }
-    }),
-  );
+  await Promise.all(items.map((item) => resolveRichTextLinks(item.description, locale)));
   return items;
 }

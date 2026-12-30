@@ -69,11 +69,9 @@ import { PhotoContestView } from '@/features/photo-contest/components/photo-cont
 import { VisitDayFinder } from '@/features/visit-day/components/visit-day-finder';
 import type { Locale, LocalizedPageType, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import config from '@payload-config';
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical';
 import { cacheLife, cacheTag } from 'next/cache';
 import Image from 'next/image';
-import { getPayload } from 'payload';
 import type React from 'react';
 import { Fragment } from 'react';
 
@@ -214,12 +212,15 @@ export const RenderTimelineEntries: SectionRenderer<TimelineEntries> = async ({
   );
 };
 
-export const AccordionBlock: SectionRenderer<AccordionBlocks> = ({
+export const AccordionBlock: SectionRenderer<AccordionBlocks> = async ({
   block,
   sectionClassName,
   sectionOverrides,
   locale,
 }) => {
+  // an entry can hold a form
+  await resolveRichTextLinks(block, locale);
+
   return (
     <SectionWrapper
       block={block}
@@ -246,8 +247,7 @@ export const SummaryBlock: SectionRenderer<LexicalRichTextSectionType> = async (
   sectionOverrides,
   locale,
 }) => {
-  const payload = await getPayload({ config });
-  await resolveRichTextLinks(block.richTextSection, payload, locale);
+  await resolveRichTextLinks(block.richTextSection, locale);
 
   return (
     <SectionWrapper
@@ -275,17 +275,13 @@ export const DetailsTable: SectionRenderer<{
   introduction?: SerializedEditorState;
   detailsTableBlocks?: { label: string; value: SerializedEditorState }[];
 }> = async ({ block, sectionClassName, sectionOverrides, locale }) => {
-  const payload = await getPayload({ config });
-
   if (block.introduction) {
-    await resolveRichTextLinks(block.introduction, payload, locale);
+    await resolveRichTextLinks(block.introduction, locale);
   }
 
   if (block.detailsTableBlocks) {
     await Promise.all(
-      block.detailsTableBlocks.map((tableBlock) =>
-        resolveRichTextLinks(tableBlock.value, payload, locale),
-      ),
+      block.detailsTableBlocks.map((tableBlock) => resolveRichTextLinks(tableBlock.value, locale)),
     );
   }
   return (
@@ -502,12 +498,14 @@ export const RenderPhotoCarousel: SectionRenderer<PhotoCarouselBlock> = ({
   );
 };
 
-export const RenderFormBlock: SectionRenderer<FormBlockType> = ({
+export const RenderFormBlock: SectionRenderer<FormBlockType> = async ({
   block,
   sectionClassName,
   sectionOverrides,
   locale,
 }) => {
+  await resolveRichTextLinks(block.form, locale);
+
   return (
     <SectionWrapper
       block={block}
@@ -534,8 +532,7 @@ export const RenderRichTextSection: SectionRenderer<LexicalRichTextSectionType> 
   sectionOverrides,
   locale,
 }) => {
-  const payload = await getPayload({ config });
-  await resolveRichTextLinks(block.richTextSection, payload, locale);
+  await resolveRichTextLinks(block.richTextSection, locale);
 
   return (
     <SectionWrapper
@@ -812,8 +809,7 @@ export const RenderMediaText: SectionRenderer<MediaTextBlock> = async ({
   sectionOverrides,
   locale,
 }) => {
-  const payload = await getPayload({ config });
-  await resolveRichTextLinks(block.richTextSection, payload, locale);
+  await resolveRichTextLinks(block.richTextSection, locale);
 
   return (
     <SectionWrapper

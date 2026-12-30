@@ -25,6 +25,7 @@ import {
 import { getAdministeredGroupIds } from '@/features/payload-cms/payload-cms/access-rules/can-access-hof-dashboard';
 import { HOF_ADMINISTRATOR_ROLE_CLASS } from '@/features/payload-cms/payload-cms/access-rules/hof-administrator-role';
 import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
+import { resolveRichTextLinks } from '@/features/payload-cms/payload-cms/utils/resolve-rich-text-links';
 import type { Form, Hof } from '@/features/payload-cms/payload-types';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { formatUserFullName } from '@/utils/format-user-name';
@@ -697,6 +698,10 @@ export const getHofDashboardData = async (
     findDashboardForms(payload, locale),
     getHofDashboardAreas(payload),
   ]);
+  await resolveRichTextLinks(
+    forms.map((form) => [form.sections, form.confirmationMessage]),
+    locale,
+  );
 
   const submissions = (
     forms.length === 0
