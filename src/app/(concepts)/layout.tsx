@@ -17,14 +17,15 @@ interface LayoutProperties {
  * The root layout of the concept pages. They hold internal texts and the names of whoever
  * answered, so this layout leaves out what the others have: no analytics, which would record
  * them, and no service worker, which would keep them. `data-app` gives them the app's focus ring.
- * On a narrow screen whatever is scrolled to stops below the bar with the contents.
+ * Whatever is scrolled to stops above the toolbar at the foot, and on a narrow screen below the bar
+ * with the contents.
  */
 const ConceptLayout: React.FC<LayoutProperties> = async ({ children }) => {
   const locale = await getLocaleFromCookies();
   return (
     <html
       suppressHydrationWarning
-      className={cn(sharedFontClassName, 'max-xl:scroll-pt-[48px]')}
+      className={cn(sharedFontClassName, 'scroll-pb-[96px] max-xl:scroll-pt-[48px]')}
       lang={locale}
     >
       <head>

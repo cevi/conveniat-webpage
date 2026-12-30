@@ -20,6 +20,8 @@ export const SheetRow: React.FC<{
     <div
       className={cn(
         'min-w-0 border-[#d5dcd8] bg-white px-[16px] py-[13px] sm:border-x sm:px-[22px] lg:px-[36px]',
+        // the space between two topics ends the first one, so a link to the next stops at its title
+        edge !== 'bottom' && 'pb-[27px] sm:pb-[43px]',
         edge !== undefined && EDGE_CLASS_NAMES[edge],
       )}
     >

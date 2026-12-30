@@ -3,12 +3,16 @@
 import { Button } from '@/components/ui/buttons/button';
 import { useConcept } from '@/features/concepts/components/concept-context';
 import { ConceptDialog, dialogTitleClassName } from '@/features/concepts/components/concept-dialog';
-import { boxClassNames, mutedClassName } from '@/features/concepts/components/concept-styles';
+import {
+  boxClassNames,
+  mutedClassName,
+  toolbarButtonClassName,
+} from '@/features/concepts/components/concept-styles';
 import { useModal } from '@/features/concepts/hooks/use-modal';
 import { conceptText } from '@/features/concepts/texts';
 import { noConnectionTranslation } from '@/utils/shared-translations';
 import { cn } from '@/utils/tailwindcss-override';
-import { Loader2 } from 'lucide-react';
+import { FileDown, Loader2 } from 'lucide-react';
 import type React from 'react';
 import { useRef, useState } from 'react';
 
@@ -123,15 +127,16 @@ export const PdfExport: React.FC = () => {
   return (
     <>
       <Button
-        variant="outlined"
+        variant="plain"
         size="touch"
-        className="h-[44px] shrink-0 border-[1.5px] border-[#23704a] text-[#23704a]"
+        className={toolbarButtonClassName}
         aria-haspopup="dialog"
         aria-label={conceptText('exportPdf', locale)}
+        title={conceptText('exportPdf', locale)}
         onClick={() => setIsOpen(true)}
       >
-        <span className="lg:hidden">PDF</span>
-        <span className="max-lg:hidden">{conceptText('exportPdf', locale)}</span>
+        <FileDown aria-hidden="true" />
+        <span className="max-lg:hidden">PDF</span>
       </Button>
       {isOpen && <PdfDialog onClose={() => setIsOpen(false)} />}
     </>

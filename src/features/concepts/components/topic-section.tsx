@@ -70,15 +70,8 @@ const picturesIn = (blocks: readonly ConceptBlock[]): string[] =>
 /** One topic: its text on the sheet, and next to it what readers wrote about it. */
 export const TopicSection: React.FC<{ topic: ConceptTopic }> = ({ topic }) => {
   const { key, title, titleChange, titleSource, blocks } = topic;
-  const { isOn: isEditing } = useConcept().editor;
   return (
-    <section
-      id={topicAnchor(key)}
-      aria-label={title}
-      data-place={key}
-      // while the text is being edited a bar stays at the top
-      className={isEditing ? 'scroll-mt-[86px]' : 'scroll-mt-[12px]'}
-    >
+    <section id={topicAnchor(key)} aria-label={title} data-place={key} className="scroll-mt-[12px]">
       <SheetRow
         notes={
           <TopicNotes
@@ -88,7 +81,7 @@ export const TopicSection: React.FC<{ topic: ConceptTopic }> = ({ topic }) => {
           />
         }
       >
-        <div className="border-t border-[#dbe3de] pt-[24px]">
+        <div className="border-t border-[#dbe3de] pt-[32px] sm:pt-[40px]">
           <SectionHeading
             as="h2"
             anchor={topicAnchor(key)}

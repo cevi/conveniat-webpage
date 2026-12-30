@@ -41,7 +41,11 @@ export const boxTitleClassName =
   'text-heading font-body mt-[1px] mb-[6px] text-[17px] leading-[1.3] font-bold';
 
 export const topicTitleClassName =
-  'text-heading font-body mb-[10px] text-[22px] leading-[1.25] font-bold text-balance';
+  'text-heading font-body mb-[14px] text-[22px] leading-[1.25] font-bold text-balance sm:text-[24px]';
+
+/** A button of the toolbar, which is only its icon where there is no room for the word. */
+export const toolbarButtonClassName =
+  'text-heading h-[44px] min-w-[44px] gap-[8px] rounded-[14px] px-[14px] font-semibold max-lg:px-0 [&_svg]:size-[18px]';
 
 /** What is said next to something, like who ticked a task. */
 export const mutedClassName = 'text-[13.5px] text-[#53655b]';

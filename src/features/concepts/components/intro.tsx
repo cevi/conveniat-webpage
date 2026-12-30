@@ -3,7 +3,10 @@
 import { Button } from '@/components/ui/buttons/button';
 import { useConcept } from '@/features/concepts/components/concept-context';
 import { ConceptDialog, dialogTitleClassName } from '@/features/concepts/components/concept-dialog';
-import { mutedClassName } from '@/features/concepts/components/concept-styles';
+import {
+  mutedClassName,
+  toolbarButtonClassName,
+} from '@/features/concepts/components/concept-styles';
 import { useMayEdit } from '@/features/concepts/components/edit-bar';
 import { useIntro } from '@/features/concepts/hooks/use-intro';
 import { useModal } from '@/features/concepts/hooks/use-modal';
@@ -103,9 +106,9 @@ export const Intro: React.FC = () => {
   return (
     <>
       <Button
-        variant="outlined"
+        variant="plain"
         size="touchIcon"
-        className="h-[44px] w-[44px]"
+        className={cn(toolbarButtonClassName, 'px-0')}
         aria-label={conceptText('introTitle', locale)}
         title={conceptText('introTitle', locale)}
         onClick={open}
