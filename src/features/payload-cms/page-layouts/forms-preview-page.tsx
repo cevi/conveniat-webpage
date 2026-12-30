@@ -1,6 +1,7 @@
 import { HeadlineH1 } from '@/components/ui/typography/headline-h1';
 import { ShowForm } from '@/features/payload-cms/components/content-blocks/show-form';
 import type { FormBlockType } from '@/features/payload-cms/components/form';
+import { resolveRichTextLinks } from '@/features/payload-cms/payload-cms/utils/resolve-rich-text-links';
 import type { LocalizedCollectionPage, StaticTranslationString } from '@/types/types';
 import { withSpan } from '@/utils/tracing-helpers';
 import config from '@payload-config';
@@ -40,6 +41,7 @@ export const FormsPreviewPage: React.FC<LocalizedCollectionPage> = async ({
 
     if (form.docs.length === 0) return notFound();
     const formData = form.docs[0] as unknown as Form;
+    await resolveRichTextLinks(formData, locale);
 
     const formBlock: FormBlockType = {
       blockType: 'formBlock',

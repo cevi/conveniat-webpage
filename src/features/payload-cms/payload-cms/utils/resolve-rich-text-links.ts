@@ -6,51 +6,61 @@ import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical
 
 const logger = createLogger('pages:render');
 
-/** An internal link as it is stored: it names its target by id. */
-interface UnresolvedLinkNode {
+/** A link to one of our own documents, which it names by id or carries as a copy. */
+interface InternalLinkNode {
   fields: {
     linkType: string;
     url?: string;
     fragment?: string | null;
-    doc?: { relationTo: NonNullable<LinkFieldDataType['reference']>['relationTo']; value: string };
+    doc?: {
+      relationTo: NonNullable<LinkFieldDataType['reference']>['relationTo'];
+      value: string | { id: string };
+    };
   };
 }
 
-const isUnresolvedLinkNode = (node: object): node is UnresolvedLinkNode => {
+const isInternalLinkNode = (node: object): node is InternalLinkNode => {
   const { type, fields } = node as {
     type?: unknown;
-    fields?: { linkType?: unknown; doc?: { value?: unknown } | null } | null;
+    fields?: {
+      linkType?: unknown;
+      doc?: { value?: string | { id?: unknown } | null } | null;
+    } | null;
   };
+  const target = fields?.doc?.value;
   return (
     (type === 'link' || type === 'autolink') &&
     fields?.linkType === 'internal' &&
-    typeof fields.doc?.value === 'string'
+    typeof (typeof target === 'object' ? target?.id : target) === 'string'
   );
 };
 
-const findUnresolvedLinks = (content: unknown): UnresolvedLinkNode[] => {
+const findInternalLinks = (content: unknown): InternalLinkNode[] => {
   if (typeof content !== 'object' || content === null) return [];
-  if (isUnresolvedLinkNode(content)) return [content];
-  return Object.values(content).flatMap((value) => findUnresolvedLinks(value));
+  if (isInternalLinkNode(content)) return [content];
+  return Object.values(content).flatMap((value) => findInternalLinks(value));
 };
 
 /**
  * Gives every internal link in `content` the address of its target, in place. Payload populates
  * the links of a page's own texts, but not those further down, like the ones in a form a page
- * shows, which reach the renderer as a bare id.
+ * shows, which reach the renderer as a bare id. A copy of the target, populated or stored with
+ * the text, is dropped: it can hold fields the reader may not see.
  *
  * @param content a rich text, or anything that holds some, like the sections of a form
  * @param locale the language the content is shown in
  */
 export async function resolveRichTextLinks(content: unknown, locale: Locale): Promise<void> {
   await Promise.all(
-    findUnresolvedLinks(content).map(async ({ fields }) => {
+    findInternalLinks(content).map(async ({ fields }) => {
       const { doc, fragment } = fields;
       if (doc === undefined) return;
+      const id = typeof doc.value === 'string' ? doc.value : doc.value.id;
+      // without an address the link keeps the id alone, and the renderer shows only its text
+      doc.value = id;
 
       try {
-        const url = await getLinkTargetURLCached(doc.relationTo, doc.value, locale);
-        // without an address the link stays as it is, and the renderer shows its text alone
+        const url = await getLinkTargetURLCached(doc.relationTo, id, locale);
         if (url === undefined) return;
 
         const anchor = fragment?.trim().replace(/^#/, '') ?? '';
@@ -61,7 +71,7 @@ export async function resolveRichTextLinks(content: unknown, locale: Locale): Pr
         logger.warn('Failed to resolve a rich text link', {
           error,
           'payload.link_relation_to': doc.relationTo,
-          'payload.link_document_id': doc.value,
+          'payload.link_document_id': id,
         });
       }
     }),

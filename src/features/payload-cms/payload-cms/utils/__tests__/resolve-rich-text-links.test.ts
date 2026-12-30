@@ -31,10 +31,16 @@ const PUBLISHED: Record<string, Record<string, object>> = {
   [GERMAN_ONLY]: { de: { id: GERMAN_ONLY, seo: { urlSlug: 'packliste' } } },
 };
 
-const link = (value: string, more: object = {}, relationTo = 'generic-page'): object => ({
+const link = (value: string | object, more: object = {}, relationTo = 'generic-page'): object => ({
   type: 'link',
   fields: { linkType: 'internal', newTab: true, doc: { relationTo, value }, ...more },
   children: [{ type: 'text', text: 'Link' }],
+});
+/** A target as an older text can hold it: the whole document of back then. */
+const copyOf = (id: string): object => ({
+  id,
+  seo: { urlSlug: 'alte-adresse' },
+  authors: [{ email: 'beispiel@example.org' }],
 });
 const richText = (node: object): object => ({
   root: { children: [{ type: 'paragraph', children: [node] }] },
@@ -110,6 +116,19 @@ describe('resolveRichTextLinks', () => {
     const draft = link(DRAFT);
     await resolveRichTextLinks(richText(draft), 'fr');
 
+    expect(draft).toEqual(link(DRAFT));
+  });
+
+  it('hands on nothing of a target that is stored as a copy', async () => {
+    const published = link(copyOf(PRIVACY));
+    const draft = link(copyOf(DRAFT));
+    await resolveRichTextLinks([published, draft], 'fr');
+
+    expect(fieldsOf(published)).toEqual({
+      linkType: 'custom',
+      newTab: true,
+      url: '/fr/protection-des-donnees',
+    });
     expect(draft).toEqual(link(DRAFT));
   });
 
