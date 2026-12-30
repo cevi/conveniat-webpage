@@ -27,6 +27,7 @@ import {
 import { campScheduleOrganiserExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-organiser-export';
 import { courseParticipantsExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-participants-export';
 import { handleParticipantMutation } from '@/features/payload-cms/payload-cms/endpoints/course-participants-manager';
+import { entryMoveEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-move';
 import { reachesLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import { syncOrganisers } from '@/features/payload-cms/payload-cms/utils/sync-organisers';
 
@@ -101,6 +102,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
     afterRead: [hideLeaderNotes],
   },
   endpoints: [
+    ...entryMoveEndpoints,
     {
       path: '/organiser-export',
       method: 'get',
@@ -149,6 +151,10 @@ export const CampScheduleEntryCollection: CollectionConfig = {
       'enrolledStatus',
     ],
     components: {
+      edit: {
+        SaveButton:
+          '@/features/payload-cms/payload-cms/components/entry-move-save-button#EntryMoveSaveButton',
+      },
       beforeListTable: [
         '@/features/payload-cms/payload-cms/components/camp-schedule-organiser-export#CampScheduleOrganiserExport',
       ],

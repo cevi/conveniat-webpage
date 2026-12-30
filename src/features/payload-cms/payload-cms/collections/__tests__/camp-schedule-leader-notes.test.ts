@@ -2,6 +2,9 @@
  * @jest-environment node
  */
 
+jest.mock('@/features/payload-cms/payload-cms/endpoints/entry-move', () => ({
+  entryMoveEndpoints: [],
+}));
 jest.mock('@payload-config', () => ({}), { virtual: true });
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
 

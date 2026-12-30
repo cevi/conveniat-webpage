@@ -1,6 +1,6 @@
 import type { StaticTranslationString } from '@/types/types';
 
-/** The words of "Erinnern": the button, the push it sends and its setting. */
+/** The words of "Erinnern": the button, the pushes about an entry and its setting. */
 export const reminderLabels = {
   remind: { de: 'Erinnern', en: 'Remind me', fr: 'Me rappeler' },
   reminderOn: { de: 'Erinnerung an', en: 'Reminder on', fr: 'Rappel activé' },
@@ -46,5 +46,10 @@ export const reminderLabels = {
     de: '{{title}} beginnt jetzt',
     en: '{{title}} starts now',
     fr: '{{title}} commence maintenant',
+  },
+  pushMoved: {
+    de: '{{title}} wurde verschoben: neu {{start}}',
+    en: '{{title}} was moved: now {{start}}',
+    fr: 'Nouvel horaire pour {{title}} : {{start}}',
   },
 } as const satisfies Record<string, StaticTranslationString>;

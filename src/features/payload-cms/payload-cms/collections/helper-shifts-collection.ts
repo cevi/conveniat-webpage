@@ -7,6 +7,7 @@ import { mapAnnotationDescriptionLexicalEditorSettings } from '@/features/payloa
 import { helperShiftOrganiserExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-organiser-export';
 import { courseParticipantsExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-participants-export';
 import { handleParticipantMutation } from '@/features/payload-cms/payload-cms/endpoints/course-participants-manager';
+import { entryMoveEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-move';
 import { helperShiftCopyHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-shift-copy';
 import { helperShiftParticipationExportHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-shift-participation-export';
 import {
@@ -38,6 +39,7 @@ export const HelperShiftsCollection: CollectionConfig = {
     afterDelete: [flushPageCacheOnDelete],
   },
   endpoints: [
+    ...entryMoveEndpoints,
     // the quotas of the Höfe, edited at /admin/schicht-kontingente
     { path: '/quotas', method: 'get', handler: getQuotaGridHandler },
     { path: '/quotas', method: 'patch', handler: saveQuotaGridHandler },
@@ -103,6 +105,8 @@ export const HelperShiftsCollection: CollectionConfig = {
     disableCopyToLocale: true,
     components: {
       edit: {
+        SaveButton:
+          '@/features/payload-cms/payload-cms/components/entry-move-save-button#EntryMoveSaveButton',
         editMenuItems: [
           '@/features/payload-cms/payload-cms/components/helper-shift-copy-drawer#HelperShiftCopyMenuItem',
         ],

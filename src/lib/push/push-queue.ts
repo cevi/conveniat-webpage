@@ -117,12 +117,16 @@ export interface QueuedPush {
   delaySeconds?: number | undefined;
   /** What each log row shows in the admin panel. Defaults to the body. */
   logContent?: string | undefined;
+  /** When its text stops being true, for a push that outlives the others of its kind. */
+  expiresAt?: Date | undefined;
 }
 
 export interface EnqueueResult {
   /** Empty when none of the recipients has a push device. */
   notificationId?: string;
   deliveries: number;
+  /** The people the deliveries go to; somebody with a phone and a laptop counts once. */
+  people: number;
 }
 
 /** Enqueue writes at most this many rows per statement, far below Postgres' 65535 parameters. */
@@ -150,6 +154,60 @@ const findSwitchedOffIds = async (
 };
 
 /**
+ * Whom a push to the given people reaches: everybody who did not turn pushes of its kind off,
+ * and of them those with a device that shows notifications. The queue sends to exactly these
+ * devices, so a number shown before a send is the number of people who get it.
+ */
+const resolvePushAudience = async (
+  push: Pick<QueuedPush, 'kind' | 'offSwitch' | 'recipientUserIds'>,
+): Promise<{
+  recipients: Set<string>;
+  switchedOff: Set<string>;
+  subscriptions: Pick<PushNotificationSubscription, 'id' | 'user' | 'platform'>[];
+  notificationsOff: number;
+  withDevice: Set<string>;
+}> => {
+  const payload = await getPayload({ config });
+  const addressed = new Set(push.recipientUserIds);
+  const switchedOff = await findSwitchedOffIds(push, addressed);
+  const recipients = new Set([...addressed].filter((id) => !switchedOff.has(id)));
+  const { docs: found } = await payload.find({
+    collection: 'push-notification-subscriptions',
+    where: { user: { in: [...recipients] } },
+    // No `limit`: an explicit limit binds even alongside `pagination: false`
+    // (`sanitizedLimit = limit ?? (usePagination ? 10 : 0)` in payload's find
+    // operation). A limit once silently dropped everybody past the 1000th device.
+    pagination: false,
+    depth: 0,
+    select: { user: true, platform: true, notificationsEnabled: true },
+  });
+
+  // A phone with notifications off in its settings still takes the send, and drops it. It
+  // gets no delivery, so the log does not call it sent; rows without a value predate the
+  // flag and count as on.
+  const subscriptions = found.filter((subscription) => subscription.notificationsEnabled !== false);
+  const withDevice = new Set(
+    subscriptions.flatMap((subscription) => recipientIdOf(subscription) ?? []),
+  );
+  return {
+    recipients,
+    switchedOff,
+    subscriptions,
+    notificationsOff: found.length - subscriptions.length,
+    withDevice,
+  };
+};
+
+/** How many of the given people a push would reach, for a warning before it is sent. */
+export const countPushRecipients = async (
+  push: Pick<QueuedPush, 'kind' | 'offSwitch' | 'recipientUserIds'>,
+): Promise<number> => {
+  if (push.recipientUserIds.length === 0) return 0;
+  const { withDevice } = await resolvePushAudience(push);
+  return withDevice.size;
+};
+
+/**
  * Queues a push for every device of the given people, except those who turned pushes of its
  * kind off, and starts working on it.
  *
@@ -160,31 +218,9 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
   return withSpan(
     'push.enqueue',
     async (span) => {
-      const payload = await getPayload({ config });
-      const addressed = new Set(push.recipientUserIds);
-      const switchedOff = await findSwitchedOffIds(push, addressed);
-      const recipients = new Set([...addressed].filter((id) => !switchedOff.has(id)));
-      const { docs: found } = await payload.find({
-        collection: 'push-notification-subscriptions',
-        where: { user: { in: [...recipients] } },
-        // No `limit`: an explicit limit binds even alongside `pagination: false`
-        // (`sanitizedLimit = limit ?? (usePagination ? 10 : 0)` in payload's find
-        // operation). A limit once silently dropped everybody past the 1000th device.
-        pagination: false,
-        depth: 0,
-        select: { user: true, platform: true, notificationsEnabled: true },
-      });
-
-      // A phone with notifications off in its settings still takes the send, and drops it. It
-      // gets no delivery, so the log does not call it sent; rows without a value predate the
-      // flag and count as on.
-      const subscriptions = found.filter(
-        (subscription) => subscription.notificationsEnabled !== false,
-      );
-      const notificationsOff = found.length - subscriptions.length;
+      const { recipients, switchedOff, subscriptions, notificationsOff, withDevice } =
+        await resolvePushAudience(push);
       recordPushDeliveriesSkipped(push.kind, 'notifications_off', notificationsOff);
-
-      const withDevice = new Set(subscriptions.map((subscription) => recipientIdOf(subscription)));
       const withoutDevice = [...recipients].filter((id) => !withDevice.has(id)).length;
       recordPushRecipients(push.kind, recipients.size - withoutDevice, withoutDevice);
 
@@ -206,7 +242,7 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
       });
       if (deliveries.length === 0) {
         logAtKindLevel(push.kind, 'Push reached no device', summary);
-        return { deliveries: 0 };
+        return { deliveries: 0, people: 0 };
       }
 
       const text = composePushText({ title: push.title, body: push.body });
@@ -228,7 +264,9 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
               notificationType: push.notificationType,
             }),
             ignoreIfUrlMatches: push.ignoreIfUrlMatches ?? false,
-            expiresAt: new Date(now.getTime() + PUSH_TIME_TO_LIVE_SECONDS[push.kind] * 1000),
+            expiresAt:
+              push.expiresAt ??
+              new Date(now.getTime() + PUSH_TIME_TO_LIVE_SECONDS[push.kind] * 1000),
           },
           select: { id: true },
         });
@@ -269,7 +307,11 @@ export async function enqueuePushNotification(push: QueuedPush): Promise<Enqueue
         // should this replica stop before, the sweep sends it
         setTimeout(() => kickPushQueue(lane), delayMs).unref();
       }
-      return { notificationId: notification.id, deliveries: deliveries.length };
+      return {
+        notificationId: notification.id,
+        deliveries: deliveries.length,
+        people: withDevice.size,
+      };
     },
     { 'push.kind': push.kind },
   );

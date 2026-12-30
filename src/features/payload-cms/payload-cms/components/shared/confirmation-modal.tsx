@@ -24,6 +24,8 @@ export const ConfirmationModal: React.FC<{
   hideCancel?: boolean;
   /** Keeps confirm off until the input rendered in `children` is complete. */
   confirmDisabled?: boolean;
+  /** A second way to go on, between cancel and confirm. */
+  alternative?: { label: string; onSelect: () => void | Promise<void> };
   /** Input the action needs, rendered between the message and the buttons. */
   children?: React.ReactNode;
 }> = ({
@@ -39,6 +41,7 @@ export const ConfirmationModal: React.FC<{
   confirmVariant = 'primary',
   hideCancel = false,
   confirmDisabled = false,
+  alternative,
   children,
 }) => {
   if (!isOpen) return <></>;
@@ -71,7 +74,7 @@ export const ConfirmationModal: React.FC<{
         )}
         {/* a child that renders nothing leaves no gap */}
         {children !== undefined && <div className="mb-6 empty:hidden">{children}</div>}
-        <div className="flex justify-end gap-3">
+        <div className="flex flex-wrap justify-end gap-3">
           {!hideCancel && (
             <button
               type="button"
@@ -80,6 +83,16 @@ export const ConfirmationModal: React.FC<{
               className="cursor-pointer rounded-md border border-(--theme-elevation-150) bg-(--theme-elevation-50) px-4 py-2 text-sm font-medium text-[var(--theme-elevation-800)] hover:bg-[var(--theme-elevation-100)] focus:ring-2 focus:ring-[var(--theme-success-500)] focus:ring-offset-2 focus:outline-none disabled:opacity-50"
             >
               {cancelButtonString[locale]}
+            </button>
+          )}
+          {alternative !== undefined && (
+            <button
+              type="button"
+              onClick={() => void alternative.onSelect()}
+              disabled={isSubmitting}
+              className={confirmClasses({ variant: 'secondary' })}
+            >
+              {alternative.label}
             </button>
           )}
           <button

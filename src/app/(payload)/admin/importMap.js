@@ -61,6 +61,7 @@ import { StoryLinksField as StoryLinksField_073dd66750933fe145f6d6173c913e10 } f
 import { default as default_8b164d24e43c08886430864e5953a5d7 } from '@/features/payload-cms/payload-cms/components/timeslot-cell'
 import { default as default_9a47e1efa5ebe7e17cc6bea1c1b3bad9 } from '@/features/payload-cms/payload-cms/components/filled-status/filled-status-cell'
 import { CampScheduleOrganiserExport as CampScheduleOrganiserExport_2f5bf8d677cca7cfe25e44ae3a73b945 } from '@/features/payload-cms/payload-cms/components/camp-schedule-organiser-export'
+import { EntryMoveSaveButton as EntryMoveSaveButton_fccac5748ba68d9ac19b21541cf843aa } from '@/features/payload-cms/payload-cms/components/entry-move-save-button'
 import { default as default_1e95e18ff98032b69bda4bd8327a52ac } from '@/features/payload-cms/payload-cms/components/pdf-report-generator-ui'
 import { HelperShiftCopyDrawer as HelperShiftCopyDrawer_de17d464a146566851b994a48e3927cb } from '@/features/payload-cms/payload-cms/components/helper-shift-copy-drawer'
 import { HelperShiftParticipationExport as HelperShiftParticipationExport_89d83a7906586cd6985566aeea8b4a8d } from '@/features/payload-cms/payload-cms/components/helper-shift-participation-export'
@@ -238,6 +239,7 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/components/timeslot-cell#default": default_8b164d24e43c08886430864e5953a5d7,
   "@/features/payload-cms/payload-cms/components/filled-status/filled-status-cell#default": default_9a47e1efa5ebe7e17cc6bea1c1b3bad9,
   "@/features/payload-cms/payload-cms/components/camp-schedule-organiser-export#CampScheduleOrganiserExport": CampScheduleOrganiserExport_2f5bf8d677cca7cfe25e44ae3a73b945,
+  "@/features/payload-cms/payload-cms/components/entry-move-save-button#EntryMoveSaveButton": EntryMoveSaveButton_fccac5748ba68d9ac19b21541cf843aa,
   "@/features/payload-cms/payload-cms/components/pdf-report-generator-ui#default": default_1e95e18ff98032b69bda4bd8327a52ac,
   "@/features/payload-cms/payload-cms/components/helper-shift-copy-drawer#HelperShiftCopyDrawer": HelperShiftCopyDrawer_de17d464a146566851b994a48e3927cb,
   "@/features/payload-cms/payload-cms/components/helper-shift-participation-export#HelperShiftParticipationExport": HelperShiftParticipationExport_89d83a7906586cd6985566aeea8b4a8d,

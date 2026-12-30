@@ -26,7 +26,7 @@ const logger = createLogger('schedule:reminders');
 
 const DAY = 24 * 60 * 60 * 1000;
 
-const COLLECTION_OF = {
+export const COLLECTION_OF = {
   PROGRAM: 'camp-schedule-entry',
   SHIFT: 'helper-shifts',
 } as const;
@@ -73,7 +73,7 @@ const findCandidates = async (now: Date): Promise<RemindableEntry[]> => {
 };
 
 /** The title and place of the entries a push is about, in one language. */
-const describeEntries = async (
+export const describeEntries = async (
   entries: readonly RemindableEntry[],
   locale: Locale,
 ): Promise<Map<string, { title: string; place: string | undefined }>> => {
@@ -112,8 +112,8 @@ const describeEntries = async (
   return described;
 };
 
-/** The page a reminder opens: the block on its day in Programm, or the shift. */
-const urlOf = (entry: RemindableEntry): string =>
+/** The page a push about an entry opens: the block on its day in Programm, or the shift. */
+export const urlOf = (entry: RemindableEntry): string =>
   entry.type === 'PROGRAM'
     ? `${environmentVariables.APP_HOST_URL}/app/schedule?date=${dayKeyOf(entry.start)}&id=${entry.id}`
     : `${environmentVariables.APP_HOST_URL}/app/helper-portal?id=${entry.id}`;
