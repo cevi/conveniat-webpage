@@ -1,10 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
-import {
-  FONTS_RETRY_MS,
-  getCampMapTiles,
-  MissingFontsError,
-  tileRange,
-} from '@/features/map/api/camp-map-tiles';
+import { getCampMapTiles, tileRange } from '@/features/map/api/camp-map-tiles';
 import { LATEST, resolutionOf, tilePath } from '@/features/map/api/wmts-capabilities';
 import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
 
@@ -38,6 +33,9 @@ interface TileParameters {
  * minute. Such a request comes from a map that was opened before a change, or the replicas do not
  * agree on the version yet, which is why it does not lead to a version by name: the next replica
  * might send it back. The redirect draws nothing, so made-up versions cost no work.
+ *
+ * A tile that lacks names is given all the same and never stored: a map leaves a hole where it gets
+ * no tile, and does not ask again.
  */
 export const GET = async (
   _request: Request,
@@ -66,17 +64,13 @@ export const GET = async (
     return answer(307, { Location: tilePath(locale, LATEST, current) });
   }
 
-  try {
-    const png = await tiles.drawTile(tile);
-    return new Response(new Uint8Array(png), {
-      headers: {
-        'Content-Type': 'image/png',
-        'Access-Control-Allow-Origin': '*',
-        'Cache-Control': `public, max-age=${version === LATEST ? 60 : 86_400}`,
-      },
-    });
-  } catch (error) {
-    if (!(error instanceof MissingFontsError)) throw error;
-    return answer(503, { 'Retry-After': String(FONTS_RETRY_MS / 1000) });
-  }
+  const { png, isComplete } = await tiles.drawTile(tile);
+  const maxAge = version === LATEST ? 60 : 86_400;
+  return new Response(new Uint8Array(png), {
+    headers: {
+      'Content-Type': 'image/png',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': isComplete ? `public, max-age=${maxAge}` : 'no-store',
+    },
+  });
 };

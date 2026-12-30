@@ -208,20 +208,54 @@ it('refuses tiles that do not exist, and other spellings of one that does', asyn
   expect(refused.map(({ status }) => status)).toStrictEqual([404, 404, 404, 404]);
 });
 
-it('gives no tile without its names, and gives it once the fonts load', async () => {
-  showPlaces([marker('Bühne', CENTRE)]);
+// each of these has a letter of its own, because a file that was loaded once is kept
+it('draws the pins while the fonts do not load, and stores the tile once they do', async () => {
+  showPlaces([marker('Bühne 日', CENTRE)]);
   const version = await currentVersion();
   const letters = jest.spyOn(globalThis, 'fetch');
-  // 404 is what the server says of a font it does not have
-  letters.mockImplementation(() => Promise.resolve(new Response('', { status: 404 })));
-  const failed = await fetchTile(version, tileOf(CENTRE));
-  expect(failed.status).toBe(503);
-  expect(failed.headers.get('Cache-Control')).toBe('no-store');
+  letters.mockRejectedValue(new TypeError('fetch failed'));
+  const incomplete = await fetchTile(version, tileOf(CENTRE));
+  expect(incomplete.status).toBe(200);
+  expect(incomplete.headers.get('Cache-Control')).toBe('no-store');
+  const { x, y } = toGridPixel(CENTRE, RESOLUTION);
+  const pixelAt = await readPixels(incomplete);
+  expect(pixelAt(Math.floor(x % TILE), Math.floor(y % TILE))[3]).toBe(255);
 
   letters.mockImplementation(() => Promise.resolve(new Response('')));
   now += 10_000;
-  const drawn = await fetchTile(version, tileOf(CENTRE));
-  expect(drawn.status).toBe(200);
+  const complete = await fetchTile(version, tileOf(CENTRE));
+  expect(complete.headers.get('Cache-Control')).toBe('public, max-age=86400');
+});
+
+it('gets over a stall of the font server, and asks it only once for a file', async () => {
+  showPlaces([marker('Bühne Ω', CENTRE)]);
+  const version = await currentVersion();
+  const letters = jest.spyOn(globalThis, 'fetch');
+  letters.mockClear();
+  letters.mockRejectedValueOnce(new TypeError('fetch failed'));
+  const first = await fetchTile(version, tileOf(CENTRE));
+  expect(first.headers.get('Cache-Control')).toBe('public, max-age=86400');
+  const requests = letters.mock.calls.length;
+
+  // another resolution has the same letters
+  const { x, y } = toGridPixel(CENTRE, 1);
+  const tile = { column: Math.floor(x / TILE), row: Math.floor(y / TILE) };
+  const second = await fetchTile(version, tile, '1');
+  expect(second.status).toBe(200);
+  expect(letters).toHaveBeenCalledTimes(requests);
+});
+
+it('does not ask again right away when the font server turns it down', async () => {
+  showPlaces([marker('Bühne Ж', CENTRE)]);
+  const version = await currentVersion();
+  const letters = jest.spyOn(globalThis, 'fetch');
+  letters.mockClear();
+  letters.mockImplementation(() => Promise.resolve(new Response('', { status: 429 })));
+  const response = await fetchTile(version, tileOf(CENTRE));
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  const urls = letters.mock.calls.map(([url]) => url as string);
+  expect(urls).not.toHaveLength(0);
+  expect(new Set(urls).size).toBe(urls.length);
 });
 
 it('draws a name with an emoji without the emoji', async () => {
