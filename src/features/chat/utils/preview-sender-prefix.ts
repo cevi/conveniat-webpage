@@ -1,4 +1,5 @@
 import type { PreviewMessage } from '@/features/chat/types/api-dto-types';
+import { hasSeveralWriters } from '@/features/chat/utils/has-several-writers';
 import type { ChatType } from '@/lib/prisma/enums';
 import type { Locale, StaticTranslationString } from '@/types/types';
 
@@ -17,8 +18,8 @@ const separatorText: StaticTranslationString = {
 
 /**
  * Who wrote the last message of a chat, as the chat overview puts it in front of the preview:
- * "Du: " for the user's own messages and the sender's name in a group chat, like the bubbles of
- * a group chat carry it. Other chats, system messages and senders whose name a cached list does
+ * "Du: " for the user's own messages and the sender's name in a chat with several writers, like
+ * the bubbles of that chat carry it. Other chats, system messages and senders whose name a cached list does
  * not know get no prefix.
  *
  * @param lastMessage - the chat's last message, possibly from a list persisted by an older version
@@ -40,7 +41,7 @@ export const previewSenderPrefix = (
   }
 
   const senderName = lastMessage.senderName?.trim() ?? '';
-  if (chatType === 'GROUP' && senderName !== '') {
+  if (hasSeveralWriters(chatType) && senderName !== '') {
     return `${senderName}${separatorText[locale]}`;
   }
 

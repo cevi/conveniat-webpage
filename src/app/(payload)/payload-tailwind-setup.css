@@ -109,8 +109,19 @@
 
 [data-theme='dark'] .admin-chat-log {
   --color-conveniat-green: #1f4a7a;
+  /* the names of the senders, see `avatarTextColorOf`: the app's shades are too dark here */
+  --color-emerald-700: #34d399;
+  --color-teal-700: #2dd4bf;
+  --color-amber-700: #fbbf24;
+  --color-slate-700: #cbd5e1;
 }
 
-.admin-chat-log .bg-conveniat-green {
+[data-theme='dark'] .admin-chat-log .text-conveniat-green {
+  --color-conveniat-green: #8fbcec;
+}
+
+/* white text on the brand colour and on the avatars, see `avatarColorOf` */
+.admin-chat-log
+  :is(.bg-conveniat-green, .bg-emerald-600, .bg-teal-600, .bg-amber-600, .bg-slate-600) {
   --color-white: #ffffff;
 }
