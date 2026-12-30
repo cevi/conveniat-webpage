@@ -1,5 +1,60 @@
 # Changelog
 
+## [1.82.0](https://github.com/cevi/conveniat-webpage/compare/v1.81.0...v1.82.0) (2026-12-30)
+
+
+### Features
+
+* **announcements:** point to a post in the forum ([5f9f127](https://github.com/cevi/conveniat-webpage/commit/5f9f1271fff8b26e66a086950333cce4eae92b33))
+* **chat:** a photo shows a blurred preview while it loads ([705eed9](https://github.com/cevi/conveniat-webpage/commit/705eed9095e3b139f13e0441d3bd515518c4aa6b))
+* **chat:** map cards show the places around the linked one ([486f477](https://github.com/cevi/conveniat-webpage/commit/486f477bafbb637a1d6fbd242fe8b053c445c24b)), refs [#668](https://github.com/cevi/conveniat-webpage/issues/668)
+* **concepts:** copy a link that opens the page at a comment ([fb3ad41](https://github.com/cevi/conveniat-webpage/commit/fb3ad41b531bfad01c8f5f64d116eaef801b9266))
+* **concepts:** share a concept page with the Ressort International ([69ebbb1](https://github.com/cevi/conveniat-webpage/commit/69ebbb13d51aacc3478e99bd2c212a3521fe9993))
+* **concepts:** the page's buttons stay in reach while reading ([4f18671](https://github.com/cevi/conveniat-webpage/commit/4f186713e7599a720a02ea9276577ccd9f0eadda))
+* **helper-shifts:** AVPs see what their Hof still owes and whom to ask ([a0d878a](https://github.com/cevi/conveniat-webpage/commit/a0d878aa7adcba16b37f6eb236c843cff15fde55))
+* **hof-dashboard:** the summary of a form shows at a glance how far the Höfe are ([de052a9](https://github.com/cevi/conveniat-webpage/commit/de052a9ddeea064156867ce5989d09969bf352cf))
+* **map:** report a problem at a place by tapping what is wrong ([77b4d9b](https://github.com/cevi/conveniat-webpage/commit/77b4d9b6cc339b0534175ab9905c7ff40f25d00c))
+* **map:** the camp map is a WMS whose places can be clicked ([047bb18](https://github.com/cevi/conveniat-webpage/commit/047bb18a9dd5cb5ea4e763f3590411072a4351aa))
+* **map:** the names on the camp map tiles are larger ([e4232af](https://github.com/cevi/conveniat-webpage/commit/e4232afcaff04a58a4ce09f160781aa6615173a5))
+* **map:** the search lists places while typing and the map stays still ([df9485f](https://github.com/cevi/conveniat-webpage/commit/df9485f1624b7281319782a9ee703e0d46cb7919))
+* **mcp:** the key form explains Claude, ChatGPT and Gemini and shows example prompts ([d54e68d](https://github.com/cevi/conveniat-webpage/commit/d54e68d6d2b6fef5d73bedc77bdb16fcc963417f))
+* **schedule:** ask while saving whether people hear about a moved start ([fcdfa01](https://github.com/cevi/conveniat-webpage/commit/fcdfa01aeae773db5abbfce9bab6d52805af1cde))
+* **schedule:** cancel a block or Schichteinsatz instead of deleting it ([e7ec46f](https://github.com/cevi/conveniat-webpage/commit/e7ec46f7228d67add1f2f762f8709d7bcfd7a00b))
+* **schedule:** offline, the programme says how old it is ([ea35455](https://github.com/cevi/conveniat-webpage/commit/ea35455ec263c9a39a14715d54180665438d8b21))
+
+
+### Bug Fixes
+
+* **announcements:** a phone link keeps its number in the chat ([633039a](https://github.com/cevi/conveniat-webpage/commit/633039af93798452110d1bf16774c9efecc30c97))
+* **app:** an offline download cut short is finished by the next starts ([65c603a](https://github.com/cevi/conveniat-webpage/commit/65c603aa2668a0bc4ff426746a8dc0cb7d0e5ded))
+* **app:** photos keep their space while loading and can be retried when they fail ([a260523](https://github.com/cevi/conveniat-webpage/commit/a260523c23fe056ff0fae8ceed3aac7249f7e669))
+* **app:** programme opens offline without the offline download ([f024a5b](https://github.com/cevi/conveniat-webpage/commit/f024a5b4ee938b5bc8f28ddbb74180c4d8866edb))
+* **app:** saved pages follow a switch of the language ([180eee1](https://github.com/cevi/conveniat-webpage/commit/180eee15f088676fe034d32c9d276a5c3e3e0365))
+* **chat:** a card stands below the bubble, not framed inside it ([b0f77d2](https://github.com/cevi/conveniat-webpage/commit/b0f77d29d8b781917843339e39c25f817c05f09d))
+* **chat:** a quote is a line with a name, not a box with a raw address ([0ea1f35](https://github.com/cevi/conveniat-webpage/commit/0ea1f359501ca6d1907f7c5cb271cd84e6b969f6))
+* **chat:** the small photo of a quote shows no broken image when it fails ([98d0484](https://github.com/cevi/conveniat-webpage/commit/98d0484f6823c2dd3fafe9de25fdf65ab6ea61ea))
+* **cms:** a block without a material list can be deleted ([4fe27cf](https://github.com/cevi/conveniat-webpage/commit/4fe27cf38dd468760441da8dd82eb3e723a7a237))
+* **concepts:** a paused animation stays on the frame it shows ([5440a13](https://github.com/cevi/conveniat-webpage/commit/5440a1342e21134393c988568b98fca4541122c0))
+* **concepts:** number the questions of a page in their order, without gaps ([eb2f1b0](https://github.com/cevi/conveniat-webpage/commit/eb2f1b06205842a5f17df4888fbca0010cb5c3dc))
+* **forms:** a link hands on nothing but the address of its target ([80645dd](https://github.com/cevi/conveniat-webpage/commit/80645ddd1ac20e7f8955cbed06edd2c60183f59f))
+* **forms:** form mails go out in the language of the person ([3fb927e](https://github.com/cevi/conveniat-webpage/commit/3fb927e72414536da22fc37777cfeef332577d13))
+* **forms:** links in a form open their page instead of the homepage ([34cca0e](https://github.com/cevi/conveniat-webpage/commit/34cca0ebacd9f4019d2c9e17f0a8feddf1290929))
+* **map:** a link to a place opens it, and back leaves the map in one step ([4cd2b00](https://github.com/cevi/conveniat-webpage/commit/4cd2b007967f93cb1824eaf4a4aad4d78f8b28e6))
+* **map:** a report at another place starts empty, and sending one never disturbs the next ([dd04237](https://github.com/cevi/conveniat-webpage/commit/dd04237e304ccda6f8a711d517cf50e77616833c))
+* **map:** no holes and larger names in the camp map on map.geo.admin.ch ([d3957f8](https://github.com/cevi/conveniat-webpage/commit/d3957f8e24551127356cefba59c09b49d763365a))
+* **map:** the camp map tiles have no holes when the font server stalls ([c61b923](https://github.com/cevi/conveniat-webpage/commit/c61b9236d60260006e1fd72111bffb533882a55b))
+* **map:** the font server is not asked again right after it refused ([966624f](https://github.com/cevi/conveniat-webpage/commit/966624f84fb07fdde72de6937d4814f54d025d0c))
+* **map:** the private message to a Kernteam keeps its distance from the problems above ([3996ed5](https://github.com/cevi/conveniat-webpage/commit/3996ed5c6cbf9d516af95c453cb7d8367e75810b))
+* **onboarding:** the offline download is offered on a slow connection too ([3da7bd2](https://github.com/cevi/conveniat-webpage/commit/3da7bd200aa362fc88240862830201b18afda71b))
+* **schedule:** a block's empty list shows the German one ([4559fdb](https://github.com/cevi/conveniat-webpage/commit/4559fdb5203db5f6d395d5fbc71b197c6cf616c5))
+* **schedule:** a cancelled block looks cancelled on its page, and counts no hours for organisers ([55f1c66](https://github.com/cevi/conveniat-webpage/commit/55f1c66f74e4454a453155d38bacaf282eae4462))
+* **schedule:** a workshop says offline why nobody can enrol ([da589fb](https://github.com/cevi/conveniat-webpage/commit/da589fbf2b0ef943bf7abae5a6f3b521431d91ef))
+* **schedule:** an open block stays on the slot it chose when the list changes ([d72ed0a](https://github.com/cevi/conveniat-webpage/commit/d72ed0ae84acaee27c19b4231a0e887b7e39cd18))
+* **schedule:** an open block that was deleted says so ([fb55421](https://github.com/cevi/conveniat-webpage/commit/fb554216247a51b2e39b13c55c88ca161835d774))
+* **schedule:** keep a reminder that is switched without a connection ([265ed95](https://github.com/cevi/conveniat-webpage/commit/265ed95f3eb886980d45ae0e5e3986e88e3fb02f))
+* **schedule:** Leitende have the notes of every block offline ([28aeb92](https://github.com/cevi/conveniat-webpage/commit/28aeb9220d654b6fc8b4748079dd6832b221b089))
+* **schedule:** the page of a block takes its cancellation from the copy saved last ([4027d3e](https://github.com/cevi/conveniat-webpage/commit/4027d3e43a9b42093f6b098be24e547ecc93aaaf))
+
 ## [1.81.0](https://github.com/cevi/conveniat-webpage/compare/v1.80.0...v1.81.0) (2026-12-30)
 
 
