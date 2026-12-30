@@ -99,6 +99,16 @@ test.describe('switching the language of the app', () => {
     const offline = await openProgrammeOffline(page, context);
     await expect(offline.locator('html')).toHaveAttribute('lang', 'fr');
     await expect(offline.getByRole('link', { name: titleIn('fr') })).toBeVisible();
+
+    // a link gets the payload, not the page: the settings were open during the switch, so their
+    // page came back in French on its own
+    await offline.evaluate(() => {
+      const { next } = globalThis as unknown as {
+        next: { router: { push: (url: string) => void } };
+      };
+      next.router.push('/app/settings');
+    });
+    await expect(offline.getByText('Langue', { exact: true })).toBeVisible();
   });
 
   test('downloads nothing for a reader without the offline download', async ({ page }) => {

@@ -35,6 +35,9 @@ export const OFFLINE_ENABLED_FLAG = '/offline-enabled';
 /** Key in the `OFFLINE_STATUS` cache with the build that last pruned the static files. */
 export const STATIC_FILES_PRUNED_FLAG = '/static-files-pruned';
 
+/** Key in the `OFFLINE_STATUS` cache that names the language of the saved RSC payloads. */
+export const PAYLOAD_LANGUAGE_FLAG = '/payload-language';
+
 export const TIMEOUTS = {
   DEFAULT_FETCH: 10_000, // 10 seconds
   RSC_FETCH: 3000, // 3 seconds

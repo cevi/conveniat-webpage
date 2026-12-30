@@ -129,6 +129,28 @@ describe('the pages saved for offline use after a switch of the language', () =>
     expect(fetched).toEqual([]);
   });
 
+  it('leave no payload in the old language, whatever the page itself is in', async () => {
+    const settings = `${ORIGIN}/app/settings`;
+    // the switch loads the settings again, and the list was only ever opened by a link
+    save(settings, page('fr'));
+    save(`${settings}?_rsc=abc`, new Response('de'), CACHE_NAMES.RSC);
+    save(`${LIST}?_rsc=abc`, new Response('de'), CACHE_NAMES.RSC);
+
+    cookie = 'fr';
+    await keepSavedPagesInLanguage('fr');
+
+    const payloads = await Promise.all(
+      [...storeOf(CACHE_NAMES.RSC).values()].map((payload) => payload.clone().text()),
+    );
+    expect(new Set(payloads)).toEqual(new Set(['fr']));
+    expect(await savedLanguages()).toEqual({ '/app/settings': 'fr', '/app/schedule': 'fr' });
+
+    // and the next start has nothing left to do
+    fetched = [];
+    await keepSavedPagesInLanguage('fr');
+    expect(fetched).toEqual([]);
+  });
+
   it('all stay in the old language when one cannot be had, and the next start gets them', async () => {
     save(LIST, page('de'));
     save(MAP, page('de'));

@@ -1,4 +1,4 @@
-import { CACHE_NAMES } from '@/features/service-worker/constants';
+import { CACHE_NAMES, PAYLOAD_LANGUAGE_FLAG } from '@/features/service-worker/constants';
 import type { FetchedPage } from '@/features/service-worker/offline-support/prefetch';
 import {
   isDownloadRunning,
@@ -29,21 +29,45 @@ const localeOfSavedPage = async (page: Response): Promise<string | undefined> =>
 };
 
 /**
- * The paths of the saved screens of the app that are in another language than `locale`. Only those: their
- * address names no language, while every other page keeps the one of its address.
+ * The language every saved RSC payload was brought into last. A payload of a link does not name
+ * its language, and the page it belongs to can be in another one, or not be saved at all.
+ */
+const languageOfPayloads = async (): Promise<string | undefined> => {
+  const status = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
+  const flag = await status.match(PAYLOAD_LANGUAGE_FLAG);
+  return flag?.text();
+};
+
+const noteLanguageOfPayloads = async (locale: Locale): Promise<void> => {
+  const status = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
+  await status.put(PAYLOAD_LANGUAGE_FLAG, new Response(locale));
+};
+
+/**
+ * The paths of the saved screens of the app that are in another language than `locale`, or whose
+ * RSC payload may be. Only those: their address names no language, while every other page keeps
+ * the one of its address.
  *
  * With a finished download it also names the homepage in that language when it is missing, as the
  * download keeps the one of the reader.
  */
 const pagesToReplace = async (locale: Locale): Promise<string[]> => {
   const pages = await caches.open(CACHE_NAMES.PAGES);
-  const outdated: string[] = [];
+  const outdated = new Set<string>();
   for (const key of await pages.keys()) {
     const { pathname, search } = new URL(key.url);
     if (!pathname.startsWith('/app/')) continue;
     const saved = await pages.match(key, { ignoreVary: true });
     const savedLocale = saved && (await localeOfSavedPage(saved));
-    if (savedLocale !== undefined && savedLocale !== locale) outdated.push(pathname + search);
+    if (savedLocale !== undefined && savedLocale !== locale) outdated.add(pathname + search);
+  }
+
+  if ((await languageOfPayloads()) !== locale) {
+    const payloads = await caches.open(CACHE_NAMES.RSC);
+    for (const key of await payloads.keys()) {
+      const { pathname } = new URL(key.url);
+      if (pathname.startsWith('/app/')) outdated.add(pathname);
+    }
   }
 
   const home = `/${locale}`;
@@ -52,9 +76,9 @@ const pagesToReplace = async (locale: Locale): Promise<string[]> => {
     (await isOfflineSupportEnabled()) &&
     (await pages.match(home)) === undefined
   ) {
-    outdated.push(home);
+    outdated.add(home);
   }
-  return outdated;
+  return [...outdated];
 };
 
 /** The language the reader chose, as the last page that started reported it. */
@@ -66,13 +90,15 @@ const replaceUntilInChosenLocale = async (): Promise<void> => {
   while (chosenLocale !== undefined && !isDownloadRunning()) {
     const locale = chosenLocale;
     const pages = await pagesToReplace(locale);
+    let isDone = true;
     if (pages.length > 0) {
       console.log(`[SW] Fetching ${pages.length} saved pages again in "${locale}"`);
       // the server picks the language from the cookie, which another switch may have changed
       const isInLocale = (page: FetchedPage): boolean =>
         chosenLocale === locale && localeOfHtml(page.html) === locale;
-      await replaceSavedPages(pages, isInLocale);
+      isDone = await replaceSavedPages(pages, isInLocale);
     }
+    if (isDone) await noteLanguageOfPayloads(locale);
     // a failure waits for the next start, a switch meanwhile does not
     if (chosenLocale === locale) return;
   }
@@ -80,9 +106,8 @@ const replaceUntilInChosenLocale = async (): Promise<void> => {
 
 /**
  * Brings the pages saved on this phone into the language the reader chose. Asked at every start,
- * so it also finishes what an earlier start could not; what a page says about its own language
- * is the only record needed. Pages that were never saved are not fetched, and neither are the
- * tiles of the map.
+ * so it also finishes what an earlier start could not. Screens that were never opened or
+ * downloaded are not fetched, and neither are the tiles of the map.
  *
  * @param locale the language chosen, or undefined to go on with the one reported last
  */
