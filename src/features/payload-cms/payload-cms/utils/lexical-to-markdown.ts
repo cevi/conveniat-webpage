@@ -1,3 +1,5 @@
+import { phoneNumberToTelHref } from '@/features/payload-cms/utils/phone-number';
+
 export interface LexicalNode {
   type: string;
   text?: string;
@@ -11,6 +13,16 @@ export interface LexicalRichText {
 
 /** Finds the address of a link that does not carry one itself, like a link to a page of the CMS. */
 export type LinkUrlResolver = (node: LexicalNode) => string | undefined;
+
+/** The address a link stores itself: the number of a phone link, the URL of any other. */
+const ownLinkUrl = (node: LexicalNode): string => {
+  const { fields = {}, url } = node as LexicalNode & {
+    fields?: { linkType?: string; phoneNumber?: string | null; url?: string | null };
+    url?: string;
+  };
+  if (fields.linkType === 'phone') return phoneNumberToTelHref(fields.phoneNumber ?? '');
+  return fields.url ?? url ?? '';
+};
 
 /** The nodes that stand on their own lines, separated by a blank line. */
 const BLOCK_TYPES = new Set(['paragraph', 'list', 'heading', 'quote']);
@@ -45,9 +57,7 @@ export const serializeLexicalToMarkdown = (
   // before the generic branches below, which would silently drop it.
   if (node.type === 'linebreak') return '\n';
   if (node.type === 'link' || node.type === 'autolink') {
-    const nodeObject = node as unknown as Record<string, unknown>;
-    const fields = (nodeObject['fields'] ?? {}) as Record<string, unknown>;
-    const url = resolveLinkUrl?.(node) ?? ((fields['url'] ?? nodeObject['url'] ?? '') as string);
+    const url = resolveLinkUrl?.(node) ?? ownLinkUrl(node);
     const childrenText = node.children
       ? node.children.map((child) => serialize(child)).join('')
       : '';

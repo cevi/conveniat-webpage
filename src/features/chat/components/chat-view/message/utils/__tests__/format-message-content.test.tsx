@@ -136,6 +136,16 @@ const links = (nodes: React.ReactNode[]): RenderedElement[] =>
       typeof (node as RenderedElement).props.href === 'string',
   );
 
+describe('formatMessageContent phone links', () => {
+  it('calls the number behind a text, in the same tab', () => {
+    const result = formatMessageContent('Ruf das [Lagerbüro](tel:+41441234567) an.', 'de');
+
+    expect(links(result).map((link) => link.props)).toEqual([
+      { className: 'underline', href: 'tel:+41441234567', children: 'Lagerbüro' },
+    ]);
+  });
+});
+
 describe('formatMessageContent underscores', () => {
   it('keeps the underscores of a URL and links all of it', () => {
     const url = 'https://example.com/infos_abteilungen?utm_source=chat&ref=a_b_c';
