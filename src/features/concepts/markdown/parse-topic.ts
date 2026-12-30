@@ -478,19 +478,14 @@ const parseFlow = (
 interface BlockAttributes {
   key: string | undefined;
   archived: boolean;
-  fixedNumber: number | undefined;
 }
 
 const parseAttributes = (attributes: string): BlockAttributes => {
   const parts = attributes.split(/\s+/).filter((part) => part !== '');
   const key = parts.find((part) => part.startsWith('#'))?.slice(1);
-  const number = Number(
-    /^nr=(\d{1,3})$/.exec(parts.find((part) => part.startsWith('nr=')) ?? '')?.[1],
-  );
   return {
     key: key !== undefined && isConceptKey(key) ? key : undefined,
     archived: parts.includes('archiviert'),
-    fixedNumber: Number.isInteger(number) && number > 0 ? number : undefined,
   };
 };
 
@@ -517,7 +512,7 @@ const buildBlock = (
   const content = toBlocks(lines.join('\n'), offset);
   if (block === undefined) return content;
 
-  const { key, archived, fixedNumber } = parseAttributes(attributes);
+  const { key, archived } = parseAttributes(attributes);
   switch (block) {
     case 'bilder': {
       const pictures = content.flatMap((entry) =>
@@ -544,7 +539,6 @@ const buildBlock = (
           title: text,
           titleSource,
           children,
-          ...(fixedNumber === undefined ? {} : { fixedNumber }),
         },
       ];
     }

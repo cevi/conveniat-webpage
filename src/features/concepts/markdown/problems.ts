@@ -167,11 +167,4 @@ export const conceptProblems = {
       fr: `La question ${quoted(`#${key}`)} a des réponses et ne peut pas être supprimée. Archive-la : « :::frage{#${key} archiviert} ».`,
     },
   }),
-  numberTaken: (key: string, number: number): ConceptProblem => ({
-    message: {
-      de: `Die Frage ${quoted(`#${key}`)} kann nicht die Nummer ${number} haben, eine andere Frage hat sie schon.`,
-      en: `The question ${quoted(`#${key}`)} cannot have number ${number}, another question already has it.`,
-      fr: `La question ${quoted(`#${key}`)} ne peut pas avoir le numéro ${number}, une autre l’a déjà.`,
-    },
-  }),
 } as const;

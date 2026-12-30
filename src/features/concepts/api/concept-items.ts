@@ -1,5 +1,5 @@
 import type { StoredTopic } from '@/features/concepts/markdown/parse-page';
-import { numberQuestions, parseConcept } from '@/features/concepts/markdown/parse-page';
+import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import type { ConceptItem } from '@/features/payload-cms/payload-types';
 import { createLogger } from '@/utils/server-logger';
 import type { BasePayload } from 'payload';
@@ -26,14 +26,6 @@ export const loadConceptItems = async (
   });
   return docs;
 };
-
-/** The numbers the questions of a page have, by their key. */
-export const questionNumbers = (items: readonly ConceptItem[]): Map<string, number> =>
-  new Map(
-    items.flatMap(({ kind, key, number }) =>
-      kind === 'question' && typeof number === 'number' ? [[key, number] as const] : [],
-    ),
-  );
 
 /** Creates an item, or answers undefined when another request took its key or number first. */
 const createItem = async (
@@ -64,23 +56,20 @@ export const syncConceptItems = async (
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const items = await loadConceptItems(payload, page.id);
     const known = new Set(items.map(({ kind, key }) => `${kind}/${key}`));
-    const { numbers } = numberQuestions(questions, questionNumbers(items));
     const missing = [
-      ...questions.map(({ key }) => ({ kind: 'question' as const, key, number: numbers.get(key) })),
-      ...tasks.map(({ key }) => ({ kind: 'task' as const, key, number: undefined })),
+      ...questions.map(({ key }) => ({ kind: 'question' as const, key })),
+      ...tasks.map(({ key }) => ({ kind: 'task' as const, key })),
     ].filter(({ kind, key }) => !known.has(`${kind}/${key}`));
 
     let hasLost = false;
-    for (const { kind, key, number } of missing) {
+    for (const { kind, key } of missing) {
       const uid = uidOf(page.id, kind, key);
       const created = await createItem(payload, {
         page: page.id,
         kind,
         key,
         uid,
-        ...(number === undefined
-          ? { numberUid: uid }
-          : { number, numberUid: uidOf(page.id, kind, `nr-${number}`) }),
+        numberUid: uid,
       });
       if (created === undefined) {
         hasLost = true;
@@ -89,7 +78,7 @@ export const syncConceptItems = async (
     }
     if (!hasLost) return;
   }
-  logger.error('Could not number the questions of a concept page', { 'concept_page.id': page.id });
+  logger.error('Could not create the items of a concept page', { 'concept_page.id': page.id });
 };
 
 /** What a new comment is on: a spot of a picture or a passage of the text. */

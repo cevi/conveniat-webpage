@@ -1,8 +1,8 @@
 import { flowCells } from '@/features/concepts/markdown/flow';
 import {
-  numberQuestions,
   parseConcept,
   pictureKeysIn,
+  questionNumbers,
 } from '@/features/concepts/markdown/parse-page';
 import { normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
 import type { ConceptSource } from '@/features/concepts/types';
@@ -371,33 +371,35 @@ describe('a flow', () => {
   });
 });
 
-describe('numberQuestions', () => {
-  it('keeps the number of a question that moves and never reuses one', () => {
-    const first = numberQuestions([{ key: 'a' }, { key: 'b' }, { key: 'c' }], new Map());
-    expect([...first.numbers]).toEqual([
-      ['a', 1],
-      ['b', 2],
-      ['c', 3],
-    ]);
-    // c moved to the front, b is gone from the text and d is new
-    const second = numberQuestions([{ key: 'c' }, { key: 'd' }, { key: 'a' }], first.numbers);
-    expect(second.numbers.get('c')).toBe(3);
-    expect(second.numbers.get('a')).toBe(1);
-    expect(second.numbers.get('d')).toBe(4);
+const questionBlock = (key: string, attributes = ''): string =>
+  `:::frage{#${key}${attributes}}\nWarum?\n:::`;
+const numbersOf = (...topics: { markdown: string; archived?: boolean }[]): unknown => {
+  const stored = topics.map((topic, index) => ({ key: `t-${index}`, ...topic }));
+  return Object.fromEntries(questionNumbers(parseConcept(stored).questions));
+};
+
+describe('questionNumbers', () => {
+  it('counts the questions over all topics in the order of the page', () => {
+    expect(
+      numbersOf(
+        { markdown: `## Eins\n\n${questionBlock('z')}\n\n${questionBlock('a')}` },
+        { markdown: `## Zwei\n\n${questionBlock('m')}` },
+      ),
+    ).toEqual({ z: 1, a: 2, m: 3 });
   });
 
-  it('takes over the numbers of a page that had them before', () => {
-    const { numbers, problems } = numberQuestions(
-      [{ key: 'neu' }, { key: 'a', fixedNumber: 5 }, { key: 'b', fixedNumber: 2 }],
-      new Map(),
-    );
-    expect(problems).toEqual([]);
-    expect(Object.fromEntries(numbers)).toEqual({ a: 5, b: 2, neu: 6 });
+  it('leaves no gap for a question that is archived or in an archived topic', () => {
+    expect(
+      numbersOf(
+        { markdown: `## Eins\n\n${questionBlock('a', ' archiviert')}\n\n${questionBlock('b')}` },
+        { markdown: `## Zwei\n\n${questionBlock('c')}`, archived: true },
+        { markdown: `## Drei\n\n${questionBlock('d')}` },
+      ),
+    ).toEqual({ b: 1, d: 2 });
   });
 
-  it('refuses a fixed number that another question has', () => {
-    const { problems } = numberQuestions([{ key: 'a', fixedNumber: 1 }], new Map([['b', 1]]));
-    expect(problems).toHaveLength(1);
+  it('ignores a number written into the text', () => {
+    expect(numbersOf({ markdown: `## Eins\n\n${questionBlock('a', ' nr=7')}` })).toEqual({ a: 1 });
   });
 });
 

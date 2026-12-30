@@ -4,7 +4,7 @@ import type { CollectionConfig } from 'payload';
 /**
  * What people respond to on a concept page: its questions, its tasks, and the spots on its
  * pictures and passages of its text somebody commented on. A question or task gets its document when it is first published
- * and keeps it for good, with its number, however the text around it changes. The text itself
+ * and keeps it for good, however the text around it changes. The text itself
  * stays in `concept-pages`, the answers are in `concept-feedback`.
  */
 export const ConceptItemsCollection: CollectionConfig = {
@@ -27,11 +27,11 @@ export const ConceptItemsCollection: CollectionConfig = {
     // the key from the text; for a comment on a picture the name of the picture, for one on a
     // passage `text:` with its topic, which no picture can be called
     { name: 'key', type: 'text', required: true },
-    // a question counts within its page, a comment within its page
+    // a comment counts within its page; questions are counted as they stand on the page
     { name: 'number', type: 'number' },
     // the page with what makes the item one of a kind, so that two requests never create it twice
     { name: 'uid', type: 'text', required: true, unique: true },
-    // the page with the number, so that two items never get the same one
+    // the page with the number, so that two comments never get the same one; else the same as `uid`
     { name: 'numberUid', type: 'text', required: true, unique: true },
     // a comment on a picture: where it is, in percent, and under which topic
     { name: 'x', type: 'number' },

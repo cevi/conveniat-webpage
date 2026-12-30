@@ -140,33 +140,10 @@ export const parseConcept = (stored: readonly StoredTopic[] | null | undefined):
 };
 
 /**
- * The number of every question: one it already has stays, a new one takes the number its text
- * fixes, or else the next free one in the order of the page. Numbers are never handed out twice,
- * so `numbered` has to hold the questions that are gone from the text as well.
+ * The number of every question the page shows, counted in the order of the page. Answers hang on
+ * the key, so a number may change whenever a question is added, moved or archived.
  */
-export const numberQuestions = (
-  questions: readonly Pick<ConceptQuestion, 'key' | 'fixedNumber'>[],
-  numbered: ReadonlyMap<string, number>,
-): { numbers: Map<string, number>; problems: ConceptProblem[] } => {
-  const numbers = new Map(numbered);
-  const used = new Set(numbered.values());
-  const problems: ConceptProblem[] = [];
-  const open = questions.filter(({ key }) => !numbers.has(key));
-
-  for (const { key, fixedNumber } of open) {
-    if (fixedNumber === undefined) continue;
-    if (used.has(fixedNumber)) {
-      problems.push(conceptProblems.numberTaken(key, fixedNumber));
-      continue;
-    }
-    numbers.set(key, fixedNumber);
-    used.add(fixedNumber);
-  }
-  let next = Math.max(0, ...used) + 1;
-  for (const { key } of open) {
-    if (numbers.has(key)) continue;
-    numbers.set(key, next);
-    next += 1;
-  }
-  return { numbers, problems };
-};
+export const questionNumbers = (
+  questions: readonly Pick<ConceptQuestion, 'key' | 'archived'>[],
+): Map<string, number> =>
+  new Map(questions.filter(({ archived }) => !archived).map(({ key }, index) => [key, index + 1]));

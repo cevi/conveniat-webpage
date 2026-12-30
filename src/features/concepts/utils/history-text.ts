@@ -65,12 +65,16 @@ export const stopText = (stop: ConceptHistoryStop, locale: Locale): string => {
   const { event, by, isGuest, isViaClaude, topics, item, restoredFrom } = stop;
   const name =
     by === undefined ? conceptText('somebody', locale) : entryAuthor({ by, isViaClaude }, locale);
-  const n = item?.number ?? 0;
+  const n = item?.number ?? '';
+  const itemText =
+    item?.kind === 'question' && item.number === undefined
+      ? conceptText('formerQuestion', locale)
+      : conceptText(item?.kind === 'question' ? 'question' : 'pin', locale, { n });
   return conceptText(STOP_TEXTS[event], locale, {
     name: isGuest ? `${name} (${conceptText('guest', locale)})` : name,
     topics: topicsText(topics, locale),
     n,
-    item: conceptText(item?.kind === 'question' ? 'question' : 'pin', locale, { n }),
+    item: itemText,
     date: restoredFrom === undefined ? '' : formatConceptDateTime(restoredFrom, locale),
   });
 };
