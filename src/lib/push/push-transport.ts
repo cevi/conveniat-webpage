@@ -93,7 +93,6 @@ export interface PushMessage {
    * pushes to the siren channel; see {@link NotificationType}.
    */
   notificationType?: NotificationType | undefined;
-  ignoreIfAppOpen?: boolean | undefined;
   ignoreIfUrlMatches?: boolean | undefined;
   /**
    * How the notification sits next to the ones already shown. `tag` replaces what is shown
@@ -276,7 +275,6 @@ async function sendNative(
 ): Promise<PushTransportResult> {
   const url = nativeUrlOf(message.url === '' ? undefined : message.url);
   const chatId = chatIdOfUrl(url);
-  const ignoreIfAppOpen = booleanFlag(message.ignoreIfAppOpen);
   const ignoreIfUrlMatches = booleanFlag(message.ignoreIfUrlMatches);
 
   // Imported on use: `firebase-admin` is `server-only`, and the announcements collection pulls
@@ -298,7 +296,6 @@ async function sendNative(
       ...(chatId !== undefined && { chatId }),
       ...(message.messageId !== undefined && { messageId: message.messageId }),
       ...(options.logId !== undefined && { notificationId: options.logId }),
-      ...(ignoreIfAppOpen !== undefined && { ignoreIfAppOpen }),
       ...(ignoreIfUrlMatches !== undefined && { ignoreIfUrlMatches }),
       ...(message.notificationType !== undefined && {
         notificationType: message.notificationType,
@@ -328,7 +325,6 @@ async function sendWeb(
 ): Promise<PushTransportResult> {
   const wp = await getWebPush();
   const url = message.url === '' ? undefined : message.url;
-  const ignoreIfAppOpen = booleanFlag(message.ignoreIfAppOpen);
   const ignoreIfUrlMatches = booleanFlag(message.ignoreIfUrlMatches);
   try {
     await wp.sendNotification(
@@ -340,7 +336,6 @@ async function sendWeb(
           url,
           notificationId: options.logId,
           ...(message.messageId !== undefined && { messageId: message.messageId }),
-          ...(ignoreIfAppOpen !== undefined && { ignoreIfAppOpen }),
           ...(ignoreIfUrlMatches !== undefined && { ignoreIfUrlMatches }),
           ...(message.notificationType !== undefined && {
             notificationType: message.notificationType,
