@@ -294,14 +294,20 @@ export interface LaidOutLayers {
   missing: number;
 }
 
-/** Finds the room for all names and icons of the layers, the first layer at the bottom. */
+/**
+ * Finds the room for all names and icons of the layers, the first layer at the bottom.
+ * @param textScale how much larger the names are than the layers say
+ */
 export const layOutLayers = async ({
   layers,
   sources,
   images,
   glyphs,
   zoom,
-}: Omit<LayersToDraw, 'definitions' | 'size'>): Promise<LaidOutLayers> => {
+  textScale = 1,
+}: Omit<LayersToDraw, 'definitions' | 'size'> & {
+  textScale?: number;
+}): Promise<LaidOutLayers> => {
   const evaluated = layers
     .filter((layer) => isShown(layer, zoom))
     .map((layer) => {
@@ -324,7 +330,7 @@ export const layOutLayers = async ({
       const { feature, text } = symbol;
       const style = {
         font: fontOf(layer, feature),
-        size: valueOf<number>('text-size', feature),
+        size: valueOf<number>('text-size', feature) * textScale,
         maxWidth: valueOf<number>('text-max-width', feature),
         letterSpacing: valueOf<number>('text-letter-spacing', feature),
       };

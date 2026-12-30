@@ -30,6 +30,12 @@ whole camp, so the ones on the edge of a tile go on in the next one.
 /** How far from the middle of the camp there are tiles, in degrees. About two kilometers. */
 const REACH = { longitude: 0.026, latitude: 0.018 } as const;
 
+/**
+ * How much larger the names are than in the app, whose sizes are made for a phone. The names of
+ * swisstopo's maps, next to which these stand, are larger.
+ */
+const TEXT_SCALE = 1.25;
+
 const logger = createLogger('map:tiles');
 
 /** How long the places are taken as they are before they are read again. */
@@ -112,6 +118,7 @@ const layOut = async (
     images,
     glyphs: String(glyphs),
     zoom,
+    textScale: TEXT_SCALE,
   });
 };
 
