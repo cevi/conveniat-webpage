@@ -4,7 +4,7 @@ import { clearUnsentChatData } from '@/lib/chat-local-storage';
 import { withKeyvalStore } from '@/lib/idb-keyval-store';
 import { forgetOnboardingComplete } from '@/lib/onboarding-complete';
 import { clearPersonalPreferences } from '@/lib/preferences';
-import { starsCollection } from '@/lib/tanstack-db';
+import { reminderChangesCollection, starsCollection } from '@/lib/tanstack-db';
 import { closeAllNotifications } from '@/utils/close-notifications';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 
@@ -51,7 +51,8 @@ export const readPersonalDataFlushedAt = (): string | undefined => {
  *   onboarding go only with `clearCachedPages`
  * - The record that the onboarding is done, so the next start runs it again
  * - Legacy `starredItems` localStorage key
- * - Unsent chat messages and drafts, unless `keepUnsentChatMessages` is set
+ * - Unsent chat messages and drafts, and reminders switched but not sent yet, unless
+ *   `keepUnsentChatMessages` is set
  *
  * It also records when it ran, so pages restored from the back/forward cache reload.
  * - With `clearCachedPages`, every notification shown, in the browser and in the native app
@@ -61,8 +62,8 @@ export const readPersonalDataFlushedAt = (): string | undefined => {
  * - Preferences scoped to the `device`, like a push opt-out
  *
  * An expired session (a 401) keeps the unsent chat messages: the user did not choose to
- * leave, and dropping their queue would lose what they wrote. Queued sends carry the id of
- * their sender, so nobody else logging in on the phone sends them.
+ * leave, and dropping their queue would lose what they wrote. The same goes for a reminder they
+ * switched. Both carry the id of their sender, so nobody else logging in on the phone sends them.
  *
  * `clearCachedPages` is for an explicit logout or a switch to another account. The other
  * callers, a 401 and skipping the login, also run for someone who was never logged in, and the
@@ -146,8 +147,18 @@ export function flushPersonalData({
     // Ignore — same reason as above.
   }
 
-  // 4. Unsent chat messages and drafts.
-  if (!keepUnsentChatMessages) clearUnsentChatData();
+  // 4. Unsent chat messages, drafts and reminders.
+  if (!keepUnsentChatMessages) {
+    clearUnsentChatData();
+    try {
+      for (const key of reminderChangesCollection.state.keys()) {
+        reminderChangesCollection.delete(key);
+      }
+      localStorage.removeItem('tanstack-db-reminder-changes');
+    } catch {
+      // Collection may not be initialised yet — safe to ignore.
+    }
+  }
 
   try {
     localStorage.setItem(PERSONAL_DATA_FLUSHED_AT_KEY, String(Date.now()));
