@@ -82,7 +82,7 @@ const ReportStepContent: React.FC<{ label: string; children: React.ReactNode }> 
       aria-label={label}
       tabIndex={-1}
       {...{ [SHEET_PEEK_ATTRIBUTE]: '' }}
-      className="pt-1 outline-none"
+      className="flex flex-col gap-2 pt-1 outline-none"
     >
       {children}
     </div>
