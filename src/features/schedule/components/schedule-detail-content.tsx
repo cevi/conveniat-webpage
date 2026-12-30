@@ -11,6 +11,7 @@ import { BringChecklist } from '@/features/schedule/components/bring-checklist';
 import { EnrollmentAction } from '@/features/schedule/components/enrollment-action';
 import { OrganiserContacts } from '@/features/schedule/components/organiser-contacts';
 import { ParticipantList } from '@/features/schedule/components/participant-list';
+import { ProvisionalNote } from '@/features/schedule/components/provisional-mark';
 import { ScheduleDetailActions } from '@/features/schedule/components/schedule-detail-actions';
 import type { DetailTab } from '@/features/schedule/components/schedule-detail-tabs';
 import {
@@ -119,6 +120,8 @@ interface ScheduleDetailContentProperties {
   entry: CampScheduleEntry;
   /** the block was cancelled, by the newest copy the page has */
   isOff?: boolean;
+  /** the time and place can still change, by the newest copy the page has */
+  isProvisional?: boolean;
   locale: Locale;
   isEditing?: boolean;
   isAdmin?: boolean;
@@ -193,6 +196,7 @@ const WhatComesNextCard: React.FC<{
 export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = ({
   entry,
   isOff = false,
+  isProvisional = false,
   locale,
   isEditing = false,
   isAdmin = false,
@@ -389,6 +393,7 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
 
           {activeTab === 'overview' && (
             <>
+              {isProvisional && <ProvisionalNote about="block" locale={locale} />}
               {/* When, where and who */}
               <div className="border-line overflow-hidden rounded-[14px] border bg-white">
                 <FactRow

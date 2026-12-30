@@ -24,10 +24,13 @@ import {
   isForQuartiere,
   quartiereOf,
 } from '@/features/schedule/utils/programme-utils';
+import { isProvisional } from '@/features/schedule/utils/provisional';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useNow } from '@/hooks/use-now';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { campClockOf } from '@/utils/camp-clock';
 import { isCancelled } from '@/utils/cancelled-entry';
 import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
@@ -183,6 +186,8 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
   const isListNewer = (listCachedEntry?.updatedAt ?? '') > (entry?.updatedAt ?? '');
   const newestEntry = isListNewer ? listCachedEntry : entry;
   const isOff = newestEntry !== undefined && isCancelled(newestEntry);
+  const { dayKey: todayKey } = campClockOf(useNow());
+  const isMarkedProvisional = newestEntry !== undefined && isProvisional(newestEntry, todayKey);
 
   const ageText = useProgrammeAgeText(locale, id);
 
@@ -414,6 +419,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
             <ScheduleDetailContent
               entry={entry}
               isOff={isOff}
+              isProvisional={isMarkedProvisional}
               locale={locale}
               isEditing={isEditing}
               isAdmin={isAdmin}

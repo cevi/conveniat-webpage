@@ -5,6 +5,7 @@ import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { useScheduleEntries } from '@/context/schedule-entries-context';
 import { DateCarouselViewWrapper } from '@/features/schedule/components/date-carousel-view-wrapper';
 import { NoProgramPlaceholder } from '@/features/schedule/components/no-program-placeholder';
+import { ProvisionalNote } from '@/features/schedule/components/provisional-mark';
 import { ScheduleList } from '@/features/schedule/components/schedule-list';
 import { ScheduleLoadingSkeleton } from '@/features/schedule/components/schedule-loading-skeleton';
 import {
@@ -29,6 +30,7 @@ import {
   isForQuartiere,
   kindOf,
 } from '@/features/schedule/utils/programme-utils';
+import { provisionalOf } from '@/features/schedule/utils/provisional';
 import { dayKeyOf } from '@/features/schedule/utils/time-utils';
 import { buildTimeline } from '@/features/schedule/utils/timeline';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
@@ -178,6 +180,17 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
   const { dayKey: todayKey, minutes: minutesOfDay } = campClockOf(now);
   const today = allDates.find((date) => dayKeyOf(date) === todayKey);
   const isToday = dayKeyOf(currentDate) === todayKey;
+  // the whole day, whatever the list is filtered by: the note speaks for the day
+  const provisional = useMemo(
+    () =>
+      provisionalOf(
+        effectiveScheduleEntries.filter(
+          (entry) => dayKeyOf(entry.timeslot.date) === dayKeyOf(currentDate),
+        ),
+        todayKey,
+      ),
+    [effectiveScheduleEntries, currentDate, todayKey],
+  );
   // In the view of the whole camp several Quartiere have something on at once, so "now" stays
   // with the user's own Quartier whenever they have one.
   const nowAndNext = useMemo(
@@ -336,6 +349,9 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
 
         {hasProgram && (
           <ScheduleStatusProvider courseIds={visibleCourseIds} isOnline={isOnline}>
+            {provisional.isWholeDay && (
+              <ProvisionalNote about="day" locale={locale} className="mb-3" />
+            )}
             <ScheduleList
               entries={currentProgram}
               enrolledIds={enrolledIds}
@@ -343,6 +359,7 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
               onToggleStar={toggleStar}
               myQuartierIds={myQuartierIds}
               groupSlots={scope === 'all'}
+              provisionalIds={provisional.ids}
               now={isToday ? { dayKey: todayKey, minutes: minutesOfDay } : undefined}
               openId={openId ?? suggestedId}
             />

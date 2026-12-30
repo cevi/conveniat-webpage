@@ -7,6 +7,11 @@ import {
 import { minimalEditorFeatures } from '@/features/payload-cms/payload-cms/plugins/lexical-editor';
 import { youtubeEmbedBlock } from '@/features/payload-cms/payload-cms/shared-blocks/youtube-embed-block';
 import { entryCancelledAtField } from '@/features/payload-cms/payload-cms/shared-fields/entry-cancelled-at-field';
+import {
+  confirmationStatusField,
+  keepEntryConfirmation,
+  lastConfirmationFields,
+} from '@/features/payload-cms/payload-cms/shared-fields/entry-confirmation-fields';
 import { LastEditedByUserField } from '@/features/payload-cms/payload-cms/shared-fields/last-edited-by-user-field';
 import {
   flushPageCacheOnChange,
@@ -33,6 +38,7 @@ import { campScheduleOrganiserExportHandler } from '@/features/payload-cms/paylo
 import { courseParticipantsExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-participants-export';
 import { handleParticipantMutation } from '@/features/payload-cms/payload-cms/endpoints/course-participants-manager';
 import { entryCancellationEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-cancellation';
+import { entryConfirmationEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-confirmation';
 import { entryMoveEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-move';
 import { reachesLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import { syncOrganisers } from '@/features/payload-cms/payload-cms/utils/sync-organisers';
@@ -61,7 +67,8 @@ export const LEADER_NOTES_CONTEXT = 'scheduleLeaderNotes';
  * blocks through the local API, which skips field access, so the list, the map and every other
  * reader would hand them to all participants. Removing them here keeps each of those readers
  * safe without knowing about it; editors still get them, or saving in the admin panel would
- * empty the fields.
+ * empty the fields. Who confirmed a block goes with them, for the same reason: the app says that
+ * a block is provisional, and names nobody.
  *
  * On the collection, not on the `leaders` group: Payload reads the fields of a group after the
  * group's own `afterRead` hook and fills the group back in, so a hook there removes nothing.
@@ -80,6 +87,7 @@ export const hideLeaderNotes: CollectionAfterReadHook<CampScheduleEntry> = ({ do
   // A read that did not select the notes cannot tell, so it says nothing.
   if ('leaders' in doc) publicPart.hasLeaderSection = hasLeaderNotes(doc.leaders);
   delete publicPart.leaders;
+  delete publicPart.confirmedBy;
   return publicPart;
 };
 
@@ -105,13 +113,14 @@ export const CampScheduleEntryCollection: CollectionConfig = {
   hooks: {
     afterChange: [flushPageCacheOnChange, syncOrganisers],
     afterDelete: [flushPageCacheOnDelete],
-    beforeChange: [refuseTrashingEntryWithPeople],
+    beforeChange: [refuseTrashingEntryWithPeople, keepEntryConfirmation],
     beforeDelete: [refuseDeletingEntryWithPeople],
     afterRead: [hideLeaderNotes],
   },
   endpoints: [
     ...entryMoveEndpoints,
     ...entryCancellationEndpoints,
+    ...entryConfirmationEndpoints,
     {
       path: '/organiser-export',
       method: 'get',
@@ -154,6 +163,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
     defaultColumns: [
       'title',
       'timeslotSummary',
+      'confirmationStatus',
       'cancelledAt',
       'quartiere',
       'location',
@@ -162,6 +172,9 @@ export const CampScheduleEntryCollection: CollectionConfig = {
     ],
     components: {
       edit: {
+        beforeDocumentControls: [
+          '@/features/payload-cms/payload-cms/components/entry-confirmation/entry-confirmation#ConfirmationControls',
+        ],
         SaveButton:
           '@/features/payload-cms/payload-cms/components/entry-move-save-button#EntryMoveSaveButton',
         editMenuItems: [
@@ -169,6 +182,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
         ],
       },
       beforeListTable: [
+        '@/features/payload-cms/payload-cms/components/entry-confirmation/confirmation-panel#ConfirmationPanel',
         '@/features/payload-cms/payload-cms/components/camp-schedule-organiser-export#CampScheduleOrganiserExport',
       ],
     },
@@ -183,6 +197,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
   },
   fields: [
     entryCancelledAtField,
+    confirmationStatusField,
     {
       type: 'tabs',
       tabs: [
@@ -802,6 +817,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
         condition: (data) => Boolean(data['furtherPage']),
       },
     },
+    ...lastConfirmationFields,
     LastEditedByUserField,
     {
       name: 'timeslotSummary',
