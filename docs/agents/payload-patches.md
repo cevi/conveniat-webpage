@@ -8,6 +8,9 @@ applies, but not when it applies and Payload now works around it.
 - `payload`: publishing one language pairs the rows of arrays and blocks by id, so every text stays
   on its row. `publish-one-locale.test.ts` runs the patched function. For a new kind of nested
   field, add a case there.
+- `payload`: with a `fallbackLocale`, a list saved empty in a language shows the German one, as an
+  empty text does. Payload stores `[]` for a language that is saved before the list has rows.
+  `empty-list-falls-back.test.ts` reads a document through the patched function.
 - `@payloadcms/plugin-mcp`: the schemas of the MCP tools are built once per config and language,
   because building them blocks the server. No test covers it. Call `/api/mcp` twice, the second
   answer is fast, and look at the schema of the tool you changed. A schema that depends on anything

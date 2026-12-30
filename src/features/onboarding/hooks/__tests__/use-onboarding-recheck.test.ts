@@ -18,7 +18,7 @@ import { ANSWERED_BY_SERVICE_WORKER_HEADER } from '@/utils/service-worker-messag
 import { renderHook, waitFor } from '@testing-library/react';
 
 // it reads the environment, which a test run does not have
-jest.mock('@/hooks/use-service-worker-status', () => ({ useServiceWorkerStatus: jest.fn() }));
+jest.mock('@/utils/service-worker-utils', () => ({ registerServiceWorker: jest.fn() }));
 jest.mock('@/lib/chat-sync', () => ({ syncAllOfflineData: jest.fn(() => Promise.resolve()) }));
 let mockSessionUser: unknown;
 const mockUpdateSession = jest.fn(() => Promise.resolve());
