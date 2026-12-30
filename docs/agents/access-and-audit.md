@@ -71,9 +71,13 @@ refused code, a missing profile, a failed state or PKCE check or a login decline
 `login-failed` without a person; anybody can call the callback, so at most five an hour per
 address and a hundred an hour in all get an entry, and `auth_failed_logins_unrecorded_total`
 counts the rest. Entries about a login are the one place the log keeps something about a person
-beyond ids: the IP address, its country and the city when the GeoIP file has one, the
-`User-Agent` header (cut to 512 characters) and the families of browser and system read from it,
-never a token or a cookie. They are personal data and go with the log after two years. Whether a
+beyond ids: the network of the IP address (`networkOf`: IPv4 `/24`, IPv6 `/48`), its country and
+the city when the GeoIP file has one, the `User-Agent` header (cut to 512 characters) and the
+families of browser and system read from it, never a token or a cookie. They are personal data
+and go with the log after two years. The full address sits in its own table, `LoginAddress`, for
+90 days (`LOGIN_ADDRESS_DAYS`, as long as GitHub's security log shows it), and the nightly cleanup
+of the audit log deletes it: the audit log refuses updates, so it cannot hold a value that has to
+go earlier. The admin panel shows the full address while it is there, the network after. Whether a
 device is new is decided on the families and the country, so a browser update or a new address
 at home stays silent. The country comes from DB-IP's IP to Country Lite (CC BY 4.0), which the
 image fetches at build time; the report page names the source, as the licence asks.

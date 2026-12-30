@@ -52,6 +52,11 @@ export const auditLogTexts = {
   unknownPlace: { de: 'Ort unbekannt', en: 'Unknown place', fr: 'Lieu inconnu' },
   unknownFamily: { de: 'unbekannt', en: 'unknown', fr: 'inconnu' },
   address: { de: 'IP-Adresse', en: 'IP address', fr: 'Adresse IP' },
+  network: {
+    de: 'Netz der IP-Adresse',
+    en: 'Network of the IP address',
+    fr: 'Réseau de l’adresse IP',
+  },
   userAgent: { de: 'Browserkennung', en: 'User agent', fr: 'Agent utilisateur' },
   failure: { de: 'Fehler', en: 'Error', fr: 'Erreur' },
   cevidbError: { de: 'Antwort der Cevi.DB', en: 'Answer of Cevi.DB', fr: 'Réponse de la Cevi.DB' },

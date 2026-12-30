@@ -60,6 +60,8 @@ export interface DescriptionContext {
   entities: readonly Pick<AdminEntity, 'type' | 'slug' | 'label'>[];
   /** see `findTargetUserNames` */
   userNames: ReadonlyMap<string, string>;
+  /** the full IP addresses of login entries that still have one, see `findLoginAddresses` */
+  loginAddresses: ReadonlyMap<string, string>;
   adminRoute: string;
   locale: Locale;
 }
@@ -135,7 +137,12 @@ const summarise = (action: string, details: AuditDetails, context: DescriptionCo
 
 const endedLabels = { refused: texts.endedByCeviDb, revoked: texts.endedByReport };
 
-const listDetails = (action: string, details: AuditDetails, locale: Locale): string[] => {
+const listDetails = (
+  action: string,
+  details: AuditDetails,
+  locale: Locale,
+  ip: string | undefined,
+): string[] => {
   const { login = {} } = details;
   const flags = [
     ...(login.isNew === true ? [texts.newDevice[locale]] : []),
@@ -161,7 +168,9 @@ const listDetails = (action: string, details: AuditDetails, locale: Locale): str
     [texts.mcpRequest[locale], details.mcpRequest === undefined ? undefined : [details.mcpRequest]],
     [texts.failure[locale], login.failure === undefined ? undefined : [login.failure]],
     [texts.cevidbError[locale], login.oauthError === undefined ? undefined : [login.oauthError]],
-    [texts.address[locale], login.ip === undefined ? undefined : [login.ip]],
+    ip === undefined
+      ? [texts.network[locale], login.network === undefined ? undefined : [login.network]]
+      : [texts.address[locale], [ip]],
     [texts.userAgent[locale], login.userAgent === undefined ? undefined : [login.userAgent]],
   ];
   return [
@@ -223,7 +232,7 @@ export const describeAuditEvent = (
     action: action === undefined ? event.action : actionLabels[action][locale],
     hasFailed: event.outcome === 'failed',
     summary: summarise(event.action, details, context),
-    details: listDetails(event.action, details, locale),
+    details: listDetails(event.action, details, locale, context.loginAddresses.get(event.id)),
     entity: entityLabel(event.entity, context),
     target: event.targetName ?? userName ?? flagName ?? event.targetId ?? '',
     ...(href === undefined ? {} : { href }),

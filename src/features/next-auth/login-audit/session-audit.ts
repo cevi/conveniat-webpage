@@ -133,10 +133,15 @@ export const auditSessionEnd = (
   const requestHeaderList = requestHeaders();
   afterResponse(action, async () => {
     const origin = await originOf(await requestHeaderList);
-    await recordSessionEvent(action, owner(), {
-      ...loginDetailsOf(origin),
-      ...(reason === undefined ? {} : { reason }),
-    });
+    await recordSessionEvent(
+      action,
+      owner(),
+      {
+        ...loginDetailsOf(origin),
+        ...(reason === undefined ? {} : { reason }),
+      },
+      origin.ip,
+    );
   });
 };
 

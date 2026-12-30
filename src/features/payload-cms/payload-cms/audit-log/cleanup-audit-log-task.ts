@@ -1,4 +1,5 @@
 import { AUDIT_RETENTION_YEARS } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { deleteOldLoginAddresses } from '@/features/payload-cms/payload-cms/audit-log/login-addresses';
 import {
   cleanupCompletedScheduledJobs,
   cleanupStaleScheduledJobs,
@@ -56,6 +57,13 @@ export const cleanupAuditLogTask: TaskConfig<'cleanupAuditLog'> = {
     if (count > 0) {
       req.payload.logger.info({ 'audit.deleted': count }, 'Deleted old entries of the audit log');
     }
-    return { output: { deleted: count } };
+    const addresses = await deleteOldLoginAddresses(new Date());
+    if (addresses > 0) {
+      req.payload.logger.info(
+        { 'audit.deleted_addresses': addresses },
+        'Deleted old IP addresses of login entries',
+      );
+    }
+    return { output: { deleted: count, deletedAddresses: addresses } };
   },
 };

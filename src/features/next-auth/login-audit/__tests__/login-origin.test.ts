@@ -2,6 +2,7 @@ import {
   clientAddressOf,
   describeOrigin,
   deviceOf,
+  networkOf,
 } from '@/features/next-auth/login-audit/login-origin';
 
 const mockEnvironment = {
@@ -77,6 +78,19 @@ describe('deviceOf', () => {
     expect(
       deviceOf('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'),
     ).toEqual(deviceOf('Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0'));
+  });
+});
+
+describe('networkOf', () => {
+  it('keeps the first three parts of an IPv4 address', () => {
+    expect(networkOf('85.214.132.117')).toBe('85.214.132.0/24');
+  });
+
+  it('keeps the first three groups of an IPv6 address, written short or long', () => {
+    expect(networkOf('2001:db8:1f70:999:de8:7648:3a49:6e8')).toBe('2001:db8:1f70::/48');
+    expect(networkOf('2001:0db8:0001::1')).toBe('2001:db8:1::/48');
+    expect(networkOf('2001:db8::1')).toBe('2001:db8:0::/48');
+    expect(networkOf('::1')).toBe('0:0:0::/48');
   });
 });
 

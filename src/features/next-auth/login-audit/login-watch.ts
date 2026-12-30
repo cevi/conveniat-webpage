@@ -269,10 +269,15 @@ export const recordLogin = async (payload: Payload, login: WatchedLogin): Promis
   try {
     const watched = isWatched(login);
     const isNew = watched && (await isNewDeviceOrPlace(login.userId, login.origin));
-    const eventId = await recordSessionEvent('login', login, {
-      ...loginDetailsOf(login.origin),
-      ...(watched ? { isNew } : {}),
-    });
+    const eventId = await recordSessionEvent(
+      'login',
+      login,
+      {
+        ...loginDetailsOf(login.origin),
+        ...(watched ? { isNew } : {}),
+      },
+      login.origin.ip,
+    );
     if (!isNew || eventId === undefined) return;
 
     logger.info('A login of somebody watched came from a new device or place', {

@@ -80,9 +80,10 @@ export interface AuditDetails {
 }
 
 /**
- * Where a login came from: the IP address, its country and city, the browser's user agent and the
- * families read from it. The one place the log keeps something about a person beyond ids, because
- * after a stolen login it has to say from where.
+ * Where a login came from: the network of the IP address, its country and city, the browser's user
+ * agent and the families read from it. The one place the log keeps something about a person beyond
+ * ids, because after a stolen login it has to say from where. The full address is kept apart, for
+ * 90 days only.
  */
 // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- Prisma takes it as JSON only with the index signature a type has
 export type LoginDetails = {
@@ -90,8 +91,11 @@ export type LoginDetails = {
   os?: string;
   country?: string;
   city?: string;
-  /** the IP address */
-  ip?: string;
+  /**
+   * the network of the IP address, see `networkOf`; the full address is in `LoginAddress` for
+   * `LOGIN_ADDRESS_DAYS`
+   */
+  network?: string;
   /** the `User-Agent` header as the browser sent it, cut to `USER_AGENT_LENGTH` */
   userAgent?: string;
   /** a failed login: what Auth.js called the error, and Cevi.DB's OAuth error code */

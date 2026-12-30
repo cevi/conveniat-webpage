@@ -108,6 +108,25 @@ export const locate = async (address: string): Promise<Pick<LoginOrigin, 'countr
 };
 
 /**
+ * The network of an address, as the audit log keeps it for two years: the first three parts of an
+ * IPv4 address (`/24`), the first three groups of an IPv6 address (`/48`). Enough to tell a home
+ * network or a provider from another, not one connection.
+ */
+export const networkOf = (ip: string): string => {
+  if (isIP(ip) === 4) return `${ip.split('.').slice(0, 3).join('.')}.0/24`;
+  const [head = '', tail] = ip.split('::');
+  const headGroups = head === '' ? [] : head.split(':');
+  const tailGroups = tail === undefined || tail === '' ? [] : tail.split(':');
+  const groups = [
+    ...headGroups,
+    ...Array.from({ length: 8 - headGroups.length - tailGroups.length }, () => '0'),
+    ...tailGroups,
+  ];
+  const network = groups.slice(0, 3).map((group) => group.replace(/^0+(?=.)/, ''));
+  return `${network.join(':')}::/48`;
+};
+
+/**
  * How much of a `User-Agent` an entry keeps. Real browsers send under 300 characters; anybody can
  * send a longer one to a failed login.
  */

@@ -65,6 +65,7 @@ const mockAuditFind = jest.fn(
       ),
     ),
 );
+const mockAddress = jest.fn<Promise<unknown>, [unknown]>(() => Promise.resolve({}));
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {
@@ -72,6 +73,7 @@ jest.mock('@/lib/db/prisma', () => ({
       create: (input: never): unknown => mockAuditCreate(input),
       findMany: (query: never): unknown => mockAuditFind(query),
     },
+    loginAddress: { create: (input: never): unknown => mockAddress(input) },
   },
 }));
 
@@ -137,6 +139,13 @@ const payload = {
 } as unknown as Payload;
 
 const FIREFOX_WINDOWS = { browser: 'Firefox', os: 'Windows', country: 'CH', ip: '195.176.1.1' };
+/** what the audit log keeps of it: the network, not the address */
+const STORED_FIREFOX_WINDOWS = {
+  browser: 'Firefox',
+  os: 'Windows',
+  country: 'CH',
+  network: '195.176.1.0/24',
+};
 
 /** 14:00 in Zurich, a weekday afternoon. */
 const AFTERNOON = new Date('2026-12-30T13:00:00Z');
@@ -175,7 +184,7 @@ describe('recordLogin', () => {
 
     expect(loginEvents()).toHaveLength(1);
     expect(loginEvents()[0]?.details).toEqual({
-      login: { ...FIREFOX_WINDOWS, isNew: false },
+      login: { ...STORED_FIREFOX_WINDOWS, isNew: false },
     });
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockMail).not.toHaveBeenCalled();
@@ -233,7 +242,7 @@ describe('recordLogin', () => {
     );
   });
 
-  it('shows the IP address in the mail, and keeps it and the user agent in the audit log', async () => {
+  it('shows the IP address in the mail, keeps it apart, and the network and user agent in the audit log', async () => {
     const userAgent = 'Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0';
     await recordLogin(payload, loginOf());
     await recordLogin(
@@ -248,8 +257,14 @@ describe('recordLogin', () => {
     expect((mail as { text: string }).text).toContain('IP-Adresse: 85.214.132.117');
     expect(mockAuditCreate).toHaveBeenLastCalledWith({
       data: expect.objectContaining({
-        details: { login: expect.objectContaining({ userAgent, ip: '85.214.132.117' }) as unknown },
+        details: {
+          login: expect.objectContaining({ userAgent, network: '85.214.132.0/24' }) as unknown,
+        },
       }) as unknown,
+    });
+    expect(JSON.stringify(mockAuditCreate.mock.calls)).not.toContain('85.214.132.117');
+    expect(mockAddress).toHaveBeenLastCalledWith({
+      data: { auditEventId: expect.any(String) as unknown, ip: '85.214.132.117' },
     });
   });
 
@@ -332,7 +347,9 @@ describe('recordLogin', () => {
     );
 
     expect(loginEvents()).toHaveLength(2);
-    expect(loginEvents()[1]?.details).toEqual({ login: { ...FIREFOX_WINDOWS, country: 'DE' } });
+    expect(loginEvents()[1]?.details).toEqual({
+      login: { ...STORED_FIREFOX_WINDOWS, country: 'DE' },
+    });
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockMail).not.toHaveBeenCalled();
   });
@@ -350,7 +367,9 @@ describe('recordLogin', () => {
     );
 
     expect(loginEvents()).toHaveLength(2);
-    expect(loginEvents()[1]?.details).toEqual({ login: { ...FIREFOX_WINDOWS, country: 'DE' } });
+    expect(loginEvents()[1]?.details).toEqual({
+      login: { ...STORED_FIREFOX_WINDOWS, country: 'DE' },
+    });
     expect(mockAuditFind).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
   });

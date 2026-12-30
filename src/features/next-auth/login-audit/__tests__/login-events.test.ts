@@ -1,9 +1,17 @@
 import { recordFailedLogin } from '@/features/next-auth/login-audit/login-events';
 
+jest.mock('@/config/environment-variables', () => ({
+  environmentVariables: { GEOIP_DATABASE_PATH: '/nowhere' },
+}));
+
 const mockCreate = jest.fn<Promise<{ id: string }>, [unknown]>(() => Promise.resolve({ id: 'id' }));
+const mockAddress = jest.fn<Promise<unknown>, [unknown]>(() => Promise.resolve({}));
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
-  default: { auditEvent: { create: (input: unknown): unknown => mockCreate(input) } },
+  default: {
+    auditEvent: { create: (input: unknown): unknown => mockCreate(input) },
+    loginAddress: { create: (input: unknown): unknown => mockAddress(input) },
+  },
 }));
 jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
   getRolesOfGroups: (): string[] => [],
@@ -53,8 +61,9 @@ beforeEach(() => {
 
 describe('recordFailedLogin', () => {
   it('records five failed logins an hour from one address, and no more', async () => {
-    for (let attempt = 0; attempt < 20; attempt += 1) await recordFailedLogin(failure('scanner'));
-    await recordFailedLogin(failure('somebody-else'));
+    for (let attempt = 0; attempt < 20; attempt += 1)
+      await recordFailedLogin(failure('203.0.113.9'));
+    await recordFailedLogin(failure('198.51.100.7'));
 
     expect(mockCreate).toHaveBeenCalledTimes(6);
     expect(mockCreate).toHaveBeenLastCalledWith({
@@ -63,15 +72,23 @@ describe('recordFailedLogin', () => {
         action: 'login-failed',
         actorId: null,
         details: {
-          login: { browser: 'other', os: 'other', ip: 'somebody-else', failure: 'InvalidCheck' },
+          login: {
+            browser: 'other',
+            os: 'other',
+            network: '198.51.100.0/24',
+            failure: 'InvalidCheck',
+          },
         },
       }) as unknown,
+    });
+    expect(mockAddress).toHaveBeenLastCalledWith({
+      data: { auditEventId: 'id', ip: '198.51.100.7' },
     });
   });
 
   it('records at most a hundred failed logins an hour from all addresses', async () => {
     for (let address = 0; address < 150; address += 1) {
-      await recordFailedLogin(failure(`address-${address}`));
+      await recordFailedLogin(failure(`10.0.${address}.1`));
     }
     expect(mockCreate).toHaveBeenCalledTimes(100);
   });
