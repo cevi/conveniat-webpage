@@ -1,17 +1,29 @@
 version: 2
 updates:
-  - package-ecosystem: 'npm' # Use npm for pnpm-managed projects
-    directory: '/' # The directory where package.json lives, typically the root
+  # Only security updates open pull requests. Version updates stay off: dependencies are bumped by
+  # hand, in batches, together with the Payload patches they touch.
+  #
+  # GitHub always opens security updates against the default branch (main), and applies none of the
+  # options below to them while `target-branch` names another branch, so this entry sets none.
+  - package-ecosystem: 'npm'
+    directory: '/'
     schedule:
-      interval: 'weekly' # Check for updates weekly
-    ignore:
-      - dependency-name: '*'
-        versions: ['*']
-    versioning-strategy: 'increase' # This will aggregate updates
+      interval: 'weekly'
+    # 0 turns version updates off without touching security updates.
+    open-pull-requests-limit: 0
+    versioning-strategy: 'increase'
     pull-request-branch-name:
       separator: '-'
-    allow:
-      - dependency-type: 'direct' # This only updates direct dependencies
+    # A runtime fix has to reach a release, and release-please releases on `fix`, not on `chore`.
     commit-message:
-      prefix: 'chore' # Prefix for the commit message
-    target-branch: dev # Target dev branch
+      prefix: 'fix'
+      prefix-development: 'chore'
+      include: 'scope'
+    groups:
+      # One pull request per run for every security fix, instead of one per package.
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+    ignore:
+      # Pinned to the version @payloadcms/db-mongodb uses, it moves with Payload.
+      - dependency-name: 'mongoose'
