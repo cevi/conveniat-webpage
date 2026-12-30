@@ -1,3 +1,4 @@
+import { withAdminPanelRights } from '@/features/payload-cms/payload-cms/access-rules/admin-rights-lifetime';
 import {
   EMERGENCY_HANDLER_ROLES,
   EMERGENCY_READER_ROLES,
@@ -62,13 +63,16 @@ export const handleAlertChatProcedure = alertHandlerProcedure
 
 /**
  * For what changes a chat without showing its messages: the chat oversight reaches every chat,
- * whoever handles alerts the alerts.
+ * whoever handles alerts the alerts. The oversight belongs to the admin panel and ends with its
+ * rights, see `admin-rights-lifetime.ts`; handling alerts belongs to the app.
  */
 export const chatSettingsProcedure = trpcBaseProcedure
   .input(chatInput)
   .use(async ({ ctx, input, path, next }) => {
     const { user } = ctx;
-    const overseesAll = canOverseeAllChats(user);
+    const overseesAll = canOverseeAllChats(
+      withAdminPanelRights(user, Math.floor(Date.now() / 1000)),
+    );
     const handlesAlerts = canHandleAlerts(user);
     if (!overseesAll && !handlesAlerts) throw new TRPCError({ code: 'FORBIDDEN' });
     await assertReachableChat(

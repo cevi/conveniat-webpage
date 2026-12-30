@@ -35,6 +35,14 @@ read in full, those in the layer of "conveniat27" (4331), so put a new group wit
 `/admin/access-overview` renders every Cevi.DB group and any person against the real rules, so
 open it after you change one and check the group you meant to change, and no other.
 
+A login gives the rights of the admin panel for `ADMIN_RIGHTS_LIFETIME_HOURS`, the session lasts
+for days. After that the user Payload acts with lacks the groups of `EXPIRING_ROLES` and those
+given single entries, and so do `trpcAdminProcedure` and `trpcFullAdminProcedure`; the stored user
+keeps them, and the app's procedures check the session's groups as they are. That is one place,
+`admin-rights-lifetime.ts`: a new rule needs nothing for it, but a procedure or a route that serves
+the admin panel and checks the session's roles itself goes through `withAdminPanelRights`. The
+emergency roles do not expire, so whoever is on duty at night keeps answering the alerts.
+
 To give a role one more collection, write a rule for that collection. Never add the role to a wider
 set, like the editors: it gets everything else they can open. Then try it logged in as that role, and
 as one that must not get in.

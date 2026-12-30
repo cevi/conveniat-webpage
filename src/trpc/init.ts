@@ -1,3 +1,4 @@
+import { withAdminPanelRights } from '@/features/payload-cms/payload-cms/access-rules/admin-rights-lifetime';
 import { hasAccessToThisUser, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import prisma from '@/lib/db/prisma';
 import { formatTRPCError } from '@/trpc/error-formatter';
@@ -115,9 +116,24 @@ export const requireRoles = (requiredRoles: Roles[]) =>
     });
   });
 
-export const trpcAdminProcedure = publicProcedure.use(
-  requireRoles([Roles.FullAdmin, Roles.WebCoreTeam]),
-);
+/**
+ * The rights of the admin panel for the procedures that serve it: once the login is older than
+ * they last, the user lacks the groups that give them, as in Payload, see
+ * `admin-rights-lifetime.ts`. The procedures of the app check the session's groups as they are.
+ */
+const adminPanelRights = t.middleware(({ ctx, next }) => {
+  if (!ctx.user) return next();
+  return next({
+    ctx: { user: withAdminPanelRights(ctx.user, Math.floor(Date.now() / 1000)) },
+  });
+});
+
+/** For tools of the admin panel that the full admins and the web core team use. */
+export const trpcAdminProcedure = publicProcedure
+  .use(adminPanelRights)
+  .use(requireRoles([Roles.FullAdmin, Roles.WebCoreTeam]));
 
 /** For data only full admins may see, like what any one person was sent. */
-export const trpcFullAdminProcedure = publicProcedure.use(requireRoles([Roles.FullAdmin]));
+export const trpcFullAdminProcedure = publicProcedure
+  .use(adminPanelRights)
+  .use(requireRoles([Roles.FullAdmin]));

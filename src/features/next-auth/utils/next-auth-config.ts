@@ -759,6 +759,7 @@ export const authOptions: NextAuthConfig = {
         cevi_db_uuid: identity.cevi_db_uuid,
         group_ids: token.group_ids ?? [],
         groups_synced_at: token.groups_synced_at,
+        signed_in_at: token.signed_in_at,
         nickname: token.nickname,
         firstName: token.firstName,
         lastName: token.lastName,
@@ -788,6 +789,7 @@ export const authOptions: NextAuthConfig = {
           expires_at: account.expires_at ?? Math.floor(Date.now() / 1000) + 3600,
           session_id: randomUUID(),
           refreshed_at: Math.floor(Date.now() / 1000),
+          signed_in_at: Math.floor(Date.now() / 1000),
           uuid: payloadCMSUser.id,
           cevi_db_uuid: payloadCMSUser.cevi_db_uuid ?? undefined, // the id of the user in the CeviDB as number
           group_ids: profile.roles.map((role) => role.group_id),

@@ -149,6 +149,13 @@ export const environmentVariables = createEnv({
      * own default is 7. A session lives as long, so never set it higher than Cevi.DB has it.
      */
     CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS: z.coerce.number().int().min(1).default(7),
+    /**
+     * How long a login with Cevi.DB gives the rights of the admin panel. The session lasts
+     * longer, see `CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS`; after this time the admin panel treats
+     * the person as a participant until they log in again, see `admin-rights-lifetime.ts`.
+     * Fractions are allowed, to try it out locally.
+     */
+    ADMIN_RIGHTS_LIFETIME_HOURS: z.coerce.number().positive().default(8),
     S3_ACCESS_KEY_ID: z.string().min(5),
     S3_SECRET_ACCESS_KEY: z.string().min(5),
     S3_BUCKET_NAME: z.string().min(5),

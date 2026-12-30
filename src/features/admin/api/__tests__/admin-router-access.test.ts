@@ -30,6 +30,7 @@ jest.mock('@/utils/get-locale-from-cookies', () => ({
 
 jest.mock('@/config/environment-variables', () => ({
   environmentVariables: {
+    ADMIN_RIGHTS_LIFETIME_HOURS: 8,
     CEVIDB_GROUP_FULL_ADMIN: [541],
     CEVIDB_GROUP_WEB_CORE_TEAM: [542],
     CEVIDB_GROUP_TRANSLATION_TEAM: [543],
@@ -141,13 +142,16 @@ const callerAs = (user: unknown): ReturnType<typeof createCaller> =>
 /** No session at all. */
 const signedOut = undefined as unknown;
 
+/** A login a minute ago, so the rights of the admin panel hold, see `admin-rights-lifetime.ts`. */
+const JUST_SIGNED_IN = Math.floor(Date.now() / 1000) - 60;
+
 /** A camp participant: signed in through Cevi.DB, in no admin group. */
 const participant = { uuid: 'participant-1', group_ids: [] };
 
 /** The translation team reaches the admin panel, but not the chat management. */
 const translationTeam = { uuid: 'translator-1', group_ids: [543] };
 
-const webCoreTeam = { uuid: 'web-1', group_ids: [542] };
+const webCoreTeam = { uuid: 'web-1', group_ids: [542], signed_in_at: JUST_SIGNED_IN };
 
 /** The Einsatzzentrale, which handles the alerts. */
 const emergencyCenter = { uuid: 'emergency-1', name: 'Dora Dienst', group_ids: [545] };
@@ -156,7 +160,12 @@ const emergencyCenter = { uuid: 'emergency-1', name: 'Dora Dienst', group_ids: [
 const lvz = { uuid: 'lvz-1', group_ids: [546] };
 const safetyTeam = { uuid: 'safety-1', group_ids: [547] };
 
-const fullAdmin = { uuid: 'admin-1', name: 'Carla Admin', group_ids: [541] };
+const fullAdmin = {
+  uuid: 'admin-1',
+  name: 'Carla Admin',
+  group_ids: [541],
+  signed_in_at: JUST_SIGNED_IN,
+};
 
 const listedChat = (uuid: string, type: string, member: string): object => ({
   uuid,

@@ -25,6 +25,7 @@ jest.mock('@/utils/get-locale-from-cookies', () => ({
 
 jest.mock('@/config/environment-variables', () => ({
   environmentVariables: {
+    ADMIN_RIGHTS_LIFETIME_HOURS: 8,
     CEVIDB_GROUP_FULL_ADMIN: [541],
     CEVIDB_GROUP_WEB_CORE_TEAM: [542],
     CEVIDB_GROUP_TRANSLATION_TEAM: [543],
@@ -33,6 +34,8 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_LVZ: [],
     CEVIDB_GROUP_SAFETY_TEAM: [],
     CEVIDB_GROUP_HELPER_POOL: [],
+    CEVIDB_GROUP_MATERIAL_TEAM: [],
+    BILLING_ADMIN_GROUP_ID: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
 }));
@@ -79,13 +82,16 @@ const callerAs = (user: unknown): ReturnType<typeof createCaller> =>
 /** No session, as when a service worker reports on behalf of a signed-out browser. */
 const signedOut = undefined as unknown;
 
+/** A login a minute ago, so the rights of the admin panel hold, see `admin-rights-lifetime.ts`. */
+const JUST_SIGNED_IN = Math.floor(Date.now() / 1000) - 60;
+
 /** A camp participant: signed in through Cevi.DB, in no admin group. */
-const participant = { uuid: 'participant-1', groups: [] };
+const participant = { uuid: 'participant-1', group_ids: [] };
 
 /** Web core team may edit the site, but not read what any one person was sent. */
-const webCoreTeam = { uuid: 'web-1', groups: [{ id: 542 }] };
+const webCoreTeam = { uuid: 'web-1', group_ids: [542], signed_in_at: JUST_SIGNED_IN };
 
-const fullAdmin = { uuid: 'admin-1', groups: [{ id: 541 }] };
+const fullAdmin = { uuid: 'admin-1', group_ids: [541], signed_in_at: JUST_SIGNED_IN };
 
 const testSend = {
   subscription: {
