@@ -125,7 +125,8 @@ export const environmentVariables = createEnv({
 
     /**
      * optional: Cevi.DB groups of the Einsatzzentrale, who answer and close the alerts, plan the
-     * emergency piket and are alerted while nobody is on it. Without it, the full admins do.
+     * emergency piket and are alerted while nobody is on it. Without it, only the full admins
+     * answer and plan, and an alert with nobody on piket reaches nobody.
      */
     CEVIDB_GROUP_EMERGENCY_CENTER: optionalGroupIds,
 

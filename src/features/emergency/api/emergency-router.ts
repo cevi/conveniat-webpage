@@ -4,7 +4,6 @@ import type { EmergencyCardDto } from '@/features/emergency/api/emergency-card-d
 import { findEmergencyCards } from '@/features/emergency/api/emergency-cards';
 import { getEmergencyContacts } from '@/features/emergency/api/emergency-contacts';
 import { getAlertSettingsCached } from '@/features/payload-cms/api/cached-globals';
-import { Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { AlertSetting } from '@/features/payload-cms/payload-types';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT } from '@/lib/chat-shared';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
@@ -109,22 +108,15 @@ const alarmReceivedBody: StaticTranslationString = {
   fr: 'Appelle maintenant la centrale d’intervention.',
 };
 
-const STAND_IN_ALERTED: Record<Exclude<AlertedTeam, 'piket'>, StaticTranslationString> = {
-  [Roles.EmergencyCenter]: {
-    de: 'Die Einsatzzentrale wurde alarmiert',
-    en: 'The operations centre was alerted',
-    fr: 'La centrale d’intervention a été alertée',
-  },
-  [Roles.FullAdmin]: {
-    de: 'Das Admin-Team wurde alarmiert',
-    en: 'The admin team was alerted',
-    fr: 'L’équipe d’administration a été alertée',
-  },
+const emergencyCenterAlerted: StaticTranslationString = {
+  de: 'Die Einsatzzentrale wurde alarmiert',
+  en: 'The operations centre was alerted',
+  fr: 'La centrale d’intervention a été alertée',
 };
 
 /**
- * Says in the chat who was alerted: whoever is on piket by name, a team that stands in for them
- * in one line. The reporter reads it, so it does not say that nobody was on duty.
+ * Says in the chat who was alerted: whoever is on piket by name, the Einsatzzentrale that
+ * stands in for them in one line. The reporter reads it, so it does not say that nobody was on duty.
  */
 const describeAlertedMembers = (locale: Locale, team: AlertedTeam, names: string[]): string[] => {
   if (names.length === 0) return [];
@@ -133,7 +125,7 @@ const describeAlertedMembers = (locale: Locale, team: AlertedTeam, names: string
       names.length === 1
         ? { de: 'Person', en: 'person', fr: 'personne' }
         : { de: 'Personen', en: 'people', fr: 'personnes' };
-    return [`${STAND_IN_ALERTED[team][locale]} (${names.length} ${person[locale]})`];
+    return [`${emergencyCenterAlerted[locale]} (${names.length} ${person[locale]})`];
   }
   const added: StaticTranslationString = {
     de: 'wurde automatisch hinzugefügt (Piket-Dienst)',
@@ -401,7 +393,7 @@ export const emergencyRouter = createTRPCRouter({
         if (alertedMembers.length === 0) {
           logger.error('An emergency alert reached nobody', { 'chat.id': chatUuid });
         } else if (alertedTeam !== 'piket') {
-          logger.warn('Nobody is on emergency piket, the alert went to the team standing in', {
+          logger.warn('Nobody is on emergency piket, the alert went to the Einsatzzentrale', {
             'chat.id': chatUuid,
             'alert.team': alertedTeam,
             'alert.recipient.count': alertedMembers.length,

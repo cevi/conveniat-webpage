@@ -585,7 +585,7 @@ describe('emergencyRouter.newAlert', () => {
       expect(pushedIds()).toEqual(['center-1', 'center-2']);
     });
 
-    it('alerts the full admins when nobody is in the Einsatzzentrale but the reporter', async () => {
+    it('leaves the full admins alone when nobody is in the Einsatzzentrale but the reporter', async () => {
       mockGetActivePiketMembers.mockResolvedValue([]);
       people = [
         { id: 'reporter-1', fullName: 'Anna Muster', groupIds: [113] },
@@ -594,8 +594,10 @@ describe('emergencyRouter.newAlert', () => {
 
       await raiseAlert();
 
-      expect(pushedIds()).toEqual(['admin-1']);
-      expect(chatLines()).toEqual(['Das Admin-Team wurde alarmiert (1 Person)']);
+      expect(database.chats).toHaveLength(1);
+      expect(chatMemberIds()).toEqual(['reporter-1']);
+      expect(pushedIds()).toEqual([]);
+      expect(chatLines()).toEqual([]);
     });
 
     it('still opens the chat when nobody at all can be looked up', async () => {
