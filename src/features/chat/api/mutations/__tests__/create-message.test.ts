@@ -501,6 +501,30 @@ describe('the key of an image', () => {
   });
 });
 
+const sendImage = (image?: { width: number; height: number }): Promise<unknown> =>
+  anna.sendMessage({
+    chatId: CHAT_ID,
+    content: `chat-images/${CHAT_ID}/1-abc.jpg`,
+    timestamp: new Date(),
+    type: MessageType.IMAGE_MSG,
+    image,
+  });
+
+describe('the size of an image', () => {
+  it('is stored with the image, so the others keep its space free', async () => {
+    await sendImage({ width: 1200, height: 1600 });
+    expect(storedPayloads).toEqual([
+      { url: `chat-images/${CHAT_ID}/1-abc.jpg`, width: 1200, height: 1600 },
+    ]);
+  });
+
+  it('is refused when it is not one', async () => {
+    await expect(sendImage({ width: 0, height: 1600 })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+  });
+});
+
 describe('the connections a send needs', () => {
   it.each([MessageType.TEXT_MSG, MessageType.IMAGE_MSG])(
     'checks what a %s may do on the connection of its transaction',

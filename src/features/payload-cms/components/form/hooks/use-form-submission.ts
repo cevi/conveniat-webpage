@@ -142,7 +142,8 @@ export const useFormSubmission = ({
     // 3. API Call
     let resp: Response;
     try {
-      resp = await fetch(`/api/form-submissions`, {
+      // the locale is the language of the confirmation mail and of a refusal
+      resp = await fetch(`/api/form-submissions?locale=${locale}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ form: formId, submissionData: dataToSend }),

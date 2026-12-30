@@ -1,10 +1,13 @@
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPolygon } from '@/features/map/types/types';
+import type { FoundIds } from '@/features/map/utils/found-places';
+import { FAINT } from '@/features/map/utils/found-places';
+import { useCurrentLocale } from '@/hooks/use-current-locale';
 import {
   addHomeSignImages,
   HOME_NAME_IMAGE_ID,
   HOME_SIGN_IMAGE_ID,
-} from '@/features/map/utils/camp-map-images';
+} from '@/lib/camp-map/camp-map-images';
 import {
   addCampLayer,
   HOME_CASING_LAYER_ID,
@@ -13,7 +16,7 @@ import {
   HOME_OUTLINE_LAYER_ID,
   SMOOTH_ICON_SIZE,
   whenStyleIsReady,
-} from '@/features/map/utils/camp-map-layers';
+} from '@/lib/camp-map/camp-map-layers';
 import {
   centreOfArea,
   homeAreasOf,
@@ -21,8 +24,7 @@ import {
   quartierMapLabel,
   ringOfArea,
   topEdgeOfArea,
-} from '@/features/map/utils/quartier-areas';
-import { useCurrentLocale } from '@/hooks/use-current-locale';
+} from '@/lib/camp-map/quartier-areas';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
@@ -153,9 +155,14 @@ const addHomeLayers = (map: MapLibreMap): void => {
   });
 };
 
-const applyStrength = (map: MapLibreMap, dimAreas: boolean): void => {
-  map.setPaintProperty(HOME_CASING_LAYER_ID, 'line-opacity', dimAreas ? 0.5 : 0.9);
-  map.setPaintProperty(HOME_OUTLINE_LAYER_ID, 'line-opacity', dimAreas ? 0.55 : 1);
+const applyStrength = (map: MapLibreMap, dimAreas: boolean, isFaint: boolean): void => {
+  const isBehind = dimAreas || isFaint;
+  map.setPaintProperty(HOME_CASING_LAYER_ID, 'line-opacity', isBehind ? 0.5 : 0.9);
+  map.setPaintProperty(HOME_OUTLINE_LAYER_ID, 'line-opacity', isBehind ? 0.55 : 1);
+  for (const layerId of [HOME_LABEL_LAYER_ID, HOME_NAME_LAYER_ID]) {
+    map.setPaintProperty(layerId, 'icon-opacity', isFaint ? FAINT : 1);
+    map.setPaintProperty(layerId, 'text-opacity', isFaint ? FAINT : 1);
+  }
 };
 
 /**
@@ -165,11 +172,13 @@ const applyStrength = (map: MapLibreMap, dimAreas: boolean): void => {
  * @param areas the areas on the map
  * @param isCampMap asks for the user's Quartiere; any other map only reads what is cached
  * @param dimAreas fades the outline and takes the sign away, behind the pins of a filter
+ * @param foundIds fades the mark unless the own Quartier is among these
  */
 export const useHomeMarker = (
   areas: readonly CampMapAnnotationPolygon[],
   isCampMap: boolean,
   dimAreas = false,
+  foundIds?: FoundIds,
 ): void => {
   const map = useMap();
   const trpc = useTRPC();
@@ -189,6 +198,8 @@ export const useHomeMarker = (
     [areas, myQuartiere],
   );
 
+  const isFaint = foundIds !== undefined && !homeAreas.some(({ id }) => foundIds.has(id));
+
   useEffect(() => {
     if (!map) return;
     let cancelled = false;
@@ -206,7 +217,7 @@ export const useHomeMarker = (
       if (source !== undefined) {
         void source.setData(buildOutlines(homeAreas));
         placeLabels();
-        applyStrength(map, dimAreas);
+        applyStrength(map, dimAreas, isFaint);
         return;
       }
       if (homeAreas.length === 0) return;
@@ -219,7 +230,7 @@ export const useHomeMarker = (
         data: buildLabels(labelledAreas, map.getBearing(), label),
       });
       addHomeLayers(map);
-      applyStrength(map, dimAreas);
+      applyStrength(map, dimAreas, isFaint);
     };
 
     const stopWaiting = whenStyleIsReady(map, OUTLINE_SOURCE_ID, () => {
@@ -236,5 +247,5 @@ export const useHomeMarker = (
       stopWaiting();
       map.off('rotateend', placeLabels);
     };
-  }, [map, homeAreas, label, dimAreas]);
+  }, [map, homeAreas, label, dimAreas, isFaint]);
 };

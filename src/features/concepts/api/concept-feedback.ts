@@ -5,7 +5,7 @@ import {
 } from '@/features/concepts/api/concept-text-changes';
 import { withConceptLock } from '@/features/concepts/api/concept-version';
 import type { ParsedConcept } from '@/features/concepts/markdown/parse-page';
-import { parseConcept } from '@/features/concepts/markdown/parse-page';
+import { parseConcept, questionNumbers } from '@/features/concepts/markdown/parse-page';
 import { placeText } from '@/features/concepts/markdown/place-text';
 import { relationId } from '@/features/concepts/payload-cms/relation-id';
 import type {
@@ -89,6 +89,7 @@ export const buildConceptFeedback = ({
   const byKey = (kind: ConceptItem['kind'], key: string): ConceptItem | undefined =>
     items.find((item) => item.kind === kind && item.key === key);
 
+  const numbers = questionNumbers(parsed.questions);
   const questions = parsed.questions
     .filter(({ archived }) => includesArchived || !archived)
     .flatMap(({ key }) => {
@@ -101,7 +102,7 @@ export const buildConceptFeedback = ({
         {
           id: item.id,
           key,
-          number: item.number ?? 0,
+          number: numbers.get(key) ?? 0,
           state: closing === undefined ? answered : ('closed' as const),
           ...(closing === undefined ? {} : { closed: closing }),
           entries: visible,

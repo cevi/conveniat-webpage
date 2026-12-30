@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 import {
@@ -11,6 +11,8 @@ import {
   waitForServiceWorker,
 } from './fixtures/offline-app-data';
 import { signIn } from './fixtures/sign-in';
+
+import type { RouterOutputs } from '@/trpc/client';
 
 test.use({ userAgent: NATIVE_APP_USER_AGENT });
 
@@ -70,6 +72,50 @@ test.describe('Offline Schedule Details', () => {
     await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
   });
 
+  test('should say how old the programme is offline, also once the query cache has expired', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/app/schedule');
+    await waitForServiceWorker(page);
+    await page.goto('/app/schedule');
+    await expect(scheduleListEntry(page)).toBeVisible();
+    await waitForPersisted(page, 'schedule.getScheduleEntries');
+    await expect(page.getByText(/^Stand: /)).toHaveCount(0);
+
+    await context.setOffline(true);
+    await cutTrpc(context);
+
+    await page.goto('/app/schedule');
+    await expect(page.getByText(/^Stand: (heute|gestern), \d\d:\d\d$/)).toBeVisible();
+    await scheduleListEntry(page).click();
+    await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
+    await expect(page.getByText(/^Stand: (heute|gestern), \d\d:\d\d$/).last()).toBeInViewport();
+
+    // a phone not opened for longer than the query cache lasts has only the copy left; from a
+    // page without the app, which would write its cache back
+    await page.goto('/manifest.webmanifest');
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('conveniat-db');
+          open.addEventListener('error', () => reject(new Error('no database')));
+          open.addEventListener('success', () => {
+            const write = open.result.transaction('keyval', 'readwrite');
+            write.objectStore('keyval').delete('conveniat-query-cache-idb');
+            write.addEventListener('complete', () => {
+              open.result.close();
+              resolve();
+            });
+          });
+        }),
+    );
+    await page.goto('/app/schedule');
+    await expect(scheduleListEntry(page)).toBeVisible();
+    await expect(page.getByText(/^Stand: (heute|gestern), \d\d:\d\d$/)).toBeVisible();
+  });
+
   test('should open the list offline when only the page of a block was saved', async ({
     page,
     context,
@@ -82,6 +128,9 @@ test.describe('Offline Schedule Details', () => {
     await waitForPersisted(page, 'schedule.getScheduleEntries');
     const savedPages = await page.evaluate(async () => {
       const pages = await caches.open('pages-cache-v1');
+      // the app saves the list by itself; here its save has failed
+      await pages.delete('/app/schedule');
+      await caches.delete('next-rsc-cache-v1');
       const saved = await pages.keys();
       return saved.map(({ url }) => new URL(url)).map(({ pathname, search }) => pathname + search);
     });
@@ -96,5 +145,120 @@ test.describe('Offline Schedule Details', () => {
     await expect(scheduleListEntry(page)).toBeVisible();
     await scheduleListEntry(page).click();
     await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
+  });
+
+  test('should say that the open block was deleted once the server says so, and forget it', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/app/schedule');
+    await waitForServiceWorker(page);
+    await page.goto('/app/schedule');
+    await expect(scheduleListEntry(page)).toBeVisible();
+    await waitForPersisted(page, 'schedule.getScheduleEntries');
+    const heading = page.getByRole('heading', { level: 1, name: scheduleEntry.title });
+    const deleted = page.getByText('Diesen Block gibt es nicht mehr');
+
+    // no answer leaves the stored block as it is
+    await cutTrpc(context);
+    await page.goto(`/app/schedule?id=${scheduleEntry.id}`);
+    await expect(heading).toBeVisible();
+    await context.setOffline(true);
+    await expect(heading).toBeVisible();
+    await expect(deleted).toBeHidden();
+
+    // the list is still the one from before the edit, as the server sends it once
+    await context.unroute('**/api/trpc/**');
+    await mockAppBackend(context, { 'schedule.getById': null });
+    await context.setOffline(false);
+
+    await expect(deleted).toBeVisible({ timeout: 30_000 });
+    await expect(heading).toBeHidden();
+    await expect(scheduleListEntry(page)).toBeHidden();
+
+    // the persister writes at most once a second
+    await page.waitForTimeout(2000);
+    await context.setOffline(true);
+    await cutTrpc(context);
+    await page.goto(`/app/schedule?id=${scheduleEntry.id}`);
+    await expect(page.getByText('Du bist offline').first()).toBeVisible();
+    await expect(heading).toBeHidden();
+    await expect(scheduleListEntry(page)).toBeHidden();
+  });
+});
+
+const answersFor = (isLeader: boolean): Record<string, unknown> => {
+  const notes = { safety: 'Helm tragen.' } satisfies RouterOutputs['schedule']['getLeaderNotes'];
+  return {
+    'schedule.getScheduleEntries': [
+      { ...scheduleEntry, hasLeaderSection: true },
+    ] satisfies RouterOutputs['schedule']['getScheduleEntries'],
+    'schedule.getLeaderAccess': isLeader,
+    'schedule.getLeaderNotes': isLeader ? notes : null,
+    'schedule.getLeaderNotesList': (isLeader
+      ? { [scheduleEntry.id]: notes }
+      : null) satisfies RouterOutputs['schedule']['getLeaderNotesList'],
+  };
+};
+const missingNotes = (page: Page): Locator => page.getByText('Angaben für Leitende fehlen');
+const safetyTab = (page: Page): Locator => page.getByRole('tab', { name: 'Sicherheit' });
+
+/** Opens the programme's list online, so the phone knows the block, and then the block offline. */
+const openBlockOffline = async (page: Page, context: BrowserContext): Promise<void> => {
+  // a phone's width: a wide screen opens the first block of the day beside the list
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/app/schedule');
+  await waitForServiceWorker(page);
+  await page.reload();
+  await expect(scheduleListEntry(page)).toBeVisible();
+  await waitForPersisted(page, 'schedule.getScheduleEntries', 'schedule.getLeaderAccess');
+  await context.setOffline(true);
+  await cutTrpc(context);
+  await page.reload();
+  await scheduleListEntry(page).click();
+  await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
+};
+
+const download = async (page: Page): Promise<void> => {
+  await page.goto('/app/settings');
+  await waitForServiceWorker(page);
+  await page.getByRole('switch', { name: 'Offline-Modus' }).click();
+  await expect(page.getByText('Heruntergeladen', { exact: true })).toBeVisible({
+    timeout: 90_000,
+  });
+};
+
+test.describe('Notes for Leitende, offline, of a block that was never opened', () => {
+  test('come with the download', async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await signIn(context);
+    await mockAppBackend(context, answersFor(true));
+    await download(page);
+    await waitForPersisted(page, 'schedule.getLeaderNotesList');
+
+    await openBlockOffline(page, context);
+
+    await safetyTab(page).click();
+    await expect(page.getByText('Helm tragen.')).toBeVisible();
+    await expect(missingNotes(page)).toBeHidden();
+  });
+
+  test('are said to be missing without the download', async ({ page, context }) => {
+    await signIn(context);
+    await mockAppBackend(context, answersFor(true));
+
+    await openBlockOffline(page, context);
+
+    await expect(missingNotes(page)).toBeVisible();
+  });
+
+  test('are not mentioned to a participant', async ({ page, context }) => {
+    await signIn(context);
+    await mockAppBackend(context, answersFor(false));
+
+    await openBlockOffline(page, context);
+
+    await expect(missingNotes(page)).toBeHidden();
+    await expect(safetyTab(page)).toBeHidden();
   });
 });

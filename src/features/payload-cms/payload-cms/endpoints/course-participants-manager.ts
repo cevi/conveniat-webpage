@@ -4,6 +4,7 @@ import {
 } from '@/features/payload-cms/payload-cms/endpoints/course-access';
 import { isOverlapping } from '@/features/schedule/utils/time-utils';
 import prisma from '@/lib/db/prisma';
+import { isCancelled, TAKES_PLACE } from '@/utils/cancelled-entry';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type { PayloadHandler } from 'payload';
 
@@ -72,6 +73,9 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
       } catch {
         return Response.json({ error: 'Course not found' }, { status: 404 });
       }
+      if (isCancelled(course)) {
+        return Response.json({ error: 'This course is cancelled.' }, { status: 400 });
+      }
 
       // The tRPC enrolment takes the same lock (`enrollInCourse`, `enrollInShift`), so a
       // participant enrolling in the app and an admin adding someone cannot both take the last
@@ -107,7 +111,10 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
           if (activeShifts.length > 0) {
             const otherShifts = await request.payload.find({
               collection: 'helper-shifts',
-              where: { id: { in: activeShifts.map((enrollment) => enrollment.courseId) } },
+              where: {
+                id: { in: activeShifts.map((enrollment) => enrollment.courseId) },
+                ...TAKES_PLACE,
+              },
               pagination: false,
               depth: 0,
               select: { timeslot: true, title: true },
@@ -133,7 +140,10 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
           if (activePrograms.length > 0) {
             const otherPrograms = await request.payload.find({
               collection: 'camp-schedule-entry',
-              where: { id: { in: activePrograms.map((enrollment) => enrollment.courseId) } },
+              where: {
+                id: { in: activePrograms.map((enrollment) => enrollment.courseId) },
+                ...TAKES_PLACE,
+              },
               pagination: false,
               depth: 0,
               select: { timeslot: true, title: true },

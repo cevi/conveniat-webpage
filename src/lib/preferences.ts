@@ -100,13 +100,32 @@ const preferences = {
     scope: 'session',
   }),
   /**
-   * The onboarding was left while its download still fetched the chats, the programme and the
-   * other data into the query cache. The app fetches them on its next start (`useOnboardingRecheck`).
+   * The user started the offline download, and its pages or its data are not all there yet. The
+   * app goes on with it on every start until they are (`useOnboardingRecheck`). Kept when the
+   * session expires, because nobody asks about the download again after the next login.
    */
   'offline-data-sync-pending': definePreference({
     schema: z.boolean(),
     fallback: false,
+    scope: 'account',
+  }),
+  /**
+   * The user switched the language, and the saved data is still in the old one. The app loads it
+   * again on its next start with a connection (`useSavedContentLanguage`).
+   */
+  'language-switched': definePreference({
+    schema: z.boolean(),
+    fallback: false,
     scope: 'session',
+  }),
+  /**
+   * When the server sent the programme kept in `scheduleEntriesCollection`, in milliseconds
+   * since the epoch, 0 while that is not known. Stays on logout, as the copy does.
+   */
+  'programme-fetched-at': definePreference({
+    schema: z.number(),
+    fallback: 0,
+    scope: 'device',
   }),
   /** The last queries of the site search, newest first, offered while its field is empty. */
   'recent-searches': definePreference({

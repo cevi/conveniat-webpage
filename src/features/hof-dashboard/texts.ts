@@ -198,32 +198,6 @@ export const text = {
   allHoefe: { de: 'Alle Höfe', en: 'All Höfe', fr: 'Tous les Höfe' },
   hoefeCount: { de: '{n} Höfe', en: '{n} Höfe', fr: '{n} Höfe' },
   testHof: { de: 'Test', en: 'Test', fr: 'Test' },
-  withoutForm: { de: 'ohne {form}', en: 'without {form}', fr: 'sans {form}' },
-  allHandedIn: {
-    de: 'Alle Höfe haben {form} abgegeben',
-    en: 'Every Hof handed in {form}',
-    fr: 'Tous les Höfe ont déposé {form}',
-  },
-  writeToHoefe: {
-    de: 'Diese Höfe anschreiben',
-    en: 'Write to these Höfe',
-    fr: 'Écrire à ces Höfe',
-  },
-  copyAddresses: {
-    de: 'Adressen kopieren',
-    en: 'Copy addresses',
-    fr: 'Copier les adresses',
-  },
-  addressesCopied: {
-    de: '{n} Adressen kopiert',
-    en: '{n} addresses copied',
-    fr: '{n} adresses copiées',
-  },
-  copyFailed: {
-    de: 'Die Adressen konnten nicht kopiert werden.',
-    en: 'The addresses could not be copied.',
-    fr: "Les adresses n'ont pas pu être copiées.",
-  },
   viewList: { de: 'Liste', en: 'List', fr: 'Liste' },
   viewTimeline: { de: 'Fahrplan', en: 'Timeline', fr: 'Calendrier' },
   allForms: { de: 'Alle Abgaben', en: 'All submissions', fr: 'Tous les dépôts' },
@@ -255,9 +229,9 @@ export const text = {
     fr: 'Écris au Hof ce qu’il doit modifier.',
   },
   closedSince: {
-    de: 'geschlossen seit {date}',
-    en: 'closed since {date}',
-    fr: 'fermé depuis le {date}',
+    de: 'Geschlossen seit {date}',
+    en: 'Closed since {date}',
+    fr: 'Fermé depuis le {date}',
   },
   closeReview: {
     de: 'Schliessen',
@@ -398,11 +372,6 @@ export const text = {
     fr: 'Ce dépôt ne contient aucune réponse.',
   },
   nextOpen: { de: 'Weiter mit {form}', en: 'Continue with {form}', fr: 'Continuer avec {form}' },
-  andToRevise: {
-    de: '{n} zu überarbeiten',
-    en: '{n} to revise',
-    fr: '{n} à réviser',
-  },
   openInHof: { de: 'Im Hof öffnen', en: 'Open in the Hof', fr: 'Ouvrir dans le Hof' },
   noHoefe: {
     de: 'Es sind noch keine Höfe erfasst.',

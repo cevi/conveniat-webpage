@@ -24,7 +24,7 @@ const swissPhonePattern = `(?<![\\d\\+\\w])(?:${swissIntlPattern}|${swissDomPatt
 
 // Links are cut out of a line before any formatting is looked for, so an underscore in
 // `utm_source=chat` or a tilde in a path never turns part of a URL into italics.
-const splitLinkRegex = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)]+)/g;
+const splitLinkRegex = /(\[[^\]]+\]\((?:https?:\/\/|tel:)[^\s)]+\)|https?:\/\/[^\s)]+)/g;
 
 // `_` only opens and closes at a word boundary, hugging its text, so `plan_v2_final.pdf`
 // and `__init__` stay as they are
@@ -39,7 +39,7 @@ const splitFormattingAndPhoneRegex = new RegExp(
 const boldRegex = /^\*(.+)\*$/;
 const italicRegex = new RegExp(String.raw`^_(${italicBody})_$`, 'u');
 const strikethroughRegex = /^~(.+)~$/;
-const markdownLinkRegex = /^\[(.+?)\]\((https?:\/\/[^\s)]+)\)$/;
+const markdownLinkRegex = /^\[(.+?)\]\(((?:https?:\/\/|tel:)[^\s)]+)\)$/;
 const urlRegex = /^(https?:\/\/[^\s)]+)$/;
 const phoneRegex = new RegExp(`^${swissPhonePattern}$`);
 
@@ -194,6 +194,8 @@ export const formatMessageContent = (
           linkProperties = {
             href: path,
           };
+        } else if (url.startsWith('tel:')) {
+          linkProperties = { href: url };
         } else {
           linkProperties = {
             href: url,

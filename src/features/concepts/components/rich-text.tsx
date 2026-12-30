@@ -207,7 +207,7 @@ const Block: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, top
           title={inlineToText(block.children)}
           className="text-heading font-body text-[17px] leading-[1.3] font-bold"
           isTarget
-          wrapperClassName="mt-[16px] mb-[6px] first:mt-0"
+          wrapperClassName="mt-[28px] mb-[8px]"
         >
           <InlineText nodes={block.children} />
         </SectionHeading>

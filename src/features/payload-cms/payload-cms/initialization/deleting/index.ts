@@ -10,6 +10,7 @@ export const deleteDatabase = async (payload: Payload): Promise<void> => {
     'permissions',
     'push-notification-subscriptions',
     'camp-map-annotations',
+    'problem-lists',
     'camp-schedule-entry',
     'search-collection',
     'timeline',

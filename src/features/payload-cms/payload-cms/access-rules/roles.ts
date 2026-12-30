@@ -25,6 +25,8 @@ group may hold several roles.
   alerts and the emergency piket
 - Helferpool: plans the Schichteinsätze, their Schichtleitung and what each Hof owes, and exports
   the helpers who signed up for a Helfende Job or by availability
+- international team: the Ressort International, which reads and answers the concept pages shared
+  with it at /konzepte and nothing more; it does not open the admin panel
 
 `/admin/access-overview` renders these roles against every collection and global.
 */
@@ -53,6 +55,7 @@ export enum Roles {
   // the value forum topics store as their audience
   LVZ = 'forum-zentrale',
   HelperPool = 'helper-pool',
+  InternationalTeam = 'international-team',
 }
 
 /** The setting that names the Cevi.DB groups of a role, so the access overview can point at it. */
@@ -69,6 +72,7 @@ export const ROLE_ENVIRONMENT_VARIABLES = {
   [Roles.SafetyTeam]: 'CEVIDB_GROUP_SAFETY_TEAM',
   [Roles.LVZ]: 'CEVIDB_GROUP_LVZ',
   [Roles.HelperPool]: 'CEVIDB_GROUP_HELPER_POOL',
+  [Roles.InternationalTeam]: 'CEVIDB_GROUP_INTERNATIONAL_TEAM',
 } as const satisfies Record<Roles, keyof typeof environmentVariables>;
 
 /**

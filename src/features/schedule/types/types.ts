@@ -26,6 +26,10 @@ export interface CampScheduleEntryFrontendType {
    */
   kind?: CampScheduleEntry['kind'] | null | undefined;
   form?: CampScheduleEntry['form'] | undefined;
+  /** ISO, when an editor last saved the block */
+  updatedAt?: string | undefined;
+  /** ISO; set when the block does not take place, see `isCancelled` */
+  cancelledAt?: string | null | undefined;
   /**
    * empty for the whole camp; an unpopulated or dangling Quartier arrives as an id or `null`, and
    * `number` and `rufname` are newer than `name`

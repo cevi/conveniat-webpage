@@ -2,6 +2,7 @@
 
 import type { ChatMessage } from '@/features/chat/api/types';
 import { ChatImage } from '@/features/chat/components/chat-view/message/chat-image';
+import { readChatImageDetails } from '@/lib/chat-images';
 import type React from 'react';
 
 interface MessagePayload {
@@ -14,5 +15,11 @@ export const ImageMessage: React.FC<{ message: ChatMessage }> = ({ message }) =>
 
   if (typeof messageData?.url !== 'string' || messageData.url === '') return <></>;
 
-  return <ChatImage url={messageData.url} alt={messageData.altText} />;
+  return (
+    <ChatImage
+      url={messageData.url}
+      alt={messageData.altText}
+      details={readChatImageDetails(messageData)}
+    />
+  );
 };

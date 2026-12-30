@@ -43,6 +43,8 @@ export interface HelperShiftFrontendType {
   enable_enrolment?: boolean | undefined;
   hide_participant_list?: boolean | undefined;
   hide_when_full?: boolean | undefined;
+  /** ISO; set when the shift does not take place, see `isCancelled` */
+  cancelledAt?: string | undefined;
   mainContent?: unknown;
 }
 
@@ -108,6 +110,7 @@ const getHelperShiftsCached = async (
           : undefined,
       hide_when_full:
         typeof document_.hide_when_full === 'boolean' ? document_.hide_when_full : undefined,
+      cancelledAt: document_.cancelledAt ?? undefined,
       mainContent: document_.mainContent,
     }))
     .sort((a, b) => {

@@ -8,9 +8,13 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 const collectionState = new Map<string, Record<string, unknown>>();
-const insertMock = jest.fn();
-const updateMock = jest.fn();
-const deleteMock = jest.fn();
+/** a write the collection accepted and stored */
+const stored = { isPersisted: { promise: Promise.resolve() } };
+const insertMock = jest.fn<unknown, unknown[]>(() => stored);
+const updateMock = jest.fn<unknown, unknown[]>(() => stored);
+const deleteMock = jest.fn<unknown, unknown[]>(() => stored);
+
+jest.mock('@/lib/preferences', () => ({ writePreference: jest.fn() }));
 
 jest.mock('@/lib/tanstack-db', () => ({
   scheduleEntriesCollection: {
@@ -50,13 +54,13 @@ describe('schedule offline sync batching', () => {
     const { result } = renderHook(() => useScheduleEntries(), { wrapper });
 
     act(() => {
-      result.current.syncFromServer(makeEntries(300));
+      result.current.syncFromServer(makeEntries(300), Date.now());
     });
 
     // The localStorage-backed collection rewrites the whole collection per mutation, so this
     // must be one call carrying 300 records - not 300 calls.
     expect(insertMock).toHaveBeenCalledTimes(1);
-    const insertCalls = insertMock.mock.calls as unknown as unknown[][];
+    const insertCalls = insertMock.mock.calls;
     expect(insertCalls[0]?.[0]).toHaveLength(300);
     expect(updateMock).not.toHaveBeenCalled();
   });
@@ -70,7 +74,7 @@ describe('schedule offline sync batching', () => {
     const { result } = renderHook(() => useScheduleEntries(), { wrapper });
 
     act(() => {
-      result.current.syncFromServer(makeEntries(300));
+      result.current.syncFromServer(makeEntries(300), Date.now());
     });
 
     expect(insertMock).not.toHaveBeenCalled();
@@ -90,11 +94,11 @@ describe('schedule offline sync batching', () => {
     const { result } = renderHook(() => useScheduleEntries(), { wrapper });
 
     act(() => {
-      result.current.syncFromServer(changed);
+      result.current.syncFromServer(changed, Date.now());
     });
 
     expect(updateMock).toHaveBeenCalledTimes(1);
-    const updateCalls = updateMock.mock.calls as unknown as unknown[][];
+    const updateCalls = updateMock.mock.calls;
     expect(updateCalls[0]?.[0]).toEqual(['entry-0', 'entry-1']);
     expect(insertMock).not.toHaveBeenCalled();
   });

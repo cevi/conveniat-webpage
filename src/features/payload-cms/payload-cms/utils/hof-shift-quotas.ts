@@ -3,6 +3,7 @@ import type { QuotaDistributionSettings } from '@/features/payload-cms/payload-c
 import { DEFAULT_DISTRIBUTION_SETTINGS } from '@/features/payload-cms/payload-cms/utils/hof-shift-quota-formula';
 import prisma from '@/lib/db/prisma';
 import { CourseType } from '@/lib/prisma/enums';
+import { TAKES_PLACE } from '@/utils/cancelled-entry';
 import type { Payload } from 'payload';
 
 /** A camp day as `YYYY-MM-DD`, in Zurich. */
@@ -16,6 +17,8 @@ export interface QuotaShift {
   time: string;
   /** undefined when the shift takes any number of helpers */
   places: number | undefined;
+  /** whether helpers can enrol in the app at all */
+  takesEnrolments: boolean;
 }
 
 /** The Zurich calendar day a stored shift date falls on. */
@@ -26,7 +29,7 @@ export const zurichDayOf = (value: string): CampDay =>
 const dayOfDate = (value: Date): CampDay => value.toISOString().slice(0, 10);
 const dateOfDay = (day: CampDay): Date => new Date(`${day}T00:00:00.000Z`);
 
-/** Every Schichteinsatz, in German, with its Zurich day. */
+/** Every Schichteinsatz that takes place, in German, with its Zurich day. */
 export const listQuotaShifts = async (payload: Pick<Payload, 'find'>): Promise<QuotaShift[]> => {
   const { docs } = await payload.find({
     collection: 'helper-shifts',
@@ -34,7 +37,8 @@ export const listQuotaShifts = async (payload: Pick<Payload, 'find'>): Promise<Q
     depth: 0,
     pagination: false,
     overrideAccess: true,
-    select: { title: true, timeslot: true, participants_max: true },
+    where: TAKES_PLACE,
+    select: { title: true, timeslot: true, participants_max: true, enable_enrolment: true },
   });
   return docs.map((shift) => ({
     id: String(shift.id),
@@ -42,6 +46,7 @@ export const listQuotaShifts = async (payload: Pick<Payload, 'find'>): Promise<Q
     day: zurichDayOf(shift.timeslot.date),
     time: shift.timeslot.time,
     places: typeof shift.participants_max === 'number' ? shift.participants_max : undefined,
+    takesEnrolments: shift.enable_enrolment === true,
   }));
 };
 
@@ -182,20 +187,40 @@ export const listHofEnrolments = async (hofIds?: readonly string[]): Promise<Hof
 /** The role a person holds in a Hof-Lager event as a child, which is no Leitende/r. */
 const isParticipantRole = (roleType: string): boolean => roleType.endsWith('::Participant');
 
+/** A Leitende/r registered for the camp of a Hof. */
+export interface HofLeader {
+  /** the person's id in Cevi.DB */
+  ceviDatabaseId: string;
+  /** "Vorname Nachname v/o Ceviname" */
+  name: string;
+}
+
+const leaderName = (participant: {
+  firstName?: string | null;
+  lastName?: string | null;
+  nickname?: string | null;
+  fullName: string;
+}): string => {
+  const name = [participant.firstName, participant.lastName].filter(Boolean).join(' ');
+  if (name === '') return participant.fullName;
+  const nickname = participant.nickname ?? '';
+  return nickname === '' ? name : `${name} v/o ${nickname}`;
+};
+
 /**
- * The Leitende of each Hof, `hofId → count`: everyone the billing synced from the Hof's
- * Hof-Lager events with any role but Teilnehmende, whose registration still counts. Only the counts leave
- * the billing data.
+ * The Leitende of each Hof, `hofId → Leitende`: everyone the billing synced from the Hof's
+ * Hof-Lager events with any role but Teilnehmende, whose registration still counts. Only their
+ * ids and names leave the billing data.
  */
-export const countHofLeaders = async (
+export const listHofLeaders = async (
   payload: Pick<Payload, 'find'>,
   hoefe: readonly { id: string; eventIds: readonly string[] }[],
-): Promise<Map<string, number>> => {
+): Promise<Map<string, HofLeader[]>> => {
   const hofOfEvent = new Map(
     hoefe.flatMap((hof) => hof.eventIds.map((eventId) => [eventId, hof.id] as const)),
   );
-  const counts = new Map(hoefe.map((hof) => [hof.id, 0]));
-  if (hofOfEvent.size === 0) return counts;
+  const leaders = new Map<string, HofLeader[]>(hoefe.map((hof) => [hof.id, []]));
+  if (hofOfEvent.size === 0) return leaders;
   const { docs } = await payload.find({
     collection: 'bill-participants',
     // the same rule as the bills: a registration the sync found gone is `removed`, still active
@@ -203,7 +228,15 @@ export const countHofLeaders = async (
     depth: 0,
     pagination: false,
     overrideAccess: true,
-    select: { eventId: true, roleType: true, userId: true },
+    select: {
+      eventId: true,
+      roleType: true,
+      userId: true,
+      firstName: true,
+      lastName: true,
+      nickname: true,
+      fullName: true,
+    },
   });
   // a person in two events of one Hof counts once
   const seen = new Set<string>();
@@ -214,7 +247,64 @@ export const countHofLeaders = async (
     const key = `${hofId} ${participant.userId}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    counts.set(hofId, (counts.get(hofId) ?? 0) + 1);
+    leaders.get(hofId)?.push({ ceviDatabaseId: participant.userId, name: leaderName(participant) });
   }
-  return counts;
+  return leaders;
+};
+
+/** How many Leitende each Hof has, `hofId → count`, see `listHofLeaders`. */
+export const countHofLeaders = async (
+  payload: Pick<Payload, 'find'>,
+  hoefe: readonly { id: string; eventIds: readonly string[] }[],
+): Promise<Map<string, number>> => {
+  const leaders = await listHofLeaders(payload, hoefe);
+  return new Map([...leaders].map(([hofId, people]) => [hofId, people.length]));
+};
+
+/**
+ * The Leitende of a Hof none of whose enrolments is among the given users: whom the AVP can
+ * still ask. An enrolment names the app's user, a registration the person in Cevi.DB.
+ */
+export const listLeadersWithoutShift = async (
+  payload: Pick<Payload, 'find'>,
+  hofId: string,
+  enrolledUserIds: readonly string[],
+): Promise<HofLeader[]> => {
+  const [{ docs: hoefe }, { docs: enrolled }] = await Promise.all([
+    payload.find({
+      collection: 'hoefe',
+      where: { id: { equals: hofId } },
+      depth: 0,
+      limit: 1,
+      pagination: false,
+      overrideAccess: true,
+      select: { events: true },
+    }),
+    payload.find({
+      collection: 'users',
+      where: { id: { in: [...enrolledUserIds] } },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+      select: { cevi_db_uuid: true },
+    }),
+  ]);
+  const eventIds = (hoefe[0]?.events ?? []).map((event) => event.eventId);
+  const leaders = await listHofLeaders(payload, [{ id: hofId, eventIds }]);
+  const enrolledIds = new Set(enrolled.map((user) => String(user.cevi_db_uuid)));
+  return (leaders.get(hofId) ?? [])
+    .filter((leader) => !enrolledIds.has(leader.ceviDatabaseId))
+    .toSorted((a, b) => a.name.localeCompare(b.name, 'de'));
+};
+
+/** How many people are enrolled in each of the shifts, whatever their Hof. */
+export const countShiftEnrolments = async (
+  shiftIds: readonly string[],
+): Promise<Map<string, number>> => {
+  const rows = await prisma.enrollment.groupBy({
+    by: ['courseId'],
+    where: { courseType: CourseType.SHIFT, courseId: { in: [...shiftIds] } },
+    _count: { courseId: true },
+  });
+  return new Map(rows.map((row) => [row.courseId, row._count.courseId]));
 };

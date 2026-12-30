@@ -25,7 +25,7 @@ import {
 import { toHofIds } from '@/features/payload-cms/payload-cms/utils/hof-membership';
 import { PRIVATE_CHAT_TYPES } from '@/lib/chat-admin-access';
 import { createChatImageUploadUrl } from '@/lib/chat-image-upload';
-import { chatImageUploadInputSchema } from '@/lib/chat-images';
+import { chatImageDetailsSchema, chatImageUploadInputSchema } from '@/lib/chat-images';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import {
   unhideAllMemberships,
@@ -363,6 +363,7 @@ export const adminRouter = createTRPCRouter({
         chatId: z.uuid(),
         content: z.string().min(1),
         type: z.enum(MessageType).optional().default(MessageType.TEXT_MSG),
+        image: chatImageDetailsSchema.optional(),
         uuid: z.uuid().optional(),
       }),
     )
@@ -387,7 +388,9 @@ export const adminRouter = createTRPCRouter({
           contentVersions: {
             create: {
               payload:
-                input.type === MessageType.IMAGE_MSG ? { url: input.content } : input.content,
+                input.type === MessageType.IMAGE_MSG
+                  ? { url: input.content, ...input.image }
+                  : input.content,
             },
           },
           messageEvents: {
@@ -457,7 +460,7 @@ export const adminRouter = createTRPCRouter({
             createdAt: message.createdAt,
             messagePayload:
               input.type === MessageType.IMAGE_MSG
-                ? { url: input.content }
+                ? { url: input.content, ...input.image }
                 : { text: input.content },
             senderId: user.uuid,
             senderName: user.name,

@@ -41,6 +41,17 @@ describe('selectJetzt', () => {
     expect(jetzt.later.map(({ id }) => id)).toEqual(['abend']);
   });
 
+  it('passes over a cancelled block, now and later', () => {
+    const cancelledAt = '2027-07-23T08:00:00.000Z';
+    const withCancelled = entries.map((candidate) =>
+      ['ballspiele-q5', 'spiel'].includes(candidate.id) ? { ...candidate, cancelledAt } : candidate,
+    );
+    const jetzt = selectJetzt(withCancelled, new Set(['q5']), now, 2);
+    expect(jetzt.isRunning).toBe(false);
+    expect(jetzt.lead?.id).toBe('essen');
+    expect(jetzt.later.map(({ id }) => id)).toEqual(['abend']);
+  });
+
   it('has nothing on another day', () => {
     const jetzt = selectJetzt(entries, new Set(['q5']), new Date('2027-07-25T10:00:00Z'), 2);
     expect(jetzt.lead).toBeUndefined();

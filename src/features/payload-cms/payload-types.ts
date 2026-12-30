@@ -66,6 +66,7 @@ export interface Config {
     'emergency-cards': EmergencyCard;
     'photo-contests': PhotoContest;
     'camp-map-annotations': CampMapAnnotation;
+    'problem-lists': ProblemList;
     quartiere: Quartier;
     'camp-categories': CampCategory;
     'camp-schedule-entry': CampScheduleEntry;
@@ -168,6 +169,7 @@ export interface Config {
     'emergency-cards': EmergencyCardsSelect<false> | EmergencyCardsSelect<true>;
     'photo-contests': PhotoContestsSelect<false> | PhotoContestsSelect<true>;
     'camp-map-annotations': CampMapAnnotationsSelect<false> | CampMapAnnotationsSelect<true>;
+    'problem-lists': ProblemListsSelect<false> | ProblemListsSelect<true>;
     quartiere: QuartiereSelect<false> | QuartiereSelect<true>;
     'camp-categories': CampCategoriesSelect<false> | CampCategoriesSelect<true>;
     'camp-schedule-entry': CampScheduleEntrySelect<false> | CampScheduleEntrySelect<true>;
@@ -841,6 +843,10 @@ export interface CampMapAnnotation {
    */
   enableSupportChat?: boolean | null;
   /**
+   * The usual problems of this kind of place, to tap instead of writing. Without a list, people describe the problem themselves.
+   */
+  problemList?: (string | null) | ProblemList;
+  /**
    * A detailed description of the annotation.
    */
   description: {
@@ -873,6 +879,48 @@ export interface CampMapAnnotation {
   updatedAt: string;
   createdAt: string;
   deletedAt?: string | null;
+}
+/**
+ * The usual problems of one kind of place, like all the places with drinking water. In the app, people tap one of them instead of writing. Choose the list on the place, under «Markierungen auf Lagerplatzkarte».
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "problem-lists".
+ */
+export interface ProblemList {
+  id: string;
+  /**
+   * Only editors see this name, e.g. «Trinkwasser» or «WC».
+   */
+  title: string;
+  /**
+   * In this order in the app, the most frequent first. «Something else» is always there as well.
+   */
+  problems: {
+    /**
+     * Two or three words, e.g. «Hahn defekt». It becomes the title of the report.
+     */
+    label: string;
+    icon:
+      | 'DropletOff'
+      | 'Waves'
+      | 'Wrench'
+      | 'BrushCleaning'
+      | 'Trash2'
+      | 'PackageOpen'
+      | 'Footprints'
+      | 'ZapOff'
+      | 'LightbulbOff'
+      | 'DoorClosed'
+      | 'Tent'
+      | 'Signpost'
+      | 'Bug'
+      | 'Volume2'
+      | 'Hourglass'
+      | 'TriangleAlert';
+    id?: string | null;
+  }[];
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1211,6 +1259,7 @@ export interface FolderInterface {
  */
 export interface CampScheduleEntry {
   id: string;
+  cancelledAt?: string | null;
   /**
    * The title of the entry.
    */
@@ -4379,6 +4428,7 @@ export interface AnnouncementChannel {
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
+        | 'international-team'
       )[]
     | null;
   /**
@@ -4450,6 +4500,7 @@ export interface ForumTopic {
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
+        | 'international-team'
       )[]
     | null;
   /**
@@ -4551,6 +4602,10 @@ export interface Announcement {
       )[]
     | null;
   /**
+   * Search by title or paste the link to the post. Shown as a card below the text.
+   */
+  forumPost?: string | null;
+  /**
    * These images are sent along with the announcement into the chat.
    */
   images?: (string | Image)[] | null;
@@ -4593,6 +4648,7 @@ export interface Announcement {
  */
 export interface HelperShift {
   id: string;
+  cancelledAt?: string | null;
   title: string;
   /**
    * A short description of the shift and what helpers will be doing.
@@ -5710,6 +5766,7 @@ export interface ConceptPage {
         | 'safety-team'
         | 'forum-zentrale'
         | 'helper-pool'
+        | 'international-team'
       )[]
     | null;
   /**
@@ -6532,6 +6589,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'camp-map-annotations';
         value: string | CampMapAnnotation;
+      } | null)
+    | ({
+        relationTo: 'problem-lists';
+        value: string | ProblemList;
       } | null)
     | ({
         relationTo: 'quartiere';
@@ -8147,6 +8208,7 @@ export interface AnnouncementsSelect<T extends boolean = true> {
         en?: T;
       };
   targets?: T;
+  forumPost?: T;
   images?: T;
   channel?: T;
   pushAudience?: T;
@@ -8239,6 +8301,7 @@ export interface CampMapAnnotationsSelect<T extends boolean = true> {
   isInteractive?: T;
   hiddenOnDefaultMap?: T;
   enableSupportChat?: T;
+  problemList?: T;
   description?: T;
   openingHours?:
     | T
@@ -8252,6 +8315,22 @@ export interface CampMapAnnotationsSelect<T extends boolean = true> {
   updatedAt?: T;
   createdAt?: T;
   deletedAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "problem-lists_select".
+ */
+export interface ProblemListsSelect<T extends boolean = true> {
+  title?: T;
+  problems?:
+    | T
+    | {
+        label?: T;
+        icon?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -8282,6 +8361,7 @@ export interface CampCategoriesSelect<T extends boolean = true> {
  * via the `definition` "camp-schedule-entry_select".
  */
 export interface CampScheduleEntrySelect<T extends boolean = true> {
+  cancelledAt?: T;
   title?: T;
   kind?: T;
   form?: T;
@@ -8372,6 +8452,7 @@ export interface HelperJobsSelect<T extends boolean = true> {
  * via the `definition` "helper-shifts_select".
  */
 export interface HelperShiftsSelect<T extends boolean = true> {
+  cancelledAt?: T;
   title?: T;
   description?: T;
   meetingPoint?: T;
@@ -12596,6 +12677,7 @@ export interface TaskCreateCollectionExport {
       | 'emergency-cards'
       | 'photo-contests'
       | 'camp-map-annotations'
+      | 'problem-lists'
       | 'quartiere'
       | 'camp-categories'
       | 'camp-schedule-entry'

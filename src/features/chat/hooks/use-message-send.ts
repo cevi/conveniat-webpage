@@ -15,6 +15,7 @@ import {
 } from '@/features/chat/utils/offline-outbox';
 import { quotedSnippetOf } from '@/features/chat/utils/quoted-snippet';
 import { isRateLimitError } from '@/features/chat/utils/send-errors';
+import type { ChatImageDetails } from '@/lib/chat-images';
 import { SYSTEM_SENDER_ID } from '@/lib/chat-shared';
 import { MessageEventType, MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
@@ -50,6 +51,7 @@ const performOptimisticMessageUpdate = async (
     chatId,
     content,
     type,
+    image,
     quotedMessageId,
     parentId,
     messageId,
@@ -57,6 +59,7 @@ const performOptimisticMessageUpdate = async (
     chatId: string;
     content: string;
     type: MessageType;
+    image?: ChatImageDetails | undefined;
     quotedMessageId?: string | undefined;
     parentId?: string | undefined;
     messageId?: string | undefined;
@@ -103,7 +106,7 @@ const performOptimisticMessageUpdate = async (
     // the same payload shape the server stores, see `createMessage`
     messagePayload:
       type === MessageType.IMAGE_MSG
-        ? { url: content }
+        ? { url: content, ...image }
         : {
             text: content.trim(),
             ...(typeof quotedMessageId === 'string' &&
@@ -235,7 +238,16 @@ export const useMessageSend = (): UseMessageSendMutation => {
 
   return useMutation(
     trpc.chat.sendMessage.mutationOptions({
-      async onMutate({ chatId, content, type, quotedMessageId, parentId, messageId, timestamp }) {
+      async onMutate({
+        chatId,
+        content,
+        type,
+        image,
+        quotedMessageId,
+        parentId,
+        messageId,
+        timestamp,
+      }) {
         const messageType = type ?? MessageType.TEXT_MSG;
 
         // Queue the send before its request goes out, not once it failed: the composer and
@@ -250,6 +262,7 @@ export const useMessageSend = (): UseMessageSendMutation => {
             chatId,
             content,
             messageType,
+            image,
             quotedMessageId: quotedMessageId ?? undefined,
             parentId: parentId ?? undefined,
             createdAt: (timestamp instanceof Date ? timestamp : new Date()).toISOString(),
@@ -264,6 +277,7 @@ export const useMessageSend = (): UseMessageSendMutation => {
           chatId,
           content,
           type: messageType,
+          image,
           quotedMessageId: quotedMessageId ?? undefined,
           parentId: parentId ?? undefined,
           messageId: messageId ?? undefined,

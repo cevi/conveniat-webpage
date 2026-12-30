@@ -207,6 +207,24 @@ describe('the endpoints that hand out participant data', () => {
     },
   );
 
+  it.each([
+    ['helpers of the shifts', helperShiftParticipationExportHandler, 'helper-shifts'],
+    ['organisers of the shifts', helperShiftOrganiserExportHandler, 'helper-shifts'],
+    ['organisers of the programme', campScheduleOrganiserExportHandler, 'camp-schedule-entry'],
+  ])('counts no hours of a cancelled entry for the %s', async (_, handler, collection) => {
+    const { request, find } = createRequest({
+      groupId: FULL_ADMIN,
+      url: `http://localhost/api/${collection}/export`,
+    });
+
+    const response = await handler(request);
+
+    expect(response.status).toBe(200);
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({ collection, where: { cancelledAt: { exists: false } } }),
+    );
+  });
+
   it('lets a full admin remove a participant', async () => {
     const { request } = createRequest({
       groupId: FULL_ADMIN,

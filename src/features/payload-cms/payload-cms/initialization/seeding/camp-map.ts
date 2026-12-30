@@ -380,12 +380,16 @@ const getRandomTime = (): string => {
 /**
  * Creates a single random camp annotation, which can be either a 'marker' or a 'polygon'.
  * The data is generated using Faker.js for realistic-looking mock data.
+ * @param imageIds - the images it may show
+ * @param problemListIds - the list of usual problems, by the symbol of the places it is for
  * @returns A RequiredDataFromCollectionSlug<'camp-map-annotations'> object.
  */
 export const createRandomCampAnnotation = (
   imageIds: string[],
+  problemListIds: ReadonlyMap<string, string>,
 ): RequiredDataFromCollectionSlug<'camp-map-annotations'> => {
   const pointOfInterest = faker.helpers.arrayElement(markerPointsOfInterest);
+  const problemList = problemListIds.get(pointOfInterest.icon);
 
   // Base annotation structure
   const baseAnnotation = {
@@ -437,6 +441,7 @@ export const createRandomCampAnnotation = (
     ...baseAnnotation,
     annotationType: 'marker',
     icon: pointOfInterest.icon,
+    ...(problemList === undefined ? {} : { problemList }),
     importance: faker.helpers.arrayElement(['high', 'medium', 'low']),
     color: faker.helpers.arrayElement([
       '78909c',

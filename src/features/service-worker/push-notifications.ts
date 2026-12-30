@@ -7,7 +7,6 @@ interface NotificationData {
   notificationId?: string;
   /** The id of the chat message the push announces; set by the server for chat messages. */
   messageId?: string;
-  ignoreIfAppOpen?: boolean | string;
   ignoreIfUrlMatches?: boolean | string;
   /** Replaces the notification already shown under the same tag. Without one, every push stands alone. */
   tag?: string;
@@ -380,16 +379,11 @@ async function showUnlessSuppressed(
   if (isFocused) {
     console.log('[SW Push][WebPush] App is in focus.');
 
-    const ignoreIfAppOpen =
-      payload.data.ignoreIfAppOpen === true || payload.data.ignoreIfAppOpen === 'true';
     const ignoreIfUrlMatches =
       payload.data.ignoreIfUrlMatches === true || payload.data.ignoreIfUrlMatches === 'true';
     const targetUrlString = payload.data.url;
 
-    if (ignoreIfAppOpen) {
-      shouldShowNotification = false;
-      console.log('[SW Push][WebPush] Notification ignored because ignoreIfAppOpen is enabled.');
-    } else if (ignoreIfUrlMatches && targetUrlString) {
+    if (ignoreIfUrlMatches && targetUrlString) {
       const targetUrl = new URL(targetUrlString, serviceWorkerScope.location.origin);
       const visibleClients = clients.filter((client) => client.visibilityState === 'visible');
       const liveClientUrls = await Promise.all(
@@ -474,7 +468,7 @@ async function handlePush(
  * never reach this service worker handler).
  * Displays notifications by default (including test notifications sent from admin panel
  * and subscription confirmation push notifications).
- * Only suppresses notifications if `ignoreIfAppOpen` is true or if `ignoreIfUrlMatches`
+ * Only suppresses notifications if `ignoreIfUrlMatches` is set and
  * matches the URL a visible client is currently showing. On WebKit a suppressed notification is
  * still shown and closed at once, see {@link revokesSubscriptionOnSilentPush}.
  */

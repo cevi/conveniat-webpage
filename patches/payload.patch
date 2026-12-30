@@ -1,3 +1,31 @@
+diff --git a/dist/fields/hooks/afterRead/promise.js b/dist/fields/hooks/afterRead/promise.js
+index 1d5d440dfc2e87127470888af0907f6f669c09c7..120322529d29efb08a78c60dab5faf2801306de7 100644
+--- a/dist/fields/hooks/afterRead/promise.js
++++ b/dist/fields/hooks/afterRead/promise.js
+@@ -80,7 +80,8 @@ export const promise = async ({ blockData, collection, context, currentDepth, de
+                         }
+                     default:
+                         {
+-                            if (isNullOrUndefined) {
++                            // a language saved without rows holds an empty list
++                            if (isNullOrUndefined || Array.isArray(value) && value.length === 0) {
+                                 hoistedValue = fallbackValue;
+                             }
+                             break;
+diff --git a/dist/utilities/addLocalesToRequest.js b/dist/utilities/addLocalesToRequest.js
+index d8e805059bddbf4bb5d259e90dd7112381251260..073deb88bdac2d6a5f28d28567c498f54282a806 100644
+--- a/dist/utilities/addLocalesToRequest.js
++++ b/dist/utilities/addLocalesToRequest.js
+@@ -48,7 +48,8 @@ export const sanitizeLocales = ({ fallbackLocale, locale, localization })=>{
+         'all'
+     ].includes(locale)) {
+         locale = 'all';
+-    } else if (localization && !localization.localeCodes.includes(locale) && localization.fallback) {
++    } else if (localization && (!locale || !localization.localeCodes.includes(locale) && localization.fallback)) {
++        // a request that names no language is about the default one, as in the Local API
+         locale = localization.defaultLocale;
+     }
+     return {
 diff --git a/dist/utilities/mergeLocalizedData.js b/dist/utilities/mergeLocalizedData.js
 index 419481f5f06471c7ef0a8c0975aa75c4d033f53d..c4e3e504fbf31d80998c73f2862f3d728cb30771 100644
 --- a/dist/utilities/mergeLocalizedData.js

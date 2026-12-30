@@ -3,6 +3,7 @@ import { AppFooterController } from '@/components/footer/hide-footer-context';
 import { SetHideHeader } from '@/components/header/hide-header-context';
 import { Button } from '@/components/ui/buttons/button';
 import { floatingButtonClassName } from '@/components/ui/buttons/floating-button';
+import { CancelledPill } from '@/components/ui/cancelled-pill';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FactRow } from '@/components/ui/fact-row';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
@@ -32,6 +33,7 @@ import { formatCampDateTime, isShiftOver } from '@/features/schedule/utils/unenr
 import { useNow } from '@/hooks/use-now';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
@@ -238,7 +240,9 @@ export const ShiftDetailView: React.FC<{
     );
   }
 
+  const isOff = isCancelled(shift);
   const canUseEnrolment =
+    !isOff &&
     shift.enable_enrolment !== false &&
     !isFullForMe &&
     !isLeadOfShift &&
@@ -306,7 +310,13 @@ export const ShiftDetailView: React.FC<{
                     {accent.label}
                   </div>
                 )}
-                <h1 className="font-heading text-heading text-[28px] leading-[1.15] font-extrabold text-balance">
+                {isOff && <CancelledPill locale={locale} />}
+                <h1
+                  className={cn(
+                    'font-heading text-heading text-[28px] leading-[1.15] font-extrabold text-balance',
+                    isOff && 'text-green-700 line-through',
+                  )}
+                >
                   {shift.title}
                 </h1>
                 {shift.description !== '' && (
@@ -315,22 +325,24 @@ export const ShiftDetailView: React.FC<{
               </header>
 
               {/* a Schichteinsatz the helper is enrolled in reminds them without being asked */}
-              <div className="space-y-3">
-                <ReminderButton
-                  entryId={shift.id}
-                  entryKind="shift"
-                  locale={locale}
-                  className="w-full"
-                />
-                <ReminderHint entryId={shift.id} entryKind="shift" locale={locale} />
-              </div>
+              {!isOff && (
+                <div className="space-y-3">
+                  <ReminderButton
+                    entryId={shift.id}
+                    entryKind="shift"
+                    locale={locale}
+                    className="w-full"
+                  />
+                  <ReminderHint entryId={shift.id} entryKind="shift" locale={locale} />
+                </div>
+              )}
 
               {/* When, where, how full, and until when one can step back */}
               <div className="border-line overflow-hidden rounded-[14px] border bg-white">
                 <FactRow
                   icon={Clock}
                   title={
-                    <span className="tabular-nums">
+                    <span className={cn('tabular-nums', isOff && 'line-through')}>
                       {date !== '' && `${date} · `}
                       {shift.timeslot.time.replace(' - ', '–')}
                     </span>
@@ -355,7 +367,7 @@ export const ShiftDetailView: React.FC<{
                   The only statement of capacity here. The enrolment control below used to repeat
                   it as `0 / 10 (10 Plätze frei)`, and the enrolled band as a pill on top of that.
                 */}
-                {status?.maxParticipants !== undefined && (
+                {!isOff && status?.maxParticipants !== undefined && (
                   <FactRow
                     icon={Users}
                     title={formatSpotsFilled(status.enrolledCount, status.maxParticipants, locale)}
@@ -364,7 +376,7 @@ export const ShiftDetailView: React.FC<{
                   </FactRow>
                 )}
 
-                {status !== undefined && shift.enable_enrolment !== false && (
+                {!isOff && status !== undefined && shift.enable_enrolment !== false && (
                   <FactRow
                     icon={isWithdrawalClosed ? Lock : LockOpen}
                     // no deadline at all: an admin set the window to zero, so it stays open

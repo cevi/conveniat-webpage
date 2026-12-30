@@ -135,6 +135,12 @@ export const environmentVariables = createEnv({
      */
     CEVIDB_GROUP_SAFETY_TEAM: optionalGroupIds,
 
+    /**
+     * optional: Cevi.DB groups of the Ressort International, who read and answer the concept pages
+     * shared with them.
+     */
+    CEVIDB_GROUP_INTERNATIONAL_TEAM: optionalGroupIds,
+
     CEVI_DB_CLIENT_ID: z.string().min(1),
     CEVI_DB_CLIENT_SECRET: z.string().min(1),
     /**
@@ -226,7 +232,7 @@ export const environmentVariables = createEnv({
       .transform((value) => value === 'true')
       .default(false),
 
-    /** the places of the camp map as a WMTS for other maps, like map.geo.admin.ch */
+    /** the places of the camp map as a WMTS and a WMS for other maps, like map.geo.admin.ch */
     FEATURE_ENABLE_CAMP_MAP_WMTS: z
       .string()
       .transform((value) => value === 'true')

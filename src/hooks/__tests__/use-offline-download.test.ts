@@ -2,14 +2,12 @@
  * @jest-environment jsdom
  */
 import { useOfflineDownload } from '@/hooks/use-offline-download';
+import { readPreference, writePreference } from '@/lib/preferences';
+import { registerServiceWorker } from '@/utils/service-worker-utils';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-jest.mock('@/hooks/use-service-worker-status', () => ({
-  useServiceWorkerStatus: (): object => ({ isReady: true, registration: undefined }),
-}));
-jest.mock('@/hooks/use-service-worker-message', () => ({
-  useServiceWorkerMessage: jest.fn(),
-}));
+// jsdom has no service worker; the worker of these tests is the page's controller
+jest.mock('@/utils/service-worker-utils', () => ({ registerServiceWorker: jest.fn() }));
 
 describe('deleting the offline content', () => {
   const originalCaches = globalThis.caches;
@@ -112,6 +110,9 @@ describe('the downloaded status on the settings page', () => {
   });
 });
 
+/** Whether the next start of the app goes on with the download. */
+const goesOn = (): boolean => readPreference('offline-data-sync-pending');
+
 /** A worker that could not save every page. */
 const fails = (say: (message: object) => void): void => say({ type: 'OFFLINE_DOWNLOAD_FAILED' });
 
@@ -121,6 +122,8 @@ describe('a download that did not work', () => {
   let stored: Set<string>;
   /** What the worker does with a request to download; `say` sends the page a message. */
   let onDownload: (say: (message: object) => void) => void;
+  /** The types of the messages the worker got. */
+  let sent: string[];
 
   /** The worker records the pages as done before it says so, also when the page is gone. */
   const completes: typeof onDownload = (say) => {
@@ -130,6 +133,8 @@ describe('a download that did not work', () => {
 
   beforeEach(() => {
     stored = new Set();
+    sent = [];
+    writePreference('offline-data-sync-pending', false);
     // jsdom has none, and the flag is one
     globalThis.Response = class {} as unknown as typeof Response;
     globalThis.caches = {
@@ -143,12 +148,19 @@ describe('a download that did not work', () => {
           },
           delete: (key: string) => Promise.resolve(stored.delete(`${name} ${key}`)),
         }),
+      delete: (name: string) => {
+        for (const entry of stored) if (entry.startsWith(`${name} `)) stored.delete(entry);
+        return Promise.resolve(true);
+      },
     } as unknown as CacheStorage;
     const serviceWorker = new EventTarget();
     Object.assign(serviceWorker, {
       controller: {
-        postMessage: (): void =>
-          onDownload((data) => serviceWorker.dispatchEvent(new MessageEvent('message', { data }))),
+        postMessage: ({ type }: { type: string }): void => {
+          sent.push(type);
+          if (type !== 'START_OFFLINE_DOWNLOAD') return;
+          onDownload((data) => serviceWorker.dispatchEvent(new MessageEvent('message', { data })));
+        },
       },
     });
     Object.defineProperty(navigator, 'serviceWorker', { value: serviceWorker, configurable: true });
@@ -172,12 +184,14 @@ describe('a download that did not work', () => {
     await waitFor(() => expect(result.current.status).toBe('error'));
     expect(stored).not.toContain(DONE);
     expect(result.current.hasContent).toBe(false);
+    expect(goesOn()).toBe(true);
     expect(onSuccess).not.toHaveBeenCalled();
 
     onDownload = completes;
     act(() => result.current.startDownload());
     await waitFor(() => expect(result.current.status).toBe('success'));
     expect(stored).toContain(DONE);
+    expect(goesOn()).toBe(false);
     expect(onSuccess).toHaveBeenCalledTimes(1);
   });
 
@@ -204,6 +218,48 @@ describe('a download that did not work', () => {
     await waitFor(() => expect(result.current.status).toBe('error'));
     expect(result.current.hasContent).toBe(true);
     expect(stored).toContain(DONE);
+    expect(goesOn()).toBe(false);
+  });
+
+  it('does not count as downloaded while the data is missing, though the pages are there', async () => {
+    writePreference('offline-data-sync-pending', true);
+    stored.add(DONE);
+    const { result } = renderHook(() => useOfflineDownload({ checkCacheOnMount: true }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(result.current.hasContent).toBe(false);
+    expect(result.current.isUnfinished).toBe(true);
+  });
+
+  it('never goes on by itself once the user deleted it', async () => {
+    onDownload = fails;
+    const { result } = renderHook(() => useOfflineDownload());
+    act(() => result.current.startDownload());
+    await waitFor(() => expect(result.current.status).toBe('error'));
+
+    await act(() => result.current.deleteContent());
+
+    expect(goesOn()).toBe(false);
+    expect(result.current.isUnfinished).toBe(false);
+    // the worker may still be at it
+    expect(sent.at(-1)).toBe('CANCEL_OFFLINE_DOWNLOAD');
+  });
+
+  it('is shown on a screen opened while it runs', async () => {
+    let say: ((message: object) => void) | undefined;
+    onDownload = (answer): void => {
+      say = answer;
+    };
+    const first = renderHook(() => useOfflineDownload());
+    act(() => first.result.current.startDownload());
+    await waitFor(() => expect(say).toBeDefined());
+    first.unmount();
+
+    const { result } = renderHook(() => useOfflineDownload({ checkCacheOnMount: true }));
+    expect(result.current.status).toBe('downloading');
+
+    act(() => completes(say as (message: object) => void));
+    await waitFor(() => expect(result.current.status).toBe('has-content'));
   });
 
   it('ends when the worker says nothing, but not while it still does', async () => {
@@ -228,5 +284,32 @@ describe('a download that did not work', () => {
 
     await act(() => jest.advanceTimersByTimeAsync(70_000));
     expect(result.current.status).toBe('error');
+  });
+
+  it('waits for a worker that is still starting', async () => {
+    const container = navigator.serviceWorker as unknown as {
+      controller: object | null;
+      ready: Promise<object>;
+    };
+    const worker = container.controller;
+    container.controller = null;
+    let start: ((registration: object) => void) | undefined;
+    container.ready = new Promise((resolve) => {
+      start = resolve;
+    });
+    jest.mocked(registerServiceWorker).mockResolvedValue({
+      installing: new EventTarget(),
+    } as unknown as ServiceWorkerRegistration);
+    onDownload = completes;
+    const { result } = renderHook(() => useOfflineDownload());
+
+    await act(async () => {
+      result.current.startDownload();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('downloading');
+
+    start?.({ active: worker });
+    await waitFor(() => expect(result.current.status).toBe('success'));
   });
 });

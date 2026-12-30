@@ -1,4 +1,6 @@
 import { syncAllOfflineData, syncEmergencyOffline } from '@/lib/chat-sync';
+import { readPreference } from '@/lib/preferences';
+import { scheduleEntriesCollection } from '@/lib/tanstack-db';
 import type { TestTrpc } from '@/trpc/test-trpc';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { onlineManager } from '@tanstack/react-query';
@@ -42,6 +44,7 @@ const createServer = (): {
     'schedule.getMyEnrollments': jest.fn().mockResolvedValue([]),
     'schedule.getMyQuartiere': jest.fn().mockResolvedValue([]),
     'schedule.getLeaderAccess': jest.fn().mockResolvedValue(false),
+    'schedule.getLeaderNotesList': jest.fn().mockResolvedValue(null),
     'schedule.reminders.getReminders': jest.fn().mockResolvedValue([]),
     'schedule.reminders.getReminderSettings': jest.fn().mockResolvedValue({}),
     'pushSwitches.getPushSwitches': jest.fn().mockResolvedValue({}),
@@ -121,6 +124,18 @@ describe('Offline Sync Helpers', () => {
     expect(handlers['schedule.reminders.getReminderSettings']).toHaveBeenCalled();
     expect(handlers['pushSwitches.getPushSwitches']).toHaveBeenCalled();
   });
+
+  test('downloads the notes for Leitende of all blocks with a single request', async () => {
+    const { server, handlers } = createServer();
+    const notes = { 'entry-1': { safety: 'Helm tragen.' }, 'entry-2': { badWeather: 'Im Zelt.' } };
+    handlers['schedule.getLeaderNotesList']?.mockResolvedValue(notes);
+
+    await syncAllOfflineData(server);
+
+    const { trpc, queryClient } = server;
+    expect(queryClient.getQueryData(trpc.schedule.getLeaderNotesList.queryKey())).toEqual(notes);
+    expect(handlers['schedule.getLeaderNotesList']).toHaveBeenCalledTimes(1);
+  });
 });
 
 const cachedMap = ({ trpc, queryClient }: TestTrpc): unknown =>
@@ -161,6 +176,46 @@ describe('syncAllOfflineData against a real query cache', () => {
   });
 });
 
+describe('the copy of the programme the download leaves on the phone', () => {
+  const blocks = ['block-1', 'block-2'].map((id) => ({
+    id,
+    title: id,
+    description: 'Treffpunkt beim Hof',
+    timeslot: { date: '2027-07-26T12:00:00.000Z', time: '10:00 - 11:00' },
+  }));
+
+  beforeEach(async () => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    await scheduleEntriesCollection.preload();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test('is as old as the answer of the server, and holds no block deleted since', async () => {
+    const { server, handlers } = createServer();
+    handlers['schedule.getCourseStatuses'] = jest.fn().mockResolvedValue({});
+    handlers['schedule.getScheduleEntries']?.mockResolvedValue(blocks);
+    await syncAllOfflineData(server);
+    expect([...scheduleEntriesCollection.state.keys()]).toEqual(['block-1', 'block-2']);
+
+    handlers['schedule.getScheduleEntries']?.mockResolvedValue(blocks.slice(0, 1));
+    await syncAllOfflineData(server);
+
+    expect([...scheduleEntriesCollection.state.keys()]).toEqual(['block-1']);
+    const { trpc, queryClient } = server;
+    const fetchedAt = queryClient.getQueryState(
+      trpc.schedule.getScheduleEntries.queryKey(),
+    )?.dataUpdatedAt;
+    expect(fetchedAt).toBeGreaterThan(0);
+    expect(readPreference('programme-fetched-at')).toBe(fetchedAt);
+    expect(
+      queryClient.getQueryState(trpc.schedule.getById.queryKey({ id: 'block-1' }))?.dataUpdatedAt,
+    ).toBe(fetchedAt);
+  });
+});
+
 /** What a request without an answer fails with. */
 const noAnswer = (): Error => new TypeError('Failed to fetch');
 
@@ -196,6 +251,7 @@ describe('whether the data counts as downloaded', () => {
 
   test.each([
     'schedule.getScheduleEntries',
+    'schedule.getLeaderNotesList',
     'emergency.getEmergencyCards',
     'emergency.getAlertSettings',
     'map.getMapAnnotations',

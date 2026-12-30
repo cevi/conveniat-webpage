@@ -74,7 +74,7 @@ export const SectionHeading: React.FC<{
       {...(isTarget ? { id: anchor } : {})}
       className={cn(
         'group/heading relative scroll-mt-[12px]',
-        Heading === 'h2' ? '[--title-line:28px]' : '[--title-line:22px]',
+        Heading === 'h2' ? '[--title-line:28px] sm:[--title-line:30px]' : '[--title-line:22px]',
         hasLink && 'pr-[36px] lg:pointer-fine:pr-0',
         wrapperClassName,
       )}

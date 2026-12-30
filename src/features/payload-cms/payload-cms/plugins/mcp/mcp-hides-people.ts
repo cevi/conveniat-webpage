@@ -17,6 +17,7 @@ const COLLECTIONS_WITHOUT_PEOPLE: ReadonlySet<string> = new Set([
   'helper-jobs',
   'images',
   'permissions',
+  'problem-lists',
   'timeline',
   'timelineCategory',
 ]);

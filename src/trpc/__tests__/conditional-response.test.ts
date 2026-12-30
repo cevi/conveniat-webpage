@@ -52,6 +52,15 @@ describe('withEntityTag', () => {
     expect(await response.json()).toEqual({ result: { data: ['entry'] } });
   });
 
+  it('lets the browser store nothing of an answer that must not stay on the phone', async () => {
+    const secret = new Response('{}', { headers: { 'Cache-Control': 'no-store' } });
+
+    const response = await withEntityTag(new Request(URL_), secret);
+
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('ETag')).toBeNull();
+  });
+
   it('leaves mutations and failed answers as they are', async () => {
     const mutation = answer();
     const failed = new Response('{}', { status: 500 });

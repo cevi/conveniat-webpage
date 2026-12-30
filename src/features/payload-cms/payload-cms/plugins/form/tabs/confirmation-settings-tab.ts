@@ -1,3 +1,4 @@
+import { DEFAULT_EMAIL_SUBJECT } from '@/features/payload-cms/payload-cms/plugins/form/default-email-subject';
 import { formEmailEditor } from '@/features/payload-cms/payload-cms/plugins/form/tabs/form-email-editor';
 import { validateEmailFrom } from '@/features/payload-cms/payload-cms/plugins/form/validate-email-from';
 import { notOverMcp } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-hides-people';
@@ -160,7 +161,7 @@ const formEmailField: Field = {
     {
       name: 'subject',
       type: 'text',
-      defaultValue: "You've received a new message.",
+      defaultValue: DEFAULT_EMAIL_SUBJECT,
       label: 'Subject',
       localized: true,
       required: true,

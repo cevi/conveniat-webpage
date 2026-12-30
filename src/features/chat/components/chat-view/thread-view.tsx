@@ -118,7 +118,13 @@ const ThreadRoot: React.FC<{
       {images.length > 0 && (
         <div className="mt-3 flex flex-col gap-2">
           {images.map((image) => (
-            <ChatImage key={image.url} url={image.url} alt={image.alt} caption={image.caption} />
+            <ChatImage
+              key={image.url}
+              url={image.url}
+              alt={image.alt}
+              caption={image.caption}
+              details={image.details}
+            />
           ))}
         </div>
       )}
@@ -132,12 +138,16 @@ const ThreadRoot: React.FC<{
           {links.length === 0 ? (
             formatMessageContent(message.messagePayload, locale)
           ) : (
-            <AppLinkContent
-              text={text}
-              locale={locale}
-              renderText={(content) => formatMessageContent(content, locale)}
-              cardsClassName="max-w-[340px] mb-2"
-            />
+            <AppLinkContent text={text} locale={locale}>
+              {(content, renderCards) => (
+                <>
+                  {formatMessageContent(content, locale)}
+                  {renderCards !== undefined && (
+                    <div className="mt-2 mb-2 max-w-[340px]">{renderCards()}</div>
+                  )}
+                </>
+              )}
+            </AppLinkContent>
           )}
         </div>
       )}

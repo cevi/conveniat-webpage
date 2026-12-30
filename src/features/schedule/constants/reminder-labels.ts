@@ -1,6 +1,6 @@
 import type { StaticTranslationString } from '@/types/types';
 
-/** The words of "Erinnern": the button, the push it sends and its setting. */
+/** The words of "Erinnern": the button, the pushes about an entry and its setting. */
 export const reminderLabels = {
   remind: { de: 'Erinnern', en: 'Remind me', fr: 'Me rappeler' },
   reminderOn: { de: 'Erinnerung an', en: 'Reminder on', fr: 'Rappel activé' },
@@ -25,11 +25,6 @@ export const reminderLabels = {
     en: 'Turn on',
     fr: 'Activer',
   },
-  failed: {
-    de: 'Konnte nicht gespeichert werden. Versuche es nochmals.',
-    en: 'Could not be saved. Try again.',
-    fr: "N'a pas pu être enregistré. Réessaie.",
-  },
   removeReminderTooQuestion: {
     de: 'Erinnerung auch entfernen?',
     en: 'Remove the reminder too?',
@@ -40,12 +35,6 @@ export const reminderLabels = {
     en: 'This block has a reminder set.',
     fr: 'Un rappel est réglé pour ce bloc.',
   },
-  removeFailed: {
-    de: 'Erinnerung konnte nicht entfernt werden.',
-    en: 'The reminder could not be removed.',
-    fr: "Le rappel n'a pas pu être supprimé.",
-  },
-  tryAgain: { de: 'Nochmals', en: 'Try again', fr: 'Réessayer' },
   yesRemove: { de: 'Ja, entfernen', en: 'Yes, remove', fr: 'Oui, supprimer' },
   keep: { de: 'Behalten', en: 'Keep', fr: 'Garder' },
   pushLead: {
@@ -57,5 +46,20 @@ export const reminderLabels = {
     de: '{{title}} beginnt jetzt',
     en: '{{title}} starts now',
     fr: '{{title}} commence maintenant',
+  },
+  pushMoved: {
+    de: '{{title}} wurde verschoben: neu {{start}}',
+    en: '{{title}} was moved: now {{start}}',
+    fr: 'Nouvel horaire pour {{title}} : {{start}}',
+  },
+  pushCancelled: {
+    de: '{{title}} findet nicht statt: {{start}}',
+    en: '{{title}} is cancelled: {{start}}',
+    fr: "{{title}} n'a pas lieu : {{start}}",
+  },
+  pushReinstated: {
+    de: '{{title}} findet doch statt: {{start}}',
+    en: '{{title}} takes place after all: {{start}}',
+    fr: '{{title}} a finalement lieu : {{start}}',
   },
 } as const satisfies Record<string, StaticTranslationString>;

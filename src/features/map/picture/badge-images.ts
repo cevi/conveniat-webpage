@@ -2,9 +2,9 @@ import type { QuartierHouse } from '@/components/quartier/quartier-houses';
 import { QUARTIER_ANIMAL_COLOR } from '@/components/quartier/quartier-houses';
 import type { MapImage } from '@/features/map/picture/draw-layers';
 import { annotationIconSvg } from '@/features/map/utils/annotation-icon-svg';
-import { BADGE_SHADOW, HOUSE_BADGE, PIN_BADGE } from '@/features/map/utils/badge-look';
-import type { PinTier } from '@/features/map/utils/pin-tiers';
-import { PIN_DIAMETER } from '@/features/map/utils/pin-tiers';
+import { BADGE_SHADOW, HOUSE_BADGE, PIN_BADGE } from '@/lib/camp-map/badge-look';
+import type { PinTier } from '@/lib/camp-map/pin-tiers';
+import { PIN_DIAMETER } from '@/lib/camp-map/pin-tiers';
 import type { ReactElement } from 'react';
 
 /*

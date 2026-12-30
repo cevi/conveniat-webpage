@@ -17,6 +17,7 @@ import { getLexicalText } from '@/features/payload-cms/payload-cms/utils/lexical
 import type { Image } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
 import type { Payload } from 'payload';
+import { z } from 'zod';
 
 /**
  * The locales an announcement is translated into. Kept local to this module because the
@@ -35,6 +36,9 @@ export interface AnnouncementImagePayload {
   url: string;
   alt: string;
   caption?: string;
+  /** the size of the image, so the chat keeps its space free; absent when the CMS has none */
+  width?: number;
+  height?: number;
 }
 
 /** The chat message payload of a single announcement locale. */
@@ -44,6 +48,11 @@ export interface AnnouncementLocalePayload {
   body: string;
   images?: AnnouncementImagePayload[];
   targets?: AnnouncementTargetPayload[];
+  /**
+   * The id of the forum post it points to, and nothing else of it: not everybody in the channel
+   * may see the post, so each phone asks the forum for the rest.
+   */
+  forumPost?: string;
   /** Whom the push was limited to; absent when it went to the whole channel. */
   audience?: AnnouncementAudienceLabel;
 }
@@ -109,7 +118,8 @@ export const loadAnnouncementImages = async (
       .map((image) => {
         // The `large` size is a pre-optimized webp; the original is only a fallback for
         // images that were uploaded before the size existed.
-        const url = getRelativeImageUrl(image.sizes?.large?.url ?? image.url);
+        const file = image.sizes?.large?.url ? image.sizes.large : image;
+        const url = getRelativeImageUrl(file.url);
         const caption = getImageCaptionInLocale(locale, image);
         return {
           url,
@@ -117,6 +127,9 @@ export const loadAnnouncementImages = async (
           ...(caption === undefined || caption === null || caption === ''
             ? {}
             : { caption: caption }),
+          ...(typeof file.width === 'number' && typeof file.height === 'number'
+            ? { width: file.width, height: file.height }
+            : {}),
         };
       })
       .filter((image) => image.url !== '');
@@ -138,6 +151,8 @@ export interface AnnouncementTranslations {
   content?: Partial<Record<string, unknown>> | null | undefined;
   /** The raw value of the announcement's `targets` field, the same for every language. */
   targets?: unknown;
+  /** The id of a forum post, the same for every language; a draft may hold anything. */
+  forumPost?: string | null | undefined;
 }
 
 interface BuildAnnouncementPayloadArguments {
@@ -152,7 +167,7 @@ interface BuildAnnouncementPayloadArguments {
  *
  * The result is stored verbatim as the message content in PostgreSQL and is what the chat
  * renders, so every locale carries the plain-text rendition of the rich text as well as
- * the attached images, the targets and whom the push was limited to. A language the editor left
+ * the attached images, the targets, the forum post and whom the push was limited to. A language the editor left
  * empty is left out, and the chat falls back to another one.
  */
 export const buildAnnouncementMessagePayload = async ({
@@ -165,6 +180,7 @@ export const buildAnnouncementMessagePayload = async ({
     describePushAudience(payload, announcement),
   ]);
 
+  const forumPost = z.uuid().safeParse(announcement.forumPost).data;
   const localizedPayload: AnnouncementMessagePayload = {};
   for (const locale of ANNOUNCEMENT_LOCALES) {
     const title = announcement.title?.[locale] ?? '';
@@ -184,6 +200,7 @@ export const buildAnnouncementMessagePayload = async ({
       body: formattedContent,
       ...(localeImages === undefined ? {} : { images: localeImages }),
       ...(targets.length === 0 ? {} : { targets }),
+      ...(forumPost === undefined ? {} : { forumPost }),
       ...(audienceIn === undefined ? {} : { audience: audienceIn(locale) }),
     };
   }

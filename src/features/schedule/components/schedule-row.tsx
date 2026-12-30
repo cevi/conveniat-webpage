@@ -1,6 +1,7 @@
 'use client';
 
 import { QuartierGroupBadge } from '@/components/quartier/quartier-badge';
+import { CancelledPill } from '@/components/ui/cancelled-pill';
 import { EnrollmentAction } from '@/features/schedule/components/enrollment-action';
 import { ProgrammeStarButton } from '@/features/schedule/components/programme-star-button';
 import {
@@ -17,6 +18,7 @@ import type { TimelineStop } from '@/features/schedule/utils/timeline';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { cn } from '@/utils/tailwindcss-override';
 import { CheckCircle } from 'lucide-react';
 import Link from 'next/link';
@@ -74,6 +76,8 @@ export const ScheduleRow: React.FC<ScheduleRowProperties> = ({
   const [, end = ''] = primary.timeslot.time.split(' - ');
   const slot = slotOf(primary);
   const isGrouped = stop.slots.length > 1;
+  // with the slots listed, the block is off once all of them are; each slot says it for itself
+  const isOff = stop.slots.every((entry) => isCancelled(entry));
   const openId = stop.slots.find(({ id }) => id === shownId)?.id;
 
   const hrefOf = (entry: Entry): string => {
@@ -107,7 +111,14 @@ export const ScheduleRow: React.FC<ScheduleRowProperties> = ({
   return (
     <ScheduleTimelineItem
       isPast={isPast}
-      time={<TimelineTimes start={start} end={isGrouped ? undefined : end} isBlock />}
+      time={
+        <TimelineTimes
+          start={start}
+          end={isGrouped ? undefined : end}
+          isBlock
+          isCancelled={isOff}
+        />
+      }
       node={
         <span
           className={cn('ring-page h-3 w-3 rounded-full ring-2', accent.bar)}
@@ -136,8 +147,14 @@ export const ScheduleRow: React.FC<ScheduleRowProperties> = ({
           {eyebrow.length > 0 && (
             <div className={cn('text-xs font-semibold', accent.text)}>{eyebrow.join(' · ')}</div>
           )}
-          <h3 className="mt-0.5 flex items-center gap-1.5 text-[17px] leading-[22px] font-[650] text-green-900">
-            <span className="truncate">{primary.title}</span>
+          <h3
+            className={cn(
+              'mt-0.5 flex items-center gap-1.5 text-[17px] leading-[22px] font-[650] text-green-900',
+              isOff && 'text-green-700',
+            )}
+          >
+            <span className={cn('truncate', isOff && 'line-through')}>{primary.title}</span>
+            {isOff && <CancelledPill locale={locale} />}
             {isEnrolled && (
               <CheckCircle
                 className="text-conveniat-green h-4 w-4 shrink-0"
@@ -202,7 +219,13 @@ export const ScheduleRow: React.FC<ScheduleRowProperties> = ({
                         myQuartierIds={myQuartierIds}
                       />
                     </span>
-                    <span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-green-900 tabular-nums">
+                    {!isOff && isCancelled(entry) && <CancelledPill locale={locale} />}
+                    <span
+                      className={cn(
+                        'shrink-0 text-[13px] font-semibold whitespace-nowrap text-green-900 tabular-nums',
+                        isCancelled(entry) && 'text-green-700 line-through',
+                      )}
+                    >
                       {entry.timeslot.time.replace(' - ', '–')}
                     </span>
                   </Link>
@@ -212,7 +235,7 @@ export const ScheduleRow: React.FC<ScheduleRowProperties> = ({
           </ul>
         )}
 
-        {primary.enable_enrolment === true && (
+        {primary.enable_enrolment === true && !isCancelled(primary) && (
           <div className="border-line border-t px-3.5 py-2.5">
             <EnrollmentAction courseId={primary.id} timeslot={primary.timeslot} />
           </div>

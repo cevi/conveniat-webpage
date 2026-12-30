@@ -17,6 +17,7 @@ import { CourseType, PushNotificationKind } from '@/lib/prisma/enums';
 import { enqueuePushNotification } from '@/lib/push/push-queue';
 import { pushLocaleOf } from '@/lib/push/recipient-locale';
 import type { Locale } from '@/types/types';
+import { TAKES_PLACE } from '@/utils/cancelled-entry';
 import { getAppShortName } from '@/utils/get-app-short-name';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
@@ -26,7 +27,7 @@ const logger = createLogger('schedule:reminders');
 
 const DAY = 24 * 60 * 60 * 1000;
 
-const COLLECTION_OF = {
+export const COLLECTION_OF = {
   PROGRAM: 'camp-schedule-entry',
   SHIFT: 'helper-shifts',
 } as const;
@@ -42,8 +43,8 @@ export interface ReminderRunSummary {
 
 /**
  * The entries whose start could make a reminder due now: every slot and shift on the days
- * around today, filtered on the camp's clock. Read through the local API, which leaves out
- * entries in the trash.
+ * around today, filtered on the camp's clock, less the cancelled ones. Read through the local
+ * API, which leaves out entries in the trash.
  */
 const findCandidates = async (now: Date): Promise<RemindableEntry[]> => {
   const payload = await getPayload({ config });
@@ -53,6 +54,7 @@ const findCandidates = async (now: Date): Promise<RemindableEntry[]> => {
       greater_than_equal: new Date(now.getTime() - 2 * DAY).toISOString(),
       less_than_equal: new Date(now.getTime() + 2 * DAY).toISOString(),
     },
+    ...TAKES_PLACE,
   };
 
   const candidates: RemindableEntry[] = [];
@@ -73,8 +75,8 @@ const findCandidates = async (now: Date): Promise<RemindableEntry[]> => {
 };
 
 /** The title and place of the entries a push is about, in one language. */
-const describeEntries = async (
-  entries: readonly RemindableEntry[],
+export const describeEntries = async (
+  entries: readonly Pick<RemindableEntry, 'id' | 'type'>[],
   locale: Locale,
 ): Promise<Map<string, { title: string; place: string | undefined }>> => {
   const payload = await getPayload({ config });
@@ -112,8 +114,8 @@ const describeEntries = async (
   return described;
 };
 
-/** The page a reminder opens: the block on its day in Programm, or the shift. */
-const urlOf = (entry: RemindableEntry): string =>
+/** The page a push about an entry opens: the block on its day in Programm, or the shift. */
+export const urlOf = (entry: RemindableEntry): string =>
   entry.type === 'PROGRAM'
     ? `${environmentVariables.APP_HOST_URL}/app/schedule?date=${dayKeyOf(entry.start)}&id=${entry.id}`
     : `${environmentVariables.APP_HOST_URL}/app/helper-portal?id=${entry.id}`;

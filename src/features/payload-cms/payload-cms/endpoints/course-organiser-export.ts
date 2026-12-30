@@ -10,6 +10,7 @@ import {
   aggregateCourseParticipation,
   extractOrganiserAssignments,
 } from '@/features/payload-cms/payload-cms/utils/course-participation';
+import { TAKES_PLACE } from '@/utils/cancelled-entry';
 import type { PayloadHandler } from 'payload';
 
 /** The two collections that carry an `organiser` relation and a `timeslot`. */
@@ -20,7 +21,7 @@ type OrganisedCollection = 'helper-shifts' | 'camp-schedule-entry';
  *
  * The workbook lists every user that organises at least one document of `collection`, together
  * with their contact details, the number of documents they organise, the total hours derived from
- * the time slots and the titles of those documents. Organisers are deliberately kept apart from
+ * the time slots and the titles of those documents. A cancelled one counts for nobody. Organisers are deliberately kept apart from
  * the enrolled participants, and helper shifts from schedule entries, so that the resulting lists
  * can be used on their own.
  */
@@ -42,6 +43,7 @@ export const makeCourseOrganiserExportHandler = ({
 
       const result = await request.payload.find({
         collection,
+        where: TAKES_PLACE,
         limit: QUERY_LIMIT,
         depth: 0,
         locale,

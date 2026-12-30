@@ -1,7 +1,7 @@
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
 import { CHAT_PAGE_SIZE } from '@/lib/chat-shared';
 import { chunkCourseIds } from '@/lib/course-status-chunks';
-import { scheduleEntryFingerprint } from '@/lib/schedule-entry-fingerprint';
+import { writePreference } from '@/lib/preferences';
 import type { TrpcQueries } from '@/trpc/client';
 import { asOfflineFile } from '@/utils/offline-file';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
@@ -190,9 +190,10 @@ const isRefusal = (error: unknown): boolean => {
 };
 
 /**
- * Loads what a participant must have at camp without signal: the programme, the emergency cards
- * and numbers, the places on the map and the list of their chats. Rejects when one of them could
- * not be had; a refusal is an answer, there is nothing to save for this person.
+ * Loads what a participant must have at camp without signal: the programme, with its notes for
+ * Leitende where the user may read them, the emergency cards and numbers, the places on the map
+ * and the list of their chats. Rejects when one of them could not be had; a refusal is an answer,
+ * there is nothing to save for this person.
  */
 const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<void> => {
   // `always`: a query otherwise waits for the connection to return, and the download with it
@@ -203,6 +204,7 @@ const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<vo
   const loaded = Promise.all(
     [
       queryClient.query(trpc.schedule.getScheduleEntries.queryOptions(undefined, essential)),
+      queryClient.query(trpc.schedule.getLeaderNotesList.queryOptions(undefined, essential)),
       queryClient.query(trpc.emergency.getAlertSettings.queryOptions(undefined, essential)),
       queryClient.query(trpc.emergency.getEmergencyCards.queryOptions(undefined, essential)),
       queryClient.query(trpc.chat.chats.queryOptions({}, essential)),
@@ -219,6 +221,7 @@ const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<vo
     // or the next try would wait for the same unanswered requests instead of sending its own
     for (const queryKey of [
       trpc.schedule.getScheduleEntries.queryKey(),
+      trpc.schedule.getLeaderNotesList.queryKey(),
       trpc.emergency.getAlertSettings.queryKey(),
       trpc.emergency.getEmergencyCards.queryKey(),
       trpc.chat.chats.queryKey({}),
@@ -237,6 +240,9 @@ const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<vo
  * call the whole download failed.
  */
 export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Promise<void> => {
+  // from here on every answer is in the language chosen now; a switch while this runs sets it again
+  writePreference('language-switched', false);
+
   // A download is the user asking for the current state, so everything cached counts as stale and
   // each `fetch` below goes to the server. `refetchType: 'none'` leaves the fetching to them
   // instead of also refetching whatever happens to be mounted.
@@ -253,104 +259,20 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
         queryClient.query(trpc.schedule.getScheduleEntries.queryOptions(undefined)),
       );
       if (Array.isArray(scheduleEntries) && scheduleEntries.length > 0) {
+        // when the server sent them: the blocks and the copy below are as old as the list
+        const fetchedAt =
+          queryClient.getQueryState(trpc.schedule.getScheduleEntries.queryKey())?.dataUpdatedAt ??
+          0;
         for (const entry of scheduleEntries) {
           if (typeof entry.id === 'string' && entry.id.length > 0) {
-            queryClient.setQueryData(trpc.schedule.getById.queryKey({ id: entry.id }), entry);
+            queryClient.setQueryData(trpc.schedule.getById.queryKey({ id: entry.id }), entry, {
+              updatedAt: fetchedAt,
+            });
           }
         }
         try {
-          const { scheduleEntriesCollection } = await import('@/lib/tanstack-db');
-          type ScheduleEntryRecord = import('@/lib/tanstack-db').ScheduleEntryRecord;
-
-          // The localStorage collection re-serialises and rewrites the *whole* collection on
-          // every mutation, so one call per entry meant hundreds of full JSON writes on the
-          // main thread — with ~500 entries carrying Lexical descriptions that froze the UI
-          // for the duration of a sync. Both insert() and update() take arrays, so the writes
-          // are collected first and flushed at most twice.
-          const syncedAt = Date.now();
-          const toInsert: ScheduleEntryRecord[] = [];
-          const updateKeys: string[] = [];
-          const updateById = new Map<string, ScheduleEntryRecord>();
-
-          for (const entry of scheduleEntries) {
-            if (typeof entry.id !== 'string' || entry.id.length === 0) continue;
-
-            const recordToSave = {
-              ...entry,
-              _syncedAt: syncedAt,
-            } as unknown as ScheduleEntryRecord;
-            const current = scheduleEntriesCollection.get(entry.id);
-
-            if (current === undefined) {
-              toInsert.push(recordToSave);
-              continue;
-            }
-
-            // Only rewrite entries whose content actually changed. Previously the update
-            // callback cleared and reassigned every key, so each entry counted as modified on
-            // every sync and the full write storm ran even when nothing had changed.
-            // `scheduleEntryFingerprint` says what does not count as a change.
-            if (scheduleEntryFingerprint(current) === scheduleEntryFingerprint(recordToSave))
-              continue;
-
-            updateKeys.push(entry.id);
-            updateById.set(entry.id, recordToSave);
-          }
-
-          // A batch is rejected as a unit, so one record the collection schema refuses (e.g. a
-          // dangling relation) would otherwise discard every other valid record in the same
-          // batch while the download still reported success - leaving the offline collection
-          // stale. Fall back to per-record writes so only the offending entry is lost.
-          const overwrite = (draft: Record<string, unknown>, record: object): void => {
-            // The callback has to mutate the draft - TanStack DB tracks property assignments
-            // and discards the returned value.
-            for (const key of Object.keys(draft)) {
-              delete draft[key];
-            }
-            Object.assign(draft, record);
-          };
-
-          if (toInsert.length > 0) {
-            try {
-              scheduleEntriesCollection.insert(toInsert);
-            } catch (error) {
-              console.warn('[Offline Sync] Batched insert rejected, retrying per entry:', error);
-              for (const record of toInsert) {
-                try {
-                  scheduleEntriesCollection.insert(record);
-                } catch (entryError) {
-                  console.error(
-                    `[Offline Sync] Skipped schedule entry "${record.id}":`,
-                    entryError,
-                  );
-                }
-              }
-            }
-          }
-          if (updateKeys.length > 0) {
-            try {
-              scheduleEntriesCollection.update(updateKeys, (drafts) => {
-                for (const draft of drafts) {
-                  const record = updateById.get(draft.id);
-                  if (record === undefined) continue;
-                  overwrite(draft, record);
-                }
-              });
-            } catch (error) {
-              console.warn('[Offline Sync] Batched update rejected, retrying per entry:', error);
-              for (const key of updateKeys) {
-                const record = updateById.get(key);
-                if (record === undefined) continue;
-                try {
-                  scheduleEntriesCollection.update(key, (draft) => {
-                    overwrite(draft, record);
-                  });
-                } catch (entryError) {
-                  console.error(`[Offline Sync] Skipped schedule entry "${key}":`, entryError);
-                }
-              }
-            }
-          }
+          const { storeServerEntries } = await import('@/context/schedule-entries-context');
+          storeServerEntries(scheduleEntries, fetchedAt);
         } catch (error) {
           console.warn('[Offline Sync] Failed to update TanStack DB schedule collection:', error);
         }

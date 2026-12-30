@@ -1,5 +1,5 @@
-import { getAnnotationIcon } from '@/features/map/components/maplibre-renderer/dynamic-lucid-icon-renderer';
 import type { CampMapAnnotation } from '@/features/payload-cms/payload-types';
+import { getAnnotationIcon } from '@/lib/camp-map/annotation-icons';
 import type { ReactElement } from 'react';
 
 type IconShape = readonly [tag: string, attributes: Readonly<Record<string, string | number>>];

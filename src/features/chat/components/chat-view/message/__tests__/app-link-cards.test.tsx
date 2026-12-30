@@ -15,6 +15,17 @@ jest.mock('maplibre-gl', () => ({
       once: (_: string, listener: () => void): void => listener(),
       addSource: mockAddSource,
       addLayer: jest.fn(),
+      getSource: jest.fn(),
+      hasImage: (): boolean => true,
+      project: ([x]: [number, number]): { x: number } => ({ x }),
+      getCenter: (): object => ({ toArray: (): number[] => [8.3, 46.5] }),
+      getContainer: (): object => ({ clientWidth: 300, clientHeight: 144 }),
+      getBounds: (): object => ({
+        getWest: (): number => 8.29,
+        getEast: (): number => 8.32,
+        getSouth: (): number => 46.49,
+        getNorth: (): number => 46.52,
+      }),
       remove: mockRemove,
     };
   }),
@@ -44,7 +55,12 @@ import { CampMapBearingProvider } from '@/context/camp-map-bearing-context';
 import type { ChatMessage } from '@/features/chat/api/types';
 import { LocationMessage } from '@/features/chat/components/chat-view/message/location-message';
 import { MessageBubble } from '@/features/chat/components/chat-view/message/message-bubble';
-import { createTestTrpc, type ProcedureHandler, type TestTrpc } from '@/trpc/test-trpc';
+import {
+  createTestTrpc,
+  testTrpcError,
+  type ProcedureHandler,
+  type TestTrpc,
+} from '@/trpc/test-trpc';
 import { act, render, screen, waitFor, type RenderResult } from '@testing-library/react';
 import type React from 'react';
 
@@ -141,6 +157,17 @@ beforeEach(() => {
     });
 });
 
+const landmark = (id: string): object => ({
+  id,
+  title: id,
+  icon: 'Stage',
+  importance: 'high',
+  geometry: { coordinates: [8.3, 46.5] },
+});
+
+const pinOnMap = (container: HTMLElement): Element | null =>
+  container.querySelector('svg[viewBox="-2 -2 28 36"]');
+
 describe('a message with a link to a place on the camp map', () => {
   it('shows the place as a card below the text, without the address and without a request', () => {
     const { container } = renderText(`Wir treffen uns um 14:00 hier: ${linkTo(MARKER_ID)}`);
@@ -172,15 +199,19 @@ describe('a message with a link to a place on the camp map', () => {
     ['turned like the Karte in the app', 53],
     ['north up where nothing says how the Karte lies', undefined],
   ])('shows the map %s', async (_, bearing) => {
+    const { wrapper: TrpcProvider } = createTestTrpc({ 'map.getMapAnnotations': neverAnswers });
     render(
       <LocationMessage message={messageOf({ location: { latitude: 46.5, longitude: 8.3 } })} />,
       {
-        wrapper: ({ children }: { children: React.ReactNode }) =>
-          bearing === undefined ? (
-            children
-          ) : (
-            <CampMapBearingProvider bearing={bearing}>{children}</CampMapBearingProvider>
-          ),
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <TrpcProvider>
+            {bearing === undefined ? (
+              children
+            ) : (
+              <CampMapBearingProvider bearing={bearing}>{children}</CampMapBearingProvider>
+            )}
+          </TrpcProvider>
+        ),
       },
     );
     reportOnScreen?.(true);
@@ -188,6 +219,33 @@ describe('a message with a link to a place on the camp map', () => {
     await waitFor(() => expect(mockMap).toHaveBeenCalledTimes(1));
     const [[options]] = mockMap.mock.calls as [[{ fitBoundsOptions: { bearing: number } }]];
     expect(options.fitBoundsOptions.bearing).toBe(bearing ?? 0);
+  });
+
+  it('shows the landmarks around the place, and not the place itself a second time', async () => {
+    renderText(linkTo(MARKER_ID), {
+      campMapAnnotationPoints: [landmark(MARKER_ID), landmark('stage'), landmark('info')],
+      campMapAnnotationPolygons: [],
+    });
+    reportOnScreen?.(true);
+
+    await waitFor(() => expect(mockAddSource).toHaveBeenCalledTimes(1));
+    const [[, source]] = mockAddSource.mock.calls as [
+      [string, { data: { features: { properties: { role: string } }[] } }],
+    ];
+    const roles = source.data.features.map(({ properties }) => properties.role);
+    expect(roles.filter((role) => role === 'landmark')).toHaveLength(2);
+  });
+
+  it('marks a marker with a pin and an area with its outline and name alone', async () => {
+    const marker = renderText(linkTo(MARKER_ID));
+    expect(pinOnMap(marker.container)).not.toBeNull();
+    marker.unmount();
+
+    const area = renderText(linkTo(AREA_ID));
+    reportOnScreen?.(true);
+    // on the map and below it
+    await waitFor(() => expect(screen.getAllByText('Bar')).toHaveLength(2));
+    expect(pinOnMap(area.container)).toBeNull();
   });
 
   it('draws the outline of an area', async () => {
@@ -281,10 +339,12 @@ describe('a message with a link to a programme block or a shift', () => {
   });
 
   it.each([
-    ['a marker', { geometry: [8.3, 46.5] }, false],
+    ['a marker', { annotationType: 'marker', geometry: [8.3, 46.5] }, false],
     [
       'an area',
       {
+        annotationType: 'polygon',
+        geometry: [8.3, 46.5],
         polygonCoordinates: [
           { longitude: 8.3, latitude: 46.5 },
           { longitude: 8.31, latitude: 46.5 },
@@ -459,6 +519,48 @@ describe('an announcement with a target', () => {
   });
 });
 
+/** The bubble of an own message. */
+const bubbleOf = (container: HTMLElement): Element | null =>
+  container.querySelector('.bg-conveniat-green');
+
+describe('where a card stands', () => {
+  it('is below the bubble and not in it', () => {
+    const { container } = renderText(`Wir treffen uns hier: ${linkTo(MARKER_ID)}`);
+
+    expect(bubbleOf(container)?.textContent).toContain('Wir treffen uns hier:');
+    expect(bubbleOf(container)?.contains(screen.getByRole('link'))).toBe(false);
+  });
+
+  it('is alone when the message is only the link', () => {
+    const { container } = renderText(linkTo(MARKER_ID));
+
+    expect(screen.getByRole('link', { name: /Infopoint/ })).toBeTruthy();
+    expect(bubbleOf(container)).toBeNull();
+  });
+
+  it('puts the quote and the status of a reply that is only a link on the page, without a bubble', () => {
+    const { container, rerender } = renderText('Hallo');
+    testTrpc.queryClient.setQueryData(
+      testTrpc.trpc.map.getMapAnnotations.queryKey({ locale: 'de' }),
+      annotations as never,
+    );
+    rerender(
+      <MessageBubble
+        message={messageOf({ text: linkTo(MARKER_ID) })}
+        isCurrentUser
+        locale="de"
+        showMeta
+        renderQuote={(isOnBrand) => <p>{isOnBrand ? 'Zitat auf Grün' : 'Zitat auf der Seite'}</p>}
+        renderStatus={(isOnBrand) => (isOnBrand ? 'auf Grün' : 'unter der Karte')}
+      />,
+    );
+
+    expect(bubbleOf(container)).toBeNull();
+    expect(container.textContent).toContain('Zitat auf der Seite');
+    expect(container.textContent).toContain('unter der Karte');
+  });
+});
+
 describe('LocationMessage', () => {
   const location = messageOf({ location: { latitude: 46.5, longitude: 8.3 } }, 'LOCATION_MSG');
 
@@ -480,5 +582,58 @@ describe('LocationMessage', () => {
     // one link, not one inside another
     expect(screen.getByRole('link').textContent).toBe('In Karten-App öffnen');
     warnSpy.mockRestore();
+  });
+});
+
+describe('an announcement with a forum post', () => {
+  const POST_ID = '3f0c1c1e-8a55-4c39-9d53-0f0a4b8f2f11';
+  const announcement = { de: { text: '*Regen*\n\nLest die Antwort.', forumPost: POST_ID } };
+  const post = {
+    id: POST_ID,
+    title: 'Findet der Ritterkampf bei Regen statt?',
+    topicName: 'Programm',
+    status: 'OPEN',
+    kind: 'QUESTION',
+    answered: false,
+  };
+  const renderPost = (handler: ProcedureHandler): RenderResult =>
+    renderMessage(announcement, { handlers: { 'forum.getForumPost': handler } });
+
+  it('shows the title, the topic and that the question is answered', async () => {
+    renderPost(() => ({ ...post, answered: true }));
+
+    const card = await screen.findByRole('link', { name: /Ritterkampf/ });
+    expect(card.getAttribute('href')).toBe(`/app/forum/${POST_ID}`);
+    expect(card.textContent).toContain('Forum · Programm');
+    expect(card.textContent).toContain('Beantwortet');
+  });
+
+  it.each([
+    ['In Arbeit', { kind: 'PROBLEM', status: 'IN_PROGRESS' }],
+    ['Erledigt', { kind: 'PROBLEM', status: 'DONE' }],
+  ])('shows that a problem is %s', async (label, state) => {
+    renderPost(() => ({ ...post, ...state }));
+    expect(await screen.findByText(label)).toBeTruthy();
+  });
+
+  it('leads to the post while the phone does not know it yet', () => {
+    renderPost(neverAnswers);
+    const card = screen.getByRole('link', { name: /Beitrag im Forum/ });
+    expect(card.getAttribute('href')).toBe(`/app/forum/${POST_ID}`);
+  });
+
+  it.each([
+    [
+      'the reader may not see or that is gone',
+      (): never => {
+        throw testTrpcError('NOT_FOUND', { reason: 'postGone' });
+      },
+    ],
+    ['a moderator deleted', (): unknown => ({ ...post, removal: { kind: 'DELETED' } })],
+  ])('names no title and leads nowhere for a post %s', async (_, handler) => {
+    renderPost(handler);
+    expect(await screen.findByText('Er wurde gelöscht, oder du siehst ihn nicht.')).toBeTruthy();
+    expect(screen.queryByText(post.title)).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import type { ChatMessage } from '@/features/chat/api/types';
 import type { SendMessageInput } from '@/features/chat/utils/failed-sends';
+import type { ChatImageDetails } from '@/lib/chat-images';
 import { CHAT_OUTBOX_STORAGE_KEY } from '@/lib/chat-local-storage';
 import { MessageEventType } from '@/lib/prisma/enums';
 
@@ -11,6 +12,8 @@ export interface OfflineMessage {
   // Absent in entries queued by older app versions, which only queued text. Only the types a
   // client may send: system and alert messages are created by the server alone.
   messageType?: SendMessageInput['type'];
+  /** The size of an image. Absent in entries queued by older app versions. */
+  image?: ChatImageDetails | undefined;
   quotedMessageId?: string | undefined;
   parentId?: string | undefined;
   createdAt: string; // ISO String
@@ -92,7 +95,7 @@ export const toPendingChatMessage = (item: OfflineMessage, currentUser: string):
     id: item.id,
     messagePayload:
       messageType === 'IMAGE_MSG'
-        ? { url: item.content }
+        ? { url: item.content, ...item.image }
         : {
             text: item.content.trim(),
             ...(item.quotedMessageId ? { quotedMessageId: item.quotedMessageId } : {}),

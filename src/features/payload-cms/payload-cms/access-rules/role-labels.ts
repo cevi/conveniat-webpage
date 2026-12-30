@@ -35,6 +35,11 @@ export const ROLE_LABELS: Record<Roles, StaticTranslationString> = {
   },
   [Roles.LVZ]: { de: 'LVZ', en: 'LVZ', fr: 'LVZ' },
   [Roles.HelperPool]: { de: 'Helferpool', en: 'Helper pool', fr: 'Pool de helpers' },
+  [Roles.InternationalTeam]: {
+    de: 'Ressort International',
+    en: 'International team',
+    fr: 'Équipe internationale',
+  },
 };
 
 /** What each role opens, in one sentence, for whoever picks one to give. */
@@ -98,5 +103,10 @@ export const ROLE_DESCRIPTIONS: Record<Roles, StaticTranslationString> = {
     de: 'Schichteinsätze planen, Helfende exportieren und im Chat anschreiben',
     en: 'Plan the shifts, export the helpers and write to them in the chat',
     fr: 'Planifier les engagements, exporter les helpers et leur écrire dans le chat',
+  },
+  [Roles.InternationalTeam]: {
+    de: 'Konzept-Seiten lesen und beantworten, die für das Ressort International freigegeben sind, ohne Adminpanel',
+    en: 'Read and answer the concept pages shared with the international team, without the admin panel',
+    fr: 'Lire les pages de concept partagées avec l’équipe internationale et y répondre, sans panneau d’administration',
   },
 };

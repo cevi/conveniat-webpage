@@ -57,6 +57,7 @@ jest.mock('@/lib/db/prisma', () => ({
 
 import { sendScheduleReminders } from '@/features/schedule/api/send-schedule-reminders';
 import { enqueuePushNotification } from '@/lib/push/push-queue';
+import { TAKES_PLACE } from '@/utils/cancelled-entry';
 import { getPayload } from 'payload';
 
 const enqueue = enqueuePushNotification as jest.Mock;
@@ -107,6 +108,16 @@ describe('sendScheduleReminders', () => {
       body: 'Ballspiele beginnt in 15 min · Spielwiese Mitte',
       url: 'https://app.test/app/schedule?date=2027-07-24&id=slot-q5',
     });
+  });
+
+  it('asks only for entries that take place, so a cancelled one reminds nobody', async () => {
+    await sendScheduleReminders(new Date('2027-07-24T14:45:20.000Z'));
+
+    const searches = find.mock.calls
+      .map(([search]) => search as { where?: Record<string, unknown> })
+      .filter(({ where }) => where?.['timeslot.date'] !== undefined);
+    expect(searches).toHaveLength(2);
+    for (const { where } of searches) expect(where).toMatchObject(TAKES_PLACE);
   });
 
   it('sends nothing on a second run, or on a second replica, for the same start', async () => {

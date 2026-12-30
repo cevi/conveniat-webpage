@@ -1,6 +1,7 @@
 'use client';
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import { SetHideHeader } from '@/components/header/hide-header-context';
+import { OfflineBanner } from '@/components/offline-banner';
 import { Button } from '@/components/ui/buttons/button';
 import { floatingButtonClassName } from '@/components/ui/buttons/floating-button';
 import { ShareLinkButton } from '@/components/ui/buttons/share-link-button';
@@ -12,6 +13,9 @@ import type { CampScheduleEntry } from '@/features/payload-cms/payload-types';
 import { ScheduleDetailContent } from '@/features/schedule/components/schedule-detail-content';
 import { ScheduleDetailSkeleton } from '@/features/schedule/components/schedule-detail-skeleton';
 import { ScheduleEditHeaderActions } from '@/features/schedule/components/schedule-edit-header-actions';
+import { useForgetDeletedEntry } from '@/features/schedule/hooks/use-forget-deleted-entry';
+import { useLeaderNotes } from '@/features/schedule/hooks/use-leader-notes';
+import { useProgrammeAgeText } from '@/features/schedule/hooks/use-programme-age-text';
 import { useScheduleEdit } from '@/features/schedule/hooks/use-schedule-edit';
 import { useScheduleScope } from '@/features/schedule/hooks/use-schedule-scope';
 import {
@@ -24,6 +28,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { AlertTriangle, ArrowLeft, CalendarDays, CalendarX } from 'lucide-react';
@@ -36,7 +41,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 const labels = {
   back: { de: 'Zurück', en: 'Back', fr: 'Retour' },
   retry: { de: 'Erneut versuchen', en: 'Retry', fr: 'Réessayer' },
-  notFound: { de: 'Eintrag nicht gefunden', en: 'Entry not found', fr: 'Entrée non trouvée' },
+  deleted: {
+    de: 'Diesen Block gibt es nicht mehr',
+    en: 'This block no longer exists',
+    fr: 'Ce bloc n’existe plus',
+  },
+  deletedDescription: {
+    de: 'Er wurde aus dem Programm entfernt.',
+    en: 'It was removed from the programme.',
+    fr: 'Il a été retiré du programme.',
+  },
+  toProgramme: { de: 'Zum Programm', en: 'To the programme', fr: 'Voir le programme' },
   errorLoading: {
     de: 'Beim Laden des Zeitplaneintrags ist ein Fehler aufgetreten.',
     en: 'Something went wrong loading the schedule entry.',
@@ -127,7 +142,17 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       (candidate) => quartiereOf(candidate).length > 0 && isForQuartiere(candidate, myQuartierIds),
     )?.id;
   }, [allEntries, initialId, myQuartierIds]);
-  const id = openedId ?? ownSlotId ?? initialId;
+  // The page stays on the slot it chose when the list loses that slot or the one the link names:
+  // only the server's answer about the slot itself says whether it is gone.
+  const [chosenSlot, setChosenSlot] = useState<{ linkedId: string; id: string }>();
+  const chosenSlotId = chosenSlot?.linkedId === initialId ? chosenSlot.id : undefined;
+  const isChosenSlotListed = allEntries.some((candidate) => candidate.id === chosenSlotId);
+  const slotId =
+    chosenSlotId !== undefined && !isChosenSlotListed ? chosenSlotId : (ownSlotId ?? chosenSlotId);
+  if (slotId !== undefined && slotId !== chosenSlotId) {
+    setChosenSlot({ linkedId: initialId, id: slotId });
+  }
+  const id = openedId ?? slotId ?? initialId;
 
   const cachedEntry = localEntries.find((entry) => entry.id === id);
   const listCachedEntry =
@@ -139,12 +164,27 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
   const entryQuery = useQuery(trpc.schedule.getById.queryOptions({ id }));
   const { data: fetchedEntry } = entryQuery;
 
+  // `null` is the server's word that the block is gone, `undefined` that it has not answered.
+  // Only the first may hide a stored copy.
+  const isDeleted = fetchedEntry === null;
+  useForgetDeletedEntry(id, isDeleted);
+
   // Prefer fetched/cached entry
-  const entry =
-    (fetchedEntry as unknown as CampScheduleEntry | undefined) ??
-    (directGetById as unknown as CampScheduleEntry | undefined) ??
-    (listCachedEntry as unknown as CampScheduleEntry | undefined) ??
-    (cachedEntry as unknown as CampScheduleEntry | undefined);
+  const entry = isDeleted
+    ? undefined
+    : ((fetchedEntry as unknown as CampScheduleEntry | undefined) ??
+      (directGetById as unknown as CampScheduleEntry | undefined) ??
+      (listCachedEntry as unknown as CampScheduleEntry | undefined) ??
+      (cachedEntry as unknown as CampScheduleEntry | undefined));
+
+  // The list and the block are fetched apart, so a cancellation or its undoing can be in one of
+  // the two only. The copy saved last knows. When it arrived says nothing: the server answers
+  // with its cached list once more after an edit.
+  const isListNewer = (listCachedEntry?.updatedAt ?? '') > (entry?.updatedAt ?? '');
+  const newestEntry = isListNewer ? listCachedEntry : entry;
+  const isOff = newestEntry !== undefined && isCancelled(newestEntry);
+
+  const ageText = useProgrammeAgeText(locale, id);
 
   // 4. Get course status for admin check
   const { data: courseStatus } = useQuery(
@@ -165,14 +205,6 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
          */
         refetchOnMount: 'always',
       },
-    ),
-  );
-
-  // What the block holds for the people running it. `null` for everybody else.
-  const { data: leaderNotes } = useQuery(
-    trpc.schedule.getLeaderNotes.queryOptions(
-      { id },
-      { enabled: !!entry, staleTime: 1000 * 60 * 5, refetchOnWindowFocus: false },
     ),
   );
 
@@ -200,6 +232,12 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       whatComesNext: findWhatComesNext(allEntries, self, timeline),
     };
   }, [allEntries, id, myQuartierIds]);
+
+  const {
+    leaderNotes,
+    missingLeaderNotes,
+    retry: retryLeaderNotes,
+  } = useLeaderNotes(id, slotEntry?.hasLeaderSection === true, !!entry);
 
   // 5. Use shared edit hook
   const {
@@ -252,6 +290,10 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       router.back();
       return;
     }
+    openProgramme();
+  };
+
+  const openProgramme = (): void => {
     const parameters = new URLSearchParams(globalThis.location.search);
     parameters.delete('id');
     const query = parameters.toString();
@@ -285,31 +327,33 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
     );
   }
 
-  // No cache, and either no answer or one that says there is no such block
+  // Deleted, or neither a copy nor an answer
   if (!entry) {
     return (
       <>
         <SetHideHeader value />
         <div className={cn(containerClassName, 'items-center justify-center')}>
-          {availability === 'ready' ? (
-            <EmptyState
-              icon={CalendarX}
-              title={labels.notFound[locale]}
-              action={
-                <Button variant="quiet" size="touch" onClick={goBack}>
-                  {labels.back[locale]}
-                </Button>
-              }
-            />
-          ) : (
-            <>
-              <div className="absolute inset-x-0 top-0 z-20 flex p-3">{backButton}</div>
-              <QueryUnavailable
-                query={entryQuery}
-                errorTitle={labels.loadFailed[locale]}
-                locale={locale}
+          <div className="absolute inset-x-0 top-0 z-20 flex p-3">{backButton}</div>
+          {isDeleted ? (
+            // announced, because it may replace a block somebody is reading
+            <div role="status">
+              <EmptyState
+                icon={CalendarX}
+                title={labels.deleted[locale]}
+                description={labels.deletedDescription[locale]}
+                action={
+                  <Button variant="quiet" size="touch" onClick={openProgramme}>
+                    {labels.toProgramme[locale]}
+                  </Button>
+                }
               />
-            </>
+            </div>
+          ) : (
+            <QueryUnavailable
+              query={entryQuery}
+              errorTitle={labels.loadFailed[locale]}
+              locale={locale}
+            />
           )}
         </div>
       </>
@@ -322,8 +366,11 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
 
       {/* Fills the screen above the bottom navigation, which stays */}
       <div className={containerClassName}>
+        {/* on a phone the page covers the app's banner, a desktop shows that one */}
+        <OfflineBanner locale={locale} note={ageText} className="xl:hidden" />
+
         {/* Floating over the map: the way back on the left, sharing and the star on the right */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between p-3 [&>*]:pointer-events-auto">
+        <div className="pointer-events-none absolute inset-x-0 top-(--offline-banner-height,0px) z-20 flex items-start justify-between p-3 [&>*]:pointer-events-auto">
           {/* holds the place of the way back, so the actions stay on the right */}
           {backButton ?? <span />}
           <ScheduleEditHeaderActions
@@ -366,6 +413,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
           >
             <ScheduleDetailContent
               entry={entry}
+              isOff={isOff}
               locale={locale}
               isEditing={isEditing}
               isAdmin={isAdmin}
@@ -380,6 +428,8 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
               whatComesNext={whatComesNext}
               onOpenEntry={navigateToEntry}
               leaderNotes={leaderNotes}
+              missingLeaderNotes={missingLeaderNotes}
+              onRetryLeaderNotes={retryLeaderNotes}
             />
           </SafeErrorBoundary>
         </div>

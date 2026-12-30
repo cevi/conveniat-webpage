@@ -335,6 +335,7 @@ export const forumText = {
     en: 'Reported here already',
     fr: 'Déjà signalé ici',
   },
+  sent: { de: 'Gesendet', en: 'Sent', fr: 'Envoyé' },
   publish: { de: 'Veröffentlichen', en: 'Publish', fr: 'Publier' },
   publishHint: {
     de: 'Für alle sichtbar, mit deinem Namen.',

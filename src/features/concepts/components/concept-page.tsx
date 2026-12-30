@@ -1,6 +1,5 @@
 'use client';
 
-import { Button } from '@/components/ui/buttons/button';
 import type {
   ConceptContextValue,
   ConceptPageData,
@@ -8,24 +7,22 @@ import type {
 } from '@/features/concepts/components/concept-context';
 import { ConceptProvider, useConcept } from '@/features/concepts/components/concept-context';
 import { WithContents } from '@/features/concepts/components/contents';
-import { EditButton } from '@/features/concepts/components/edit-bar';
 import { HistoryDock } from '@/features/concepts/components/history-dock';
-import { Intro } from '@/features/concepts/components/intro';
 import { Leftovers } from '@/features/concepts/components/leftovers';
 import { answersNote } from '@/features/concepts/components/note';
 import { PageNotices } from '@/features/concepts/components/page-notices';
 import { Passages } from '@/features/concepts/components/passages';
-import { PdfExport } from '@/features/concepts/components/pdf-export';
 import { QuestionLinks } from '@/features/concepts/components/question-links';
 import { RestoreDialog } from '@/features/concepts/components/restore-dialog';
 import { SheetRow } from '@/features/concepts/components/sheet-row';
 import { TaskList } from '@/features/concepts/components/task-list';
+import { HISTORY_BUTTON_ID, Toolbar } from '@/features/concepts/components/toolbar';
 import { TopicNotes } from '@/features/concepts/components/topic-notes';
 import { TopicSection } from '@/features/concepts/components/topic-section';
 import { useConceptFeedback, useConceptText } from '@/features/concepts/hooks/use-concept-feedback';
 import { useHistory, usePastPage } from '@/features/concepts/hooks/use-concept-history';
 import { useDrafts } from '@/features/concepts/hooks/use-drafts';
-import { useRenamedSections } from '@/features/concepts/hooks/use-section-link';
+import { useLinkedComment, useRenamedSections } from '@/features/concepts/hooks/use-section-link';
 import { useTextEditor } from '@/features/concepts/hooks/use-text-editor';
 import { questionAnchor, topicAnchor } from '@/features/concepts/markdown/anchors';
 import { TASKS_PLACE } from '@/features/concepts/markdown/place-text';
@@ -33,7 +30,6 @@ import { conceptText, formatConceptDate, formatConceptDateTime } from '@/feature
 import type { ConceptHistoryStop } from '@/features/concepts/types';
 import { NO_DRAFTS } from '@/features/concepts/utils/draft-store';
 import { cn } from '@/utils/tailwindcss-override';
-import { History } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -64,27 +60,6 @@ const useOpened = (): Opened => {
   };
 };
 
-const HISTORY_BUTTON_ID = 'verlauf-oeffnen';
-
-/** Opens the history of the page. It is not there while somebody changes the text. */
-const HistoryButton: React.FC = () => {
-  const { page, editor, openHistory } = useConcept();
-  if (editor.isOn) return;
-  return (
-    <Button
-      id={HISTORY_BUTTON_ID}
-      variant="outlined"
-      size="touch"
-      className="h-[44px] max-sm:w-[44px] max-sm:px-0"
-      aria-label={conceptText('history', page.locale)}
-      onClick={() => openHistory()}
-    >
-      <History aria-hidden="true" className="h-[17px] w-[17px]" />
-      <span className="max-sm:hidden">{conceptText('history', page.locale)}</span>
-    </Button>
-  );
-};
-
 /** Which version of the page this is. */
 const VersionChip: React.FC = () => {
   const { page, past } = useConcept();
@@ -112,7 +87,7 @@ const VersionChip: React.FC = () => {
 };
 
 const PageHead: React.FC<{ isPreview: boolean }> = ({ isPreview }) => {
-  const { title, locale, viewer, isReadOnly } = useConcept().page;
+  const { title, locale, viewer } = useConcept().page;
   const seesOthers = viewer.kind === 'user' || viewer.seesOthers;
   return (
     <>
@@ -121,20 +96,9 @@ const PageHead: React.FC<{ isPreview: boolean }> = ({ isPreview }) => {
           {conceptText('preview', locale)}
         </p>
       )}
-      {/* the buttons go below a title they would squeeze into a narrow column */}
-      <header className="mb-[12px] flex flex-wrap items-start justify-between gap-x-[18px] gap-y-[4px]">
-        <h1 className="text-heading font-body mb-[8px] min-w-[min(100%,340px)] flex-1 text-[24px] leading-[1.18] font-bold text-balance sm:text-[28px]">
-          {title}
-        </h1>
-        {!isReadOnly && (
-          <div className="flex shrink-0 flex-wrap gap-[8px]">
-            <Intro />
-            <HistoryButton />
-            <EditButton />
-            <PdfExport />
-          </div>
-        )}
-      </header>
+      <h1 className="text-heading font-body mb-[12px] text-[24px] leading-[1.18] font-bold text-balance sm:text-[28px]">
+        {title}
+      </h1>
       <VersionChip />
       {!isPreview && !seesOthers && <p>{conceptText('ownAnswersOnly', locale)}</p>}
     </>
@@ -284,6 +248,7 @@ export const ConceptPageView: React.FC<{ page: ConceptPageData }> = ({ page: ini
   const drafts = useDrafts(slug);
   const opened = useOpened();
   useRenamedSections();
+  useLinkedComment(feedback, opened.showNote);
   // while a piece is open the page is shown as its field knows it, so the two never disagree
   const page = { ...initial, ...text, ...editor.field?.page };
   const value = {
@@ -319,6 +284,7 @@ export const ConceptPageView: React.FC<{ page: ConceptPageData }> = ({ page: ini
           <main className={mainClassName}>
             <PageNotices hasLostAccess={hasLostAccess} />
             <Sheet isPreview={isPreview} />
+            <Toolbar />
           </main>
         </WithContents>
       </div>

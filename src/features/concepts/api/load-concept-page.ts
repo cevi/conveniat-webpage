@@ -3,7 +3,6 @@ import {
   loadConceptFeedback,
 } from '@/features/concepts/api/concept-feedback';
 import { loadEntriesAt, loadPageAt } from '@/features/concepts/api/concept-history';
-import { loadConceptItems, questionNumbers } from '@/features/concepts/api/concept-items';
 import { loadPictureDimensions } from '@/features/concepts/api/concept-pictures';
 import { isUndoable, mayChangeText } from '@/features/concepts/api/concept-text';
 import { isSameOutline, outlineOf, topicText } from '@/features/concepts/api/concept-text-changes';
@@ -15,7 +14,7 @@ import type {
 } from '@/features/concepts/components/concept-context';
 import { CONCEPT_LOCALE } from '@/features/concepts/constants';
 import { compareBlocks, compareTopics } from '@/features/concepts/markdown/compare-topics';
-import { numberQuestions, parseConcept } from '@/features/concepts/markdown/parse-page';
+import { parseConcept, questionNumbers } from '@/features/concepts/markdown/parse-page';
 import { normalizeMarkdown } from '@/features/concepts/markdown/parse-topic';
 import { visibleTopics } from '@/features/concepts/markdown/visible-topics';
 import type { ConceptFeedback, ConceptViewer } from '@/features/concepts/types';
@@ -34,10 +33,7 @@ export const loadConceptText = async (
   feedback: ConceptFeedback,
 ): Promise<ConceptText> => {
   const parsed = parseConcept(page.topics);
-  const [items, dimensions] = await Promise.all([
-    loadConceptItems(payload, page.id),
-    loadPictureDimensions(payload, page.id),
-  ]);
+  const dimensions = await loadPictureDimensions(payload, page.id);
   // the names of pictures that are only in a draft stay on the server
   const named = new Set([
     ...parsed.pictures.map(({ key }) => key),
@@ -52,13 +48,7 @@ export const loadConceptText = async (
     tasks: parsed.tasks.filter(({ archived }) => !archived),
     pictures: parsed.pictures.map(({ key, caption, topicKey }) => ({ key, caption, topicKey })),
     dimensions: Object.fromEntries(Object.entries(dimensions).filter(([key]) => named.has(key))),
-    // a draft may hold questions that get their number only when it is published
-    numbers: Object.fromEntries(
-      numberQuestions(
-        parsed.questions.filter(({ archived }) => !archived),
-        questionNumbers(items),
-      ).numbers,
-    ),
+    numbers: Object.fromEntries(questionNumbers(parsed.questions)),
     markdowns: mayChangeText(page, viewer)
       ? Object.fromEntries(
           (page.topics ?? []).flatMap(({ key, markdown }) =>
@@ -76,7 +66,6 @@ export const loadConceptPage = async (
   { isPreview }: { isPreview: boolean },
 ): Promise<ConceptPageData> => {
   const { page, viewer } = access;
-  // first the feedback, which numbers the questions of a page that was never opened
   const feedback = await loadConceptFeedback(payload, page, viewer);
   return {
     slug: page.slug,

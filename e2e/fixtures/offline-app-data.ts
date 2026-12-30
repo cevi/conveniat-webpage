@@ -164,13 +164,14 @@ const answers: Record<string, unknown> = {
 
 /**
  * The tRPC answer for a request, as the server sends it: one result per procedure of the batch,
- * each encoded with superjson, so dates arrive as dates.
+ * each encoded with superjson, so dates arrive as dates. `ownAnswers` go before the ones above.
  */
-export const trpcAnswer = (url: string): string => {
+export const trpcAnswer = (url: string, ownAnswers: Record<string, unknown> = {}): string => {
+  const known = { ...answers, ...ownAnswers };
   const pathname = new URL(url).pathname;
   const procedures = (pathname.split('/api/trpc/')[1] ?? '').split(',');
   const results = procedures.map((procedure) => ({
-    result: { data: superjson.serialize(procedure in answers ? answers[procedure] : []) },
+    result: { data: superjson.serialize(procedure in known ? known[procedure] : []) },
   }));
   return JSON.stringify(procedures.length === 1 ? results[0] : results);
 };
@@ -192,7 +193,10 @@ export const requireServiceWorkerRouting = (): void => {
  * service worker controls the page it makes these requests itself, and `page.route` never sees
  * them.
  */
-export const mockAppBackend = async (context: BrowserContext): Promise<void> => {
+export const mockAppBackend = async (
+  context: BrowserContext,
+  ownAnswers?: Record<string, unknown>,
+): Promise<void> => {
   requireServiceWorkerRouting();
   await context.route('**/api/auth/session', async (route) => {
     await route.fulfill({
@@ -208,7 +212,7 @@ export const mockAppBackend = async (context: BrowserContext): Promise<void> => 
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: trpcAnswer(route.request().url()),
+      body: trpcAnswer(route.request().url(), ownAnswers),
     });
   });
 };
@@ -231,6 +235,32 @@ export const waitForServiceWorker = async (page: Page): Promise<void> => {
   });
 };
 
+/** The query cache as the app keeps it in IndexedDB, or an empty text when there is none. */
+export const readPersisted = async (page: Page): Promise<string> =>
+  await page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const open = indexedDB.open('conveniat-db');
+        open.addEventListener('error', () => resolve(''));
+        open.addEventListener('success', () => {
+          const database = open.result;
+          if (!database.objectStoreNames.contains('keyval')) {
+            database.close();
+            resolve('');
+            return;
+          }
+          const read = database
+            .transaction('keyval')
+            .objectStore('keyval')
+            .get('conveniat-query-cache-idb');
+          read.addEventListener('success', () => {
+            database.close();
+            resolve(typeof read.result === 'string' ? read.result : '');
+          });
+        });
+      }),
+  );
+
 /**
  * Waits until the persisted query cache holds an answer for each of the given procedures. The app
  * writes it at most once a second, and a full page load drops a write still waiting; a test that
@@ -244,40 +274,20 @@ export const waitForPersisted = async (page: Page, ...procedures: string[]): Pro
   // promise already counts as true
   await expect
     .poll(
-      () =>
-        page.evaluate(async (expected) => {
-          const raw = await new Promise<string>((resolve) => {
-            const open = indexedDB.open('conveniat-db');
-            open.addEventListener('error', () => resolve(''));
-            open.addEventListener('success', () => {
-              const database = open.result;
-              if (!database.objectStoreNames.contains('keyval')) {
-                database.close();
-                resolve('');
-                return;
-              }
-              const read = database
-                .transaction('keyval')
-                .objectStore('keyval')
-                .get('conveniat-query-cache-idb');
-              read.addEventListener('success', () => {
-                database.close();
-                resolve(typeof read.result === 'string' ? read.result : '');
-              });
-            });
-          });
-          if (raw === '') return expected;
-          const persisted = JSON.parse(raw) as {
-            json: { clientState: { queries: { queryHash: string; state: { data?: unknown } }[] } };
-          };
-          const answered = persisted.json.clientState.queries
-            .filter((query) => query.state.data !== undefined && query.state.data !== null)
-            .map((query) => query.queryHash);
-          return expected.filter((procedure) => {
-            const [router, name] = procedure.split('.');
-            return !answered.some((hash) => hash.startsWith(`[["${router}","${name}"]`));
-          });
-        }, procedures),
+      async () => {
+        const raw = await readPersisted(page);
+        if (raw === '') return procedures;
+        const persisted = JSON.parse(raw) as {
+          json: { clientState: { queries: { queryHash: string; state: { data?: unknown } }[] } };
+        };
+        const answered = persisted.json.clientState.queries
+          .filter((query) => query.state.data !== undefined && query.state.data !== null)
+          .map((query) => query.queryHash);
+        return procedures.filter((procedure) => {
+          const [router, name] = procedure.split('.');
+          return !answered.some((hash) => hash.startsWith(`[["${router}","${name}"]`));
+        });
+      },
       { message: 'the persisted query cache should hold these answers', timeout: 10_000 },
     )
     .toEqual([]);

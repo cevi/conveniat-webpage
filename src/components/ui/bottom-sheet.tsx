@@ -253,7 +253,8 @@ const ModalSheet: React.FC<ModalSheetProperties> = ({
 };
 
 type ModalProperties = ModalSheetProperties & { modal?: true };
-type NonModalProperties = Omit<PeekSheetProperties, 'header'> & { modal: false; title: string };
+type NonModalProperties = Omit<PeekSheetProperties, 'header'> &
+  Pick<SheetTitleProperties, 'title' | 'description' | 'leading'> & { modal: false };
 
 const isNonModal = (
   properties: ModalProperties | NonModalProperties,
@@ -277,6 +278,11 @@ const isNonModal = (
  */
 export const BottomSheet: React.FC<ModalProperties | NonModalProperties> = (properties) => {
   if (!isNonModal(properties)) return <ModalSheet {...properties} />;
-  const { title, ...sheet } = properties;
-  return <PeekSheet {...sheet} header={<SheetTitleRow title={title} />} />;
+  const { title, description, leading, ...sheet } = properties;
+  return (
+    <PeekSheet
+      {...sheet}
+      header={<SheetTitleRow title={title} description={description} leading={leading} />}
+    />
+  );
 };

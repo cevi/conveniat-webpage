@@ -5,13 +5,36 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { WifiOff } from 'lucide-react';
 import type React from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 // short enough for one line on a 320px phone
 const offlineText: StaticTranslationString = {
   de: 'Du bist offline',
   en: 'You are offline',
   fr: 'Vous êtes hors ligne',
+};
+
+const OfflineNoteContext = createContext<string | undefined>(undefined);
+const SetOfflineNoteContext = createContext<(note: string | undefined) => void>(() => {});
+
+/** Holds what the current page adds to the app's offline banner. */
+export const OfflineNoteProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [note, setNote] = useState<string>();
+  return (
+    <SetOfflineNoteContext.Provider value={setNote}>
+      <OfflineNoteContext.Provider value={note}>{children}</OfflineNoteContext.Provider>
+    </SetOfflineNoteContext.Provider>
+  );
+};
+
+/** Adds a short note to the offline banner while the page is shown, like how old its data is. */
+export const SetOfflineNote: React.FC<{ note: string | undefined }> = ({ note }) => {
+  const setNote = useContext(SetOfflineNoteContext);
+  useEffect(() => {
+    setNote(note);
+    return (): void => setNote(undefined);
+  }, [note, setNote]);
+  return <></>;
 };
 
 /**
@@ -44,11 +67,15 @@ const usePublishedBannerHeight = (banner: HTMLDivElement | undefined): void => {
  * hole in the prerendered app shell, and the shell the service worker serves offline never
  * fills that hole.
  */
-export const OfflineBanner: React.FC<{ locale: Locale; className?: string }> = ({
-  locale,
-  className,
-}) => {
+export const OfflineBanner: React.FC<{
+  locale: Locale;
+  className?: string;
+  /** for a page that covers the app's banner with its own; without it, see `SetOfflineNote` */
+  note?: string | undefined;
+}> = ({ locale, className, note }) => {
   const isOnline = useOnlineStatus();
+  const pageNote = useContext(OfflineNoteContext);
+  const shownNote = note ?? pageNote;
   const [banner, setBanner] = useState<HTMLDivElement>();
   // stable, or React would detach and attach the ref, and set the state, on every render
   const bannerReference = useCallback((element: HTMLDivElement | null): void => {
@@ -68,7 +95,11 @@ export const OfflineBanner: React.FC<{ locale: Locale; className?: string }> = (
       )}
     >
       <WifiOff className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-      <span className="text-balance">{offlineText[locale]}</span>
+      {/* the note moves to a line of its own where the two do not fit side by side */}
+      <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3">
+        <span>{offlineText[locale]}</span>
+        {shownNote !== undefined && <span className="tabular-nums">{shownNote}</span>}
+      </span>
     </div>
   );
 };

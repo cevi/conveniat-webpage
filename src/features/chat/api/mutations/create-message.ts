@@ -9,7 +9,12 @@ import { quotedSnippetOf } from '@/features/chat/utils/quoted-snippet';
 import { Ability } from '@/lib/ability';
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
 import { isHelpChatType } from '@/lib/chat-action-permissions';
-import { imageSentText, isImageKeyOfChat } from '@/lib/chat-images';
+import {
+  chatImageDetailsSchema,
+  imageSentText,
+  isImageKeyOfChat,
+  readChatImageDetails,
+} from '@/lib/chat-images';
 import { LARGE_CHAT_THRESHOLD } from '@/lib/chat-shared';
 import { type ChatRealtimeEvent, chatPubSub } from '@/lib/db/chat-pubsub';
 import poolPrisma from '@/lib/db/prisma';
@@ -56,6 +61,8 @@ const sendMessageInputSchema = z.object({
     .enum([MessageType.TEXT_MSG, MessageType.IMAGE_MSG, MessageType.LOCATION_MSG])
     .optional()
     .default(MessageType.TEXT_MSG),
+  // Only with an image. Its phone read them; a wrong size costs the readers a jump, nothing more.
+  image: chatImageDetailsSchema.optional(),
   parentId: z.uuid().optional(),
   quotedMessageId: z.uuid().optional(),
   // Client-generated identity of this message. Sending it makes the mutation idempotent:
@@ -282,7 +289,10 @@ export const createMessage = trpcBaseProcedure
           parentId: alreadyStored.parentId ?? undefined,
           messagePayload:
             alreadyStored.type === MessageType.IMAGE_MSG
-              ? { url: storedPayload.text }
+              ? {
+                  url: storedPayload.text,
+                  ...readChatImageDetails(alreadyStored.contentVersions[0]?.payload),
+                }
               : {
                   text: storedPayload.text,
                   quotedMessageId: storedPayload.quotedMessageId,
@@ -358,7 +368,7 @@ export const createMessage = trpcBaseProcedure
             {
               payload:
                 validatedMessage.type === MessageType.IMAGE_MSG
-                  ? { url: validatedMessage.content }
+                  ? { url: validatedMessage.content, ...validatedMessage.image }
                   : {
                       text: validatedMessage.content,
                       quotedMessageId,
@@ -565,7 +575,7 @@ export const createMessage = trpcBaseProcedure
           createdAt: createdMessage.createdAt,
           messagePayload:
             validatedMessage.type === MessageType.IMAGE_MSG
-              ? { url: validatedMessage.content }
+              ? { url: validatedMessage.content, ...validatedMessage.image }
               : {
                   text: validatedMessage.content,
                   quotedMessageId,
@@ -602,7 +612,7 @@ export const createMessage = trpcBaseProcedure
       parentId: validatedMessage.parentId ?? undefined,
       messagePayload:
         validatedMessage.type === MessageType.IMAGE_MSG
-          ? { url: validatedMessage.content }
+          ? { url: validatedMessage.content, ...validatedMessage.image }
           : {
               text: validatedMessage.content,
               quotedMessageId,

@@ -219,3 +219,144 @@ describe('beforeEmailChangeHook — answers shown for people', () => {
     expect(html).toBe('<div>Hallo Anna, Pioniertechnik: </div>');
   });
 });
+
+/** The one mail of a submission sent in `locale`, with the subject the form builder made. */
+const sentMailIn = async (
+  locale: string | undefined,
+  form: Record<string, unknown>,
+  options: {
+    german?: Record<string, unknown>;
+    subject?: string;
+    html?: string;
+    context?: Record<string, unknown>;
+  } = {},
+): Promise<{ subject: string; html: string }> => {
+  mockPayload.findByID.mockImplementation((query: { locale?: string }) =>
+    Promise.resolve(query.locale === 'de' ? (options.german ?? form) : form),
+  );
+  const email = { to: 'avp@example.com', subject: options.subject, html: options.html ?? '' };
+  await beforeEmailChangeHook([email as FormattedEmail], {
+    req: { locale, context: options.context ?? {} },
+    doc: {
+      id: 'submission-1',
+      form: 'form-1',
+      approvalToken: APPROVAL_TOKEN,
+      submissionData: [{ field: 'tage', value: '2027-07-15 – 2027-07-23' }],
+    },
+  } as unknown as Parameters<typeof beforeEmailChangeHook>[1]);
+  const [[{ data }]] = mockPayload.create.mock.calls as unknown as [
+    [{ data: { subject: string; html: string } }],
+  ];
+  return data;
+};
+
+describe('beforeEmailChangeHook — language of the mail', () => {
+  const PAGE_ID = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+
+  it.each([
+    ['fr', 'fr'],
+    ['en', 'en'],
+    ['de', 'de'],
+    [undefined, 'de'],
+    ['all', 'de'],
+  ])(
+    'reads the form for a request in %s in %s, with German as the fallback',
+    async (sent, read) => {
+      await sentMailIn(sent, formWithMessage('Merci'), { subject: 'Merci' });
+      expect(mockPayload.findByID).toHaveBeenCalledWith(
+        expect.objectContaining({ collection: 'forms', locale: read, fallbackLocale: 'de' }),
+      );
+    },
+  );
+
+  const days = [{ blockType: 'dateSlotSelection', name: 'tage' }];
+  const germanForm = {
+    ...formWithMessage('Danke, {{tage}}', days),
+    emails: [
+      {
+        ...(formWithMessage('Danke, {{tage}}')['emails'] as object[])[0],
+        subject: 'Anmeldung {{tage}}',
+      },
+    ],
+  };
+
+  it('sends the translated subject and message, with the days in that language', async () => {
+    const { subject, html } = await sentMailIn('fr', formWithMessage('Merci, {{tage}}', days), {
+      german: germanForm,
+      subject: 'Ton inscription',
+    });
+    expect(subject).toBe('Ton inscription');
+    expect(html).toContain('Merci, ');
+    expect(html).toContain('9 jours');
+  });
+
+  it.each([undefined, '', "You've received a new message."])(
+    'takes the German subject for a translated message with the subject %p',
+    async (subject) => {
+      const mail = await sentMailIn('fr', formWithMessage('Merci'), {
+        german: germanForm,
+        ...(subject === undefined ? {} : { subject }),
+      });
+      expect(mail.subject).toBe('Anmeldung 2027-07-15 – 2027-07-23');
+      expect(mail.html).toBe('<div>Merci</div>');
+    },
+  );
+
+  it('keeps the subject when the form cannot be read', async () => {
+    const { subject } = await sentMailIn('fr', {}, { subject: 'Ton inscription' });
+    expect(subject).toBe('Ton inscription');
+  });
+
+  it('sends a mail whose message has no translation in German as a whole', async () => {
+    const { subject, html } = await sentMailIn('en', germanForm, {
+      subject: "You've received a new message.",
+    });
+    expect(subject).toBe('Anmeldung 2027-07-15 – 2027-07-23');
+    expect(html).toContain('9 Tage');
+  });
+
+  it('shows the Besuchstag, stored in German, in the language of the mail', async () => {
+    const { html } = await sentMailIn('fr', formWithMessage('{{tag}}, {{hof}}'), {
+      german: germanForm,
+      subject: 'Merci',
+      context: {
+        visitDayPendingVisit: {
+          hofId: undefined,
+          date: '2027-07-28',
+          hofField: 'hof',
+          dayField: 'tag',
+        },
+      },
+    });
+    expect(html).toBe('<div>mercredi, 28 juillet 2027, Sans lien avec un groupe local</div>');
+  });
+
+  it.each([
+    [true, 'https://conveniat27.ch/fr/visites'],
+    [false, 'https://conveniat27.ch/de/besuch'],
+  ])('links a page whose French is published: %s to %s', async (published, url) => {
+    mockPayload.find.mockImplementation(((query: { collection: string; locale?: string }) =>
+      Promise.resolve({
+        docs:
+          query.collection === 'generic-page'
+            ? [
+                {
+                  id: PAGE_ID,
+                  seo: { urlSlug: query.locale === 'fr' ? 'visites' : 'besuch' },
+                  _localized_status: { published: query.locale === 'fr' ? published : true },
+                },
+              ]
+            : [],
+      })) as never);
+    const form = {
+      id: 'form-1',
+      sections: [],
+      emails: [{ message: [{ doc: { relationTo: 'generic-page', value: PAGE_ID } }] }],
+    };
+    const { html } = await sentMailIn('fr', form, {
+      subject: 'Merci',
+      html: `<a href="${PAGE_ID}">Infos</a>`,
+    });
+    expect(html).toBe(`<a href="${url}">Infos</a>`);
+  });
+});

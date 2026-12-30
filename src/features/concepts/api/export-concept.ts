@@ -1,12 +1,11 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { loadConceptFeedback } from '@/features/concepts/api/concept-feedback';
-import { loadConceptItems, questionNumbers } from '@/features/concepts/api/concept-items';
 import { pictureFilename, readPictureFile } from '@/features/concepts/api/concept-pictures';
 import { qrCodeToPng, toPdfPicture } from '@/features/concepts/api/convert-picture';
 import type { PdfPicture } from '@/features/concepts/api/render-concept-pdf';
 import { renderConceptPdf } from '@/features/concepts/api/render-concept-pdf';
 import { CONCEPT_LOCALE, CONCEPT_PATH } from '@/features/concepts/constants';
-import { parseConcept } from '@/features/concepts/markdown/parse-page';
+import { parseConcept, questionNumbers } from '@/features/concepts/markdown/parse-page';
 import type { ConceptViewer } from '@/features/concepts/types';
 import type { ConceptPage } from '@/features/payload-cms/payload-types';
 import { fetchCeviQrCodeSvg } from '@/lib/cevi-qr-code';
@@ -77,10 +76,8 @@ export const exportConceptPdf = async (
 ): Promise<{ data: Buffer; filename: string }> => {
   const url = `${environmentVariables.APP_HOST_URL}${CONCEPT_PATH}/${page.slug}`;
   const parsed = parseConcept(page.topics);
-  // first the feedback, which numbers the questions of a page that was never opened
   const feedback = await loadConceptFeedback(payload, page, viewer);
-  const [items, pictures, qrCode] = await Promise.all([
-    loadConceptItems(payload, page.id),
+  const [pictures, qrCode] = await Promise.all([
     loadPictures(
       payload,
       page.id,
@@ -93,7 +90,7 @@ export const exportConceptPdf = async (
     url,
     publishedAt: page.publishedAt ?? undefined,
     parsed,
-    numbers: questionNumbers(items),
+    numbers: questionNumbers(parsed.questions),
     feedback: withAnswers ? feedback : undefined,
     pictures,
     qrCode,

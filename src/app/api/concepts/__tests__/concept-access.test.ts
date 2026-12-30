@@ -13,6 +13,7 @@ import {
   DuplicateKeyError,
 } from '@/features/concepts/test-support/in-memory-payload';
 import type { ConceptFeedback } from '@/features/concepts/types';
+import { stopText } from '@/features/concepts/utils/history-text';
 import type { ConceptPage } from '@/features/payload-cms/payload-types';
 import type { Context } from '@/trpc/init';
 import { createCallerFactory } from '@/trpc/init';
@@ -40,6 +41,7 @@ const mockEnvironment = {
   CEVIDB_GROUP_REGION_MANAGERS: [],
   CEVIDB_GROUP_EMERGENCY_CENTER: [],
   CEVIDB_GROUP_SAFETY_TEAM: [],
+  CEVIDB_GROUP_INTERNATIONAL_TEAM: [5],
   CEVIDB_GROUP_LVZ: [],
   CEVIDB_GROUP_HELPER_POOL: [],
 };
@@ -253,6 +255,13 @@ describe('who sees a concept page', () => {
     ['somebody without a login', undefined],
   ])('gives %s none of them', async (_, user) => {
     await expect(reads(user)).resolves.toEqual([false, 'FORBIDDEN', 404, 404]);
+  });
+
+  it('opens the pages shared with the Ressort International to it, and no other', async () => {
+    await addPage('international', { audience: ['international-team'] });
+    mockUser = { uuid: 'international', name: 'Finn Beispiel', group_ids: [5] };
+    await expect(hasAccess('international')).resolves.toBe(true);
+    await expect(hasAccess('material')).resolves.toBe(false);
   });
 
   it('is closed to everybody while the feature is off', async () => {
@@ -599,13 +608,17 @@ describe('guest links', () => {
 });
 
 describe('the numbers of the questions', () => {
-  it('stay when questions move, and an archived question keeps its answers', async () => {
+  it('follow the page without a gap, and the answers stay with their question', async () => {
     await as(anna).createEntry({ slug: 'material', target: question('kosten'), text: 'Der Hof' });
+    await as(anna).createEntry({ slug: 'material', target: question('dauer'), text: 'Eine Woche' });
+    const before = await as(anna).getFeedback({ slug: 'material' });
+    expect(before.questions.find(({ key }) => key === 'kosten')?.number).toBe(2);
+
     const topics = [
       {
         key: 'ausleihe',
         markdown:
-          '## Ausleihe\n\n:::frage{#neu}\nNeu?\n:::\n\n:::frage{#kosten}\nWer bezahlt?\n:::\n\n:::frage{#dauer archiviert}\nWie lange?\n:::',
+          '## Ausleihe\n\n:::frage{#dauer archiviert}\nWie lange?\n:::\n\n:::frage{#kosten}\nWer bezahlt?\n:::\n\n:::frage{#neu}\nNeu?\n:::',
       },
     ];
     await mockStore.payload.update({
@@ -616,10 +629,17 @@ describe('the numbers of the questions', () => {
     await syncConceptItems(mockStore.payload, { id: pageId, topics });
     const { questions } = await as(anna).getFeedback({ slug: 'material' });
     expect(questions.map(({ key, number }) => [key, number])).toEqual([
-      ['neu', 3],
-      ['kosten', 2],
+      ['kosten', 1],
+      ['neu', 2],
     ]);
-    expect(questions[1]?.entries).toHaveLength(1);
+    expect(questions[0]?.entries.map(({ text }) => text)).toEqual(['Der Hof']);
+
+    const { stops } = await as(anna).getHistory({ slug: 'material' });
+    const answered = stops.filter(({ event }) => event === 'answered');
+    expect(answered.map((stop) => stopText(stop, 'de'))).toEqual([
+      expect.stringContaining('hat Frage 1 beantwortet'),
+      expect.stringContaining('hat Frage (nicht mehr auf der Seite) beantwortet'),
+    ]);
   });
 });
 

@@ -2,22 +2,37 @@
 
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import { MapPreviewCard, openOnMapText } from '@/components/map/map-preview-card';
+import { CancelledPill } from '@/components/ui/cancelled-pill';
 import { Card } from '@/components/ui/card';
 import { IconTile } from '@/components/ui/icon-tile';
 import { ListRow } from '@/components/ui/list-row';
 import {
   appLinkKey,
   extractAppLinks,
+  nameAppLinks,
   replaceAppLinks,
   type AppLink,
 } from '@/features/chat/components/chat-view/message/utils/app-links';
 import type { MessageTarget } from '@/features/chat/components/chat-view/message/utils/extract-message-targets';
+import { ForumStatePills } from '@/features/chat/components/forum/forum-post-row';
+import { useMapPlaces } from '@/hooks/use-map-places';
+import { forumPostPath, type ForumPostSummary } from '@/lib/forum-shared';
 import { useTRPC, type RouterOutputs } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { cn } from '@/utils/tailwindcss-override';
+import { errorReasonOf } from '@/utils/user-error-message';
 import type { LucideIcon } from 'lucide-react';
-import { Calendar, ChevronRight, Clock, FileText, HandHelping, MapPin } from 'lucide-react';
+import {
+  Calendar,
+  ChevronRight,
+  Clock,
+  FileText,
+  HandHelping,
+  MapPin,
+  MessageCircle,
+} from 'lucide-react';
 import type React from 'react';
 
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,9 +42,10 @@ type CampMapAnnotation =
   | MapAnnotations['campMapAnnotationPoints'][number]
   | MapAnnotations['campMapAnnotationPolygons'][number];
 
-type TargetKind = MessageTarget['kind'];
+type TargetKind = MessageTarget['kind'] | 'forumPost';
 
 interface MapPlace {
+  id?: string | undefined;
   title: string;
   /** One for a marker, several for the outline of an area. */
   coordinates: [number, number][];
@@ -49,6 +65,10 @@ interface KnownTarget {
   place?: MapPlace | undefined;
   /** Its time or place is not what it was when the announcement was sent. */
   hasChanged?: boolean;
+  /** It was cancelled, and still has its page. */
+  isOff?: boolean;
+  /** The forum post, for where it stands. */
+  forumPost?: ForumPostSummary;
 }
 
 const icons: Record<TargetKind, LucideIcon> = {
@@ -56,6 +76,7 @@ const icons: Record<TargetKind, LucideIcon> = {
   page: FileText,
   block: Calendar,
   shift: HandHelping,
+  forumPost: MessageCircle,
 };
 
 const changedText: StaticTranslationString = {
@@ -68,6 +89,24 @@ const pageText: StaticTranslationString = {
   de: 'Auf der Website',
   en: 'On the website',
   fr: 'Sur le site',
+};
+
+const forumPostText: StaticTranslationString = {
+  de: 'Beitrag im Forum',
+  en: 'Post in the forum',
+  fr: 'Publication du forum',
+};
+
+const openForumPostText: StaticTranslationString = {
+  de: 'Im Forum öffnen',
+  en: 'Open in the forum',
+  fr: 'Ouvrir dans le forum',
+};
+
+const goneForumPostText: StaticTranslationString = {
+  de: 'Er wurde gelöscht, oder du siehst ihn nicht.',
+  en: 'It was deleted, or you cannot see it.',
+  fr: 'Elle a été supprimée, ou tu ne peux pas la voir.',
 };
 
 const goneTexts: Record<AppLink['kind'], StaticTranslationString> = {
@@ -117,8 +156,10 @@ const formatSlot = (timeslot: { date: string; time: string }, locale: Locale): s
  */
 const placeOf = (location: unknown): MapPlace | undefined => {
   if (typeof location !== 'object' || location === null || !('title' in location)) return undefined;
-  const { title, geometry, polygonCoordinates } = location as {
+  const { id, title, annotationType, geometry, polygonCoordinates } = location as {
+    id?: string;
     title: unknown;
+    annotationType?: unknown;
     geometry?: unknown;
     polygonCoordinates?: unknown;
   };
@@ -128,10 +169,13 @@ const placeOf = (location: unknown): MapPlace | undefined => {
     return [longitude, latitude];
   });
   return {
+    id,
     title: String(title),
-    coordinates: isCoordinate(geometry)
-      ? [geometry]
-      : outline.filter((entry) => isCoordinate(entry)),
+    // an area carries the default point of the collection beside its outline
+    coordinates:
+      annotationType !== 'polygon' && isCoordinate(geometry)
+        ? [geometry]
+        : outline.filter((entry) => isCoordinate(entry)),
   };
 };
 
@@ -166,18 +210,7 @@ const useLiveTargets = (links: AppLink[], locale: Locale): ((link: AppLink) => L
     .filter(({ kind, id }) => kind === 'shift' && objectIdRegex.test(id))
     .map(({ id }) => id);
 
-  // A chat is no reason to refresh the places: the Karte does that, and the card leads there.
-  const places = useQuery(
-    trpc.map.getMapAnnotations.queryOptions(
-      { locale },
-      {
-        enabled: has('place'),
-        staleTime: Infinity,
-        refetchInterval: false,
-        refetchOnWindowFocus: false,
-      },
-    ),
-  );
+  const places = useMapPlaces(locale, { enabled: has('place') });
   const blocks = useQuery(
     // asks again every two minutes like the programme does, see `makeQueryClient`: the first
     // answer after an edit may still be the old one, and a card must not keep the old time
@@ -220,7 +253,7 @@ const useLiveTargets = (links: AppLink[], locale: Locale): ((link: AppLink) => L
                 ...base,
                 title: annotation.title,
                 lines: [openOnMapText[locale]],
-                place: { title: annotation.title, coordinates, quartier: annotation.quartier },
+                place: { id, title: annotation.title, coordinates, quartier: annotation.quartier },
               },
         isMissing: annotation === undefined && annotations.length > 0,
         updatedAt: places.dataUpdatedAt,
@@ -250,6 +283,7 @@ const useLiveTargets = (links: AppLink[], locale: Locale): ((link: AppLink) => L
         title: data.title,
         lines: [formatSlot({ date, time }, locale), placeName].filter((line) => isLine(line)),
         place,
+        isOff: isCancelled(data),
       },
       facts: {
         date,
@@ -320,8 +354,41 @@ const useKnownTargets = (
   return [...new Map([...linked, ...targets].map((target) => [target.key, target])).values()];
 };
 
+/**
+ * The card of the forum post an announcement points to, from the forum itself: who may not see
+ * the post gets a card without its title, and so does everybody once it is deleted. The query is
+ * the one of the post's own page, which then opens at once, offline as well.
+ */
+const useForumPostTarget = (postId: string | undefined, locale: Locale): KnownTarget[] => {
+  const trpc = useTRPC();
+  const { data: post, error } = useQuery(
+    trpc.forum.getForumPost.queryOptions(
+      { postId: postId ?? '' },
+      {
+        enabled: postId !== undefined,
+        retry: (failureCount, reason) =>
+          errorReasonOf(reason)?.reason !== 'postGone' && failureCount < 3,
+      },
+    ),
+  );
+  if (postId === undefined) return [];
+
+  const base = { key: `forumPost/${postId}`, kind: 'forumPost' as const };
+  // whether the phone still holds a copy does not count once the forum says that it is gone
+  if (errorReasonOf(error)?.reason === 'postGone' || post?.removal?.kind === 'DELETED') {
+    return [{ ...base, title: forumPostText[locale], lines: [goneForumPostText[locale]] }];
+  }
+  const href = forumPostPath(postId);
+  if (post === undefined) {
+    return [{ ...base, href, title: forumPostText[locale], lines: [openForumPostText[locale]] }];
+  }
+  return [
+    { ...base, href, title: post.title, lines: [`Forum · ${post.topicName}`], forumPost: post },
+  ];
+};
+
 const TargetDetails: React.FC<{ target: KnownTarget; locale: Locale }> = ({
-  target: { kind, href, title, lines, hasChanged },
+  target: { kind, href, title, lines, hasChanged, isOff, forumPost },
   locale,
 }) => {
   return (
@@ -336,10 +403,16 @@ const TargetDetails: React.FC<{ target: KnownTarget; locale: Locale }> = ({
             {line}
           </span>
         ))}
+        {isOff === true && <CancelledPill locale={locale} className="mt-1" />}
         {hasChanged === true && (
           <span className="border-tint-line bg-tint mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] leading-4 font-semibold text-green-900">
             <Clock className="h-3 w-3" aria-hidden="true" />
             {changedText[locale]}
+          </span>
+        )}
+        {forumPost !== undefined && (
+          <span className="mt-1 flex flex-wrap gap-1 empty:hidden">
+            <ForumStatePills post={forumPost} locale={locale} compact />
           </span>
         )}
       </span>
@@ -350,10 +423,10 @@ const TargetDetails: React.FC<{ target: KnownTarget; locale: Locale }> = ({
 const TargetRow: React.FC<{ target: KnownTarget; locale: Locale }> = ({ target, locale }) => {
   const content = <TargetDetails target={target} locale={locale} />;
   if (target.href === undefined) {
-    return <div className="bg-quiet flex min-h-14 items-center px-3 py-2.5">{content}</div>;
+    return <div className="bg-quiet flex min-h-14 items-center px-3.5 py-2.5">{content}</div>;
   }
   return (
-    <ListRow href={target.href} draggable={false} className="px-3">
+    <ListRow href={target.href} draggable={false} className="px-3.5">
       {content}
       <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
     </ListRow>
@@ -361,10 +434,14 @@ const TargetRow: React.FC<{ target: KnownTarget; locale: Locale }> = ({ target, 
 };
 
 /** One target with a picture of the map where its place is known; several as rows of one card. */
-const TargetCards: React.FC<{ targets: KnownTarget[]; locale: Locale }> = ({ targets, locale }) => {
+const TargetCards: React.FC<{
+  targets: KnownTarget[];
+  locale: Locale;
+  className?: string | undefined;
+}> = ({ targets, locale, className }) => {
   const [first] = targets;
   const rows = (
-    <Card divided>
+    <Card divided {...(className === undefined ? {} : { className })}>
       {targets.map((target) => (
         <TargetRow key={target.key} target={target} locale={locale} />
       ))}
@@ -372,12 +449,13 @@ const TargetCards: React.FC<{ targets: KnownTarget[]; locale: Locale }> = ({ tar
   );
   if (targets.length !== 1 || first?.place === undefined || first.href === undefined) return rows;
 
-  const { title, coordinates, quartier } = first.place;
+  const { id: placeId, title, coordinates, quartier } = first.place;
   if (coordinates.length === 0) return rows;
   const isPlace = first.kind === 'place';
   return (
     <MapPreviewCard
       title={title}
+      placeId={placeId}
       pinLabel={title}
       href={first.href}
       coordinates={coordinates}
@@ -385,6 +463,7 @@ const TargetCards: React.FC<{ targets: KnownTarget[]; locale: Locale }> = ({ tar
       locale={locale}
       // a block and a shift say all they have to without the map
       unavailableFallback={isPlace ? undefined : rows}
+      className={className}
     >
       {isPlace ? undefined : <TargetDetails target={first} locale={locale} />}
     </MapPreviewCard>
@@ -395,26 +474,35 @@ interface AppLinkContentProperties {
   text: string;
   /** What an announcement points to besides the links in its text. */
   targets?: MessageTarget[];
+  /** The forum post an announcement points to. */
+  forumPostId?: string | undefined;
   /** When the announcement was sent. */
   sentAt?: Date;
   locale: Locale;
-  /** Draws the text, which is without the addresses that the cards below it show. */
-  renderText: (text: string, hasCards: boolean) => React.ReactNode;
-  /** The box of the cards, like how far they reach into the padding around the text. */
-  cardsClassName?: string;
+  /**
+   * Lays out the text and the cards. The text is without the addresses that the cards show, so it
+   * may be empty. `renderCards` is missing when there are none; it takes the look of the card.
+   */
+  children: (
+    text: string,
+    renderCards?: (cardClassName?: string) => React.ReactNode,
+  ) => React.ReactNode;
 }
 
 const LinkedText: React.FC<AppLinkContentProperties & { links: AppLink[] }> = ({
   text,
   links,
   targets: stored = [],
+  forumPostId,
   sentAt,
   locale,
-  renderText,
-  cardsClassName,
+  children,
 }) => {
-  const targets = useKnownTargets(links, stored, sentAt, locale);
-  if (targets.length === 0) return <>{renderText(text, false)}</>;
+  const targets = [
+    ...useKnownTargets(links, stored, sentAt, locale),
+    ...useForumPostTarget(forumPostId, locale),
+  ];
+  if (targets.length === 0) return <>{children(text)}</>;
 
   const remainingText = replaceAppLinks(
     text,
@@ -422,31 +510,72 @@ const LinkedText: React.FC<AppLinkContentProperties & { links: AppLink[] }> = ({
   );
   return (
     <>
-      {remainingText !== '' && renderText(remainingText, true)}
-      <div
-        className={cn(remainingText !== '' && 'mt-2', cardsClassName)}
-        // the bubble would otherwise toggle its time
-        onClick={(event) => event.stopPropagation()}
-      >
-        <TargetCards targets={targets} locale={locale} />
-      </div>
+      {children(remainingText, (cardClassName) => (
+        // the message around it would otherwise toggle its time
+        <div onClick={(event) => event.stopPropagation()}>
+          <TargetCards targets={targets} locale={locale} className={cardClassName} />
+        </div>
+      ))}
     </>
   );
 };
 
 /**
- * A text with a card below it for the places, programme blocks and shifts it links to, and
+ * A text with a card for the places, programme blocks and shifts it links to, and
  * for what an announcement points to. A link whose target is not known, because it was deleted or
  * is not loaded, stays the link it is.
  */
 export const AppLinkContent: React.FC<AppLinkContentProperties> = (properties) => {
-  const { text, targets = [], renderText } = properties;
+  const { text, targets = [], forumPostId, children } = properties;
   const links = extractAppLinks(text);
-  if (links.length === 0 && targets.length === 0) return <>{renderText(text, false)}</>;
+  if (links.length === 0 && targets.length === 0 && forumPostId === undefined)
+    return <>{children(text)}</>;
   return (
     // a card that fails leaves the text readable
-    <SafeErrorBoundary fallback={<>{renderText(text, false)}</>}>
+    <SafeErrorBoundary fallback={<>{children(text)}</>}>
       <LinkedText {...properties} links={links} />
+    </SafeErrorBoundary>
+  );
+};
+
+interface AppLinkNamesProperties {
+  text: string;
+  locale: Locale;
+  /**
+   * Draws the text. `target` is there when the text is one link and nothing else: its icon, and
+   * for a block or a shift when it takes place.
+   */
+  children: (
+    text: string,
+    target?: { icon: LucideIcon; slot: string | undefined },
+  ) => React.ReactNode;
+}
+
+const NamedText: React.FC<AppLinkNamesProperties & { links: AppLink[] }> = ({
+  text,
+  links,
+  locale,
+  children,
+}) => {
+  const targets = useKnownTargets(links, [], undefined, locale);
+  const namedText = nameAppLinks(text, new Map(targets.map(({ key, title }) => [key, title])));
+  const [first] = targets;
+  if (first?.title !== namedText.trim()) return <>{children(namedText)}</>;
+  const slot = first.kind === 'place' ? undefined : first.lines[0];
+  return <>{children(namedText, { icon: icons[first.kind], slot })}</>;
+};
+
+/**
+ * A short text, like a quote, with the names of the places, programme blocks and shifts it links
+ * to. A link whose target is not known stays the address it is.
+ */
+export const AppLinkNames: React.FC<AppLinkNamesProperties> = (properties) => {
+  const { text, children } = properties;
+  const links = extractAppLinks(text);
+  if (links.length === 0) return <>{children(text)}</>;
+  return (
+    <SafeErrorBoundary fallback={<>{children(text)}</>}>
+      <NamedText {...properties} links={links} />
     </SafeErrorBoundary>
   );
 };

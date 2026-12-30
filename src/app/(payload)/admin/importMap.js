@@ -51,15 +51,20 @@ import { ChannelMembersField as ChannelMembersField_c78b486620e7ec961b30b14fcca8
 import { default as default_379fbdd236b0270dfb0ea39792c526a1 } from '@/features/payload-cms/payload-cms/components/forum/open-topic-in-app'
 import { AnnouncementPushSummaryField as AnnouncementPushSummaryField_52ba1255fb8c04822ec73339cebef801 } from '@/features/payload-cms/payload-cms/components/announcement-push-summary'
 import { AnnouncementTranslateMissingLanguages as AnnouncementTranslateMissingLanguages_1519d81df2f98fe32884c13868eadfc1 } from '@/features/payload-cms/payload-cms/components/announcement-translate-missing-languages'
+import { ForumPostField as ForumPostField_90c716034d9150d82d94d13bedad158e } from '@/features/payload-cms/payload-cms/components/announcement-forum-post/forum-post-field'
 import { PushAudiencePreview as PushAudiencePreview_128f6c7297d19181a4cb695aacd33e3b } from '@/features/payload-cms/payload-cms/components/chat-channel/push-audience-preview'
 import { default as default_5e6e3bcc43a18e826de12d19a3b1de10 } from '@/features/payload-cms/payload-cms/components/fields/icon-select-field'
 import { default as default_4c4fde438445a819805cfbe983551661 } from '@/features/payload-cms/payload-cms/shared-fields/map-polygon/map-polygon-field'
+import { EntryCancelledCell as EntryCancelledCell_5f55ffc54c537d9e583cb3e7bfb28144 } from '@/features/payload-cms/payload-cms/components/entry-cancelled-cell'
+import { EntryCancellationField as EntryCancellationField_24f58457a216b4f611e658ff9a1ab741 } from '@/features/payload-cms/payload-cms/components/entry-cancellation'
 import { BlocksFeatureClient as BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { ParticipantsAdminUI as ParticipantsAdminUI_6073fbd2f4ec389b3079bf8bb78b9c59 } from '@/features/payload-cms/payload-cms/components/participants-admin-ui/participants-admin-ui'
 import { StoryLinksField as StoryLinksField_073dd66750933fe145f6d6173c913e10 } from '@/features/story/payload-cms/components/story-links-field'
 import { default as default_8b164d24e43c08886430864e5953a5d7 } from '@/features/payload-cms/payload-cms/components/timeslot-cell'
 import { default as default_9a47e1efa5ebe7e17cc6bea1c1b3bad9 } from '@/features/payload-cms/payload-cms/components/filled-status/filled-status-cell'
 import { CampScheduleOrganiserExport as CampScheduleOrganiserExport_2f5bf8d677cca7cfe25e44ae3a73b945 } from '@/features/payload-cms/payload-cms/components/camp-schedule-organiser-export'
+import { EntryCancellationMenuItem as EntryCancellationMenuItem_24f58457a216b4f611e658ff9a1ab741 } from '@/features/payload-cms/payload-cms/components/entry-cancellation'
+import { EntryMoveSaveButton as EntryMoveSaveButton_fccac5748ba68d9ac19b21541cf843aa } from '@/features/payload-cms/payload-cms/components/entry-move-save-button'
 import { default as default_1e95e18ff98032b69bda4bd8327a52ac } from '@/features/payload-cms/payload-cms/components/pdf-report-generator-ui'
 import { HelperShiftCopyDrawer as HelperShiftCopyDrawer_de17d464a146566851b994a48e3927cb } from '@/features/payload-cms/payload-cms/components/helper-shift-copy-drawer'
 import { HelperShiftParticipationExport as HelperShiftParticipationExport_89d83a7906586cd6985566aeea8b4a8d } from '@/features/payload-cms/payload-cms/components/helper-shift-participation-export'
@@ -227,15 +232,20 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/components/forum/open-topic-in-app#default": default_379fbdd236b0270dfb0ea39792c526a1,
   "@/features/payload-cms/payload-cms/components/announcement-push-summary#AnnouncementPushSummaryField": AnnouncementPushSummaryField_52ba1255fb8c04822ec73339cebef801,
   "@/features/payload-cms/payload-cms/components/announcement-translate-missing-languages#AnnouncementTranslateMissingLanguages": AnnouncementTranslateMissingLanguages_1519d81df2f98fe32884c13868eadfc1,
+  "@/features/payload-cms/payload-cms/components/announcement-forum-post/forum-post-field#ForumPostField": ForumPostField_90c716034d9150d82d94d13bedad158e,
   "@/features/payload-cms/payload-cms/components/chat-channel/push-audience-preview#PushAudiencePreview": PushAudiencePreview_128f6c7297d19181a4cb695aacd33e3b,
   "@/features/payload-cms/payload-cms/components/fields/icon-select-field#default": default_5e6e3bcc43a18e826de12d19a3b1de10,
   "@/features/payload-cms/payload-cms/shared-fields/map-polygon/map-polygon-field#default": default_4c4fde438445a819805cfbe983551661,
+  "@/features/payload-cms/payload-cms/components/entry-cancelled-cell#EntryCancelledCell": EntryCancelledCell_5f55ffc54c537d9e583cb3e7bfb28144,
+  "@/features/payload-cms/payload-cms/components/entry-cancellation#EntryCancellationField": EntryCancellationField_24f58457a216b4f611e658ff9a1ab741,
   "@payloadcms/richtext-lexical/client#BlocksFeatureClient": BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@/features/payload-cms/payload-cms/components/participants-admin-ui/participants-admin-ui#ParticipantsAdminUI": ParticipantsAdminUI_6073fbd2f4ec389b3079bf8bb78b9c59,
   "@/features/story/payload-cms/components/story-links-field#StoryLinksField": StoryLinksField_073dd66750933fe145f6d6173c913e10,
   "@/features/payload-cms/payload-cms/components/timeslot-cell#default": default_8b164d24e43c08886430864e5953a5d7,
   "@/features/payload-cms/payload-cms/components/filled-status/filled-status-cell#default": default_9a47e1efa5ebe7e17cc6bea1c1b3bad9,
   "@/features/payload-cms/payload-cms/components/camp-schedule-organiser-export#CampScheduleOrganiserExport": CampScheduleOrganiserExport_2f5bf8d677cca7cfe25e44ae3a73b945,
+  "@/features/payload-cms/payload-cms/components/entry-cancellation#EntryCancellationMenuItem": EntryCancellationMenuItem_24f58457a216b4f611e658ff9a1ab741,
+  "@/features/payload-cms/payload-cms/components/entry-move-save-button#EntryMoveSaveButton": EntryMoveSaveButton_fccac5748ba68d9ac19b21541cf843aa,
   "@/features/payload-cms/payload-cms/components/pdf-report-generator-ui#default": default_1e95e18ff98032b69bda4bd8327a52ac,
   "@/features/payload-cms/payload-cms/components/helper-shift-copy-drawer#HelperShiftCopyDrawer": HelperShiftCopyDrawer_de17d464a146566851b994a48e3927cb,
   "@/features/payload-cms/payload-cms/components/helper-shift-participation-export#HelperShiftParticipationExport": HelperShiftParticipationExport_89d83a7906586cd6985566aeea8b4a8d,

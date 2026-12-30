@@ -14,6 +14,7 @@ import { composerHrefFor, type NearbyAnnotation } from '@/features/map/utils/nea
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useToggleForumLike } from '@/hooks/use-toggle-forum-like';
 import { FORUM_LIKE_EMOJI, forumStatusLabel, type ForumPostSummary } from '@/lib/forum-shared';
+import { problemReportText } from '@/lib/problem-report-texts';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
@@ -85,9 +86,9 @@ const ForumSpotActions: React.FC<{
   return (
     <>
       <Button asChild variant="primary" size="touch" className="w-full [&_svg]:size-5">
-        <Link href={composerHrefFor(spot, annotation, topicId)} onClick={onLeave}>
+        <Link href={composerHrefFor(spot, annotation, topicId, { report: true })} onClick={onLeave}>
           <Plus aria-hidden="true" />
-          {forumMapText.reportIssue[locale]}
+          {problemReportText.title[locale]}
         </Link>
       </Button>
       {takesPrivate && (

@@ -2,11 +2,14 @@
 import { Button } from '@/components/ui/buttons/button';
 import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ImageLoadFailed } from '@/components/ui/image-load-failed';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
+import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toast';
 import { photoContestErrorTexts } from '@/features/photo-contest/error-texts';
 import { useAuthStatus } from '@/hooks/use-auth-status';
+import { useImageLoad } from '@/hooks/use-image-load';
 import { useLogin } from '@/hooks/use-login';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -164,6 +167,11 @@ const translations = {
     en: 'The photos will appear here as soon as they are released.',
     fr: 'Les photos apparaîtront ici dès qu’elles seront publiées.',
   },
+  loading: {
+    de: 'Wettbewerb wird geladen',
+    en: 'Loading the contest',
+    fr: 'Chargement du concours',
+  },
   noContestsTitle: {
     de: 'Kein Wettbewerb aktiv',
     en: 'No contest running',
@@ -218,6 +226,93 @@ const statusBadgeClassName: Record<ContestStatus, string> = {
   ACTIVE: 'bg-tint text-green-900',
   CLOSED_HIDDEN: 'bg-chip text-green-900',
   CLOSED: 'bg-tint text-green-900',
+};
+
+/** The contest while it loads, in its layout: the intro card and the first photo. */
+const ContestSkeleton: React.FC<{ label: string }> = ({ label }) => (
+  <div role="status">
+    <span className="sr-only">{label}</span>
+    <div className="border-line rounded-[14px] border bg-white p-4">
+      <Skeleton className="h-3 w-28" />
+      <Skeleton className="mt-2 h-8 w-56" />
+      <Skeleton className="mt-3 h-4 w-full" />
+      <Skeleton className="mt-2 h-4 w-2/3" />
+      <Skeleton className="mt-4 h-14 w-full rounded-xl" />
+    </div>
+    <div className="border-line mt-4 overflow-hidden rounded-[14px] border bg-white">
+      <Skeleton className="aspect-[4/3] w-full rounded-none" />
+      <div className="px-4 py-3">
+        <Skeleton className="h-11 w-40" />
+      </div>
+    </div>
+  </div>
+);
+
+/** A photo of the gallery, or its place while it loads and when it could not be loaded. */
+const ContestPhoto: React.FC<{
+  url: string;
+  alt: string;
+  locale: Locale;
+  onOpen: () => void;
+}> = ({ url, alt, locale, onOpen }) => {
+  const photo = useImageLoad(url);
+  if (photo.status === 'failed') {
+    return (
+      <ImageLoadFailed onRetry={photo.retry} locale={locale} className="aspect-[4/3] w-full" />
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        'bg-quiet block w-full cursor-zoom-in',
+        photo.status === 'loading' && 'motion-safe:animate-pulse',
+      )}
+    >
+      <Image
+        src={url}
+        alt={alt}
+        width={1200}
+        height={900}
+        sizes="(max-width: 768px) 100vw, 768px"
+        className="h-auto w-full object-cover"
+        onLoad={photo.handleLoad}
+        onError={photo.handleError}
+      />
+    </button>
+  );
+};
+
+/** The photo across the whole screen, on the dark backdrop of the lightbox. */
+const LightboxPhoto: React.FC<{ url: string; locale: Locale }> = ({ url, locale }) => {
+  const photo = useImageLoad(url);
+  if (photo.status === 'failed') {
+    return (
+      <ImageLoadFailed
+        onRetry={photo.retry}
+        locale={locale}
+        onDark
+        className="aspect-[4/3] w-full max-w-md rounded-[14px]"
+      />
+    );
+  }
+  return (
+    <div className="relative flex h-full max-h-[85vh] w-full max-w-4xl items-center justify-center">
+      {photo.status === 'loading' && (
+        <Loader2 className="size-8 animate-spin text-white" aria-hidden="true" />
+      )}
+      <Image
+        src={url}
+        alt=""
+        fill
+        unoptimized
+        className="object-contain"
+        onLoad={photo.handleLoad}
+        onError={photo.handleError}
+      />
+    </div>
+  );
 };
 
 interface PhotoContestViewProperties {
@@ -561,35 +656,29 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
                   isVoted ? 'border-conveniat-green ring-conveniat-green ring-1' : 'border-line',
                 )}
               >
-                <button
-                  type="button"
-                  onClick={() => setSelectedImage(image.imageUrl)}
-                  className="bg-quiet relative block w-full cursor-zoom-in"
-                >
-                  <Image
-                    src={image.imageUrl}
+                <div className="relative">
+                  <ContestPhoto
+                    url={image.imageUrl}
                     alt={image.title ?? t('photoAlt', { n: rank })}
-                    width={1200}
-                    height={900}
-                    sizes="(max-width: 768px) 100vw, 768px"
-                    className="h-auto w-full object-cover"
+                    locale={locale}
+                    onOpen={() => setSelectedImage(image.imageUrl)}
                   />
 
                   {/* The voted marker is the loudest thing on the card on purpose. */}
                   {isVoted && (
-                    <span className="bg-conveniat-green absolute top-3 right-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold text-white shadow-md">
+                    <span className="bg-conveniat-green pointer-events-none absolute top-3 right-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold text-white shadow-md">
                       <Heart className="size-4 fill-current" />
                       {myPoints}
                     </span>
                   )}
 
                   {showResults && rank <= 3 && (
-                    <span className="absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-sm font-bold text-green-900 shadow-md backdrop-blur-xs">
+                    <span className="pointer-events-none absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-sm font-bold text-green-900 shadow-md backdrop-blur-xs">
                       <Trophy className="size-4" />
                       {t('rank', { n: rank })}
                     </span>
                   )}
-                </button>
+                </div>
 
                 {/* ---- Card footer ---- */}
                 <div
@@ -687,6 +776,10 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
         <QueryUnavailable query={missingQuery} errorTitle={t('loadFailedTitle')} locale={locale} />
       )}
 
+      {!isEverythingLoaded && missingQuery === undefined && contest === undefined && (
+        <ContestSkeleton label={t('loading')} />
+      )}
+
       {isEverythingLoaded && missingQuery === undefined && contest === undefined && (
         <EmptyState icon={Trophy} title={t('noContestsTitle')} description={t('noContestsBody')} />
       )}
@@ -731,9 +824,7 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
           >
             <X className="size-6" />
           </button>
-          <div className="relative h-full max-h-[85vh] w-full max-w-4xl">
-            <Image src={selectedImage} alt="" fill unoptimized className="object-contain" />
-          </div>
+          <LightboxPhoto url={selectedImage} locale={locale} />
         </div>
       )}
     </div>

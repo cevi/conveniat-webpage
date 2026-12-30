@@ -224,7 +224,7 @@ describe('ScheduleList', () => {
     expect(onToggleStar).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Ja, entfernen' }));
     expect(onToggleStar).toHaveBeenCalledWith('Ballspiele');
-    expect(setReminder).toHaveBeenCalledWith(false, expect.anything());
+    expect(setReminder).toHaveBeenCalledWith(false);
     isReminderOn = false;
   });
 
@@ -235,5 +235,51 @@ describe('ScheduleList', () => {
     });
 
     expect(screen.getByRole('button', { pressed: true })).toBeDisabled();
+  });
+
+  describe('with a cancelled block', () => {
+    const cancelledAt = '2027-07-24T08:00:00.000Z';
+
+    it('keeps it in its place, marked, with its page but without the enrolment', () => {
+      renderList(
+        [
+          entry('Schnitzen', '10:00 - 11:30', { kind: 'program', enable_enrolment: true }),
+          entry('Ballspiele', '14:00 - 15:00', {
+            kind: 'program',
+            enable_enrolment: true,
+            cancelledAt,
+          }),
+        ],
+        { now: { dayKey: '2027-07-25', minutes: 14 * 60 + 10 } },
+      );
+
+      expect(screen.getByRole('link', { name: /Ballspiele/ })).toHaveTextContent('Abgesagt');
+      expect(screen.getByRole('link', { name: /Schnitzen/ })).not.toHaveTextContent('Abgesagt');
+      expect(screen.getAllByText('Anmelden')).toHaveLength(1);
+      expect(screen.queryByText(/Läuft/)).toBeNull();
+    });
+
+    it('marks only the slot that is cancelled when others take place', () => {
+      renderList(
+        [
+          entry('a', '14:00 - 15:00', {
+            title: 'Ballspiele',
+            kind: 'program',
+            quartiere: [q(1)] as never,
+            cancelledAt,
+          }),
+          entry('b', '15:00 - 16:00', {
+            title: 'Ballspiele',
+            kind: 'program',
+            quartiere: [q(2)] as never,
+          }),
+        ],
+        { groupSlots: true },
+      );
+
+      expect(screen.getAllByText('Abgesagt')).toHaveLength(1);
+      expect(screen.getByRole('link', { name: /14:00–15:00/ })).toHaveTextContent('Abgesagt');
+      expect(screen.getByRole('link', { name: /15:00–16:00/ })).not.toHaveTextContent('Abgesagt');
+    });
   });
 });

@@ -105,7 +105,7 @@ describe('ScheduleStatusProvider and the computed isEnrolled', () => {
     );
 
     // the restored `isEnrolled: true` must not leak onto the screen while the enrolments load
-    expect(screen.getByTestId('enrolled')).toHaveTextContent('false');
+    expect(screen.getByTestId('enrolled')).toHaveTextContent('none');
     await waitFor(() => expect(screen.getByTestId('enrolled')).toHaveTextContent('false'));
   });
 });

@@ -2,13 +2,21 @@
 import { SubpageHeader } from '@/components/header/subpage-header';
 import { textInputClassName } from '@/components/ui/field';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
+import { toast } from '@/components/ui/toast';
+import { clearDraft, readDraft, saveDraft } from '@/features/chat/components/forum/composer-draft';
 import { forumKindExplain, forumText } from '@/features/chat/components/forum/forum-texts';
-import { prepareChatImage } from '@/features/chat/utils/prepare-chat-image';
+import {
+  type PickedLocation,
+  toPostLocation,
+  useComposerLocation,
+} from '@/features/chat/components/forum/use-composer-location';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useIsShown } from '@/hooks/use-is-shown';
 import { useOnlineStatus } from '@/hooks/use-online-status';
+import { usePublishForumPost } from '@/hooks/use-publish-forum-post';
 import { useToggleForumLike } from '@/hooks/use-toggle-forum-like';
-import { CHAT_IMAGE_MAX_BYTES, isChatImageContentType } from '@/lib/chat-images';
+import { isChatImageContentType } from '@/lib/chat-images';
 import { forumErrorTexts } from '@/lib/forum-error-texts';
 import {
   FORUM_LIKE_EMOJI,
@@ -29,79 +37,11 @@ import { userErrorMessage } from '@/utils/user-error-message';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Camera, ImageIcon, Loader2, Lock, MapPin, Search, ThumbsUp, Users, X } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import type React from 'react';
-import { useState } from 'react';
+import { startTransition, useState } from 'react';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-
-interface PickedLocation {
-  longitude: number;
-  latitude: number;
-  annotationId?: string;
-  label?: string;
-}
-
-/** The place the map handed over in the URL, see the map's "Hier etwas melden". */
-const locationFromParameters = (parameters: URLSearchParams): PickedLocation | undefined => {
-  const longitude = Number(parameters.get('lng'));
-  const latitude = Number(parameters.get('lat'));
-  if (!Number.isFinite(longitude) || !Number.isFinite(latitude) || parameters.get('lng') === null) {
-    return undefined;
-  }
-  const annotationId = parameters.get('annotation') ?? undefined;
-  const label = parameters.get('label') ?? undefined;
-  return {
-    longitude,
-    latitude,
-    ...(annotationId === undefined ? {} : { annotationId }),
-    ...(label === undefined ? {} : { label }),
-  };
-};
-
-const DRAFT_KEY = 'conveniat:forum-composer-draft';
-
-interface ComposerDraft {
-  title: string;
-  text: string;
-  topicId?: string | undefined;
-}
-
-/**
- * The title and text while the map is open to pick a spot: picking leaves this page, and coming
- * back must not cost what was typed. Kept for the tab only; publishing clears it. Photos are not
- * kept, their previews live in this page.
- */
-const readDraft = (): ComposerDraft | undefined => {
-  try {
-    const raw = sessionStorage.getItem(DRAFT_KEY);
-    if (raw === null) return undefined;
-    const draft = JSON.parse(raw) as Partial<ComposerDraft>;
-    return {
-      title: typeof draft.title === 'string' ? draft.title : '',
-      text: typeof draft.text === 'string' ? draft.text : '',
-      topicId: typeof draft.topicId === 'string' ? draft.topicId : undefined,
-    };
-  } catch {
-    return undefined;
-  }
-};
-
-const saveDraft = (draft: ComposerDraft): void => {
-  try {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-  } catch {
-    // storage blocked: the draft is lost on the way to the map
-  }
-};
-
-const clearDraft = (): void => {
-  try {
-    sessionStorage.removeItem(DRAFT_KEY);
-  } catch {
-    // nothing to clear
-  }
-};
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 /** How long the typing pauses before the composer looks for posts that say the same. */
 const SUGGESTION_DEBOUNCE_MS = 300;
@@ -117,17 +57,21 @@ interface PickedImage {
  * already say the same are shown first, each with "Ich auch": a like there is worth more than a
  * second post the Zentrale has to read.
  */
-export const ForumComposer: React.FC = () => {
+export const ForumComposer: React.FC<{
+  /** the address the post is written at */
+  parameters: URLSearchParams;
+  /** the post is out */
+  onSent: () => void;
+}> = ({ parameters, onSent }) => {
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const router = useRouter();
-  const parameters = useSearchParams();
+  const isShown = useIsShown();
   const isOnline = useOnlineStatus();
-  const queryClient = useQueryClient();
 
   const topics = useQuery(trpc.forum.getForumTopicList.queryOptions({}));
   const settings = useQuery(trpc.forum.getForumSettings.queryOptions({}));
-  const [draft] = useState(readDraft);
+  const [draft] = useState(() => readDraft(parameters));
   const [chosenTopicId, setChosenTopicId] = useState<string | undefined>(
     parameters.get('topic') ?? draft?.topicId,
   );
@@ -138,18 +82,7 @@ export const ForumComposer: React.FC = () => {
     draft?.title ?? parameters.get('title')?.slice(0, FORUM_TITLE_MAX_LENGTH) ?? '',
   );
   const [text, setText] = useState(draft?.text ?? '');
-  const [location, setLocation] = useState(() => locationFromParameters(parameters));
-  // The composer stays mounted while the map is open to pick a spot, so the spot the picker
-  // hands back in the address arrives as a change, not as a new page: take it then.
-  const spotParameters = ['lng', 'lat', 'annotation', 'label']
-    .map((name) => parameters.get(name) ?? '')
-    .join('|');
-  const [handledSpot, setHandledSpot] = useState(spotParameters);
-  if (handledSpot !== spotParameters) {
-    setHandledSpot(spotParameters);
-    const handedBack = locationFromParameters(parameters);
-    if (handedBack !== undefined) setLocation(handedBack);
-  }
+  const [location, setLocation] = useComposerLocation(parameters);
   // the spot just removed, for "Rückgängig" right after
   const [removedLocation, setRemovedLocation] = useState<PickedLocation | undefined>();
   if (location !== undefined && removedLocation !== undefined) setRemovedLocation(undefined);
@@ -206,48 +139,17 @@ export const ForumComposer: React.FC = () => {
     ),
   );
   const like = useToggleForumLike();
-  const uploadUrl = useMutation(trpc.chat.getUploadUrl.mutationOptions());
-  const create = useMutation(trpc.forum.createForumPost.mutationOptions());
+  const publishPost = usePublishForumPost();
   const openConversation = useMutation(trpc.forum.openForumConversation.mutationOptions());
 
   const addImage = (file: File | undefined): void => {
     if (file === undefined) return;
-    // HEIC is converted on upload, see `uploadImagesTo`
+    // HEIC is converted on upload, see `usePublishForumPost`
     if (!isChatImageContentType(file.type) && !isHeicFile(file)) {
       setError(forumText.changeFailed[locale]);
       return;
     }
     setImages((previous) => [...previous, { file, preview: URL.createObjectURL(file) }]);
-  };
-
-  /**
-   * Uploads the picked photos into the topic of the post, by their keys. Each goes as the JPEG
-   * the chat sends, see `prepareChatImage`: the URL is signed for an exact type and length, and
-   * the bucket refused the photos iPad Safari handed over as picked with 403 every time, while
-   * the encoded copy is a blob in memory whose length is the one signed. It is also a few
-   * hundred kilobytes instead of a full-size photo, and carries no location.
-   */
-  const uploadImagesTo = async (chatId: string): Promise<string[]> => {
-    const keys: string[] = [];
-    for (const { file } of images) {
-      const image = await prepareChatImage(file);
-      if (!isChatImageContentType(image.type) || image.size > CHAT_IMAGE_MAX_BYTES) {
-        throw new Error(`Image not uploadable: ${image.type}, ${String(image.size)} bytes`);
-      }
-      const { url, key } = await uploadUrl.mutateAsync({
-        chatId,
-        contentType: image.type,
-        contentLength: image.size,
-      });
-      const response = await fetch(url, {
-        method: 'PUT',
-        body: image,
-        headers: { 'Content-Type': image.type },
-      });
-      if (!response.ok) throw new Error(`Upload to S3 failed with ${String(response.status)}`);
-      keys.push(key);
-    }
-    return keys;
   };
 
   /**
@@ -266,32 +168,27 @@ export const ForumComposer: React.FC = () => {
           })
         : undefined;
       const targetChatId = conversation?.chatId ?? topicId;
-      const keys = await uploadImagesTo(targetChatId);
-      const { id } = await create.mutateAsync({
+      const { id } = await publishPost({
         topicId: targetChatId,
         postId,
         kind,
         title: title.trim(),
         text: text.trim(),
-        images: keys,
-        ...(location === undefined
-          ? {}
-          : {
-              location: {
-                longitude: location.longitude,
-                latitude: location.latitude,
-                ...(location.annotationId === undefined
-                  ? {}
-                  : { annotationId: location.annotationId }),
-              },
-            }),
+        photos: images.map(({ file }) => file),
+        ...(location === undefined ? {} : { location: toPostLocation(location) }),
       });
       clearDraft();
-      void queryClient.invalidateQueries(trpc.forum.pathFilter());
-      router.replace(`/app/forum/${id}`);
+      startTransition(() => {
+        // whoever left meanwhile stays where they are, and hears of it there
+        if (isShown()) router.replace(`/app/forum/${id}`);
+        else toast.success(forumText.sent[locale], { description: title.trim() });
+        onSent();
+      });
     } catch (error_) {
       console.error('Failed to publish the forum post:', error_);
-      setError(userErrorMessage(error_, locale, forumErrorTexts, forumText.changeFailed));
+      const message = userErrorMessage(error_, locale, forumErrorTexts, forumText.changeFailed);
+      setError(message);
+      if (!isShown()) toast.error(message, { description: title.trim() });
     } finally {
       setIsBusy(false);
     }
@@ -307,7 +204,7 @@ export const ForumComposer: React.FC = () => {
       ? {}
       : { lng: location.longitude.toFixed(6), lat: location.latitude.toFixed(6) }),
   }).toString()}`;
-  const keepDraft = (): void => saveDraft({ title, text, topicId });
+  const keepDraft = (): void => saveDraft({ title, text, topicId, address: parameters.toString() });
   const canPublish = isOnline && title.trim() !== '' && !isBusy && topicId !== undefined;
   const matching = (suggestions.data ?? []).slice(0, 3);
   let publishHint = forumText.publishHint;

@@ -200,7 +200,7 @@ describe('enqueuePushNotification', () => {
     const result = await enqueuePushNotification(push);
     await drainPushQueue('urgent');
 
-    expect(result).toEqual({ notificationId: 'notification-1', deliveries: 3 });
+    expect(result).toEqual({ notificationId: 'notification-1', deliveries: 3, people: 2 });
     const rows = (
       (mockLogCreateMany.mock.calls as unknown[][])[0]?.[0] as { data: Record<string, unknown>[] }
     ).data;
@@ -267,7 +267,7 @@ describe('enqueuePushNotification', () => {
 
     const result = await enqueuePushNotification(push);
 
-    expect(result).toEqual({ notificationId: 'notification-1', deliveries: 2 });
+    expect(result).toEqual({ notificationId: 'notification-1', deliveries: 2, people: 2 });
     const rows = (
       (mockLogCreateMany.mock.calls as unknown[][])[0]?.[0] as { data: Record<string, unknown>[] }
     ).data;
@@ -335,7 +335,7 @@ describe('enqueuePushNotification', () => {
 
     const result = await enqueuePushNotification(push);
 
-    expect(result).toEqual({ deliveries: 0 });
+    expect(result).toEqual({ deliveries: 0, people: 0 });
     expect(mockNotificationCreate).not.toHaveBeenCalled();
     expect(mockLogger.info).toHaveBeenCalledWith('Push reached no device', expect.anything());
   });

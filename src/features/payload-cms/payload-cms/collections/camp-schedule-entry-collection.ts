@@ -1,7 +1,12 @@
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
 import { mapAnnotationDescriptionLexicalEditorSettings } from '@/features/payload-cms/payload-cms/collections/camp-map-collection';
+import {
+  refuseDeletingEntryWithPeople,
+  refuseTrashingEntryWithPeople,
+} from '@/features/payload-cms/payload-cms/hooks/refuse-deleting-entry-with-people';
 import { minimalEditorFeatures } from '@/features/payload-cms/payload-cms/plugins/lexical-editor';
 import { youtubeEmbedBlock } from '@/features/payload-cms/payload-cms/shared-blocks/youtube-embed-block';
+import { entryCancelledAtField } from '@/features/payload-cms/payload-cms/shared-fields/entry-cancelled-at-field';
 import { LastEditedByUserField } from '@/features/payload-cms/payload-cms/shared-fields/last-edited-by-user-field';
 import {
   flushPageCacheOnChange,
@@ -27,6 +32,8 @@ import {
 import { campScheduleOrganiserExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-organiser-export';
 import { courseParticipantsExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-participants-export';
 import { handleParticipantMutation } from '@/features/payload-cms/payload-cms/endpoints/course-participants-manager';
+import { entryCancellationEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-cancellation';
+import { entryMoveEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-move';
 import { reachesLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import { syncOrganisers } from '@/features/payload-cms/payload-cms/utils/sync-organisers';
 
@@ -45,7 +52,7 @@ const scheduleDescriptionLexicalEditorSettings = lexicalEditor({
 
 /**
  * Set on a request that may read the part of a block written for Leitende. The schedule's
- * `getLeaderNotes` query sets it after it has checked who is asking.
+ * `getLeaderNotes` and `getLeaderNotesList` queries set it after they have checked who is asking.
  */
 export const LEADER_NOTES_CONTEXT = 'scheduleLeaderNotes';
 
@@ -98,9 +105,13 @@ export const CampScheduleEntryCollection: CollectionConfig = {
   hooks: {
     afterChange: [flushPageCacheOnChange, syncOrganisers],
     afterDelete: [flushPageCacheOnDelete],
+    beforeChange: [refuseTrashingEntryWithPeople],
+    beforeDelete: [refuseDeletingEntryWithPeople],
     afterRead: [hideLeaderNotes],
   },
   endpoints: [
+    ...entryMoveEndpoints,
+    ...entryCancellationEndpoints,
     {
       path: '/organiser-export',
       method: 'get',
@@ -143,12 +154,20 @@ export const CampScheduleEntryCollection: CollectionConfig = {
     defaultColumns: [
       'title',
       'timeslotSummary',
+      'cancelledAt',
       'quartiere',
       'location',
       'participants_max',
       'enrolledStatus',
     ],
     components: {
+      edit: {
+        SaveButton:
+          '@/features/payload-cms/payload-cms/components/entry-move-save-button#EntryMoveSaveButton',
+        editMenuItems: [
+          '@/features/payload-cms/payload-cms/components/entry-cancellation#EntryCancellationMenuItem',
+        ],
+      },
       beforeListTable: [
         '@/features/payload-cms/payload-cms/components/camp-schedule-organiser-export#CampScheduleOrganiserExport',
       ],
@@ -163,6 +182,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
     delete: hasAdminOrWebAccess,
   },
   fields: [
+    entryCancelledAtField,
     {
       type: 'tabs',
       tabs: [

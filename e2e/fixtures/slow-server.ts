@@ -13,6 +13,8 @@ export interface SlowServer {
   url: string;
   /** How long pages, the session and tRPC take to answer; files of the build are never held. */
   delayMs: number;
+  /** How long the script of the service worker takes, which is when the worker can start. */
+  workerDelayMs: number;
   close: () => void;
 }
 
@@ -54,13 +56,15 @@ export const startSlowServer = async (appUrl: string): Promise<SlowServer> => {
       forwarded.on('error', () => response.destroy());
       request.pipe(forwarded);
     };
-    setTimeout(answer, path.startsWith('/_next/') ? 0 : slowServer.delayMs);
+    if (path.startsWith('/sw.js')) setTimeout(answer, slowServer.workerDelayMs);
+    else setTimeout(answer, path.startsWith('/_next/') ? 0 : slowServer.delayMs);
   });
   await new Promise<void>((resolve) => server.listen(0, 'localhost', resolve));
 
   const slowServer: SlowServer = {
     url: `http://localhost:${(server.address() as AddressInfo).port}`,
     delayMs: 0,
+    workerDelayMs: 0,
     close: () => {
       server.closeAllConnections();
       server.close();

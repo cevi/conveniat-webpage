@@ -42,4 +42,16 @@ describe('link converter', () => {
     const element = renderLink({ linkType: 'custom', url: 'https://cevi.ch' });
     expect(propertiesOf(element).href).toBe('https://cevi.ch');
   });
+
+  it.each([['67c07037d6b61582f3aef4b7'], [null]])(
+    'renders an internal link whose target is %p as plain text',
+    (value) => {
+      const element = renderLink({
+        linkType: 'internal',
+        doc: { relationTo: 'generic-page', value },
+      });
+      expect(propertiesOf(element).href).toBeUndefined();
+      expect(propertiesOf(element).children).toEqual(['Ruf uns an']);
+    },
+  );
 });

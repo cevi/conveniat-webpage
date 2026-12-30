@@ -1,4 +1,5 @@
 import { QuartierBadge, QuartierGroupBadge } from '@/components/quartier/quartier-badge';
+import { CancelledPill } from '@/components/ui/cancelled-pill';
 import { FactRow } from '@/components/ui/fact-row';
 import { textInputClassName } from '@/components/ui/field';
 import { MarkdownEditor } from '@/components/ui/markdown-editor';
@@ -14,6 +15,7 @@ import { ScheduleDetailActions } from '@/features/schedule/components/schedule-d
 import type { DetailTab } from '@/features/schedule/components/schedule-detail-tabs';
 import {
   DetailTabBar,
+  LeaderNotesMissing,
   leaderTabsOf,
   MaterialTab,
   SafetyTab,
@@ -41,6 +43,7 @@ import { formatDuration } from '@/features/schedule/utils/time-utils';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 
 import type { Locale } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { cn } from '@/utils/tailwindcss-override';
 import { AlertTriangle, ChevronRight, Clock, MapPin, Target, Users } from 'lucide-react';
@@ -71,13 +74,17 @@ const labels = {
 const EnrollmentSection: React.FC<{
   courseId: string;
   timeslot: CampScheduleEntry['timeslot'];
+  /** what the block itself says, for as long as its status is missing */
+  isEnrolmentEnabled: boolean;
   locale: Locale;
-}> = ({ courseId, timeslot, locale }) => {
-  const { status, isLoading } = useCourseStatus(courseId);
+}> = ({ courseId, timeslot, isEnrolmentEnabled, locale }) => {
+  const { status, availability } = useCourseStatus(courseId);
 
-  if (isLoading || !status?.enableEnrolment) {
-    return <></>;
-  }
+  const hasEnrolment =
+    status === undefined
+      ? isEnrolmentEnabled && availability !== 'ready'
+      : status.enableEnrolment === true;
+  if (!hasEnrolment) return <></>;
 
   return (
     <section>
@@ -110,6 +117,8 @@ interface CourseStatus {
 
 interface ScheduleDetailContentProperties {
   entry: CampScheduleEntry;
+  /** the block was cancelled, by the newest copy the page has */
+  isOff?: boolean;
   locale: Locale;
   isEditing?: boolean;
   isAdmin?: boolean;
@@ -134,6 +143,9 @@ interface ScheduleDetailContentProperties {
   onOpenEntry?: (entryId: string) => void;
   /** what the block holds for the people running it; absent for everybody else */
   leaderNotes?: LeaderNotes | null | undefined;
+  /** why a leader does not see the notes this block has, see `useLeaderNotes` */
+  missingLeaderNotes?: 'offline' | 'error' | undefined;
+  onRetryLeaderNotes?: () => void;
 }
 
 const startOf = (entry: Pick<CampScheduleEntryFrontendType, 'timeslot'>): string =>
@@ -180,6 +192,7 @@ const WhatComesNextCard: React.FC<{
 
 export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = ({
   entry,
+  isOff = false,
   locale,
   isEditing = false,
   isAdmin = false,
@@ -194,6 +207,8 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
   whatComesNext,
   onOpenEntry,
   leaderNotes,
+  missingLeaderNotes,
+  onRetryLeaderNotes,
 }) => {
   const [selectedTab, setSelectedTab] = useState<DetailTab>('overview');
   const location = resolveLocation(entry.location);
@@ -304,7 +319,13 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
                 {label.join(' · ')}
               </div>
             )}
-            <h1 className="font-heading text-heading text-[28px] leading-[1.15] font-extrabold text-balance">
+            {isOff && <CancelledPill locale={locale} />}
+            <h1
+              className={cn(
+                'font-heading text-heading text-[28px] leading-[1.15] font-extrabold text-balance',
+                isOff && 'text-green-700 line-through',
+              )}
+            >
               {entry.title}
             </h1>
             {isEditing && editData ? (
@@ -325,11 +346,19 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
           </header>
 
           {/* the reminder is for the slot shown, the user's own where they have one */}
-          {!isEditing && (
+          {!isEditing && !isOff && (
             <ScheduleDetailActions
               entryId={shown.id}
               timeslot={shown.timeslot}
               locationId={location?.id}
+              locale={locale}
+            />
+          )}
+
+          {missingLeaderNotes !== undefined && !isEditing && (
+            <LeaderNotesMissing
+              reason={missingLeaderNotes}
+              onRetry={onRetryLeaderNotes}
               locale={locale}
             />
           )}
@@ -365,7 +394,7 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
                 <FactRow
                   icon={Clock}
                   title={
-                    <span className="tabular-nums">
+                    <span className={cn('tabular-nums', isOff && 'line-through')}>
                       {date !== '' && `${date} · `}
                       {shown.timeslot.time.replace(' - ', '–')}
                     </span>
@@ -494,7 +523,13 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
                                   myQuartierIds={myQuartierIds}
                                 />
                               </span>
-                              <span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-green-900 tabular-nums">
+                              {isCancelled(other) && <CancelledPill locale={locale} />}
+                              <span
+                                className={cn(
+                                  'shrink-0 text-[13px] font-semibold whitespace-nowrap text-green-900 tabular-nums',
+                                  isCancelled(other) && 'text-green-700 line-through',
+                                )}
+                              >
                                 {other.timeslot.time.replace(' - ', '–')}
                               </span>
                               {isMine && (
@@ -526,8 +561,13 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
               )}
 
               {/* Enrollment Section (when enabled & not editing) */}
-              {!isEditing && (
-                <EnrollmentSection courseId={entry.id} timeslot={entry.timeslot} locale={locale} />
+              {!isEditing && !isOff && (
+                <EnrollmentSection
+                  courseId={entry.id}
+                  timeslot={entry.timeslot}
+                  isEnrolmentEnabled={entry.enable_enrolment === true}
+                  locale={locale}
+                />
               )}
 
               {/* Participant List (organisers only, when enrolment is enabled & not editing) */}

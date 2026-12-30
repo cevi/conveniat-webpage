@@ -1,5 +1,6 @@
 import type { CampMapAnnotation } from '@/features/payload-cms/payload-types';
 import { getScheduleEntries } from '@/features/schedule/api/get-schedule-entries';
+import { TAKES_PLACE } from '@/utils/cancelled-entry';
 import type React from 'react';
 
 export interface CampScheduleEntryType {
@@ -16,9 +17,10 @@ export const CampScheduleEntryContentBlock: React.FC<CampScheduleEntryType> = as
 }) => {
   const { date, location } = block;
 
-  const scheduleEntries = await getScheduleEntries(
-    location ? { location: { equals: location.id } } : {},
-  );
+  const scheduleEntries = await getScheduleEntries({
+    ...TAKES_PLACE,
+    ...(location && { location: { equals: location.id } }),
+  });
 
   const showDate = formatDate(new Date(date));
 

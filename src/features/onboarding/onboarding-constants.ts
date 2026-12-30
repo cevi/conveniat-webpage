@@ -25,6 +25,12 @@ export const offlineContentDownloadButton: StaticTranslationString = {
   fr: 'Télécharger',
 };
 
+export const offlineContentPreparing: StaticTranslationString = {
+  en: 'Getting ready...',
+  de: 'Wird vorbereitet...',
+  fr: 'Préparation...',
+};
+
 export const offlineContentNotNowButton: StaticTranslationString = {
   en: 'Not now',
   de: 'Nicht jetzt',

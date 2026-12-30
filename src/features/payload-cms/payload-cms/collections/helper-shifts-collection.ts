@@ -7,6 +7,8 @@ import { mapAnnotationDescriptionLexicalEditorSettings } from '@/features/payloa
 import { helperShiftOrganiserExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-organiser-export';
 import { courseParticipantsExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-participants-export';
 import { handleParticipantMutation } from '@/features/payload-cms/payload-cms/endpoints/course-participants-manager';
+import { entryCancellationEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-cancellation';
+import { entryMoveEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-move';
 import { helperShiftCopyHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-shift-copy';
 import { helperShiftParticipationExportHandler } from '@/features/payload-cms/payload-cms/endpoints/helper-shift-participation-export';
 import {
@@ -15,11 +17,16 @@ import {
   importQuotaGridHandler,
   saveQuotaGridHandler,
 } from '@/features/payload-cms/payload-cms/endpoints/hof-shift-quota-endpoints';
+import {
+  refuseDeletingEntryWithPeople,
+  refuseTrashingEntryWithPeople,
+} from '@/features/payload-cms/payload-cms/hooks/refuse-deleting-entry-with-people';
 import { accordion } from '@/features/payload-cms/payload-cms/shared-blocks/accordion';
 import { fileDownloadBlock } from '@/features/payload-cms/payload-cms/shared-blocks/file-download-block';
 import { richTextArticleBlock } from '@/features/payload-cms/payload-cms/shared-blocks/rich-text-article-block';
 import { singlePictureBlock } from '@/features/payload-cms/payload-cms/shared-blocks/single-picture-block';
 import { whiteSpaceBlock } from '@/features/payload-cms/payload-cms/shared-blocks/white-space-block';
+import { entryCancelledAtField } from '@/features/payload-cms/payload-cms/shared-fields/entry-cancelled-at-field';
 import { mainContentField } from '@/features/payload-cms/payload-cms/shared-fields/main-content-field';
 import {
   flushPageCacheOnChange,
@@ -36,8 +43,12 @@ export const HelperShiftsCollection: CollectionConfig = {
   hooks: {
     afterChange: [flushPageCacheOnChange],
     afterDelete: [flushPageCacheOnDelete],
+    beforeChange: [refuseTrashingEntryWithPeople],
+    beforeDelete: [refuseDeletingEntryWithPeople],
   },
   endpoints: [
+    ...entryMoveEndpoints,
+    ...entryCancellationEndpoints,
     // the quotas of the Höfe, edited at /admin/schicht-kontingente
     { path: '/quotas', method: 'get', handler: getQuotaGridHandler },
     { path: '/quotas', method: 'patch', handler: saveQuotaGridHandler },
@@ -94,6 +105,7 @@ export const HelperShiftsCollection: CollectionConfig = {
     defaultColumns: [
       'title',
       'timeslotSummary',
+      'cancelledAt',
       'location',
       'category',
       'participants_max',
@@ -103,7 +115,10 @@ export const HelperShiftsCollection: CollectionConfig = {
     disableCopyToLocale: true,
     components: {
       edit: {
+        SaveButton:
+          '@/features/payload-cms/payload-cms/components/entry-move-save-button#EntryMoveSaveButton',
         editMenuItems: [
+          '@/features/payload-cms/payload-cms/components/entry-cancellation#EntryCancellationMenuItem',
           '@/features/payload-cms/payload-cms/components/helper-shift-copy-drawer#HelperShiftCopyMenuItem',
         ],
       },
@@ -122,6 +137,7 @@ export const HelperShiftsCollection: CollectionConfig = {
     delete: canManageHelperShifts,
   },
   fields: [
+    entryCancelledAtField,
     {
       type: 'tabs',
       tabs: [

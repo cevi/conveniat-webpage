@@ -17,6 +17,8 @@ import {
 import { ANSWERED_BY_SERVICE_WORKER_HEADER } from '@/utils/service-worker-messages';
 import { renderHook, waitFor } from '@testing-library/react';
 
+// it reads the environment, which a test run does not have
+jest.mock('@/utils/service-worker-utils', () => ({ registerServiceWorker: jest.fn() }));
 jest.mock('@/lib/chat-sync', () => ({ syncAllOfflineData: jest.fn(() => Promise.resolve()) }));
 let mockSessionUser: unknown;
 const mockUpdateSession = jest.fn(() => Promise.resolve());
@@ -320,25 +322,112 @@ describe('the daily push check-in of an installed web app', () => {
   });
 });
 
-describe('an offline download left running in the onboarding', () => {
+/** Opens the app for a while, then closes it. */
+const start = async (): Promise<void> => {
+  const { unmount } = renderHook(() => useOnboardingRecheck('de'), { wrapper: server.wrapper });
+  await jest.advanceTimersByTimeAsync(20_000);
+  unmount();
+};
+
+describe('an offline download that was cut short', () => {
   const key = 'offline-data-sync-pending';
+  const DONE = 'offline-status-cache-v1 /offline-enabled';
+  const original = { caches: globalThis.caches, fetch: globalThis.fetch };
+  let stored: Set<string>;
+  /** What the pages asked the worker for. */
+  let asked: { type: string }[];
+  let doesWorkerFinish: boolean;
 
   beforeEach(() => {
+    jest.useFakeTimers();
     mockStoredPreferences.clear();
-    jest.mocked(syncAllOfflineData).mockClear();
+    jest.mocked(syncAllOfflineData).mockReset().mockResolvedValue();
+    globalThis.fetch = jest.fn(() => Promise.resolve(sessionAnswer(lenaMuster)));
+    stored = new Set();
+    asked = [];
+    doesWorkerFinish = true;
+    globalThis.caches = {
+      open: (name: string) =>
+        Promise.resolve({
+          match: (path: string) =>
+            Promise.resolve(stored.has(`${name} ${path}`) ? { ok: true } : undefined),
+          delete: (path: string) => Promise.resolve(stored.delete(`${name} ${path}`)),
+        }),
+    } as unknown as CacheStorage;
+    const serviceWorker = new EventTarget();
+    const postMessage = (message: { type: string }): void => {
+      asked.push(message);
+      if (message.type !== 'START_OFFLINE_DOWNLOAD') return;
+      if (doesWorkerFinish) stored.add(DONE);
+      const type = `OFFLINE_DOWNLOAD_${doesWorkerFinish ? 'COMPLETE' : 'FAILED'}`;
+      serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type } }));
+    };
+    Object.assign(serviceWorker, { controller: { postMessage } });
+    Object.defineProperty(navigator, 'serviceWorker', { value: serviceWorker, configurable: true });
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
-  it('is finished by the app, once', async () => {
-    mockStoredPreferences.set(key, { key, value: true });
-    renderRecheck('de');
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+    Object.assign(globalThis, original);
+  });
 
-    await waitFor(() => expect(mockStoredPreferences.get(key)?.value).toBe(false));
+  const isPending = (): unknown => mockStoredPreferences.get(key)?.value;
+  const pageDownloads = (): number =>
+    asked.filter(({ type }) => type === 'START_OFFLINE_DOWNLOAD').length;
+
+  it('gets its pages and its data on the next start, and then rests', async () => {
+    mockStoredPreferences.set(key, { key, value: true });
+
+    await start();
+    expect(asked).toContainEqual(
+      expect.objectContaining({ type: 'START_OFFLINE_DOWNLOAD', isInBackground: true }),
+    );
+    expect(syncAllOfflineData).toHaveBeenCalledTimes(1);
+    expect(isPending()).toBe(false);
+
+    await start();
+    expect(pageDownloads()).toBe(1);
     expect(syncAllOfflineData).toHaveBeenCalledTimes(1);
   });
 
-  it('does not make every start fetch everything', () => {
-    renderRecheck('de');
+  it('is not forgotten when the pages fail again', async () => {
+    mockStoredPreferences.set(key, { key, value: true });
+    doesWorkerFinish = false;
+    await start();
+    expect(isPending()).toBe(true);
 
+    doesWorkerFinish = true;
+    await start();
+    expect(isPending()).toBe(false);
+  });
+
+  it('loads only the data when the worker had finished the pages', async () => {
+    mockStoredPreferences.set(key, { key, value: true });
+    stored.add(DONE);
+    jest.mocked(syncAllOfflineData).mockRejectedValueOnce(new Error('Failed to fetch'));
+    await start();
+    expect(isPending()).toBe(true);
+
+    await start();
+    expect(isPending()).toBe(false);
+    expect(pageDownloads()).toBe(0);
+  });
+
+  it('leaves the connection to the start of the app', async () => {
+    mockStoredPreferences.set(key, { key, value: true });
+    renderRecheck('de');
+    await jest.advanceTimersByTimeAsync(3000);
+    expect(asked).toEqual([]);
+    expect(syncAllOfflineData).not.toHaveBeenCalled();
+  });
+
+  it('starts nothing for a user who never asked for it', async () => {
+    await start();
+
+    expect(pageDownloads()).toBe(0);
     expect(syncAllOfflineData).not.toHaveBeenCalled();
   });
 });

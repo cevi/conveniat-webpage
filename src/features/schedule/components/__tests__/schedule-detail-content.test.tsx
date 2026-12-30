@@ -39,9 +39,11 @@ jest.mock('@/hooks/use-online-status', () => ({
 jest.mock('@/features/schedule/context/schedule-status-context', () => ({
   ScheduleStatusProvider: ({ children }: { children: React.ReactNode }): React.ReactNode =>
     children,
-  useCourseStatus: (): { status: undefined; isLoading: boolean } => ({
-    status: undefined,
-    isLoading: false,
+  useCourseStatus: (
+    id: string,
+  ): { status: { enableEnrolment: boolean } | undefined; availability: string } => ({
+    status: id === 'workshop' ? { enableEnrolment: true } : undefined,
+    availability: 'ready',
   }),
 }));
 
@@ -54,11 +56,11 @@ jest.mock('@/features/schedule/components/workshop-admin-actions', () => ({
 }));
 
 jest.mock('@/features/schedule/components/enrollment-action', () => ({
-  EnrollmentAction: (): React.ReactNode => <></>,
+  EnrollmentAction: (): React.ReactNode => <p>Einschreiben</p>,
 }));
 
 jest.mock('@/features/schedule/components/schedule-detail-actions', () => ({
-  ScheduleDetailActions: (): React.ReactNode => <></>,
+  ScheduleDetailActions: (): React.ReactNode => <p>Erinnern</p>,
 }));
 
 jest.mock('@/features/schedule/components/schedule-mini-map', () => ({
@@ -285,6 +287,21 @@ describe('ScheduleDetailContent slots and what comes next', () => {
     expect(screen.getByText('30 min · Zeitfenster deines Quartiers')).toBeInTheDocument();
     expect(screen.getByText('Weitere Zeitfenster')).toBeInTheDocument();
     expect(screen.getByText('17:00–18:00')).toBeInTheDocument();
+  });
+
+  it('marks a cancelled block and offers no reminder and no enrolment for it', () => {
+    const entry = { ...mine, id: 'workshop' } as unknown as CampScheduleEntry;
+    const { unmount } = render(<ScheduleDetailContent entry={entry} locale="de" />);
+    expect(screen.queryByText('Abgesagt')).toBeNull();
+    expect(screen.getByText('Erinnern')).toBeInTheDocument();
+    expect(screen.getByText('Einschreiben')).toBeInTheDocument();
+    unmount();
+
+    renderDetail({ entry, isOff: true });
+
+    expect(screen.getByText('Abgesagt')).toBeInTheDocument();
+    expect(screen.queryByText('Erinnern')).toBeNull();
+    expect(screen.queryByText('Einschreiben')).toBeNull();
   });
 
   it('hides a description that only repeats the title, and shows one that says more', () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { PROBLEM_ICONS } from '@/components/problem-icons';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { useField, useTranslation } from '@payloadcms/ui';
 import {
@@ -27,7 +28,6 @@ import {
   Shield,
   Siren,
   Sparkles,
-  Tent,
   Toilet,
   Users,
   Utensils,
@@ -43,8 +43,8 @@ interface SelectOption {
 }
 
 const ICON_MAP: Record<string, LucideIcon> = {
+  ...PROBLEM_ICONS,
   MapPin,
-  Tent,
   Utensils,
   Flag,
   HelpCircle,

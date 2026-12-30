@@ -25,11 +25,11 @@ const pillClassName =
  * a post waiting for approval or hidden, and for the moderators its open flags. An open problem
  * in the feed and every idea say nothing here, the state nearly every post is in.
  */
-const StatePills: React.FC<{ post: ForumPostSummary; locale: Locale; compact: boolean }> = ({
-  post,
-  locale,
-  compact,
-}) => (
+export const ForumStatePills: React.FC<{
+  post: ForumPostSummary;
+  locale: Locale;
+  compact: boolean;
+}> = ({ post, locale, compact }) => (
   <>
     {post.pending === true && (
       <span className={cn(pillClassName, 'border-line border-dashed bg-white text-green-700')}>
@@ -111,7 +111,7 @@ export const ForumPostRow: React.FC<{
         </span>
       )}
       <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-green-700">
-        <StatePills post={post} locale={locale} compact={compact} />
+        <ForumStatePills post={post} locale={locale} compact={compact} />
         <span className="flex min-w-0 items-center gap-1.5">
           {showTopic && (
             <>

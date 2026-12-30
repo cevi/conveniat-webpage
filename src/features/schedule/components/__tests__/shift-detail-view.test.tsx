@@ -57,7 +57,7 @@ jest.mock('@/features/schedule/components/shift-share-button', () => ({
   ShiftShareButton: (): React.ReactNode => <></>,
 }));
 
-const renderShiftOn = (date: string, isEnrolled = false): void => {
+const renderShiftOn = (date: string, isEnrolled = false, cancelledAt?: string): void => {
   const { wrapper } = createTestTrpc({
     'schedule.getHelperShifts': () => [
       {
@@ -66,6 +66,7 @@ const renderShiftOn = (date: string, isEnrolled = false): void => {
         description: '',
         timeslot: { date, time: '08:00 - 12:00' },
         enable_enrolment: true,
+        cancelledAt,
         organiser: [],
       },
     ],
@@ -104,6 +105,14 @@ describe('ShiftDetailView', () => {
     renderShiftOn('2020-07-24T00:00:00.000Z', true);
 
     expect(await screen.findByText('Angemeldet')).toBeInTheDocument();
+  });
+
+  it('marks a cancelled Schichteinsatz and offers neither enrolment nor places', async () => {
+    renderShiftOn('2100-07-24T00:00:00.000Z', false, '2100-07-20T08:00:00.000Z');
+
+    expect(await screen.findByText('Abgesagt')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Einschreiben' })).toBeNull();
+    expect(screen.queryByText(/Plätzen belegt/)).toBeNull();
   });
 
   describe('without the Schichteinsatz', () => {

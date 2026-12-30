@@ -2,6 +2,7 @@
 
 import type { CampScheduleEntryFrontendType } from '@/features/schedule/types/types';
 import { useStoredRows } from '@/hooks/use-stored-rows';
+import { writePreference } from '@/lib/preferences';
 import { scheduleEntryFingerprint } from '@/lib/schedule-entry-fingerprint';
 import { scheduleEntriesCollection, type ScheduleEntryRecord } from '@/lib/tanstack-db';
 import type React from 'react';
@@ -13,7 +14,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from 'react';
 
 const SYNC_DEBOUNCE_MS = 500;
@@ -23,12 +23,10 @@ export interface ScheduleEntriesContextType {
   entries: CampScheduleEntryFrontendType[];
   /** Whether entries are loaded from local storage */
   isReady: boolean;
-  /** Sync server entries to local DB */
-  syncFromServer: (serverEntries: CampScheduleEntryFrontendType[]) => void;
+  /** Sync server entries to local DB, with the time the server sent them */
+  syncFromServer: (serverEntries: CampScheduleEntryFrontendType[], fetchedAt: number) => void;
   /** Get entries for a specific date */
   getEntriesForDate: (date: Date) => CampScheduleEntryFrontendType[];
-  /** Last sync timestamp */
-  lastSyncedAt: number | undefined;
 }
 
 export interface ScheduleEntriesProviderProperties {
@@ -119,8 +117,25 @@ const overwriteDraft = (draft: Record<string, unknown>, record: ScheduleEntryRec
  * A batch that throws falls back to per-entry writes: a single malformed entry (e.g. a dangling
  * relation the collection schema rejects) must never escape this function, or React forwards the
  * throw to the nearest error boundary and replaces the whole schedule page with the error screen.
+ *
+ * `fetchedAt` is when the server sent the entries, not when they are stored here. It is kept as
+ * the age of the copy once every write is in localStorage: if one fails, on a full storage or for
+ * a malformed entry, the copy still holds something older, and so keeps its older time.
  */
-const applyServerEntries = (serverEntries: CampScheduleEntryFrontendType[]): void => {
+export const storeServerEntries = (
+  serverEntries: CampScheduleEntryFrontendType[],
+  fetchedAt?: number,
+): void => {
+  const writes: Promise<unknown>[] = [];
+  const failedIds: string[] = [];
+  const store = (write: { isPersisted: { promise: Promise<unknown> } }): void => {
+    writes.push(write.isPersisted.promise);
+  };
+  const reportFailure = (entryId: string, error: unknown): void => {
+    failedIds.push(entryId);
+    reportSyncFailure(entryId, error);
+  };
+
   const currentItems = [...scheduleEntriesCollection.state.values()];
   const currentById = new Map(currentItems.map((item) => [item.id, item]));
   const serverIds = new Set(serverEntries.map((entry) => entry.id));
@@ -148,13 +163,13 @@ const applyServerEntries = (serverEntries: CampScheduleEntryFrontendType[]): voi
 
   if (toInsert.length > 0) {
     try {
-      scheduleEntriesCollection.insert(toInsert);
+      store(scheduleEntriesCollection.insert(toInsert));
     } catch {
       for (const record of toInsert) {
         try {
-          scheduleEntriesCollection.insert(record);
+          store(scheduleEntriesCollection.insert(record));
         } catch (error) {
-          reportSyncFailure(record.id, error);
+          reportFailure(record.id, error);
         }
       }
     }
@@ -162,23 +177,27 @@ const applyServerEntries = (serverEntries: CampScheduleEntryFrontendType[]): voi
 
   if (updateKeys.length > 0) {
     try {
-      scheduleEntriesCollection.update(updateKeys, (drafts) => {
-        for (const draft of drafts) {
-          const record = updateById.get(draft.id);
-          if (record === undefined) continue;
-          overwriteDraft(draft, record);
-        }
-      });
+      store(
+        scheduleEntriesCollection.update(updateKeys, (drafts) => {
+          for (const draft of drafts) {
+            const record = updateById.get(draft.id);
+            if (record === undefined) continue;
+            overwriteDraft(draft, record);
+          }
+        }),
+      );
     } catch {
       for (const key of updateKeys) {
         const record = updateById.get(key);
         if (record === undefined) continue;
         try {
-          scheduleEntriesCollection.update(key, (draft) => {
-            overwriteDraft(draft, record);
-          });
+          store(
+            scheduleEntriesCollection.update(key, (draft) => {
+              overwriteDraft(draft, record);
+            }),
+          );
         } catch (error) {
-          reportSyncFailure(key, error);
+          reportFailure(key, error);
         }
       }
     }
@@ -186,17 +205,24 @@ const applyServerEntries = (serverEntries: CampScheduleEntryFrontendType[]): voi
 
   if (toDelete.length > 0) {
     try {
-      scheduleEntriesCollection.delete(toDelete);
+      store(scheduleEntriesCollection.delete(toDelete));
     } catch {
       for (const id of toDelete) {
         try {
-          scheduleEntriesCollection.delete(id);
+          store(scheduleEntriesCollection.delete(id));
         } catch (error) {
-          reportSyncFailure(id, error);
+          reportFailure(id, error);
         }
       }
     }
   }
+
+  if (failedIds.length > 0 || fetchedAt === undefined) return;
+  void Promise.all(writes)
+    .then(() => writePreference('programme-fetched-at', fetchedAt))
+    .catch(() => {
+      /* the copy keeps its older time */
+    });
 };
 
 export const ScheduleEntriesProvider: React.FC<ScheduleEntriesProviderProperties> = ({
@@ -205,7 +231,6 @@ export const ScheduleEntriesProvider: React.FC<ScheduleEntriesProviderProperties
 }) => {
   const hasHydratedReference = useRef(false);
   const hasSyncedReference = useRef(false);
-  const [lastSyncedAt, setLastSyncedAt] = useState<number | undefined>();
   const localEntries = useStoredRows(scheduleEntriesCollection);
 
   // Convert local DB records to frontend types
@@ -217,18 +242,6 @@ export const ScheduleEntriesProvider: React.FC<ScheduleEntriesProviderProperties
     [localEntries],
   );
 
-  // Track last sync time from stored entries
-  useEffect(() => {
-    if (localEntries.length > 0) {
-      const maxSyncedAt = Math.max(...localEntries.map((event_) => event_._syncedAt ?? 0));
-      if (maxSyncedAt > 0) {
-        queueMicrotask(() => {
-          setLastSyncedAt(maxSyncedAt);
-        });
-      }
-    }
-  }, [localEntries]);
-
   // Hydrate local DB with initial entries from server (SSR)
   useEffect(() => {
     if (hasHydratedReference.current || !initialEntries || initialEntries.length === 0) return;
@@ -237,8 +250,7 @@ export const ScheduleEntriesProvider: React.FC<ScheduleEntriesProviderProperties
     // Debounce to avoid race conditions with other effects
     const timer = setTimeout(() => {
       if (hasSyncedReference.current) return;
-      applyServerEntries(initialEntries);
-      setLastSyncedAt(Date.now());
+      storeServerEntries(initialEntries);
     }, SYNC_DEBOUNCE_MS);
 
     return (): void => {
@@ -247,11 +259,13 @@ export const ScheduleEntriesProvider: React.FC<ScheduleEntriesProviderProperties
   }, [initialEntries]);
 
   // Manual sync function for imperative updates
-  const syncFromServer = useCallback((serverEntries: CampScheduleEntryFrontendType[]) => {
-    hasSyncedReference.current = true;
-    applyServerEntries(serverEntries);
-    setLastSyncedAt(Date.now());
-  }, []);
+  const syncFromServer = useCallback(
+    (serverEntries: CampScheduleEntryFrontendType[], fetchedAt: number) => {
+      hasSyncedReference.current = true;
+      storeServerEntries(serverEntries, fetchedAt);
+    },
+    [],
+  );
 
   // Helper to get entries for a specific date
   const getEntriesForDate = useCallback(
@@ -270,9 +284,8 @@ export const ScheduleEntriesProvider: React.FC<ScheduleEntriesProviderProperties
       isReady,
       syncFromServer,
       getEntriesForDate,
-      lastSyncedAt,
     }),
-    [entries, isReady, syncFromServer, getEntriesForDate, lastSyncedAt],
+    [entries, isReady, syncFromServer, getEntriesForDate],
   );
 
   return (

@@ -12,13 +12,14 @@ import {
 import { EditableText } from '@/features/concepts/components/editable-text';
 import { PictureDialog } from '@/features/concepts/components/picture-dialog';
 import { InlineText, opensNewTab } from '@/features/concepts/components/rich-text';
+import { useAnimation } from '@/features/concepts/hooks/use-animation';
 import { conceptText } from '@/features/concepts/texts';
 import type { ConceptMark, ConceptPicture, ConceptPin } from '@/features/concepts/types';
 import { SPOT_DRAFT } from '@/features/concepts/utils/draft-store';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowUpRight } from 'lucide-react';
 import type React from 'react';
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 
 export const pictureUrl = (slug: string, key: string, size: 'page' | 'still'): string =>
   `/api/concepts/${slug}/images/${key}${size === 'page' ? '' : `?size=${size}`}`;
@@ -103,26 +104,9 @@ const Pin: React.FC<{ pin: ConceptPin; isHighlighted: boolean; label: string }> 
   );
 };
 
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
-const onReducedMotion = (onChange: () => void): (() => void) => {
-  const query = globalThis.matchMedia(REDUCED_MOTION);
-  query.addEventListener('change', onChange);
-  return () => query.removeEventListener('change', onChange);
-};
-
-/** Whether a GIF runs: until somebody says so, it does unless they asked for less motion. */
-const usePlaying = (): { isPlaying: boolean; choice: boolean | undefined; toggle: () => void } => {
-  const [choice, setChoice] = useState<boolean>();
-  const isReduced = useSyncExternalStore(
-    onReducedMotion,
-    () => globalThis.matchMedia(REDUCED_MOTION).matches,
-    () => false,
-  );
-  const isPlaying = choice ?? !isReduced;
-  return { isPlaying, choice, toggle: () => setChoice(!isPlaying) };
-};
-
 type NumberedMark = ConceptMark & { number: number };
+
+const pictureClassName = 'block h-auto w-full rounded-[8px] border border-[#cfd9d3]';
 
 /** The picture itself with its marks and comments, and with a button that stops a GIF. */
 const PictureFrame: React.FC<{
@@ -135,9 +119,12 @@ const PictureFrame: React.FC<{
   children?: React.ReactNode;
 }> = ({ picture, marks, renderSurface, alt, children }) => {
   const { page, feedback, openNote } = useConcept();
-  const { isPlaying, choice, toggle } = usePlaying();
   const { slug, locale } = page;
   const size = page.dimensions[picture.key];
+  const { image, canvas, isImageMoving, isCovered, isPlaying, toggle } = useAnimation(
+    pictureUrl(slug, picture.key, 'page'),
+    size?.isAnimated === true,
+  );
 
   if (size === undefined) {
     return (
@@ -153,23 +140,34 @@ const PictureFrame: React.FC<{
     <>
       <div className="relative">
         {renderSurface(
-          <picture>
-            {size.isAnimated && choice === undefined && (
-              <source media={REDUCED_MOTION} srcSet={pictureUrl(slug, picture.key, 'still')} />
-            )}
+          <span className="relative block">
             <img
+              ref={image}
               src={pictureUrl(
                 slug,
                 picture.key,
-                size.isAnimated && choice === false ? 'still' : 'page',
+                size.isAnimated && !isImageMoving ? 'still' : 'page',
               )}
               alt={alt}
               width={size.width}
               height={size.height}
               loading="lazy"
-              className="block h-auto w-full rounded-[8px] border border-[#cfd9d3]"
+              className={pictureClassName}
             />
-          </picture>,
+            {size.isAnimated && (
+              <canvas
+                ref={canvas}
+                aria-hidden="true"
+                width={size.width}
+                height={size.height}
+                className={cn(
+                  pictureClassName,
+                  'absolute inset-0 h-full',
+                  !isCovered && 'invisible',
+                )}
+              />
+            )}
+          </span>,
         )}
         {marks.map((mark, index) => (
           <StepMark key={index} mark={mark} />
@@ -190,7 +188,7 @@ const PictureFrame: React.FC<{
         <button
           type="button"
           className={cn(textButtonClassName, 'relative z-1 text-left text-[#53655b]')}
-          onClick={toggle}
+          onClick={() => void toggle()}
         >
           {conceptText(isPlaying ? 'pauseGif' : 'playGif', locale)}
         </button>

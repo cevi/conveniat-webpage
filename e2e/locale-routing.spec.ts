@@ -203,7 +203,7 @@ test.describe('the app follows the language the reader chose', () => {
     await load(page, '/app/settings');
     await chooseInSettings(page, 'fr');
 
-    await expect(page).toHaveURL('/fr/app/settings');
+    await expect(page).toHaveURL('/app/settings');
     expect(await cookieLanguage(context)).toBe('fr');
     await load(page, '/app/dashboard');
     expect(await pageLanguage(page)).toBe('fr');
@@ -295,7 +295,7 @@ test.describe('with the service worker', () => {
 
     await chooseInSettings(page, 'de');
 
-    expect(new URL(page.url()).pathname).toBe('/de/app/settings');
+    expect(new URL(page.url()).pathname).toBe('/app/settings');
     expect(await cookieLanguage(context)).toBe('de');
   });
 
