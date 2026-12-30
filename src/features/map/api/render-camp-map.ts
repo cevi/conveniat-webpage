@@ -110,7 +110,7 @@ export class UnknownPlaceError extends Error {
   override name = 'UnknownPlaceError';
 }
 
-interface MapPlace {
+export interface MapPlace {
   id: string;
   title: string;
   isArea: boolean;
@@ -126,7 +126,8 @@ interface MapPlace {
 
 const DEFAULT_COLOR = '#78909c';
 
-const toPlaces = (
+/** The places of the map, the areas first. */
+export const toPlaces = (
   points: readonly CampMapAnnotationPoint[],
   polygons: readonly CampMapAnnotationPolygon[],
 ): MapPlace[] => {
@@ -186,7 +187,8 @@ const withProposals = (stored: MapPlace[], proposed: readonly ProposedPlace[]): 
 /** What the layers of the areas need to know of one. */
 type AreaToDraw = Parameters<typeof buildAreaCollection>[0][number];
 
-const toArea = (place: MapPlace): AreaToDraw => ({
+/** A place as the layers of the areas take it. */
+export const toArea = (place: MapPlace): AreaToDraw => ({
   id: place.id,
   title: place.title,
   color: place.color,
@@ -197,7 +199,7 @@ const toArea = (place: MapPlace): AreaToDraw => ({
 });
 
 /** What the map of the app shows when it opens. */
-const openingView = (): View => {
+export const openingView = (): View => {
   const [longitude = 0, latitude = 0] = environmentVariables.CAMP_MAP_INITIAL_MAP_CENTER.split(
     '/',
   ).map((degrees) => Number.parseFloat(degrees));
@@ -230,7 +232,7 @@ interface PlaceDrawing {
 }
 
 /** The layers of the app with these places in them. */
-const drawingOf = (
+export const drawingOf = (
   places: readonly MapPlace[],
   {
     allAreas,
@@ -354,7 +356,13 @@ const combine = (drawings: readonly PlaceDrawing[]): PlaceDrawing => {
   };
 };
 
-/** The app's own style of the ground, and its tiles in the picture. */
+/** The app's own style of the ground. */
+export const loadGroundStyle = async (): Promise<StyleSpecification> => {
+  const file = path.join(process.cwd(), 'public', 'vector-map', 'camp_style.json');
+  return JSON.parse(await readFile(file, 'utf8')) as StyleSpecification;
+};
+
+/** The style of the ground, and its tiles in the picture. */
 const loadGround = async (
   zoom: number,
   projection: Projection,
@@ -363,8 +371,7 @@ const loadGround = async (
   sources: Record<string, SourcePart[]>;
   missing: number;
 }> => {
-  const file = path.join(process.cwd(), 'public', 'vector-map', 'camp_style.json');
-  const style = JSON.parse(await readFile(file, 'utf8')) as StyleSpecification;
+  const style = await loadGroundStyle();
   const loaded = await Promise.all(
     Object.entries(style.sources).map(async ([id, source]) => {
       const url = 'url' in source ? (source.url ?? '') : '';
