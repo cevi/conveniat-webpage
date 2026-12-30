@@ -1,14 +1,14 @@
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPolygon } from '@/features/map/types/types';
-import { addHouseImage, getHouseImageId } from '@/features/map/utils/camp-map-images';
-import { addCampLayer, whenStyleIsReady } from '@/features/map/utils/camp-map-layers';
-import { quartierMapLabel } from '@/features/map/utils/quartier-areas';
+import { addHouseImage, getHouseImageId } from '@/lib/camp-map/camp-map-images';
+import { addCampLayer, whenStyleIsReady } from '@/lib/camp-map/camp-map-layers';
+import { quartierMapLabel } from '@/lib/camp-map/quartier-areas';
 import {
   QUARTIER_LABELS_SOURCE_ID,
   quartierLabelLayer,
   quartierLabelsOf,
   quartierNameColor,
-} from '@/features/map/utils/quartier-label-layer';
+} from '@/lib/camp-map/quartier-label-layer';
 import { shortQuartierName } from '@/utils/quartier-names';
 import type { GeoJSONSource } from 'maplibre-gl';
 import { useEffect } from 'react';

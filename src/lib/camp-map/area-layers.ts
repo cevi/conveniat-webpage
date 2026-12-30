@@ -1,16 +1,11 @@
-import type { CampMapAnnotationPolygon } from '@/features/map/types/types';
 import {
   AREA_FILL_LAYER_ID,
   AREA_LABELS_LAYER_ID,
   AREA_OUTLINE_LAYER_ID,
-} from '@/features/map/utils/camp-map-layers';
-import { getMarkerLabelColor } from '@/features/map/utils/marker-label-color';
-import {
-  areaColorOf,
-  centreOfArea,
-  houseOfArea,
-  ringOfArea,
-} from '@/features/map/utils/quartier-areas';
+} from '@/lib/camp-map/camp-map-layers';
+import { getMarkerLabelColor } from '@/lib/camp-map/marker-label-color';
+import { areaColorOf, centreOfArea, houseOfArea, ringOfArea } from '@/lib/camp-map/quartier-areas';
+import type { CampMapAnnotationPolygon } from '@/types/camp-map';
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification } from 'maplibre-gl';
 
 /*

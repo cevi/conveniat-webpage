@@ -1,5 +1,5 @@
-import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
-import { houseOfQuartierplatz } from '@/features/map/utils/quartier-areas';
+import { houseOfQuartierplatz } from '@/lib/camp-map/quartier-areas';
+import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/types/camp-map';
 import { formatHexColor } from '@/utils/format-hex-color';
 
 /** How prominent a pin is, from the Notfallzentrum down to the WCs. */

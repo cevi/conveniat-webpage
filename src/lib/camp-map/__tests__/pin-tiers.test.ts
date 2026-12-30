@@ -1,7 +1,7 @@
-import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
-import type { BadgeImage } from '@/features/map/utils/camp-map-images';
-import { getBadgeImageId } from '@/features/map/utils/camp-map-images';
-import { PIN_DIAMETER, PIN_RANK, pinOf } from '@/features/map/utils/pin-tiers';
+import type { BadgeImage } from '@/lib/camp-map/camp-map-images';
+import { getBadgeImageId } from '@/lib/camp-map/camp-map-images';
+import { PIN_DIAMETER, PIN_RANK, pinOf } from '@/lib/camp-map/pin-tiers';
+import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/types/camp-map';
 
 const place = (overrides: Partial<CampMapAnnotationPoint>): CampMapAnnotationPoint =>
   ({

@@ -1,10 +1,11 @@
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import type { CampMapAnnotationPolygon } from '@/features/map/types/types';
+import { useCurrentLocale } from '@/hooks/use-current-locale';
 import {
   addHomeSignImages,
   HOME_NAME_IMAGE_ID,
   HOME_SIGN_IMAGE_ID,
-} from '@/features/map/utils/camp-map-images';
+} from '@/lib/camp-map/camp-map-images';
 import {
   addCampLayer,
   HOME_CASING_LAYER_ID,
@@ -13,7 +14,7 @@ import {
   HOME_OUTLINE_LAYER_ID,
   SMOOTH_ICON_SIZE,
   whenStyleIsReady,
-} from '@/features/map/utils/camp-map-layers';
+} from '@/lib/camp-map/camp-map-layers';
 import {
   centreOfArea,
   homeAreasOf,
@@ -21,8 +22,7 @@ import {
   quartierMapLabel,
   ringOfArea,
   topEdgeOfArea,
-} from '@/features/map/utils/quartier-areas';
-import { useCurrentLocale } from '@/hooks/use-current-locale';
+} from '@/lib/camp-map/quartier-areas';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';

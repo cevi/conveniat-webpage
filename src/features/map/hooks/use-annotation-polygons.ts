@@ -9,7 +9,7 @@ import {
   AREAS_SOURCE_ID,
   buildAreaCollection,
   buildAreaLabelCollection,
-} from '@/features/map/utils/area-layers';
+} from '@/lib/camp-map/area-layers';
 import {
   addCampLayer,
   AREA_FILL_LAYER_ID,
@@ -19,7 +19,7 @@ import {
   SELECTED_AREA_CASING_LAYER_ID,
   SELECTED_AREA_OUTLINE_LAYER_ID,
   whenStyleIsReady,
-} from '@/features/map/utils/camp-map-layers';
+} from '@/lib/camp-map/camp-map-layers';
 import type {
   GeoJSONSource,
   MapGeoJSONFeature,

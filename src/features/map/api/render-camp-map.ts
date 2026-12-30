@@ -12,24 +12,25 @@ import type {
   CampMapAnnotationPolygon,
   MapQuartier,
 } from '@/features/map/types/types';
+import { getCampMapBearing } from '@/features/map/utils/camp-map-bearing';
+import { pinLayers, POINTS_SOURCE_ID } from '@/features/map/utils/pin-layers';
 import {
   AREA_LABELS_SOURCE_ID,
   areaLayers,
   AREAS_SOURCE_ID,
   buildAreaCollection,
   buildAreaLabelCollection,
-} from '@/features/map/utils/area-layers';
-import { getCampMapBearing } from '@/features/map/utils/camp-map-bearing';
-import { CAMP_LAYER_ORDER } from '@/features/map/utils/camp-map-layers';
-import { pinLayers, POINTS_SOURCE_ID } from '@/features/map/utils/pin-layers';
-import { PIN_RANK, pinOf } from '@/features/map/utils/pin-tiers';
-import { centreOfArea, quartierMapLabel } from '@/features/map/utils/quartier-areas';
+} from '@/lib/camp-map/area-layers';
+import { CAMP_LAYER_ORDER } from '@/lib/camp-map/camp-map-layers';
+import { muteColor } from '@/lib/camp-map/mute-color';
+import { PIN_RANK, pinOf } from '@/lib/camp-map/pin-tiers';
+import { centreOfArea, quartierMapLabel } from '@/lib/camp-map/quartier-areas';
 import {
   QUARTIER_LABELS_SOURCE_ID,
   quartierLabelLayer,
   quartierLabelsOf,
   quartierNameColor,
-} from '@/features/map/utils/quartier-label-layer';
+} from '@/lib/camp-map/quartier-label-layer';
 import type { Locale } from '@/types/types';
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { readFile } from 'node:fs/promises';
@@ -211,18 +212,8 @@ export const openingView = (): View => {
   };
 };
 
-/** A pale version of a colour, near to its grey. */
-const mute = (hexColor: string): string => {
-  const value = Number.parseInt(hexColor.slice(1), 16);
-  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
-  const [red = 0, green = 0, blue = 0] = channels;
-  const grey = 0.299 * red + 0.587 * green + 0.114 * blue;
-  return `#${channels
-    .map((channel) => grey + (channel - grey) * MUTED_SATURATION)
-    .map((channel) => Math.round(channel + (255 - channel) * MUTED_LIGHTNESS))
-    .map((channel) => channel.toString(16).padStart(2, '0'))
-    .join('')}`;
-};
+const mute = (hexColor: string): string =>
+  muteColor(hexColor, { saturation: MUTED_SATURATION, lightness: MUTED_LIGHTNESS });
 
 type Source = Parameters<typeof toSourcePart>[0];
 

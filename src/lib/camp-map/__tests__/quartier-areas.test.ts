@@ -1,12 +1,12 @@
 import { quartierHouseOf } from '@/components/quartier/quartier-houses';
-import type { MapQuartier } from '@/features/map/types/types';
 import {
   areaColorOf,
   homeAreasOf,
   houseOfQuartierplatz,
   quartierMapLabel,
   topEdgeOfArea,
-} from '@/features/map/utils/quartier-areas';
+} from '@/lib/camp-map/quartier-areas';
+import type { MapQuartier } from '@/types/camp-map';
 
 const square = (west: number, south: number): { coordinates: [number, number][] } => ({
   coordinates: [

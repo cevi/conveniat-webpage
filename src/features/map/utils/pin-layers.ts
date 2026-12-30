@@ -4,8 +4,8 @@ import {
   LANDMARK_PINS_LAYER_ID,
   OVERVIEW_PINS_LAYER_ID,
   SMOOTH_ICON_SIZE,
-} from '@/features/map/utils/camp-map-layers';
-import type { PinTier } from '@/features/map/utils/pin-tiers';
+} from '@/lib/camp-map/camp-map-layers';
+import type { PinTier } from '@/lib/camp-map/pin-tiers';
 import type {
   ExpressionSpecification,
   FilterSpecification,

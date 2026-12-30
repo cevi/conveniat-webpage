@@ -1,10 +1,10 @@
 import type { QuartierHouse } from '@/components/quartier/quartier-houses';
 import { QUARTIER_ANIMAL_COLOR } from '@/components/quartier/quartier-houses';
-import { getAnnotationIcon } from '@/features/map/components/maplibre-renderer/dynamic-lucid-icon-renderer';
-import { BADGE_SHADOW, HOUSE_BADGE, PIN_BADGE } from '@/features/map/utils/badge-look';
-import type { PinTier } from '@/features/map/utils/pin-tiers';
-import { PIN_DIAMETER } from '@/features/map/utils/pin-tiers';
 import type { CampMapAnnotation } from '@/features/payload-cms/payload-types';
+import { getAnnotationIcon } from '@/lib/camp-map/annotation-icons';
+import { BADGE_SHADOW, HOUSE_BADGE, PIN_BADGE } from '@/lib/camp-map/badge-look';
+import type { PinTier } from '@/lib/camp-map/pin-tiers';
+import { PIN_DIAMETER } from '@/lib/camp-map/pin-tiers';
 import { Home } from 'lucide-react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { createElement } from 'react';

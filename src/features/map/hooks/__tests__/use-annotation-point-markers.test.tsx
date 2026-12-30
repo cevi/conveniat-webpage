@@ -8,7 +8,7 @@ const mockStarredEntries = new Set<string>();
 jest.mock('@/hooks/use-star', () => ({
   useStar: (): unknown => ({ starredEntries: mockStarredEntries }),
 }));
-jest.mock('@/features/map/utils/camp-map-images', () => ({
+jest.mock('@/lib/camp-map/camp-map-images', () => ({
   addBadgeImage: (): Promise<void> => Promise.resolve(),
   getBadgeImageId: (): string => 'badge',
 }));
@@ -16,7 +16,7 @@ jest.mock('@/features/map/utils/camp-map-images', () => ({
 import { MapContextProvider } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import { useAnnotationPointMarkers } from '@/features/map/hooks/use-annotation-point-markers';
 import type { CampMapAnnotationPoint } from '@/features/map/types/types';
-import { OVERVIEW_PINS_LAYER_ID } from '@/features/map/utils/camp-map-layers';
+import { OVERVIEW_PINS_LAYER_ID } from '@/lib/camp-map/camp-map-layers';
 import { act, renderHook } from '@testing-library/react';
 import type { Map as MapLibre } from 'maplibre-gl';
 import type React from 'react';

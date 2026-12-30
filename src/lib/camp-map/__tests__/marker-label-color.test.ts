@@ -1,4 +1,4 @@
-import { getMarkerLabelColor } from '@/features/map/utils/marker-label-color';
+import { getMarkerLabelColor } from '@/lib/camp-map/marker-label-color';
 
 describe('getMarkerLabelColor', () => {
   it('keeps colours that are already dark enough, normalized to #rrggbb', () => {

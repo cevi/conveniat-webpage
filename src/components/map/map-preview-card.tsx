@@ -2,6 +2,7 @@
 
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import { MapUnavailableFallback } from '@/components/map/map-unavailable-fallback';
+import { PlaceName } from '@/components/map/place-name';
 import { QuartierDot } from '@/components/quartier/quartier-badge';
 import { useIsOnScreen } from '@/hooks/use-is-on-screen';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -46,12 +47,9 @@ const CenterPin: React.FC<{ label?: string | undefined }> = ({ label }) => (
       <circle cx="12" cy="11.5" r="4.2" fill="white" />
     </svg>
     {label !== undefined && (
-      <span
-        className="absolute top-[10px] left-[38px] line-clamp-2 w-max max-w-[96px] text-[13px] leading-tight font-semibold"
-        style={{ color: PIN_COLOR, textShadow: '0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff' }}
-      >
+      <PlaceName color={PIN_COLOR} className="absolute top-[10px] left-[38px]">
         {label}
-      </span>
+      </PlaceName>
     )}
   </div>
 );
@@ -63,7 +61,9 @@ interface MapPreviewCardProperties {
   /** `[longitude, latitude]`: one for a point, several for the outline of an area. */
   coordinates: [number, number][];
   locale: Locale;
-  /** The name next to the pin. */
+  /** Its id on the Karte, so the map does not show it among the places around it as well. */
+  placeId?: string | undefined;
+  /** The name on the map, next to the pin or to the area. */
   pinLabel?: string | undefined;
   /** The Quartier the place belongs to, shown as its dot. */
   quartier?: QuartierLabel | undefined;
@@ -75,8 +75,8 @@ interface MapPreviewCardProperties {
 }
 
 /**
- * One place as a small picture of the camp map, with its name and the way to it below, or with
- * what happens there as `children`.
+ * One place as a small picture of the camp map with the places around it, with its name and the way
+ * to it below, or with what happens there as `children`.
  *
  * It is made for lists that hold many of them: the map exists only while the card is on the
  * screen, so a chat full of places never holds more WebGL contexts than fit on it.
@@ -86,6 +86,7 @@ export const MapPreviewCard: React.FC<MapPreviewCardProperties> = ({
   href,
   coordinates,
   locale,
+  placeId,
   pinLabel,
   quartier,
   children,
@@ -95,6 +96,7 @@ export const MapPreviewCard: React.FC<MapPreviewCardProperties> = ({
   const strip = useRef<HTMLDivElement>(null);
   const isOnScreen = useIsOnScreen(strip);
   const [isUnavailable, setIsUnavailable] = useState(false);
+  const isArea = coordinates.length > 1;
   const markUnavailable = useCallback((): void => setIsUnavailable(true), []);
 
   const renderCard = (map: React.ReactNode): React.JSX.Element => (
@@ -137,10 +139,14 @@ export const MapPreviewCard: React.FC<MapPreviewCardProperties> = ({
             <LazyMapPreviewCanvas
               coordinates={coordinates}
               color={PIN_COLOR}
+              locale={locale}
+              placeId={placeId}
+              name={pinLabel}
               onUnavailable={markUnavailable}
             />
           )}
-          <CenterPin label={pinLabel} />
+          {/* an area is marked by its outline: a pin would cover what is around it */}
+          {!isArea && <CenterPin label={pinLabel} />}
           <span className="absolute right-1.5 bottom-1.5 rounded bg-white/85 px-1.5 py-0.5 text-[11px] leading-none text-green-700">
             © swisstopo
           </span>
