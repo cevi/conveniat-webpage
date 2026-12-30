@@ -28,6 +28,8 @@ water), Stage, Toilet, BriefcaseMedical (first aid).
 zoomed in.
 \`openingHours\`: \`time\` is "HH:mm - HH:mm"; a row without \`day\` counts for every
 day that has no row of its own. The list is replaced as a whole, so send every row.
+\`problemList\`: the id of the list of usual problems people can tap when they report one there, the
+same for every place of a kind. Copy it from a place of that kind; an editor writes the lists.
 \`hiddenOnDefaultMap\`: true takes a place off the main map, links to it keep working.
 
 Languages: \`title\`, \`description\` and \`icon\` are stored per locale (de, fr, en), everything else

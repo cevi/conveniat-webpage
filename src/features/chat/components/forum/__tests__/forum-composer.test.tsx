@@ -20,7 +20,7 @@ const getUploadUrl = jest.fn((input: unknown) =>
 );
 // what `prepareChatImage` makes of the picked photo; the browser's canvas is not in jsdom
 const preparedImage = new File([new Uint8Array(1234)], 'photo.jpg', { type: 'image/jpeg' });
-jest.mock('@/features/chat/utils/prepare-chat-image', () => ({
+jest.mock('@/utils/prepare-chat-image', () => ({
   prepareChatImage: (): Promise<File> => Promise.resolve(preparedImage),
 }));
 

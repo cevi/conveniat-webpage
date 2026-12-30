@@ -26,9 +26,9 @@ jest.mock(
 jest.mock('@/features/map/components/map-annotations/sections/description-section', () => ({
   AnnotationDescriptionSection: (): string => 'Beschreibung',
 }));
-jest.mock('@/features/map/components/map-annotations/sections/forum-and-report-section', () => ({
-  AnnotationForumAndReportSection: (): string => 'Meldungen',
-}));
+jest.mock('next-auth/react', () => ({ useSession: jest.fn() }));
+// reporting a problem from here is tested in `report-at-place.test.tsx`
+jest.mock('@/features/map/hooks/use-forum-access', () => ({ useForumAccess: (): string => 'off' }));
 
 const tent = {
   id: 'tent',

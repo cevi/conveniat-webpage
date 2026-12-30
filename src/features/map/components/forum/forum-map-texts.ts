@@ -22,7 +22,6 @@ export const forumMapText = {
     en: '{{count}} people affected',
     fr: '{{count}} personnes concernées',
   },
-  reportIssue: { de: 'Problem melden', en: 'Report an Issue', fr: 'Signaler un problème' },
   privateReport: {
     de: 'Kernteam privat schreiben',
     en: 'Write the core team privately',
@@ -50,10 +49,20 @@ export const forumMapText = {
   cancel: { de: 'Abbrechen', en: 'Cancel', fr: 'Annuler' },
   locate: { de: 'Meinen Standort zeigen', en: 'Show my location', fr: 'Montrer ma position' },
   forum: { de: 'conveniat27 Forum', en: 'conveniat27 Forum', fr: 'Forum conveniat27' },
-  newPostHere: {
-    de: 'Neuer Beitrag mit diesem Ort',
-    en: 'New post with this place',
-    fr: 'Nouvelle publication avec ce lieu',
+  reportHint: {
+    de: 'Sag dem Kernteam, was hier nicht stimmt.',
+    en: 'Tell the core team what is wrong here.',
+    fr: 'Dis à l’équipe centrale ce qui ne va pas ici.',
+  },
+  oneReportOpen: {
+    de: '1 Meldung ist hier schon offen',
+    en: '1 report is open here already',
+    fr: '1 signalement est déjà ouvert ici',
+  },
+  reportsOpen: {
+    de: '{{count}} Meldungen sind hier schon offen',
+    en: '{{count}} reports are open here already',
+    fr: '{{count}} signalements sont déjà ouverts ici',
   },
   meToo: { de: 'Ich auch', en: 'Me too', fr: 'Moi aussi' },
 } satisfies Record<string, StaticTranslationString>;

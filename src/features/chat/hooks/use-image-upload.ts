@@ -1,11 +1,11 @@
 import { useMessageSend } from '@/features/chat/hooks/use-message-send';
 import { generateMessageId } from '@/features/chat/utils';
-import { prepareChatImage } from '@/features/chat/utils/prepare-chat-image';
 import { isChatClosedError } from '@/features/chat/utils/send-errors';
 import type { ChatImageUploadInput } from '@/lib/chat-images';
 import { CHAT_IMAGE_MAX_BYTES, isChatImageContentType } from '@/lib/chat-images';
 import { MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
+import { prepareChatImage } from '@/utils/prepare-chat-image';
 import { errorReasonOf } from '@/utils/user-error-message';
 import { useCallback, useState } from 'react';
 

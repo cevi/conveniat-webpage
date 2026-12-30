@@ -45,6 +45,8 @@ interface AnnotationDrawerHeaderProperties {
   campCenter: [number, number] | undefined;
   /** makes room on the map before it shows the way */
   onShowWay: () => void;
+  /** what else belongs to the place at a glance, below its actions */
+  children?: React.ReactNode;
 }
 
 /**
@@ -57,6 +59,7 @@ export const AnnotationDrawerHeader: React.FC<AnnotationDrawerHeaderProperties> 
   locale,
   campCenter,
   onShowWay,
+  children,
 }) => {
   const { isStarred, toggleStar } = useStar();
   const starred = isStarred(annotation.id);
@@ -115,6 +118,7 @@ export const AnnotationDrawerHeader: React.FC<AnnotationDrawerHeaderProperties> 
         />
       </div>
       <ShowWayStatus state={state} locale={locale} />
+      {children}
     </div>
   );
 };

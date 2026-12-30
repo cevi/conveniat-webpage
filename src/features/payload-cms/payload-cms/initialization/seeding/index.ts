@@ -33,6 +33,7 @@ import {
 import { seedHofDashboard } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-hof-dashboard';
 import { seedImageSubmission } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-image-submission';
 import { seedJobs } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-jobs';
+import { seedProblemLists } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-problem-lists';
 import { seedQuartiere } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-quartiere';
 import { seedStory } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-story';
 import { createRandomUser } from '@/features/payload-cms/payload-cms/initialization/seeding/seed-users';
@@ -586,10 +587,11 @@ export const seedDatabase = async (payload: Payload): Promise<void> => {
   console.log('Seeding: Creating app content (camp map)...');
 
   // seed app content
+  const problemListIds = await seedProblemLists(payload);
   for (let index = 0; index < 10; index++) {
     await payload.create({
       collection: 'camp-map-annotations',
-      data: createRandomCampAnnotation(imageIds),
+      data: createRandomCampAnnotation(imageIds, problemListIds),
       context: { disableRevalidation: true },
     });
   }

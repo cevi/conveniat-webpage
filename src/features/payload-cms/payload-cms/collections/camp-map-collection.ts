@@ -420,6 +420,25 @@ export const CampMapAnnotationsCollection: CollectionConfig = {
               },
             },
             {
+              name: 'problemList',
+              label: {
+                en: 'Problems to choose from',
+                de: 'Probleme zur Auswahl',
+                fr: 'Problèmes à choix',
+              },
+              type: 'relationship',
+              relationTo: 'problem-lists',
+              admin: {
+                condition: (_, siblingData: Partial<CampMapAnnotation>) =>
+                  siblingData.enableSupportChat !== false,
+                description: {
+                  en: 'The usual problems of this kind of place, to tap instead of writing. Without a list, people describe the problem themselves.',
+                  de: 'Die üblichen Probleme dieser Art von Ort, zum Antippen statt Schreiben. Ohne Liste beschreibt man das Problem selbst.',
+                  fr: 'Les problèmes habituels de ce type de lieu, à toucher au lieu d’écrire. Sans liste, on décrit le problème soi-même.',
+                },
+              },
+            },
+            {
               name: 'description',
               label: 'Description',
               type: 'richText',

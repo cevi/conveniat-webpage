@@ -4,12 +4,13 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { fitToVisualViewport } from '@/utils/fit-to-visual-viewport';
 import { cn } from '@/utils/tailwindcss-override';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { PanInfo } from 'framer-motion';
 import { motion, useReducedMotion } from 'framer-motion';
 import type React from 'react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const moreLabel: StaticTranslationString = {
   de: 'Mehr anzeigen',
@@ -209,6 +210,15 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
   const docked = useIsDesktop();
   const reduceMotion = useReducedMotion() ?? false;
   const areaReference = useRef<HTMLDivElement>(null);
+  // the on-screen keyboard leaves the page its height, so the sheet stands on the keyboard itself
+  const attachArea = useCallback((element: HTMLDivElement | null) => {
+    areaReference.current = element;
+    const stopFitting = fitToVisualViewport(element);
+    return (): void => {
+      areaReference.current = null;
+      stopFitting?.();
+    };
+  }, []);
   useSheetHeightVariable(areaReference, open && !docked ? snap : undefined);
   const { measured, topSnap } = useMeasuredContent(
     areaReference,
@@ -240,9 +250,10 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
     },
   };
 
-  // the top of the sheet stays below the header of the app
+  // the top of the sheet stays below the header of the app, and its foot above the tab bar or the
+  // on-screen keyboard, whichever reaches higher
   const maxHeight =
-    'max-h-[calc(100dvh-var(--app-content-top,0px)-var(--app-tab-bar-height,0px)-12px)]';
+    'max-h-[calc(100dvh-var(--app-content-top,0px)-max(var(--app-tab-bar-height,0px),var(--visual-viewport-bottom,0px))-12px)]';
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>
@@ -250,14 +261,14 @@ export const PeekSheet: React.FC<PeekSheetProperties> = ({
         // The area at rest. The sheet in it slides in and follows the finger, so measuring that one
         // would give the height of a single frame.
         <div
-          ref={areaReference}
+          ref={attachArea}
           {...(areaAttribute !== undefined && { [areaAttribute]: '' })}
           className={cn(
             'pointer-events-none z-[110]',
             docked
               ? 'absolute inset-y-0 left-0 w-[380px] max-w-full'
               : cn(
-                  'fixed inset-x-0 bottom-[var(--app-tab-bar-height,0px)] mx-auto w-full max-w-xl',
+                  'fixed inset-x-0 bottom-[max(var(--app-tab-bar-height,0px),var(--visual-viewport-bottom,0px))] mx-auto w-full max-w-xl',
                   maxHeight,
                 ),
           )}

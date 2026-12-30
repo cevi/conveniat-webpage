@@ -63,9 +63,10 @@ jest.mock('@/features/chat/components/forum/forum-flag-sheet', () => ({
   ForumFlagSheet: ({ messageId }: { messageId: string | undefined }): React.ReactNode =>
     messageId === undefined ? null : <p>Melden: {messageId}</p>,
 }));
+let address = '';
 jest.mock('next/navigation', () => ({
   useRouter: (): object => ({ push: jest.fn(), replace: jest.fn() }),
-  useSearchParams: (): URLSearchParams => new URLSearchParams(),
+  useSearchParams: (): URLSearchParams => new URLSearchParams(address),
   usePathname: (): string => '/app/forum/5b0f3c1e-0000-4000-8000-000000000001',
 }));
 jest.mock(
@@ -260,5 +261,30 @@ describe('an action on a post that fails', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('Diesen Beitrag gibt es nicht mehr.');
+  });
+});
+
+const confirmation = (): HTMLElement | null =>
+  screen.queryByText(/Das Kernteam von «Platz & Infrastruktur» weiss Bescheid/);
+
+describe('a problem that was just reported', () => {
+  afterEach(() => {
+    address = '';
+  });
+
+  it('says to its author that it arrived', () => {
+    address = 'reported=1';
+    renderPost(post({}, { isAuthor: true }));
+    expect(confirmation()).toBeTruthy();
+  });
+
+  it.each<[string, string, Partial<ForumPostDetail>, boolean]>([
+    ['later', '', {}, true],
+    ['to somebody who got the link', 'reported=1', {}, false],
+    ['while it waits for its approval', 'reported=1', { pending: true }, true],
+  ])('says nothing %s', (_, parameters, overrides, isAuthor) => {
+    address = parameters;
+    renderPost(post(overrides, { isAuthor }));
+    expect(confirmation()).toBeNull();
   });
 });

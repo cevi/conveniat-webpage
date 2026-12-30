@@ -276,6 +276,7 @@ export const ForumLocationPicker: React.FC<{
               if (centre === undefined) return;
               router.replace(
                 composerHrefFor(centre, withEntry ? nearby : undefined, topicId, {
+                  report: parameters.get('report') === '1',
                   private: parameters.get('private') === '1',
                 }),
               );

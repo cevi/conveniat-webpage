@@ -35,13 +35,17 @@ describe('mcpHidesPeople', () => {
     await expect(read(slug, 'MCP')).resolves.toBe(false);
   });
 
-  it.each(['generic-page', 'forms', 'helper-jobs', 'camp-map-annotations', 'images'])(
-    'lets an MCP client read %s by its own rule',
-    async (slug) => {
-      await expect(read(slug, 'MCP')).resolves.toBe(true);
-      await expect(read(slug, 'MCP', () => false)).resolves.toBe(false);
-    },
-  );
+  it.each([
+    'generic-page',
+    'forms',
+    'helper-jobs',
+    'camp-map-annotations',
+    'problem-lists',
+    'images',
+  ])('lets an MCP client read %s by its own rule', async (slug) => {
+    await expect(read(slug, 'MCP')).resolves.toBe(true);
+    await expect(read(slug, 'MCP', () => false)).resolves.toBe(false);
+  });
 
   it.each(['REST', 'local'])('leaves the rules for %s as they are', async (api) => {
     await expect(read('form-submissions', api, ownOnly)).resolves.toEqual({

@@ -1,7 +1,9 @@
+import { loadPlaceProblems } from '@/features/map/api/place-problems';
 import type {
   CampMapAnnotationPoint,
   CampMapAnnotationPolygon,
   MapQuartier,
+  PlaceProblem,
 } from '@/features/map/types/types';
 import { resolveLinksInArray } from '@/features/payload-cms/payload-cms/utils/resolve-rich-text-links';
 import type { Locale } from '@/types/types';
@@ -36,7 +38,7 @@ export const loadMapAnnotations = async (
   // Without a locale Payload answers in German, whatever language the map is shown in. Asked
   // for one, it falls back to nothing: `localization.fallback` is off, so a place nobody has
   // translated yet came back without a name; it keeps its German one.
-  const [annotations, quartiere] = await Promise.all([
+  const [annotations, quartiere, problemsOf] = await Promise.all([
     payload.find({
       collection: 'camp-map-annotations',
       limit: LIMIT,
@@ -52,6 +54,7 @@ export const loadMapAnnotations = async (
       overrideAccess: true,
       select: { name: true, number: true, rufname: true, mapAnnotation: true },
     }),
+    loadPlaceProblems(payload, locale),
   ]);
 
   await resolveLinksInArray(annotations.docs, payload, locale);
@@ -70,6 +73,11 @@ export const loadMapAnnotations = async (
       return [[annotationId, label] as const];
     }),
   );
+
+  const problemsAt = (problemList: unknown): PlaceProblem[] | undefined => {
+    const listId = idOf(problemList);
+    return listId === undefined ? undefined : problemsOf.get(listId);
+  };
 
   const campMapAnnotationPoints: CampMapAnnotationPoint[] = annotations.docs
     .filter((document_) => document_.annotationType === 'marker')
@@ -93,6 +101,7 @@ export const loadMapAnnotations = async (
           color: formatHexColor(document_.color) ?? '#47564c',
           importance: document_.importance,
           enableSupportChat: document_.enableSupportChat ?? true,
+          problems: problemsAt(document_.problemList),
           hiddenOnDefaultMap: document_.hiddenOnDefaultMap ?? false,
           showLabel: document_.showLabel ?? true,
           quartier: quartierOf.get(document_.id),
@@ -122,6 +131,7 @@ export const loadMapAnnotations = async (
         isInteractive,
         importance: document_.importance,
         enableSupportChat: isInteractive ? (document_.enableSupportChat ?? true) : false,
+        problems: isInteractive ? problemsAt(document_.problemList) : undefined,
         hiddenOnDefaultMap: document_.hiddenOnDefaultMap ?? false,
         quartier: quartierOf.get(document_.id),
       } as CampMapAnnotationPolygon;

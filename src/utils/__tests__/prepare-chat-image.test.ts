@@ -1,8 +1,8 @@
 /**
  * @jest-environment jsdom
  */
-import { prepareChatImage } from '@/features/chat/utils/prepare-chat-image';
 import { isHeicFile, scaledSize } from '@/utils/image-file';
+import { prepareChatImage } from '@/utils/prepare-chat-image';
 
 const mockHeicTo = jest.fn();
 jest.mock('@/utils/heic-decoder', () => ({
