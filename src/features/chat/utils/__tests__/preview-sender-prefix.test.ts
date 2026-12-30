@@ -28,14 +28,25 @@ describe('previewSenderPrefix', () => {
     expect(previewSenderPrefix(lastMessage(), 'GROUP', ME, 'fr')).toBe('Anna Muster : ');
   });
 
-  it('leaves the preview of a one-to-one chat alone, which is named after the sender', () => {
-    expect(previewSenderPrefix(lastMessage(), 'ONE_TO_ONE', ME, 'de')).toBe('');
-  });
+  it.each(['COURSE_GROUP', 'EMERGENCY', 'FORUM', 'FORUM_CONVERSATION'] as const)(
+    'names the sender in a %s chat, where several people write',
+    (chatType) => {
+      expect(previewSenderPrefix(lastMessage(), chatType, ME, 'de')).toBe('Anna Muster: ');
+    },
+  );
+
+  it.each(['ONE_TO_ONE', 'ANNOUNCEMENT'] as const)(
+    'leaves the preview of a %s chat alone, whose name says who writes',
+    (chatType) => {
+      expect(previewSenderPrefix(lastMessage(), chatType, ME, 'de')).toBe('');
+    },
+  );
 
   it('adds nothing to a system message', () => {
     const system = lastMessage({ senderId: 'system', senderName: undefined });
 
     expect(previewSenderPrefix(system, 'GROUP', ME, 'de')).toBe('');
+    expect(previewSenderPrefix(system, 'EMERGENCY', ME, 'de')).toBe('');
   });
 
   it('adds nothing when a list persisted before the sender name existed is restored', () => {
