@@ -1,0 +1,333 @@
+import type { WatchedLogin } from '@/features/next-auth/login-audit/login-watch';
+import { recordLogin } from '@/features/next-auth/login-audit/login-watch';
+import type { Payload } from 'payload';
+
+const FULL_ADMIN_GROUP = 541;
+const WEB_CORE_GROUP = 105;
+
+const mockEnvironment = {
+  APP_HOST_URL: 'https://conveniat27.example',
+  PAYLOAD_SECRET: 'a-secret-for-tests',
+  CEVIDB_GROUP_FULL_ADMIN: [FULL_ADMIN_GROUP],
+  CEVIDB_GROUP_WEB_CORE_TEAM: [WEB_CORE_GROUP],
+  CEVIDB_GROUP_TRANSLATION_TEAM: [],
+  CEVIDB_GROUP_PROGRAM_TEAM: [],
+  BILLING_ADMIN_GROUP_ID: [],
+  CEVIDB_GROUP_MATERIAL_TEAM: [],
+  CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [],
+  CEVIDB_GROUP_REGION_MANAGERS: [],
+  CEVIDB_GROUP_EMERGENCY_CENTER: [],
+  CEVIDB_GROUP_SAFETY_TEAM: [],
+  CEVIDB_GROUP_LVZ: [],
+  CEVIDB_GROUP_HELPER_POOL: [],
+  CEVIDB_GROUP_INTERNATIONAL_TEAM: [],
+};
+
+jest.mock('@/config/environment-variables', () => ({
+  get environmentVariables(): unknown {
+    return mockEnvironment;
+  },
+}));
+jest.mock('@payload-config', () => ({}), { virtual: true });
+jest.mock('server-only', () => ({}));
+jest.mock('@/features/payload-cms/payload-cms/access-rules/access-grants', () => ({
+  getGroupIdsGivenRole: (): number[] => [],
+  getGroupIdsGivenEntries: (): number[] => [],
+}));
+
+interface StoredEvent {
+  id: string;
+  createdAt: Date;
+  actorId: string | null;
+  area: string;
+  action: string;
+  details: unknown;
+}
+
+const mockEvents: StoredEvent[] = [];
+const mockAuditCreate = jest.fn((input: { data: Omit<StoredEvent, 'id' | 'createdAt'> }) => {
+  const event = {
+    ...input.data,
+    id: `0190a1b2-c3d4-7e5f-8a9b-${String(mockEvents.length).padStart(12, '0')}`,
+    createdAt: new Date(),
+  };
+  mockEvents.push(event);
+  return Promise.resolve(event);
+});
+const mockAuditFind = jest.fn(
+  (query: { where: { actorId: string; action: string } }): Promise<StoredEvent[]> =>
+    Promise.resolve(
+      mockEvents.filter(
+        (event) => event.actorId === query.where.actorId && event.action === query.where.action,
+      ),
+    ),
+);
+jest.mock('@/lib/db/prisma', () => ({
+  __esModule: true,
+  default: {
+    auditEvent: {
+      create: (input: never): unknown => mockAuditCreate(input),
+      findMany: (query: never): unknown => mockAuditFind(query),
+    },
+  },
+}));
+
+const mockCounters = new Map<string, number>();
+let mockRedisFails = false;
+jest.mock('@/lib/db/redis', () => ({
+  redis: {
+    multi: (): unknown => {
+      const keys: string[] = [];
+      const chain = {
+        incr: (key: string): unknown => {
+          keys.push(key);
+          return chain;
+        },
+        expire: (): unknown => chain,
+        exec: (): Promise<[null, number][]> => {
+          if (mockRedisFails) return Promise.reject(new Error('Redis is away'));
+          return Promise.resolve(
+            keys.flatMap((key) => {
+              const count = (mockCounters.get(key) ?? 0) + 1;
+              mockCounters.set(key, count);
+              return [
+                [null, count],
+                [null, 1],
+              ];
+            }),
+          );
+        },
+      };
+      return chain;
+    },
+  },
+}));
+
+/** The people with a device that takes pushes. */
+const mockWithDevice = new Set<string>();
+const mockPush = jest.fn((push: { recipientUserIds: string[] }) =>
+  Promise.resolve({
+    deliveries: 1,
+    people: push.recipientUserIds.filter((id) => mockWithDevice.has(id)).length,
+  }),
+);
+jest.mock('@/lib/push/push-queue', () => ({
+  enqueuePushNotification: (push: never): unknown => mockPush(push),
+}));
+
+const mockMail = jest.fn<Promise<{ success: boolean; outgoingEmailId: string }>, unknown[]>(() =>
+  Promise.resolve({ success: true, outgoingEmailId: 'mail' }),
+);
+jest.mock('@/features/payload-cms/payload-cms/utils/send-tracked-email', () => ({
+  sendTrackedEmail: (...input: unknown[]): unknown => mockMail(...input),
+}));
+
+const FULL_ADMINS = ['admin-1', 'admin-2'];
+
+const payload = {
+  find: jest.fn(({ where }: { where: { id: { not_equals: string } } }) =>
+    Promise.resolve({
+      docs: FULL_ADMINS.filter((id) => id !== where.id.not_equals).map((id) => ({ id })),
+    }),
+  ),
+  findByID: jest.fn(({ id }: { id: string }) => Promise.resolve({ id, email: `${id}@example.ch` })),
+} as unknown as Payload;
+
+const FIREFOX_WINDOWS = { browser: 'Firefox', os: 'Windows', country: 'CH', ip: 'hash-1' };
+
+/** 14:00 in Zurich, a weekday afternoon. */
+const AFTERNOON = new Date('2026-12-30T13:00:00Z');
+
+const loginOf = (overrides: Partial<WatchedLogin> = {}): WatchedLogin => ({
+  userId: 'editor-1',
+  userName: 'Pia Muster',
+  roles: ['web-core-team'],
+  sessionId: 'session-1',
+  origin: FIREFOX_WINDOWS,
+  at: AFTERNOON,
+  locale: 'de',
+  ...overrides,
+});
+
+const loginEvents = (): StoredEvent[] => mockEvents.filter((event) => event.action === 'login');
+
+const pushedTo = (): string[] => mockPush.mock.calls.flatMap(([push]) => push.recipientUserIds);
+
+const mailedTo = (): unknown[] =>
+  mockMail.mock.calls.map(([, options]) => (options as { to: string }).to);
+
+beforeEach(() => {
+  mockEvents.length = 0;
+  mockCounters.clear();
+  mockWithDevice.clear();
+  mockRedisFails = false;
+  jest.clearAllMocks();
+});
+
+describe('recordLogin', () => {
+  it('records the first login of somebody watched without telling anybody', async () => {
+    await recordLogin(payload, loginOf());
+
+    expect(loginEvents()).toHaveLength(1);
+    expect(loginEvents()[0]?.details).toEqual({
+      login: { ...FIREFOX_WINDOWS, isNew: false },
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockMail).not.toHaveBeenCalled();
+  });
+
+  it('stays silent for repeated logins from the same browser in the same country', async () => {
+    await recordLogin(payload, loginOf());
+    for (let day = 1; day <= 5; day += 1) {
+      await recordLogin(
+        payload,
+        loginOf({
+          sessionId: `session-${day}`,
+          origin: { ...FIREFOX_WINDOWS, ip: `hash-${day}` },
+          at: new Date(AFTERNOON.getTime() + day * 24 * 60 * 60 * 1000),
+        }),
+      );
+    }
+
+    expect(loginEvents()).toHaveLength(6);
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockMail).not.toHaveBeenCalled();
+  });
+
+  it('tells the person by push of a new browser, and not the full admins by day in Switzerland', async () => {
+    mockWithDevice.add('editor-1');
+    await recordLogin(payload, loginOf());
+    await recordLogin(
+      payload,
+      loginOf({ sessionId: 'session-2', origin: { ...FIREFOX_WINDOWS, browser: 'Chrome' } }),
+    );
+
+    expect(loginEvents()[1]?.details).toMatchObject({ login: { isNew: true } });
+    expect(pushedTo()).toEqual(['editor-1']);
+    expect(mockPush.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'SYSTEM',
+      offSwitch: 'none',
+      title: 'Neue Anmeldung bei conveniat27.example',
+      body: '30.12. um 14:00 · Schweiz · Chrome auf Windows. Warst du das nicht? Tippe hier.',
+      url: expect.stringMatching(/^\/login\/report\?t=/) as unknown,
+    });
+    expect(mockMail).not.toHaveBeenCalled();
+  });
+
+  it('mails the person when none of their devices takes pushes', async () => {
+    await recordLogin(payload, loginOf());
+    await recordLogin(
+      payload,
+      loginOf({ sessionId: 'session-2', origin: { ...FIREFOX_WINDOWS, os: 'Linux' } }),
+    );
+
+    expect(mailedTo()).toEqual(['editor-1@example.ch']);
+    const [, mail] = mockMail.mock.calls[0] ?? [];
+    expect((mail as { text: string }).text).toContain(
+      'https://conveniat27.example/login/report?t=',
+    );
+  });
+
+  it('tells the person and the full admins of a login from abroad', async () => {
+    mockWithDevice.add('editor-1').add('admin-1');
+    await recordLogin(payload, loginOf());
+    await recordLogin(
+      payload,
+      loginOf({ sessionId: 'session-2', origin: { ...FIREFOX_WINDOWS, country: 'DE' } }),
+    );
+
+    expect(pushedTo()).toEqual(['editor-1', 'admin-1', 'admin-2']);
+    expect(mockPush.mock.calls[1]?.[0]).toMatchObject({
+      title: 'Anmeldung aus dem Ausland',
+      url: '/admin/audit-log?target=session-2',
+    });
+    // admin-2 has no device that takes pushes
+    expect(mailedTo()).toEqual(['admin-2@example.ch']);
+  });
+
+  it('tells the full admins of a login at night from a new device', async () => {
+    await recordLogin(payload, loginOf());
+    await recordLogin(
+      payload,
+      loginOf({
+        sessionId: 'session-2',
+        origin: { ...FIREFOX_WINDOWS, browser: 'Safari', os: 'iOS' },
+        at: new Date('2026-12-30T22:30:00Z'), // 23:30 in Zurich
+      }),
+    );
+
+    expect(pushedTo()).toEqual(['editor-1', 'admin-1', 'admin-2']);
+    expect(mockPush.mock.calls[1]?.[0]).toMatchObject({ title: 'Anmeldung in der Nacht' });
+  });
+
+  it('leaves a full admin who logs in out of the copy for the full admins', async () => {
+    await recordLogin(payload, loginOf({ userId: 'admin-1', roles: ['full-admin'] }));
+    await recordLogin(
+      payload,
+      loginOf({
+        userId: 'admin-1',
+        roles: ['full-admin'],
+        sessionId: 'session-2',
+        origin: { ...FIREFOX_WINDOWS, country: 'FR' },
+      }),
+    );
+
+    expect(pushedTo()).toEqual(['admin-1', 'admin-2']);
+  });
+
+  it('records the logins of somebody without admin rights and never tells anybody', async () => {
+    await recordLogin(payload, loginOf({ roles: [] }));
+    await recordLogin(
+      payload,
+      loginOf({ roles: [], sessionId: 'session-2', origin: { ...FIREFOX_WINDOWS, country: 'DE' } }),
+    );
+
+    expect(loginEvents()).toHaveLength(2);
+    expect(loginEvents()[1]?.details).toEqual({ login: { ...FIREFOX_WINDOWS, country: 'DE' } });
+    expect(mockAuditFind).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('tells a person at most three times a day', async () => {
+    mockWithDevice.add('editor-1');
+    await recordLogin(payload, loginOf());
+    for (const [index, browser] of ['Chrome', 'Edge', 'Opera', 'Safari', 'other'].entries()) {
+      await recordLogin(
+        payload,
+        loginOf({ sessionId: `session-${index}`, origin: { ...FIREFOX_WINDOWS, browser } }),
+      );
+    }
+
+    expect(
+      loginEvents().filter((event) => JSON.stringify(event.details).includes('"isNew":true')),
+    ).toHaveLength(5);
+    expect(pushedTo()).toEqual(['editor-1', 'editor-1', 'editor-1']);
+  });
+
+  it('sends nothing when Redis cannot count the notifications', async () => {
+    await recordLogin(payload, loginOf());
+    mockRedisFails = true;
+    await recordLogin(
+      payload,
+      loginOf({ sessionId: 'session-2', origin: { ...FIREFOX_WINDOWS, country: 'DE' } }),
+    );
+
+    expect(loginEvents()).toHaveLength(2);
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockMail).not.toHaveBeenCalled();
+  });
+
+  it('never throws, whatever fails', async () => {
+    mockAuditFind.mockRejectedValueOnce(new Error('Postgres is away'));
+    await expect(recordLogin(payload, loginOf())).resolves.toBeUndefined();
+
+    await recordLogin(payload, loginOf());
+    mockPush.mockRejectedValueOnce(new Error('push service is away'));
+    await expect(
+      recordLogin(
+        payload,
+        loginOf({ sessionId: 'session-2', origin: { ...FIREFOX_WINDOWS, browser: 'Chrome' } }),
+      ),
+    ).resolves.toBeUndefined();
+  });
+});

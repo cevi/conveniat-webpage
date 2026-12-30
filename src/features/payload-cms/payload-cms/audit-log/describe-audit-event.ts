@@ -1,7 +1,10 @@
 import { toRoleTarget } from '@/features/payload-cms/payload-cms/access-rules/access-grants';
 import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/role-labels';
 import { isRole, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
-import type { AuditDetails } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import type {
+  AuditDetails,
+  LoginDetails,
+} from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
   AUDIT_ACTIONS,
   AUDIT_AREAS,
@@ -9,6 +12,7 @@ import {
   CHAT_ENTITY,
   MCP_ENTITY,
   PRIVATE_CHAT_REASONS,
+  SESSION_ENTITY,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
   actionLabels,
@@ -74,6 +78,7 @@ const entityLabel = (entity: string, { entities, locale }: DescriptionContext): 
   if (entity === AUDIT_LOG_ENTITY) return texts.title[locale];
   if (entity === CHAT_ENTITY) return texts.chat[locale];
   if (entity === MCP_ENTITY) return texts.mcpServer[locale];
+  if (entity === SESSION_ENTITY) return texts.session[locale];
   return (
     entities.find((candidate) => `${candidate.type}/${candidate.slug}` === entity)?.label ?? entity
   );
@@ -95,8 +100,29 @@ const describeRight = (
     : `${label}: ${levelName(from, locale)} → ${given}`;
 };
 
+/** A login in one line: the device, then the place, like `Firefox / Windows · Zürich, Schweiz`. */
+const describeLogin = ({ browser, os, city, country }: LoginDetails, locale: Locale): string => {
+  const device = [browser, os]
+    .flatMap((family) => {
+      if (family === undefined) return [];
+      return family === 'other' ? [texts.unknownFamily[locale]] : [family];
+    })
+    .join(' / ');
+  const countryName =
+    country === undefined
+      ? undefined
+      : (new Intl.DisplayNames([locale], { type: 'region' }).of(country) ?? country);
+  const place = [city, countryName].filter((part) => part !== undefined).join(', ');
+  return [device, place === '' ? texts.unknownPlace[locale] : place]
+    .filter((part) => part !== '')
+    .join(' · ');
+};
+
 const summarise = (action: string, details: AuditDetails, context: DescriptionContext): string => {
   const { locale } = context;
+  if (details.login?.browser !== undefined) {
+    return describeLogin(details.login, locale);
+  }
   if (details.right !== undefined) return describeRight(action, details, context);
   if (details.operation !== undefined) {
     return operationLabels[details.operation]?.[locale] ?? details.operation;
@@ -107,7 +133,14 @@ const summarise = (action: string, details: AuditDetails, context: DescriptionCo
   return details.count === undefined ? '' : `${details.count} ${texts.entries[locale]}`;
 };
 
+const endedLabels = { refused: texts.endedByCeviDb, revoked: texts.endedByReport };
+
 const listDetails = (action: string, details: AuditDetails, locale: Locale): string[] => {
+  const { login = {} } = details;
+  const flags = [
+    ...(login.isNew === true ? [texts.newDevice[locale]] : []),
+    ...(login.reason === undefined ? [] : [endedLabels[login.reason][locale]]),
+  ];
   const lines: [string, readonly (string | number)[] | undefined][] = [
     [(action === 'listed' ? texts.filteredBy : texts.fields)[locale], details.fields],
     [texts.groupsAdded[locale], details.groupsAdded],
@@ -126,10 +159,16 @@ const listDetails = (action: string, details: AuditDetails, locale: Locale): str
       details.refused === undefined ? undefined : [details.refused.missing],
     ],
     [texts.mcpRequest[locale], details.mcpRequest === undefined ? undefined : [details.mcpRequest]],
+    [texts.failure[locale], login.failure === undefined ? undefined : [login.failure]],
+    [texts.cevidbError[locale], login.oauthError === undefined ? undefined : [login.oauthError]],
+    [texts.addressHash[locale], login.ip === undefined ? undefined : [login.ip]],
   ];
-  return lines.flatMap(([label, values]) =>
-    values === undefined || values.length === 0 ? [] : [`${label}: ${values.join(', ')}`],
-  );
+  return [
+    ...flags,
+    ...lines.flatMap(([label, values]) =>
+      values === undefined || values.length === 0 ? [] : [`${label}: ${values.join(', ')}`],
+    ),
+  ];
 };
 
 const hrefOf = (

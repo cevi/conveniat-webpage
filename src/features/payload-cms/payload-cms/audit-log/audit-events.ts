@@ -1,5 +1,5 @@
 /** What an entry is about, the first filter of the page. */
-export const AUDIT_AREAS = ['access', 'billing', 'content', 'chat', 'mcp', 'log'] as const;
+export const AUDIT_AREAS = ['access', 'billing', 'content', 'chat', 'mcp', 'log', 'login'] as const;
 export type AuditArea = (typeof AUDIT_AREAS)[number];
 
 export const AUDIT_ACTIONS = [
@@ -25,10 +25,19 @@ export const AUDIT_ACTIONS = [
   'guest-link-revoked',
   'mcp-request',
   'mcp-refused',
+  'login',
+  'login-failed',
+  'logout',
+  'session-ended',
+  'login-reported',
+  'session-revoked',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-/** How the person came in; `login` is Cevi.DB changing somebody's groups at their login. */
+/**
+ * How the person came in; `login` is a login itself, or Cevi.DB changing somebody's groups at
+ * their login.
+ */
 export type AuditChannel = 'admin' | 'mcp' | 'login';
 
 /** Why somebody opens a private chat they are not a member of. */
@@ -66,7 +75,31 @@ export interface AuditDetails {
   mcpRequest?: string;
   /** how many MCP requests had no key or a wrong one, since the last entry about them */
   refused?: { missing: number; wrong: number };
+  /** a login, a logout or the end of a session: where it came from, see `login-origin.ts` */
+  login?: LoginDetails;
 }
+
+/**
+ * Where a login came from: the families of browser and operating system, the country and city of
+ * the address and a keyed hash of it. The one place the log keeps something about a person beyond
+ * ids, because after a stolen login it has to say from where; the address itself is never kept.
+ */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- Prisma takes it as JSON only with the index signature a type has
+export type LoginDetails = {
+  browser?: string;
+  os?: string;
+  country?: string;
+  city?: string;
+  /** keyed hash of the address, see `hashClientAddress` */
+  ip?: string;
+  /** a failed login: what Auth.js called the error, and Cevi.DB's OAuth error code */
+  failure?: string;
+  oauthError?: string;
+  /** a session that ended or was ended: `refused` by Cevi.DB, or `revoked` after a report */
+  reason?: 'refused' | 'revoked';
+  /** a login of somebody watched for logins: whether it came from a device or place not seen */
+  isNew?: boolean;
+};
 
 export interface AuditActor {
   actorId: string | null;
@@ -90,6 +123,9 @@ export const CHAT_ENTITY = 'chats';
 
 /** The entity of an MCP request that is about no collection, such as listing the tools. */
 export const MCP_ENTITY = 'mcp';
+
+/** The entity of a login and of everything else about a session; the target is its `session_id`. */
+export const SESSION_ENTITY = 'sessions';
 
 /** The entity the audit log's own entries are about. */
 export const AUDIT_LOG_ENTITY = 'audit-log';

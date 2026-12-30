@@ -1,4 +1,10 @@
 import { environmentVariables } from '@/config/environment-variables';
+import { isSessionRevoked } from '@/features/next-auth/login-audit/revoked-sessions';
+import {
+  auditLogin,
+  auditSessionEnd,
+  noteCallbackError,
+} from '@/features/next-auth/login-audit/session-audit';
 import type { HitobitoProfile } from '@/features/next-auth/types/hitobito-profile';
 import { createAuthJsLogger } from '@/features/next-auth/utils/auth-js-logger';
 import { reportSessionTokenKept } from '@/features/next-auth/utils/session-token-change';
@@ -620,6 +626,7 @@ async function doRefreshAccessToken(
     // A session that can no longer be refreshed would otherwise keep the groups it was issued
     // with for as long as its cookie lives. Cevi.DB staying unreachable is not a reason to sign
     // anybody out, so only the terminal case ends it.
+    if (isTerminal) auditSessionEnd('session-ended', token, 'refused');
     return isTerminal ? SESSION_ENDED : undefined;
   }
 }
@@ -732,7 +739,7 @@ export const authOptions: NextAuthConfig = {
     },
   ],
   debug: false,
-  logger: createAuthJsLogger(logger),
+  logger: createAuthJsLogger(logger, noteCallbackError),
   session: {
     strategy: 'jwt',
     maxAge: CEVI_DB_REFRESH_TOKEN_LIFETIME,
@@ -740,7 +747,9 @@ export const authOptions: NextAuthConfig = {
 
   events: {
     async signOut(message) {
-      if ('token' in message && message.token !== null) await revokeRefreshToken(message.token);
+      if (!('token' in message) || message.token === null) return;
+      auditSessionEnd('logout', message.token);
+      await revokeRefreshToken(message.token);
     },
   },
 
@@ -781,7 +790,7 @@ export const authOptions: NextAuthConfig = {
         const payload = await getPayload({ config: config.default });
         const payloadCMSUser = await saveAndFetchUserFromPayload(payload, profile);
 
-        return {
+        return auditLogin({
           ...token,
           access_token: account.access_token,
           refresh_token: account.refresh_token,
@@ -797,7 +806,17 @@ export const authOptions: NextAuthConfig = {
           nickname: profile.nickname,
           firstName: profile.first_name,
           lastName: profile.last_name,
-        };
+        });
+      }
+
+      // Ended after its owner reported the login, see `login/report`
+      if (await isSessionRevoked(token.session_id)) {
+        logger.info('Ending a revoked session', { ...sessionAgeAttributes(token) });
+        void revokeRefreshToken(token);
+        return SESSION_ENDED;
+      }
+      if (token.session_id !== undefined) {
+        trace.getActiveSpan()?.setAttribute('auth.session_id', token.session_id);
       }
 
       // Return previous token if the access token has not expired yet

@@ -20,6 +20,18 @@ COPY patches ./patches
 RUN corepack enable pnpm && pnpm install --frozen-lockfile
 
 
+# DB-IP's IP to Country Lite, which names the country of a login in the audit log. CC BY 4.0, a new
+# file every month: each build takes the current one, or last month's early on the first. A build
+# without it still succeeds, and logins are then from an unknown place.
+FROM base AS geoip
+RUN apk add --no-cache curl && mkdir /geoip && \
+  for month in "$(date -u +%Y-%m)" "$(date -u -d "@$(($(date -u +%s) - 15 * 86400))" +%Y-%m)"; do \
+  curl -fsSL --max-time 120 "https://download.db-ip.com/free/dbip-country-lite-${month}.mmdb.gz" \
+  | gunzip > /geoip/dbip-country-lite.mmdb && break; \
+  done; \
+  [ -s /geoip/dbip-country-lite.mmdb ] || rm -f /geoip/dbip-country-lite.mmdb
+
+
 # Rebuild the source code only when needed. Building on top of deps rather than copying its
 # node_modules over saves a copy of the whole tree, which is several hundred thousand files.
 FROM deps AS builder
@@ -117,6 +129,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # copy the fallback cache containing pre-build / static assets
 COPY --from=builder --chown=nextjs:nodejs /app/.next/cache/fs-fallback ./.next/cache/fs-fallback
 
+COPY --from=geoip --chown=nextjs:nodejs /geoip ./geoip
 COPY --chown=nextjs:nodejs docker/entrypoint.sh ./entrypoint.sh
 
 USER nextjs

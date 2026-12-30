@@ -60,6 +60,37 @@ switched, `switched-on` or `switched-off` as its page shows it; a switch works w
 because it is there for emergencies. The table refuses updates, and deletes
 before two years; a new kind of entry is a new literal in `audit-events.ts`, not a migration.
 
+## Logins and sessions
+
+Every login with Cevi.DB is an entry of the area `login` on the entity `sessions`, whose target is
+the token's `session_id`, so one session's entries are `/admin/audit-log?target=<session_id>`.
+`login` is written after the response by `session-audit.ts`, `logout` by the `signOut` event,
+`session-ended` when Cevi.DB refuses the refresh token, and `login-reported` and `session-revoked`
+when the owner presses "Das war ich nicht" on `/login/report`. A callback that fails, through a
+refused code, a missing profile, a failed state or PKCE check or a login declined at Cevi.DB, is a
+`login-failed` without a person; anybody can call the callback, so at most five an hour per
+address and a hundred an hour in all get an entry, and `auth_failed_logins_unrecorded_total`
+counts the rest. Entries about a login are the one place the log keeps something about a person
+beyond ids: the families of browser and system, the country, the city when the GeoIP file has one,
+and a keyed hash of the address (`hashClientAddress`, keyed with `PAYLOAD_SECRET`), never the
+address, the user agent, a token or a cookie. To test a suspected address, hash it with the
+deployment's secret and search the details for it. The country comes from DB-IP's IP to Country
+Lite (CC BY 4.0), which the image fetches at build time; the report page names the source, as the
+licence asks.
+
+The logins of `PERSONAL_DATA_ADMIN_ROLES` are watched (`login-watch.ts`): one with a browser,
+system or country not seen from that person in 90 days is pushed to them, mailed when no device
+takes pushes, never through the queue of background mail and at most three times a day. The first
+login of somebody without any is the baseline and stays silent. The full admins hear of such a
+login when it is at night or from abroad, and of every report, at most ten times a day together.
+A report revokes the session in Redis, and the `jwt` callback ends it at its next request.
+
+What session X did: its entries in the audit log, then the entries of the same `actorId` between
+its `login` and its `logout` or `session-ended`, and in Tempo `{ span.auth.session_id = "X" }` for
+the requests that checked it, with `user.id` on the tRPC spans of the same person. Saves in the
+admin panel carry the person, not the session, so two sessions of one person at once are told
+apart by time and by Tempo only.
+
 ## Rights inside the app
 
 The mobile number a person leaves for emergencies is in a table of its own, `EmergencyPhoneNumber`, so

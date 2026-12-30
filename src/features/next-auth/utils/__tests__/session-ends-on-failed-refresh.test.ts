@@ -31,9 +31,18 @@ jest.mock('@/config/environment-variables', () => ({
   },
 }));
 
+jest.mock('@/features/next-auth/login-audit/session-audit', () => ({
+  auditLogin: (token: unknown): unknown => token,
+  auditSessionEnd: jest.fn(),
+  noteCallbackError: jest.fn(),
+}));
+
 import { authOptions } from '@/features/next-auth/utils/next-auth-config';
 
 const { counted } = jest.requireMock<{ counted: jest.Mock }>('@/lib/telemetry/metrics');
+const { auditSessionEnd } = jest.requireMock<{ auditSessionEnd: jest.Mock }>(
+  '@/features/next-auth/login-audit/session-audit',
+);
 const { logger: mockLogger } = jest.requireMock<{ logger: { error: jest.Mock } }>(
   '@/utils/server-logger',
 );
@@ -86,10 +95,13 @@ describe('a session whose access token has expired', () => {
 
   it('counts a refusal once, however many requests waited for it', async () => {
     fetchMock.mockResolvedValue(answer(400, { error: 'invalid_grant' }));
+    auditSessionEnd.mockClear();
     const token = expiredToken({ refresh_token: 'refused-for-two' });
 
     await Promise.all([jwt({ token }), jwt({ token })]);
 
+    expect(auditSessionEnd).toHaveBeenCalledTimes(1);
+    expect(auditSessionEnd).toHaveBeenCalledWith('session-ended', token, 'refused');
     expect(counted).toHaveBeenCalledTimes(1);
     expect(counted).toHaveBeenCalledWith(1, { outcome: 'refused', reason: 'token_expired' });
   });
