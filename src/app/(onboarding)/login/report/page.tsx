@@ -6,7 +6,7 @@ import { environmentVariables } from '@/config/environment-variables';
 import { getLoginReport } from '@/features/next-auth/login-audit/login-report';
 import type { StaticTranslationString } from '@/types/types';
 import { getLocaleFromCookies } from '@/utils/get-locale-from-cookies';
-import { Clock, MapPin, MonitorSmartphone } from 'lucide-react';
+import { Clock, MapPin, MonitorSmartphone, Network } from 'lucide-react';
 import type React from 'react';
 
 const titleText: StaticTranslationString = {
@@ -81,6 +81,12 @@ const ceviDatabaseLinkText: StaticTranslationString = {
   fr: 'Ouvrir la Cevi.DB',
 };
 
+const addressText: StaticTranslationString = {
+  de: 'IP-Adresse',
+  en: 'IP address',
+  fr: 'Adresse IP',
+};
+
 const attributionText: StaticTranslationString = {
   de: 'Ort nach der IP-Adresse, ungefähr. IP Geolocation by DB-IP.',
   en: 'Place from the IP address, roughly. IP Geolocation by DB-IP.',
@@ -108,8 +114,9 @@ const LoginReportPage: React.FC<{
   const report = await getLoginReport(token, locale).catch((): undefined => {});
   const isReported = report?.isReported === true || status === 'reported';
 
+  // opaque, so the logo the onboarding layout draws behind every page stays hidden here
   return (
-    <article className="mx-4 flex h-full items-start justify-center overflow-y-auto">
+    <article className="flex h-full items-start justify-center overflow-y-auto bg-[#f8fafc] px-4">
       <div className="flex w-full max-w-md flex-col gap-6 py-10">
         <h1 className="font-heading text-heading text-[28px] font-extrabold">
           {titleText[locale]}
@@ -122,6 +129,9 @@ const LoginReportPage: React.FC<{
             <Card>
               <FactRow icon={Clock} title={report.facts.time} />
               <FactRow icon={MapPin} title={report.facts.place} sub={attributionText[locale]} />
+              {report.facts.address !== undefined && (
+                <FactRow icon={Network} title={report.facts.address} sub={addressText[locale]} />
+              )}
               <FactRow icon={MonitorSmartphone} title={report.facts.device} />
             </Card>
 

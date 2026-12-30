@@ -10,6 +10,8 @@ export interface LoginFacts {
   device: string;
   /** `30.12. um 21:14`, in camp time */
   time: string;
+  /** the IP address, when it is known */
+  address?: string;
 }
 
 const ZURICH = 'Europe/Zurich';
@@ -63,12 +65,13 @@ export const newLoginTexts: Record<Locale, { title: Text; body: Text; mail: Text
     title: ({ site }) => `Neue Anmeldung bei ${site}`,
     body: ({ place, device, time }) =>
       `${time} · ${place} · ${device}. Warst du das nicht? Tippe hier.`,
-    mail: ({ site, place, device, time }) =>
+    mail: ({ site, place, device, time, address }) =>
       [
         `Jemand hat sich mit deinem Konto bei ${site} angemeldet:`,
         '',
         `Zeit: ${time}`,
         `Ort: ${place}`,
+        ...(address === undefined ? [] : [`IP-Adresse: ${address}`]),
         `Gerät: ${device}`,
         '',
         'Warst du das, ist alles in Ordnung und du musst nichts tun.',
@@ -80,12 +83,13 @@ export const newLoginTexts: Record<Locale, { title: Text; body: Text; mail: Text
     title: ({ site }) => `Nouvelle connexion sur ${site}`,
     body: ({ place, device, time }) =>
       `${time} · ${place} · ${device}. Ce n’était pas toi ? Touche ici.`,
-    mail: ({ site, place, device, time }) =>
+    mail: ({ site, place, device, time, address }) =>
       [
         `Quelqu’un s’est connecté à ton compte sur ${site} :`,
         '',
         `Heure : ${time}`,
         `Lieu : ${place}`,
+        ...(address === undefined ? [] : [`Adresse IP : ${address}`]),
         `Appareil : ${device}`,
         '',
         'Si c’était toi, tout va bien et tu n’as rien à faire.',
@@ -96,12 +100,13 @@ export const newLoginTexts: Record<Locale, { title: Text; body: Text; mail: Text
   en: {
     title: ({ site }) => `New login to ${site}`,
     body: ({ place, device, time }) => `${time} · ${place} · ${device}. Wasn't you? Tap here.`,
-    mail: ({ site, place, device, time }) =>
+    mail: ({ site, place, device, time, address }) =>
       [
         `Somebody logged in to your account on ${site}:`,
         '',
         `Time: ${time}`,
         `Place: ${place}`,
+        ...(address === undefined ? [] : [`IP address: ${address}`]),
         `Device: ${device}`,
         '',
         'If that was you, everything is fine and there is nothing to do.',

@@ -73,9 +73,14 @@ jest.mock('@/lib/db/prisma', () => ({
 }));
 
 const mockCounters = new Map<string, number>();
+const mockStored = new Map<string, string>();
 let mockRedisFails = false;
 jest.mock('@/lib/db/redis', () => ({
   redis: {
+    set: (key: string, value: string): Promise<'OK'> => {
+      mockStored.set(key, value);
+      return Promise.resolve('OK');
+    },
     multi: (): unknown => {
       const keys: string[] = [];
       const chain = {
@@ -159,6 +164,7 @@ const mailedTo = (): unknown[] =>
 beforeEach(() => {
   mockEvents.length = 0;
   mockCounters.clear();
+  mockStored.clear();
   mockWithDevice.clear();
   mockRedisFails = false;
   jest.clearAllMocks();
@@ -226,6 +232,28 @@ describe('recordLogin', () => {
     expect((mail as { text: string }).text).toContain(
       'https://conveniat27.example/login/report?t=',
     );
+  });
+
+  it('shows the IP address in the mail, and keeps its hash and the user agent in the audit log', async () => {
+    const userAgent = 'Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0';
+    await recordLogin(payload, loginOf());
+    await recordLogin(
+      payload,
+      loginOf({
+        sessionId: 'session-2',
+        origin: { ...FIREFOX_WINDOWS, os: 'Linux', address: '85.214.132.117', userAgent },
+      }),
+    );
+
+    const [, mail] = mockMail.mock.calls[0] ?? [];
+    expect((mail as { text: string }).text).toContain('IP-Adresse: 85.214.132.117');
+    expect(JSON.stringify(mockAuditCreate.mock.calls)).not.toContain('85.214.132.117');
+    expect(mockAuditCreate).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({
+        details: { login: expect.objectContaining({ userAgent, ip: 'hash-1' }) as unknown },
+      }) as unknown,
+    });
+    expect([...mockStored.values()]).toEqual(['85.214.132.117']);
   });
 
   it('tells the person and the full admins of a login from abroad', async () => {

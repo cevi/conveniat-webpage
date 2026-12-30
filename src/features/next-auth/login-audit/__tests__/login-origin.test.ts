@@ -99,6 +99,8 @@ describe('describeOrigin', () => {
       browser: 'Firefox',
       os: 'Windows',
       ip: hashClientAddress('195.176.1.1'),
+      address: '195.176.1.1',
+      userAgent: 'Firefox/146.0 (Windows)',
     });
   });
 });

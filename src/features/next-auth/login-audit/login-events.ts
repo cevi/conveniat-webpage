@@ -45,9 +45,17 @@ export const recordSessionEvent = async (
   });
 
 /** The details of an entry from where its request came from. */
-export const loginDetailsOf = ({ browser, os, country, city, ip }: LoginOrigin): LoginDetails => ({
+export const loginDetailsOf = ({
   browser,
   os,
+  userAgent,
+  country,
+  city,
+  ip,
+}: LoginOrigin): LoginDetails => ({
+  browser,
+  os,
+  ...(userAgent === undefined ? {} : { userAgent }),
   ...(country === undefined ? {} : { country }),
   ...(city === undefined ? {} : { city }),
   ...(ip === undefined ? {} : { ip }),

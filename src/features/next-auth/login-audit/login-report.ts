@@ -1,3 +1,4 @@
+import { recallLoginAddress } from '@/features/next-auth/login-audit/login-address';
 import type { SessionOwner } from '@/features/next-auth/login-audit/login-events';
 import { recordSessionEvent } from '@/features/next-auth/login-audit/login-events';
 import type { LoginFacts } from '@/features/next-auth/login-audit/login-notification-texts';
@@ -34,6 +35,7 @@ const findLogin = async (token: string | undefined): Promise<ReportableLogin | u
   });
   if (event === null || event.actorId === null || event.targetId === null) return undefined;
   const { login = {} } = event.details as { login?: LoginDetails };
+  const address = await recallLoginAddress(eventId);
   return {
     eventId,
     userId: event.actorId,
@@ -47,6 +49,7 @@ const findLogin = async (token: string | undefined): Promise<ReportableLogin | u
       ...(login.country === undefined ? {} : { country: login.country }),
       ...(login.city === undefined ? {} : { city: login.city }),
       ...(login.ip === undefined ? {} : { ip: login.ip }),
+      ...(address === undefined ? {} : { address }),
     },
   };
 };

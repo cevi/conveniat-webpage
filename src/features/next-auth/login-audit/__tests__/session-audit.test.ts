@@ -42,6 +42,11 @@ const redirectTo = (location: string): Response =>
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** Waits for work that runs after the response, which reads the GeoIP file first. */
+const until = async (isDone: () => boolean): Promise<void> => {
+  for (let tries = 0; tries < 200 && !isDone(); tries++) await flush();
+};
+
 beforeEach(() => jest.clearAllMocks());
 
 describe('withFailedLoginAudit', () => {
@@ -55,7 +60,7 @@ describe('withFailedLoginAudit', () => {
         headers: { 'x-forwarded-for': '6.6.6.6', 'user-agent': 'curl/8.11.1' },
       }),
     );
-    await flush();
+    await until(() => mockFailed.mock.calls.length > 0);
 
     expect(mockFailed).toHaveBeenCalledWith({
       origin: expect.objectContaining({ browser: 'other', os: 'other' }) as unknown,
@@ -69,7 +74,7 @@ describe('withFailedLoginAudit', () => {
       Promise.resolve(redirectTo('https://x.example/login?error=Configuration')),
     );
     await handler(new Request(`${CALLBACK}?error=access_denied`));
-    await flush();
+    await until(() => mockFailed.mock.calls.length > 0);
 
     expect(mockFailed).toHaveBeenCalledWith(
       expect.objectContaining({ failure: 'aborted', oauthError: 'access_denied' }),
@@ -93,8 +98,7 @@ describe('auditLogin', () => {
   it('hands the token on, whatever the recording does', async () => {
     const token = { uuid: 'user-1', session_id: 'session-1', name: 'Pia Muster', group_ids: [] };
     expect(auditLogin(token)).toBe(token);
-    await flush();
-    await flush();
+    await until(() => mockRecordLogin.mock.calls.length > 0);
     expect(mockRecordLogin).toHaveBeenCalledWith(
       {},
       expect.objectContaining({ userId: 'user-1', sessionId: 'session-1' }),

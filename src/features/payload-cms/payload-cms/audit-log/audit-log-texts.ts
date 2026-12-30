@@ -56,6 +56,7 @@ export const auditLogTexts = {
     en: 'Hash of the IP address',
     fr: 'Empreinte de l’adresse IP',
   },
+  userAgent: { de: 'Browserkennung', en: 'User agent', fr: 'Agent utilisateur' },
   failure: { de: 'Fehler', en: 'Error', fr: 'Erreur' },
   cevidbError: { de: 'Antwort der Cevi.DB', en: 'Answer of Cevi.DB', fr: 'Réponse de la Cevi.DB' },
   newDevice: {

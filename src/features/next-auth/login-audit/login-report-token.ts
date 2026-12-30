@@ -2,7 +2,7 @@ import { environmentVariables } from '@/config/environment-variables';
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 
 /** How long the link in a login notification works. */
-const TOKEN_LIFETIME_SECONDS = 14 * 24 * 60 * 60;
+export const TOKEN_LIFETIME_SECONDS = 14 * 24 * 60 * 60;
 
 /** Where the link in a login notification leads. */
 export const LOGIN_REPORT_PATH = '/login/report';

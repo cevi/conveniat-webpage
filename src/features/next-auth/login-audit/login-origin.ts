@@ -22,6 +22,13 @@ export interface LoginOrigin {
   city?: string;
   /** see `hashClientAddress` */
   ip?: string;
+  /** the `User-Agent` header, cut to `USER_AGENT_LENGTH`; missing when the request sent none */
+  userAgent?: string;
+  /**
+   * The address itself. Only the notice to the person and the page of its link show it, so that
+   * they can recognise their own network; the audit log keeps the hash alone.
+   */
+  address?: string;
 }
 
 /**
@@ -121,10 +128,20 @@ export const locate = async (address: string): Promise<Pick<LoginOrigin, 'countr
   }
 };
 
-/** Everything the audit log keeps about where a request came from. */
+/** Where a request came from: what the audit log keeps, and the address for the notice. */
+/**
+ * How much of a `User-Agent` an entry keeps. Real browsers send under 300 characters; anybody can
+ * send a longer one to a failed login.
+ */
+export const USER_AGENT_LENGTH = 512;
+
 export const describeOrigin = async (headers: Pick<Headers, 'get'>): Promise<LoginOrigin> => {
   const address = clientAddressOf(headers);
-  const device = deviceOf(headers.get('user-agent') ?? '');
+  const userAgent = headers.get('user-agent')?.slice(0, USER_AGENT_LENGTH) ?? '';
+  const device = {
+    ...deviceOf(userAgent),
+    ...(userAgent === '' ? {} : { userAgent }),
+  };
   if (address === undefined) return device;
-  return { ...device, ...(await locate(address)), ip: hashClientAddress(address) };
+  return { ...device, ...(await locate(address)), ip: hashClientAddress(address), address };
 };
