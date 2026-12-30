@@ -28,6 +28,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { AlertTriangle, ArrowLeft, CalendarDays, CalendarX } from 'lucide-react';
@@ -126,7 +127,8 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
 
   // 2. Also check the schedule list cache from tRPC (direct cache read + query hook)
   // eslint-disable-next-line unicorn/no-useless-undefined
-  const { data: scheduleList } = useQuery(trpc.schedule.getScheduleEntries.queryOptions(undefined));
+  const listQuery = useQuery(trpc.schedule.getScheduleEntries.queryOptions(undefined));
+  const { data: scheduleList } = listQuery;
   const trpcDirectEntries = queryClient.getQueryData(trpc.schedule.getScheduleEntries.queryKey());
   const allEntries = scheduleList ?? trpcDirectEntries ?? localEntries;
 
@@ -175,6 +177,12 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       (directGetById as unknown as CampScheduleEntry | undefined) ??
       (listCachedEntry as unknown as CampScheduleEntry | undefined) ??
       (cachedEntry as unknown as CampScheduleEntry | undefined));
+
+  // The list and the block are fetched apart, so a cancellation or its undoing can be in one of
+  // the two only. The newer answer knows.
+  const isListNewer = listQuery.dataUpdatedAt > entryQuery.dataUpdatedAt;
+  const newestEntry = (isListNewer ? listCachedEntry : undefined) ?? entry;
+  const isOff = newestEntry !== undefined && isCancelled(newestEntry);
 
   const ageText = useProgrammeAgeText(locale, id);
 
@@ -405,6 +413,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
           >
             <ScheduleDetailContent
               entry={entry}
+              isOff={isOff}
               locale={locale}
               isEditing={isEditing}
               isAdmin={isAdmin}

@@ -117,6 +117,8 @@ interface CourseStatus {
 
 interface ScheduleDetailContentProperties {
   entry: CampScheduleEntry;
+  /** the block was cancelled, by the newest answer the page has */
+  isOff?: boolean;
   locale: Locale;
   isEditing?: boolean;
   isAdmin?: boolean;
@@ -190,6 +192,7 @@ const WhatComesNextCard: React.FC<{
 
 export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = ({
   entry,
+  isOff = false,
   locale,
   isEditing = false,
   isAdmin = false,
@@ -221,7 +224,6 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
   // the facts are about the user's own slot of the block, where they have one
   const shown = slotEntry ?? entry;
   const slot = slotOf(shown);
-  const isOff = isCancelled(shown);
   const date = formatScheduleDay(locale, shown.timeslot.date);
   const steps = entry.steps ?? [];
   const bring = entry.bring ?? [];
@@ -559,7 +561,7 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
               )}
 
               {/* Enrollment Section (when enabled & not editing) */}
-              {!isEditing && !isCancelled(entry) && (
+              {!isEditing && !isOff && (
                 <EnrollmentSection
                   courseId={entry.id}
                   timeslot={entry.timeslot}
