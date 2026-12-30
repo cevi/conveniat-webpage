@@ -102,6 +102,45 @@ test.describe('Offline Schedule Details', () => {
     await scheduleListEntry(page).click();
     await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
   });
+
+  test('should say that the open block was deleted once the server says so, and forget it', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/app/schedule');
+    await waitForServiceWorker(page);
+    await page.goto('/app/schedule');
+    await expect(scheduleListEntry(page)).toBeVisible();
+    await waitForPersisted(page, 'schedule.getScheduleEntries');
+    const heading = page.getByRole('heading', { level: 1, name: scheduleEntry.title });
+    const deleted = page.getByText('Diesen Block gibt es nicht mehr');
+
+    // no answer leaves the stored block as it is
+    await cutTrpc(context);
+    await page.goto(`/app/schedule?id=${scheduleEntry.id}`);
+    await expect(heading).toBeVisible();
+    await context.setOffline(true);
+    await expect(heading).toBeVisible();
+    await expect(deleted).toBeHidden();
+
+    // the list is still the one from before the edit, as the server sends it once
+    await context.unroute('**/api/trpc/**');
+    await mockAppBackend(context, { 'schedule.getById': null });
+    await context.setOffline(false);
+
+    await expect(deleted).toBeVisible({ timeout: 30_000 });
+    await expect(heading).toBeHidden();
+    await expect(scheduleListEntry(page)).toBeHidden();
+
+    // the persister writes at most once a second
+    await page.waitForTimeout(2000);
+    await context.setOffline(true);
+    await cutTrpc(context);
+    await page.goto(`/app/schedule?id=${scheduleEntry.id}`);
+    await expect(page.getByText('Du bist offline').first()).toBeVisible();
+    await expect(heading).toBeHidden();
+    await expect(scheduleListEntry(page)).toBeHidden();
+  });
 });
 
 const answersFor = (isLeader: boolean): Record<string, unknown> => {

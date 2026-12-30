@@ -12,6 +12,7 @@ import type { CampScheduleEntry } from '@/features/payload-cms/payload-types';
 import { ScheduleDetailContent } from '@/features/schedule/components/schedule-detail-content';
 import { ScheduleDetailSkeleton } from '@/features/schedule/components/schedule-detail-skeleton';
 import { ScheduleEditHeaderActions } from '@/features/schedule/components/schedule-edit-header-actions';
+import { useForgetDeletedEntry } from '@/features/schedule/hooks/use-forget-deleted-entry';
 import { useLeaderNotes } from '@/features/schedule/hooks/use-leader-notes';
 import { useScheduleEdit } from '@/features/schedule/hooks/use-schedule-edit';
 import { useScheduleScope } from '@/features/schedule/hooks/use-schedule-scope';
@@ -37,7 +38,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 const labels = {
   back: { de: 'Zurück', en: 'Back', fr: 'Retour' },
   retry: { de: 'Erneut versuchen', en: 'Retry', fr: 'Réessayer' },
-  notFound: { de: 'Eintrag nicht gefunden', en: 'Entry not found', fr: 'Entrée non trouvée' },
+  deleted: {
+    de: 'Diesen Block gibt es nicht mehr',
+    en: 'This block no longer exists',
+    fr: 'Ce bloc n’existe plus',
+  },
+  deletedDescription: {
+    de: 'Er wurde aus dem Programm entfernt.',
+    en: 'It was removed from the programme.',
+    fr: 'Il a été retiré du programme.',
+  },
+  toProgramme: { de: 'Zum Programm', en: 'To the programme', fr: 'Voir le programme' },
   errorLoading: {
     de: 'Beim Laden des Zeitplaneintrags ist ein Fehler aufgetreten.',
     en: 'Something went wrong loading the schedule entry.',
@@ -128,7 +139,17 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       (candidate) => quartiereOf(candidate).length > 0 && isForQuartiere(candidate, myQuartierIds),
     )?.id;
   }, [allEntries, initialId, myQuartierIds]);
-  const id = openedId ?? ownSlotId ?? initialId;
+  // The page stays on the slot it chose when the list loses that slot or the one the link names:
+  // only the server's answer about the slot itself says whether it is gone.
+  const [chosenSlot, setChosenSlot] = useState<{ linkedId: string; id: string }>();
+  const chosenSlotId = chosenSlot?.linkedId === initialId ? chosenSlot.id : undefined;
+  const isChosenSlotListed = allEntries.some((candidate) => candidate.id === chosenSlotId);
+  const slotId =
+    chosenSlotId !== undefined && !isChosenSlotListed ? chosenSlotId : (ownSlotId ?? chosenSlotId);
+  if (slotId !== undefined && slotId !== chosenSlotId) {
+    setChosenSlot({ linkedId: initialId, id: slotId });
+  }
+  const id = openedId ?? slotId ?? initialId;
 
   const cachedEntry = localEntries.find((entry) => entry.id === id);
   const listCachedEntry =
@@ -140,12 +161,18 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
   const entryQuery = useQuery(trpc.schedule.getById.queryOptions({ id }));
   const { data: fetchedEntry } = entryQuery;
 
+  // `null` is the server's word that the block is gone, `undefined` that it has not answered.
+  // Only the first may hide a stored copy.
+  const isDeleted = fetchedEntry === null;
+  useForgetDeletedEntry(id, isDeleted);
+
   // Prefer fetched/cached entry
-  const entry =
-    (fetchedEntry as unknown as CampScheduleEntry | undefined) ??
-    (directGetById as unknown as CampScheduleEntry | undefined) ??
-    (listCachedEntry as unknown as CampScheduleEntry | undefined) ??
-    (cachedEntry as unknown as CampScheduleEntry | undefined);
+  const entry = isDeleted
+    ? undefined
+    : ((fetchedEntry as unknown as CampScheduleEntry | undefined) ??
+      (directGetById as unknown as CampScheduleEntry | undefined) ??
+      (listCachedEntry as unknown as CampScheduleEntry | undefined) ??
+      (cachedEntry as unknown as CampScheduleEntry | undefined));
 
   // 4. Get course status for admin check
   const { data: courseStatus } = useQuery(
@@ -251,6 +278,10 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       router.back();
       return;
     }
+    openProgramme();
+  };
+
+  const openProgramme = (): void => {
     const parameters = new URLSearchParams(globalThis.location.search);
     parameters.delete('id');
     const query = parameters.toString();
@@ -284,31 +315,33 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
     );
   }
 
-  // No cache, and either no answer or one that says there is no such block
+  // Deleted, or neither a copy nor an answer
   if (!entry) {
     return (
       <>
         <SetHideHeader value />
         <div className={cn(containerClassName, 'items-center justify-center')}>
-          {availability === 'ready' ? (
-            <EmptyState
-              icon={CalendarX}
-              title={labels.notFound[locale]}
-              action={
-                <Button variant="quiet" size="touch" onClick={goBack}>
-                  {labels.back[locale]}
-                </Button>
-              }
-            />
-          ) : (
-            <>
-              <div className="absolute inset-x-0 top-0 z-20 flex p-3">{backButton}</div>
-              <QueryUnavailable
-                query={entryQuery}
-                errorTitle={labels.loadFailed[locale]}
-                locale={locale}
+          <div className="absolute inset-x-0 top-0 z-20 flex p-3">{backButton}</div>
+          {isDeleted ? (
+            // announced, because it may replace a block somebody is reading
+            <div role="status">
+              <EmptyState
+                icon={CalendarX}
+                title={labels.deleted[locale]}
+                description={labels.deletedDescription[locale]}
+                action={
+                  <Button variant="quiet" size="touch" onClick={openProgramme}>
+                    {labels.toProgramme[locale]}
+                  </Button>
+                }
               />
-            </>
+            </div>
+          ) : (
+            <QueryUnavailable
+              query={entryQuery}
+              errorTitle={labels.loadFailed[locale]}
+              locale={locale}
+            />
           )}
         </div>
       </>
