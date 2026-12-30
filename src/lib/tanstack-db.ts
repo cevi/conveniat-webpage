@@ -54,6 +54,57 @@ export const setLocalStar = (id: string, starred: boolean): void => {
 };
 
 /**
+ * A reminder switched on this device that the database has not heard of yet. The row goes once it
+ * has, so the reminders of the database count for everything without one.
+ */
+const reminderChangeSchema = z.object({
+  entryId: z.string(),
+  entryKind: z.enum(['program', 'shift']),
+  enabled: z.boolean(),
+  /** Who switched it: an expired session keeps the row, and somebody else may log in after it. */
+  userId: z.string(),
+  /** When it was last switched, also how a sync recognises the change it sent. */
+  changedAt: z.number(),
+});
+
+export type ReminderChange = z.infer<typeof reminderChangeSchema>;
+
+/** The key of a reminder change: two people sharing a phone each keep their own choice. */
+export const reminderChangeKey = ({
+  userId,
+  entryId,
+}: Pick<ReminderChange, 'userId' | 'entryId'>): string => `${userId}:${entryId}`;
+
+/**
+ * Initialize the local TanStack DB collection for reminder changes that wait to be sent, see
+ * `@/hooks/use-reminder-sync`.
+ */
+export const reminderChangesCollection = createCollection(
+  localStorageCollectionOptions({
+    id: 'reminder-changes',
+    storageKey: 'tanstack-db-reminder-changes',
+    getKey: (item) => reminderChangeKey(item),
+    schema: reminderChangeSchema,
+  }),
+);
+
+/**
+ * Switches the reminder of an entry on this device and leaves it for the next sync. One change is
+ * kept per person and entry, the last one.
+ */
+export const setLocalReminder = (change: Omit<ReminderChange, 'changedAt'>): void => {
+  const row: ReminderChange = { ...change, changedAt: Date.now() };
+  const key = reminderChangeKey(row);
+  if (reminderChangesCollection.has(key)) {
+    reminderChangesCollection.update(key, (draft) => {
+      Object.assign(draft, row);
+    });
+    return;
+  }
+  reminderChangesCollection.insert(row);
+};
+
+/**
  * Schema for schedule entry timeslot
  */
 const timeslotSchema = z.object({

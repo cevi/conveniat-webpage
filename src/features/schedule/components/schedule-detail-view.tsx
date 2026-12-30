@@ -12,6 +12,7 @@ import type { CampScheduleEntry } from '@/features/payload-cms/payload-types';
 import { ScheduleDetailContent } from '@/features/schedule/components/schedule-detail-content';
 import { ScheduleDetailSkeleton } from '@/features/schedule/components/schedule-detail-skeleton';
 import { ScheduleEditHeaderActions } from '@/features/schedule/components/schedule-edit-header-actions';
+import { useLeaderNotes } from '@/features/schedule/hooks/use-leader-notes';
 import { useScheduleEdit } from '@/features/schedule/hooks/use-schedule-edit';
 import { useScheduleScope } from '@/features/schedule/hooks/use-schedule-scope';
 import {
@@ -168,14 +169,6 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
     ),
   );
 
-  // What the block holds for the people running it. `null` for everybody else.
-  const { data: leaderNotes } = useQuery(
-    trpc.schedule.getLeaderNotes.queryOptions(
-      { id },
-      { enabled: !!entry, staleTime: 1000 * 60 * 5, refetchOnWindowFocus: false },
-    ),
-  );
-
   // The block in all its slots: the one shown, and the others listed below it
   const { slotEntry, isOwnSlot, otherSlots, whatComesNext } = useMemo(() => {
     const self = allEntries.find((candidate) => candidate.id === id);
@@ -200,6 +193,12 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       whatComesNext: findWhatComesNext(allEntries, self, timeline),
     };
   }, [allEntries, id, myQuartierIds]);
+
+  const {
+    leaderNotes,
+    missingLeaderNotes,
+    retry: retryLeaderNotes,
+  } = useLeaderNotes(id, slotEntry?.hasLeaderSection === true, !!entry);
 
   // 5. Use shared edit hook
   const {
@@ -380,6 +379,8 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
               whatComesNext={whatComesNext}
               onOpenEntry={navigateToEntry}
               leaderNotes={leaderNotes}
+              missingLeaderNotes={missingLeaderNotes}
+              onRetryLeaderNotes={retryLeaderNotes}
             />
           </SafeErrorBoundary>
         </div>

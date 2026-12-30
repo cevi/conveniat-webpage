@@ -3,6 +3,7 @@ import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/ad
 import { pushAudienceEndpoints } from '@/features/payload-cms/payload-cms/chat-channels/channel-endpoints';
 import type { PeopleSelection } from '@/features/payload-cms/payload-cms/chat-channels/people-selection';
 import { pushAudienceFields } from '@/features/payload-cms/payload-cms/chat-channels/push-audience-fields';
+import { announcementForumPostEndpoints } from '@/features/payload-cms/payload-cms/endpoints/announcement-forum-post';
 import { translateAnnouncementHandler } from '@/features/payload-cms/payload-cms/endpoints/translate-announcement';
 import type { LocaleCode } from '@/features/payload-cms/payload-cms/locales';
 import { enabledLocales, LOCALE, locales } from '@/features/payload-cms/payload-cms/locales';
@@ -439,6 +440,7 @@ export const AnnouncementsCollection: CollectionConfig = {
       handler: translateAnnouncementHandler,
     },
     ...pushAudienceEndpoints(hasAdminOrWebAccess),
+    ...announcementForumPostEndpoints(hasAdminOrWebAccess),
   ],
   versions: {
     maxPerDoc: 100,
@@ -557,6 +559,27 @@ export const AnnouncementsCollection: CollectionConfig = {
           en: 'A programme block, a helper shift, a place on the map or a page of the website, three at most. Shown as a card below the text, in every language.',
           de: 'Programmblock, Schichteinsatz, Ort auf der Karte oder Seite der Website, höchstens drei. Erscheint in allen Sprachen als Karte unter dem Text.',
           fr: 'Un bloc de programme, un service de helpers, un lieu sur la carte ou une page du site, trois au maximum. Affiché sous le texte, dans toutes les langues.',
+        },
+      },
+    },
+    {
+      // the forum is in Postgres, so this is the id of the post and no relationship
+      name: 'forumPost',
+      label: {
+        en: 'Forum post',
+        de: 'Forumsbeitrag',
+        fr: 'Publication du forum',
+      },
+      type: 'text',
+      admin: {
+        description: {
+          en: 'Search by title or paste the link to the post. Shown as a card below the text.',
+          de: 'Nach dem Titel suchen oder den Link zum Beitrag einfügen. Erscheint als Karte unter dem Text.',
+          fr: 'Chercher par titre ou coller le lien de la publication. Affichée sous le texte.',
+        },
+        components: {
+          Field:
+            '@/features/payload-cms/payload-cms/components/announcement-forum-post/forum-post-field#ForumPostField',
         },
       },
     },

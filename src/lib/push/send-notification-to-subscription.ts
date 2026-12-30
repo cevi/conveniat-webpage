@@ -16,7 +16,6 @@ import { getPayload } from 'payload';
 const logger = createLogger('push:api');
 
 interface SendOptions {
-  ignoreIfAppOpen?: boolean;
   ignoreIfUrlMatches?: boolean;
   title?: string;
   /** Id of the underlying chat message, used by clients to de-duplicate push vs. SSE. */
@@ -90,7 +89,6 @@ export async function sendNotificationToSubscription(
           url,
           messageId: options?.messageId,
           notificationType: options?.notificationType,
-          ignoreIfAppOpen: options?.ignoreIfAppOpen,
           ignoreIfUrlMatches: options?.ignoreIfUrlMatches,
         },
         { logId, timeToLiveSeconds: PUSH_TIME_TO_LIVE_SECONDS[kind], urgent: isUrgentKind(kind) },

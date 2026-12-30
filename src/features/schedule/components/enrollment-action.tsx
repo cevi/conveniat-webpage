@@ -14,8 +14,15 @@ import { useAuthStatus } from '@/hooks/use-auth-status';
 import { Button } from '@/components/ui/buttons/button';
 import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { EnrolmentFailure, isFullRefusal } from '@/features/schedule/components/enrolment-failure';
+import { EnrolmentUnavailable } from '@/features/schedule/components/enrolment-unavailable';
 import { localizedPast } from '@/features/schedule/components/shift-capacity';
 import { useCourseStatus } from '@/features/schedule/context/schedule-status-context';
+import {
+  applyEnrolmentChanges,
+  type EnrolmentChange,
+  invalidateEnrolmentQueries,
+  undoEnrolmentChanges,
+} from '@/features/schedule/utils/enrolment-cache';
 import { isDeadlinePassed, timeConflictOf } from '@/features/schedule/utils/time-conflict';
 import { isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
@@ -27,7 +34,7 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { errorReasonOf } from '@/utils/user-error-message';
-import { CheckCircle, Loader2, LogIn, MessageSquare, Users, WifiOff } from 'lucide-react';
+import { CheckCircle, Loader2, LogIn, MessageSquare, Users } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
 import { useState } from 'react';
@@ -62,12 +69,6 @@ const localizedConflict: StaticTranslationString = {
   de: 'Zeitkonflikt',
   en: 'Time conflict',
   fr: 'Conflit horaire',
-};
-
-const localizedOffline: StaticTranslationString = {
-  de: 'Du bist offline. Anmeldung nicht möglich.',
-  en: 'You are offline. Enrollment unavailable.',
-  fr: 'Vous êtes hors ligne. Inscription impossible.',
 };
 
 const localizedConflictDescWorkshop: StaticTranslationString = {
@@ -174,7 +175,8 @@ export const EnrollmentAction: React.FC<{
   const { login, isConnecting } = useLogin();
   const isAuthorized = authStatus === 'authenticated';
   const locale = useCurrentLocale(i18nConfig) as Locale;
-  const { status, isLoading, isOnline } = useCourseStatus(courseId);
+  const course = useCourseStatus(courseId);
+  const { status } = course;
   const queryClient = useQueryClient();
   const isOver = isShiftOver(timeslot, useNow());
   const { isStarred, toggleStar } = useStar();
@@ -202,23 +204,11 @@ export const EnrollmentAction: React.FC<{
 
   const enroll = useMutation(
     trpc.schedule.enrollInCourse.mutationOptions({
-      onSuccess: () => {
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatuses.pathFilter());
-        // The detail page reads the singular status for the roster and the admin actions; without
-        // this it kept showing the participant list from before this enrolment.
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatus.queryFilter({ courseId }));
-        void queryClient.invalidateQueries(trpc.schedule.getMyEnrollments.pathFilter());
-        void queryClient.invalidateQueries(trpc.schedule.getHelperShifts.pathFilter());
-        void queryClient.invalidateQueries(trpc.shifts.getShifts.pathFilter());
-        setHasJustLeft(false);
-        // Auto-star when enrolling
-        if (!isStarred(courseId)) {
-          toggleStar(courseId);
-        }
-        setConflictDialogOpen(false);
-        setConflictInfo(undefined);
+      async onMutate() {
+        return applyEnrolmentChanges({ trpc, queryClient }, [{ courseId, delta: 1 }]);
       },
-      onError: (error) => {
+      onError: (error, _variables, context) => {
+        undoEnrolmentChanges({ trpc, queryClient }, context);
         const conflict = timeConflictOf(error);
         if (conflict === undefined) {
           refreshAfterRefusal(error, () => enroll.reset());
@@ -232,19 +222,42 @@ export const EnrollmentAction: React.FC<{
         });
         setConflictDialogOpen(true);
       },
+      onSuccess: () => {
+        setHasJustLeft(false);
+        // Auto-star when enrolling
+        if (!isStarred(courseId)) {
+          toggleStar(courseId);
+        }
+        setConflictDialogOpen(false);
+        setConflictInfo(undefined);
+      },
+      onSettled: (_data, _error, _variables, context) => {
+        invalidateEnrolmentQueries({ trpc, queryClient }, context, courseId);
+      },
     }),
   );
 
   const switchEnrollment = useMutation(
     trpc.schedule.switchEnrollment.mutationOptions({
+      async onMutate({ fromCourseId, fromCourseType }) {
+        // Switching away from a shift leaves the shift behind: a shift sits in no status chunk,
+        // and `getMyEnrollments` answers program blocks only, so neither cache changes for it.
+        const changes: EnrolmentChange[] = [{ courseId, delta: 1 }];
+        if (fromCourseType !== 'shift') {
+          changes.push({ courseId: fromCourseId, delta: -1 });
+        }
+        return applyEnrolmentChanges({ trpc, queryClient }, changes);
+      },
+      onError: (error, _variables, context) => {
+        undoEnrolmentChanges({ trpc, queryClient }, context);
+        // switching away from a shift is a withdrawal from it, so it hits the same deadline
+        if (isDeadlinePassed(error)) {
+          setIsSwitchBlocked(true);
+          return;
+        }
+        refreshAfterRefusal(error, () => switchEnrollment.reset());
+      },
       onSuccess: () => {
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatuses.pathFilter());
-        // The detail page reads the singular status for the roster and the admin actions; without
-        // this it kept showing the participant list from before this enrolment.
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatus.queryFilter({ courseId }));
-        void queryClient.invalidateQueries(trpc.schedule.getMyEnrollments.pathFilter());
-        void queryClient.invalidateQueries(trpc.schedule.getHelperShifts.pathFilter());
-        void queryClient.invalidateQueries(trpc.shifts.getShifts.pathFilter());
         // Auto-star the new course
         if (!isStarred(courseId)) {
           toggleStar(courseId);
@@ -252,13 +265,8 @@ export const EnrollmentAction: React.FC<{
         setConflictDialogOpen(false);
         setConflictInfo(undefined);
       },
-      onError: (error) => {
-        // switching away from a shift is a withdrawal from it, so it hits the same deadline
-        if (isDeadlinePassed(error)) {
-          setIsSwitchBlocked(true);
-          return;
-        }
-        refreshAfterRefusal(error, () => switchEnrollment.reset());
+      onSettled: (_data, _error, _variables, context) => {
+        invalidateEnrolmentQueries({ trpc, queryClient }, context, courseId);
       },
     }),
   );
@@ -274,33 +282,52 @@ export const EnrollmentAction: React.FC<{
 
   const unenroll = useMutation(
     trpc.schedule.unenrollFromCourse.mutationOptions({
+      async onMutate() {
+        return applyEnrolmentChanges({ trpc, queryClient }, [{ courseId, delta: -1 }]);
+      },
+      // offline no refetch corrects the caches, so a withdrawal that failed has to be undone here
+      onError: (_error, _variables, context) => {
+        undoEnrolmentChanges({ trpc, queryClient }, context);
+      },
       onSuccess: () => {
         setHasJustLeft(true);
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatuses.pathFilter());
-        // The detail page reads the singular status for the roster and the admin actions; without
-        // this it kept showing the participant list from before this enrolment.
-        void queryClient.invalidateQueries(trpc.schedule.getCourseStatus.queryFilter({ courseId }));
-        void queryClient.invalidateQueries(trpc.schedule.getMyEnrollments.pathFilter());
-        void queryClient.invalidateQueries(trpc.schedule.getHelperShifts.pathFilter());
-        void queryClient.invalidateQueries(trpc.shifts.getShifts.pathFilter());
+      },
+      onSettled: (_data, _error, _variables, context) => {
+        invalidateEnrolmentQueries({ trpc, queryClient }, context, courseId);
       },
     }),
   );
 
-  // Show offline warning only if we don't have cached data
-  if (!isOnline && !status) {
+  const enrolledLine = (
+    <span className="flex items-center gap-2 text-[15px] font-semibold text-green-900">
+      <CheckCircle className="text-conveniat-green h-5 w-5 shrink-0" aria-hidden="true" />
+      {localizedEnrolled[locale]}
+    </span>
+  );
+
+  if (!status) {
+    // the server answered, and knows no such course
+    if (course.availability === 'ready') return;
     return (
-      <div className="bg-quiet flex min-h-11 items-center gap-2 rounded-[14px] px-3.5 py-2.5 text-green-700">
-        <WifiOff className="h-5 w-5 shrink-0" aria-hidden="true" />
-        <span className="text-[15px]">{localizedOffline[locale]}</span>
+      <div className="flex flex-col gap-2">
+        {course.isEnrolled && (
+          <div className="border-tint-line bg-tint flex min-h-11 items-center rounded-[14px] border px-3.5 py-2">
+            {enrolledLine}
+          </div>
+        )}
+        {course.availability === 'loading' ? (
+          <div className="bg-quiet h-11 w-full animate-pulse rounded-xl" />
+        ) : (
+          <EnrolmentUnavailable
+            isOffline={!course.isOnline || course.availability === 'offline'}
+            locale={locale}
+          />
+        )}
       </div>
     );
   }
 
-  if (isLoading && !status)
-    return <div className="bg-quiet h-11 w-full animate-pulse rounded-xl" />;
-
-  if (!status?.enableEnrolment) return;
+  if (!status.enableEnrolment) return;
 
   const { isEnrolled, enrolledCount, maxParticipants } = status;
   const isFull = maxParticipants !== undefined && enrolledCount >= maxParticipants;
@@ -331,10 +358,7 @@ export const EnrollmentAction: React.FC<{
       <div className="flex flex-col gap-2">
         <div className="border-tint-line bg-tint rounded-[14px] border px-3.5 py-2">
           <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="flex items-center gap-2 text-[15px] font-semibold text-green-900">
-              <CheckCircle className="text-conveniat-green h-5 w-5 shrink-0" aria-hidden="true" />
-              {localizedEnrolled[locale]}
-            </span>
+            {enrolledLine}
             {/* leaving is destructive, so red; it can be undone right after */}
             <Button
               variant="danger"

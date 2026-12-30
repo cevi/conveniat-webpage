@@ -1,8 +1,10 @@
 'use client';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useOnlineStatus } from '@/hooks/use-online-status';
+import { useReminderSync } from '@/hooks/use-reminder-sync';
 import {
   isPendingRow,
+  isStarredRow,
   pendingStarChanges,
   reconcileStars,
   type StarRowWrites,
@@ -44,7 +46,8 @@ const isSignedOutError = (error: unknown): boolean => {
 };
 
 /**
- * Keeps the stars of this device and of the database in step, see `@/lib/star-sync`.
+ * Keeps the stars of this device and of the database in step, see `@/lib/star-sync`, and sends
+ * the reminders switched here with them.
  *
  * Syncs once signed in and online, again whenever the app returns to the foreground so stars
  * set on another device show up, and shortly after every change made here. Changes made offline
@@ -66,19 +69,27 @@ export const useStarSync = (rows: StarRecord[]): (() => Promise<void>) => {
   const { mutateAsync: updateStars } = useMutation(
     trpc.schedule.star.updateStars.mutationOptions(),
   );
+  const { pendingReminders, hasPendingReminders, isReminderWaiting, sendReminders } =
+    useReminderSync();
 
   useEffect(() => {
     canSyncReference.current = canSync;
   }, [canSync]);
 
   const runSyncPass = useCallback(async (): Promise<void> => {
+    // Before the stars: the database stars the block of a reminder, which would bring back a star
+    // removed since. A reminder that fails holds back only such a removal, which has to follow it.
+    const [reminders] = await Promise.allSettled([sendReminders()]);
     const stored = await starsCollection.stateWhenReady();
-    const { changes, sentAt } = pendingStarChanges([...stored.values()]);
+    const { changes, sentAt } = pendingStarChanges(
+      [...stored.values()].filter((row) => isStarredRow(row) || !isReminderWaiting(row.id)),
+    );
     const remoteIds = await updateStars({ changes });
     applyStarWrites(
       reconcileStars([...starsCollection.state.values()], sentAt, remoteIds, Date.now()),
     );
-  }, [updateStars]);
+    if (reminders.status === 'rejected') throw reminders.reason;
+  }, [isReminderWaiting, sendReminders, updateStars]);
 
   // One request at a time: an older answer arriving last would undo a newer one.
   const sync = useCallback(async (): Promise<void> => {
@@ -95,7 +106,7 @@ export const useStarSync = (rows: StarRecord[]): (() => Promise<void>) => {
           if (!isSignedOutError(error)) console.warn('Star sync failed:', error);
           if (requests.current === requestsBefore) break;
         }
-      } while (canSyncReference.current && hasPendingRows());
+      } while (canSyncReference.current && (hasPendingRows() || hasPendingReminders()));
     })();
     inFlightReference.current = loop;
     try {
@@ -105,7 +116,7 @@ export const useStarSync = (rows: StarRecord[]): (() => Promise<void>) => {
         inFlightReference.current = undefined;
       }
     }
-  }, [runSyncPass]);
+  }, [hasPendingReminders, runSyncPass]);
 
   const syncStars = useCallback(async (): Promise<void> => {
     const isCanSync = (): boolean => canSyncReference.current;
@@ -115,6 +126,7 @@ export const useStarSync = (rows: StarRecord[]): (() => Promise<void>) => {
       await inFlightReference.current.catch(() => {});
     }
     if (!isCanSync()) return;
+    const requestsBefore = requests.current;
     const pass = runSyncPass();
     inFlightReference.current = pass;
     try {
@@ -126,8 +138,10 @@ export const useStarSync = (rows: StarRecord[]): (() => Promise<void>) => {
       if (inFlightReference.current === pass) {
         inFlightReference.current = undefined;
       }
+      // a change made during this pass found it in flight and left its sync to it
+      if (requests.current !== requestsBefore) void sync();
     }
-  }, [runSyncPass]);
+  }, [runSyncPass, sync]);
 
   // signed in, back online, or a new session
   useEffect(() => {
@@ -142,6 +156,11 @@ export const useStarSync = (rows: StarRecord[]): (() => Promise<void>) => {
     document.addEventListener('visibilitychange', syncWhenVisible);
     return (): void => document.removeEventListener('visibilitychange', syncWhenVisible);
   }, [canSync, sync]);
+
+  // At once, unlike a star: whoever sets a reminder may put the phone away right after.
+  useEffect(() => {
+    if (canSync && pendingReminders !== '') void sync();
+  }, [canSync, pendingReminders, sync]);
 
   const pendingKey = rows
     .filter((row) => isPendingRow(row))

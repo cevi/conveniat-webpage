@@ -81,7 +81,13 @@ describe('MessageBubble', () => {
   it('shows the status of an own message only where the time is shown', () => {
     const status = <span data-testid="status" />;
     const withMeta = render(
-      <MessageBubble message={announcement} isCurrentUser locale="de" showMeta status={status} />,
+      <MessageBubble
+        message={announcement}
+        isCurrentUser
+        locale="de"
+        showMeta
+        renderStatus={() => status}
+      />,
     );
     expect(withMeta.queryByTestId('status')).not.toBeNull();
     expect(withMeta.container.textContent).toContain('18:42');
@@ -92,7 +98,7 @@ describe('MessageBubble', () => {
         isCurrentUser
         locale="de"
         showMeta={false}
-        status={<span data-testid="hidden-status" />}
+        renderStatus={() => <span data-testid="hidden-status" />}
       />,
     );
     expect(withoutMeta.queryByTestId('hidden-status')).toBeNull();

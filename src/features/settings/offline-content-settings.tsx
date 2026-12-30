@@ -36,6 +36,18 @@ const notDownloadedText: StaticTranslationString = {
   fr: 'Non téléchargé',
 };
 
+const unfinishedText: StaticTranslationString = {
+  en: 'Not finished yet. It continues by itself when you are online.',
+  de: 'Noch nicht fertig. Lädt mit Netz von selbst weiter.',
+  fr: 'Pas encore terminé. Continue automatiquement avec du réseau.',
+};
+
+const continueButton: StaticTranslationString = {
+  en: 'Continue now',
+  de: 'Jetzt weiterladen',
+  fr: 'Continuer maintenant',
+};
+
 const downloadingText: StaticTranslationString = {
   en: 'Downloading...',
   de: 'Lädt...',
@@ -67,10 +79,11 @@ interface OfflineContentSettingsProperties {
 export const OfflineContentSettings: React.FC<OfflineContentSettingsProperties> = ({ locale }) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const { status, hasContent, progress, startDownload, deleteContent } = useOfflineDownload({
-    checkCacheOnMount: true,
-    dataSyncFn: () => syncAllOfflineData({ trpc, queryClient }),
-  });
+  const { status, hasContent, isUnfinished, progress, startDownload, deleteContent } =
+    useOfflineDownload({
+      checkCacheOnMount: true,
+      dataSyncFn: () => syncAllOfflineData({ trpc, queryClient }),
+    });
 
   let errorMessage: string | undefined;
   if (status === 'sw-error') errorMessage = offlineUnavailableText[locale];
@@ -79,30 +92,34 @@ export const OfflineContentSettings: React.FC<OfflineContentSettingsProperties> 
   }
 
   const isDownloading = status === 'downloading';
+  const isOn = hasContent || isUnfinished;
+  let stateText = notDownloadedText[locale];
+  if (!isDownloading && isOn) stateText = (isUnfinished ? unfinishedText : downloadedText)[locale];
+  const reloadLabel = (isUnfinished ? continueButton : updateButton)[locale];
 
   return (
     <SettingsRow
       title={offlineSettingsTitle[locale]}
-      subtitle={hasContent && !isDownloading ? downloadedText[locale] : notDownloadedText[locale]}
+      subtitle={stateText}
       error={errorMessage}
       action={
         <>
-          {hasContent && !isDownloading && (
+          {isOn && !isDownloading && (
             <Button
               variant="quiet"
               size="touchIcon"
               onClick={() => {
                 startDownload();
               }}
-              title={updateButton[locale]}
-              aria-label={updateButton[locale]}
+              title={reloadLabel}
+              aria-label={reloadLabel}
             >
               <RefreshCw aria-hidden="true" />
             </Button>
           )}
           <Switch
             aria-label={offlineSettingsTitle[locale]}
-            checked={hasContent || isDownloading}
+            checked={isOn || isDownloading}
             onCheckedChange={(checked) => {
               if (checked) {
                 startDownload();

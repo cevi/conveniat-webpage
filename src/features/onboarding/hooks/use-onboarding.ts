@@ -22,6 +22,7 @@ import { getAnalyticsConsent } from '@/utils/analytics-consent';
 import { isSafariOnAppleDevice } from '@/utils/browser-detection';
 import { isCookieTrue } from '@/utils/cookie-utils';
 import { DesignCodes, DesignModeTriggers } from '@/utils/design-codes';
+import type { EmergencyContact } from '@/utils/emergency-contact';
 import { handleSkipLogin as skipLoginUtil } from '@/utils/login-handler';
 import { resolveSameOriginPath } from '@/utils/push-target';
 import { isNativeAppWebView } from '@/utils/standalone-check';
@@ -30,6 +31,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+
+const NO_CONTACTS: EmergencyContact[] = [];
 
 export const useOnboarding = (): UseOnboardingReturn => {
   const [state, dispatch] = useReducer(onboardingReducer, initialOnboardingState);
@@ -57,10 +60,12 @@ export const useOnboarding = (): UseOnboardingReturn => {
   // 5. Native Push Subscription Status (lightweight, no tRPC dependency)
   const hasNativePushSubscription = useNativePushSubscriptionStatus();
 
-  // 6. The number the onboarding offers for the address book
+  // 6. The numbers the onboarding offers for the address book
   const trpc = useTRPC();
-  const { data: alertSettings } = useQuery(trpc.emergency.getAlertSettings.queryOptions());
-  const emergencyPhoneNumber = alertSettings?.emergencyPhoneNumber ?? '';
+  const { data: emergencyContacts = NO_CONTACTS } = useQuery(
+    trpc.emergency.getEmergencyContacts.queryOptions({ locale }),
+  );
+  const hasEmergencyNumber = emergencyContacts.length > 0;
 
   const { authStatus, isAsking, askAgain } = useOnboardingAuthStatus(isOnline);
   const searchParameters = useSearchParams();
@@ -88,7 +93,7 @@ export const useOnboarding = (): UseOnboardingReturn => {
           hasAnsweredEmergencyContact: true,
         }),
         ...(readPreference('own-number-step-answered') && { hasAnsweredOwnNumber: true }),
-        hasEmergencyNumber: emergencyPhoneNumber !== '',
+        hasEmergencyNumber,
         ...(readPreference('offline-content-handled') && { offlineContentHandled: true }),
         isOnline,
         hasCachedContent,
@@ -110,7 +115,7 @@ export const useOnboarding = (): UseOnboardingReturn => {
     hasDownloadedContent,
     hasPushSubscription,
     hasNativePushSubscription,
-    emergencyPhoneNumber,
+    hasEmergencyNumber,
   ]);
 
   useEffect(() => {
@@ -325,7 +330,7 @@ export const useOnboarding = (): UseOnboardingReturn => {
     handleLanguageChange,
     answerCookiesCallback,
     handlePushNotification,
-    emergencyPhoneNumber,
+    emergencyContacts,
     handleEmergencyContact,
     handleOwnNumber,
     handleOfflineContent,
@@ -342,8 +347,8 @@ export interface UseOnboardingReturn {
   handleLanguageChange: (newLocale: string) => void;
   answerCookiesCallback: () => void;
   handlePushNotification: () => void;
-  /** The number of the Einsatzzentrale, empty until the server named it. */
-  emergencyPhoneNumber: string;
+  /** The numbers for an emergency, empty until the server named them. */
+  emergencyContacts: EmergencyContact[];
   handleEmergencyContact: () => void;
   handleOwnNumber: () => void;
   handleOfflineContent: () => void;

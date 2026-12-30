@@ -4551,6 +4551,10 @@ export interface Announcement {
       )[]
     | null;
   /**
+   * Search by title or paste the link to the post. Shown as a card below the text.
+   */
+  forumPost?: string | null;
+  /**
    * These images are sent along with the announcement into the chat.
    */
   images?: (string | Image)[] | null;
@@ -8147,6 +8151,7 @@ export interface AnnouncementsSelect<T extends boolean = true> {
         en?: T;
       };
   targets?: T;
+  forumPost?: T;
   images?: T;
   channel?: T;
   pushAudience?: T;

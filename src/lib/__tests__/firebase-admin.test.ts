@@ -200,7 +200,6 @@ describe('sendFcmNotification', () => {
         chatId: '0b6e1c52-9a57-4bbf-9f8e-2d1c4a7e3f10',
         messageId: '5f2d8a41-7c3e-4b9a-8e16-9d0f2c7b4a63',
         notificationId: 'cmg4x9k2p0001qz8h3v7w5t1e',
-        ignoreIfAppOpen: 'false',
         ignoreIfUrlMatches: 'true',
         notificationType: 'emergency',
         tag: 'emergency:0b6e1c52-9a57-4bbf-9f8e-2d1c4a7e3f10:5f2d8a41-7c3e-4b9a-8e16-9d0f2c7b4a63',

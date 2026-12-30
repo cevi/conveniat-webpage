@@ -12,6 +12,11 @@ import type { BillAnswerFields } from '@/features/visit-day/billing/create-visit
 import { createVisitDayBill } from '@/features/visit-day/billing/create-visit-day-bill';
 import { formatVisitDay } from '@/features/visit-day/format-visit-day';
 import {
+  NO_HOF_ANSWER,
+  PENDING_VISIT,
+  type VisitDayMailSource,
+} from '@/features/visit-day/payload-cms/visit-day-mail-answers';
+import {
   EXTERNAL_VISIT,
   MAX_CHILDREN,
   MEALS,
@@ -42,11 +47,8 @@ interface SubmissionField {
 }
 
 /** What the place check needs from the checked submission, kept on the request until it is saved. */
-interface PendingVisit {
-  /** undefined for a visitor without a Hof */
-  hofId: string | undefined;
+interface PendingVisit extends VisitDayMailSource {
   hofEventId: string;
-  date: string;
   /** everybody who takes a place, the children included */
   persons: number;
   /** the children under 6 among them */
@@ -86,14 +88,6 @@ interface VisitDayBlock extends BillAnswerFields {
   /** the answer with the name of the relative at the camp, required of who visits one */
   childNameField?: string | null;
 }
-
-/**
- * The Hof answer of a visitor without a Hof, in German like the rest of the email, and in the
- * relatives' word: they know the Abteilung, not the Hof.
- */
-const NO_HOF_ANSWER = 'Ohne Bezug zu einer Abteilung';
-
-const PENDING_VISIT = 'visitDayPendingVisit';
 
 const dayFullMessage: StaticTranslationString = {
   de: 'Für diesen Besuchstag sind nicht mehr genug Plätze frei.',
@@ -279,7 +273,12 @@ export const resolveVisitDay: CollectionBeforeChangeHook<FormSubmission> = async
     const day = settings.days.find((candidate) => candidate.date === pickedDay);
     if (day === undefined) return refuse(dayNotOfferedMessage, locale);
     if (day.externalCapacity === -1) return refuse(externalClosedMessage, locale);
-    visit = { hofId: undefined, hofName: NO_HOF_ANSWER, hofEventId: EXTERNAL_NUMBER_PREFIX, day };
+    visit = {
+      hofId: undefined,
+      hofName: NO_HOF_ANSWER.de,
+      hofEventId: EXTERNAL_NUMBER_PREFIX,
+      day,
+    };
   } else {
     const offeredHoefe = await listVisitDayHoefe(req.payload, settings);
     const hof = offeredHoefe.find((offered) => offered.id === hofId);
@@ -356,13 +355,16 @@ export const resolveVisitDay: CollectionBeforeChangeHook<FormSubmission> = async
   if (checked === undefined) return refuse(missingPersonAnswersMessage, locale);
 
   hofAnswer.value = visit.hofName;
-  // in German like the rest of the confirmation email, which is written in the default locale
+  // stored in German for the exports; the mail shows it in its own language, see
+  // `getVisitDayMailAnswers`
   checked.push({ field: block.dayField, value: formatVisitDay(visit.day.date, 'de') });
   data.submissionData = checked as NonNullable<FormSubmission['submissionData']>;
 
   const pending: PendingVisit = {
     hofId: visit.hofId,
     hofEventId: visit.hofEventId,
+    hofField: block.name,
+    dayField: block.dayField,
     date: visit.day.date,
     persons,
     children,

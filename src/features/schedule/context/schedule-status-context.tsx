@@ -1,8 +1,11 @@
 'use client';
 
 import type { CourseStatusShared } from '@/features/schedule/api/get-course-statuses';
+import { chunkCourseIds } from '@/lib/course-status-chunks';
 import { useTRPC } from '@/trpc/client';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import type { QueryAvailability } from '@/utils/query-availability';
+import { queryAvailability } from '@/utils/query-availability';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 
 /**
@@ -19,7 +22,10 @@ export interface CourseStatus extends CourseStatusShared {
 
 interface ScheduleStatusState {
   statusMap: Record<string, CourseStatus>;
-  isLoading: boolean;
+  /** the user's own enrolments, known also where the status of a course is not */
+  enrolledIds: ReadonlySet<string>;
+  /** why a course has no status; `ready` when the server answered without it */
+  availability: QueryAvailability;
   isOnline: boolean;
 }
 
@@ -46,7 +52,8 @@ class ScheduleStatusStore {
     // though trpc usually returns fresh objects.
     if (
       this.state.statusMap === newState.statusMap &&
-      this.state.isLoading === newState.isLoading &&
+      this.state.enrolledIds === newState.enrolledIds &&
+      this.state.availability === newState.availability &&
       this.state.isOnline === newState.isOnline
     ) {
       return;
@@ -66,16 +73,14 @@ interface ScheduleStatusProviderProperties {
   children: React.ReactNode;
 }
 
-const CHUNK_SIZE = 40;
-
 /** How long the enrolment counts on screen may be old while the screen stays open. */
 const STATUS_REFRESH_INTERVAL = 5 * 60 * 1000;
 
-const chunkArray = <T,>(array: T[], size: number): T[][] => {
-  return Array.from({ length: Math.ceil(array.length / size) }, (_, index) =>
-    array.slice(index * size, index * size + size),
-  );
-};
+/**
+ * How soon to ask again after a failure that left nothing to show. A server that answers again
+ * sends no event the way a returning connection does.
+ */
+const FAILED_RETRY_INTERVAL = 30 * 1000;
 
 /**
  * Provider that fetches course statuses in bulk and distributes them via a subscription store.
@@ -86,9 +91,10 @@ export const ScheduleStatusProvider: React.FC<ScheduleStatusProviderProperties> 
   isOnline,
   children,
 }) => {
-  const chunks = React.useMemo(() => chunkArray(courseIds, CHUNK_SIZE), [courseIds]);
+  const chunks = React.useMemo(() => chunkCourseIds(courseIds), [courseIds]);
 
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const queryResults = useQueries({
     queries: chunks.map((chunk) =>
       trpc.schedule.getCourseStatuses.queryOptions(
@@ -104,7 +110,8 @@ export const ScheduleStatusProvider: React.FC<ScheduleStatusProviderProperties> 
           // 'online'` keeps the cached counts offline.
           refetchOnMount: 'always',
           refetchOnWindowFocus: true,
-          refetchInterval: STATUS_REFRESH_INTERVAL,
+          refetchInterval: (query) =>
+            query.state.data === undefined ? FAILED_RETRY_INTERVAL : STATUS_REFRESH_INTERVAL,
         },
       ),
     ),
@@ -113,29 +120,49 @@ export const ScheduleStatusProvider: React.FC<ScheduleStatusProviderProperties> 
   // The bulk answer is the same for every user now (#2545), so `isEnrolled` comes from the
   // own enrolments instead. The rows read the same query for their enrolled badge, so the
   // two share the one request.
-  const { data: myEnrollments } = useQuery(
+  const enrollmentsQuery = useQuery(
     trpc.schedule.getMyEnrollments.queryOptions(undefined, {
       staleTime: 1000 * 60 * 5,
+      refetchInterval: (query) => (query.state.data === undefined ? FAILED_RETRY_INTERVAL : false),
     }),
   );
+  const { data: myEnrollments } = enrollmentsQuery;
 
-  const isLoading = queryResults.some((q) => q.isLoading);
+  const availability =
+    [...queryResults, enrollmentsQuery]
+      .map((query) => queryAvailability(query))
+      .find((state) => state !== 'ready') ?? 'ready';
+
+  const enrolledIds = React.useMemo(() => {
+    const raw = myEnrollments as unknown;
+    return new Set(Array.isArray(raw) ? (raw as string[]) : []);
+  }, [myEnrollments]);
+
   const data = React.useMemo(() => {
     const combined: Record<string, CourseStatus> = {};
-    for (const q of queryResults) {
-      if (q.data) {
-        Object.assign(combined, q.data);
-      }
+    // without the own enrolments a status would claim that the user is not enrolled
+    if (myEnrollments === undefined) return combined;
+
+    const shared: Record<string, CourseStatusShared> = {};
+    if (queryResults.some((query) => query.data === undefined)) {
+      // The offline download and the days of the Programm ask for the same courses in other
+      // groups, each cached under its own key. The newest of those answers fills the gap.
+      const cachedAnswers = queryClient
+        .getQueryCache()
+        .findAll(trpc.schedule.getCourseStatuses.pathFilter())
+        .toSorted((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
+      for (const query of cachedAnswers) Object.assign(shared, query.state.data);
+    }
+    for (const query of queryResults) {
+      if (query.data) Object.assign(shared, query.data);
     }
     // A blob restored from IndexedDB may still carry the `isEnrolled` the server used to
     // send; the computed value overwrites it, and the fresh answer simply gains the field.
-    const raw = myEnrollments as unknown;
-    const enrolledIds = new Set(Array.isArray(raw) ? (raw as string[]) : []);
-    for (const [courseId, status] of Object.entries(combined)) {
+    for (const [courseId, status] of Object.entries(shared)) {
       combined[courseId] = { ...status, isEnrolled: enrolledIds.has(courseId) };
     }
     return combined;
-  }, [queryResults, myEnrollments]);
+  }, [queryResults, myEnrollments, enrolledIds, queryClient, trpc]);
 
   // Initialize the store once. We use useState with a factory function to ensure
   // it's created only once and is stable across re-renders.
@@ -144,7 +171,8 @@ export const ScheduleStatusProvider: React.FC<ScheduleStatusProviderProperties> 
     () =>
       new ScheduleStatusStore({
         statusMap: data,
-        isLoading,
+        enrolledIds,
+        availability,
         isOnline,
       }),
   );
@@ -154,10 +182,11 @@ export const ScheduleStatusProvider: React.FC<ScheduleStatusProviderProperties> 
   useEffect(() => {
     store.setState({
       statusMap: data,
-      isLoading,
+      enrolledIds,
+      availability,
       isOnline,
     });
-  }, [data, isLoading, isOnline, store]);
+  }, [data, enrolledIds, availability, isOnline, store]);
 
   return <ScheduleStatusContext.Provider value={store}>{children}</ScheduleStatusContext.Provider>;
 };
@@ -170,7 +199,10 @@ export const useCourseStatus = (
   courseId: string,
 ): {
   status: CourseStatus | undefined;
-  isLoading: boolean;
+  /** Whether the user is enrolled, as far as this device knows; true also without a status. */
+  isEnrolled: boolean;
+  /** Without a status: whether it is still loading, or why it is missing. */
+  availability: QueryAvailability;
   isOnline: boolean;
 } => {
   const store = useContext(ScheduleStatusContext);
@@ -183,12 +215,16 @@ export const useCourseStatus = (
   // useSyncExternalStore handles the comparison and triggers re-render only if
   // the returned value (selected part) changes.
   const status = useSyncExternalStore(store.subscribe, () => store.getState().statusMap[courseId]);
-  const isLoading = useSyncExternalStore(store.subscribe, () => store.getState().isLoading);
+  const isEnrolled = useSyncExternalStore(store.subscribe, () =>
+    store.getState().enrolledIds.has(courseId),
+  );
+  const availability = useSyncExternalStore(store.subscribe, () => store.getState().availability);
   const isOnline = useSyncExternalStore(store.subscribe, () => store.getState().isOnline);
 
   return {
     status,
-    isLoading,
+    isEnrolled,
+    availability,
     isOnline,
   };
 };

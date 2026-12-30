@@ -100,6 +100,22 @@ describe('getLexicalText', () => {
     expect(getLexicalText(richText)).toBe('[Programm](https://conveniat27.ch)');
   });
 
+  it.each([
+    ['keeps the number of a phone link', '+41 (0)44 123 45 67', '[Lagerbüro](tel:+41441234567)'],
+    ['keeps the text of a phone link without a number', '', 'Lagerbüro'],
+  ])('%s', (_, phoneNumber, expected) => {
+    const richText = document_(
+      paragraph({
+        type: 'link',
+        // the editor may leave the address of an earlier link type behind
+        fields: { linkType: 'phone', phoneNumber, url: 'https://' },
+        children: [text('Lagerbüro')],
+      } as unknown as LexicalNode),
+    );
+
+    expect(getLexicalText(richText)).toBe(expected);
+  });
+
   it('returns an empty string for missing content', () => {
     const missing: unknown = undefined;
     const empty: unknown = null;

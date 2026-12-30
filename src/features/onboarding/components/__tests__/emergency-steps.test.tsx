@@ -32,9 +32,13 @@ jest.mock('@/hooks/use-own-emergency-phone-number', () => ({
   }),
 }));
 
+const CONTACTS = [
+  { name: 'conveniat27 Notfall', phoneNumber: '+41 27 555 01 23' },
+  { name: 'conveniat27 Offenes Ohr', phoneNumber: '+41 27 555 01 24' },
+];
 const FILE = '/api/emergency-contact/conveniat27%20Notfall.vcf?locale=de';
 
-describe('saving the emergency number as a contact', () => {
+describe('saving the emergency numbers as contacts', () => {
   const copy = jest.fn<Promise<void>, [string]>();
   beforeEach(() => {
     jest.clearAllMocks();
@@ -48,36 +52,30 @@ describe('saving the emergency number as a contact', () => {
   it.each([
     ['a browser', false, false, /Öffne jetzt «conveniat27\sNotfall»/],
     ['the Android app', true, false, /Wische vom oberen Rand .* tippe auf «conveniat27\sNotfall»/],
-    ['Safari on an iPhone', false, true, /den dein Gerät zeigt/],
+    ['Safari on an iPhone', false, true, /Speichern auf deinem Gerät/],
   ])('hands the contact file to %s and says what is left to do', async (_, isApp, isIos, hint) => {
     mockIsNativeApp.mockReturnValue(isApp);
     mockIsIos.mockReturnValue(isIos);
     const onHandedOver = jest.fn();
-    render(
-      <SaveEmergencyContact
-        locale="de"
-        phoneNumber="+41 27 555 01 23"
-        onHandedOver={onHandedOver}
-      />,
-    );
+    render(<SaveEmergencyContact locale="de" contacts={CONTACTS} onHandedOver={onHandedOver} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kontakt speichern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'In Kontakten speichern' }));
 
-    expect(mockAssignLocation).toHaveBeenCalledWith(FILE);
+    expect(mockAssignLocation.mock.calls).toEqual([[FILE]]);
     await waitFor(() => expect(onHandedOver).toHaveBeenCalled());
     expect(screen.getByRole('status').textContent).toMatch(hint);
   });
 
-  it('copies the number in the iPhone app, which cannot open a contact file', async () => {
+  it('copies one number at a time in the iPhone app, which cannot open a contact file', async () => {
     mockIsNativeApp.mockReturnValue(true);
     mockIsIos.mockReturnValue(true);
-    render(<SaveEmergencyContact locale="de" phoneNumber="+41 27 555 01 23" />);
+    render(<SaveEmergencyContact locale="de" contacts={CONTACTS} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Nummer kopieren' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kopieren: conveniat27 Offenes Ohr' }));
 
     const hint = await screen.findByRole('status');
-    expect(hint.textContent).toMatch(/conveniat27\sNotfall/);
-    expect(copy).toHaveBeenCalledWith('+41 27 555 01 23');
+    expect(hint.textContent).toMatch(/conveniat27\sOffenes\sOhr/);
+    expect(copy).toHaveBeenCalledWith('+41 27 555 01 24');
     expect(mockAssignLocation).not.toHaveBeenCalled();
   });
 });

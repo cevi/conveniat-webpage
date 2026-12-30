@@ -1,4 +1,6 @@
 import { environmentVariables } from '@/config/environment-variables';
+import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
+import { DEFAULT_EMAIL_SUBJECT } from '@/features/payload-cms/payload-cms/plugins/form/default-email-subject';
 import { dropUnansweredLines } from '@/features/payload-cms/payload-cms/plugins/form/drop-unanswered-lines';
 import {
   type EmailSendCondition,
@@ -6,6 +8,7 @@ import {
 } from '@/features/payload-cms/payload-cms/plugins/form/email-send-condition';
 import { getFormFieldNames } from '@/features/payload-cms/payload-cms/plugins/form/form-block-names';
 import { isUploadedBySender } from '@/features/payload-cms/payload-cms/plugins/form/form-file-uploader';
+import { findEmailReferencedIds } from '@/features/payload-cms/payload-cms/plugins/form/hooks/extract-email-links';
 import { getMailDisplayValues } from '@/features/payload-cms/payload-cms/plugins/form/mail-display-values';
 import {
   createFormEmailRecord,
@@ -17,9 +20,10 @@ import {
 } from '@/features/payload-cms/payload-cms/utils/html-utils';
 import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { phoneLinkHTMLConverters } from '@/features/payload-cms/payload-cms/utils/phone-link-html-converter';
+import type { GenericPage } from '@/features/payload-cms/payload-types';
+import { getVisitDayMailAnswers } from '@/features/visit-day/payload-cms/visit-day-mail-answers';
 import { FORM_FILE_BUCKET_NAME, s3Client } from '@/lib/s3';
-import type { Locale } from '@/types/types';
-import { i18nConfig } from '@/types/types';
+import { i18nConfig, type Locale } from '@/types/types';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import config from '@payload-config';
 import type { BeforeEmail, FormattedEmail } from '@payloadcms/plugin-form-builder/types';
@@ -29,7 +33,8 @@ import {
   type HTMLConverter,
 } from '@payloadcms/richtext-lexical/html';
 import { randomUUID } from 'node:crypto';
-import { getPayload, type PayloadRequest, type Where } from 'payload';
+import { isDeepStrictEqual } from 'node:util';
+import { getPayload, type PaginatedDocs, type PayloadRequest, type Where } from 'payload';
 
 // Submitted text keeps these in place of its braces until the mail is finished, so no pass that
 // fills in `{{approval-link}}` or `{{*}}` can read a submitter's braces as a placeholder. They
@@ -44,6 +49,19 @@ const neutralisePlaceholderSyntax = (submittedText: string): string =>
 const restoreSubmittedBraces = (html: string): string =>
   html.replaceAll(SUBMITTED_OPENING_BRACE, '&#123;').replaceAll(SUBMITTED_CLOSING_BRACE, '&#125;');
 
+const isEnabledLocale = (locale: string | undefined): locale is Locale =>
+  locale !== undefined && i18nConfig.locales.includes(locale);
+
+interface EmailConfig {
+  subject?: string | null;
+  message?: unknown;
+  attachFiles?: boolean;
+  sendCondition?: EmailSendCondition | null;
+}
+
+const emailConfigsOf = (form: Record<string, unknown> | undefined): EmailConfig[] =>
+  Array.isArray(form?.['emails']) ? (form['emails'] as EmailConfig[]) : [];
+
 export const beforeEmailChangeHook: BeforeEmail = async (
   emailsToSend,
   beforeChangeParameters: unknown,
@@ -57,33 +75,49 @@ export const beforeEmailChangeHook: BeforeEmail = async (
   const formIdRaw = formSubmissionDocument.form;
   const formId = typeof formIdRaw === 'object' ? formIdRaw.id : formIdRaw;
 
+  const request = (beforeChangeParameters as { req?: PayloadRequest }).req;
+  // The language the person filled the form in
+  const locale = isEnabledLocale(request?.locale) ? request.locale : LOCALE.DE;
+
   // Resolve links once for all emails
   const urlMap: Record<string, string> = {};
+  // In the person's language with German filling the gaps, and in German alone
   let formDocument_: Record<string, unknown> | undefined;
+  let germanForm: Record<string, unknown> | undefined;
 
   if (typeof formId === 'string' && formId.length > 0) {
     try {
-      formDocument_ = (await payload.findByID({
-        collection: 'forms',
-        id: formId,
-        depth: 0,
-      })) as unknown as Record<string, unknown>;
+      const readForm = async (formLocale: Locale): Promise<Record<string, unknown>> =>
+        (await payload.findByID({
+          collection: 'forms',
+          id: formId,
+          depth: 0,
+          // without req: the local API would switch the request to these locales
+          locale: formLocale,
+          fallbackLocale: LOCALE.DE,
+        })) as unknown as Record<string, unknown>;
+      germanForm = await readForm(LOCALE.DE);
+      formDocument_ = locale === LOCALE.DE ? germanForm : await readForm(locale);
     } catch {
       // ignore
     }
 
-    const uuids = Array.isArray(formDocument_?.['emailReferencedIds'])
-      ? (formDocument_['emailReferencedIds'] as string[])
-      : [];
+    // Read from the messages that go out: `emailReferencedIds` holds the links of the language
+    // saved last.
+    const uuids = findEmailReferencedIds(formDocument_?.['emails']);
 
     if (uuids.length > 0) {
-      const [genericPages, mapAnnotations] = await Promise.all([
+      const findPages = (pageLocale: Locale): Promise<PaginatedDocs<GenericPage>> =>
         payload.find({
           collection: 'generic-page',
           where: { id: { in: uuids } },
           depth: 0,
           pagination: false,
-        }),
+          locale: pageLocale,
+        });
+      const [germanPages, translatedPages, mapAnnotations] = await Promise.all([
+        findPages(LOCALE.DE),
+        locale === LOCALE.DE ? undefined : findPages(locale),
         environmentVariables.FEATURE_ENABLE_APP_FEATURE
           ? payload.find({
               collection: 'camp-map-annotations',
@@ -94,12 +128,18 @@ export const beforeEmailChangeHook: BeforeEmail = async (
           : { docs: [] as { id: string }[] },
       ]);
 
-      for (const document_ of genericPages.docs) {
-        urlMap[document_.id] =
-          `${environmentVariables.APP_HOST_URL}/${document_._locale}/${(document_.seo as Record<string, unknown>)['urlSlug'] as string}`.replaceAll(
+      const addPageUrl = (page: GenericPage, pageLocale: Locale): void => {
+        urlMap[page.id] =
+          `${environmentVariables.APP_HOST_URL}/${pageLocale}/${page.seo.urlSlug}`.replaceAll(
             /([^:]\/)\/+/g,
             '$1',
           );
+      };
+      for (const page of germanPages.docs) addPageUrl(page, LOCALE.DE);
+      // A page not published in the language keeps its German link
+      for (const page of translatedPages?.docs ?? []) {
+        const status = page._localized_status as { published?: boolean } | undefined;
+        if (status?.published === true) addPageUrl(page, locale);
       }
       for (const document_ of mapAnnotations.docs as { id: string }[]) {
         if (typeof document_.id === 'string') {
@@ -259,7 +299,6 @@ export const beforeEmailChangeHook: BeforeEmail = async (
     form?: string | { id?: string };
     approvalToken?: string;
   };
-  const request = (beforeChangeParameters as { req?: PayloadRequest }).req;
   let approvalToken = typedSubmissionDocument.approvalToken;
   // The document here is read with the sender's access, which does not include the token, so
   // for a public submission it is read again before a new one would replace it.
@@ -312,8 +351,8 @@ export const beforeEmailChangeHook: BeforeEmail = async (
   };
   // The answers as submitted, which the send conditions compare against
   const submissionDict: Record<string, string> = {};
-  // What a `{{fieldName}}` in the message becomes
-  const placeholderValues: Record<string, string> = {};
+  // The answers as text a message can hold
+  const submittedValues: Record<string, string> = {};
 
   const extractStringValue = (val: unknown): string => {
     if (typeof val === 'string') return val;
@@ -336,7 +375,7 @@ export const beforeEmailChangeHook: BeforeEmail = async (
       const stringValue = extractStringValue(item.value);
       submissionDict[item.field] = stringValue;
       const submittedValue = neutralisePlaceholderSyntax(stringValue);
-      placeholderValues[item.field] = submittedValue;
+      submittedValues[item.field] = submittedValue;
 
       // The field names are submitted too, and a form does not reject one it does not have
       const fieldName = escapeHTML(neutralisePlaceholderSyntax(item.field));
@@ -346,15 +385,6 @@ export const beforeEmailChangeHook: BeforeEmail = async (
     }
   }
   wildcardHtmlTable += '</table>';
-  // The message is read from the form in the default locale, so its answers are shown in it too
-  const displayValues = getMailDisplayValues(
-    formDocument_,
-    submissionDict,
-    i18nConfig.defaultLocale as Locale,
-  );
-  for (const [field, displayValue] of Object.entries(displayValues)) {
-    placeholderValues[field] = neutralisePlaceholderSyntax(displayValue);
-  }
   // A question of the form nobody answered shows as nothing rather than as `{{name}}`
   const formSections = Array.isArray(formDocument_?.['sections'])
     ? (formDocument_['sections'] as { formSection?: { fields?: unknown[] | null } | null }[])
@@ -364,8 +394,24 @@ export const beforeEmailChangeHook: BeforeEmail = async (
       .flatMap((section) => getFormFieldNames(section.formSection?.fields))
       .filter((name) => (submissionDict[name] ?? '') === ''),
   );
-  for (const name of unansweredFields) placeholderValues[name] = '';
-  Object.assign(placeholderValues, reservedPlaceholders);
+
+  /** What a `{{fieldName}}` becomes in a message written in the given language. */
+  const placeholderValuesIn = (mailLocale: Locale): Record<string, string> => {
+    const displayValues = {
+      ...getMailDisplayValues(
+        mailLocale === LOCALE.DE ? germanForm : formDocument_,
+        submissionDict,
+        mailLocale,
+      ),
+      ...getVisitDayMailAnswers(request, mailLocale),
+    };
+    const values = { ...submittedValues };
+    for (const [field, displayValue] of Object.entries(displayValues)) {
+      values[field] = neutralisePlaceholderSyntax(displayValue);
+    }
+    for (const name of unansweredFields) values[name] = '';
+    return Object.assign(values, reservedPlaceholders);
+  };
 
   interface MinimalLexicalNode {
     type: string;
@@ -374,11 +420,14 @@ export const beforeEmailChangeHook: BeforeEmail = async (
     children?: MinimalLexicalNode[];
   }
 
-  const replaceVariables = (node: MinimalLexicalNode): void => {
+  const replaceVariables = (
+    node: MinimalLexicalNode,
+    placeholderValues: Record<string, string>,
+  ): void => {
     if (!Array.isArray(node.children)) return;
     node.children = node.children.flatMap((child): MinimalLexicalNode[] => {
       if (child.type !== 'text' || typeof child.text !== 'string') {
-        replaceVariables(child);
+        replaceVariables(child, placeholderValues);
         return [child];
       }
       const text = child.text.replaceAll(/\{\{([^}]+)\}\}/g, (match: string, p1: string) => {
@@ -396,19 +445,17 @@ export const beforeEmailChangeHook: BeforeEmail = async (
   };
   // --- Lexical Re-generation end ---
 
-  const formEmails = formDocument_?.['emails'];
-  const emailConfigs = Array.isArray(formEmails)
-    ? (formEmails as Array<{
-        message?: unknown;
-        attachFiles?: boolean;
-        sendCondition?: EmailSendCondition | null;
-      }>)
-    : [];
+  const emailConfigs = emailConfigsOf(formDocument_);
+  const germanEmailConfigs = emailConfigsOf(germanForm);
 
   // The plugin formats one email per configured entry, in order, so the position is what pairs
   // an email with its config. Pair first, then drop the emails whose send condition fails.
   const emailsToFormat = emailsToSend
-    .map((email, index) => ({ email, originalEmailConfig: emailConfigs[index] }))
+    .map((email, index) => ({
+      email,
+      originalEmailConfig: emailConfigs[index],
+      germanEmailConfig: germanEmailConfigs[index],
+    }))
     .filter(({ originalEmailConfig }, index) => {
       const shouldSend = matchesEmailSendCondition(
         originalEmailConfig?.sendCondition,
@@ -422,8 +469,25 @@ export const beforeEmailChangeHook: BeforeEmail = async (
       return shouldSend;
     });
 
-  const finalEmails = emailsToFormat.map(({ email, originalEmailConfig }) => {
+  const finalEmails = emailsToFormat.map(({ email, originalEmailConfig, germanEmailConfig }) => {
     let updatedHtml = email.html;
+    // A mail whose message nobody translated goes out in German as a whole
+    const mailLocale = isDeepStrictEqual(originalEmailConfig?.message, germanEmailConfig?.message)
+      ? LOCALE.DE
+      : locale;
+    const translatedSubject = email.subject as string | undefined;
+    const hasTranslatedSubject =
+      translatedSubject !== undefined &&
+      translatedSubject !== '' &&
+      translatedSubject !== DEFAULT_EMAIL_SUBJECT;
+    // The form builder filled in the subject of the person's language
+    const subject =
+      locale === LOCALE.DE || (mailLocale === locale && hasTranslatedSubject)
+        ? email.subject
+        : (germanEmailConfig?.subject ?? translatedSubject ?? '').replaceAll(
+            /\{\{(.+?)\}\}/g,
+            (_match, name: string) => submissionDict[name.trim()] ?? name,
+          );
 
     // 1. Rebuild HTML if it was Lexical
     if (
@@ -438,7 +502,7 @@ export const beforeEmailChangeHook: BeforeEmail = async (
       };
       if (lexicalData.root) {
         dropUnansweredLines(lexicalData.root, (name) => unansweredFields.has(name));
-        replaceVariables(lexicalData.root);
+        replaceVariables(lexicalData.root, placeholderValuesIn(mailLocale));
       }
 
       updatedHtml = `<div>${convertLexicalToHTML({
@@ -498,6 +562,7 @@ export const beforeEmailChangeHook: BeforeEmail = async (
 
     return {
       ...email,
+      subject,
       html: updatedHtml,
       ...(shouldAttachFiles && submissionAttachments.length > 0
         ? { attachments: submissionAttachments }

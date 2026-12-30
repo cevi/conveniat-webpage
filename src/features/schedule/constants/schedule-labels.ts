@@ -47,6 +47,21 @@ export const programmeLabels = {
     en: 'Only visible to Leitende',
     fr: 'Visible uniquement pour les Leitende',
   },
+  leaderNotesMissing: {
+    de: 'Angaben für Leitende fehlen',
+    en: 'Notes for Leitende are missing',
+    fr: 'Les indications pour les Leitende manquent',
+  },
+  leaderNotesOffline: {
+    de: 'Material, Sicherheit und Schlechtwetter laden, sobald du wieder Empfang hast.',
+    en: 'Material, safety and bad weather load as soon as you have signal again.',
+    fr: 'Matériel, sécurité et mauvais temps se chargent dès que tu as de nouveau du réseau.',
+  },
+  leaderNotesFailed: {
+    de: 'Material, Sicherheit und Schlechtwetter konnten nicht geladen werden.',
+    en: 'Material, safety and bad weather could not be loaded.',
+    fr: 'Matériel, sécurité et mauvais temps n’ont pas pu être chargés.',
+  },
   materialList: { de: 'Material-Liste', en: 'Material list', fr: 'Liste de matériel' },
   attachments: { de: 'Beilagen', en: 'Attachments', fr: 'Annexes' },
   safetyNotes: {

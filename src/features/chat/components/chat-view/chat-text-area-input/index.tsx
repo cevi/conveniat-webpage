@@ -6,7 +6,7 @@ import { ComposerSkeleton } from '@/features/chat/components/chat-view/chat-skel
 import { useComposerEdit } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-composer-edit';
 import { useMessageInput } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-message-input';
 import { useStagedImage } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-staged-image';
-import { MessagePreviewIcon } from '@/features/chat/components/ui/message-preview-icon';
+import { MessageQuote } from '@/features/chat/components/chat-view/message/message-quote';
 import { useChatActions } from '@/features/chat/context/chat-actions-context';
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useOptionalHideChatContext } from '@/features/chat/context/hide-chat-context';
@@ -14,11 +14,13 @@ import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useImageUpload } from '@/features/chat/hooks/use-image-upload';
 import { useMessageSend } from '@/features/chat/hooks/use-message-send';
 import { CHAT_MESSAGE_MAX_LENGTH } from '@/features/chat/limits';
-import type { MessagePreviewIcon as MessagePreviewIconName } from '@/features/chat/types/api-dto-types';
 import { generateMessageId } from '@/features/chat/utils';
 import { callerPermissionOf } from '@/features/chat/utils/chat-summary';
 import { isMessageDeleted } from '@/features/chat/utils/message-deletion';
-import { describeQuotedMessage } from '@/features/chat/utils/quoted-snippet';
+import {
+  describeQuotedMessage,
+  type QuotedMessageDescription,
+} from '@/features/chat/utils/quoted-snippet';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useOnlineStatus } from '@/hooks/use-online-status';
@@ -42,7 +44,6 @@ import {
   MessageSquareOff,
   Paperclip,
   Pencil,
-  Reply,
   Send,
   X,
 } from 'lucide-react';
@@ -760,14 +761,13 @@ const QuotedMessagePreview: React.FC<{
   const { data: currentUser } = useQuery(trpc.chat.user.queryOptions({}));
 
   // the quoted message as the chat list and the bubble name it, an image as "Bild" behind its icon
-  const getSnippet = (): { text: string; icon?: MessagePreviewIconName | undefined } => {
+  const getSnippet = (): QuotedMessageDescription => {
     if (isLoading) return { text: '…' };
     if (!message) return { text: messageNotFoundText[locale] };
     if (isMessageDeleted(message)) return { text: deletedQuoteText[locale] };
-    const { text, icon } = describeQuotedMessage(message.messagePayload, locale);
-    return { text: text === '' ? '…' : text, icon };
+    const quoted = describeQuotedMessage(message.messagePayload, locale);
+    return { ...quoted, text: quoted.text === '' ? '…' : quoted.text };
   };
-  const snippet = getSnippet();
 
   let title = replyingText[locale];
   if (message !== undefined && message.senderId === currentUser) {
@@ -777,15 +777,14 @@ const QuotedMessagePreview: React.FC<{
   }
 
   return (
-    <div className="bg-quiet flex items-center gap-3 rounded-[12px] py-1 pr-0.5 pl-3">
-      <Reply className="h-5 w-5 shrink-0 text-green-700" aria-hidden="true" />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[13px] font-semibold text-green-900">{title}</span>
-        <span className="truncate text-[13px] text-green-700">
-          <MessagePreviewIcon icon={snippet.icon} />
-          {snippet.text}
-        </span>
-      </div>
+    <div className="flex items-center gap-3 py-1 pr-0.5 pl-1">
+      <MessageQuote
+        title={title}
+        quoted={getSnippet()}
+        locale={locale}
+        isDeleted={message !== undefined && isMessageDeleted(message)}
+        isCompact
+      />
       <button
         type="button"
         onClick={onCancel}

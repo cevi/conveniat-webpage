@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 import {
@@ -11,6 +11,8 @@ import {
   waitForServiceWorker,
 } from './fixtures/offline-app-data';
 import { signIn } from './fixtures/sign-in';
+
+import type { RouterOutputs } from '@/trpc/client';
 
 test.use({ userAgent: NATIVE_APP_USER_AGENT });
 
@@ -99,5 +101,81 @@ test.describe('Offline Schedule Details', () => {
     await expect(scheduleListEntry(page)).toBeVisible();
     await scheduleListEntry(page).click();
     await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
+  });
+});
+
+const answersFor = (isLeader: boolean): Record<string, unknown> => {
+  const notes = { safety: 'Helm tragen.' } satisfies RouterOutputs['schedule']['getLeaderNotes'];
+  return {
+    'schedule.getScheduleEntries': [
+      { ...scheduleEntry, hasLeaderSection: true },
+    ] satisfies RouterOutputs['schedule']['getScheduleEntries'],
+    'schedule.getLeaderAccess': isLeader,
+    'schedule.getLeaderNotes': isLeader ? notes : null,
+    'schedule.getLeaderNotesList': (isLeader
+      ? { [scheduleEntry.id]: notes }
+      : null) satisfies RouterOutputs['schedule']['getLeaderNotesList'],
+  };
+};
+const missingNotes = (page: Page): Locator => page.getByText('Angaben für Leitende fehlen');
+const safetyTab = (page: Page): Locator => page.getByRole('tab', { name: 'Sicherheit' });
+
+/** Opens the programme's list online, so the phone knows the block, and then the block offline. */
+const openBlockOffline = async (page: Page, context: BrowserContext): Promise<void> => {
+  // a phone's width: a wide screen opens the first block of the day beside the list
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/app/schedule');
+  await waitForServiceWorker(page);
+  await page.reload();
+  await expect(scheduleListEntry(page)).toBeVisible();
+  await waitForPersisted(page, 'schedule.getScheduleEntries', 'schedule.getLeaderAccess');
+  await context.setOffline(true);
+  await cutTrpc(context);
+  await page.reload();
+  await scheduleListEntry(page).click();
+  await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
+};
+
+const download = async (page: Page): Promise<void> => {
+  await page.goto('/app/settings');
+  await waitForServiceWorker(page);
+  await page.getByRole('switch', { name: 'Offline-Modus' }).click();
+  await expect(page.getByText('Heruntergeladen', { exact: true })).toBeVisible({
+    timeout: 90_000,
+  });
+};
+
+test.describe('Notes for Leitende, offline, of a block that was never opened', () => {
+  test('come with the download', async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await signIn(context);
+    await mockAppBackend(context, answersFor(true));
+    await download(page);
+    await waitForPersisted(page, 'schedule.getLeaderNotesList');
+
+    await openBlockOffline(page, context);
+
+    await safetyTab(page).click();
+    await expect(page.getByText('Helm tragen.')).toBeVisible();
+    await expect(missingNotes(page)).toBeHidden();
+  });
+
+  test('are said to be missing without the download', async ({ page, context }) => {
+    await signIn(context);
+    await mockAppBackend(context, answersFor(true));
+
+    await openBlockOffline(page, context);
+
+    await expect(missingNotes(page)).toBeVisible();
+  });
+
+  test('are not mentioned to a participant', async ({ page, context }) => {
+    await signIn(context);
+    await mockAppBackend(context, answersFor(false));
+
+    await openBlockOffline(page, context);
+
+    await expect(missingNotes(page)).toBeHidden();
+    await expect(safetyTab(page)).toBeHidden();
   });
 });

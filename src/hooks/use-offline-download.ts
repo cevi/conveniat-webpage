@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 // eslint-disable-next-line import/no-restricted-paths
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
+import { usePreference } from '@/hooks/use-preference';
 import { useServiceWorkerMessage } from '@/hooks/use-service-worker-message';
 import { useServiceWorkerStatus } from '@/hooks/use-service-worker-status';
+import { readPreference, writePreference } from '@/lib/preferences';
+import { PERSISTER_THROTTLE_MS } from '@/trpc/query-persistence';
 import { Cookie } from '@/types/types';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 import Cookies from 'js-cookie';
@@ -44,8 +47,12 @@ export interface UseOfflineDownloadResult {
   status: OfflineDownloadStatus;
   /** A finished download is on the device. It stays there while a later one runs or fails. */
   hasContent: boolean;
+  /** A download the user started is not finished. It goes on by itself, see `resumeOfflineDownload`. */
+  isUnfinished: boolean;
   progress: OfflineDownloadProgress;
   startDownload: () => void;
+  /** Ends a download that was started, so that it does not go on by itself. */
+  forgetDownload: () => void;
   deleteContent: () => Promise<void>;
 }
 
@@ -54,7 +61,7 @@ export interface UseOfflineDownloadResult {
  * pages called a user who only browsed a few pages "downloaded", and turned a deleted download
  * back on after a handful of page loads.
  */
-const isDownloadDone = async (): Promise<boolean> => {
+export const isDownloadDone = async (): Promise<boolean> => {
   try {
     const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
     return (await statusCache.match(OFFLINE_ENABLED_FLAG)) !== undefined;
@@ -68,6 +75,7 @@ const isDownloadDone = async (): Promise<boolean> => {
 const savePages = (
   worker: ServiceWorker,
   onProgress: (progress: OfflineDownloadProgress) => void,
+  isInBackground: boolean,
 ): Promise<boolean> =>
   new Promise((resolve) => {
     let silence: ReturnType<typeof setTimeout> | undefined;
@@ -107,38 +115,108 @@ const savePages = (
       type: ServiceWorkerMessages.START_OFFLINE_DOWNLOAD,
       // the language the reader chose, for the homepage to keep: not every worker can read cookies
       locale: Cookies.get(Cookie.LOCALE_COOKIE),
+      isInBackground,
     });
   });
 
 /**
  * Saves the pages and the data side by side. The worker records the download as done once it has
  * the pages, also when this page is gone by then; without the data that is taken back.
- * Outside the hook, so it finishes when the user moves on to another screen meanwhile.
  */
-const download = async (
+const savePagesAndData = async (
   worker: ServiceWorker,
   dataSyncFunction: (() => Promise<void>) | undefined,
   onProgress: (progress: OfflineDownloadProgress) => void,
+  isInBackground: boolean,
 ): Promise<boolean> => {
   const saveData = async (): Promise<boolean> => {
+    if (dataSyncFunction === undefined) return true;
     try {
-      await dataSyncFunction?.();
-      return true;
+      await dataSyncFunction();
+      // it is on the phone only once the persister has written it
+      await new Promise((resolve) => setTimeout(resolve, PERSISTER_THROTTLE_MS + 200));
+      // a connection lost on the way leaves gaps
+      return navigator.onLine;
     } catch (error) {
       console.warn('[OfflineDownload] Data sync failed:', error);
       return false;
     }
   };
   const hadDownload = await isDownloadDone();
+  // an update of a finished download that fails leaves the earlier one, nothing has to go on
+  if (!hadDownload) writePreference('offline-data-sync-pending', true);
   // both to their end, so a retry never runs beside the rest of a failed download
-  const [pagesSaved, dataSaved] = await Promise.all([savePages(worker, onProgress), saveData()]);
+  const [pagesSaved, dataSaved] = await Promise.all([
+    // pages that are there already are no reason to load them again when only the data is missing
+    (isInBackground && hadDownload) || savePages(worker, onProgress, isInBackground),
+    saveData(),
+  ]);
   if (!dataSaved && !hadDownload) {
     await caches
       .open(CACHE_NAMES.OFFLINE_STATUS)
       .then((statusCache) => statusCache.delete(OFFLINE_ENABLED_FLAG))
       .catch(console.warn);
   }
-  return pagesSaved && dataSaved;
+  const isSaved = pagesSaved && dataSaved;
+  if (isSaved) writePreference('offline-data-sync-pending', false);
+  return isSaved;
+};
+
+/**
+ * The download this page runs. Outside the hook, so it finishes when the user moves on to another
+ * screen meanwhile, and the settings show it when they come back.
+ */
+let running: { result: Promise<boolean>; progress: OfflineDownloadProgress } | undefined;
+const runningListeners = new Set<() => void>();
+
+const setRunning = (next: typeof running): void => {
+  running = next;
+  for (const listener of runningListeners) listener();
+};
+const subscribeToRunning = (listener: () => void): (() => void) => {
+  runningListeners.add(listener);
+  return (): void => void runningListeners.delete(listener);
+};
+
+/** Starts the download, or joins the one that runs. Resolves to whether everything is there. */
+const download = (
+  worker: ServiceWorker,
+  dataSyncFunction: (() => Promise<void>) | undefined,
+  isInBackground: boolean,
+): Promise<boolean> => {
+  if (running !== undefined) return running.result;
+  const result = savePagesAndData(
+    worker,
+    dataSyncFunction,
+    (progress) => setRunning({ result, progress }),
+    isInBackground,
+  ).finally(() => setRunning(undefined));
+  setRunning({ result, progress: { total: 0, current: 0 } });
+  return result;
+};
+
+/**
+ * Goes on with a download the user started and that is not finished: the app was closed or the
+ * connection was lost. Does nothing without one, so it never starts a download nobody asked for.
+ *
+ * @param dataSyncFunction see `dataSyncFn` in `UseOfflineDownloadOptions`
+ */
+export const resumeOfflineDownload = (dataSyncFunction: () => Promise<void>): void => {
+  if (!readPreference('offline-data-sync-pending')) return;
+  if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+  void download(navigator.serviceWorker.controller, dataSyncFunction, true);
+};
+
+/** Ends whatever still downloads. The worker may be at it for a page that is gone. */
+const stopDownload = (): void => {
+  writePreference('offline-data-sync-pending', false);
+  navigator.serviceWorker.controller?.postMessage({
+    type: ServiceWorkerMessages.CANCEL_OFFLINE_DOWNLOAD,
+  });
+};
+
+const forgetDownload = (): void => {
+  if (readPreference('offline-data-sync-pending')) stopDownload();
 };
 
 export const useOfflineDownload = (
@@ -150,7 +228,12 @@ export const useOfflineDownload = (
     checkSwReadyOnMount ? 'checking' : 'idle',
   );
   const [hasContent, setHasContent] = useState(false);
-  const [progress, setProgress] = useState<OfflineDownloadProgress>({ total: 0, current: 0 });
+  const isUnfinished = usePreference('offline-data-sync-pending');
+  const runningProgress = useSyncExternalStore(
+    subscribeToRunning,
+    () => running?.progress,
+    () => undefined as OfflineDownloadProgress | undefined,
+  );
 
   // Use ref to avoid stale closures
   const onSuccessReference = useRef(onSuccess);
@@ -164,14 +247,14 @@ export const useOfflineDownload = (
 
   // Check for existing cached content (settings page use case)
   useEffect(() => {
-    if (!checkCacheOnMount) return;
+    if (!checkCacheOnMount || isUnfinished) return;
 
     void isDownloadDone().then((isDone) => {
       if (!isDone) return;
       setStatus('has-content');
       setHasContent(true);
     });
-  }, [checkCacheOnMount]);
+  }, [checkCacheOnMount, isUnfinished]);
 
   useServiceWorkerMessage<{ ready: boolean }>(
     ServiceWorkerMessages.CHECK_OFFLINE_READY,
@@ -226,15 +309,15 @@ export const useOfflineDownload = (
 
   const startDownload = useCallback((): void => {
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-      setProgress({ total: 0, current: 0 });
       setStatus('downloading');
       void download(
         navigator.serviceWorker.controller,
         dataSyncFunctionReference.current,
-        setProgress,
+        false,
       ).then(async (isSaved) => {
         // an earlier download stays when this one failed
-        setHasContent(isSaved || (await isDownloadDone()));
+        const isUnfinishedStill = readPreference('offline-data-sync-pending');
+        setHasContent(isSaved || (!isUnfinishedStill && (await isDownloadDone())));
         setStatus(isSaved ? 'success' : 'error');
         if (isSaved) onSuccessReference.current?.();
       });
@@ -255,6 +338,7 @@ export const useOfflineDownload = (
   }, []);
 
   const deleteContent = useCallback(async (): Promise<void> => {
+    if ('serviceWorker' in navigator) stopDownload();
     const cacheNamesToDelete = [
       CACHE_NAMES.PAGES,
       CACHE_NAMES.MAP_TILES,
@@ -278,10 +362,12 @@ export const useOfflineDownload = (
   }, []);
 
   return {
-    status,
+    status: runningProgress === undefined ? status : 'downloading',
     hasContent,
-    progress,
+    isUnfinished,
+    progress: runningProgress ?? { total: 0, current: 0 },
     startDownload,
+    forgetDownload,
     deleteContent,
   };
 };

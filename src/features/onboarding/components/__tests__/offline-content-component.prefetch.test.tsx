@@ -37,10 +37,12 @@ jest.mock('@/hooks/use-offline-download', () => ({
     status: string;
     progress: { total: number; current: number };
     startDownload: jest.Mock;
+    forgetDownload: jest.Mock;
   } => ({
     status: 'idle',
     progress: { total: 0, current: 0 },
     startDownload: jest.fn(),
+    forgetDownload: jest.fn(),
   }),
 }));
 

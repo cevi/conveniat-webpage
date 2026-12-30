@@ -1,5 +1,9 @@
 import { findKernteamLabels, kernteamKey } from '@/features/chat/api/forum/forum-kernteam-labels';
 import { recordForumFirstReaction } from '@/features/chat/api/forum/forum-metrics';
+import {
+  PUBLIC_FORUM_POST_WHERE,
+  topicForumPostsWhere,
+} from '@/features/chat/api/forum/forum-post-where';
 import { FORUM_LIKE_EMOJI, type ForumPostSummary } from '@/lib/forum-shared';
 import type { Prisma } from '@/lib/prisma/client';
 import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
@@ -181,24 +185,13 @@ export const visibleForumPostsWhere = (
   moderatedTopics: ModeratedTopics,
 ): Prisma.ForumPostWhereInput => ({
   AND: [
-    {
-      mergedIntoId: null,
-      message: { deletedAt: null },
-      chat: {
-        type: 'FORUM',
-        archivedAt: null,
-        chatMemberships: { some: { userId } },
-      },
-    },
+    topicForumPostsWhere(userId),
     // a post waiting for approval or a hidden one: only its author and its moderators
     moderatedTopics === 'all'
       ? {}
       : {
           OR: [
-            {
-              approvedAt: { not: null },
-              message: { forumRemoval: { is: null } },
-            },
+            PUBLIC_FORUM_POST_WHERE,
             { message: { senderId: userId } },
             { chatId: { in: moderatedTopics } },
             // forwarded to them, a hidden post included

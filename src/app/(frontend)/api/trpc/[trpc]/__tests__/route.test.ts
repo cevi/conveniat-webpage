@@ -22,6 +22,11 @@ const mockRouter: AnyRouter = t.router({
   missing: t.procedure.mutation(() => {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Chat not found.' });
   }),
+  schedule: t.router({
+    getScheduleEntries: t.procedure.query(() => []),
+    getLeaderNotes: t.procedure.query(() => null),
+    getLeaderNotesList: t.procedure.query(() => null),
+  }),
   crash: t.procedure.mutation(() => {
     throw new Error('connect ECONNREFUSED 10.0.0.4:5432');
   }),
@@ -88,6 +93,29 @@ describe('the level a failed procedure is logged at', () => {
       expect.objectContaining({ 'trpc.path': 'crash', 'trpc.code': 'INTERNAL_SERVER_ERROR' }),
     );
     expect(mockLog.warn).not.toHaveBeenCalled();
+  });
+});
+
+const cacheControlOf = async (paths: string): Promise<string | null> => {
+  const { GET } = await import('@/app/(frontend)/api/trpc/[trpc]/route');
+  const response = await GET(
+    new Request(`http://localhost/api/trpc/${paths}?batch=1&input=${encodeURIComponent('{}')}`),
+  );
+  expect(response.status).toBe(200);
+  return response.headers.get('Cache-Control');
+};
+
+describe('what a phone may keep in its HTTP cache', () => {
+  it.each([
+    'schedule.getLeaderNotes',
+    'schedule.getLeaderNotesList',
+    'schedule.getScheduleEntries,schedule.getLeaderNotesList',
+  ])('is nothing of %s', async (paths) => {
+    await expect(cacheControlOf(paths)).resolves.toBe('no-store');
+  });
+
+  it('is the programme, which is the same for everybody', async () => {
+    await expect(cacheControlOf('schedule.getScheduleEntries')).resolves.not.toBe('no-store');
   });
 });
 

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/buttons/button';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 
 import { EnrolmentFailure, isFullRefusal } from '@/features/schedule/components/enrolment-failure';
+import { enrolmentStatusUnavailableText } from '@/features/schedule/components/enrolment-unavailable';
 import { ShiftConflictDialog } from '@/features/schedule/components/shift-conflict-dialog';
 import { ShiftEnrolSheet } from '@/features/schedule/components/shift-enrol-sheet';
 import { useShiftStatus } from '@/features/schedule/hooks/use-shift-status';
@@ -43,12 +44,6 @@ const localizedOffline: StaticTranslationString = {
   de: 'Offline – Anmeldung nicht möglich.',
   en: 'Offline – Enrollment unavailable.',
   fr: 'Hors ligne – Inscription impossible.',
-};
-
-const localizedUnavailable: StaticTranslationString = {
-  de: 'Anmeldestatus konnte nicht geladen werden.',
-  en: 'Could not load the enrollment status.',
-  fr: "Impossible de charger l'état des inscriptions.",
 };
 
 const localizedOfflineShort: StaticTranslationString = {
@@ -291,7 +286,7 @@ export const ShiftEnrollmentAction: React.FC<{
     if (isCard) {
       return (
         <span
-          title={isOffline ? localizedOffline[locale] : localizedUnavailable[locale]}
+          title={isOffline ? localizedOffline[locale] : enrolmentStatusUnavailableText[locale]}
           className="ml-auto flex shrink-0 items-center gap-1.5 text-[13px] text-green-700"
         >
           {isOffline ? (
@@ -313,7 +308,7 @@ export const ShiftEnrollmentAction: React.FC<{
       <div className="bg-quiet flex flex-col gap-3 rounded-[14px] px-3.5 py-3 text-green-700">
         <div className="flex items-center gap-2">
           <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="text-[15px]">{localizedUnavailable[locale]}</span>
+          <span className="text-[15px]">{enrolmentStatusUnavailableText[locale]}</span>
         </div>
         <Button
           variant="outlined"

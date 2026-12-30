@@ -16,12 +16,15 @@ import {
 } from '@/features/service-worker/offline-support/fetch-handler';
 import { registerMapOfflineSupport } from '@/features/service-worker/offline-support/map-viewer';
 import { reportNetworkStatus } from '@/features/service-worker/offline-support/network-reachability';
+import { asEnabledLocale } from '@/features/service-worker/offline-support/offline-fallback-page';
 import { clearPersonalCaches } from '@/features/service-worker/offline-support/personal-caches';
 import {
   cachePageAndScrape,
+  cancelRunningDownload,
   isOfflineSupportEnabled,
   prefetchOfflinePages,
 } from '@/features/service-worker/offline-support/prefetch';
+import { keepSavedPagesInLanguage } from '@/features/service-worker/offline-support/saved-language';
 import { saveProgramme } from '@/features/service-worker/offline-support/saved-programme';
 import { pruneUnusedStaticFiles } from '@/features/service-worker/offline-support/static-file-pruning';
 import {
@@ -112,7 +115,7 @@ self.addEventListener('activate', (event) => {
         await self.clients.claim();
 
         // Trigger internally for the SW itself
-        void prefetchOfflinePages();
+        void prefetchOfflinePages().then(() => keepSavedPagesInLanguage());
       }
 
       console.log('[SW] Activated and ready to handle requests.');
@@ -142,7 +145,7 @@ self.addEventListener('message', (event) => {
     event.source instanceof Client
   ) {
     const clientId = event.source.id;
-    const { locale } = data as { locale?: unknown };
+    const { locale, isInBackground } = data as { locale?: unknown; isInBackground?: unknown };
     event.waitUntil(
       (async (): Promise<void> => {
         const client = await self.clients.get(clientId);
@@ -158,6 +161,7 @@ self.addEventListener('message', (event) => {
           clientId,
           onProgress,
           typeof locale === 'string' ? locale : undefined,
+          isInBackground === true,
         ).catch((error: unknown) => {
           console.error('[SW] Offline download failed:', error);
           return false;
@@ -168,9 +172,13 @@ self.addEventListener('message', (event) => {
             ? ServiceWorkerMessages.OFFLINE_DOWNLOAD_COMPLETE
             : ServiceWorkerMessages.OFFLINE_DOWNLOAD_FAILED,
         });
+        // the reader may have switched the language while it ran
+        await keepSavedPagesInLanguage();
       })(),
     );
   }
+
+  if (data?.type === ServiceWorkerMessages.CANCEL_OFFLINE_DOWNLOAD) cancelRunningDownload();
 
   const messageData = data as { type?: string; urls?: string[] } | undefined;
   if (
@@ -193,6 +201,12 @@ self.addEventListener('message', (event) => {
   if (data?.type === ServiceWorkerMessages.SAVE_PROGRAMME) {
     const { locale } = data as { locale?: unknown };
     if (typeof locale === 'string') event.waitUntil(saveProgramme(locale));
+  }
+
+  if (data?.type === ServiceWorkerMessages.KEEP_PAGES_IN_LANGUAGE) {
+    const { locale } = data as { locale?: unknown };
+    const chosen = asEnabledLocale(typeof locale === 'string' ? locale : undefined);
+    if (chosen !== undefined) event.waitUntil(keepSavedPagesInLanguage(chosen));
   }
 
   if (data?.type === ServiceWorkerMessages.NETWORK_STATUS && event.source instanceof Client) {
