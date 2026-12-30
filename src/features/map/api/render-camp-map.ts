@@ -187,6 +187,7 @@ const withProposals = (stored: MapPlace[], proposed: readonly ProposedPlace[]): 
 /** What the layers of the areas need to know of one. */
 type AreaToDraw = Parameters<typeof buildAreaCollection>[0][number];
 
+/** A place as the layers of the areas take it. */
 export const toArea = (place: MapPlace): AreaToDraw => ({
   id: place.id,
   title: place.title,

@@ -99,8 +99,9 @@ export const loadFonts = async (
       Array.from(text, (letter) => `${font}/${(letter.codePointAt(0) ?? 0) >> 8}`),
     ),
   );
+  const names = [...wanted];
   const files = await Promise.allSettled(
-    Array.from(wanted, async (file) => {
+    names.map(async (file) => {
       const [font = '', block] = file.split('/');
       const first = Number(block) * 256;
       const url = urlTemplate
@@ -111,11 +112,13 @@ export const loadFonts = async (
   );
   const fonts = new Map<string, Map<number, Glyph>>();
   let missing = 0;
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
     if (file.status === 'rejected') {
-      // a font has no file for letters it does not know, like an emoji: no later try finds them
+      // A font has no file for letters it does not know, like an emoji: no later try finds them.
+      // The first block has the Latin letters, so without it the font itself is not there.
+      const isFirstBlock = names[index]?.endsWith('/0') === true;
       const isUnknown = file.reason instanceof MapFileError && file.reason.status === 404;
-      if (!isUnknown) missing++;
+      if (isFirstBlock || !isUnknown) missing++;
       continue;
     }
     const { font, glyphs } = file.value;

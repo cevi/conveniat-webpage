@@ -25,6 +25,9 @@ const layerAbstract: StaticTranslationString = {
   en: 'The places and areas on the conveniat27 campsite.',
 };
 
+/** Stands for the version in the path of a tile: whatever the map shows now. */
+export const LATEST = 'latest';
+
 /** The path of a tile. */
 export const tilePath = (
   locale: Locale,

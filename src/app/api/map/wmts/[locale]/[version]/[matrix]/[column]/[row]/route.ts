@@ -1,10 +1,12 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { getCampMapTiles, MissingFontsError, tileRange } from '@/features/map/api/camp-map-tiles';
-import { resolutionOf, tilePath } from '@/features/map/api/wmts-capabilities';
+import {
+  FONTS_RETRY_MS,
+  getCampMapTiles,
+  MissingFontsError,
+  tileRange,
+} from '@/features/map/api/camp-map-tiles';
+import { LATEST, resolutionOf, tilePath } from '@/features/map/api/wmts-capabilities';
 import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
-import { createLogger } from '@/utils/server-logger';
-
-const logger = createLogger('api:camp-map-wmts');
 
 /** A map on another site may read the answer, whatever it is. */
 const answer = (status: number, headers: Record<string, string> = {}): Response =>
@@ -29,9 +31,13 @@ interface TileParameters {
 /**
  * A tile of the camp map, see-through where the map has no place.
  *
- * An address with another version leads to the tile as it is now: it comes from a map that was
- * opened before a change, or during a release from the other build. It draws nothing by itself, so
- * made-up versions cost no work.
+ * A tile of the current version is stored for a day. It is not longer, so a place that was taken
+ * off the map is gone from every cache by then.
+ *
+ * Another version leads to the tile as it is now, at the address `latest`, which is stored for a
+ * minute. Such a request comes from a map that was opened before a change, or the replicas do not
+ * agree on the version yet, which is why it does not lead to a version by name: the next replica
+ * might send it back. The redirect draws nothing, so made-up versions cost no work.
  */
 export const GET = async (
   _request: Request,
@@ -55,9 +61,9 @@ export const GET = async (
   if (!exists) return answer(404);
 
   const tiles = await getCampMapTiles(locale);
-  if (tiles.version !== version) {
+  if (version !== tiles.version && version !== LATEST) {
     const current = { matrix, column: String(tile.column), row: String(tile.row) };
-    return answer(307, { Location: tilePath(locale, tiles.version, current) });
+    return answer(307, { Location: tilePath(locale, LATEST, current) });
   }
 
   try {
@@ -66,12 +72,11 @@ export const GET = async (
       headers: {
         'Content-Type': 'image/png',
         'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': `public, max-age=${version === LATEST ? 60 : 86_400}`,
       },
     });
   } catch (error) {
     if (!(error instanceof MissingFontsError)) throw error;
-    logger.warn('Drew no tile of the camp map, its fonts did not load', { error });
-    return answer(503, { 'Retry-After': '10' });
+    return answer(503, { 'Retry-After': String(FONTS_RETRY_MS / 1000) });
   }
 };

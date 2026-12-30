@@ -16,6 +16,7 @@ import type { Position } from '@/features/map/picture/projection';
 import type { Resolution } from '@/features/map/picture/swiss-grid';
 import { TILE_SIZE, toGridPixel, zoomOf } from '@/features/map/picture/swiss-grid';
 import type { Locale } from '@/types/types';
+import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
 import { createHash } from 'node:crypto';
 import { getPayload } from 'payload';
@@ -29,8 +30,13 @@ whole camp, so the ones on the edge of a tile go on in the next one.
 /** How far from the middle of the camp there are tiles, in degrees. About two kilometers. */
 const REACH = { longitude: 0.026, latitude: 0.018 } as const;
 
+const logger = createLogger('map:tiles');
+
 /** How long the places are taken as they are before they are read again. */
 const MAX_AGE_MS = 30_000;
+
+/** How long to wait with another try after the fonts did not load. */
+export const FONTS_RETRY_MS = 10_000;
 
 /** The fonts of the names could not be loaded, so a tile would lack them. */
 export class MissingFontsError extends Error {
@@ -112,16 +118,18 @@ const layOut = async (
 
 const createTiles = (version: string, places: readonly MapPlace[]): CampMapTiles => {
   const latitude = openingView().centre[1];
-  const layouts = new Map<Resolution, ReturnType<typeof layOut>>();
-  let emptyTile: Promise<Buffer> | undefined;
+  const layouts = new Map<Resolution, { layout: ReturnType<typeof layOut>; retryAt?: number }>();
+  let emptyTile: Buffer | undefined;
 
   const layoutAt = (resolution: Resolution, zoom: number): ReturnType<typeof layOut> => {
     const known = layouts.get(resolution);
-    if (known !== undefined) return known;
+    if (known !== undefined && Date.now() < (known.retryAt ?? Infinity)) return known.layout;
     const layout = layOut(places, resolution, zoom);
-    layouts.set(resolution, layout);
-    // the next request tries again
-    layout.catch(() => layouts.delete(resolution));
+    layouts.set(resolution, { layout });
+    layout.catch((error: unknown) => {
+      layouts.set(resolution, { layout, retryAt: Date.now() + FONTS_RETRY_MS });
+      logger.warn('Laid out no tiles of the camp map', { error, 'map.resolution': resolution });
+    });
     return layout;
   };
 
@@ -138,7 +146,7 @@ const createTiles = (version: string, places: readonly MapPlace[]): CampMapTiles
       const layers = layersWithin(await layoutAt(resolution, zoom), part);
       const options = { definitions: BADGE_DEFINITIONS, zoom, part };
       if (layers.length > 0) return drawTransparent(layers, options);
-      emptyTile ??= drawTransparent([], options);
+      emptyTile ??= await drawTransparent([], options);
       return emptyTile;
     },
   };
@@ -171,13 +179,24 @@ interface Entry {
 
 const entries = new Map<Locale, Entry>();
 
-/** The tiles of the places as they are now, or were half a minute ago. */
+/**
+ * The tiles of the places as they are now, or were half a minute ago. While the places cannot be
+ * read, the last ones stay.
+ */
 export const getCampMapTiles = async (locale: Locale): Promise<CampMapTiles> => {
   const known = entries.get(locale);
   if (known !== undefined && Date.now() - known.loadedAt < MAX_AGE_MS) return known.tiles;
 
-  const load = async (): Promise<CampMapTiles> =>
-    loadTiles(locale, await known?.tiles.catch((): undefined => undefined));
+  const load = async (): Promise<CampMapTiles> => {
+    const previous = await known?.tiles.catch((): undefined => undefined);
+    try {
+      return await loadTiles(locale, previous);
+    } catch (error) {
+      if (previous === undefined) throw error;
+      logger.warn('Kept the tiles of the camp map, its places could not be read', { error });
+      return previous;
+    }
+  };
   const entry: Entry = { loadedAt: Date.now(), tiles: load() };
   entries.set(locale, entry);
   entry.tiles.catch(() => {

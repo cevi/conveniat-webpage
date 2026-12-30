@@ -95,10 +95,8 @@ beforeEach(() => {
   // every test reads the places anew
   now += 60_000;
   jest.spyOn(Date, 'now').mockImplementation(() => now);
-  // the server of the fonts knows none of the letters, so there are only shapes
-  jest
-    .spyOn(globalThis, 'fetch')
-    .mockImplementation(() => Promise.resolve(new Response('', { status: 404 })));
+  // the files of the fonts are there and hold no letters, so there are only shapes
+  jest.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(new Response('')));
   mockEnvironment.FEATURE_ENABLE_CAMP_MAP_WMTS = true;
   showPlaces([marker('stage', CENTRE)]);
 });
@@ -124,7 +122,7 @@ it('describes itself in the language it is asked for', async () => {
 it('draws a pin where it is, on nothing', async () => {
   const response = await fetchTile(await currentVersion(), tileOf(CENTRE));
   expect(response.status).toBe(200);
-  expect(response.headers.get('Cache-Control')).toContain('immutable');
+  expect(response.headers.get('Cache-Control')).toBe('public, max-age=86400');
   const pixelAt = await readPixels(response);
   const { x, y } = toGridPixel(CENTRE, RESOLUTION);
   const [left, top] = [Math.floor(x % TILE), Math.floor(y % TILE)];
@@ -176,10 +174,20 @@ it('leads from an outdated tile to the current one once a place has moved', asyn
   const { column, row } = tileOf(CENTRE);
   const response = await fetchTile(before, { column, row });
   expect(response.status).toBe(307);
-  expect(response.headers.get('Location')).toBe(
-    `/api/map/wmts/de/${after}/0.5/${column}/${row}.png`,
-  );
+  expect(response.headers.get('Location')).toBe(`/api/map/wmts/de/latest/0.5/${column}/${row}.png`);
   expect(response.headers.get('Cache-Control')).toBe('no-store');
+
+  // draws, whatever version a replica is at, so no two of them can send a request back and forth
+  const latest = await fetchTile('latest', { column, row });
+  expect(latest.status).toBe(200);
+  expect(latest.headers.get('Cache-Control')).toBe('public, max-age=60');
+});
+
+it('keeps the last places while they cannot be read', async () => {
+  const before = await currentVersion();
+  loadMapAnnotations.mockRejectedValue(new Error('no database'));
+  now += 60_000;
+  expect(await currentVersion()).toBe(before);
 });
 
 it('has the same address as long as nothing on the map changes', async () => {
@@ -203,12 +211,25 @@ it('refuses tiles that do not exist, and other spellings of one that does', asyn
 it('gives no tile without its names, and gives it once the fonts load', async () => {
   showPlaces([marker('Bühne', CENTRE)]);
   const version = await currentVersion();
-  const letters = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+  const letters = jest.spyOn(globalThis, 'fetch');
+  // 404 is what the server says of a font it does not have
+  letters.mockImplementation(() => Promise.resolve(new Response('', { status: 404 })));
   const failed = await fetchTile(version, tileOf(CENTRE));
   expect(failed.status).toBe(503);
   expect(failed.headers.get('Cache-Control')).toBe('no-store');
 
-  letters.mockImplementation(() => Promise.resolve(new Response('', { status: 404 })));
+  letters.mockImplementation(() => Promise.resolve(new Response('')));
+  now += 10_000;
   const drawn = await fetchTile(version, tileOf(CENTRE));
   expect(drawn.status).toBe(200);
+});
+
+it('draws a name with an emoji without the emoji', async () => {
+  showPlaces([marker('Bühne 🎪', CENTRE)]);
+  jest.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+    const isLatin = (url as string).endsWith('/0-255.pbf');
+    return Promise.resolve(new Response('', { status: isLatin ? 200 : 404 }));
+  });
+  const response = await fetchTile(await currentVersion(), tileOf(CENTRE));
+  expect(response.status).toBe(200);
 });
