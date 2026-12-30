@@ -1,33 +1,24 @@
 'use client';
 
 import { AppSearchBar } from '@/components/ui/app-search-bar';
-import { toast } from '@/components/ui/toast';
 import type {
   HofGridState,
   HofOverviewForm,
   HofOverviewRow,
 } from '@/features/hof-dashboard/api/hof-overview';
-import {
-  Panel,
-  QUIET_BUTTON_CLASS,
-  SECONDARY_BUTTON_CLASS,
-  StateMark,
-} from '@/features/hof-dashboard/components/dashboard-ui';
+import { Panel, StateMark } from '@/features/hof-dashboard/components/dashboard-ui';
 import { HOF_ENTRY_STATUS_LABELS, type HofDashboardArea } from '@/features/hof-dashboard/constants';
 import { formatCountdown, formatDay, translate } from '@/features/hof-dashboard/texts';
 import {
-  addressesOf,
+  countByState,
   formToStartWith,
   gridRows,
   handedInCount,
-  hoefeIn,
-  mailLink,
-  missingHoefe,
   stateOf,
 } from '@/features/hof-dashboard/utils/hof-grid';
 import type { Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { Copy, Download, Lock, Mail } from 'lucide-react';
+import { Calendar, Download, Lock } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, type RefObject } from 'react';
 
@@ -37,10 +28,21 @@ const STICKY_COLUMN = 'sticky left-0 z-10 shadow-[1px_0_0] shadow-line';
 /** A row's 44px target, which a mouse does not need: on a desktop the rows sit closer. */
 const DESKTOP_CELL = '@min-[900px]/dashboard:pointer-fine:h-[36px]';
 
-/** One size for the outlined and the quiet button beside each other. */
-const BAR_BUTTON = 'text-sm sm:text-sm';
-
+/** The states in the order of the bar and the counts under it. */
 const STATES: HofGridState[] = ['accepted', 'waiting', 'revision', 'missing'];
+
+/**
+ * What each state looks like in the bar, after its `StateMark`: full, half, a line, empty. Framed
+ * by inset rings, since a border would add to the width of the share.
+ */
+const SEGMENT_CLASS: Record<HofGridState, string> = {
+  accepted: 'bg-conveniat-green',
+  waiting:
+    'inset-ring-conveniat-green from-conveniat-green bg-linear-to-t from-50% to-white to-50% inset-ring-[1.5px]',
+  revision:
+    'flex items-center inset-ring-[1.5px] inset-ring-amber-700 before:mx-[3px] before:h-[3px] before:w-full before:bg-amber-700',
+  missing: 'inset-ring inset-ring-green-300',
+};
 
 const stateLabel = (state: HofGridState, locale: Locale): string => {
   if (state === 'accepted') return HOF_ENTRY_STATUS_LABELS.accepted[locale];
@@ -49,116 +51,83 @@ const stateLabel = (state: HofGridState, locale: Locale): string => {
   return translate('legendMissing', locale);
 };
 
-/** Who still owes the chosen form, until when, and the way to write to them. */
+/** Until when the Höfe can hand the form in; overdue only while one of them still owes it. */
+const Deadline: React.FC<{ form: HofOverviewForm; owed: boolean; locale: Locale }> = ({
+  form,
+  owed,
+  locale,
+}) => {
+  const { deadline, daysLeft, closed } = form;
+  if (deadline === undefined || daysLeft === undefined) return <></>;
+  const date = formatDay(deadline, locale, 'long');
+  const due = translate('dueOn', locale, { date });
+  const passed = daysLeft < 0;
+  const text = ((): string => {
+    if (closed) return translate('closedSince', locale, { date });
+    return passed && !owed ? due : `${due}, ${formatCountdown(daysLeft, locale)}`;
+  })();
+  return (
+    <p className={cn('mt-1.5 flex gap-2', passed && owed && !closed && 'text-danger-text')}>
+      {/* as tall as a line, so it stays beside the first one */}
+      <Calendar aria-hidden className="h-[1.4em] w-[16px] shrink-0" />
+      {text}
+    </p>
+  );
+};
+
+/**
+ * How far the Höfe are with the chosen form, whatever is searched: a bar with a segment for each
+ * state, and the counts under it, which are the legend of the table's marks too.
+ */
 const FormSummary: React.FC<{
   form: HofOverviewForm;
   hoefe: HofOverviewRow[];
   locale: Locale;
 }> = ({ form, hoefe, locale }) => {
-  const missing = missingHoefe(hoefe, form.id);
-  const toRevise = hoefeIn(hoefe, form.id, 'revision');
-  const addresses = addressesOf([...missing, ...toRevise]);
-  const link = mailLink(addresses);
-  const due = ((): string | undefined => {
-    if (form.deadline === undefined || form.daysLeft === undefined) return;
-    const date = formatDay(form.deadline, locale, 'long');
-    return form.closed
-      ? translate('closedSince', locale, { date })
-      : `${translate('dueOn', locale, { date })} · ${formatCountdown(form.daysLeft, locale)}`;
-  })();
-  const overdue = !form.closed && form.daysLeft !== undefined && form.daysLeft < 0;
-
-  const copy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(addresses.join(', '));
-      toast.success(translate('addressesCopied', locale, { n: addresses.length }));
-    } catch {
-      toast.error(translate('copyFailed', locale));
-    }
-  };
-
+  const counts = countByState(hoefe, form.id);
   return (
-    <div className="flex min-h-[4.25rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3 @xl:px-6 @3xl:flex-nowrap">
-      <p
-        className="min-w-0 basis-full text-base text-green-900 @3xl:flex-1 @3xl:basis-0"
-        aria-live="polite"
-      >
-        {missing.length === 0 ? (
-          translate('allHandedIn', locale, { form: form.title })
-        ) : (
-          <>
-            <span className="font-semibold tabular-nums">{missing.length}</span>{' '}
-            {translate('withoutForm', locale, { form: form.title })}
-          </>
-        )}
-        {toRevise.length > 0 && `, ${translate('andToRevise', locale, { n: toRevise.length })}`}
-        {due !== undefined && (
+    <div
+      // read out as a whole: a count that changed says nothing without its state
+      aria-live="polite"
+      aria-atomic
+      className="px-5 py-4 text-[15px] leading-[1.4] text-green-700 @xl:px-6 @xl:py-5 @xl:text-[17px]"
+    >
+      <h2 className="font-heading text-heading text-lg leading-tight font-extrabold text-balance wrap-break-word">
+        {form.title}
+      </h2>
+      <Deadline form={form} owed={counts.missing + counts.revision > 0} locale={locale} />
+      <div aria-hidden className="mt-3.5 flex h-[12px] gap-[3px]">
+        {STATES.filter((state) => counts[state] > 0).map((state) => (
           <span
+            key={state}
             className={cn(
-              'block @3xl:inline',
-              overdue && missing.length > 0 ? 'text-danger-text' : 'text-green-700',
+              // wide enough to tell its look for a single Hof among many
+              'min-w-[14px] basis-0 rounded-[2px] first:rounded-l-[6px] last:rounded-r-[6px]',
+              SEGMENT_CLASS[state],
             )}
-          >
-            <span aria-hidden className="hidden @3xl:inline">
-              {' · '}
-            </span>
-            {due}
-          </span>
-        )}
-      </p>
-      {/* nobody is to be written to about what they can no longer hand in */}
-      {addresses.length > 0 && !form.closed && (
-        <div className="flex shrink-0 gap-2">
-          {link !== undefined && (
-            <a href={link} className={cn(SECONDARY_BUTTON_CLASS, BAR_BUTTON)}>
-              <Mail aria-hidden />
-              {translate('writeToHoefe', locale)}
-            </a>
-          )}
-          <button
-            type="button"
-            className={cn(
-              link === undefined ? SECONDARY_BUTTON_CLASS : QUIET_BUTTON_CLASS,
-              BAR_BUTTON,
-            )}
-            aria-label={translate('copyAddresses', locale)}
-            title={translate('copyAddresses', locale)}
-            onClick={() => void copy()}
-          >
-            <Copy aria-hidden />
-            {link === undefined && translate('copyAddresses', locale)}
-          </button>
-        </div>
-      )}
+            style={{ flexGrow: counts[state] }}
+          />
+        ))}
+      </div>
+      <ul className="mt-3 grid grid-cols-[auto_auto] justify-start gap-x-6 gap-y-1.5 @xl:flex @xl:flex-wrap @xl:gap-x-8">
+        {STATES.map((state) => {
+          const owed = state === 'missing' && counts.missing > 0;
+          return (
+            <li key={state} className="flex items-center gap-2">
+              <StateMark state={state} />
+              <span className={cn(owed && 'font-bold text-green-900')}>
+                {stateLabel(state, locale)}{' '}
+                <span className={cn('tabular-nums', !owed && 'font-semibold text-green-900')}>
+                  {counts[state]}
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 };
-
-/** What the marks stand for, and the search: in the table's corner, above it on a phone. */
-const GridTools: React.FC<{
-  search: string;
-  onSearch: (text: string) => void;
-  className: string;
-  locale: Locale;
-}> = ({ search, onSearch, className, locale }) => (
-  <div className={cn('space-y-3', className)}>
-    <div className="grid w-fit grid-cols-[auto_auto] gap-x-5 gap-y-1 text-sm font-normal whitespace-nowrap text-green-700">
-      {STATES.map((state) => (
-        <span key={state} className="flex items-center gap-2">
-          <StateMark state={state} />
-          {stateLabel(state, locale)}
-        </span>
-      ))}
-    </div>
-    <AppSearchBar
-      placeholder={translate('searchHof', locale)}
-      value={search}
-      onChange={(event) => onSearch(event.target.value)}
-      onClear={() => onSearch('')}
-      className="max-w-72 font-normal"
-    />
-  </div>
-);
 
 /** Brings the chosen form beside the names, where a phone has it off to the side. */
 const useShowColumn = (box: RefObject<HTMLElement | null>, formId: string | undefined): void => {
@@ -209,8 +178,8 @@ export const NEW_GRID: GridMemory = {
 };
 
 /**
- * Every Hof against every form, for the reviewers. Choosing a form brings the Höfe that still
- * owe it to the top and offers to write to them; a name opens the Hof, a mark what it handed in.
+ * Every Hof against every form, for the reviewers. Choosing a form sums it up above the table and
+ * brings the Höfe that still owe it to the top; a name opens the Hof, a mark what it handed in.
  */
 export const HofGrid: React.FC<{
   hoefe: HofOverviewRow[];
@@ -241,17 +210,22 @@ export const HofGrid: React.FC<{
       </Panel>
     );
   }
+  // in the table's corner, above it on a phone
+  const searchBar = (
+    <AppSearchBar
+      placeholder={translate('searchHof', locale)}
+      value={search}
+      onChange={(event) => find(event.target.value)}
+      onClear={() => find('')}
+      className="max-w-72 font-normal"
+    />
+  );
   const tint = (form: HofOverviewForm): string | false => form.id === chosen?.id && 'bg-tint';
 
   return (
     <Panel className="max-w-[1280px] min-w-0 overflow-clip p-0 @xl:p-0">
       {chosen !== undefined && <FormSummary form={chosen} hoefe={hoefe} locale={locale} />}
-      <GridTools
-        search={search}
-        onSearch={find}
-        className="border-line border-t px-5 py-4 @3xl:hidden"
-        locale={locale}
-      />
+      <div className="border-line border-t px-5 py-4 @xl:px-6 @3xl:hidden">{searchBar}</div>
       {/* isolated, or its sticky head would come up over the page bar */}
       <div
         ref={box}
@@ -269,12 +243,7 @@ export const HofGrid: React.FC<{
                 className="shadow-line sticky top-0 left-0 z-30 w-[9.5rem] bg-white p-3 text-left align-bottom shadow-[1px_1px_0] @xl:pl-6 @3xl:w-[18rem]"
               >
                 <span className="sr-only">{translate('hof', locale)}</span>
-                <GridTools
-                  search={search}
-                  onSearch={find}
-                  className="hidden @3xl:block"
-                  locale={locale}
-                />
+                <div className="hidden @3xl:block">{searchBar}</div>
               </th>
               {forms.map((form) => (
                 <th

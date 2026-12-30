@@ -8,16 +8,17 @@ import { searchable } from '@/features/hof-dashboard/utils/searchable';
 export const stateOf = (hof: HofOverviewRow, formId: string): HofGridState =>
   hof.forms[formId] ?? 'missing';
 
-/** The Höfe that stand so with the form, without those for tests. */
-export const hoefeIn = (
+/** How many Höfe stand how with the form, without those for tests. */
+export const countByState = (
   hoefe: readonly HofOverviewRow[],
   formId: string,
-  state: HofGridState,
-): HofOverviewRow[] => hoefe.filter((hof) => !hof.excluded && stateOf(hof, formId) === state);
-
-/** The Höfe that have not handed the form in, without those for tests. */
-export const missingHoefe = (hoefe: readonly HofOverviewRow[], formId: string): HofOverviewRow[] =>
-  hoefeIn(hoefe, formId, 'missing');
+): Record<HofGridState, number> => {
+  const counts: Record<HofGridState, number> = { accepted: 0, waiting: 0, revision: 0, missing: 0 };
+  for (const hof of hoefe) {
+    if (!hof.excluded) counts[stateOf(hof, formId)] += 1;
+  }
+  return counts;
+};
 
 /** How many Höfe handed the form in, without those for tests. */
 export const handedInCount = (hoefe: readonly HofOverviewRow[], formId: string): number =>
@@ -32,7 +33,7 @@ export const formToStartWith = (
   hoefe: readonly HofOverviewRow[],
 ): HofOverviewForm | undefined => {
   const owed = forms.flatMap((form) =>
-    form.daysLeft !== undefined && missingHoefe(hoefe, form.id).length > 0
+    form.daysLeft !== undefined && countByState(hoefe, form.id).missing > 0
       ? [{ form, daysLeft: form.daysLeft }]
       : [],
   );
@@ -69,23 +70,4 @@ export const gridRows = (
           : STATE_ORDER[stateOf(a, formId)] - STATE_ORDER[stateOf(b, formId)]) ||
         a.name.localeCompare(b.name, 'de'),
     );
-};
-
-/**
- * Most characters of a mail link: some mail programs cut a longer one off, and with it the last
- * addresses, without saying so.
- */
-const MAX_MAIL_LINK = 1800;
-
-/** The addresses of the Höfe, each once. */
-export const addressesOf = (hoefe: readonly HofOverviewRow[]): string[] => [
-  ...new Map(
-    hoefe.flatMap((hof) => hof.contacts).map((email) => [email.toLowerCase(), email] as const),
-  ).values(),
-];
-
-/** A mail to the addresses that shows none of them to the others, unless it got too long. */
-export const mailLink = (addresses: readonly string[]): string | undefined => {
-  const link = `mailto:?bcc=${addresses.map((email) => encodeURIComponent(email)).join(',')}`;
-  return addresses.length === 0 || link.length > MAX_MAIL_LINK ? undefined : link;
 };
