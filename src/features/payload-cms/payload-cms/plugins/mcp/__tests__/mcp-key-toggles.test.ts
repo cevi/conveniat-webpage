@@ -4,6 +4,8 @@
  */
 
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
+// a real connection would keep Jest from exiting
+jest.mock('@/lib/db/redis', () => ({ redis: {} }));
 jest.mock('payload', () => (globalThis as unknown as { realPayload: unknown }).realPayload);
 jest.mock(
   '@payloadcms/plugin-mcp',

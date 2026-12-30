@@ -1,4 +1,4 @@
-import { fetchMapFile } from '@/features/map/picture/map-features';
+import { fetchMapFile, MapFileError } from '@/features/map/picture/map-features';
 import type { Point, Size } from '@/features/map/picture/projection';
 import type { Color } from '@maplibre/maplibre-gl-style-spec';
 import { PbfReader } from 'pbf';
@@ -99,8 +99,9 @@ export const loadFonts = async (
       Array.from(text, (letter) => `${font}/${(letter.codePointAt(0) ?? 0) >> 8}`),
     ),
   );
+  const names = [...wanted];
   const files = await Promise.allSettled(
-    Array.from(wanted, async (file) => {
+    names.map(async (file) => {
       const [font = '', block] = file.split('/');
       const first = Number(block) * 256;
       const url = urlTemplate
@@ -111,9 +112,13 @@ export const loadFonts = async (
   );
   const fonts = new Map<string, Map<number, Glyph>>();
   let missing = 0;
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
     if (file.status === 'rejected') {
-      missing++;
+      // A font has no file for letters it does not know, like an emoji: no later try finds them.
+      // The first block has the Latin letters, so without it the font itself is not there.
+      const isFirstBlock = names[index]?.endsWith('/0') === true;
+      const isUnknown = file.reason instanceof MapFileError && file.reason.status === 404;
+      if (isFirstBlock || !isUnknown) missing++;
       continue;
     }
     const { font, glyphs } = file.value;

@@ -31,15 +31,15 @@ const noNumberText: StaticTranslationString = {
 };
 
 const saveContactTitle: StaticTranslationString = {
-  de: 'Notfallnummer in deinen Kontakten',
-  en: 'Emergency number in your contacts',
-  fr: 'Numéro d’urgence dans tes contacts',
+  de: 'Notfallnummern in deinen Kontakten',
+  en: 'Emergency numbers in your contacts',
+  fr: 'Numéros d’urgence dans tes contacts',
 };
 
 const saveContactExplanation: StaticTranslationString = {
-  de: 'Speichere die Nummer der Einsatzzentrale auf diesem Handy, damit du sie auch ohne die App findest.',
-  en: 'Save the number of the operations centre on this phone, so you find it even without the app.',
-  fr: 'Enregistre le numéro de la centrale d’intervention sur ce téléphone, pour le trouver même sans l’app.',
+  de: 'Speichere die Nummern auf diesem Handy, damit du sie auch ohne die App findest.',
+  en: 'Save the numbers on this phone, so you find them even without the app.',
+  fr: 'Enregistre les numéros sur ce téléphone, pour les trouver même sans l’app.',
 };
 
 /** A row that opens a sheet with what there is to set. */
@@ -98,28 +98,32 @@ const OwnNumberRow: React.FC<{ locale: Locale }> = ({ locale }) => {
   );
 };
 
-/** The two numbers of an emergency: the user's own, and the one of the Einsatzzentrale. */
+/** The numbers of an emergency: the user's own, and those that help. */
 export const EmergencySettings: React.FC<{ locale: Locale }> = ({ locale }) => {
   const trpc = useTRPC();
   const isAuthenticated = useAuthStatus() === 'authenticated';
-  const { data: alertSettings } = useQuery(trpc.emergency.getAlertSettings.queryOptions());
-  const emergencyPhoneNumber = alertSettings?.emergencyPhoneNumber ?? '';
+  const { data: contacts = [] } = useQuery(
+    trpc.emergency.getEmergencyContacts.queryOptions({ locale }),
+  );
 
-  if (!isAuthenticated && emergencyPhoneNumber === '') return <></>;
+  if (!isAuthenticated && contacts.length === 0) return <></>;
 
   return (
     <section>
       <SectionLabel className="mb-2 px-1">{sectionTitle[locale]}</SectionLabel>
       <SettingsCard>
         {isAuthenticated && <OwnNumberRow locale={locale} />}
-        {emergencyPhoneNumber !== '' && (
-          <SheetRow title={saveContactTitle[locale]} subtitle={emergencyPhoneNumber}>
+        {contacts.length > 0 && (
+          <SheetRow
+            title={saveContactTitle[locale]}
+            subtitle={contacts.map(({ phoneNumber }) => phoneNumber).join(', ')}
+          >
             {() => (
               <div className="space-y-4">
                 <p className="text-[15px] leading-normal text-green-700">
                   {saveContactExplanation[locale]}
                 </p>
-                <SaveEmergencyContact locale={locale} phoneNumber={emergencyPhoneNumber} />
+                <SaveEmergencyContact locale={locale} contacts={contacts} />
               </div>
             )}
           </SheetRow>

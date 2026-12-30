@@ -11,6 +11,7 @@ import { JobSelection } from '@/features/payload-cms/components/form/job-selecti
 import { MaterialList } from '@/features/payload-cms/components/form/material-list';
 import { Message } from '@/features/payload-cms/components/form/message';
 import { Number } from '@/features/payload-cms/components/form/number';
+import { Phone } from '@/features/payload-cms/components/form/phone';
 import { Select } from '@/features/payload-cms/components/form/select';
 import { Text } from '@/features/payload-cms/components/form/text';
 import { TextArea } from '@/features/payload-cms/components/form/textarea';
@@ -24,6 +25,7 @@ export const fields: Record<string, React.FC<any>> = {
   checkbox: Checkbox,
   country: Country,
   number: Number,
+  phone: Phone,
   select: Select,
   textarea: TextArea,
   message: Message,

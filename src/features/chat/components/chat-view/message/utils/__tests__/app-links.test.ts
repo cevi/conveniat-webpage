@@ -3,16 +3,16 @@ jest.mock('@/config/environment-variables', () => ({
 }));
 
 import {
-  extractMapLinkLocationIds,
+  extractAppLinks,
   localizedMessageTextOf,
-  replaceMapLinks,
-} from '@/features/chat/components/chat-view/message/utils/map-links';
+  replaceAppLinks,
+} from '@/features/chat/components/chat-view/message/utils/app-links';
 
 const ID = '6650c1f2a9e47d0013b8a5e4';
 const OTHER_ID = '6650c1f2a9e47d0013b8a5e5';
 const LINK = `https://conveniat27.ch/app/map?locationId=${ID}`;
 
-describe('extractMapLinkLocationIds', () => {
+describe('extractAppLinks', () => {
   it.each([
     ['a full address', LINK],
     ['an address with a locale', `https://conveniat27.ch/fr/app/map?locationId=${ID}`],
@@ -25,7 +25,14 @@ describe('extractMapLinkLocationIds', () => {
     ['brackets', `Infopoint (${LINK})`],
     ['bold text', `*${LINK}*`],
   ])('finds the place in %s', (_, text) => {
-    expect(extractMapLinkLocationIds(text)).toEqual([ID]);
+    expect(extractAppLinks(text)).toEqual([{ kind: 'place', id: ID }]);
+  });
+
+  it.each([
+    ['a programme block', `https://conveniat27.ch/app/schedule?id=${ID}`, 'block'],
+    ['a shift', `/fr/app/helper-portal?id=${ID}`, 'shift'],
+  ])('finds %s', (_, link, kind) => {
+    expect(extractAppLinks(`Siehe ${link}.`)).toEqual([{ kind, id: ID }]);
   });
 
   it.each([
@@ -33,24 +40,26 @@ describe('extractMapLinkLocationIds', () => {
     ['another host', `https://example.com/app/map?locationId=${ID}`],
     ['another page', `https://conveniat27.ch/app/schedule?locationId=${ID}`],
     ['the path inside another address', `https://example.com/x/app/map?locationId=${ID}`],
+    ['a block on the page of the map', `https://conveniat27.ch/app/map?id=${ID}`],
+    ['a page of the app without a card', `https://conveniat27.ch/app/chat?id=${ID}`],
     ['the map without a place', 'https://conveniat27.ch/app/map'],
     ['an empty place', 'https://conveniat27.ch/app/map?locationId='],
     ['a broken address', 'https://[locationId=1'],
   ])('ignores %s', (_, text) => {
-    expect(extractMapLinkLocationIds(text)).toEqual([]);
+    expect(extractAppLinks(text)).toEqual([]);
   });
 
-  it('names each place once, in the order of the text', () => {
+  it('names each target once, in the order of the text', () => {
     const other = `/app/map?locationId=${OTHER_ID}`;
-    expect(extractMapLinkLocationIds(`${other} ${LINK}\n[da](${LINK}) ${other}`)).toEqual([
-      OTHER_ID,
-      ID,
+    expect(extractAppLinks(`${other} ${LINK}\n[da](${LINK}) ${other}`)).toEqual([
+      { kind: 'place', id: OTHER_ID },
+      { kind: 'place', id: ID },
     ]);
   });
 });
 
-describe('replaceMapLinks', () => {
-  const titles = new Map([[ID, 'Infopoint']]);
+describe('replaceAppLinks', () => {
+  const titles = new Map([[`place/${ID}`, 'Infopoint']]);
 
   it.each([
     ['only the link', LINK, ''],
@@ -64,7 +73,7 @@ describe('replaceMapLinks', () => {
       `/app/map?locationId=${OTHER_ID}`,
     ],
   ])('handles %s', (_, text, expected) => {
-    expect(replaceMapLinks(text, titles)).toBe(expected);
+    expect(replaceAppLinks(text, titles)).toBe(expected);
   });
 });
 
@@ -74,7 +83,8 @@ describe('localizedMessageTextOf', () => {
     expect(localizedMessageTextOf({ text: 'Hallo' }, 'fr')).toBe('Hallo');
     const announcement = { de: { text: 'Hallo' }, en: { text: 'Hello' } };
     expect(localizedMessageTextOf(announcement, 'de')).toBe('Hallo');
-    expect(localizedMessageTextOf(announcement, 'fr')).toBe('Hello');
+    expect(localizedMessageTextOf(announcement, 'en')).toBe('Hello');
+    expect(localizedMessageTextOf(announcement, 'fr')).toBe('Hallo');
     expect(localizedMessageTextOf({ de: { text: 'Hallo' } }, 'fr')).toBe('Hallo');
     expect(localizedMessageTextOf({ url: 'x' }, 'de')).toBeUndefined();
   });

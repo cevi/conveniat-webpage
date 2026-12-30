@@ -54,6 +54,27 @@ export const passageOf = (range: Range): DraftPassage | undefined => {
   return { place, quote, before: withoutSpaces(before).slice(-CONTEXT_LENGTH) };
 };
 
+/**
+ * The text a click on a part of a flow marks: a box itself, and an arrow with its label and the box
+ * it leads to, or both its boxes when it has no label. An arrow back is marked with the box it
+ * comes from, because the one it leads to stands somewhere else in the text.
+ */
+export const partOf = (target: Element): Range | undefined => {
+  const part = target.closest('[data-part]');
+  if (part === null) return;
+  const parts = [...(part.closest('ol')?.querySelectorAll('[data-part]') ?? [])];
+  const kind = (part as HTMLElement).dataset['part'];
+  const index = parts.indexOf(part);
+  const isFromBefore = kind === 'back' || part.textContent === '';
+  const from = isFromBefore ? parts[index - 1] : part;
+  const to = kind === 'arrow' ? parts[index + 1] : part;
+  if (from === undefined || to === undefined) return;
+  const range = document.createRange();
+  range.setStart(from, 0);
+  range.setEnd(to, to.childNodes.length);
+  return range;
+};
+
 /** Where a passage stands on the page, a range for every piece of text it runs through. */
 export const rangesOf = (place: string, passage: PassageQuote): Range[] => {
   const scope = scopeOf(place);

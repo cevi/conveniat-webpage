@@ -6,6 +6,7 @@ const collectionsWithoutLocalizedStatus = new Set<string>([
   'documents',
   'camp-map-annotations',
   'camp-schedule-entry',
+  'helper-shifts',
   'forms',
   'users',
   'permissions',

@@ -10,7 +10,7 @@ import { slotOf } from '@/features/schedule/utils/programme-utils';
 import { formatDuration } from '@/features/schedule/utils/time-utils';
 import { formatCampDateTime } from '@/features/schedule/utils/unenrollment-deadline';
 import type { Locale, StaticTranslationString } from '@/types/types';
-import { formatScheduleDateTime } from '@/utils/format-schedule-date-time';
+import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { cn } from '@/utils/tailwindcss-override';
 import { Clock, Flag, Loader2, Lock, LockOpen } from 'lucide-react';
 import type React from 'react';
@@ -117,13 +117,7 @@ export const ShiftEnrolSheet: React.FC<{
   locale,
 }) => {
   const slot = timeslot === undefined ? undefined : slotOf({ timeslot });
-  const date =
-    timeslot === undefined
-      ? ''
-      : formatScheduleDateTime(locale, timeslot.date, timeslot.time).formattedDate.replace(
-          /^(\p{L}+)\.,/u,
-          '$1,',
-        );
+  const date = timeslot === undefined ? '' : formatScheduleDay(locale, timeslot.date);
   const needsHofChoice = hoefe.length > 1;
   const canConfirm =
     !isPending && hoefeStatus === 'success' && (!needsHofChoice || chosenHofId !== undefined);

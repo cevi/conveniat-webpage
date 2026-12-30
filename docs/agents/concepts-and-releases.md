@@ -33,6 +33,17 @@ when one side of it is the app, like a form that asks for more than their concep
 where their own papers contradict each other, that is theirs to sort out. Missing or outdated content,
 on the website, on the map or in their documents, goes on the page only when I ask for it.
 
+A flow, like who does what with a report, is a `:::ablauf` block and never a picture of a diagram:
+readers comment on every box, label and arrow of it, change its texts in place, and it fits a phone.
+
+A picture of a feature the app does not have yet carries the word ENTWURF across it, in red `#c8102e`
+at 13% opacity, Montserrat 800, tilted by 27 degrees: twice on a phone screen, once on an admin screen.
+No other colour, no small repeated pattern, and no sentence that says it is a draft. It is part of the
+picture, the one thing drawn into it.
+
+A page that names another concept page links to the topic it means, not to the top of the page, and as
+a source: `[Quelle: Konzept Ressort Sicherheit, Warnstufen](https://conveniat27.ch/konzepte/sicherheit#thema-warnstufen)`.
+
 Pictures for a concept page or a guide follow one rule, which `CONCEPT_FORMAT` in
 `src/features/concepts/mcp/concept-format.ts` spells out for whoever writes through MCP: a blue
 square is a step the page explains, a pink bubble is a comment a reader wrote. Take the screenshot
@@ -47,6 +58,22 @@ into the sheet as a quote; the decision it led to does, as text of the concept. 
 of a published page themselves, several at once, so read a topic again before you change it. All colours of the page are
 pastels with darker text of the same tone; a full colour is for the one primary button. Change the rule there and
 in `concept-styles.ts` together.
+
+A screen of the app is always shown in the app design, with the tab bar at the bottom, never in the
+website design with the round logo at the top. Opening `/app/...` in a plain browser gives the website
+design, and `/entrypoint?app-mode=true` changes only that one page while service workers are blocked. In
+Playwright, send the header the service worker of the installed app adds, and check the answer before
+you keep the picture:
+
+```js
+await context.route(`${origin}/**`, (route) =>
+  route.continue({ headers: { ...route.request().headers(), 'x-app-mode': 'true' } }),
+);
+const response = await page.goto(`${origin}/app/schedule`);
+// 'design-mode-web' is the website
+if (response.headers()['x-design-mode'] !== 'design-mode-app')
+  throw new Error('not the app design');
+```
 
 ## Checks on a release pull request
 

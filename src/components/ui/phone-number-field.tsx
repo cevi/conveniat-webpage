@@ -149,6 +149,8 @@ const CountryList: React.FC<{
  * behind it. A number that is typed, pasted or filled in with its calling code sets the code too.
  */
 export const PhoneNumberField: React.FC<{
+  /** the id of the number input, for a visible label */
+  id?: string;
   locale: Locale;
   /** what the number is for, read out with the field */
   label: string;
@@ -158,7 +160,7 @@ export const PhoneNumberField: React.FC<{
   /** the element that says what is wrong */
   errorId?: string | undefined;
   className?: string;
-}> = ({ locale, label, value, onChange, isInvalid = false, errorId, className }) => {
+}> = ({ id, locale, label, value, onChange, isInvalid = false, errorId, className }) => {
   const [isChoosing, setIsChoosing] = useState(false);
   const frameReference = useRef<HTMLDivElement>(null);
 
@@ -175,6 +177,7 @@ export const PhoneNumberField: React.FC<{
         <ChevronDown className="h-4 w-4 text-green-500" aria-hidden="true" />
       </button>
       <input
+        id={id}
         type="tel"
         inputMode="tel"
         autoComplete="tel"

@@ -2,6 +2,7 @@
 import { GET } from '@/app/(frontend)/api/chat/sse/route';
 import { hasAccessToThisUser } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import * as chatRealtimeMetrics from '@/lib/chat-realtime-metrics';
+import { registerSseStream } from '@/lib/chat-sse-streams';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import prisma from '@/lib/db/prisma';
 import { auth } from '@/utils/auth';
@@ -40,6 +41,10 @@ jest.mock('@/lib/chat-realtime-metrics', () => ({
   recordSseSubscribeDuration: jest.fn(),
 }));
 
+jest.mock('@/lib/chat-sse-streams', () => ({
+  registerSseStream: jest.fn((): (() => void) => jest.fn()),
+}));
+
 jest.mock('@/lib/db/chat-pubsub', () => ({
   chatPubSub: {
     subscribe: jest.fn().mockResolvedValue(jest.fn()),
@@ -70,6 +75,7 @@ const mockAuth = auth as unknown as jest.Mock;
 const mockIsValidNextAuthUser = isValidNextAuthUser as unknown as jest.Mock;
 const mockHasAccess = hasAccessToThisUser as unknown as jest.Mock;
 const mockMetrics = jest.mocked(chatRealtimeMetrics);
+const mockRegisterSseStream = jest.mocked(registerSseStream);
 
 /** Signs the next request in as someone holding exactly these role sets. */
 const signInWithRoles = (...held: string[]): void => {
@@ -476,6 +482,34 @@ describe('GET /api/chat/sse', () => {
 
     expect(frames).toContain('event: resync');
     expect(frames).not.toContain('a new emergency alert');
+  });
+
+  it('records a stream the shutdown drain closed as server_shutdown, not as a client disconnect', async () => {
+    // The drain closes streams through the closer the route registered; the metric
+    // has to tell those apart from streams the client left on its own.
+    let drainCloser: (() => void) | undefined;
+    mockRegisterSseStream.mockImplementationOnce((close: () => void): (() => void) => {
+      drainCloser = close;
+      return jest.fn();
+    });
+    signInWithRoles();
+
+    const response = await GET(new NextRequest('https://konekta.ch/api/chat/sse'));
+    const reader = response.body?.getReader();
+    // The opening frames, so the stream has set up and registered its closer.
+    await reader?.read();
+    await reader?.read();
+    expect(drainCloser).toBeDefined();
+
+    drainCloser?.();
+
+    expect(mockMetrics.recordSseStreamClosed).toHaveBeenCalledWith(
+      'server_shutdown',
+      expect.any(Number),
+    );
+    // The client sees the stream end, and reconnects on its own.
+    const chunk = await reader?.read();
+    expect(chunk?.done).toBe(true);
   });
 
   it('does not subscribe a full admin to a private chat they are not a member of', async () => {

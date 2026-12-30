@@ -492,7 +492,7 @@ export const HelperShiftsCollection: CollectionConfig = {
       },
       admin: {
         components: {
-          Cell: '@/features/payload-cms/payload-cms/components/helper-shift-timeslot-cell',
+          Cell: '@/features/payload-cms/payload-cms/components/timeslot-cell',
         },
       },
     },

@@ -13,6 +13,7 @@ import { conceptVersion, withConceptLock } from '@/features/concepts/api/concept
 import { findPublishedConcept } from '@/features/concepts/api/concept-viewer';
 import type { EntryAuthor } from '@/features/concepts/api/entry-author';
 import { authorshipOf } from '@/features/concepts/api/entry-author';
+import { flowShape } from '@/features/concepts/markdown/flow';
 import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import {
   archiveBlock,
@@ -53,7 +54,12 @@ const structureOf = (key: string, markdown: string): string => {
     questions.map((question) => [question.key, question.archived, question.fixedNumber]),
     tasks.map((task) => [task.key, task.archived]),
     pictures.map((picture) => picture.key),
-    topics.flatMap(({ blocks }) => blocks.flatMap(({ type }) => (SHAPED.has(type) ? [type] : []))),
+    topics.flatMap(({ blocks }) =>
+      blocks.flatMap((block) => {
+        if (block.type === 'flow') return [flowShape(block.steps)];
+        return SHAPED.has(block.type) ? [block.type] : [];
+      }),
+    ),
     problems.map(({ message }) => message.de),
   ]);
 };

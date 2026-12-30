@@ -1,3 +1,4 @@
+import { localizedEntriesOf } from '@/features/chat/components/chat-view/message/utils/localized-payload';
 import type { Locale } from '@/types/types';
 import type { QuartierLabel } from '@/utils/quartier-names';
 
@@ -27,7 +28,7 @@ export const extractMessageAudience = (
   locale: Locale,
 ): MessageAudience | undefined => {
   if (!isRecord(payload)) return undefined;
-  for (const candidate of [payload[locale], payload['en'], payload['de'], payload['fr']]) {
+  for (const candidate of localizedEntriesOf(payload, locale)) {
     if (!isRecord(candidate) || !isRecord(candidate['audience'])) continue;
     const { quartiere, names } = candidate['audience'];
     const audience: MessageAudience = {

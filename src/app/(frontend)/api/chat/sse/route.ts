@@ -10,6 +10,7 @@ import {
   type SseSubscribeOutcome,
 } from '@/lib/chat-realtime-metrics';
 import { REALTIME_OPEN_REASONS, type RealtimeOpenReason } from '@/lib/chat-shared';
+import { registerSseStream } from '@/lib/chat-sse-streams';
 import { chatPubSub, type ChatRealtimeEvent } from '@/lib/db/chat-pubsub';
 import prisma from '@/lib/db/prisma';
 import { auth } from '@/utils/auth';
@@ -137,12 +138,17 @@ export async function GET(request: NextRequest): Promise<Response> {
   /** Chats revoked while this stream is open; nothing from them may reach the client. */
   const revokedChatIds = new Set<string>();
   let unsubscribeConnectionRestored: (() => void) | undefined = undefined;
+  /** Removes this stream from the registry the shutdown drain reads; set once `start` registers it. */
+  let unregisterSseStream: (() => void) | undefined = undefined;
   let cleanedUp = false;
   const isCleanedUp = (): boolean => cleanedUp;
 
   const openedAt = Date.now();
   let deliveredEvents = 0;
-  /** Overwritten by `failSubscription`; a stream that simply ends was closed by the client. */
+  /**
+   * Overwritten by `failSubscription` and by the shutdown drain; a stream that
+   * simply ends was closed by the client.
+   */
   let closeOutcome: SseStreamOutcome = 'client_disconnect';
 
   const onAbort = (): void => {
@@ -152,6 +158,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   const cleanup = (): void => {
     if (cleanedUp) return;
     cleanedUp = true;
+    unregisterSseStream?.();
     request.signal.removeEventListener('abort', onAbort);
     if (keepAliveInterval) {
       clearInterval(keepAliveInterval);
@@ -204,6 +211,26 @@ export async function GET(request: NextRequest): Promise<Response> {
       keepAliveInterval = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
       // The open request keeps the process alive on its own; the timer must not.
       keepAliveInterval.unref();
+
+      // Make this stream reachable by a graceful shutdown: the SIGTERM handler drains
+      // the registry and closes each stream at a jittered moment, so the clients
+      // reconnect spread out instead of all at once. See #2794 step 3.
+      unregisterSseStream = registerSseStream((): void => {
+        // The drain, or a late close during the shutdown, ended this stream: record
+        // it as such, so the metric tells drained streams apart from client disconnects.
+        closeOutcome = 'server_shutdown';
+        cleanup();
+        try {
+          controller.close();
+        } catch {
+          // The client may already be gone; the stream is closed either way.
+        }
+      });
+      // The client may have left while the setup below was still running, in which
+      // case cleanup already ran and there is nothing left for the drain to close.
+      if (isCleanedUp()) {
+        unregisterSseStream();
+      }
 
       const listener = (event: ChatRealtimeEvent): void => {
         // Membership is only checked when the stream opens. A user who leaves or is removed

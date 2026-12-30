@@ -21,11 +21,9 @@ interface UseOnboardingLocaleResult {
 
 export const useOnboardingLocale = (onboardingStep: OnboardingStep): UseOnboardingLocaleResult => {
   const [locale, setLocale] = useState<Locale>(getInitialLocale);
-  const [hasManuallyChangedLanguage, setHasManuallyChangedLanguage] = useState(() => {
-    if (typeof globalThis === 'undefined') return false;
-    // Treat unset locale cookie as "ready for manual change" or initial state
-    return Cookies.get(Cookie.LOCALE_COOKIE) === undefined;
-  });
+  // `locale` starts as the server's default. Kept in the cookie, that default would count as the
+  // language somebody chose, so nothing is kept before the reader's own language is known.
+  const [isLanguageKnown, setIsLanguageKnown] = useState(false);
 
   // Sync locale state with cookie on mount to handle hydration and browser preference
   useEffect(() => {
@@ -52,21 +50,21 @@ export const useOnboardingLocale = (onboardingStep: OnboardingStep): UseOnboardi
     // Small delay to ensure client-side stability after mount
     setTimeout(() => {
       setLocale((current) => (current === targetLocale ? current : targetLocale));
-      setHasManuallyChangedLanguage(true);
+      setIsLanguageKnown(true);
     }, 0);
   }, []);
 
   const handleLanguageChange = useCallback((newLocale: string): void => {
     setLocale(newLocale as Locale);
-    setHasManuallyChangedLanguage(true);
+    setIsLanguageKnown(true);
   }, []);
 
   // Set the locale cookie
   useEffect(() => {
-    if (hasManuallyChangedLanguage && onboardingStep >= OnboardingStep.Login) {
+    if (isLanguageKnown && onboardingStep >= OnboardingStep.Login) {
       rememberLanguageChoice(locale);
     }
-  }, [hasManuallyChangedLanguage, locale, onboardingStep]);
+  }, [isLanguageKnown, locale, onboardingStep]);
 
   return {
     locale,

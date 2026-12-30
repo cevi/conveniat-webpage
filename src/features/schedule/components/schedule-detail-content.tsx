@@ -41,7 +41,7 @@ import { formatDuration } from '@/features/schedule/utils/time-utils';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 
 import type { Locale } from '@/types/types';
-import { formatScheduleDateTime } from '@/utils/format-schedule-date-time';
+import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { cn } from '@/utils/tailwindcss-override';
 import { AlertTriangle, ChevronRight, Clock, MapPin, Target, Users } from 'lucide-react';
 import type React from 'react';
@@ -209,12 +209,7 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
   // the facts are about the user's own slot of the block, where they have one
   const shown = slotEntry ?? entry;
   const slot = slotOf(shown);
-  // "So., 25. Juli" reads "So, 25. Juli" in a line that already has its separators
-  const date = formatScheduleDateTime(
-    locale,
-    shown.timeslot.date,
-    shown.timeslot.time,
-  ).formattedDate.replace(/^(\p{L}+)\.,/u, '$1,');
+  const date = formatScheduleDay(locale, shown.timeslot.date);
   const steps = entry.steps ?? [];
   const bring = entry.bring ?? [];
   const quartiere = quartiereOf(shown).filter(({ name }) => name !== undefined);

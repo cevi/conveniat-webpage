@@ -555,7 +555,23 @@ const updateConceptSection = tool(
     if (!isConceptKey(slug)) refuse('The address may hold lowercase letters, digits and hyphens.');
     if (!isConceptKey(topic)) refuse('The key may hold lowercase letters, digits and hyphens.');
 
-    const saved = await withConceptLock(slug, async () => {
+    // Several big pictures take longer than the lock lasts, so they are taken over before it. A
+    // change that is out of date takes none and is refused below.
+    let uploadProblems: ConceptProblem[] = [];
+    const base = await findLatestConcept(payload, slug);
+    if (base !== undefined && conceptVersion(base) === baseVersion) {
+      const uploaded = await loadPictureKeys(payload, base.id);
+      uploadProblems = await takeConceptUploads(
+        payload,
+        owner.user,
+        base.id,
+        parseConcept(withTopic(base.topics ?? [], topic, { markdown, archived, after }))
+          .pictures.map(({ key }) => key)
+          .filter((key) => !uploaded.has(key)),
+      );
+    }
+
+    const page = await withConceptLock(slug, async () => {
       const current = await findLatestConcept(payload, slug);
       if (current === undefined) {
         if (baseVersion !== 'new' || pageTitle === undefined) {
@@ -563,7 +579,7 @@ const updateConceptSection = tool(
             `There is no page "${slug}". To create it, pass baseVersion "new" and a pageTitle.`,
           );
         }
-        const page = await payload.create({
+        return payload.create({
           collection: 'concept-pages',
           depth: 0,
           draft: true,
@@ -580,7 +596,6 @@ const updateConceptSection = tool(
           overrideAccess: false,
           context: { ...keyContextOf(request), ...HOLDS_CONCEPT_LOCK },
         });
-        return { page, uploadProblems: [] };
       }
 
       const version = conceptVersion(current);
@@ -599,16 +614,7 @@ const updateConceptSection = tool(
         refuse(inEnglish(lost.map((key) => conceptProblems.questionHasAnswers(key))).join(' '));
       }
 
-      const uploaded = await loadPictureKeys(payload, current.id);
-      const uploadProblems = await takeConceptUploads(
-        payload,
-        owner.user,
-        current.id,
-        parseConcept(topics)
-          .pictures.map(({ key }) => key)
-          .filter((key) => !uploaded.has(key)),
-      );
-      const page = await payload.update({
+      return payload.update({
         collection: 'concept-pages',
         id: current.id,
         depth: 0,
@@ -622,13 +628,11 @@ const updateConceptSection = tool(
         overrideAccess: false,
         context: { ...keyContextOf(request), ...HOLDS_CONCEPT_LOCK },
       });
-      return { page, uploadProblems };
     });
-    if (saved === undefined) {
+    if (page === undefined) {
       return refuse('Somebody else is changing this page right now. Try again in a moment.');
     }
 
-    const { page, uploadProblems } = saved;
     return {
       saved: 'draft',
       page: slug,

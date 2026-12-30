@@ -286,7 +286,12 @@ export const CommentPicture: React.FC<{
         }
       />
       {(picture.caption !== '' || href !== undefined) && (
-        <figcaption className={cn(mutedClassName, 'mt-[5px] text-[14px] leading-[1.45]')}>
+        <figcaption
+          className={cn(
+            mutedClassName,
+            'mt-[5px] text-[14px] leading-[1.45] [overflow-wrap:anywhere]',
+          )}
+        >
           <EditableText topicKey={topicKey} source={picture.source} kind="line">
             {href === undefined ? (
               caption

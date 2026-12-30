@@ -15,6 +15,15 @@ export interface FileUploadBlock {
   placement?: 'sidebar' | 'main';
 }
 
+/** A phone number from any country, stored in its international form. */
+export interface PhoneBlock {
+  blockType: 'phone';
+  name: string;
+  label?: string;
+  required?: boolean;
+  placement?: 'sidebar' | 'main';
+}
+
 /** Quantities of the materials an editor lists, for a Hof's material order. */
 export interface MaterialListBlock {
   blockType: 'materialList';
@@ -79,6 +88,7 @@ export interface VisitDaySelectionBlock {
 export type FormFieldBlock = (
   | PayloadFormFieldBlock
   | FileUploadBlock
+  | PhoneBlock
   | MaterialListBlock
   | EarlierAnswersBlock
   | VisitDaySelectionBlock

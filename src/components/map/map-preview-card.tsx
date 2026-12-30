@@ -12,7 +12,8 @@ import Link from 'next/link';
 import type React from 'react';
 import { useCallback, useRef, useState } from 'react';
 
-const openOnMapText: StaticTranslationString = {
+/** What a link to a place on the Karte offers. */
+export const openOnMapText: StaticTranslationString = {
   de: 'Auf der Karte öffnen',
   en: 'Open on map',
   fr: 'Ouvrir sur la carte',
@@ -56,7 +57,7 @@ const CenterPin: React.FC<{ label?: string | undefined }> = ({ label }) => (
 
 interface MapPreviewCardProperties {
   title: string;
-  /** Where a tap leads: the Karte, or a map outside the app, which opens in a new tab. */
+  /** Where a tap leads. */
   href: string;
   /** `[longitude, latitude]`: one for a point, several for the outline of an area. */
   coordinates: [number, number][];
@@ -65,12 +66,15 @@ interface MapPreviewCardProperties {
   pinLabel?: string | undefined;
   /** The Quartier the place belongs to, shown as its dot. */
   quartier?: QuartierLabel | undefined;
+  /** What the row below the map says, in place of the title and the way to the Karte. */
+  children?: React.ReactNode;
   /** Shown in place of the whole card when this device cannot draw a map. */
   unavailableFallback?: React.ReactNode;
 }
 
 /**
- * One place as a small picture of the camp map, with its name and the way to it below.
+ * One place as a small picture of the camp map, with its name and the way to it below, or with
+ * what happens there as `children`.
  *
  * It is made for lists that hold many of them: the map exists only while the card is on the
  * screen, so a chat full of places never holds more WebGL contexts than fit on it.
@@ -82,18 +86,17 @@ export const MapPreviewCard: React.FC<MapPreviewCardProperties> = ({
   locale,
   pinLabel,
   quartier,
+  children,
   unavailableFallback,
 }) => {
   const strip = useRef<HTMLDivElement>(null);
   const isOnScreen = useIsOnScreen(strip);
   const [isUnavailable, setIsUnavailable] = useState(false);
   const markUnavailable = useCallback((): void => setIsUnavailable(true), []);
-  const isExternal = /^https?:/.test(href);
 
   const renderCard = (map: React.ReactNode): React.JSX.Element => (
     <Link
       href={href}
-      {...(isExternal && { target: '_blank', rel: 'noopener noreferrer' })}
       draggable={false}
       className="group border-line block w-full overflow-hidden rounded-[14px] border bg-white text-left outline-none"
     >
@@ -101,14 +104,16 @@ export const MapPreviewCard: React.FC<MapPreviewCardProperties> = ({
         {map}
       </div>
       <div className="border-line group-hover:bg-quiet group-focus-visible:focus-surface flex min-h-14 items-center gap-2 border-t bg-white px-3.5 py-2.5 transition-colors">
-        <div className="min-w-0 flex-1">
-          <p className="font-heading text-heading truncate text-[15px] leading-5 font-bold">
-            {title}
-          </p>
-          <p className="text-conveniat-green text-[13px] leading-[18px] font-semibold underline">
-            {openOnMapText[locale]}
-          </p>
-        </div>
+        {children ?? (
+          <div className="min-w-0 flex-1">
+            <p className="font-heading text-heading truncate text-[15px] leading-5 font-bold">
+              {title}
+            </p>
+            <p className="text-conveniat-green text-[13px] leading-[18px] font-semibold underline">
+              {openOnMapText[locale]}
+            </p>
+          </div>
+        )}
         {quartier !== undefined && <QuartierDot quartier={quartier} size="md" />}
         <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
       </div>

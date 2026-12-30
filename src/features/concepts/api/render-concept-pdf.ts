@@ -1,3 +1,4 @@
+import { flowRows } from '@/features/concepts/api/pdf-diagram';
 import type { PdfDocument, PdfRow, PdfSection, TextStyle } from '@/features/concepts/api/pdf-flow';
 import {
   gap,
@@ -408,6 +409,9 @@ export const renderConceptPdf = async (input: ConceptPdfInput): Promise<Buffer> 
               ),
             ]),
           ];
+        }
+        case 'flow': {
+          return flowRows(document_, block.steps, rich);
         }
         // a question and a box of the app team are sections of their own, a task is at the top
         case 'question':

@@ -315,6 +315,11 @@ export const conceptTexts = {
   settle: { de: 'Geklärt', en: 'Settled', fr: 'Réglé' },
   reopen: { de: 'Wieder öffnen', en: 'Open again', fr: 'Rouvrir' },
   comment: { de: 'Kommentieren', en: 'Comment', fr: 'Commenter' },
+  flowHint: {
+    de: 'Zum Kommentieren auf ein Feld oder einen Pfeil tippen.',
+    en: 'Tap a box or an arrow to comment on it.',
+    fr: 'Touchez une case ou une flèche pour la commenter.',
+  },
   toPassage: { de: 'Zur Textstelle', en: 'Show in text', fr: 'Voir dans le texte' },
   passageChanged: {
     de: 'Diese Stelle wurde seither geändert.',

@@ -10,7 +10,7 @@ sentence. It lives outside of React, because the answers of the server arrive at
 */
 
 /** What a piece of text may hold: one line, or paragraphs and lists. */
-export type TextFieldKind = 'line' | 'cell' | 'text';
+export type TextFieldKind = 'line' | 'cell' | 'label' | 'text';
 
 export type TextFieldStatus = 'saved' | 'saving' | 'failed';
 

@@ -15,6 +15,7 @@ import {
 } from '@/features/chat/components/chat-view/chat-skeleton';
 import { ChatTextAreaInput } from '@/features/chat/components/chat-view/chat-text-area-input';
 import { MessageList } from '@/features/chat/components/chat-view/message-list';
+import { AppLinkContent } from '@/features/chat/components/chat-view/message/app-link-content';
 import { ChatImage } from '@/features/chat/components/chat-view/message/chat-image';
 import { ForumCommentFlags } from '@/features/chat/components/forum/forum-comment-flags';
 import { ForumDoneSheet } from '@/features/chat/components/forum/forum-done-sheet';
@@ -507,7 +508,16 @@ const PostHeader: React.FC<{
       )}
 
       {post.text !== '' && (
-        <p className="text-[15px] leading-[1.5] whitespace-pre-wrap text-green-900">{post.text}</p>
+        <div>
+          <AppLinkContent
+            text={post.text}
+            locale={locale}
+            renderText={(text) => (
+              <p className="text-[15px] leading-[1.5] whitespace-pre-wrap text-green-900">{text}</p>
+            )}
+            cardsClassName="max-w-[340px]"
+          />
+        </div>
       )}
 
       {post.images.length > 0 && (

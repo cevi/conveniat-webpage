@@ -13,6 +13,11 @@ import {
   limitToPushSelection,
   pushSelectionOf,
 } from '@/features/payload-cms/payload-cms/utils/announcement-push-audience';
+import {
+  ANNOUNCEMENT_TARGET_COLLECTIONS,
+  MAX_ANNOUNCEMENT_TARGETS,
+} from '@/features/payload-cms/payload-cms/utils/announcement-targets';
+import { filterOptionsOnlyPublished } from '@/features/payload-cms/payload-cms/utils/filter-options-only-published';
 import type { Announcement } from '@/features/payload-cms/payload-types';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import prisma from '@/lib/db/prisma';
@@ -532,6 +537,28 @@ export const AnnouncementsCollection: CollectionConfig = {
           features: [...minimalEditorFeatures, UnorderedListFeature(), AlignFeature()],
         }),
       })),
+    },
+    {
+      name: 'targets',
+      label: {
+        en: 'Target in the app',
+        de: 'Ziel in der App',
+        fr: "Destination dans l'app",
+      },
+      type: 'relationship',
+      relationTo: ANNOUNCEMENT_TARGET_COLLECTIONS,
+      hasMany: true,
+      maxRows: MAX_ANNOUNCEMENT_TARGETS,
+      filterOptions: filterOptionsOnlyPublished,
+      admin: {
+        appearance: 'drawer',
+        allowCreate: false,
+        description: {
+          en: 'A programme block, a helper shift, a place on the map or a page of the website, three at most. Shown as a card below the text, in every language.',
+          de: 'Programmblock, Schichteinsatz, Ort auf der Karte oder Seite der Website, höchstens drei. Erscheint in allen Sprachen als Karte unter dem Text.',
+          fr: 'Un bloc de programme, un service de helpers, un lieu sur la carte ou une page du site, trois au maximum. Affiché sous le texte, dans toutes les langues.',
+        },
+      },
     },
     {
       name: 'images',

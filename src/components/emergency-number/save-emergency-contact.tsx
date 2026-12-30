@@ -1,8 +1,10 @@
 'use client';
 import { Button } from '@/components/ui/buttons/button';
+import { Card } from '@/components/ui/card';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { assignLocation } from '@/utils/assign-location';
 import { isIosDevice } from '@/utils/browser-detection';
+import type { EmergencyContact } from '@/utils/emergency-contact';
 import { emergencyContactName, emergencyContactPath } from '@/utils/emergency-contact';
 import { isNativeAppWebView } from '@/utils/standalone-check';
 import { Check, CircleAlert, Copy, UserRoundPlus } from 'lucide-react';
@@ -10,21 +12,21 @@ import type React from 'react';
 import { useState } from 'react';
 
 const saveText: StaticTranslationString = {
-  de: 'Kontakt speichern',
-  en: 'Save contact',
-  fr: 'Enregistrer le contact',
+  de: 'In Kontakten speichern',
+  en: 'Save to contacts',
+  fr: 'Enregistrer dans les contacts',
 };
 
 const copyText: StaticTranslationString = {
-  de: 'Nummer kopieren',
-  en: 'Copy number',
-  fr: 'Copier le numéro',
+  de: 'Kopieren',
+  en: 'Copy',
+  fr: 'Copier',
 };
 
 const openFileText: StaticTranslationString = {
-  de: 'Öffne jetzt «{name}» und speichere den Kontakt.',
-  en: 'Now open “{name}” and save the contact.',
-  fr: 'Ouvre maintenant «\u00A0{name}\u00A0» et enregistre le contact.',
+  de: 'Öffne jetzt «{name}» und bestätige das Speichern.',
+  en: 'Now open “{name}” and confirm saving.',
+  fr: 'Ouvre maintenant «\u00A0{name}\u00A0» et confirme l’enregistrement.',
 };
 
 const openDownloadText: StaticTranslationString = {
@@ -34,9 +36,9 @@ const openDownloadText: StaticTranslationString = {
 };
 
 const saveShownText: StaticTranslationString = {
-  de: 'Speichere jetzt den Kontakt, den dein Gerät zeigt.',
-  en: 'Now save the contact your device shows.',
-  fr: 'Enregistre maintenant le contact que ton appareil affiche.',
+  de: 'Bestätige jetzt das Speichern auf deinem Gerät.',
+  en: 'Now confirm saving on your device.',
+  fr: 'Confirme maintenant l’enregistrement sur ton appareil.',
 };
 
 const copiedText: StaticTranslationString = {
@@ -52,8 +54,8 @@ const copyFailedText: StaticTranslationString = {
 };
 
 /**
- * Whether the phone takes a contact over from a file. The iPhone app opens neither a contact file
- * nor another app that could, so there the number is copied.
+ * Whether the phone takes contacts over from a file. The iPhone app opens neither a contact file
+ * nor another app that could, so there each number is copied.
  */
 const canOpenContactFile = (): boolean => !(isNativeAppWebView() && isIosDevice());
 
@@ -67,71 +69,103 @@ const resultText: Record<SaveResult, StaticTranslationString> = {
   'copy-failed': copyFailedText,
 };
 
-/** What becomes of a contact file: iOS shows the contact, the Android app downloads it unseen. */
+/** What becomes of a contact file: iOS shows the contacts, the Android app downloads it unseen. */
 const openContactFile = (locale: Locale): SaveResult => {
   assignLocation(emergencyContactPath(locale));
   if (isIosDevice()) return 'shown';
   return isNativeAppWebView() ? 'downloaded' : 'opened';
 };
 
+/** What the hint under the numbers says, and which name it is about. */
+interface SaveHint {
+  result: SaveResult;
+  name: string;
+}
+
 interface SaveEmergencyContactProperties {
   locale: Locale;
-  phoneNumber: string;
-  /** The page cannot see whether the phone kept the contact, only that it was handed over. */
+  contacts: EmergencyContact[];
+  /** The page cannot see whether the phone kept the contacts, only that they were handed over. */
   onHandedOver?: () => void;
-  /** the look of the button once the number was handed over */
+  /** the look of the button once the contacts were handed over */
   variantAfterwards?: 'primary' | 'outlined';
 }
 
-/** Puts the emergency number into the address book of the phone, as far as the phone lets a page. */
+/** Puts the emergency numbers into the address book of the phone, as far as the phone lets a page. */
 export const SaveEmergencyContact: React.FC<SaveEmergencyContactProperties> = ({
   locale,
-  phoneNumber,
+  contacts,
   onHandedOver,
   variantAfterwards = 'primary',
 }) => {
-  const [result, setResult] = useState<SaveResult>();
+  const [hint, setHint] = useState<SaveHint>();
   const opensFile = canOpenContactFile();
 
-  const handOver = async (): Promise<void> => {
-    if (opensFile) {
-      setResult(openContactFile(locale));
-    } else {
-      try {
-        await navigator.clipboard.writeText(phoneNumber);
-        setResult('copied');
-      } catch {
-        setResult('copy-failed');
-      }
+  const saveAll = (): void => {
+    setHint({ result: openContactFile(locale), name: emergencyContactName[locale] });
+    onHandedOver?.();
+  };
+
+  const copy = async ({ name, phoneNumber }: EmergencyContact): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(phoneNumber);
+      setHint({ result: 'copied', name });
+    } catch {
+      setHint({ result: 'copy-failed', name });
     }
     onHandedOver?.();
   };
 
-  const ButtonIcon = opensFile ? UserRoundPlus : Copy;
-  // the name stays on one line, so that it is easy to find again on the phone
-  const contactName = emergencyContactName[locale].replaceAll(' ', '\u00A0');
-  const ResultIcon = result === 'copy-failed' ? CircleAlert : Check;
+  const HintIcon = hint?.result === 'copy-failed' ? CircleAlert : Check;
 
   return (
     <div className="flex flex-col gap-3">
-      {result !== undefined && (
+      <Card as="ul" divided>
+        {contacts.map((contact) => (
+          <li
+            key={contact.name}
+            className="flex items-center gap-3 px-3 py-2.5 text-left text-[15px] leading-5"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold text-green-900">{contact.name}</div>
+              <div className="mt-px text-green-700 tabular-nums">{contact.phoneNumber}</div>
+            </div>
+            {!opensFile && (
+              <Button
+                variant="outlined"
+                size="touchIcon"
+                aria-label={`${copyText[locale]}: ${contact.name}`}
+                onClick={() => void copy(contact)}
+              >
+                <Copy className="h-5 w-5" aria-hidden="true" />
+              </Button>
+            )}
+          </li>
+        ))}
+      </Card>
+      {hint !== undefined && (
         <p
           role="status"
           className="bg-quiet flex items-start gap-2.5 rounded-xl p-3 text-left text-[15px] leading-normal text-green-700"
         >
-          <ResultIcon className="text-conveniat-green mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>{resultText[result][locale].replace('{name}', contactName)}</span>
+          <HintIcon className="text-conveniat-green mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          {/* the name stays on one line, so that it is easy to find again on the phone */}
+          <span>
+            {resultText[hint.result][locale].replace('{name}', hint.name.replaceAll(' ', '\u00A0'))}
+          </span>
         </p>
       )}
-      <Button
-        variant={result === undefined ? 'primary' : variantAfterwards}
-        size="touch"
-        className="w-full"
-        onClick={() => void handOver()}
-      >
-        <ButtonIcon className="h-5 w-5" aria-hidden="true" />
-        {(opensFile ? saveText : copyText)[locale]}
-      </Button>
+      {opensFile && (
+        <Button
+          variant={hint === undefined ? 'primary' : variantAfterwards}
+          size="touch"
+          className="w-full"
+          onClick={saveAll}
+        >
+          <UserRoundPlus className="h-5 w-5" aria-hidden="true" />
+          {saveText[locale]}
+        </Button>
+      )}
     </div>
   );
 };

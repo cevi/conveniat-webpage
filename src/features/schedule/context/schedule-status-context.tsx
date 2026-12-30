@@ -1,6 +1,7 @@
 'use client';
 
 import type { CourseStatusShared } from '@/features/schedule/api/get-course-statuses';
+import { chunkCourseIds } from '@/lib/course-status-chunks';
 import { useTRPC } from '@/trpc/client';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import React, { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
@@ -66,16 +67,8 @@ interface ScheduleStatusProviderProperties {
   children: React.ReactNode;
 }
 
-const CHUNK_SIZE = 40;
-
 /** How long the enrolment counts on screen may be old while the screen stays open. */
 const STATUS_REFRESH_INTERVAL = 5 * 60 * 1000;
-
-const chunkArray = <T,>(array: T[], size: number): T[][] => {
-  return Array.from({ length: Math.ceil(array.length / size) }, (_, index) =>
-    array.slice(index * size, index * size + size),
-  );
-};
 
 /**
  * Provider that fetches course statuses in bulk and distributes them via a subscription store.
@@ -86,7 +79,7 @@ export const ScheduleStatusProvider: React.FC<ScheduleStatusProviderProperties> 
   isOnline,
   children,
 }) => {
-  const chunks = React.useMemo(() => chunkArray(courseIds, CHUNK_SIZE), [courseIds]);
+  const chunks = React.useMemo(() => chunkCourseIds(courseIds), [courseIds]);
 
   const trpc = useTRPC();
   const queryResults = useQueries({

@@ -12,6 +12,8 @@ export type PdfDocument = PDFKit.PDFDocument;
 /** A line of text, a picture or a gap: what is never cut in two. */
 export interface PdfRow {
   height: number;
+  /** how wide its text is, to put it in the middle of a box */
+  width?: number;
   draw: (x: number, y: number) => void;
 }
 
@@ -242,6 +244,7 @@ export const textRows = (
   const height = style.size * (style.lineHeight ?? 1.4);
   return lines.map((runs) => ({
     height,
+    width: runs.reduce((end, run) => Math.max(end, run.x + run.width), 0),
     draw: (left, top): void => {
       for (const run of runs.filter(({ reference }) => reference !== undefined)) {
         document_.rect(left + run.x - 1.5, top - 0.5, run.width + 3, height - 1);
@@ -294,7 +297,8 @@ export const withMarker = (
         },
   );
 
-const heightOf = (rows: readonly PdfRow[]): number =>
+/** How high some rows are together. */
+export const heightOf = (rows: readonly PdfRow[]): number =>
   rows.reduce((sum, row) => sum + row.height, 0);
 
 /** Puts sections on pages, one below the other. */

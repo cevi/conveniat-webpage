@@ -9,23 +9,16 @@ import {
   useForumAvailable,
   useForumReportsShown,
 } from '@/features/map/components/forum/use-forum-reports-layer';
-import { LocationPin } from '@/features/map/components/maplibre-renderer/dynamic-lucid-icon-renderer';
 import { useMap } from '@/features/map/components/maplibre-renderer/map-context-provider';
-import { measureObstruction } from '@/features/map/hooks/use-fly-to-annotation';
+import type { SpotOnMap } from '@/features/map/hooks/use-spot-on-map';
+import { LINKED_SPOT_ZOOM, useSpotInSight, useSpotPin } from '@/features/map/hooks/use-spot-on-map';
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
-import {
-  ANNOTATION_FOCUS_MARGINS,
-  getFocusTargetPoint,
-  getUnobstructedRegion,
-  isAnnotationComfortablyVisible,
-} from '@/features/map/utils/annotation-focus';
 import { findNearestAnnotation } from '@/features/map/utils/nearest-annotation';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { distanceInMetres, FORUM_NEARBY_RADIUS_METRES } from '@/lib/forum-shared';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import { reactToDomElement } from '@/utils/react-to-dom-element';
 import {
   Marker,
   type Map as MaplibreMap,
@@ -49,12 +42,9 @@ interface Cluster {
 }
 
 /** A spot whose sheet is open: one somebody pressed, or the reports behind a marker. */
-export interface ForumSpot {
-  coordinates: [number, number];
+export interface ForumSpot extends SpotOnMap {
   /** one of the reports behind the marker; missing for a pressed spot, which lists what is near */
   postId?: string;
-  /** a link to a report brings the map this close at least */
-  minZoom?: number;
 }
 
 const clusterPosts = (posts: readonly ForumMapPost[]): Cluster[] => {
@@ -130,45 +120,6 @@ const useForumMarkers = (
       for (const marker of markers) marker.remove();
     };
   }, [map, clusters, onOpen]);
-};
-
-/** A pin at the pressed spot, for as long as its sheet is open. */
-const usePressedPin = (map: MaplibreMap | undefined, spot: [number, number] | undefined): void => {
-  useEffect(() => {
-    if (map === undefined || spot === undefined) return;
-    const element = reactToDomElement(
-      <div className="text-conveniat-green">
-        <LocationPin color="currentColor" />
-      </div>,
-    );
-    element.className = 'pointer-events-none z-[5]';
-    const marker = new Marker({ element, anchor: 'bottom' }).setLngLat(spot).addTo(map);
-    return (): void => {
-      marker.remove();
-    };
-  }, [map, spot]);
-};
-
-/** Moves the map when the sheet of the open spot, or the search, would cover it. */
-const useSpotInSight = (map: MaplibreMap | undefined, spot: ForumSpot | undefined): void => {
-  useEffect(() => {
-    if (map === undefined || spot === undefined) return;
-    const { coordinates, minZoom } = spot;
-    const { clientWidth: width, clientHeight: height } = map.getContainer();
-    const region = getUnobstructedRegion({ width, height }, measureObstruction(map));
-    if (
-      minZoom === undefined &&
-      isAnnotationComfortablyVisible(map.project(coordinates), region, ANNOTATION_FOCUS_MARGINS)
-    ) {
-      return;
-    }
-    const target = getFocusTargetPoint(region, ANNOTATION_FOCUS_MARGINS);
-    map.flyTo({
-      center: coordinates,
-      zoom: Math.max(map.getZoom(), minZoom ?? 0),
-      offset: [target.x - width / 2, target.y - height / 2],
-    });
-  }, [map, spot]);
 };
 
 /** A press whose finger lifts is a tap to the browser too, up to this long after. */
@@ -257,9 +208,6 @@ const useLinkedPost = (): ForumMapPost | undefined => {
   return data;
 };
 
-/** Close enough to tell the report a link names from its neighbours. */
-const LINKED_POST_ZOOM = 17;
-
 /** Shows the reports and opens the one a link names, once per visit of the page. */
 const useOpenLinkedPost = (
   map: MaplibreMap | undefined,
@@ -281,7 +229,7 @@ const useOpenLinkedPost = (
     if (cluster === undefined) return;
     opened.current = linkedPost.id;
     setForumReportsShown(true, { remember: false });
-    onOpen(cluster, LINKED_POST_ZOOM);
+    onOpen(cluster, LINKED_SPOT_ZOOM);
   }, [map, linkedPost, clusters, onOpen]);
 };
 
@@ -338,7 +286,7 @@ export const ForumMapOverlays: React.FC<{
 
   useForumMarkers(available ? map : undefined, visibleClusters, openCluster);
   useLongPress(available && !isPicking ? map : undefined, press);
-  usePressedPin(map, openSpot?.postId === undefined ? openSpot?.coordinates : undefined);
+  useSpotPin(map, openSpot?.postId === undefined ? openSpot?.coordinates : undefined);
   useSpotInSight(available && !isPicking ? map : undefined, openSpot);
   useOpenLinkedPost(available && !isPicking ? map : undefined, linkedPost, clusters, openCluster);
 

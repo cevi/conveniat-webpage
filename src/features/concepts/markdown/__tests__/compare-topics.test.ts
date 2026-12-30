@@ -10,6 +10,9 @@ const blocksOf = (before: string, after: string): ConceptTopic['blocks'] =>
 
 const QUESTION = ':::frage{#wann}\nWann essen wir?\n\nAm Mittag oder am Abend?\n:::';
 
+const flowOf = (end: string, next = 'Nein'): string =>
+  `:::ablauf\n1. Anfang\n2. Offen?\n   - Ja: Das LVZ fragt${end}\n   - ${next}\n3. Ende\n:::`;
+
 describe('comparing two states of a topic', () => {
   it('marks nothing when only the line breaks of the Markdown differ', () => {
     const text = JSON.stringify(blocksOf('Wir essen\num zwölf.', 'Wir essen um zwölf.'));
@@ -55,6 +58,31 @@ describe('comparing two states of a topic', () => {
         { type: 'text', value: '.' },
       ],
     });
+  });
+
+  it('marks a word in a box of a flow, and another arrow as another flow', () => {
+    expect(blocksOf(flowOf(' nach'), flowOf(' an'))).toMatchObject([
+      {
+        type: 'flow',
+        steps: [
+          { box: { children: [{ value: 'Anfang' }] } },
+          {
+            answers: [
+              {
+                box: {
+                  children: [{ value: 'Das LVZ fragt ' }, { type: 'removed' }, { type: 'added' }],
+                },
+              },
+            ],
+          },
+          {},
+        ],
+      },
+    ]);
+    expect(blocksOf(flowOf(''), flowOf(' {zurück 1}'))).toMatchObject([
+      { type: 'flow', change: 'removed' },
+      { type: 'flow', change: 'added' },
+    ]);
   });
 
   it('marks the entry of a list and the row of a table that is new', () => {
