@@ -32,6 +32,7 @@ import { useChatId } from '@/features/chat/context/chat-id-context';
 import { formatMessageTimeOnlyRaw } from '@/features/chat/hooks/use-format-date';
 import { useLongPress } from '@/features/chat/hooks/use-long-press';
 import { callerPermissionOf, ownersOf } from '@/features/chat/utils/chat-summary';
+import { hasSeveralWriters } from '@/features/chat/utils/has-several-writers';
 import { isMessageDeleted } from '@/features/chat/utils/message-deletion';
 import { describeQuotedMessage } from '@/features/chat/utils/quoted-snippet';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
@@ -107,7 +108,7 @@ interface MessageProperties {
   isCurrentUser: boolean;
   /** The sender's functions in the camp organisation, shown with their name; may be empty. */
   senderFunktionen?: string;
-  /** The sender's profile picture, next to the block in a group chat. */
+  /** The sender's profile picture, next to the block in a chat with several writers. */
   senderPictureUrl?: string | undefined;
   chatType: string;
   hideReplyCount?: boolean;
@@ -157,10 +158,7 @@ export const MessageComponent: React.FC<MessageProperties> = ({
   } = useChatActions();
   const isHighlighted = highlightedMessageId === message.id;
   const showMeta = isLastInGroup || message.sendFailed === true;
-  // a group, a forum topic and a conversation with a Kernteam name who wrote, so the writer of
-  // a private question sees who of the Kernteam answers; a private chat and a channel need not
-  const showsSenders =
-    chatType === 'GROUP' || chatType === 'FORUM' || chatType === 'FORUM_CONVERSATION';
+  const showsSenders = hasSeveralWriters(chatType);
   const hasAvatarSlot = !isCurrentUser && showsSenders && typeof message.senderId === 'string';
 
   const [isHovered, setIsHovered] = useState(false);

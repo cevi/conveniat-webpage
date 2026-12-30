@@ -11,11 +11,11 @@ import type { Payload } from 'payload';
 const logger = createLogger('emergency:recipients');
 
 /** Who an alert goes to: the people on emergency piket, or the team that stands in for them. */
-export type AlertedTeam = 'piket' | Roles.EmergencyCenter | Roles.FullAdmin;
+export type AlertedTeam = 'piket' | Roles.EmergencyCenter;
 
 export interface AlertRecipients {
   team: AlertedTeam;
-  /** Without the reporter. Empty when not even a full admin could be found. */
+  /** Without the reporter. Empty when nobody is on piket and nobody in the Einsatzzentrale. */
   members: PiketMember[];
 }
 
@@ -37,8 +37,9 @@ const findRoleHolders = async (payload: Payload, role: Roles): Promise<PiketMemb
 
 /**
  * Finds the people an alert has to wake up. With nobody on emergency piket, which includes the
- * reporter being the only one, the whole Einsatzzentrale stands in, and without anybody there
- * the full admins do. A failed lookup counts as nobody found: it must not stop the alert.
+ * reporter being the only one, the whole Einsatzzentrale stands in. Nobody stands in for the
+ * Einsatzzentrale: the full admins maintain the app and are not on duty at the camp. A failed
+ * lookup counts as nobody found: it must not stop the alert.
  */
 export const findAlertRecipients = async (
   payload: Payload,
@@ -51,7 +52,6 @@ export const findAlertRecipients = async (
       Roles.EmergencyCenter,
       (): Promise<PiketMember[]> => findRoleHolders(payload, Roles.EmergencyCenter),
     ],
-    [Roles.FullAdmin, (): Promise<PiketMember[]> => findRoleHolders(payload, Roles.FullAdmin)],
   ];
 
   for (const [team, lookup] of lookups) {
@@ -65,5 +65,5 @@ export const findAlertRecipients = async (
     const members = found.filter((member) => member.id !== reporterId);
     if (members.length > 0) return { team, members };
   }
-  return { team: Roles.FullAdmin, members: [] };
+  return { team: Roles.EmergencyCenter, members: [] };
 };

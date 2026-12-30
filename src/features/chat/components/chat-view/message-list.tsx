@@ -13,6 +13,7 @@ import { TypingIndicator } from '@/features/chat/components/chat-view/typing-ind
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { describeContactFunktionen } from '@/features/chat/utils/contact-search';
+import { hasSeveralWriters } from '@/features/chat/utils/has-several-writers';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -224,15 +225,15 @@ export const MessageList: React.FC<{
   const isLastMessageContinued = typists.some((typist) => continuesBlock(typist));
   // empty only as long as no message shows
   const chatType = chatDetails?.type ?? '';
-  const isGroupChat = chatType === 'GROUP';
+  const showsTypists = hasSeveralWriters(chatType);
 
   const typingIndicators = typists.map((typist) => {
     return (
       <div key={typist.userId} className={continuesBlock(typist) ? 'mt-0.5' : 'mt-3'}>
         <TypingIndicator
           typist={typist}
-          showName={isGroupChat && !continuesBlock(typist)}
-          showAvatar={isGroupChat}
+          showName={showsTypists && !continuesBlock(typist)}
+          showAvatar={showsTypists}
           pictureUrl={pictureByTypist.get(typist.userId)}
           locale={locale}
         />
