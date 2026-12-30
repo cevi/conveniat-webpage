@@ -103,8 +103,6 @@ export type ConceptBlock = (
 export interface ConceptQuestion {
   type: 'question';
   key: string;
-  /** the number a page moved from elsewhere already gave the question, see `nr=` in the format */
-  fixedNumber?: number;
   archived: boolean;
   title: string;
   /** the title with what changed in it */
@@ -258,7 +256,9 @@ export interface ConceptHistoryStop {
   changes: { id: string; topic: string }[];
   /** the question or comment it is about; `id` is the item of a comment */
   item?:
-    { kind: 'question'; key: string; number: number } | { kind: 'pin'; id: string; number: number };
+    // a question that is off the page has no number
+    | { kind: 'question'; key: string; number: number | undefined }
+    | { kind: 'pin'; id: string; number: number };
   /** from when the state is that was brought back */
   restoredFrom?: string;
 }

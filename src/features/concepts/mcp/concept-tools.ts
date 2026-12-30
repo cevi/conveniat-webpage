@@ -424,7 +424,7 @@ const getConceptFeedback = tool(
         const text = parsed.questions.find(({ key }) => key === question.key);
         add(question.id, STATE_NAMES[question.state], {
           id: `frage:${question.key}`,
-          label: `Frage ${question.number}: ${text?.title ?? ''}`,
+          label: `Frage${text?.archived === true ? '' : ` ${question.number}`}: ${text?.title ?? ''}`,
           state: STATE_NAMES[question.state],
           ...(text?.archived === true ? { archived: true } : {}),
           thread: toThread(question.entries),

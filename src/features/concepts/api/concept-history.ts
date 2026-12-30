@@ -11,6 +11,7 @@ import {
   toChanger,
   topicText,
 } from '@/features/concepts/api/concept-text-changes';
+import { parseConcept, questionNumbers } from '@/features/concepts/markdown/parse-page';
 import { parseTopic } from '@/features/concepts/markdown/parse-topic';
 import { relationId } from '@/features/concepts/payload-cms/relation-id';
 import type {
@@ -228,6 +229,7 @@ const feedbackStops = (
   items: readonly ConceptItem[],
   entries: readonly ConceptFeedbackEntry[],
   viewer: ConceptViewer,
+  numbers: ReadonlyMap<string, number>,
 ): Stop[] => {
   const seesOthers = viewer.kind === 'user' || viewer.seesOthers;
   const visible = entries.filter((entry) => seesOthers || isOwnEntry(entry, viewer));
@@ -238,11 +240,13 @@ const feedbackStops = (
 
   return items.flatMap((item): Stop[] => {
     if (item.kind === 'pin' && !pins.includes(item)) return [];
-    const number = item.kind === 'pin' && !seesOthers ? pins.indexOf(item) + 1 : (item.number ?? 0);
+    const number = seesOthers ? (item.number ?? 0) : pins.indexOf(item) + 1;
     const shared = {
       topics: [],
       changes: [],
-      ...(item.kind === 'question' ? { item: { kind: item.kind, key: item.key, number } } : {}),
+      ...(item.kind === 'question'
+        ? { item: { kind: item.kind, key: item.key, number: numbers.get(item.key) } }
+        : {}),
       ...(item.kind === 'pin' ? { item: { kind: item.kind, id: item.id, number } } : {}),
     };
     const closing = (
@@ -348,9 +352,11 @@ export const loadConceptHistory = async (
   ]);
   const first = changes.find((change) => outlineChangeOf(change) !== undefined);
   const isKnownFromStart = first !== undefined && outlineChangeOf(first)?.before === null;
-  const stops = [...textStops(changes, viewer), ...feedbackStops(items, entries, viewer)].toSorted(
-    (one, other) => one.at.localeCompare(other.at),
-  );
+  const numbers = questionNumbers(parseConcept(page.topics).questions);
+  const stops = [
+    ...textStops(changes, viewer),
+    ...feedbackStops(items, entries, viewer, numbers),
+  ].toSorted((one, other) => one.at.localeCompare(other.at));
   if (!isKnownFromStart) {
     stops.unshift({
       ...NOBODY_NAMED,

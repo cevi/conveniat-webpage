@@ -161,9 +161,9 @@ export const conceptTexts = {
     fr: '{name} a modifié le titre de la page ou l’ordre des thèmes',
   },
   stopAnswered: {
-    de: '{name} hat Frage {n} beantwortet',
-    en: '{name} answered question {n}',
-    fr: '{name} a répondu à la question {n}',
+    de: '{name} hat {item} beantwortet',
+    en: '{name} answered {item}',
+    fr: '{name} a répondu : {item}',
   },
   stopCommented: {
     de: '{name} hat Kommentar {n} geschrieben',
@@ -285,6 +285,11 @@ export const conceptTexts = {
   answered: { de: 'beantwortet', en: 'answered', fr: 'répondue' },
   closed: { de: 'geklärt', en: 'settled', fr: 'réglée' },
   question: { de: 'Frage {n}', en: 'Question {n}', fr: 'Question {n}' },
+  formerQuestion: {
+    de: 'Frage (nicht mehr auf der Seite)',
+    en: 'Question (no longer on the page)',
+    fr: 'Question (plus sur la page)',
+  },
   aboutQuestion: {
     de: 'Antworten zu Frage {n}',
     en: 'Answers to question {n}',

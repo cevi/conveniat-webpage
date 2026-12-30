@@ -1,6 +1,6 @@
-import { loadConceptItems, questionNumbers } from '@/features/concepts/api/concept-items';
+import { loadConceptItems } from '@/features/concepts/api/concept-items';
 import type { StoredTopic } from '@/features/concepts/markdown/parse-page';
-import { numberQuestions, parseConcept } from '@/features/concepts/markdown/parse-page';
+import { parseConcept } from '@/features/concepts/markdown/parse-page';
 import type { ConceptProblem } from '@/features/concepts/markdown/problems';
 import { conceptProblems } from '@/features/concepts/markdown/problems';
 import { relationId } from '@/features/concepts/payload-cms/relation-id';
@@ -51,7 +51,7 @@ export const checkConceptText = async (
   pageId: string | undefined,
   topics: readonly StoredTopic[],
 ): Promise<ConceptProblem[]> => {
-  const { problems, pictures, questions } = parseConcept(topics);
+  const { problems, pictures } = parseConcept(topics);
   const uploaded =
     pageId === undefined ? new Set<string>() : await loadPictureKeys(payload, pageId);
   const missing = pictures.filter(({ key }) => !uploaded.has(key));
@@ -59,14 +59,10 @@ export const checkConceptText = async (
     return [...problems, ...missing.map(({ key }) => conceptProblems.unknownPicture(key))];
   }
 
-  const [lost, items] = await Promise.all([
-    findLostQuestions(payload, pageId, topics),
-    loadConceptItems(payload, pageId),
-  ]);
+  const lost = await findLostQuestions(payload, pageId, topics);
   return [
     ...problems,
     ...missing.map(({ key }) => conceptProblems.unknownPicture(key)),
-    ...numberQuestions(questions, questionNumbers(items)).problems,
     ...lost.map((key) => conceptProblems.questionHasAnswers(key)),
   ];
 };

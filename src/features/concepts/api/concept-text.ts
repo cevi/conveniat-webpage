@@ -51,7 +51,7 @@ const SHAPED = new Set<ConceptBlock['type']>(['appTeam', 'pictures', 'steps']);
 const structureOf = (key: string, markdown: string): string => {
   const { questions, tasks, pictures, topics, problems } = parseConcept([{ key, markdown }]);
   return JSON.stringify([
-    questions.map((question) => [question.key, question.archived, question.fixedNumber]),
+    questions.map((question) => [question.key, question.archived]),
     tasks.map((task) => [task.key, task.archived]),
     pictures.map((picture) => picture.key),
     topics.flatMap(({ blocks }) =>
