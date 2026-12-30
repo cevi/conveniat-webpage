@@ -80,9 +80,9 @@ export interface AuditDetails {
 }
 
 /**
- * Where a login came from: the browser's user agent and the families read from it, the country
- * and city of the address and a keyed hash of it. The one place the log keeps something about a person beyond
- * ids, because after a stolen login it has to say from where; the address itself is never kept.
+ * Where a login came from: the IP address, its country and city, the browser's user agent and the
+ * families read from it. The one place the log keeps something about a person beyond ids, because
+ * after a stolen login it has to say from where.
  */
 // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- Prisma takes it as JSON only with the index signature a type has
 export type LoginDetails = {
@@ -90,7 +90,7 @@ export type LoginDetails = {
   os?: string;
   country?: string;
   city?: string;
-  /** keyed hash of the address, see `hashClientAddress` */
+  /** the IP address */
   ip?: string;
   /** the `User-Agent` header as the browser sent it, cut to `USER_AGENT_LENGTH` */
   userAgent?: string;

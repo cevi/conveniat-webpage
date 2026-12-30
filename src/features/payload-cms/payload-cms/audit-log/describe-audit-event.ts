@@ -161,7 +161,7 @@ const listDetails = (action: string, details: AuditDetails, locale: Locale): str
     [texts.mcpRequest[locale], details.mcpRequest === undefined ? undefined : [details.mcpRequest]],
     [texts.failure[locale], login.failure === undefined ? undefined : [login.failure]],
     [texts.cevidbError[locale], login.oauthError === undefined ? undefined : [login.oauthError]],
-    [texts.addressHash[locale], login.ip === undefined ? undefined : [login.ip]],
+    [texts.address[locale], login.ip === undefined ? undefined : [login.ip]],
     [texts.userAgent[locale], login.userAgent === undefined ? undefined : [login.userAgent]],
   ];
   return [

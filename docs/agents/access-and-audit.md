@@ -71,21 +71,18 @@ refused code, a missing profile, a failed state or PKCE check or a login decline
 `login-failed` without a person; anybody can call the callback, so at most five an hour per
 address and a hundred an hour in all get an entry, and `auth_failed_logins_unrecorded_total`
 counts the rest. Entries about a login are the one place the log keeps something about a person
-beyond ids: the `User-Agent` header (cut to 512 characters) and the families of browser and
-system read from it, the country, the city when the GeoIP file has one, and a keyed hash of the
-address (`hashClientAddress`, keyed with `PAYLOAD_SECRET`), never the address, a token or a
-cookie. Whether a device is new is decided on the families, so a browser update stays silent. To test a suspected address, hash it with the
-deployment's secret and search the details for it. The country comes from DB-IP's IP to Country
-Lite (CC BY 4.0), which the image fetches at build time; the report page names the source, as the
-licence asks.
+beyond ids: the IP address, its country and the city when the GeoIP file has one, the
+`User-Agent` header (cut to 512 characters) and the families of browser and system read from it,
+never a token or a cookie. They are personal data and go with the log after two years. Whether a
+device is new is decided on the families and the country, so a browser update or a new address
+at home stays silent. The country comes from DB-IP's IP to Country Lite (CC BY 4.0), which the
+image fetches at build time; the report page names the source, as the licence asks.
 
 The logins of `PERSONAL_DATA_ADMIN_ROLES` are watched (`login-watch.ts`): one with a browser,
 system or country not seen from that person in 90 days is pushed to them, mailed when no device
 takes pushes, never through the queue of background mail and at most three times a day. The mail
-and the page of its link show the IP address, so the person can recognise their own network: the
-notice carries it, and Redis keeps a copy for the 14 days the link works (`login-address.ts`),
-never the audit log. The first
-login of somebody without any is the baseline and stays silent. The full admins hear of such a
+and the page of its link show the IP address, so the person can recognise their own network. The
+first login of somebody without any is the baseline and stays silent. The full admins hear of such a
 login when it is at night or from abroad, and of every report, at most ten times a day together.
 A report revokes the session in Redis, and the `jwt` callback ends it at its next request.
 

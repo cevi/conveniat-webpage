@@ -51,11 +51,7 @@ export const auditLogTexts = {
   session: { de: 'Sitzung', en: 'Session', fr: 'Session' },
   unknownPlace: { de: 'Ort unbekannt', en: 'Unknown place', fr: 'Lieu inconnu' },
   unknownFamily: { de: 'unbekannt', en: 'unknown', fr: 'inconnu' },
-  addressHash: {
-    de: 'Prüfwert der IP-Adresse',
-    en: 'Hash of the IP address',
-    fr: 'Empreinte de l’adresse IP',
-  },
+  address: { de: 'IP-Adresse', en: 'IP address', fr: 'Adresse IP' },
   userAgent: { de: 'Browserkennung', en: 'User agent', fr: 'Agent utilisateur' },
   failure: { de: 'Fehler', en: 'Error', fr: 'Erreur' },
   cevidbError: { de: 'Antwort der Cevi.DB', en: 'Answer of Cevi.DB', fr: 'Réponse de la Cevi.DB' },

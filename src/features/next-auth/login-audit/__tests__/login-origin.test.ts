@@ -2,7 +2,6 @@ import {
   clientAddressOf,
   describeOrigin,
   deviceOf,
-  hashClientAddress,
 } from '@/features/next-auth/login-audit/login-origin';
 
 const mockEnvironment = {
@@ -81,15 +80,6 @@ describe('deviceOf', () => {
   });
 });
 
-describe('hashClientAddress', () => {
-  it('gives the same address the same value and never the address itself', () => {
-    const hash = hashClientAddress('195.176.1.1');
-    expect(hash).toBe(hashClientAddress('195.176.1.1'));
-    expect(hash).not.toBe(hashClientAddress('195.176.1.2'));
-    expect(hash).toMatch(/^[\da-f]{32}$/);
-  });
-});
-
 describe('describeOrigin', () => {
   it('records an unknown place, and no failure, without a GeoIP database', async () => {
     const origin = await describeOrigin(
@@ -98,8 +88,7 @@ describe('describeOrigin', () => {
     expect(origin).toEqual({
       browser: 'Firefox',
       os: 'Windows',
-      ip: hashClientAddress('195.176.1.1'),
-      address: '195.176.1.1',
+      ip: '195.176.1.1',
       userAgent: 'Firefox/146.0 (Windows)',
     });
   });

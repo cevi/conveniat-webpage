@@ -1,5 +1,4 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { rememberLoginAddress } from '@/features/next-auth/login-audit/login-address';
 import type { SessionOwner } from '@/features/next-auth/login-audit/login-events';
 import { loginDetailsOf, recordSessionEvent } from '@/features/next-auth/login-audit/login-events';
 import type {
@@ -150,7 +149,7 @@ export const loginFactsOf = (
     place: place === '' ? unknownPlaceText[locale] : place,
     device: deviceWords(origin.browser, origin.os, locale),
     time: timeWords(at, locale),
-    ...(origin.address === undefined ? {} : { address: origin.address }),
+    ...(origin.ip === undefined ? {} : { address: origin.ip }),
   };
 };
 
@@ -271,9 +270,6 @@ export const recordLogin = async (payload: Payload, login: WatchedLogin): Promis
       'audit.event_id': eventId,
     });
     const path = `${LOGIN_REPORT_PATH}?t=${createLoginReportToken(eventId, login.at)}`;
-    if (login.origin.address !== undefined) {
-      await rememberLoginAddress(eventId, login.origin.address);
-    }
     if (
       await claimDailySend(
         `login-watch:notified:${login.userId}`,
