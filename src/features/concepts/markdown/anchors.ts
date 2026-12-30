@@ -4,6 +4,17 @@ import { replaceUmlautsAndAccents } from '@/utils/replace-umlauts-and-accents';
 export const topicAnchor = (key: string): string => `thema-${key}`;
 export const questionAnchor = (key: string): string => `frage-${key}`;
 
+const COMMENT_ANCHOR = /^kommentar-(\d+)$/;
+
+/** What a link to a comment ends with, by the number the page shows it with. */
+export const commentAnchor = (number: number): string => `kommentar-${number}`;
+
+/** The number of the comment a link leads to, or undefined for any other link. */
+export const commentNumberOf = (anchor: string): number | undefined => {
+  const number = COMMENT_ANCHOR.exec(anchor)?.[1];
+  return number === undefined ? undefined : Number(number);
+};
+
 /** Between the topic and its subheading. No key holds two hyphens in a row. */
 const HEADING_SEPARATOR = '--';
 

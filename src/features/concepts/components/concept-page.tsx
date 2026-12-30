@@ -22,7 +22,7 @@ import { TopicSection } from '@/features/concepts/components/topic-section';
 import { useConceptFeedback, useConceptText } from '@/features/concepts/hooks/use-concept-feedback';
 import { useHistory, usePastPage } from '@/features/concepts/hooks/use-concept-history';
 import { useDrafts } from '@/features/concepts/hooks/use-drafts';
-import { useRenamedSections } from '@/features/concepts/hooks/use-section-link';
+import { useLinkedComment, useRenamedSections } from '@/features/concepts/hooks/use-section-link';
 import { useTextEditor } from '@/features/concepts/hooks/use-text-editor';
 import { questionAnchor, topicAnchor } from '@/features/concepts/markdown/anchors';
 import { TASKS_PLACE } from '@/features/concepts/markdown/place-text';
@@ -248,6 +248,7 @@ export const ConceptPageView: React.FC<{ page: ConceptPageData }> = ({ page: ini
   const drafts = useDrafts(slug);
   const opened = useOpened();
   useRenamedSections();
+  useLinkedComment(feedback, opened.showNote);
   // while a piece is open the page is shown as its field knows it, so the two never disagree
   const page = { ...initial, ...text, ...editor.field?.page };
   const value = {
