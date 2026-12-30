@@ -1,5 +1,6 @@
 import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
 import { distanceInMetres } from '@/lib/forum-shared';
+import { PICKED_PARAMETER } from '@/lib/problem-report-texts';
 
 export interface NearbyAnnotation {
   id: string;
@@ -49,12 +50,22 @@ export const findNearestAnnotation = (
   return area === undefined ? undefined : { id: area.id, title: area.title, distanceMetres: 0 };
 };
 
-/** Where the composer opens with a spot, and the map entry it belongs to if any. */
+/**
+ * Where a new post about a spot opens, with the map entry the spot belongs to if any: the
+ * composer, unless `options` ask for one of the two reports.
+ */
 export const composerHrefFor = (
   spot: [number, number],
   annotation: { id: string; title: string } | undefined,
   topicId?: string | null,
-  options: { private?: boolean } = {},
+  options: {
+    /** the short form for a problem at this spot */
+    report?: boolean;
+    /** the composer on "Privat", a conversation with a topic's Kernteam instead of a post */
+    private?: boolean;
+    /** back to the post that is being written, with the spot that was picked for it */
+    picked?: boolean;
+  } = {},
 ): string => {
   const parameters = new URLSearchParams({
     lng: spot[0].toFixed(6),
@@ -67,7 +78,8 @@ export const composerHrefFor = (
   if (topicId !== undefined && topicId !== null) parameters.set('topic', topicId);
   // a spot on the map is a problem there, whatever else the composer offers
   parameters.set('kind', 'PROBLEM');
-  // the composer opens on "Privat", a conversation with a topic's Kernteam instead of a post
+  if (options.report === true) parameters.set('report', '1');
   if (options.private === true) parameters.set('private', '1');
+  if (options.picked === true) parameters.set(PICKED_PARAMETER, '1');
   return `/app/forum/new?${parameters.toString()}`;
 };

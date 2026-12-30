@@ -51,6 +51,7 @@ import {
   forumLikeLabel,
   forumStatusLabel,
 } from '@/lib/forum-shared';
+import { fillReportText, problemReportText, REPORTED_PARAMETER } from '@/lib/problem-report-texts';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
@@ -237,6 +238,20 @@ const PendingBanner: React.FC<{ post: ForumPostDetail; locale: Locale }> = ({ po
   );
 };
 
+/** Says to whoever just reported a problem that it arrived, and what comes next. */
+const ReportedBanner: React.FC<{ topicName: string; locale: Locale }> = ({ topicName, locale }) => (
+  <div
+    role="status"
+    className="border-tint-line bg-tint flex items-start gap-2 rounded-xl border p-3 text-[14px] text-green-900"
+  >
+    <CheckCircle2 className="text-conveniat-green mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+    <p className="text-balance">
+      <span className="font-semibold">{problemReportText.sent[locale]}.</span>{' '}
+      {fillReportText(problemReportText.sentPost[locale], { topic: topicName })}
+    </p>
+  </div>
+);
+
 /** The answer the Kernteam marked, above the other comments. */
 const MarkedAnswer: React.FC<{ commentId: string; locale: Locale }> = ({ commentId, locale }) => {
   const trpc = useTRPC();
@@ -402,6 +417,11 @@ const PostHeader: React.FC<{
 
   // absent in a persisted cache from before the Zentrale
   const myForward = post.myForward ?? null;
+  // a post waiting for approval says so itself
+  const wasJustReported =
+    useSearchParams().get(REPORTED_PARAMETER) === '1' &&
+    post.viewer.isAuthor &&
+    post.pending !== true;
   const SubscribeIcon = post.subscribed ? Bell : BellOff;
   const subscribeLabel = post.subscribed
     ? forumText.unsubscribePost[locale]
@@ -409,6 +429,7 @@ const PostHeader: React.FC<{
 
   return (
     <article className="border-line flex flex-col gap-3 border-b bg-white px-4 pt-4 pb-4">
+      {wasJustReported && <ReportedBanner topicName={post.topicName} locale={locale} />}
       <div className="flex items-center gap-2.5">
         {post.author !== null && (
           <PersonAvatar

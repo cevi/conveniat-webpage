@@ -66,6 +66,7 @@ export interface Config {
     'emergency-cards': EmergencyCard;
     'photo-contests': PhotoContest;
     'camp-map-annotations': CampMapAnnotation;
+    'problem-lists': ProblemList;
     quartiere: Quartier;
     'camp-categories': CampCategory;
     'camp-schedule-entry': CampScheduleEntry;
@@ -168,6 +169,7 @@ export interface Config {
     'emergency-cards': EmergencyCardsSelect<false> | EmergencyCardsSelect<true>;
     'photo-contests': PhotoContestsSelect<false> | PhotoContestsSelect<true>;
     'camp-map-annotations': CampMapAnnotationsSelect<false> | CampMapAnnotationsSelect<true>;
+    'problem-lists': ProblemListsSelect<false> | ProblemListsSelect<true>;
     quartiere: QuartiereSelect<false> | QuartiereSelect<true>;
     'camp-categories': CampCategoriesSelect<false> | CampCategoriesSelect<true>;
     'camp-schedule-entry': CampScheduleEntrySelect<false> | CampScheduleEntrySelect<true>;
@@ -841,6 +843,10 @@ export interface CampMapAnnotation {
    */
   enableSupportChat?: boolean | null;
   /**
+   * The usual problems of this kind of place, to tap instead of writing. Without a list, people describe the problem themselves.
+   */
+  problemList?: (string | null) | ProblemList;
+  /**
    * A detailed description of the annotation.
    */
   description: {
@@ -873,6 +879,48 @@ export interface CampMapAnnotation {
   updatedAt: string;
   createdAt: string;
   deletedAt?: string | null;
+}
+/**
+ * The usual problems of one kind of place, like all the places with drinking water. In the app, people tap one of them instead of writing. Choose the list on the place, under «Markierungen auf Lagerplatzkarte».
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "problem-lists".
+ */
+export interface ProblemList {
+  id: string;
+  /**
+   * Only editors see this name, e.g. «Trinkwasser» or «WC».
+   */
+  title: string;
+  /**
+   * In this order in the app, the most frequent first. «Something else» is always there as well.
+   */
+  problems: {
+    /**
+     * Two or three words, e.g. «Hahn defekt». It becomes the title of the report.
+     */
+    label: string;
+    icon:
+      | 'DropletOff'
+      | 'Waves'
+      | 'Wrench'
+      | 'BrushCleaning'
+      | 'Trash2'
+      | 'PackageOpen'
+      | 'Footprints'
+      | 'ZapOff'
+      | 'LightbulbOff'
+      | 'DoorClosed'
+      | 'Tent'
+      | 'Signpost'
+      | 'Bug'
+      | 'Volume2'
+      | 'Hourglass'
+      | 'TriangleAlert';
+    id?: string | null;
+  }[];
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -6538,6 +6586,10 @@ export interface PayloadLockedDocument {
         value: string | CampMapAnnotation;
       } | null)
     | ({
+        relationTo: 'problem-lists';
+        value: string | ProblemList;
+      } | null)
+    | ({
         relationTo: 'quartiere';
         value: string | Quartier;
       } | null)
@@ -8244,6 +8296,7 @@ export interface CampMapAnnotationsSelect<T extends boolean = true> {
   isInteractive?: T;
   hiddenOnDefaultMap?: T;
   enableSupportChat?: T;
+  problemList?: T;
   description?: T;
   openingHours?:
     | T
@@ -8257,6 +8310,22 @@ export interface CampMapAnnotationsSelect<T extends boolean = true> {
   updatedAt?: T;
   createdAt?: T;
   deletedAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "problem-lists_select".
+ */
+export interface ProblemListsSelect<T extends boolean = true> {
+  title?: T;
+  problems?:
+    | T
+    | {
+        label?: T;
+        icon?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -12601,6 +12670,7 @@ export interface TaskCreateCollectionExport {
       | 'emergency-cards'
       | 'photo-contests'
       | 'camp-map-annotations'
+      | 'problem-lists'
       | 'quartiere'
       | 'camp-categories'
       | 'camp-schedule-entry'

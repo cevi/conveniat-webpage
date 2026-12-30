@@ -2,6 +2,7 @@ export type {
   CampMapAnnotationPoint,
   CampMapAnnotationPolygon,
   MapQuartier,
+  PlaceProblem,
 } from '@/types/camp-map';
 
 /**

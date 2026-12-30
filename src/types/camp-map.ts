@@ -10,6 +10,16 @@ export interface MapQuartier {
   rufname?: string | undefined;
 }
 
+/** A usual problem of a place, to tap instead of describing it. */
+export interface PlaceProblem {
+  id: string;
+  label: string;
+  /** the name of its symbol, see `problemIconOf` */
+  icon: string;
+  /** what it is called in every language: a report keeps the language of whoever wrote it */
+  allLabels: string[];
+}
+
 export interface CampMapAnnotationPoint {
   id: string;
   title: string;
@@ -21,6 +31,8 @@ export interface CampMapAnnotationPoint {
   color: string;
   importance: 'high' | 'medium' | 'low';
   enableSupportChat?: boolean;
+  /** absent where the editors chose no list, and in an older copy */
+  problems?: PlaceProblem[] | undefined;
   hiddenOnDefaultMap?: boolean;
   /** Whether the title is rendered next to the marker once the map is zoomed in. */
   showLabel?: boolean;
@@ -40,6 +52,8 @@ export interface CampMapAnnotationPolygon {
   isInteractive: boolean;
   importance: 'high' | 'medium' | 'low';
   enableSupportChat?: boolean;
+  /** absent where the editors chose no list, and in an older copy */
+  problems?: PlaceProblem[] | undefined;
   hiddenOnDefaultMap?: boolean;
   /** the Quartier whose area this is; absent for the other places and in an older copy */
   quartier?: MapQuartier | undefined;

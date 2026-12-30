@@ -83,6 +83,33 @@ describe('BottomSheet with modal={false}', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('names what it is about under its title, with a way back before it', () => {
+    const goBack = jest.fn();
+    render(
+      <BottomSheet
+        modal={false}
+        open
+        onOpenChange={jest.fn()}
+        snap="full"
+        onSnapChange={jest.fn()}
+        contentKey="toilet"
+        title="Was ist los?"
+        description="WC-Anlage Nord"
+        leading={
+          <button type="button" onClick={goBack}>
+            Zurück
+          </button>
+        }
+      >
+        <p>Kein Papier</p>
+      </BottomSheet>,
+    );
+    const sheet = screen.getByRole('dialog', { name: 'Was ist los?' });
+    expect(sheet).toHaveAccessibleDescription('WC-Anlage Nord');
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+    expect(goBack).toHaveBeenCalledTimes(1);
+  });
+
   it('is pulled up step by step with a tap on its grabber, and back to its peek', () => {
     render(<PageWithSheet />);
     openSheet();
