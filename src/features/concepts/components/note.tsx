@@ -11,6 +11,8 @@ import {
 } from '@/features/concepts/components/concept-styles';
 import { EntryThread } from '@/features/concepts/components/entry-thread';
 import { SettleButton } from '@/features/concepts/components/settle-button';
+import { useSectionLink } from '@/features/concepts/hooks/use-section-link';
+import { commentAnchor } from '@/features/concepts/markdown/anchors';
 import type { ConceptTextKey } from '@/features/concepts/texts';
 import { conceptText } from '@/features/concepts/texts';
 import type { ConceptEntry, ConceptPassage, ConceptPin } from '@/features/concepts/types';
@@ -161,6 +163,35 @@ export const AnswersNote: React.FC<{ questionKey: string }> = ({ questionKey }) 
   );
 };
 
+/** Copies the link that opens the page at a comment. */
+const CopyLinkButton: React.FC<{ number: number }> = ({ number }) => {
+  const { page, past } = useConcept();
+  const { feedback, copy } = useSectionLink(commentAnchor(number));
+  // a link leads to the page of today and never to an old state
+  if (past !== undefined) return;
+  const message =
+    feedback === undefined
+      ? undefined
+      : conceptText(feedback === 'copied' ? 'linkCopied' : 'linkNotCopied', page.locale);
+  return (
+    <>
+      <button
+        type="button"
+        className={cn(
+          textButtonClassName,
+          feedback === 'failed' ? 'text-danger-text' : labelClassNames.reader,
+        )}
+        onClick={() => void copy()}
+      >
+        {message ?? conceptText('copyLink', page.locale)}
+      </button>
+      <span role="status" className="sr-only">
+        {message}
+      </span>
+    </>
+  );
+};
+
 /** A comment, with what was replied to it. */
 const CommentNote: React.FC<{
   comment: Omit<ConceptPin, 'picture' | 'x' | 'y' | 'topic'>;
@@ -220,6 +251,7 @@ const CommentNote: React.FC<{
             {goTo.label}
           </button>
         )}
+        <CopyLinkButton number={number} />
         <SettleButton target={target} isClosed={isClosed} />
       </div>
     </Note>

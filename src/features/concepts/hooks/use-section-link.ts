@@ -1,14 +1,15 @@
 'use client';
 
-import { topicAnchorOf } from '@/features/concepts/markdown/anchors';
-import { useEffect, useRef, useState } from 'react';
+import { commentNumberOf, topicAnchorOf } from '@/features/concepts/markdown/anchors';
+import type { ConceptFeedback } from '@/features/concepts/types';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 export type CopyFeedback = 'copied' | 'failed';
 
 /** How long the confirmation stays up. */
 const FEEDBACK_MS = 2000;
 
-/** Copies the link to a section of the page and puts it in the address bar, without scrolling. */
+/** Copies the link to a section or a comment of the page and puts it in the address bar, without scrolling. */
 export const useSectionLink = (
   anchor: string,
 ): { feedback: CopyFeedback | undefined; copy: () => Promise<void> } => {
@@ -45,5 +46,27 @@ export const useRenamedSections = (): void => {
     goToTopic();
     globalThis.addEventListener('hashchange', goToTopic);
     return (): void => globalThis.removeEventListener('hashchange', goToTopic);
+  }, []);
+};
+
+/** Opens the comment the address leads to, and goes to it. */
+export const useLinkedComment = (
+  { pins, passages }: Pick<ConceptFeedback, 'pins' | 'passages'>,
+  showNote: (name: string) => void,
+): void => {
+  const goToComment = useEffectEvent((): void => {
+    const linked = commentNumberOf(globalThis.location.hash.slice(1));
+    const comment = [...pins, ...passages].find(({ number }) => number === linked);
+    if (comment !== undefined) showNote(comment.id);
+  });
+  useEffect(() => {
+    const onHashChange = (): void => goToComment();
+    // the browser says it cannot flush from inside of an effect
+    const frame = requestAnimationFrame(onHashChange);
+    globalThis.addEventListener('hashchange', onHashChange);
+    return (): void => {
+      cancelAnimationFrame(frame);
+      globalThis.removeEventListener('hashchange', onHashChange);
+    };
   }, []);
 };
