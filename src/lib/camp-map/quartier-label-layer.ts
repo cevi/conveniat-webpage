@@ -25,14 +25,14 @@ const withAnimal = <T>(under: T, alone: T): ExpressionSpecification => [
 
 /** What is named on the areas: every Quartier with its house, in the middle of its area. */
 export const quartierLabelsOf = (
-  areas: readonly Pick<CampMapAnnotationPolygon, 'geometry' | 'quartier'>[],
-): { quartier: MapQuartier; house: QuartierHouse; position: [number, number] }[] =>
-  areas.flatMap(({ quartier, geometry }) => {
+  areas: readonly Pick<CampMapAnnotationPolygon, 'id' | 'geometry' | 'quartier'>[],
+): { id: string; quartier: MapQuartier; house: QuartierHouse; position: [number, number] }[] =>
+  areas.flatMap(({ id, quartier, geometry }) => {
     const house = houseOfArea({ quartier });
     if (quartier === undefined || house === undefined || geometry.coordinates.length === 0) {
       return [];
     }
-    return [{ quartier, house, position: centreOfArea(geometry.coordinates) }];
+    return [{ id, quartier, house, position: centreOfArea(geometry.coordinates) }];
   });
 
 /** The colour the name of a Quartier is written in. */

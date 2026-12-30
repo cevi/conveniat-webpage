@@ -5,15 +5,16 @@ import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import { MapCornerButtons } from '@/features/map/components/map-corner-buttons';
 import { MapFilterChip } from '@/features/map/components/map-filter-chip';
 import { MapLocateNotice } from '@/features/map/components/map-locate-notice';
+import { MapSearchList } from '@/features/map/components/map-search-list';
 import { useFitToSearchResults } from '@/features/map/hooks/use-fit-to-search-results';
 import {
   type LocateState,
   useLocateControl,
   useLocateOnArrival,
 } from '@/features/map/hooks/use-locate-control';
-import type { CampMapAnnotationPoint, CampMapAnnotationPolygon } from '@/features/map/types/types';
+import type { CampMapAnnotationPolygon } from '@/features/map/types/types';
 import { MAP_SEARCH_ATTRIBUTE } from '@/features/map/utils/annotation-focus';
-import type { MapFilter, MapFilterId } from '@/features/map/utils/map-filters';
+import type { MapFilter, MapFilterId, MapPlace } from '@/features/map/utils/map-filters';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { recheckNetwork } from '@/hooks/use-online-status';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -94,18 +95,20 @@ interface StatusAction {
 const FloatingStatus: React.FC<{
   message: string | undefined;
   action?: StatusAction | undefined;
-}> = ({ message, action }) => (
+  /** only for a screen reader, where the page shows the same in another way */
+  isSpokenOnly?: boolean;
+}> = ({ message, action, isSpokenOnly = false }) => (
   <div
     className={cn(
       'pointer-events-auto mx-[16px] mt-[4px] flex min-h-[36px] w-fit max-w-[calc(100%-32px)] items-center gap-[8px] rounded-[18px] px-[14px] text-[13px] font-semibold text-green-900',
       floatingClassName,
-      message === undefined && 'sr-only',
+      (message === undefined || isSpokenOnly) && 'sr-only',
     )}
   >
     <p role="status" className="min-w-0 py-[8px] leading-[20px] [overflow-wrap:anywhere]">
       {message}
     </p>
-    {message !== undefined && action !== undefined && (
+    {message !== undefined && action !== undefined && !isSpokenOnly && (
       <>
         <span aria-hidden="true" className="text-green-300">
           ·
@@ -149,16 +152,43 @@ const useSearchBottomVariable = (): React.RefObject<HTMLDivElement | null> => {
   return reference;
 };
 
+/** Takes the focus off the search field, which puts the keyboard of a phone away. */
+const closeKeyboard = (): void => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+};
+
+/** The arrow keys walk from the search field through the list under it and back. */
+const moveThroughList = (event: React.KeyboardEvent<HTMLElement>): void => {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('input, li > button')];
+  const position = event.target instanceof HTMLElement ? stops.indexOf(event.target) : -1;
+  const next = stops[position + (event.key === 'ArrowDown' ? 1 : -1)];
+  if (position === -1 || next === undefined) return;
+  event.preventDefault();
+  next.focus();
+};
+
 /**
  * Over the map: the search for a place or a Quartier, the filters under it, and the buttons in
- * the corner. The map moves to what the search or a filter finds. A filter says how many places
- * it found, a search that finds nothing says so, and both offer the way back. Places that could
- * not be loaded are said as well: a map without them would look like a camp without any.
+ * the corner. While the user types, the places found stand in a list and the map stays where it
+ * is. It moves once: to the place chosen from the list, to all of them, or to what a filter
+ * finds. A filter says how many places it found, a search that finds nothing says so, and both
+ * offer the way back. Places that could not be loaded are said as well: a map without them would
+ * look like a camp without any.
  */
 export const MapSearchRow: React.FC<{
   value: string;
   onSearch: (searchTerm: string) => void;
-  results: readonly (CampMapAnnotationPoint | CampMapAnnotationPolygon)[];
+  /** what the search and the filter leave of the places, the best match first */
+  results: readonly MapPlace[];
+  /** the areas of the whole map, to tell a Quartierplatz */
+  areas: readonly CampMapAnnotationPolygon[];
+  /** the user is typing: the results are listed, not yet shown on the map */
+  isListOpen: boolean;
+  onChoose: (place: MapPlace) => void;
+  /** the search whose results the map shows, all of them */
+  shownTerm: string;
+  onShowAll: () => void;
   /** the query of the places on the map, all of which the search looks through */
   placesQuery: UnavailableQuery;
   filters: readonly MapFilter[];
@@ -174,6 +204,11 @@ export const MapSearchRow: React.FC<{
   value,
   onSearch,
   results,
+  areas,
+  isListOpen,
+  onChoose,
+  shownTerm,
+  onShowAll,
   placesQuery,
   filters,
   activeFilter,
@@ -189,13 +224,21 @@ export const MapSearchRow: React.FC<{
   if (locateState === 'searching' && dismissedState !== undefined) setDismissedState(undefined);
   const reference = useSearchBottomVariable();
   useLocateOnArrival(tryLocate);
-  useFitToSearchResults(value, results, activeFilter);
+  useFitToSearchResults(shownTerm, results, activeFilter);
 
   const term = value.trim();
   const placesAvailability = queryAvailability(placesQuery);
-  const resetFilter: StatusAction = { label: resetLabel[locale], onClick: (): void => onFilter() };
+  // takes away whatever narrows the places, the search and the filter together
+  const startOver: StatusAction = {
+    label: (activeFilter === undefined ? clearSearchLabel : resetLabel)[locale],
+    onClick: (): void => {
+      if (term !== '') onSearch('');
+      if (activeFilter !== undefined) onFilter();
+    },
+  };
+  const isListed = isListOpen && results.length > 0;
   let message: string | undefined;
-  let action = resetFilter;
+  let action = startOver;
   if (isUnavailable(placesAvailability)) {
     const isOffline = placesAvailability === 'offline';
     message = (isOffline ? placesOfflineLabel : placesLoadFailedLabel)[locale];
@@ -209,22 +252,21 @@ export const MapSearchRow: React.FC<{
     };
   } else if (placesAvailability === 'ready' && term !== '' && results.length === 0) {
     message = noResultsLabel[locale].replace('{{term}}', () => term);
-    action =
-      activeFilter === undefined
-        ? { label: clearSearchLabel[locale], onClick: (): void => onSearch('') }
-        : {
-            label: resetLabel[locale],
-            onClick: (): void => {
-              onSearch('');
-              onFilter();
-            },
-          };
-  } else if (activeFilter !== undefined) {
+  } else if (isListed || shownTerm !== '' || activeFilter !== undefined) {
     message =
       results.length === 1
         ? onePlaceLabel[locale]
         : placesLabel[locale].replace('{{count}}', String(results.length));
   }
+
+  const choose = (place: MapPlace): void => {
+    closeKeyboard();
+    onChoose(place);
+  };
+  const showAll = (): void => {
+    closeKeyboard();
+    onShowAll();
+  };
 
   return (
     <>
@@ -238,21 +280,34 @@ export const MapSearchRow: React.FC<{
       <div
         ref={reference}
         {...{ [MAP_SEARCH_ATTRIBUTE]: '' }}
+        onKeyDown={moveThroughList}
         className="pointer-events-none absolute top-[calc(12px+var(--app-logo-overhang,0px))] right-0 left-0 z-50 xl:right-auto xl:z-[111] xl:w-[380px]"
       >
         {/* the app's search, white with a line as on the grey page, floating over the map */}
-        <AppSearchBar
-          onPage
-          placeholder={searchLabel[locale]}
-          value={value}
-          onChange={(event) => onSearch(event.target.value)}
-          onClear={() => onSearch('')}
-          className={cn(
-            'pointer-events-auto mx-[16px]',
-            floatingClassName,
-            isOnPanel && 'xl:bg-quiet xl:border-transparent xl:shadow-none',
-          )}
-        />
+        <form
+          role="search"
+          autoComplete="off"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const [first] = results;
+            if (!isListed || first === undefined) closeKeyboard();
+            else if (results.length === 1) choose(first);
+            else showAll();
+          }}
+        >
+          <AppSearchBar
+            onPage
+            placeholder={searchLabel[locale]}
+            value={value}
+            onChange={(event) => onSearch(event.target.value)}
+            onClear={() => onSearch('')}
+            className={cn(
+              'pointer-events-auto mx-[16px]',
+              floatingClassName,
+              isOnPanel && 'xl:bg-quiet xl:border-transparent xl:shadow-none',
+            )}
+          />
+        </form>
         <div
           role="group"
           aria-label={filtersLabel[locale]}
@@ -272,7 +327,7 @@ export const MapSearchRow: React.FC<{
           ))}
           {extraChips}
         </div>
-        <FloatingStatus message={message} action={action} />
+        <FloatingStatus message={message} action={action} isSpokenOnly={isListed} />
         <div role="status" className="pointer-events-auto mx-[16px]">
           {locateState !== dismissedState && (
             <MapLocateNotice
@@ -282,6 +337,16 @@ export const MapSearchRow: React.FC<{
             />
           )}
         </div>
+        {isListed && (
+          <MapSearchList
+            places={results}
+            term={term}
+            areas={areas}
+            locale={locale}
+            onChoose={choose}
+            onShowAll={showAll}
+          />
+        )}
       </div>
       <MapCornerButtons
         locate={() => {

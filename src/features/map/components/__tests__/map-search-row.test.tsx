@@ -15,8 +15,9 @@ import type { UnavailableQuery } from '@/components/ui/query-unavailable';
 import { MapSearchRow } from '@/features/map/components/map-search-row';
 import { useMapFilter } from '@/features/map/hooks/use-map-filter';
 import type { CampMapAnnotationPoint } from '@/features/map/types/types';
+import type { MapPlace } from '@/features/map/utils/map-filters';
 import { matchesFilter, matchesSearch } from '@/features/map/utils/map-filters';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type React from 'react';
 import { useState } from 'react';
 
@@ -55,13 +56,29 @@ const Karte: React.FC<{
   extraChips?: React.ReactNode;
   loadedPlaces?: CampMapAnnotationPoint[];
   placesQuery?: UnavailableQuery;
-}> = ({ starred = new Set<string>(), extraChips, loadedPlaces = places, placesQuery = loaded }) => {
+  onChoose?: (place: MapPlace) => void;
+}> = ({
+  starred = new Set<string>(),
+  extraChips,
+  loadedPlaces = places,
+  placesQuery = loaded,
+  onChoose = jest.fn(),
+}) => {
   const [term, setTerm] = useState('');
+  const [isShown, setIsShown] = useState(false);
   const { filters, activeFilter, setActiveFilter } = useMapFilter(loadedPlaces, starred);
   return (
     <MapSearchRow
       value={term}
-      onSearch={setTerm}
+      onSearch={(next) => {
+        setTerm(next);
+        setIsShown(false);
+      }}
+      areas={[]}
+      isListOpen={term !== '' && !isShown}
+      onChoose={onChoose}
+      shownTerm={isShown ? term : ''}
+      onShowAll={() => setIsShown(true)}
       results={loadedPlaces.filter(
         (place) => matchesFilter(place, activeFilter, starred) && matchesSearch(place, term),
       )}
@@ -80,6 +97,12 @@ const search = (term: string): void => {
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: term } });
 };
 
+const rows = (): (string | null)[] =>
+  within(screen.getByRole('list', { name: 'Gefundene Orte' }))
+    .getAllByRole('button')
+    .map((row) => row.textContent);
+const submit = (): boolean => fireEvent.submit(screen.getByRole('search'));
+
 describe('MapSearchRow', () => {
   it('says how many places a filter found, until a second tap takes it away', () => {
     render(<Karte />);
@@ -96,6 +119,64 @@ describe('MapSearchRow', () => {
     fireEvent.click(chip('Info'));
     expect(chip('Info')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByText('1 Ort')).not.toBeInTheDocument();
+  });
+
+  describe('while typing', () => {
+    it('lists what it finds, and says how many to a screen reader', () => {
+      render(<Karte />);
+      search('wc');
+      expect(rows()).toEqual(['Alle 2 auf der Karte zeigen', 'WC 1', 'WC 2']);
+      expect(screen.getByText('2 Orte')).toHaveAttribute('role', 'status');
+
+      search('');
+      expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    });
+
+    it('chooses a place with a tap, and the only one with Enter', () => {
+      const onChoose = jest.fn();
+      render(<Karte onChoose={onChoose} />);
+      search('wc');
+      fireEvent.click(screen.getByRole('button', { name: 'WC 2' }));
+      expect(onChoose).toHaveBeenLastCalledWith(places[1]);
+
+      search('info');
+      submit();
+      expect(onChoose).toHaveBeenLastCalledWith(places[2]);
+    });
+
+    it('shows all of them with Enter, with the way back', () => {
+      render(<Karte />);
+      search('wc');
+      submit();
+      expect(screen.queryByRole('list')).not.toBeInTheDocument();
+      expect(screen.getByText('2 Orte')).toBeInTheDocument();
+
+      fireEvent.click(chip('Suche löschen'));
+      expect(screen.getByRole('searchbox')).toHaveValue('');
+      expect(screen.queryByText('2 Orte')).not.toBeInTheDocument();
+    });
+
+    it('walks through the list with the arrow keys, and back to the field', () => {
+      render(<Karte />);
+      search('wc');
+      const field = screen.getByRole('searchbox');
+      field.focus();
+      fireEvent.keyDown(field, { key: 'ArrowDown' });
+      expect(document.activeElement).toHaveTextContent('Alle 2 auf der Karte zeigen');
+      fireEvent.keyDown(document.activeElement ?? field, { key: 'ArrowDown' });
+      expect(document.activeElement).toHaveTextContent('WC 1');
+      fireEvent.keyDown(document.activeElement ?? field, { key: 'ArrowUp' });
+      fireEvent.keyDown(document.activeElement ?? field, { key: 'ArrowUp' });
+      expect(document.activeElement).toBe(field);
+    });
+
+    it('keeps the list short when a letter finds the whole camp', () => {
+      const many = Array.from({ length: 60 }, (_, index) => marker(`Zelt ${index + 1}`, 'Tent'));
+      render(<Karte loadedPlaces={many} />);
+      search('z');
+      expect(rows()[0]).toBe('Alle 60 auf der Karte zeigen');
+      expect(rows()).toHaveLength(21);
+    });
   });
 
   it('brings a chosen chip into sight, which its cross made wider', () => {

@@ -4,7 +4,8 @@ import { quartierRufnameOf, shortQuartierName } from '@/utils/quartier-names';
 import type { LucideIcon } from 'lucide-react';
 import { BriefcaseMedical, GlassWater, Info, Recycle, Star, Toilet, Utensils } from 'lucide-react';
 
-type MapAnnotation = CampMapAnnotationPoint | CampMapAnnotationPolygon;
+/** Anything that has a name on the camp map: a pin or an area. */
+export type MapPlace = CampMapAnnotationPoint | CampMapAnnotationPolygon;
 
 export type MapFilterId =
   'wc' | 'water' | 'food' | 'recycling' | 'firstAid' | 'info' | 'favourites';
@@ -89,7 +90,7 @@ export const descriptionTextOf = (description: unknown): string =>
  * name, "Quartier 5 - Greif", "Greif" or "Q5", or by what its description says.
  */
 export const matchesSearch = (
-  annotation: Pick<MapAnnotation, 'title' | 'quartier' | 'description'>,
+  annotation: Pick<MapPlace, 'title' | 'quartier' | 'description'>,
   searchTerm: string,
 ): boolean => {
   const term = searchTerm.trim().toLowerCase();
@@ -102,12 +103,38 @@ export const matchesSearch = (
   return texts.some((text) => text.toLowerCase().includes(term));
 };
 
+/** What a place is called, an area of a Quartier by the full name of the Quartier. */
+export const placeNameOf = (place: Pick<MapPlace, 'title' | 'quartier'>): string =>
+  place.quartier?.name ?? place.title;
+
+/**
+ * The places a search found in the order of a list: names that start with the term, names with a
+ * word that starts with it, names that contain it, then what only the description mentions.
+ */
+export const rankPlaces = <T extends Pick<MapPlace, 'title' | 'quartier'>>(
+  places: readonly T[],
+  searchTerm: string,
+): T[] => {
+  const term = searchTerm.trim().toLowerCase();
+  const rankOf = (place: T): number => {
+    const name = placeNameOf(place).toLowerCase();
+    if (name.startsWith(term)) return 0;
+    if (name.split(/[\s-]+/).some((word) => word.startsWith(term))) return 1;
+    return name.includes(term) ? 2 : 3;
+  };
+  return places.toSorted((a, b) => {
+    const byRank = rankOf(a) - rankOf(b);
+    if (byRank !== 0) return byRank;
+    return placeNameOf(a).localeCompare(placeNameOf(b), 'de', { numeric: true });
+  });
+};
+
 /**
  * Whether a place belongs to a filter. A category is about markers: an area carries an icon as
  * well, which the map never shows. A favourite can be either.
  */
 export const matchesFilter = (
-  annotation: MapAnnotation,
+  annotation: MapPlace,
   filterId: MapFilterId | undefined,
   starredEntries: ReadonlySet<string>,
 ): boolean => {
@@ -121,7 +148,7 @@ export const matchesFilter = (
 
 /** The filters that find at least one of these places. */
 export const availableFiltersOf = (
-  annotations: readonly MapAnnotation[],
+  annotations: readonly MapPlace[],
   starredEntries: ReadonlySet<string>,
 ): MapFilter[] =>
   MAP_FILTERS.filter((filter) =>

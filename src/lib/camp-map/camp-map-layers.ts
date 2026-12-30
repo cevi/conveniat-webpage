@@ -14,6 +14,7 @@ export const QUARTIER_LABELS_LAYER_ID = 'quartier-labels-layer';
 export const HOME_NAME_LAYER_ID = 'home-quartier-name-layer';
 export const HOME_LABEL_LAYER_ID = 'home-quartier-label-layer';
 export const LANDMARK_PINS_LAYER_ID = 'annotation-points-landmark-layer';
+export const FOUND_PINS_LAYER_ID = 'annotation-points-found-layer';
 
 /**
  * The `icon-size` of the pins and the sign. At exactly 1 MapLibre draws an icon without smoothing,
@@ -40,6 +41,7 @@ export const CAMP_LAYER_ORDER: readonly string[] = [
   HOME_NAME_LAYER_ID,
   HOME_LABEL_LAYER_ID,
   LANDMARK_PINS_LAYER_ID,
+  FOUND_PINS_LAYER_ID,
 ];
 
 /** The layers a place can be opened from by tapping its pin or its name. */
@@ -48,6 +50,7 @@ export const PIN_LAYER_IDS: readonly string[] = [
   CLOSE_UP_PINS_LAYER_ID,
   LANDMARK_LABELS_LAYER_ID,
   LANDMARK_PINS_LAYER_ID,
+  FOUND_PINS_LAYER_ID,
 ];
 
 /**

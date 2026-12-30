@@ -16,7 +16,11 @@ jest.mock('@/lib/camp-map/camp-map-images', () => ({
 import { MapContextProvider } from '@/features/map/components/maplibre-renderer/map-context-provider';
 import { useAnnotationPointMarkers } from '@/features/map/hooks/use-annotation-point-markers';
 import type { CampMapAnnotationPoint } from '@/features/map/types/types';
-import { OVERVIEW_PINS_LAYER_ID } from '@/lib/camp-map/camp-map-layers';
+import {
+  CLOSE_UP_PINS_LAYER_ID,
+  LANDMARK_PINS_LAYER_ID,
+  OVERVIEW_PINS_LAYER_ID,
+} from '@/lib/camp-map/camp-map-layers';
 import { act, renderHook } from '@testing-library/react';
 import type { Map as MapLibre } from 'maplibre-gl';
 import type React from 'react';
@@ -26,6 +30,7 @@ const fakeMap = (): {
   map: MapLibre;
   drawsOnOverview: (tier: string) => boolean;
   layoutOf: (layerId: string) => Record<string, unknown>;
+  paintOf: (layerId: string, property: string) => unknown;
   pins: () => Record<string, unknown>[];
   tapPin: (id: string) => void;
   zoomTo: (zoom: number) => void;
@@ -36,6 +41,7 @@ const fakeMap = (): {
   const listeners = new Map<string, (event: unknown) => void>();
   const easeTo = jest.fn();
   const sources = new Map<string, { setData: (next: GeoJSON.FeatureCollection) => void }>();
+  const paint = new Map<string, unknown>();
   const layers = new Map<string, { filter: unknown; layout: Record<string, unknown> }>();
   const map = {
     isStyleLoaded: (): boolean => true,
@@ -60,6 +66,9 @@ const fakeMap = (): {
       const layer = layers.get(id);
       if (layer !== undefined) layer.layout[property] = value;
     },
+    setPaintProperty: (id: string, property: string, value: unknown): void => {
+      paint.set(`${id}/${property}`, value);
+    },
     on: (type: string, _layers: string[], listener: (event: unknown) => void): unknown =>
       listeners.set(type, listener),
     off: jest.fn(),
@@ -73,6 +82,7 @@ const fakeMap = (): {
     drawsOnOverview: (tier) =>
       JSON.stringify(layers.get(OVERVIEW_PINS_LAYER_ID)?.filter).includes(`"${tier}"`),
     layoutOf: (id) => layers.get(id)?.layout ?? {},
+    paintOf: (id, property) => paint.get(`${id}/${property}`),
     pins: () => (data?.features ?? []).map(({ properties }) => properties ?? {}),
     tapPin: (id): void =>
       listeners.get('click')?.({
@@ -131,6 +141,47 @@ describe('useAnnotationPointMarkers', () => {
     await act(async () => {});
     expect(drawsOnOverview('minor')).toBe(false);
     expect(layoutOf(OVERVIEW_PINS_LAYER_ID)['icon-overlap']).toBe('never');
+  });
+
+  it('keeps every pin while typing: strong what is found, faint the rest, the Notfall never', async () => {
+    const { map, pins, paintOf } = fakeMap();
+    const typedFirst: { foundIds: ReadonlySet<string> | undefined } = {
+      foundIds: new Set(['wc-2']),
+    };
+    const { rerender } = renderHook(
+      ({ foundIds }: typeof typedFirst) =>
+        useAnnotationPointMarkers(toiletsAtOneSpot, undefined, jest.fn(), {
+          areas: noAreas,
+          runningPlaceIds: nothingRuns,
+          foundIds,
+        }),
+      {
+        wrapper: ({ children }: { children: React.ReactNode }): React.ReactNode => (
+          <MapContextProvider map={map}>{children}</MapContextProvider>
+        ),
+        initialProps: typedFirst,
+      },
+    );
+    await act(async () => {});
+    expect(Object.fromEntries(pins().map(({ id, tier }) => [id, tier]))).toEqual({
+      'wc-1': 'minor',
+      'wc-2': 'found',
+      'wc-3': 'minor',
+    });
+    expect(paintOf(CLOSE_UP_PINS_LAYER_ID, 'icon-opacity')).toBeLessThan(0.5);
+    expect(paintOf(CLOSE_UP_PINS_LAYER_ID, 'icon-opacity')).toBeGreaterThan(0.2);
+    expect(paintOf(LANDMARK_PINS_LAYER_ID, 'icon-opacity')).toEqual([
+      'case',
+      ['==', ['get', 'tier'], 'emergency'],
+      1,
+      expect.any(Number),
+    ]);
+
+    rerender({ foundIds: undefined });
+    await act(async () => {});
+    expect(pins().every(({ tier }) => tier === 'minor')).toBe(true);
+    expect(paintOf(CLOSE_UP_PINS_LAYER_ID, 'icon-opacity')).toBe(1);
+    expect(paintOf(LANDMARK_PINS_LAYER_ID, 'icon-opacity')).toBe(1);
   });
 
   it('counts the places at one spot while they are searched for, and a tap shows them apart', async () => {

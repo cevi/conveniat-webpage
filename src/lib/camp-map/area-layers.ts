@@ -6,7 +6,12 @@ import {
 import { getMarkerLabelColor } from '@/lib/camp-map/marker-label-color';
 import { areaColorOf, centreOfArea, houseOfArea, ringOfArea } from '@/lib/camp-map/quartier-areas';
 import type { CampMapAnnotationPolygon } from '@/types/camp-map';
-import type { ExpressionSpecification, FilterSpecification, LayerSpecification } from 'maplibre-gl';
+import type {
+  ExpressionFilterSpecification,
+  ExpressionSpecification,
+  FilterSpecification,
+  LayerSpecification,
+} from 'maplibre-gl';
 
 /*
 The layers of the areas and their data, apart from the hook that puts them on a map: the server
@@ -24,7 +29,7 @@ const LABEL_RANK: Record<CampMapAnnotationPolygon['importance'], number> = {
 };
 
 /** Shows the less important areas only once the map is zoomed in. */
-const IMPORTANCE_FILTER: FilterSpecification = [
+const IMPORTANCE_FILTER: ExpressionFilterSpecification = [
   'any',
   ['==', ['get', 'importance'], 'high'],
   ['all', ['==', ['get', 'importance'], 'medium'], ['>=', ['zoom'], 14]],
@@ -43,9 +48,18 @@ export const areaFillOpacity = (strength: number): ExpressionSpecification => [
   0.1 * strength,
 ];
 
-/** @param showAllZoomLevels draws the less important areas on the overview as well */
-export const areaFilter = (showAllZoomLevels: boolean): FilterSpecification =>
-  showAllZoomLevels ? true : IMPORTANCE_FILTER;
+/**
+ * @param showAllZoomLevels draws the less important areas on the overview as well
+ * @param shownIds these areas are on the overview whatever their importance
+ */
+export const areaFilter = (
+  showAllZoomLevels: boolean,
+  shownIds: ReadonlySet<string> = new Set(),
+): FilterSpecification => {
+  if (showAllZoomLevels) return true;
+  if (shownIds.size === 0) return IMPORTANCE_FILTER;
+  return ['any', ['in', ['get', 'id'], ['literal', [...shownIds]]], IMPORTANCE_FILTER];
+};
 
 type AreaToDraw = Pick<
   CampMapAnnotationPolygon,
@@ -93,6 +107,7 @@ export const buildAreaLabelCollection = (
     .map((annotation) => ({
       type: 'Feature',
       properties: {
+        id: annotation.id,
         title: annotation.title,
         importance: annotation.importance,
         rank: LABEL_RANK[annotation.importance],
@@ -104,9 +119,13 @@ export const buildAreaLabelCollection = (
 /**
  * The layers of the areas, from the bottom to the top.
  * @param showAllZoomLevels draws the less important areas on the overview as well
+ * @param shownIds these areas are on the overview whatever their importance
  */
-export const areaLayers = (showAllZoomLevels: boolean): LayerSpecification[] => {
-  const filter = areaFilter(showAllZoomLevels);
+export const areaLayers = (
+  showAllZoomLevels: boolean,
+  shownIds?: ReadonlySet<string>,
+): LayerSpecification[] => {
+  const filter = areaFilter(showAllZoomLevels, shownIds);
   return [
     {
       id: AREA_FILL_LAYER_ID,

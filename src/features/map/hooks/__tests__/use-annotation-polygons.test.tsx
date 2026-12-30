@@ -188,6 +188,30 @@ describe('useAnnotationPolygons', () => {
     expect(paint.get('polygon-labels-layer/text-opacity')).toBe(1);
   });
 
+  it('fades every area the search is not about, and shows the others on the overview', () => {
+    const { map, sources, paint, filterOf } = fakeMap();
+    const wrapper = ({ children }: { children: React.ReactNode }): React.ReactNode => (
+      <MapContextProvider map={map}>{children}</MapContextProvider>
+    );
+    const areas = [area('Bar'), { ...area('Kirche'), id: 'area-2' }];
+    const isFound = ['in', ['get', 'id'], ['literal', ['area-2']]];
+    renderHook(({ foundIds }) => useAnnotationPolygons(areas, undefined, jest.fn(), { foundIds }), {
+      wrapper,
+      initialProps: { foundIds: new Set(['area-2']) },
+    });
+
+    expect(titlesIn(sources.get('all-polygons-source'))).toEqual(['Bar', 'Kirche']);
+    expect(paint.get('all-polygons-outline-layer/line-opacity')).toEqual([
+      'case',
+      isFound,
+      1,
+      expect.any(Number),
+    ]);
+    expect(filterOf('all-polygons-fill-layer')).toEqual(expect.arrayContaining(['any', isFound]));
+    // the names are features of their own, found by the same id
+    expect(featuresIn(sources.get('polygon-labels-source'))[1]?.properties['id']).toBe('area-2');
+  });
+
   it('draws areas of low importance at every zoom level once they were searched for', () => {
     const { map, filterOf } = fakeMap();
     const wrapper = ({ children }: { children: React.ReactNode }): React.ReactNode => (
