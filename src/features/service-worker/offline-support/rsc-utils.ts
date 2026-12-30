@@ -129,8 +129,24 @@ export function sanitizeRscResponse(response: Response): Response {
   });
 }
 
+const rscHash = (url: string): string => new URL(url).searchParams.get('_rsc') ?? '';
+
+/**
+ * Whether a cached RSC response has all the segments a request needs.
+ *
+ * The router sends its state along, and the answer holds only the segments missing in that state.
+ * `_rsc` is a hash of the state, so an answer fits a request with the same hash. The offline
+ * download sends no state and stores the whole page under an `_rsc` without a value, which fits
+ * any request. From any other answer segments are missing: the router asks for them without end,
+ * and the tap seems to do nothing.
+ */
+const hasNeededSegments = (cached: Request, requestedUrl: string): boolean =>
+  ['', rscHash(requestedUrl)].includes(rscHash(cached.url));
+
 /**
  * Robustly attempts to find a cached RSC response using O(1) lookups and fallback matching.
+ *
+ * Without a match the router loads the page as a document.
  *
  * With `clientDeploymentId`, the `x-deployment-id` the page sent, an entry another build wrote is
  * no match. The router reads a payload before it compares builds, and reading it runs the chunks
@@ -171,7 +187,8 @@ export async function matchCachedRsc(
   if (cleanRscMatch) return cleanRscMatch;
 
   // 4. Exact Pathname Match across cached keys
-  const keys = await rscCache.keys();
+  const cachedKeys = await rscCache.keys();
+  const keys = cachedKeys.filter((request) => hasNeededSegments(request, originalUrl));
   const matchingKey = keys.find((request) => {
     const keyPath = getCleanAppPath(new URL(request.url).pathname);
     return keyPath === cleanPath;

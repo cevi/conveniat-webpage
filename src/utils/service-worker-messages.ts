@@ -12,6 +12,8 @@ export const ServiceWorkerMessages = {
   /** Page to worker: `{ locale }`, the language the reader chose for the app. */
   KEEP_PAGES_IN_LANGUAGE: 'KEEP_PAGES_IN_LANGUAGE',
   CLEAR_PERSONAL_CACHES: 'CLEAR_PERSONAL_CACHES',
+  /** Page to worker: `{ locale }`, keep the programme for offline use. */
+  SAVE_PROGRAMME: 'SAVE_PROGRAMME',
   /** Worker to page: `{ reachable }`. Page to worker: a request for the current state. */
   NETWORK_STATUS: 'NETWORK_STATUS',
   /** Worker to page: `{ serverBuild }`. Page to worker: a request for the build it last saw. */

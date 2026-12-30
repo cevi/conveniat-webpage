@@ -84,6 +84,9 @@ test.describe('Offline Schedule Details', () => {
     await waitForPersisted(page, 'schedule.getScheduleEntries');
     const savedPages = await page.evaluate(async () => {
       const pages = await caches.open('pages-cache-v1');
+      // the app saves the list by itself; here its save has failed
+      await pages.delete('/app/schedule');
+      await caches.delete('next-rsc-cache-v1');
       const saved = await pages.keys();
       return saved.map(({ url }) => new URL(url)).map(({ pathname, search }) => pathname + search);
     });

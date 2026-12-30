@@ -32,6 +32,9 @@ export const CACHE_NAMES = {
  */
 export const OFFLINE_ENABLED_FLAG = '/offline-enabled';
 
+/** Key in the `OFFLINE_STATUS` cache with the build and language the programme was saved in. */
+export const PROGRAMME_SAVED_FLAG = '/programme-saved';
+
 /** Key in the `OFFLINE_STATUS` cache with the build that last pruned the static files. */
 export const STATIC_FILES_PRUNED_FLAG = '/static-files-pruned';
 
