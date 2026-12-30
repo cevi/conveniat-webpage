@@ -67,6 +67,8 @@ const startOffline = async (context: BrowserContext): Promise<Page> => {
 };
 
 const readProgramme = async (page: Page): Promise<void> => {
+  // Home shows the entry as well
+  await page.waitForURL((url) => url.pathname === '/app/schedule');
   const entry = page.getByRole('link', { name: scheduleEntry.title });
   await expect(entry).toBeVisible();
   await entry.click();
