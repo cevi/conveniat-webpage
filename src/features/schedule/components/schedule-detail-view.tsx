@@ -127,8 +127,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
 
   // 2. Also check the schedule list cache from tRPC (direct cache read + query hook)
   // eslint-disable-next-line unicorn/no-useless-undefined
-  const listQuery = useQuery(trpc.schedule.getScheduleEntries.queryOptions(undefined));
-  const { data: scheduleList } = listQuery;
+  const { data: scheduleList } = useQuery(trpc.schedule.getScheduleEntries.queryOptions(undefined));
   const trpcDirectEntries = queryClient.getQueryData(trpc.schedule.getScheduleEntries.queryKey());
   const allEntries = scheduleList ?? trpcDirectEntries ?? localEntries;
 
@@ -179,9 +178,10 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       (cachedEntry as unknown as CampScheduleEntry | undefined));
 
   // The list and the block are fetched apart, so a cancellation or its undoing can be in one of
-  // the two only. The newer answer knows.
-  const isListNewer = listQuery.dataUpdatedAt > entryQuery.dataUpdatedAt;
-  const newestEntry = (isListNewer ? listCachedEntry : undefined) ?? entry;
+  // the two only. The copy saved last knows. When it arrived says nothing: the server answers
+  // with its cached list once more after an edit.
+  const isListNewer = (listCachedEntry?.updatedAt ?? '') > (entry?.updatedAt ?? '');
+  const newestEntry = isListNewer ? listCachedEntry : entry;
   const isOff = newestEntry !== undefined && isCancelled(newestEntry);
 
   const ageText = useProgrammeAgeText(locale, id);

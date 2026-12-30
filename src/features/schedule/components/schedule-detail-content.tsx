@@ -117,7 +117,7 @@ interface CourseStatus {
 
 interface ScheduleDetailContentProperties {
   entry: CampScheduleEntry;
-  /** the block was cancelled, by the newest answer the page has */
+  /** the block was cancelled, by the newest copy the page has */
   isOff?: boolean;
   locale: Locale;
   isEditing?: boolean;
