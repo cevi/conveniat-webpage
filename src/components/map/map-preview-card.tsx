@@ -6,6 +6,7 @@ import { QuartierDot } from '@/components/quartier/quartier-badge';
 import { useIsOnScreen } from '@/hooks/use-is-on-screen';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import type { QuartierLabel } from '@/utils/quartier-names';
+import { cn } from '@/utils/tailwindcss-override';
 import { ChevronRight } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -70,6 +71,7 @@ interface MapPreviewCardProperties {
   children?: React.ReactNode;
   /** Shown in place of the whole card when this device cannot draw a map. */
   unavailableFallback?: React.ReactNode;
+  className?: string | undefined;
 }
 
 /**
@@ -88,6 +90,7 @@ export const MapPreviewCard: React.FC<MapPreviewCardProperties> = ({
   quartier,
   children,
   unavailableFallback,
+  className,
 }) => {
   const strip = useRef<HTMLDivElement>(null);
   const isOnScreen = useIsOnScreen(strip);
@@ -98,7 +101,10 @@ export const MapPreviewCard: React.FC<MapPreviewCardProperties> = ({
     <Link
       href={href}
       draggable={false}
-      className="group border-line block w-full overflow-hidden rounded-[14px] border bg-white text-left outline-none"
+      className={cn(
+        'group border-line block w-full overflow-hidden rounded-[14px] border bg-white text-left outline-none',
+        className,
+      )}
     >
       <div ref={strip} className="bg-quiet relative h-[144px] w-full overflow-hidden">
         {map}
