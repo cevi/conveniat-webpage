@@ -8,10 +8,10 @@ import { FailedMessageActions } from '@/features/chat/components/chat-view/messa
 import { LocationMessage } from '@/features/chat/components/chat-view/message/location-message';
 import { MessageActionsSheet } from '@/features/chat/components/chat-view/message/message-actions-sheet';
 import {
-  bubbleColorClassName,
+  MessageBody,
   MessageBubble,
-  MessageBubbleContent,
   MessageRow,
+  messageBoxClassName,
 } from '@/features/chat/components/chat-view/message/message-bubble';
 import { MessageFrame } from '@/features/chat/components/chat-view/message/message-frame';
 import { ReactionBadge } from '@/features/chat/components/chat-view/message/message-reaction-menus';
@@ -310,35 +310,36 @@ export const MessageComponent: React.FC<MessageProperties> = ({
     setSwipeX(0);
   };
 
-  const renderMessageStatus = (): React.JSX.Element => {
+  const renderMessageStatus = (isOnBrand: boolean): React.JSX.Element => {
     if (!isCurrentUser) return <></>;
     if (message.isPendingOffline) {
       return (
         <span title={pendingOfflineText[locale]}>
-          <Clock className="ml-1 h-3.5 w-3.5 text-white/80" />
+          <Clock className="ml-1 h-3.5 w-3.5" />
         </span>
       );
     }
     if (message.sendFailed === true) {
-      return <AlertCircle className="ml-1 h-3.5 w-3.5 text-white" aria-hidden="true" />;
+      return <AlertCircle className="ml-1 h-3.5 w-3.5" aria-hidden="true" />;
     }
     if (message.status === MessageEventType.CREATED || message.status === ('CREATED' as unknown)) {
       return (
         <span title={sendingText[locale]}>
-          <Clock className="ml-1 h-3.5 w-3.5 text-white/80" />
+          <Clock className="ml-1 h-3.5 w-3.5" />
         </span>
       );
     }
+    const surface = isOnBrand ? 'brand' : 'white';
     // the ticks take the time's colour; read fills them instead of changing colour
     switch (message.status) {
       case MessageEventType.STORED: {
         return <Check className="ml-1 h-3.5 w-3.5" strokeWidth={2.5} />;
       }
       case MessageEventType.RECEIVED: {
-        return <DoubleCheck surface="brand" className="ml-1" />;
+        return <DoubleCheck surface={surface} className="ml-1" />;
       }
       case MessageEventType.READ: {
-        return <DoubleCheck read surface="brand" className="ml-1" />;
+        return <DoubleCheck read surface={surface} className="ml-1" />;
       }
 
       default: {
@@ -470,7 +471,7 @@ export const MessageComponent: React.FC<MessageProperties> = ({
         scrollToMessage(quotedMessageId);
       }}
       className={cn(
-        'relative mt-0.5 mb-2 block w-full cursor-pointer rounded-[8px] border-l-[3px] py-1.5 pr-2 pl-2.5 text-left transition-colors',
+        'relative mt-0.5 mb-2 block w-full cursor-pointer rounded-[8px] border-l-[3px] py-1.5 pr-2 pl-2.5 text-left transition-colors last:mb-0.5',
         // brand green on the white bubble; on the green one a white bar and white text,
         // both above 4.5:1 on the lightened green
         isCurrentUser
@@ -564,7 +565,7 @@ export const MessageComponent: React.FC<MessageProperties> = ({
             isLastInGroup={isLastInGroup}
             showMeta={showMeta}
             quote={quoteBlock}
-            status={renderMessageStatus()}
+            renderStatus={renderMessageStatus}
             isPressed={isPressing}
             aside={
               /* beside the bubble, towards the middle: the time where the bubble does not show
@@ -656,16 +657,15 @@ export const MessageComponent: React.FC<MessageProperties> = ({
             <div
               inert
               className={cn(
-                'max-h-[35dvh] max-w-[85%] min-w-[64px] overflow-hidden rounded-[16px] px-3.5 py-2 wrap-anywhere',
-                bubbleColorClassName(isCurrentUser, message.byTopicAdmin === true),
+                messageBoxClassName,
+                'max-h-[35dvh] max-w-[85%] overflow-hidden rounded-[16px]',
               )}
             >
-              <MessageBubbleContent
+              <MessageBody
                 message={message}
                 isCurrentUser={isCurrentUser}
                 locale={activeLocale}
                 quote={quoteBlock}
-                reserveMeta={false}
               />
             </div>
           }

@@ -464,6 +464,47 @@ describe('an announcement with a target', () => {
   });
 });
 
+/** The bubble of an own message. */
+const bubbleOf = (container: HTMLElement): Element | null =>
+  container.querySelector('.bg-conveniat-green');
+
+describe('where a card stands', () => {
+  it('is below the bubble and not in it', () => {
+    const { container } = renderText(`Wir treffen uns hier: ${linkTo(MARKER_ID)}`);
+
+    expect(bubbleOf(container)?.textContent).toContain('Wir treffen uns hier:');
+    expect(bubbleOf(container)?.contains(screen.getByRole('link'))).toBe(false);
+  });
+
+  it('is alone when the message is only the link', () => {
+    const { container } = renderText(linkTo(MARKER_ID));
+
+    expect(screen.getByRole('link', { name: /Infopoint/ })).toBeTruthy();
+    expect(bubbleOf(container)).toBeNull();
+  });
+
+  it('keeps the quote of a reply that is only a link, and the status off the brand green', () => {
+    const { container, rerender } = renderText('Hallo');
+    testTrpc.queryClient.setQueryData(
+      testTrpc.trpc.map.getMapAnnotations.queryKey({ locale: 'de' }),
+      annotations as never,
+    );
+    rerender(
+      <MessageBubble
+        message={messageOf({ text: linkTo(MARKER_ID) })}
+        isCurrentUser
+        locale="de"
+        showMeta
+        quote={<p>Wo seid ihr?</p>}
+        renderStatus={(isOnBrand) => (isOnBrand ? 'auf Grün' : 'unter der Karte')}
+      />,
+    );
+
+    expect(bubbleOf(container)?.textContent).toBe('Wo seid ihr?');
+    expect(container.textContent).toContain('unter der Karte');
+  });
+});
+
 describe('LocationMessage', () => {
   const location = messageOf({ location: { latitude: 46.5, longitude: 8.3 } }, 'LOCATION_MSG');
 

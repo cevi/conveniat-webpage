@@ -420,10 +420,10 @@ const TargetDetails: React.FC<{ target: KnownTarget; locale: Locale }> = ({
 const TargetRow: React.FC<{ target: KnownTarget; locale: Locale }> = ({ target, locale }) => {
   const content = <TargetDetails target={target} locale={locale} />;
   if (target.href === undefined) {
-    return <div className="bg-quiet flex min-h-14 items-center px-3 py-2.5">{content}</div>;
+    return <div className="bg-quiet flex min-h-14 items-center px-3.5 py-2.5">{content}</div>;
   }
   return (
-    <ListRow href={target.href} draggable={false} className="px-3">
+    <ListRow href={target.href} draggable={false} className="px-3.5">
       {content}
       <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
     </ListRow>
@@ -431,10 +431,14 @@ const TargetRow: React.FC<{ target: KnownTarget; locale: Locale }> = ({ target, 
 };
 
 /** One target with a picture of the map where its place is known; several as rows of one card. */
-const TargetCards: React.FC<{ targets: KnownTarget[]; locale: Locale }> = ({ targets, locale }) => {
+const TargetCards: React.FC<{
+  targets: KnownTarget[];
+  locale: Locale;
+  className?: string | undefined;
+}> = ({ targets, locale, className }) => {
   const [first] = targets;
   const rows = (
-    <Card divided>
+    <Card divided {...(className === undefined ? {} : { className })}>
       {targets.map((target) => (
         <TargetRow key={target.key} target={target} locale={locale} />
       ))}
@@ -455,6 +459,7 @@ const TargetCards: React.FC<{ targets: KnownTarget[]; locale: Locale }> = ({ tar
       locale={locale}
       // a block and a shift say all they have to without the map
       unavailableFallback={isPlace ? undefined : rows}
+      className={className}
     >
       {isPlace ? undefined : <TargetDetails target={first} locale={locale} />}
     </MapPreviewCard>
@@ -470,10 +475,14 @@ interface AppLinkContentProperties {
   /** When the announcement was sent. */
   sentAt?: Date;
   locale: Locale;
-  /** Draws the text, which is without the addresses that the cards below it show. */
-  renderText: (text: string, hasCards: boolean) => React.ReactNode;
-  /** The box of the cards, like how far they reach into the padding around the text. */
-  cardsClassName?: string;
+  /**
+   * Lays out the text and the cards. The text is without the addresses that the cards show, so it
+   * may be empty. `renderCards` is missing when there are none; it takes the look of the card.
+   */
+  children: (
+    text: string,
+    renderCards?: (cardClassName?: string) => React.ReactNode,
+  ) => React.ReactNode;
 }
 
 const LinkedText: React.FC<AppLinkContentProperties & { links: AppLink[] }> = ({
@@ -483,14 +492,13 @@ const LinkedText: React.FC<AppLinkContentProperties & { links: AppLink[] }> = ({
   forumPostId,
   sentAt,
   locale,
-  renderText,
-  cardsClassName,
+  children,
 }) => {
   const targets = [
     ...useKnownTargets(links, stored, sentAt, locale),
     ...useForumPostTarget(forumPostId, locale),
   ];
-  if (targets.length === 0) return <>{renderText(text, false)}</>;
+  if (targets.length === 0) return <>{children(text)}</>;
 
   const remainingText = replaceAppLinks(
     text,
@@ -498,31 +506,29 @@ const LinkedText: React.FC<AppLinkContentProperties & { links: AppLink[] }> = ({
   );
   return (
     <>
-      {remainingText !== '' && renderText(remainingText, true)}
-      <div
-        className={cn(remainingText !== '' && 'mt-2', cardsClassName)}
-        // the bubble would otherwise toggle its time
-        onClick={(event) => event.stopPropagation()}
-      >
-        <TargetCards targets={targets} locale={locale} />
-      </div>
+      {children(remainingText, (cardClassName) => (
+        // the message around it would otherwise toggle its time
+        <div onClick={(event) => event.stopPropagation()}>
+          <TargetCards targets={targets} locale={locale} className={cardClassName} />
+        </div>
+      ))}
     </>
   );
 };
 
 /**
- * A text with a card below it for the places, programme blocks and shifts it links to, and
+ * A text with a card for the places, programme blocks and shifts it links to, and
  * for what an announcement points to. A link whose target is not known, because it was deleted or
  * is not loaded, stays the link it is.
  */
 export const AppLinkContent: React.FC<AppLinkContentProperties> = (properties) => {
-  const { text, targets = [], forumPostId, renderText } = properties;
+  const { text, targets = [], forumPostId, children } = properties;
   const links = extractAppLinks(text);
   if (links.length === 0 && targets.length === 0 && forumPostId === undefined)
-    return <>{renderText(text, false)}</>;
+    return <>{children(text)}</>;
   return (
     // a card that fails leaves the text readable
-    <SafeErrorBoundary fallback={<>{renderText(text, false)}</>}>
+    <SafeErrorBoundary fallback={<>{children(text)}</>}>
       <LinkedText {...properties} links={links} />
     </SafeErrorBoundary>
   );

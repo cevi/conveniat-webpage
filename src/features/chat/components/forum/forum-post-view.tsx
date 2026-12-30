@@ -509,14 +509,18 @@ const PostHeader: React.FC<{
 
       {post.text !== '' && (
         <div>
-          <AppLinkContent
-            text={post.text}
-            locale={locale}
-            renderText={(text) => (
-              <p className="text-[15px] leading-[1.5] whitespace-pre-wrap text-green-900">{text}</p>
+          <AppLinkContent text={post.text} locale={locale}>
+            {(text, renderCards) => (
+              <div className="flex flex-col gap-2">
+                {text !== '' && (
+                  <p className="text-[15px] leading-[1.5] whitespace-pre-wrap text-green-900">
+                    {text}
+                  </p>
+                )}
+                {renderCards !== undefined && <div className="max-w-[340px]">{renderCards()}</div>}
+              </div>
             )}
-            cardsClassName="max-w-[340px]"
-          />
+          </AppLinkContent>
         </div>
       )}
 
