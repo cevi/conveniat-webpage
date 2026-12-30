@@ -123,7 +123,8 @@ const installFakeServer = async (context: BrowserContext): Promise<FakeServer> =
     const url = new URL(route.request().url());
     const procedures = decodeURIComponent(url.pathname.slice('/api/trpc/'.length)).split(',');
     const touchesMap = procedures.includes('map.getMapAnnotations');
-    const touchesSchedule = procedures.includes('schedule.getScheduleEntries');
+    const touchesSchedule =
+      procedures.includes('schedule.getScheduleEntries') || procedures.includes('schedule.getById');
     if (!touchesMap && !touchesSchedule) {
       await route.fallback();
       return;
@@ -146,6 +147,10 @@ const installFakeServer = async (context: BrowserContext): Promise<FakeServer> =
       }
       if (procedure === 'schedule.getScheduleEntries') {
         return { result: { data: { json: [createScheduleEntry()] } } };
+      }
+      // a wide screen opens a block beside the list, and the real server does not know this one
+      if (procedure === 'schedule.getById') {
+        return { result: { data: { json: createScheduleEntry() } } };
       }
       return body[index] ?? { result: { data: {} } };
     });
