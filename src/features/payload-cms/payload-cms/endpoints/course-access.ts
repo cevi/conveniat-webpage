@@ -24,3 +24,24 @@ export const courseCollectionOf = (
   typeof url === 'string' && url.includes('camp-schedule-entry')
     ? 'camp-schedule-entry'
     : 'helper-shifts';
+
+/**
+ * The block or shift a request is about, or the answer that refuses it, for the endpoints that
+ * change an entry and tell people about it.
+ */
+export const resolveEntry = async (
+  request: PayloadRequest,
+): Promise<{ id: string; type: 'PROGRAM' | 'SHIFT' } | Response> => {
+  const collection = courseCollectionOf(request.url);
+  // the collection's own rule, so whoever may move an entry may also tell people about it
+  const mayUpdate =
+    request.user !== null &&
+    (await request.payload.collections[collection].config.access.update({ req: request })) === true;
+  if (!mayUpdate) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const id = (request.routeParams as { id?: string } | undefined)?.id;
+  if (id === undefined || id === '') {
+    return Response.json({ error: 'Missing entry id' }, { status: 400 });
+  }
+  return { id, type: collection === 'helper-shifts' ? 'SHIFT' : 'PROGRAM' };
+};

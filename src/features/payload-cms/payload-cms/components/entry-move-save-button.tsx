@@ -1,12 +1,18 @@
 'use client';
 
 import { ConfirmationModal } from '@/features/payload-cms/payload-cms/components/shared/confirmation-modal';
+import {
+  andNotifyLabel,
+  notifiedMessage,
+  peopleMessage,
+} from '@/features/payload-cms/payload-cms/components/shared/entry-push';
+import { fetchJson } from '@/features/payload-cms/payload-cms/components/shared/fetch-json';
 import { resolveAdminLocale } from '@/features/payload-cms/payload-cms/components/shared/resolve-admin-locale';
 import type {
   EntryMoveNotification,
   EntryMovePreview,
 } from '@/features/payload-cms/payload-cms/endpoints/entry-move';
-import type { EntryMove } from '@/features/schedule/api/notify-moved-entry';
+import type { EntryMove } from '@/features/schedule/api/notify-entry-change';
 import { formatCampMoment } from '@/features/schedule/utils/format-camp-moment';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import {
@@ -29,6 +35,7 @@ const texts = {
     en: 'The start is moved',
     fr: 'Le début est déplacé',
   },
+  save: { de: 'Speichern', en: 'Save', fr: 'Enregistrer' },
   saveOnly: { de: 'Nur speichern', en: 'Save only', fr: 'Enregistrer seulement' },
   saving: { de: 'Wird gespeichert …', en: 'Saving …', fr: 'Enregistrement …' },
   countFailedTitle: {
@@ -56,35 +63,10 @@ const texts = {
 
 const moveMessage = (locale: Locale, { from, to, affected, reached }: EntryMove): string => {
   const change = `${formatCampMoment(new Date(from), locale)} → ${formatCampMoment(new Date(to), locale)}`;
-  const people = {
-    de: `${String(affected)} ${affected === 1 ? 'Person hat' : 'Personen haben'} eine Erinnerung oder ${affected === 1 ? 'ist' : 'sind'} eingeschrieben. ${String(reached)} davon ${reached === 1 ? 'bekommt' : 'bekommen'} einen Push.`,
-    en: `${String(affected)} ${affected === 1 ? 'person has' : 'people have'} a reminder or ${affected === 1 ? 'is' : 'are'} enrolled. ${String(reached)} of them ${reached === 1 ? 'gets' : 'get'} a push.`,
-    fr: `${String(affected)} ${affected === 1 ? 'personne a un rappel ou est inscrite' : 'personnes ont un rappel ou sont inscrites'}. ${String(reached)} ${reached === 1 ? 'recevra' : 'recevront'} un push.`,
-  }[locale];
-  return `${change}\n\n${people}`;
+  return `${change}\n\n${peopleMessage(locale, { affected, reached })}`;
 };
-
-const saveAndNotifyLabel = (locale: Locale, count: number): string =>
-  ({
-    de: `Speichern und ${String(count)} ${count === 1 ? 'Person' : 'Personen'} benachrichtigen`,
-    en: `Save and notify ${String(count)} ${count === 1 ? 'person' : 'people'}`,
-    fr: `Enregistrer et prévenir ${String(count)} ${count === 1 ? 'personne' : 'personnes'}`,
-  })[locale];
-
-const notifiedMessage = (locale: Locale, count: number): string =>
-  ({
-    de: `Push an ${String(count)} ${count === 1 ? 'Person' : 'Personen'} gesendet.`,
-    en: `Push sent to ${String(count)} ${count === 1 ? 'person' : 'people'}.`,
-    fr: `Push envoyé à ${String(count)} ${count === 1 ? 'personne' : 'personnes'}.`,
-  })[locale];
 
 type Question = { about: 'move'; move: EntryMove } | { about: 'countFailed' | 'sendFailed' };
-
-const fetchJson = async <Answer,>(url: string, method: 'GET' | 'POST'): Promise<Answer> => {
-  const response = await fetch(url, { method, credentials: 'include' });
-  if (!response.ok) throw new Error(`${method} answered ${String(response.status)}`);
-  return (await response.json()) as Answer;
-};
 
 /**
  * The save button of a programme block and a Schichteinsatz. A save that moves the start asks
@@ -199,7 +181,7 @@ export const EntryMoveSaveButton: React.FC = () => {
           locale={locale}
           title={texts.movedTitle[locale]}
           message={moveMessage(locale, question.move)}
-          confirmLabel={saveAndNotifyLabel(locale, question.move.reached)}
+          confirmLabel={`${texts.save[locale]} ${andNotifyLabel(locale, question.move.reached)}`}
         />
       )}
       {question?.about === 'countFailed' && (

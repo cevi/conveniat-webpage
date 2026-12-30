@@ -17,6 +17,11 @@ export const scheduleErrorTexts = {
     en: 'This workshop is over.',
     fr: 'Cet atelier est terminé.',
   },
+  workshopCancelled: {
+    de: 'Dieser Workshop ist abgesagt.',
+    en: 'This workshop is cancelled.',
+    fr: 'Cet atelier est annulé.',
+  },
   workshopFull: {
     de: 'Dieser Workshop ist bereits ausgebucht.',
     en: 'This workshop is already fully booked.',
@@ -31,6 +36,11 @@ export const scheduleErrorTexts = {
     de: 'Dieser Schichteinsatz ist vorbei.',
     en: 'This shift is over.',
     fr: 'Ce service est terminé.',
+  },
+  shiftCancelled: {
+    de: 'Dieser Schichteinsatz ist abgesagt.',
+    en: 'This shift is cancelled.',
+    fr: 'Ce service est annulé.',
   },
   shiftFull: {
     de: 'Dieser Schichteinsatz ist bereits ausgebucht.',

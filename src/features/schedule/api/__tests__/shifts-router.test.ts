@@ -339,8 +339,11 @@ describe('shiftsRouter.unenrollFromShift', () => {
   });
 });
 
-/** A card left open or an old cache still offers "Einschreiben" for a Schichteinsatz that ended. */
-describe('shiftsRouter and a Schichteinsatz that is over', () => {
+/**
+ * A card left open or an old cache still offers "Einschreiben" for a Schichteinsatz that ended or
+ * was cancelled.
+ */
+describe('shiftsRouter and a Schichteinsatz nobody can take on any more', () => {
   const findByID = jest.fn();
   const enrollment = {
     count: jest.fn(),
@@ -401,6 +404,18 @@ describe('shiftsRouter and a Schichteinsatz that is over', () => {
       withClockAt(now);
 
       await expect(enrol()).rejects.toMatchObject({ reason: 'shiftOver' });
+      expect(enrollment.delete).not.toHaveBeenCalled();
+      expect(enrollment.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses one that was cancelled', async () => {
+      findByID.mockResolvedValue({
+        ...(morningShift() as object),
+        cancelledAt: '2027-07-20T08:00:00.000Z',
+      });
+      withClockAt('2027-07-22T10:00:00.000Z');
+
+      await expect(enrol()).rejects.toMatchObject({ reason: 'shiftCancelled' });
       expect(enrollment.delete).not.toHaveBeenCalled();
       expect(enrollment.create).not.toHaveBeenCalled();
     });

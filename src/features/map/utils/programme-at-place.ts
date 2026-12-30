@@ -1,5 +1,6 @@
 import { addDays, parseTimeRange } from '@/features/map/utils/time-range';
 import type { RouterOutputs } from '@/trpc/client';
+import { isCancelled } from '@/utils/cancelled-entry';
 
 export type CampScheduleEntry = RouterOutputs['schedule']['getScheduleEntries'][number];
 
@@ -48,7 +49,7 @@ export const findRunningBlock = (
   /** minutes since the block started, or `undefined` while it does not run */
   const runningFor = (entry: CampScheduleEntry): number | undefined => {
     const range = parseTimeRange(entry.timeslot.time);
-    if (range === undefined || !isBlock(entry)) return undefined;
+    if (range === undefined || !isBlock(entry) || isCancelled(entry)) return undefined;
     const dayKey = dayKeyOf(entry);
     if (dayKey !== now.dayKey && dayKey !== yesterday) return undefined;
     const minutes = dayKey === yesterday ? now.minutes + 1440 : now.minutes;

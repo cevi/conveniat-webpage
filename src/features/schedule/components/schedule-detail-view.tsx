@@ -28,6 +28,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { AlertTriangle, ArrowLeft, CalendarDays, CalendarX } from 'lucide-react';
@@ -175,6 +176,13 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
       (directGetById as unknown as CampScheduleEntry | undefined) ??
       (listCachedEntry as unknown as CampScheduleEntry | undefined) ??
       (cachedEntry as unknown as CampScheduleEntry | undefined));
+
+  // The list and the block are fetched apart, so a cancellation or its undoing can be in one of
+  // the two only. The copy saved last knows. When it arrived says nothing: the server answers
+  // with its cached list once more after an edit.
+  const isListNewer = (listCachedEntry?.updatedAt ?? '') > (entry?.updatedAt ?? '');
+  const newestEntry = isListNewer ? listCachedEntry : entry;
+  const isOff = newestEntry !== undefined && isCancelled(newestEntry);
 
   const ageText = useProgrammeAgeText(locale, id);
 
@@ -405,6 +413,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
           >
             <ScheduleDetailContent
               entry={entry}
+              isOff={isOff}
               locale={locale}
               isEditing={isEditing}
               isAdmin={isAdmin}

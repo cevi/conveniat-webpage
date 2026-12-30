@@ -77,6 +77,7 @@ interface LocaleArguments {
   collection: 'camp-schedule-entry' | 'helper-shifts';
   locale?: Locale;
   fallbackLocale?: Locale;
+  where?: { cancelledAt?: { exists: boolean } };
 }
 
 /** The block or shift the person is enrolled in already, as Payload and Postgres name its kind. */
@@ -85,7 +86,7 @@ const OTHER = {
   shift: { collection: 'helper-shifts', courseType: CourseType.SHIFT },
 } as const;
 
-describe('the title in a time conflict', () => {
+describe('a time conflict and its title', () => {
   const find = jest.fn();
   const enrollment = {
     create: jest.fn(),
@@ -95,8 +96,12 @@ describe('the title in a time conflict', () => {
     count: jest.fn(),
   };
   const prisma: Record<string, unknown> = {
-    user: { upsert: jest.fn().mockResolvedValue({}) },
+    user: {
+      upsert: jest.fn().mockResolvedValue({}),
+      findUnique: jest.fn().mockResolvedValue({ hofIds: [] }),
+    },
     enrollment,
+    chat: { findFirst: jest.fn() },
     $executeRaw: jest.fn(),
     $transaction: async (run: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
       await run(prisma),
@@ -113,13 +118,15 @@ describe('the title in a time conflict', () => {
   const enrolledIn = (
     kind: 'workshop' | 'shift',
     titles: Partial<Record<Locale, string>>,
+    { isCancelled = false } = {},
   ): void => {
     const { collection, courseType } = OTHER[kind];
     enrollment.findMany.mockImplementation(({ where }: { where: { courseType: CourseType } }) =>
       Promise.resolve(where.courseType === courseType ? [{ courseId: 'other' }] : []),
     );
     find.mockImplementation((query: LocaleArguments) => {
-      if (query.collection !== collection) return Promise.resolve({ docs: [] });
+      const isLeftOut = isCancelled && query.where?.cancelledAt?.exists === false;
+      if (query.collection !== collection || isLeftOut) return Promise.resolve({ docs: [] });
       const fallback =
         query.fallbackLocale === undefined ? undefined : titles[query.fallbackLocale];
       const title = titles[query.locale ?? 'de'] ?? fallback;
@@ -173,6 +180,13 @@ describe('the title in a time conflict', () => {
           message: `Time conflict with ${kind}: Pont de corde|other`,
         });
         expect(enrollment.create).not.toHaveBeenCalled();
+      });
+
+      it('is no conflict once the other was cancelled', async () => {
+        enrolledIn(kind, { de: 'Seilbrücke' }, { isCancelled: true });
+
+        await expect(enrol(callerIn('de'))).resolves.toEqual({ success: true });
+        expect(enrollment.create).toHaveBeenCalledTimes(1);
       });
 
       it('is the German one without a translation', async () => {

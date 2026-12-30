@@ -52,4 +52,14 @@ export const reminderLabels = {
     en: '{{title}} was moved: now {{start}}',
     fr: 'Nouvel horaire pour {{title}} : {{start}}',
   },
+  pushCancelled: {
+    de: '{{title}} findet nicht statt: {{start}}',
+    en: '{{title}} is cancelled: {{start}}',
+    fr: "{{title}} n'a pas lieu : {{start}}",
+  },
+  pushReinstated: {
+    de: '{{title}} findet doch statt: {{start}}',
+    en: '{{title}} takes place after all: {{start}}',
+    fr: '{{title}} a finalement lieu : {{start}}',
+  },
 } as const satisfies Record<string, StaticTranslationString>;

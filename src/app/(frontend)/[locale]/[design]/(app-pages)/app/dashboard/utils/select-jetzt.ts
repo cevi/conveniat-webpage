@@ -8,8 +8,12 @@ import {
 } from '@/features/schedule/utils/programme-utils';
 import { dayKeyOf } from '@/features/schedule/utils/time-utils';
 import { campClockOf } from '@/utils/camp-clock';
+import { isCancelled } from '@/utils/cancelled-entry';
 
-type JetztEntry = Pick<CampScheduleEntryFrontendType, 'id' | 'timeslot' | 'kind' | 'quartiere'>;
+type JetztEntry = Pick<
+  CampScheduleEntryFrontendType,
+  'id' | 'timeslot' | 'kind' | 'quartiere' | 'cancelledAt'
+>;
 
 export interface Jetzt<T> {
   /** the block on the card: what runs now, or else the next one */
@@ -24,7 +28,7 @@ export interface Jetzt<T> {
 
 /**
  * What Home shows under "Jetzt", on the camp's clock: the block running now, or the next one,
- * and a few rows of what comes after it.
+ * and a few rows of what comes after it. A cancelled block is left out.
  *
  * It answers for the user's own Quartiere, as Programm does. Without one, a guest or somebody
  * without a Hof, it answers for the Gesamtlager: the entries that name no Quartier, since a
@@ -39,6 +43,7 @@ export const selectJetzt = <T extends JetztEntry>(
   const { dayKey, minutes: minutesOfDay } = campClockOf(now);
   const today = entries.filter(
     (entry) =>
+      !isCancelled(entry) &&
       dayKeyOf(entry.timeslot.date) === dayKey &&
       (myQuartierIds.size > 0
         ? isForQuartiere(entry, myQuartierIds)

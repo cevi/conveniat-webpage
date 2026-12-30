@@ -1,4 +1,5 @@
 'use client';
+import { CancelledPill } from '@/components/ui/cancelled-pill';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionLabel } from '@/components/ui/section-label';
 import { useProgrammeAtPlace } from '@/features/map/hooks/use-programme-at-place';
@@ -13,6 +14,8 @@ import { formatMinutes } from '@/features/map/utils/time-range';
 import { useNow } from '@/hooks/use-now';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { campClockOf } from '@/utils/camp-clock';
+import { isCancelled } from '@/utils/cancelled-entry';
+import { cn } from '@/utils/tailwindcss-override';
 import { ChevronRight } from 'lucide-react';
 import type React from 'react';
 
@@ -113,9 +116,15 @@ export const AnnotationScheduleTableComponent: React.FC<{
                   {start}
                 </span>
               </span>
-              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-green-900">
+              <span
+                className={cn(
+                  'min-w-0 flex-1 truncate text-[15px] font-semibold text-green-900',
+                  isCancelled(entry) && 'text-green-700 line-through',
+                )}
+              >
                 {entry.title}
               </span>
+              {isCancelled(entry) && <CancelledPill locale={locale} />}
               <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
             </ListRow>
           </li>

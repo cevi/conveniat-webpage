@@ -43,11 +43,17 @@ jest.mock('@/features/schedule/components/schedule-edit-header-actions', () => (
 jest.mock('@/features/schedule/components/schedule-detail-content', () => ({
   ScheduleDetailContent: ({
     entry,
+    slotEntry,
+    isOff,
   }: {
     entry: { title: string; quartiere: { name: string }[] };
+    slotEntry?: { title: string };
+    isOff: boolean;
   }): React.ReactNode => (
     <>
       <h1>{entry.title}</h1>
+      <p>In der Liste: {slotEntry?.title}</p>
+      {isOff && <p>Abgesagt</p>}
       <p>{entry.quartiere.map(({ name }) => name).join(', ')}</p>
     </>
   ),
@@ -219,6 +225,65 @@ describe('ScheduleDetailView', () => {
 
     expect(screen.getByText('phoenix')).toBeInTheDocument();
     expect(screen.queryByText(DELETED)).toBeNull();
+  });
+
+  describe('when the list and the block disagree about a cancellation', () => {
+    const before = { ...blocks[0], updatedAt: '2027-07-25T07:00:00.000Z' };
+    const cancelled = {
+      ...blocks[0],
+      cancelledAt: '2027-07-25T08:00:00.000Z',
+      updatedAt: '2027-07-25T08:00:00.000Z',
+    };
+    const reinstated = { ...blocks[0], updatedAt: '2027-07-25T09:00:00.000Z' };
+
+    it('believes the block when it was saved after the list', async () => {
+      await openStoredBlock(() => cancelled, { stored: [before], getScheduleEntries: never });
+
+      expect(await screen.findByText('Abgesagt')).toBeInTheDocument();
+    });
+
+    it('takes the mark away when the newer block takes place again', async () => {
+      await openStoredBlock(() => reinstated, { stored: [cancelled], getScheduleEntries: never });
+      expect(screen.getByText('Abgesagt')).toBeInTheDocument();
+
+      await waitFor(() => expect(screen.queryByText('Abgesagt')).toBeNull());
+    });
+
+    it('keeps the mark when an older list arrives after the block', async () => {
+      const { queryClient, trpc } = await openStoredBlock(() => cancelled, {
+        stored: [before],
+        getScheduleEntries: never,
+      });
+      await screen.findByText('Abgesagt');
+
+      act(() => {
+        queryClient.setQueryData(trpc.schedule.getScheduleEntries.queryKey(), [
+          { ...before, title: 'Ballspiele, alte Liste' },
+          blocks[1],
+        ] as never);
+      });
+
+      expect(await screen.findByText('In der Liste: Ballspiele, alte Liste')).toBeInTheDocument();
+      expect(screen.getByText('Abgesagt')).toBeInTheDocument();
+    });
+
+    it('believes the list when the stored block is older, as offline', async () => {
+      act(() => onlineManager.setOnline(false));
+      const { queryClient, trpc } = await openStoredBlock(never, { stored: [cancelled] });
+
+      act(() => {
+        queryClient.setQueryData(trpc.schedule.getById.queryKey({ id: 'open' }), {
+          ...before,
+          title: 'Ballspiele von gestern',
+        } as never);
+      });
+
+      // the page shows the stored block, and still the cancellation it does not know of
+      expect(
+        await screen.findByRole('heading', { name: 'Ballspiele von gestern' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Abgesagt')).toBeInTheDocument();
+    });
   });
 
   describe('without an answer', () => {

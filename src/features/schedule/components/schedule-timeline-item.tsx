@@ -4,16 +4,27 @@ import type React from 'react';
 /**
  * The time column of a stop: when it starts, and under it, smaller, when it ends. A block's
  * start is bold, a meal's or a fixed point's regular. Saying the end here keeps it off the card.
+ * The times of a stop that was cancelled are struck through.
  */
 export const TimelineTimes: React.FC<{
   start: string;
   end?: string | undefined;
   isBlock: boolean;
-}> = ({ start, end, isBlock }) => (
+  isCancelled?: boolean;
+}> = ({ start, end, isBlock, isCancelled = false }) => (
   <span className="flex flex-col">
-    <time className={isBlock ? 'font-bold text-green-900' : 'text-green-700'}>{start}</time>
+    <time
+      className={cn(
+        isBlock ? 'font-bold text-green-900' : 'text-green-700',
+        isCancelled && 'text-green-700 line-through',
+      )}
+    >
+      {start}
+    </time>
     {end !== undefined && end !== '' && end !== start && (
-      <time className="text-[12px] leading-4 text-green-500">{end}</time>
+      <time className={cn('text-[12px] leading-4 text-green-500', isCancelled && 'line-through')}>
+        {end}
+      </time>
     )}
   </span>
 );

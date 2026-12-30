@@ -1259,6 +1259,7 @@ export interface FolderInterface {
  */
 export interface CampScheduleEntry {
   id: string;
+  cancelledAt?: string | null;
   /**
    * The title of the entry.
    */
@@ -4645,6 +4646,7 @@ export interface Announcement {
  */
 export interface HelperShift {
   id: string;
+  cancelledAt?: string | null;
   title: string;
   /**
    * A short description of the shift and what helpers will be doing.
@@ -8356,6 +8358,7 @@ export interface CampCategoriesSelect<T extends boolean = true> {
  * via the `definition` "camp-schedule-entry_select".
  */
 export interface CampScheduleEntrySelect<T extends boolean = true> {
+  cancelledAt?: T;
   title?: T;
   kind?: T;
   form?: T;
@@ -8446,6 +8449,7 @@ export interface HelperJobsSelect<T extends boolean = true> {
  * via the `definition` "helper-shifts_select".
  */
 export interface HelperShiftsSelect<T extends boolean = true> {
+  cancelledAt?: T;
   title?: T;
   description?: T;
   meetingPoint?: T;

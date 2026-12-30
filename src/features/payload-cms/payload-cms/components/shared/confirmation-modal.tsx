@@ -22,6 +22,8 @@ export const ConfirmationModal: React.FC<{
   submittingText: string;
   confirmVariant?: 'primary' | 'secondary' | 'danger';
   hideCancel?: boolean;
+  /** Where "Abbrechen" would read like the action itself, as beside "Absagen". */
+  cancelLabel?: string;
   /** Keeps confirm off until the input rendered in `children` is complete. */
   confirmDisabled?: boolean;
   /** A second way to go on, between cancel and confirm. */
@@ -40,6 +42,7 @@ export const ConfirmationModal: React.FC<{
   submittingText,
   confirmVariant = 'primary',
   hideCancel = false,
+  cancelLabel,
   confirmDisabled = false,
   alternative,
   children,
@@ -82,7 +85,7 @@ export const ConfirmationModal: React.FC<{
               disabled={isSubmitting}
               className="cursor-pointer rounded-md border border-(--theme-elevation-150) bg-(--theme-elevation-50) px-4 py-2 text-sm font-medium text-[var(--theme-elevation-800)] hover:bg-[var(--theme-elevation-100)] focus:ring-2 focus:ring-[var(--theme-success-500)] focus:ring-offset-2 focus:outline-none disabled:opacity-50"
             >
-              {cancelButtonString[locale]}
+              {cancelLabel ?? cancelButtonString[locale]}
             </button>
           )}
           {alternative !== undefined && (

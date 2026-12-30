@@ -16,6 +16,7 @@ import { buildTimeline, endOfItem, startOfItem } from '@/features/schedule/utils
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import React, { useMemo, useRef } from 'react';
 
 type Entry = CampScheduleEntryFrontendType;
@@ -43,7 +44,7 @@ const runningSlotOf = (
 ): Entry | undefined => {
   const running = item.slots.filter((entry) => {
     const slot = slotOf(entry);
-    return slot !== undefined && slot.start <= minutes && minutes < slot.end;
+    return !isCancelled(entry) && slot !== undefined && slot.start <= minutes && minutes < slot.end;
   });
   return (
     running.find(

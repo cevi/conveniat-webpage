@@ -20,6 +20,7 @@ import { createTRPCRouter, publicProcedure, trpcBaseProcedure } from '@/trpc/ini
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
 import { ensureUserExistsMiddleware } from '@/trpc/middleware/ensure-user-exists';
 import { rateLimit } from '@/trpc/middleware/rate-limit';
+import { isCancelled, TAKES_PLACE } from '@/utils/cancelled-entry';
 import config from '@payload-config';
 import { TRPCError } from '@trpc/server';
 import { getPayload, NotFound } from 'payload';
@@ -287,6 +288,10 @@ export const shiftsRouter = createTRPCRouter({
         throw scheduleError('BAD_REQUEST', 'shiftEnrolmentClosed');
       }
 
+      if (isCancelled(shift)) {
+        throw scheduleError('BAD_REQUEST', 'shiftCancelled');
+      }
+
       if (isShiftOver(shift.timeslot)) {
         throw scheduleError('BAD_REQUEST', 'shiftOver');
       }
@@ -318,7 +323,10 @@ export const shiftsRouter = createTRPCRouter({
       if (userShiftEnrollments.length > 0) {
         const otherShifts = await payload.find({
           collection: 'helper-shifts',
-          where: { id: { in: userShiftEnrollments.map((enrollment_) => enrollment_.courseId) } },
+          where: {
+            id: { in: userShiftEnrollments.map((enrollment_) => enrollment_.courseId) },
+            ...TAKES_PLACE,
+          },
           pagination: false,
           depth: 0,
           locale,
@@ -349,7 +357,10 @@ export const shiftsRouter = createTRPCRouter({
       if (userProgramEnrollments.length > 0) {
         const otherPrograms = await payload.find({
           collection: 'camp-schedule-entry',
-          where: { id: { in: userProgramEnrollments.map((enrollment_) => enrollment_.courseId) } },
+          where: {
+            id: { in: userProgramEnrollments.map((enrollment_) => enrollment_.courseId) },
+            ...TAKES_PLACE,
+          },
           pagination: false,
           depth: 0,
           locale,
@@ -429,6 +440,10 @@ export const shiftsRouter = createTRPCRouter({
         throw scheduleError('BAD_REQUEST', 'shiftEnrolmentClosed');
       }
 
+      if (isCancelled(toShift)) {
+        throw scheduleError('BAD_REQUEST', 'shiftCancelled');
+      }
+
       if (isShiftOver(toShift.timeslot)) {
         throw scheduleError('BAD_REQUEST', 'shiftOver');
       }
@@ -487,7 +502,10 @@ export const shiftsRouter = createTRPCRouter({
       if (activeShifts.length > 0) {
         const otherShifts = await payload.find({
           collection: 'helper-shifts',
-          where: { id: { in: activeShifts.map((enrollment_) => enrollment_.courseId) } },
+          where: {
+            id: { in: activeShifts.map((enrollment_) => enrollment_.courseId) },
+            ...TAKES_PLACE,
+          },
           pagination: false,
           depth: 0,
           locale,
@@ -520,7 +538,10 @@ export const shiftsRouter = createTRPCRouter({
       if (activePrograms.length > 0) {
         const otherPrograms = await payload.find({
           collection: 'camp-schedule-entry',
-          where: { id: { in: activePrograms.map((enrollment_) => enrollment_.courseId) } },
+          where: {
+            id: { in: activePrograms.map((enrollment_) => enrollment_.courseId) },
+            ...TAKES_PLACE,
+          },
           pagination: false,
           depth: 0,
           locale,

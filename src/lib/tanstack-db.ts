@@ -184,6 +184,7 @@ const scheduleEntrySchema = z.object({
   // listed for the offline copy to keep them. All optional: older copies have none.
   kind: z.string().nullable().optional(),
   form: z.string().nullable().optional(),
+  cancelledAt: z.string().nullable().optional(),
   quartiere: z.array(z.any()).nullable().optional(),
   bring: z.array(z.any()).nullable().optional(),
   steps: z.array(z.any()).nullable().optional(),

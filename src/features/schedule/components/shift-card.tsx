@@ -1,7 +1,11 @@
 'use client';
 
+import { CancelledPill } from '@/components/ui/cancelled-pill';
 import type { HelperShiftFrontendType } from '@/features/schedule/api/get-helper-shifts';
-import { ScheduleTimelineItem } from '@/features/schedule/components/schedule-timeline-item';
+import {
+  ScheduleTimelineItem,
+  TimelineTimes,
+} from '@/features/schedule/components/schedule-timeline-item';
 import { localizedPast, ShiftCapacity } from '@/features/schedule/components/shift-capacity';
 import { ShiftEnrollmentAction } from '@/features/schedule/components/shift-enrollment-action';
 import { programmeLabels, scheduleLabels } from '@/features/schedule/constants/schedule-labels';
@@ -12,6 +16,7 @@ import { slotOf } from '@/features/schedule/utils/programme-utils';
 import { formatDuration } from '@/features/schedule/utils/time-utils';
 import { isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import type { Locale } from '@/types/types';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { cn } from '@/utils/tailwindcss-override';
 import { Check, Clock, MapPin } from 'lucide-react';
 import Link from 'next/link';
@@ -41,6 +46,7 @@ export const ShiftCard: React.FC<{
    */
   const isPast = isShiftOver(shift.timeslot);
   const isEnrolled = status?.isEnrolled ?? false;
+  const isOff = isCancelled(shift);
 
   /**
    * The venue, without the directions.
@@ -69,14 +75,14 @@ export const ShiftCard: React.FC<{
   parameters.set('id', shift.id);
   const href = `${pathname}?${parameters.toString()}`;
 
-  const hasCapacity = status?.maxParticipants !== undefined && status.maxParticipants > 0;
-  // a shift that is over takes nobody in and lets nobody out any more
-  const hasEnrolment = shift.enable_enrolment === true && !isPast;
+  const hasCapacity = !isOff && status?.maxParticipants !== undefined && status.maxParticipants > 0;
+  // a shift that is over or cancelled takes nobody in and lets nobody out any more
+  const hasEnrolment = shift.enable_enrolment === true && !isPast && !isOff;
 
   return (
     <ScheduleTimelineItem
       isPast={isPast}
-      time={<time className="font-bold text-green-900">{start}</time>}
+      time={<TimelineTimes start={start} isBlock isCancelled={isOff} />}
       node={
         <span
           className={cn('ring-page h-3 w-3 rounded-full ring-2', accent.bar)}
@@ -104,8 +110,14 @@ export const ShiftCard: React.FC<{
               )}
             </div>
           )}
-          <h3 className="mt-0.5 truncate text-[17px] leading-[22px] font-[650] text-green-900">
-            {shift.title}
+          <h3
+            className={cn(
+              'mt-0.5 flex items-center gap-1.5 text-[17px] leading-[22px] font-[650] text-green-900',
+              isOff && 'text-green-700',
+            )}
+          >
+            <span className={cn('truncate', isOff && 'line-through')}>{shift.title}</span>
+            {isOff && <CancelledPill locale={locale} />}
           </h3>
           <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] leading-[18px] text-green-700">
             {slot !== undefined && slot.end > slot.start && (
@@ -133,7 +145,7 @@ export const ShiftCard: React.FC<{
           How full it is and the way in, under a line the way the programme card carries its
           enrolment. Outside the link, so enrolling never opens the detail page.
         */}
-        {(hasCapacity || hasEnrolment || isPast) && (
+        {(hasCapacity || hasEnrolment || (isPast && !isOff)) && (
           <div className="border-line flex min-h-[60px] flex-wrap items-center gap-x-3 gap-y-2 border-t px-3.5 py-2">
             {hasCapacity ? (
               <ShiftCapacity status={status} locale={locale} isPast={isPast} className="flex-1" />
