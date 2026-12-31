@@ -57,13 +57,18 @@ const mockAuditCreate = jest.fn((input: { data: Omit<StoredEvent, 'id' | 'create
   mockEvents.push(event);
   return Promise.resolve(event);
 });
-const mockAuditFind = jest.fn(
-  (query: { where: { actorId: string; action: string } }): Promise<StoredEvent[]> =>
-    Promise.resolve(
-      mockEvents.filter(
-        (event) => event.actorId === query.where.actorId && event.action === query.where.action,
-      ),
-    ),
+interface AuditQuery {
+  where: { actorId: string; action: string; createdAt?: { gte: Date } };
+}
+const matching = ({ where }: AuditQuery): StoredEvent[] =>
+  mockEvents.filter(
+    (event) =>
+      event.actorId === where.actorId &&
+      event.action === where.action &&
+      (where.createdAt === undefined || event.createdAt >= where.createdAt.gte),
+  );
+const mockAuditFind = jest.fn((query: AuditQuery): Promise<StoredEvent[]> =>
+  Promise.resolve(matching(query)),
 );
 const mockAddress = jest.fn<Promise<unknown>, [unknown]>(() => Promise.resolve({}));
 jest.mock('@/lib/db/prisma', () => ({
@@ -72,6 +77,7 @@ jest.mock('@/lib/db/prisma', () => ({
     auditEvent: {
       create: (input: never): unknown => mockAuditCreate(input),
       findMany: (query: never): unknown => mockAuditFind(query),
+      findFirst: (query: AuditQuery): unknown => Promise.resolve(matching(query)[0] ?? null),
     },
     loginAddress: { create: (input: never): unknown => mockAddress(input) },
   },
@@ -226,6 +232,29 @@ describe('recordLogin', () => {
       url: expect.stringMatching(/^\/login\/report\?t=/) as unknown,
     });
     expect(mockMail).not.toHaveBeenCalled();
+  });
+
+  it('counts a login without a country as the same place as an earlier one with a country', async () => {
+    await recordLogin(payload, loginOf());
+    await recordLogin(
+      payload,
+      loginOf({ sessionId: 'session-2', origin: { browser: 'Firefox', os: 'Windows' } }),
+    );
+
+    expect(loginEvents()[1]?.details).toMatchObject({ login: { isNew: false } });
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockMail).not.toHaveBeenCalled();
+  });
+
+  it('tells somebody whose last login is older than 90 days, even from the same browser', async () => {
+    await recordLogin(payload, loginOf());
+    for (const event of mockEvents) {
+      event.createdAt = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000);
+    }
+    await recordLogin(payload, loginOf({ sessionId: 'session-2' }));
+
+    expect(loginEvents()[1]?.details).toMatchObject({ login: { isNew: true } });
+    expect(mailedTo()).toEqual(['editor-1@example.ch']);
   });
 
   it('mails the person when none of their devices takes pushes', async () => {

@@ -116,7 +116,7 @@ const LoginReportPage: React.FC<{
 
   // opaque, so the logo the onboarding layout draws behind every page stays hidden here
   return (
-    <article className="flex h-full items-start justify-center overflow-y-auto bg-[#f8fafc] px-4">
+    <article className="bg-page flex h-full items-start justify-center overflow-y-auto px-4">
       <div className="flex w-full max-w-md flex-col gap-6 py-10">
         <h1 className="font-heading text-heading text-[28px] font-extrabold">
           {titleText[locale]}

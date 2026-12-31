@@ -1,5 +1,8 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { isSessionRevoked } from '@/features/next-auth/login-audit/revoked-sessions';
+import {
+  isFirstEndOfRevokedSession,
+  isSessionRevoked,
+} from '@/features/next-auth/login-audit/revoked-sessions';
 import {
   auditLogin,
   auditSessionEnd,
@@ -811,8 +814,15 @@ export const authOptions: NextAuthConfig = {
 
       // Ended after its owner reported the login, see `login/report`
       if (await isSessionRevoked(token.session_id)) {
-        logger.info('Ending a revoked session', { ...sessionAgeAttributes(token) });
-        void revokeRefreshToken(token);
+        if (
+          token.session_id !== undefined &&
+          (await isFirstEndOfRevokedSession(token.session_id))
+        ) {
+          logger.info('Ending a revoked session', { ...sessionAgeAttributes(token) });
+          void revokeRefreshToken(token);
+        } else {
+          logger.debug('A revoked session was sent again', { ...sessionAgeAttributes(token) });
+        }
         return SESSION_ENDED;
       }
       if (token.session_id !== undefined) {

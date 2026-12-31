@@ -82,13 +82,20 @@ export const isWatched = ({
 }: Pick<WatchedLogin, 'groupIds' | 'isAdminPanelLogin'>): boolean =>
   isAdminPanelLogin && getAdminPanelGroupIds().some((groupId) => groupIds.includes(groupId));
 
+/**
+ * The country counts only when both logins have one: an image without the GeoIP database must not
+ * make every login look like a new place.
+ */
 const isSameDevice = (seen: LoginDetails, origin: LoginOrigin): boolean =>
-  seen.browser === origin.browser && seen.os === origin.os && seen.country === origin.country;
+  seen.browser === origin.browser &&
+  seen.os === origin.os &&
+  (seen.country === undefined || origin.country === undefined || seen.country === origin.country);
 
 /**
  * Whether the person logged in with the same browser and system from the same country within
- * `SEEN_DAYS`. The first login of somebody without any recorded login is not new: it is the
+ * `SEEN_DAYS`. The first login of somebody without any recorded login at all is not new: it is the
  * baseline, and otherwise every admin would be told about their first login after the release.
+ * Somebody whose last login is older than `SEEN_DAYS` hears of the next one.
  */
 export const isNewDeviceOrPlace = async (userId: string, origin: LoginOrigin): Promise<boolean> => {
   const earlier = await prisma.auditEvent.findMany({
@@ -102,7 +109,13 @@ export const isNewDeviceOrPlace = async (userId: string, origin: LoginOrigin): P
     orderBy: { createdAt: 'desc' },
     take: 500,
   });
-  if (earlier.length === 0) return false;
+  if (earlier.length === 0) {
+    const anyLogin = await prisma.auditEvent.findFirst({
+      where: { actorId: userId, area: 'login', action: 'login' },
+      select: { id: true },
+    });
+    return anyLogin !== null;
+  }
   return !earlier.some(({ details }) =>
     isSameDevice((details as { login?: LoginDetails }).login ?? {}, origin),
   );
@@ -133,8 +146,8 @@ export const adminAlertReasons = ({ at, origin }: WatchedLogin): AdminAlertReaso
 };
 
 /** Claims one of a limited number of sends per day; a Redis that cannot answer refuses. */
-const claimDailySend = async (key: string, limit: number, at: Date): Promise<boolean> => {
-  const dayKey = `${key}:${zurichDay(at)}`;
+const claimDailySend = async (key: string, limit: number): Promise<boolean> => {
+  const dayKey = `${key}:${zurichDay(new Date())}`;
   try {
     const [[, count] = []] =
       (await redis
@@ -149,6 +162,7 @@ const claimDailySend = async (key: string, limit: number, at: Date): Promise<boo
   }
 };
 
+/** What a notice, a mail and the report page say about a login; an unknown place gets a text. */
 export const loginFactsOf = (
   { origin, at }: Pick<WatchedLogin, 'origin' | 'at'>,
   locale: Locale,
@@ -235,7 +249,7 @@ export const alertFullAdmins = async (
 ): Promise<void> => {
   const groupIds = getRoleGroupIds(Roles.FullAdmin);
   if (groupIds.length === 0) return;
-  if (!(await claimDailySend('login-watch:admin-alerts', ADMIN_ALERTS_PER_DAY, login.at))) {
+  if (!(await claimDailySend('login-watch:admin-alerts', ADMIN_ALERTS_PER_DAY))) {
     deliveries.add(1, { recipient: 'admin', delivery: 'capped' });
     logger.warn('The daily alerts about logins are used up', { 'user.id': login.userId });
     return;
@@ -287,11 +301,7 @@ export const recordLogin = async (payload: Payload, login: WatchedLogin): Promis
     });
     const path = `${LOGIN_REPORT_PATH}?t=${createLoginReportToken(eventId, login.at)}`;
     if (
-      await claimDailySend(
-        `login-watch:notified:${login.userId}`,
-        NOTIFICATIONS_PER_PERSON_AND_DAY,
-        login.at,
-      )
+      await claimDailySend(`login-watch:notified:${login.userId}`, NOTIFICATIONS_PER_PERSON_AND_DAY)
     ) {
       const facts = loginFactsOf(login, login.locale);
       const texts = newLoginTexts[login.locale];

@@ -5,6 +5,7 @@ import { createLogger } from '@/utils/server-logger';
 const logger = createLogger('login-audit');
 
 const KEY_PREFIX = 'auth:revoked-session:';
+const ENDED_KEY_PREFIX = 'auth:revoked-session-ended:';
 
 /** A session cookie lives this long after its last refresh, so a revocation needs no longer. */
 const REVOCATION_SECONDS = environmentVariables.CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS * 24 * 60 * 60;
@@ -54,5 +55,21 @@ export const isSessionRevoked = async (sessionId?: string): Promise<boolean> => 
       'auth.session_id': sessionId,
     });
     return false;
+  }
+};
+
+/**
+ * Whether this is the first request of a revoked session, the one that revokes its refresh token
+ * at Cevi.DB. A client that ignores the cleared cookie keeps sending it, and each request must not
+ * call Cevi.DB again. A Redis that cannot answer counts as the first.
+ */
+export const isFirstEndOfRevokedSession = async (sessionId: string): Promise<boolean> => {
+  try {
+    return (
+      (await redis.set(`${ENDED_KEY_PREFIX}${sessionId}`, '1', 'EX', REVOCATION_SECONDS, 'NX')) ===
+      'OK'
+    );
+  } catch {
+    return true;
   }
 };

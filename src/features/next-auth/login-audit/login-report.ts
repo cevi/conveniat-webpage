@@ -100,9 +100,15 @@ export const reportLogin = async (
     'auth.session_id': login.sessionId,
     'audit.event_id': login.eventId,
   });
-  await recordSessionEvent('login-reported', login, {});
-  await revokeSession(login.sessionId);
-  await recordSessionEvent('session-revoked', login, { reason: 'revoked' });
-  await alertFullAdmins(payload, login, ['reported']);
+  try {
+    await recordSessionEvent('login-reported', login, {});
+    await revokeSession(login.sessionId);
+    await recordSessionEvent('session-revoked', login, { reason: 'revoked' });
+    await alertFullAdmins(payload, login, ['reported']);
+  } catch (error: unknown) {
+    // the owner is asked to try again, and the retry has to do the work once more
+    await redis.del(`${REPORTED_KEY_PREFIX}${login.eventId}`);
+    throw error;
+  }
   return true;
 };
