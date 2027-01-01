@@ -116,6 +116,8 @@ test.describe('switching the language of the app', () => {
     await waitForServiceWorker(page);
     await page.goto('/app/schedule');
     await page.goto('/app/settings');
+    // a page is saved once its scripts and styles are, which is after it is shown
+    await expect.poll(async () => await savedPages(page)).toMatchObject({ count: 2 });
     const before = await savedPages(page);
 
     await chooseLanguage(page, 'fr');

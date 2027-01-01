@@ -2,6 +2,7 @@ import { CACHE_NAMES } from '@/features/service-worker/constants';
 import { staleBuildPagePlugin } from '@/features/service-worker/offline-support/build-skew-reporting';
 import { failedRenderPlugin } from '@/features/service-worker/offline-support/failed-render';
 import { offlineRegistry } from '@/features/service-worker/offline-support/offline-registry';
+import { mayReplaceSavedPage } from '@/features/service-worker/offline-support/prefetch';
 import { defaultCache } from '@serwist/next/worker';
 import type { PrecacheEntry, RuntimeCaching, SerwistGlobalConfig, SerwistPlugin } from 'serwist';
 import {
@@ -138,6 +139,12 @@ const nextImageCaching: RuntimeCaching = {
       }),
 };
 
+/** Keeps a page of a new release from replacing the saved copy before its files are there. */
+const completePagePlugin: SerwistPlugin = {
+  cacheWillUpdate: async ({ request, response }) =>
+    (await mayReplaceSavedPage(request.url, await response.clone().text())) ? response : undefined,
+};
+
 const pageCaching: RuntimeCaching = {
   matcher: ({ request }: { request: Request }): boolean =>
     request.method === 'GET' && request.destination === 'document',
@@ -149,6 +156,7 @@ const pageCaching: RuntimeCaching = {
         statuses: [200],
       }) as SerwistPlugin,
       failedRenderPlugin,
+      completePagePlugin,
       new ExpirationPlugin({
         maxEntries: 50,
         maxAgeSeconds: 14 * 24 * 60 * 60,
