@@ -25,23 +25,33 @@ const READ_WAIT_MS = 1000;
 export const USER_BLOCKED_ERROR = 'blocked';
 
 interface BlockList {
-  blocked: ReadonlySet<number>;
+  /** Nothing until the first read succeeds. */
+  blocked: ReadonlySet<number> | undefined;
   readAt: number;
   reading: Promise<void> | undefined;
+  /** How many reads started, and the latest of them whose answer is in `blocked`. */
+  startedReads: number;
+  appliedRead: number;
 }
 
 // On `globalThis`, because the server actions and the route handlers each load their own copy of
 // this module, and a block made in the one has to count in the other at once.
 const holder = globalThis as unknown as Record<symbol, BlockList | undefined>;
 const list = (holder[Symbol.for('conveniat.user-blocks')] ??= {
-  blocked: new Set(),
+  blocked: undefined,
   readAt: 0,
   reading: undefined,
+  startedReads: 0,
+  appliedRead: 0,
 });
 
 const readBlocks = async (): Promise<void> => {
+  const read = ++list.startedReads;
   try {
     const rows = await prisma.userBlock.findMany({ select: { ceviDbUuid: true } });
+    // reads overlap, and a slow one must not put an older list in place of a newer one
+    if (read < list.appliedRead) return;
+    list.appliedRead = read;
     list.blocked = new Set(rows.map(({ ceviDbUuid }) => ceviDbUuid));
   } catch (error: unknown) {
     logger.warn('Could not read who is blocked, the list stays as it was', { error });
@@ -55,18 +65,19 @@ const refreshBlocks = (): Promise<void> => {
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, READ_WAIT_MS);
   });
-  list.reading = Promise.race([readBlocks(), timeout]).finally(() => {
+  const reading = Promise.race([readBlocks(), timeout]).finally(() => {
     clearTimeout(timer);
-    list.reading = undefined;
+    if (list.reading === reading) list.reading = undefined;
   });
-  return list.reading;
+  list.reading = reading;
+  return reading;
 };
 
 /** The Cevi.DB ids of everybody who is blocked. */
 export const getBlockedCeviDatabaseIds = async (): Promise<ReadonlySet<number>> => {
   if (list.reading !== undefined) await list.reading;
   else if (Date.now() - list.readAt >= READ_INTERVAL_MS) await refreshBlocks();
-  return list.blocked;
+  return list.blocked ?? new Set();
 };
 
 /** Whether a person is blocked, by their Cevi.DB id. */
@@ -81,10 +92,14 @@ export const isUserBlocked = async (
 /**
  * Whether a person may not log in. Reads the list again first: nobody gets in on a list that is
  * seconds old, and the session of somebody just unblocked does not end as soon as it begins.
+ *
+ * @throws when this replica never read the list, so a login is refused while nobody can say who is
+ *   blocked; running sessions go on
  */
 export const isLoginBlocked = async (ceviDatabaseId: number): Promise<boolean> => {
   await refreshBlocks();
-  return isUserBlocked(ceviDatabaseId);
+  if (list.blocked === undefined) throw new Error('Nobody knows yet who is blocked');
+  return list.blocked.has(ceviDatabaseId);
 };
 
 /** A block as the admin panel shows it. */

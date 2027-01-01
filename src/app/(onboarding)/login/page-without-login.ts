@@ -1,8 +1,8 @@
 /** The start page of the app, which needs no login. */
 const APP_HOME = '/app/dashboard';
 
-/** A file, most pages of the app and the entrypoint itself ask for the login again. */
-const ASKS_FOR_LOGIN = /^\/(api|app|entrypoint)(?=[/?#]|$)/;
+/** A file, a concept, a wristband, most pages of the app and the entrypoint ask for it again. */
+const ASKS_FOR_LOGIN = /^\/(?:(?:de|fr|en)\/)?(?:api|app|entrypoint|konzepte|tag)(?=[/?#]|$)/;
 
 /**
  * Where somebody goes on who cannot log in.

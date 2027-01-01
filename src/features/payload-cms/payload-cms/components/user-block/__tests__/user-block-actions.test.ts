@@ -15,13 +15,16 @@ jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
 }));
 
 const mockPeople: Record<string, { id: string; fullName: string; cevi_db_uuid?: number }> = {
+  admin: { id: 'admin', fullName: 'Ada Admin', cevi_db_uuid: 1 },
+  ADMIN: { id: 'admin', fullName: 'Ada Admin', cevi_db_uuid: 1 },
   lea: { id: 'lea', fullName: 'Lea Muster', cevi_db_uuid: 4711 },
   imported: { id: 'imported', fullName: 'Ivo Import' },
 };
+let mockUsersFound = [{ id: 'lea' }];
 const mockPayload = {
   auth: (): unknown => Promise.resolve({ user: mockSignedIn.user }),
   findByID: ({ id }: { id: string }): unknown => Promise.resolve(mockPeople[id]),
-  find: (): unknown => Promise.resolve({ docs: [{ id: 'lea' }] }),
+  find: (): unknown => Promise.resolve({ docs: mockUsersFound }),
 };
 jest.mock('payload', () => ({
   getPayload: (): unknown => Promise.resolve(mockPayload),
@@ -41,6 +44,11 @@ jest.mock('@/features/payload-cms/payload-cms/audit-log/record-audit-event', () 
   },
 }));
 
+const mockEndAdminSessions = jest.fn<Promise<void>, unknown[]>(() => Promise.resolve());
+jest.mock('@/features/next-auth/admin-mode/admin-sessions', () => ({
+  endAdminSessionsOfUser: (...input: unknown[]): unknown => mockEndAdminSessions(...input),
+}));
+
 const mockBlocks = new Map<number, Record<string, unknown>>();
 jest.mock('@/features/next-auth/user-blocks/user-blocks', () => ({
   createUserBlock: (block: { ceviDbUuid: number }): unknown => {
@@ -54,6 +62,7 @@ jest.mock('@/features/next-auth/user-blocks/user-blocks', () => ({
 
 beforeEach(() => {
   mockBlocks.clear();
+  mockUsersFound = [{ id: 'lea' }];
   mockAudit.mockReset();
   mockAudit.mockResolvedValue();
   mockSignedIn.user = ADMIN;
@@ -66,6 +75,10 @@ describe('blocking a person', () => {
 
     expect(block).toMatchObject({ reason: 'Beleidigungen im Chat', blockedByName: 'Ada Admin' });
     expect(mockBlocks.has(4711)).toBe(true);
+    expect(mockEndAdminSessions).toHaveBeenCalledWith(
+      'lea',
+      expect.objectContaining({ userId: 'admin' }),
+    );
     const entry = mockAudit.mock.calls[0]?.[0];
     expect(entry).toMatchObject({ actorId: 'admin', action: 'user-blocked', targetId: 'lea' });
     expect(JSON.stringify(entry)).not.toContain('Beleidigungen');
@@ -73,11 +86,21 @@ describe('blocking a person', () => {
 
   it.each([
     ['oneself', { userId: 'admin', reason: 'Test' }],
+    ['oneself by an id in capitals', { userId: 'ADMIN', reason: 'Test' }],
     ['somebody without a Cevi.DB id', { userId: 'imported', reason: 'Test' }],
     ['somebody without a reason', { userId: 'lea', reason: '  ' }],
   ])('does not block %s', async (_, input) => {
     await expect(blockUserAction(input)).resolves.toBeUndefined();
     expect(mockBlocks.size).toBe(0);
+  });
+
+  it('keeps the first block when two full admins block the same person', async () => {
+    await blockUserAction({ userId: 'lea', reason: 'Erster Grund' });
+
+    await expect(
+      blockUserAction({ userId: 'lea', reason: 'Zweiter Grund' }),
+    ).resolves.toMatchObject({ reason: 'Erster Grund' });
+    expect(mockAudit).toHaveBeenCalledTimes(1);
   });
 
   it('blocks nobody when the audit log cannot be written', async () => {
@@ -105,4 +128,13 @@ it('unblocks a person once, with one entry', async () => {
   expect(mockBlocks.size).toBe(0);
   expect(mockAudit).toHaveBeenCalledTimes(1);
   expect(mockAudit.mock.calls[0]?.[0]).toMatchObject({ action: 'user-unblocked', targetId: 'lea' });
+});
+
+it('names the Cevi.DB id in the entry when the user was merged away', async () => {
+  mockBlocks.set(4711, {});
+  mockUsersFound = [];
+
+  await expect(unblockUserAction(4711)).resolves.toBe(true);
+
+  expect(mockAudit.mock.calls[0]?.[0]).toMatchObject({ targetName: 'Cevi.DB 4711' });
 });

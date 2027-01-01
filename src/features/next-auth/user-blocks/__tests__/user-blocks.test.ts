@@ -89,8 +89,10 @@ it('reads the list again at a login, and goes by the last one while Postgres is 
   await expect(isLoginBlocked(LEA)).resolves.toBe(false);
   await expect(isUserBlocked(LEA)).resolves.toBe(false);
 
+  mockFindMany.mockResolvedValue([{ ceviDbUuid: LEA }]);
+  await isLoginBlocked(LEA);
   mockFindMany.mockImplementation(down);
-  await expect(isLoginBlocked(LEA)).resolves.toBe(false);
+  await expect(isLoginBlocked(LEA)).resolves.toBe(true);
 });
 
 it('shares the list between the copies of the module in one process', async () => {
@@ -105,4 +107,26 @@ it('shares the list between the copies of the module in one process', async () =
   await serverAction.deleteUserBlock(LEA);
 
   await expect(routeHandler.isUserBlocked(LEA)).resolves.toBe(false);
+});
+
+it('refuses to answer a login before the list was ever read, and ends no session', async () => {
+  mockFindMany.mockImplementation(down);
+  const { isLoginBlocked, isUserBlocked } = startReplica();
+
+  await expect(isLoginBlocked(LEA)).rejects.toThrow();
+  await expect(isUserBlocked(LEA)).resolves.toBe(false);
+});
+
+it('does not let a slow read bring back a block that was lifted since', async () => {
+  const slowRead = Promise.withResolvers<{ ceviDbUuid: number }[]>();
+  mockFindMany.mockReturnValueOnce(slowRead.promise);
+  const { deleteUserBlock, isUserBlocked } = startReplica();
+  const whileReading = isUserBlocked(LEA);
+
+  mockFindMany.mockResolvedValue([]);
+  await deleteUserBlock(LEA);
+  slowRead.resolve([{ ceviDbUuid: LEA }]);
+  await whileReading;
+
+  await expect(isUserBlocked(LEA)).resolves.toBe(false);
 });

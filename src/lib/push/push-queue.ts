@@ -1,4 +1,3 @@
-import { getBlockedCeviDatabaseIds } from '@/features/next-auth/user-blocks/user-blocks';
 import type { PushNotificationSubscription } from '@/features/payload-cms/payload-types';
 import prisma from '@/lib/db/prisma';
 import type { NotificationType } from '@/lib/notification-type';
@@ -17,6 +16,7 @@ import {
 } from '@/lib/push-metrics';
 import type { PushOffSwitch } from '@/lib/push-switches';
 import { PUSH_SWITCH_COLUMN } from '@/lib/push-switches';
+import { findBlockedUserIds } from '@/lib/push/find-blocked-user-ids';
 import { notificationGroupingOf } from '@/lib/push/notification-grouping';
 import {
   isUrgentKind,
@@ -36,7 +36,6 @@ import {
 import { createLogger } from '@/utils/server-logger';
 import { withSpan } from '@/utils/tracing-helpers';
 import config from '@payload-config';
-import type { BasePayload } from 'payload';
 import { getPayload } from 'payload';
 
 /**
@@ -139,20 +138,6 @@ const recipientIdOf = (
 ): string | undefined =>
   typeof subscription.user === 'object' ? subscription.user?.id : (subscription.user ?? undefined);
 
-/** The users a full admin blocked from the app: no push reaches them, not even an emergency. */
-const findBlockedUserIds = async (payload: BasePayload): Promise<Set<string>> => {
-  const blocked = await getBlockedCeviDatabaseIds();
-  if (blocked.size === 0) return new Set();
-  const { docs } = await payload.find({
-    collection: 'users',
-    where: { cevi_db_uuid: { in: [...blocked] } },
-    pagination: false,
-    depth: 0,
-    select: {},
-  });
-  return new Set(docs.map(({ id }) => id));
-};
-
 /**
  * Who of the given people turned this push off in Einstellungen. An emergency and a report to
  * whoever is on duty get past every switch, whatever their caller names.
@@ -184,6 +169,7 @@ const resolvePushAudience = async (
   withDevice: Set<string>;
 }> => {
   const payload = await getPayload({ config });
+  // no push reaches a blocked person, not even an emergency
   const blocked = await findBlockedUserIds(payload);
   const addressed = new Set(push.recipientUserIds.filter((id) => !blocked.has(id)));
   const switchedOff = await findSwitchedOffIds(push, addressed);

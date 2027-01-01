@@ -126,6 +126,10 @@ const mockPush = jest.fn((push: { recipientUserIds: string[] }) =>
     people: push.recipientUserIds.filter((id) => mockWithDevice.has(id)).length,
   }),
 );
+const mockBlocked = new Set<string>();
+jest.mock('@/lib/push/find-blocked-user-ids', () => ({
+  findBlockedUserIds: (): unknown => Promise.resolve(mockBlocked),
+}));
 jest.mock('@/lib/push/push-queue', () => ({
   enqueuePushNotification: (push: never): unknown => mockPush(push),
 }));
@@ -191,6 +195,7 @@ beforeEach(() => {
   mockEvents.length = 0;
   mockCounters.clear();
   mockWithDevice.clear();
+  mockBlocked.clear();
   mockRedisFails = false;
   jest.clearAllMocks();
 });
@@ -347,6 +352,19 @@ describe('recordLogin', () => {
     });
     // admin-2 has no device that takes pushes
     expect(mailedTo()).toEqual(['admin-2@example.ch']);
+  });
+
+  it('tells a blocked full admin nothing, neither by push nor by mail', async () => {
+    mockWithDevice.add('editor-1').add('admin-1');
+    mockBlocked.add('admin-2');
+    await recordLogin(payload, loginOf());
+    await recordLogin(
+      payload,
+      loginOf({ sessionId: 'session-2', origin: { ...FIREFOX_WINDOWS, country: 'DE' } }),
+    );
+
+    expect(pushedTo()).toEqual(['editor-1', 'admin-1']);
+    expect(mailedTo()).toEqual([]);
   });
 
   it('tells the full admins of a login at night from a new device', async () => {

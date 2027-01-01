@@ -265,11 +265,17 @@ describe('enqueuePushNotification', () => {
   it('reaches nobody a full admin blocked, not even with an emergency', async () => {
     mockBlocked.add(4711);
     mockFind.mockImplementation(
-      ({ collection, where }: { collection: string; where: { user?: { in: string[] } } }) =>
+      ({
+        collection,
+        where,
+      }: {
+        collection: string;
+        where: { user?: { in: string[] }; cevi_db_uuid?: { in: number[] } };
+      }) =>
         Promise.resolve({
           docs:
             collection === 'users'
-              ? [{ id: 'anna' }]
+              ? (where.cevi_db_uuid?.in ?? []).map((id) => ({ id: id === 4711 ? 'anna' : 'other' }))
               : (where.user?.in ?? []).map((user) => ({
                   id: `sub-${user}`,
                   user,

@@ -1,5 +1,7 @@
 'use server';
 
+import { endAdminSessionsOfUser } from '@/features/next-auth/admin-mode/admin-sessions';
+import type { UserBlock } from '@/features/next-auth/user-blocks/user-blocks';
 import {
   createUserBlock,
   deleteUserBlock,
@@ -39,6 +41,13 @@ export interface ShownUserBlock {
   blockedByName: string;
 }
 
+const toShownBlock = (block: UserBlock): ShownUserBlock => ({
+  ceviDbUuid: block.ceviDbUuid,
+  reason: block.reason,
+  createdAt: block.createdAt,
+  blockedByName: block.blockedByName,
+});
+
 /**
  * The request of a full admin, or nothing. A server action is a public endpoint, so it resolves
  * the admin from the request cookies itself; without admin mode nobody counts as one.
@@ -59,12 +68,17 @@ export const blockUserAction = async (
   const parsed = blockSchema.safeParse(input);
   if (request === undefined || !parsed.success) return undefined;
   const { userId, reason } = parsed.data;
-  if (userId === String(request.user?.id)) return undefined;
 
   try {
     const person = await request.payload.findByID({ collection: 'users', id: userId, depth: 0 });
+    // by the id of the found user: the database takes the one of the input in any case
+    if (person.id === String(request.user?.id)) return undefined;
     const ceviDatabaseId = person.cevi_db_uuid;
     if (typeof ceviDatabaseId !== 'number') return undefined;
+
+    // somebody else may have been quicker, and nothing happens then that an entry could be about
+    const existing = await findUserBlock(ceviDatabaseId);
+    if (existing !== null) return toShownBlock(existing);
 
     const actor = auditActorOf(request);
     const block = await withAuditEvent(
@@ -73,7 +87,7 @@ export const blockUserAction = async (
         area: 'access',
         action: 'user-blocked',
         entity: 'collections/users',
-        targetId: userId,
+        targetId: person.id,
       },
       () =>
         createUserBlock({
@@ -84,12 +98,18 @@ export const blockUserAction = async (
         }),
     );
     logger.info('Blocked a person', { 'user.id': userId, 'auth.user_uuid': actor.actorId });
-    return {
-      ceviDbUuid: block.ceviDbUuid,
-      reason: block.reason,
-      createdAt: block.createdAt,
-      blockedByName: block.blockedByName,
-    };
+    await endAdminSessionsOfUser(person.id, {
+      userId: String(request.user?.id),
+      userName: actor.actorName,
+      roles: actor.actorRoles,
+    }).catch((error: unknown) => {
+      // their requests are refused either way, only the list of admin sessions still shows them
+      logger.warn('Could not end the admin sessions of a blocked person', {
+        error,
+        'user.id': person.id,
+      });
+    });
+    return toShownBlock(block);
   } catch (error: unknown) {
     logger.error('Could not block a person', { error, 'user.id': userId });
     return undefined;
@@ -125,7 +145,8 @@ export const unblockUserAction = async (ceviDatabaseId: number): Promise<boolean
         area: 'access',
         action: 'user-unblocked',
         entity: 'collections/users',
-        ...(userId === undefined ? {} : { targetId: userId }),
+        // without a user the Cevi.DB id is all that still says whom it is about
+        ...(userId === undefined ? { targetName: `Cevi.DB ${parsed.data}` } : { targetId: userId }),
       },
       () => deleteUserBlock(parsed.data),
     );

@@ -27,6 +27,8 @@ export const resolveLoginReturnPath = (
       continue;
     }
 
+    // The path of `x:javascript:alert(1)` is `javascript:alert(1)`, an address of its own.
+    if (!url.pathname.startsWith('/')) continue;
     // `//host` is another site to a browser, although it parses as a path here.
     if (url.pathname.startsWith('//')) continue;
     if (url.pathname === LOGIN_PATH) continue;

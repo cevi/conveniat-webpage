@@ -27,6 +27,7 @@ const AdminPanelLoginPage: React.FC<AdminPanelLoginPageProperties> = ({ searchPa
     <CeviDatabaseLoginPanel
       returnPath={returnsToAdminPanel(returnPath) ? returnPath : undefined}
       isBlocked={error === USER_BLOCKED_ERROR}
+      supportEmail={environmentVariables.APP_SUPPORT_EMAIL}
       hasFailed={error !== undefined && error !== ''}
       adminModeHours={environmentVariables.ADMIN_MODE_HOURS}
       adminModeIdleMinutes={environmentVariables.ADMIN_MODE_IDLE_MINUTES}

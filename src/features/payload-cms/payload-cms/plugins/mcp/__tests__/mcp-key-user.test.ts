@@ -5,9 +5,9 @@ jest.mock('payload', () => ({
   },
 }));
 
-const mockIsUserBlocked = jest.fn(() => Promise.resolve(false));
+const mockIsUserBlocked = jest.fn<Promise<boolean>, unknown[]>(() => Promise.resolve(false));
 jest.mock('@/features/next-auth/user-blocks/user-blocks', () => ({
-  isUserBlocked: (): Promise<boolean> => mockIsUserBlocked(),
+  isUserBlocked: (...input: unknown[]): Promise<boolean> => mockIsUserBlocked(...input),
 }));
 
 import { withFullKeyUser } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-user';
@@ -41,5 +41,6 @@ describe('withFullKeyUser', () => {
     const settings = { user: { id: 'user-1' } } as unknown as MCPAccessSettings;
 
     await expect(withFullKeyUser(request, settings)).rejects.toMatchObject({ status: 401 });
+    expect(mockIsUserBlocked).toHaveBeenCalledWith(4711);
   });
 });
