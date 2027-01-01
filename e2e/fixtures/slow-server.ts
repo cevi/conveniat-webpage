@@ -18,6 +18,13 @@ export interface SlowServer {
   workerDelayMs: number;
   /** Whether a part of every page fails on the server, see `failToRender`. */
   failsToRender: boolean;
+  /**
+   * Whether the server runs the next release, whose pages name files the phone does not have, see
+   * `ofNextRelease`.
+   */
+  runsNextRelease: boolean;
+  /** Whether the files of the next release get lost on the way, as on a bad connection. */
+  losesNextFiles: boolean;
   close: () => void;
 }
 
@@ -34,6 +41,17 @@ const failToRender = (html: string): string => {
   );
 };
 
+const NEXT_RELEASE_FILES = '/_next/static/chunks/next-release/';
+
+/**
+ * The page as the next release would send it: every script and style has another address.
+ * `data-next-release` on the body tells it from the saved copy.
+ */
+const ofNextRelease = (html: string): string =>
+  html
+    .replaceAll('/_next/static/chunks/', NEXT_RELEASE_FILES)
+    .replace('<body', '<body data-next-release');
+
 /**
  * Puts a server in front of the app that answers the session and tRPC itself and can hold back
  * its answers.
@@ -44,7 +62,13 @@ const failToRender = (html: string): string => {
 export const startSlowServer = async (appUrl: string): Promise<SlowServer> => {
   const app = new URL(appUrl);
   const server = createServer((request, response) => {
-    const path = request.url ?? '/';
+    const requested = request.url ?? '/';
+    const isNextFile = requested.startsWith(NEXT_RELEASE_FILES);
+    if (isNextFile && slowServer.losesNextFiles) {
+      request.destroy();
+      return;
+    }
+    const path = requested.replace(NEXT_RELEASE_FILES, '/_next/static/chunks/');
     const answer = (): void => {
       if (path.startsWith('/api/auth/session')) {
         response.setHeader('Content-Type', 'application/json');
@@ -71,6 +95,10 @@ export const startSlowServer = async (appUrl: string): Promise<SlowServer> => {
             void text(fromApp).then((html) => response.end(failToRender(html)));
             return;
           }
+          if (slowServer.runsNextRelease && isPage) {
+            void text(fromApp).then((html) => response.end(ofNextRelease(html)));
+            return;
+          }
           fromApp.pipe(response);
         },
       );
@@ -87,6 +115,8 @@ export const startSlowServer = async (appUrl: string): Promise<SlowServer> => {
     delayMs: 0,
     workerDelayMs: 0,
     failsToRender: false,
+    runsNextRelease: false,
+    losesNextFiles: false,
     close: () => {
       server.closeAllConnections();
       server.close();

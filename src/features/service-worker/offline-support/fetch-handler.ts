@@ -24,6 +24,7 @@ import {
   reconnectingPageHtml,
 } from '@/features/service-worker/offline-support/offline-fallback-page';
 import { offlineFiles } from '@/features/service-worker/offline-support/offline-files';
+import { mayReplaceSavedPage } from '@/features/service-worker/offline-support/prefetch';
 import {
   findReplayableSiblingKey,
   getCleanAppPath,
@@ -492,15 +493,18 @@ async function watchForAnswer(fromNetwork: Promise<unknown>, usual: number): Pro
 }
 
 /**
- * Stores an App Mode page or RSC payload for offline use. RSC payloads are buffered and stored
+ * Stores an App Mode page or RSC payload for offline use. A page replaces the saved one only once
+ * its scripts and styles are there, see `mayReplaceSavedPage`. RSC payloads are buffered and stored
  * without `Vary`, so later lookups match regardless of the request headers.
  *
+ * @param isOutdated whether somebody logged in or out since the page was requested
  * @returns whether it was stored; one that failed to render is not
  */
 async function storeAppModeResponse(
   response: Response,
   url: URL,
   isRsc: boolean,
+  isOutdated: () => boolean,
 ): Promise<boolean> {
   try {
     if (await isFailedRender(response)) {
@@ -509,6 +513,8 @@ async function storeAppModeResponse(
     }
     const cache = await caches.open(isRsc ? CACHE_NAMES.RSC : CACHE_NAMES.PAGES);
     if (!isRsc) {
+      const mayReplace = await mayReplaceSavedPage(url.toString(), await response.clone().text());
+      if (!mayReplace || isOutdated()) return false;
       await cache.put(url.toString(), response);
       return true;
     }
@@ -672,10 +678,11 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
             );
           }
           if (networkResponse.ok && !isPrefetch) {
-            const stored = storeAppModeResponse(networkResponse.clone(), url, isRsc);
+            // a page requested before a login or logout is the previous user's
+            const isOutdated = (): boolean => generation !== sessionGeneration;
+            const stored = storeAppModeResponse(networkResponse.clone(), url, isRsc, isOutdated);
             event.waitUntil(
-              // a page requested before a login or logout is the previous user's
-              isDocument && generation === sessionGeneration
+              isDocument
                 ? stored.then((isStored) => (isStored ? trustSavedStart(url) : undefined))
                 : stored,
             );
