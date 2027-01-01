@@ -5,7 +5,7 @@ import { PhotoContestView } from '@/features/photo-contest/components/photo-cont
 import type { ProcedureHandler } from '@/trpc/test-trpc';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { onlineManager } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 jest.mock(
   '@/trpc/client',
@@ -86,6 +86,32 @@ describe('PhotoContestView', () => {
     fireEvent.click(screen.getByRole('button', { name: /Bild nicht geladen/ }));
 
     expect(screen.getByRole('img', { name: 'Beim Aufbau' })).toBeInTheDocument();
+  });
+
+  it('opens a photo in a dialog that Escape closes, and hands the focus back', async () => {
+    renderContest({
+      'photoContest.getContests': () => [contest],
+      'photoContest.getContestBySlug': () => ({
+        ...contest,
+        description: null,
+        status: 'ACTIVE',
+        maxPointsPerUser: 2,
+        maxPointsPerImage: 2,
+        myVotes: [],
+        voteCounts: {},
+        images: [{ id: 'aufbau', title: 'Beim Aufbau', imageUrl: '/aufbau.jpg' }],
+      }),
+    });
+    const photo = await screen.findByRole('button', { name: 'Beim Aufbau' });
+    photo.focus();
+    fireEvent.click(photo);
+
+    const dialog = screen.getByRole('dialog', { name: 'Beim Aufbau' });
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(photo).toHaveFocus());
   });
 
   it('says that there is no contest when there is none', async () => {
