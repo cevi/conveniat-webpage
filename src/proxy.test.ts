@@ -8,6 +8,12 @@ jest.mock('@/proxy/utils/rotate-session-token', () => ({
   rotateSessionToken: jest.fn().mockResolvedValue(void 0),
 }));
 
+const isNewerBuildServing = jest.fn().mockResolvedValue(false);
+jest.mock('@/lib/newest-build', () => ({
+  isNewerBuildServing: (): unknown => isNewerBuildServing(),
+  rolloutRefusalText: (): string => '',
+}));
+
 jest.mock('@/proxy/i18n-proxy', () => ({
   i18nProxy:
     (next: Proxy): Proxy =>
@@ -35,6 +41,21 @@ describe('proxy - authSessionProxy', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('leaves the refresh token to the newest build when it hands a write over', async () => {
+    isNewerBuildServing.mockResolvedValueOnce(true);
+    const request = {
+      method: 'PATCH',
+      nextUrl: new URL('https://konekta.ch/api/generic-page/1'),
+      headers: new Headers({ 'x-can-hand-over': '1' }),
+      cookies: { get: jest.fn() },
+    } as unknown as NextRequest;
+
+    const response = await proxy(request, mockFetchEvent, NextResponse.next());
+
+    expect(response.status).toBe(503);
+    expect(rotateSessionToken).not.toHaveBeenCalled();
   });
 
   it('skips session token rotation for /.well-known/ routes', async () => {

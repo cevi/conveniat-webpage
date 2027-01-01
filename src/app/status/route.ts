@@ -1,5 +1,6 @@
 import { hasPayloadInitFailed } from '@/features/payload-cms/payload-cms/initialization/init-state';
 import prisma from '@/lib/db/prisma';
+import { announceBuild } from '@/lib/newest-build';
 import { createLogger } from '@/utils/server-logger';
 import { connection } from 'next/server';
 
@@ -44,5 +45,6 @@ export async function GET(): Promise<Response> {
     }
   }
 
+  announceBuild();
   return json({ status: 'ok' }, 200);
 }
