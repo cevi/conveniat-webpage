@@ -22,6 +22,10 @@ jest.mock('next/navigation', () => ({
   },
 }));
 jest.mock('@/utils/login-handler', () => ({ handleLogin: jest.fn() }));
+jest.mock('@/config/environment-variables', () => ({
+  environmentVariables: { APP_SUPPORT_EMAIL: 'support@example.com' },
+}));
+jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
 // The logo reads `@/config/environment-variables`, which throws without the deployment's env.
 jest.mock('@/features/onboarding/components/centered-conveniat-logo', () => ({
   CenteredConveniatLogo: (): undefined => undefined,
@@ -66,6 +70,20 @@ describe('login page after a failed login', () => {
 
     expect(html).toContain('Die Anmeldung mit Cevi.DB hat nicht geklappt.');
     expect(html).not.toContain('Zurück');
+  });
+
+  it.each([
+    ['de', 'Zugang gesperrt'],
+    ['fr', 'Accès bloqué'],
+    ['en', 'Access blocked'],
+  ])('tells a blocked person so, and offers no new login: %s', async (locale, title) => {
+    localeCookie = locale;
+
+    const html = await renderPage({ error: 'blocked' });
+
+    expect(html).toContain(title);
+    expect(html).toContain('mailto:');
+    expect(html).not.toMatch(/(mit|avec|with) Cevi\.DB/);
   });
 
   it('ignores the page of an earlier login when none failed', async () => {

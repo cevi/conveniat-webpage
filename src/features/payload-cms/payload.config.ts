@@ -170,6 +170,11 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
         path: '/admin-sessions',
         exact: true,
       },
+      blockedPeople: {
+        Component: '@/features/payload-cms/payload-cms/views/blocked-people-view#default',
+        path: '/blocked-people',
+        exact: true,
+      },
       mergeUsers: {
         Component: '@/features/payload-cms/payload-cms/views/merge-users-view#default',
         path: '/merge-users',

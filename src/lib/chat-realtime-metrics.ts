@@ -42,7 +42,8 @@ export type SseStreamOutcome =
   | 'unauthorized'
   | 'forbidden'
   | 'bad_request'
-  | 'server_shutdown';
+  | 'server_shutdown'
+  | 'user_blocked';
 
 /** How an SSE stream's subscriptions ended: all set up, one failed, or the client left first. */
 export type SseSubscribeOutcome = 'ok' | 'failed' | 'aborted';

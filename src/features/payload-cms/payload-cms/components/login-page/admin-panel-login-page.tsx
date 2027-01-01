@@ -1,4 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
+import { USER_BLOCKED_ERROR } from '@/features/next-auth/user-blocks/user-blocks';
 import { CeviDatabaseLoginPanel } from '@/features/payload-cms/payload-cms/components/login-page/cevi-db-login-panel';
 import {
   resolveLoginReturnPath,
@@ -25,6 +26,7 @@ const AdminPanelLoginPage: React.FC<AdminPanelLoginPageProperties> = ({ searchPa
   return (
     <CeviDatabaseLoginPanel
       returnPath={returnsToAdminPanel(returnPath) ? returnPath : undefined}
+      isBlocked={error === USER_BLOCKED_ERROR}
       hasFailed={error !== undefined && error !== ''}
       adminModeHours={environmentVariables.ADMIN_MODE_HOURS}
       adminModeIdleMinutes={environmentVariables.ADMIN_MODE_IDLE_MINUTES}

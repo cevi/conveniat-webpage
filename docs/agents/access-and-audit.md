@@ -111,6 +111,21 @@ the requests that checked it, with `user.id` on the tRPC spans of the same perso
 admin panel carry the person, not the session, so two sessions of one person at once are told
 apart by time and by Tempo only.
 
+## Blocked people
+
+A full admin blocks a person on their page under `/admin/collections/users`, and `/admin/blocked-people`
+lists everybody who is blocked. A block is a row of `UserBlock` in Postgres
+(`src/features/next-auth/user-blocks`), keyed by the Cevi.DB id, so it outlives a merge of two
+users. It has no end date and ends when a full admin takes it back. Nobody can block themselves.
+The `signIn` callback refuses the login and the `jwt` callback ends running sessions; the chat
+stream, the push queue and the MCP keys ask for themselves, because none of them goes through the
+session callbacks again. Whatever else you let run on a stored user has to ask `isUserBlocked` too.
+Every replica keeps the list in memory and reads it again after ten seconds. While Postgres is
+down the last list counts, so an outage logs nobody out. The reason is in the row alone, for the
+full admins: the blocked person reads a fixed text with the support address, and the entries
+`user-blocked` and `user-unblocked` leave the reason out. What the person wrote, booked and
+signed up for stays.
+
 ## Admin mode
 
 The Auth.js session lasts for days and serves the app; admin mode is a second session on the

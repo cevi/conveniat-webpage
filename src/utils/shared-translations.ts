@@ -44,6 +44,19 @@ export const loginFailedTranslation: StaticTranslationString = {
   fr: 'La connexion avec Cevi.DB n’a pas abouti. Réessaie s’il te plaît.',
 };
 
+/** A login a full admin blocked. It names no reason, which only the full admins see. */
+export const loginBlockedTranslation: StaticTranslationString = {
+  de: 'Dein Zugang ist gesperrt. Du kannst dich deshalb nicht anmelden. Bei Fragen melde dich bei uns.',
+  en: 'Your access is blocked, so you cannot log in. If you have questions, contact us.',
+  fr: 'Ton accès est bloqué, tu ne peux donc pas te connecter. Si tu as des questions, contacte-nous.',
+};
+
+export const contactUsTranslation: StaticTranslationString = {
+  de: 'Support kontaktieren',
+  en: 'Contact support',
+  fr: 'Contacter le support',
+};
+
 export const offlineLongTextTranslation: StaticTranslationString = {
   en: "It looks like you've lost your internet connection. Please check your network settings or try again later.",
   de: 'Es sieht so aus, als hätten Sie Ihre Internetverbindung verloren. Bitte überprüfen Sie Ihre Netzwerkeinstellungen oder versuchen Sie es später erneut.',

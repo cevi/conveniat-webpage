@@ -80,6 +80,7 @@ import { ImportListMenuItem as ImportListMenuItem_cdf7e044479f899a31f804427d568b
 import { default as default_de57a7a0310123dd259a53c03db574b9 } from '@/features/payload-cms/components/push-notification/push-notification-panel'
 import { default as default_f3319b28b44963828cb0e92d009cddff } from '@/features/payload-cms/components/push-notification/user-push-devices'
 import { default as default_301b920e3d3378f3646c9c911fe5324a } from '@/features/payload-cms/components/push-notification/user-push-devices-cell'
+import { default as default_639034a72f2d4d7d87f5d6b4285b394e } from '@/features/payload-cms/payload-cms/components/user-block/user-block-field'
 import { FunktionenListHeader as FunktionenListHeader_b4889cf2925bee9fd8708afb34e7214c } from '@/features/payload-cms/payload-cms/components/funktionen-list-header'
 import { default as default_720f56d8cf9ba0434ee963ba588968d8 } from '@/features/billing/components/billing-status-cell'
 import { default as default_06b30d36d4fec532358cb0f29e42cc3e } from '@/features/billing/components/billing-actions-cell'
@@ -172,6 +173,7 @@ import { default as default_192499a171d622819bcdb206e6914963 } from '@/features/
 import { default as default_f4913fe0f44f54c6f1f21287e8292954 } from '@/features/concepts/payload-cms/concept-overview-view'
 import { default as default_817448654e157f5910ed2cdc349d2477 } from '@/features/payload-cms/payload-cms/views/forum-protocol-view'
 import { default as default_7d8b9d89244e126ea258a2a4c05b055c } from '@/features/payload-cms/payload-cms/views/admin-sessions-view'
+import { default as default_3375a5a8e804f8a68ea437851e226c68 } from '@/features/payload-cms/payload-cms/views/blocked-people-view'
 import { default as default_dbd7fa7f7e394074f3d89896acb3145a } from '@/features/payload-cms/payload-cms/views/merge-users-view'
 import { default as default_bddf5124e0a255102b491a3f76a08f03 } from '@/features/payload-cms/payload-cms/views/hof-shift-quota-view'
 import { default as default_1301ab5d76cd2e924cf1719e5409e3b4 } from '@/features/material/payload-cms/material-setup-view'
@@ -268,6 +270,7 @@ export const importMap = {
   "@/features/payload-cms/components/push-notification/push-notification-panel#default": default_de57a7a0310123dd259a53c03db574b9,
   "@/features/payload-cms/components/push-notification/user-push-devices#default": default_f3319b28b44963828cb0e92d009cddff,
   "@/features/payload-cms/components/push-notification/user-push-devices-cell#default": default_301b920e3d3378f3646c9c911fe5324a,
+  "@/features/payload-cms/payload-cms/components/user-block/user-block-field#default": default_639034a72f2d4d7d87f5d6b4285b394e,
   "@/features/payload-cms/payload-cms/components/funktionen-list-header#FunktionenListHeader": FunktionenListHeader_b4889cf2925bee9fd8708afb34e7214c,
   "@/features/billing/components/billing-status-cell#default": default_720f56d8cf9ba0434ee963ba588968d8,
   "@/features/billing/components/billing-actions-cell#default": default_06b30d36d4fec532358cb0f29e42cc3e,
@@ -360,6 +363,7 @@ export const importMap = {
   "@/features/concepts/payload-cms/concept-overview-view#default": default_f4913fe0f44f54c6f1f21287e8292954,
   "@/features/payload-cms/payload-cms/views/forum-protocol-view#default": default_817448654e157f5910ed2cdc349d2477,
   "@/features/payload-cms/payload-cms/views/admin-sessions-view#default": default_7d8b9d89244e126ea258a2a4c05b055c,
+  "@/features/payload-cms/payload-cms/views/blocked-people-view#default": default_3375a5a8e804f8a68ea437851e226c68,
   "@/features/payload-cms/payload-cms/views/merge-users-view#default": default_dbd7fa7f7e394074f3d89896acb3145a,
   "@/features/payload-cms/payload-cms/views/hof-shift-quota-view#default": default_bddf5124e0a255102b491a3f76a08f03,
   "@/features/material/payload-cms/material-setup-view#default": default_1301ab5d76cd2e924cf1719e5409e3b4,

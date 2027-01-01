@@ -23,6 +23,12 @@ jest.mock('@/lib/push/push-transport', () => ({
   sendPushToDevice: (...args: unknown[]): unknown => mockSendPushToDevice(...args),
 }));
 
+/** The Cevi.DB ids of blocked people; nobody unless a test says so. */
+const mockBlocked = new Set<number>();
+jest.mock('@/features/next-auth/user-blocks/user-blocks', () => ({
+  getBlockedCeviDatabaseIds: (): Promise<Set<number>> => Promise.resolve(mockBlocked),
+}));
+
 jest.mock('@/lib/push-metrics', () => ({
   recordPushSend: jest.fn(),
   recordPushRecipients: jest.fn(),
@@ -169,6 +175,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   claimBatches.length = 0;
   switchedOff.clear();
+  mockBlocked.clear();
   mockNotificationFindMany.mockResolvedValue([notification()]);
   mockDeletedMessages.mockResolvedValue([]);
   mockSendPushToDevice.mockResolvedValue({ outcome: 'accepted' });
@@ -253,6 +260,46 @@ describe('enqueuePushNotification', () => {
     };
     expect(query.pagination).toBe(false);
     expect(query.limit).toBeUndefined();
+  });
+
+  it('reaches nobody a full admin blocked, not even with an emergency', async () => {
+    mockBlocked.add(4711);
+    mockFind.mockImplementation(
+      ({ collection, where }: { collection: string; where: { user?: { in: string[] } } }) =>
+        Promise.resolve({
+          docs:
+            collection === 'users'
+              ? [{ id: 'anna' }]
+              : (where.user?.in ?? []).map((user) => ({
+                  id: `sub-${user}`,
+                  user,
+                  platform: 'web',
+                })),
+        }),
+    );
+
+    await expect(enqueuePushNotification(push)).resolves.toMatchObject({ people: 2 });
+
+    const [call] = mockLogCreateMany.mock.calls as [{ data: { userId: string }[] }][];
+    expect(call?.[0].data.map((row) => row.userId)).toEqual(['ben', 'cleo']);
+  });
+
+  it('drops a push that waited while its person was blocked', async () => {
+    mockBlocked.add(4711);
+    claimBatches.push([claimed('a'), claimed('b')]);
+    mockFind.mockImplementation(({ collection }: { collection: string }) =>
+      Promise.resolve({
+        docs:
+          collection === 'users'
+            ? [{ id: 'user-a' }]
+            : [webSubscription('sub-a'), webSubscription('sub-b')],
+      }),
+    );
+
+    await drainPushQueue('all');
+
+    expect(mockSendPushToDevice).toHaveBeenCalledTimes(1);
+    expect(recordPushDeliveriesDropped).toHaveBeenCalledWith('ANNOUNCEMENT', 'user_blocked', 1);
   });
 
   it('skips a phone with notifications off and counts it instead of logging it as sent', async () => {
