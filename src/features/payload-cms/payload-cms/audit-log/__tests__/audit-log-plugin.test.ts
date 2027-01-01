@@ -326,6 +326,18 @@ describe('switching a feature flag', () => {
     expect(entries()).toEqual([]);
   });
 
+  it('does not wait for a log that never answers', async () => {
+    jest.useFakeTimers();
+    try {
+      create.mockReturnValue(new Promise(() => {}));
+      const saved = switchFlags({ forumEnabled: false }, {});
+      await jest.advanceTimersByTimeAsync(2000);
+      await expect(saved).resolves.toBeUndefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('lets the switch go through when the log is not available', async () => {
     create.mockRejectedValue(new Error('down'));
     await expect(switchFlags({ forumEnabled: false }, {})).resolves.toBeUndefined();

@@ -1,8 +1,15 @@
-jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
+const findMany = jest.fn();
+jest.mock('@/lib/db/prisma', () => ({
+  __esModule: true,
+  default: { auditEvent: { findMany: (): unknown => findMany() as unknown } },
+}));
 jest.mock('@/utils/server-logger', () => ({ createLogger: (): object => ({ warn: jest.fn() }) }));
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
 
-import { toLastSwitched } from '@/features/payload-cms/payload-cms/feature-flags/last-switched';
+import {
+  loadLastSwitched,
+  toLastSwitched,
+} from '@/features/payload-cms/payload-cms/feature-flags/last-switched';
 
 const entry = (
   day: number,
@@ -27,5 +34,17 @@ describe('who changed a flag last', () => {
       by: 'Lea Muster',
     });
     expect(last['imageUploadEnabled']).toBeUndefined();
+  });
+
+  it('shows the switches without it when the log never answers', async () => {
+    jest.useFakeTimers();
+    try {
+      findMany.mockReturnValue(new Promise(() => {}));
+      const loaded = loadLastSwitched();
+      await jest.advanceTimersByTimeAsync(2000);
+      await expect(loaded).resolves.toEqual({});
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

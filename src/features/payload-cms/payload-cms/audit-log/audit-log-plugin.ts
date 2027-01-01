@@ -19,6 +19,10 @@ import {
   FEATURE_FLAGS_ENTITY,
   switchedFlags,
 } from '@/features/payload-cms/payload-cms/audit-log/record-feature-flags';
+import {
+  LOG_PATIENCE_MS,
+  waitAtMost,
+} from '@/features/payload-cms/payload-cms/audit-log/wait-at-most';
 import { mcpOriginOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import { createHash } from 'node:crypto';
 import type {
@@ -237,16 +241,17 @@ const recordGlobalSave: GlobalAfterChangeHook = async ({
       doc as Record<string, unknown>,
       previousDoc as Record<string, unknown>,
     );
-    for (const { name, action } of switched) {
-      await recordAuditEventIfPossible({
+    const entries = switched.map(({ name, action }) =>
+      recordAuditEventIfPossible({
         ...auditActorOf(req),
         area: areaOf(entity),
         action,
         entity,
         targetId: name,
         details: withKey(req, {}),
-      });
-    }
+      }),
+    );
+    await waitAtMost(Promise.all(entries), LOG_PATIENCE_MS, []);
     return;
   }
   const saved = data as Record<string, unknown>;

@@ -1,6 +1,10 @@
 import type { AuditDetails } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import { findAuditEvents } from '@/features/payload-cms/payload-cms/audit-log/audit-log-query';
 import { FEATURE_FLAGS_ENTITY } from '@/features/payload-cms/payload-cms/audit-log/record-feature-flags';
+import {
+  LOG_PATIENCE_MS,
+  waitAtMost,
+} from '@/features/payload-cms/payload-cms/audit-log/wait-at-most';
 import type { AuditEvent } from '@/lib/prisma/client';
 import { createLogger } from '@/utils/server-logger';
 
@@ -28,11 +32,7 @@ export const toLastSwitched = (
   return last;
 };
 
-/**
- * Who changed each flag last. Empty when the log cannot be read: the switches have to work
- * while the database of the log does not.
- */
-export const loadLastSwitched = async (): Promise<Record<string, LastSwitched>> => {
+const readLastSwitched = async (): Promise<Record<string, LastSwitched>> => {
   try {
     return toLastSwitched(await findAuditEvents({ entity: FEATURE_FLAGS_ENTITY }, READ_ENTRIES));
   } catch (error: unknown) {
@@ -40,3 +40,10 @@ export const loadLastSwitched = async (): Promise<Record<string, LastSwitched>> 
     return {};
   }
 };
+
+/**
+ * Who changed each flag last. Empty when the log cannot be read or takes too long: the switches
+ * have to work while the database of the log does not.
+ */
+export const loadLastSwitched = (): Promise<Record<string, LastSwitched>> =>
+  waitAtMost(readLastSwitched(), LOG_PATIENCE_MS, {});
