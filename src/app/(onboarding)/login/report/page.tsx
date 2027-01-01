@@ -7,6 +7,7 @@ import { getLoginReport } from '@/features/next-auth/login-audit/login-report';
 import type { StaticTranslationString } from '@/types/types';
 import { getLocaleFromCookies } from '@/utils/get-locale-from-cookies';
 import { Clock, MapPin, MonitorSmartphone, Network } from 'lucide-react';
+import Link from 'next/link';
 import type React from 'react';
 
 const titleText: StaticTranslationString = {
@@ -16,9 +17,15 @@ const titleText: StaticTranslationString = {
 };
 
 const askText: StaticTranslationString = {
-  de: 'Warst du das nicht? Dann beenden wir diese Anmeldung und informieren die Full Admins.',
-  en: "Wasn't you? Then we end this login and let the full admins know.",
-  fr: 'Ce n’était pas toi ? Nous terminons alors cette connexion et informons les admins complets.',
+  de: 'Warst du das?',
+  en: 'Was this you?',
+  fr: 'C’était toi ?',
+};
+
+const confirmButtonText: StaticTranslationString = {
+  de: 'Das war ich',
+  en: 'That was me',
+  fr: 'C’était moi',
 };
 
 const reportButtonText: StaticTranslationString = {
@@ -27,10 +34,10 @@ const reportButtonText: StaticTranslationString = {
   fr: 'Ce n’était pas moi',
 };
 
-const fineText: StaticTranslationString = {
-  de: 'Warst du es selbst, ist alles in Ordnung und du kannst diese Seite schliessen.',
-  en: 'If it was you, everything is fine and you can close this page.',
-  fr: 'Si c’était toi, tout va bien et tu peux fermer cette page.',
+const consequenceText: StaticTranslationString = {
+  de: 'Warst du es nicht, beenden wir diese Anmeldung und informieren die Full Admins.',
+  en: "If it wasn't you, we end this login and let the full admins know.",
+  fr: 'Si ce n’était pas toi, nous terminons cette connexion et informons les admins complets.',
 };
 
 const reportedText: StaticTranslationString = {
@@ -81,6 +88,12 @@ const ceviDatabaseLinkText: StaticTranslationString = {
   fr: 'Ouvrir la Cevi.DB',
 };
 
+const toHomeText: StaticTranslationString = {
+  de: 'Zur Startseite',
+  en: 'Go to Home',
+  fr: 'Aller à l’accueil',
+};
+
 const addressText: StaticTranslationString = {
   de: 'IP-Adresse',
   en: 'IP address',
@@ -96,9 +109,13 @@ const attributionText: StaticTranslationString = {
 const firstValue = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
 
+/** The start page of the app, which needs no login. */
+const APP_HOME = '/app/dashboard';
+
 /**
  * Where the "Warst du das nicht?" link of a login notification leads: what the login was, a
- * button that reports it, and what to do next. Needs no session: whoever reads the notification
+ * button that reports it, and what to do next. Every state has a button that leaves the page, since
+ * the app has no tab to close. Needs no session: whoever reads the notification
  * may not be logged in on this device, and the signed link says which login it is about.
  *
  * No `[locale]` segment names its language, so it is read from the cookie, as on `/login`.
@@ -123,7 +140,12 @@ const LoginReportPage: React.FC<{
         </h1>
 
         {report === undefined ? (
-          <p className="text-[15px] leading-normal text-green-700">{unknownText[locale]}</p>
+          <>
+            <p className="text-[15px] leading-normal text-green-700">{unknownText[locale]}</p>
+            <Button asChild variant="primary" size="touch">
+              <Link href={APP_HOME}>{toHomeText[locale]}</Link>
+            </Button>
+          </>
         ) : (
           <>
             <Card>
@@ -147,12 +169,19 @@ const LoginReportPage: React.FC<{
               </p>
             ) : (
               <form method="post" action="/api/auth/login-report" className="flex flex-col gap-3">
-                <p className="text-[15px] leading-normal text-green-900">{askText[locale]}</p>
+                <p className="text-[15px] leading-normal font-semibold text-green-900">
+                  {askText[locale]}
+                </p>
                 <input type="hidden" name="t" value={token} />
+                <Button asChild variant="primary" size="touch">
+                  <Link href={APP_HOME}>{confirmButtonText[locale]}</Link>
+                </Button>
                 <Button type="submit" variant="danger" size="touch">
                   {reportButtonText[locale]}
                 </Button>
-                <p className="text-[15px] leading-normal text-green-700">{fineText[locale]}</p>
+                <p className="text-[15px] leading-normal text-green-700">
+                  {consequenceText[locale]}
+                </p>
               </form>
             )}
 
@@ -170,6 +199,9 @@ const LoginReportPage: React.FC<{
                   <a href={environmentVariables.HITOBITO_FORWARD_URL} rel="noreferrer">
                     {ceviDatabaseLinkText[locale]}
                   </a>
+                </Button>
+                <Button asChild variant="quiet" size="touch">
+                  <Link href={APP_HOME}>{toHomeText[locale]}</Link>
                 </Button>
               </section>
             )}
