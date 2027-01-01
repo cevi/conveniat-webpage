@@ -325,9 +325,9 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
         },
         {
           label: {
-            de: 'Dauer der Admin-Sitzung',
-            en: 'Length of the admin session',
-            fr: 'Durée de la session admin',
+            de: 'Dauer des Admin-Logins',
+            en: 'Length of the admin login',
+            fr: 'Durée de la connexion admin',
           },
           description: {
             de: 'Stunden nach der Anmeldung für das Admin Panel',
@@ -340,12 +340,12 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
         },
         {
           label: {
-            de: 'Admin-Sitzung ohne Nutzung',
-            en: 'Admin session without use',
-            fr: 'Session admin sans utilisation',
+            de: 'Admin-Login ohne Nutzung',
+            en: 'Admin login without use',
+            fr: 'Connexion admin sans utilisation',
           },
           description: {
-            de: 'Minuten, nach denen sie endet',
+            de: 'Minuten, nach denen er endet',
             en: 'Minutes after which it ends',
             fr: 'Minutes après lesquelles elle se termine',
           },
