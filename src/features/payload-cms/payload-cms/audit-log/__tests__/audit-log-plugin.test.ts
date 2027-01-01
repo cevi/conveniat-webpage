@@ -53,6 +53,7 @@ const places = collection({
 const participants = collection({ slug: 'bill-participants', admin: { useAsTitle: 'fullName' } });
 const pdfs = collection({ slug: 'bill-pdfs', upload: { mimeTypes: ['application/pdf'] } });
 const settings = { slug: 'bill-settings', fields: [] } as GlobalConfig;
+const featureFlags = { slug: 'app-feature-flags', fields: [] } as GlobalConfig;
 const footer = {
   slug: 'footer',
   fields: [],
@@ -104,13 +105,23 @@ const operate = (config: CollectionConfig, input: object): Promise<void> =>
     ...input,
   });
 
+const switchFlags = (saved: object, previous: object): Promise<void> =>
+  runAll(featureFlags.hooks?.afterChange, {
+    data: saved,
+    doc: saved,
+    previousDoc: previous,
+    global: featureFlags,
+    overrideAccess: false,
+    req: editor,
+  });
+
 const entries = (): Record<string, unknown>[] =>
   create.mock.calls.map(([{ data }]: [{ data: Record<string, unknown> }]) => data);
 
 beforeAll(async () => {
   await auditLogPlugin({
     collections: [page, places, participants, pdfs],
-    globals: [settings, footer],
+    globals: [settings, footer, featureFlags],
   } as unknown as Config);
 });
 
@@ -285,6 +296,51 @@ describe('saving in the admin panel', () => {
       entity: 'globals/bill-settings',
       details: { fields: ['iban'] },
     });
+  });
+});
+
+describe('switching a feature flag', () => {
+  it('records each flag with who switched it, and whether on or off', async () => {
+    await switchFlags(
+      { forumEnabled: false, voiceCallsEnabled: true },
+      { forumEnabled: true, voiceCallsEnabled: false },
+    );
+    expect(entries()).toMatchObject([
+      { action: 'switched-off', targetId: 'forumEnabled', actorName: 'Lea Muster v/o Funke' },
+      { action: 'switched-on', targetId: 'voiceCallsEnabled' },
+    ]);
+  });
+
+  it('records a flag nobody saved before, whose default was on', async () => {
+    await switchFlags({ forumEnabled: false }, {});
+    expect(entries()).toMatchObject([{ action: 'switched-off', targetId: 'forumEnabled' }]);
+  });
+
+  it('says of a flag that hides something what the page says', async () => {
+    await switchFlags({ hideHofAndQuartier: true }, { hideHofAndQuartier: false });
+    expect(entries()).toMatchObject([{ action: 'switched-off', targetId: 'hideHofAndQuartier' }]);
+  });
+
+  it('leaves out a save that switched nothing', async () => {
+    await switchFlags({ forumEnabled: true }, {});
+    expect(entries()).toEqual([]);
+  });
+
+  it('does not wait for a log that never answers', async () => {
+    jest.useFakeTimers();
+    try {
+      create.mockReturnValue(new Promise(() => {}));
+      const saved = switchFlags({ forumEnabled: false }, {});
+      await jest.advanceTimersByTimeAsync(2000);
+      await expect(saved).resolves.toBeUndefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('lets the switch go through when the log is not available', async () => {
+    create.mockRejectedValue(new Error('down'));
+    await expect(switchFlags({ forumEnabled: false }, {})).resolves.toBeUndefined();
   });
 });
 

@@ -31,11 +31,25 @@ export interface ParticipationAnswerUpdate {
 }
 
 export interface HitobitoServicePort {
+  /**
+   * Every registration of an event, or a rejected promise. One whose person Cevi.DB did not
+   * hand out is listed with an empty `participantId` and must not be written.
+   */
   fetchParticipations(groupId: string, eventId: string): Promise<SyncedExternalParticipant[]>;
+  /**
+   * The ids of an event's registrations from a list that rejects when the API token has no
+   * access to the event. `fetchParticipations` answers with an empty list then, so a
+   * registration counts as deregistered only when it is missing here as well.
+   */
+  fetchListedParticipationIds(groupId: string, eventId: string): Promise<ReadonlySet<string>>;
+  /**
+   * The answers of one registration by question text. Empty only when Cevi.DB says there
+   * are none: a read that failed, or that did not list the registration, rejects.
+   */
   fetchParticipationAnswers(
     eventId: string,
     participationId: string,
-    groupId?: string,
+    groupId: string,
   ): Promise<Record<string, string>>;
   fetchSubgroups(parentGroupId: string): Promise<{ id: string; name: string }[]>;
   fetchEventsForGroup(groupId: string): Promise<Array<{ id: string; name: string }>>;

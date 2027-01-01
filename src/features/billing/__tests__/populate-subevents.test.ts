@@ -40,6 +40,7 @@ describe('populateSubeventsUseCase', () => {
   beforeEach(() => {
     mockHitobitoService = {
       fetchParticipations: jest.fn(),
+      fetchListedParticipationIds: jest.fn(),
       fetchParticipationAnswers: jest.fn(),
       fetchSubgroups: jest.fn(),
       fetchEventsForGroup: jest.fn(),

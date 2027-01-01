@@ -104,6 +104,8 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     en: 'Private chat opened',
     fr: 'Chat privé ouvert',
   },
+  'switched-on': { de: 'Eingeschaltet', en: 'Switched on', fr: 'Activé' },
+  'switched-off': { de: 'Ausgeschaltet', en: 'Switched off', fr: 'Désactivé' },
   'guest-link-created': {
     de: 'Gast-Link erstellt',
     en: 'Guest link created',

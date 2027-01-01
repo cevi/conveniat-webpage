@@ -58,3 +58,14 @@ export type FeatureFlagName = keyof typeof featureFlags;
 export type FeatureFlagKey = (typeof featureFlags)[FeatureFlagName]['key'];
 
 export const featureFlagNames = Object.keys(featureFlags) as FeatureFlagName[];
+
+export type FeatureFlagValues = Record<FeatureFlagName, boolean>;
+
+/** The flags as the global holds them, with the default of each one nobody saved yet. */
+export const toFeatureFlagValues = (document: Record<string, unknown>): FeatureFlagValues =>
+  Object.fromEntries(
+    featureFlagNames.map((name) => {
+      const value = document[name];
+      return [name, typeof value === 'boolean' ? value : featureFlags[name].default];
+    }),
+  ) as FeatureFlagValues;

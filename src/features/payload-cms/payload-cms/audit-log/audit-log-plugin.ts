@@ -15,6 +15,14 @@ import {
   recordAuditEvent,
   recordAuditEventIfPossible,
 } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
+import {
+  FEATURE_FLAGS_ENTITY,
+  switchedFlags,
+} from '@/features/payload-cms/payload-cms/audit-log/record-feature-flags';
+import {
+  LOG_PATIENCE_MS,
+  waitAtMost,
+} from '@/features/payload-cms/payload-cms/audit-log/wait-at-most';
 import { mcpOriginOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-key-context';
 import { createHash } from 'node:crypto';
 import type {
@@ -219,16 +227,36 @@ const recordCollectionSave: CollectionAfterChangeHook = async ({
 
 const recordGlobalSave: GlobalAfterChangeHook = async ({
   data,
+  doc,
   global,
   overrideAccess,
   previousDoc,
   req,
 }) => {
   if (!isByPerson({ overrideAccess, req })) return;
+  const entity = `globals/${global.slug}`;
+  if (entity === FEATURE_FLAGS_ENTITY) {
+    // an entry each, which says whether the flag went on or off
+    const switched = switchedFlags(
+      doc as Record<string, unknown>,
+      previousDoc as Record<string, unknown>,
+    );
+    const entries = switched.map(({ name, action }) =>
+      recordAuditEventIfPossible({
+        ...auditActorOf(req),
+        area: areaOf(entity),
+        action,
+        entity,
+        targetId: name,
+        details: withKey(req, {}),
+      }),
+    );
+    await waitAtMost(Promise.all(entries), LOG_PATIENCE_MS, []);
+    return;
+  }
   const saved = data as Record<string, unknown>;
   const { action, fields } = describeUpdate(saved, previousDoc as Record<string, unknown>);
   if (action === 'updated' && (fields.length === 0 || isDraftAutosave(req, global, saved))) return;
-  const entity = `globals/${global.slug}`;
   await recordAuditEventIfPossible({
     ...auditActorOf(req),
     area: areaOf(entity),

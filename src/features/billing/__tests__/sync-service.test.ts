@@ -14,7 +14,6 @@ import type {
 import type { ParticipantRepositoryPort } from '@/features/billing/ports/participant-repository.port';
 import type { SettingsPort } from '@/features/billing/ports/settings.port';
 import { isBillable } from '@/features/billing/services/billing-status';
-import { CEVIDB_SESSION_EXPIRED_MESSAGE } from '@/features/billing/services/cevidb-session';
 import type {
   JobProgressReporter,
   JobProgressUpdate,
@@ -25,7 +24,6 @@ import {
   syncSingleParticipantUseCase,
 } from '@/features/billing/services/sync-service';
 import type { BillParticipant } from '@/features/payload-cms/payload-types';
-import { SessionExpiredError } from '@/lib/hitobito/errors';
 
 /**
  * A reporter that records what the use case published, so a test can assert on the frames
@@ -178,6 +176,7 @@ describe('Sync Service', () => {
 
     mockHitobitoService = {
       fetchParticipations: jest.fn(),
+      fetchListedParticipationIds: jest.fn().mockResolvedValue(new Set()),
       fetchParticipationAnswers: jest.fn(),
       fetchSubgroups: jest.fn(),
       fetchEventsForGroup: jest.fn(),
@@ -611,36 +610,6 @@ describe('Sync Service', () => {
     expect(summary.relatedDocuments).toEqual(['hoefe']);
   });
 
-  it('stops the run when the Cevi.DB session is gone instead of emptying every row', async () => {
-    // An unreadable participation used to arrive as `{}`, which is indistinguishable from
-    // a registration whose Pflichtangaben were all deleted: the sync would have parked
-    // every row of every event as incomplete and chased their Adressverwalter.
-    mockSettingsRepo.getHofEvents.mockResolvedValue([
-      mockEvent,
-      { eventId: 'event-2', eventName: 'Second', groupId: 'group-2' },
-    ]);
-    mockSettingsRepo.getBillSettings.mockResolvedValue({
-      rolePricing: [{ roleTypePattern: 'Event::Role::Participant', label: 'TN', amount: 1 }],
-    } as unknown as Awaited<ReturnType<typeof mockSettingsRepo.getBillSettings>>);
-    mockHitobitoService.fetchParticipations.mockResolvedValue([externalParticipant()]);
-    mockHitobitoService.fetchParticipationAnswers.mockRejectedValue(
-      new SessionExpiredError('https://db.cevi.ch/groups/7/events/42/participations/900/edit'),
-    );
-
-    const summary = await syncParticipantsUseCase(
-      mockParticipantRepo,
-      mockHitobitoService,
-      mockSettingsRepo,
-      mockLogger,
-    );
-
-    expect(summary.errors).toEqual([CEVIDB_SESSION_EXPIRED_MESSAGE]);
-    expect(summary.relatedDocuments).toEqual(['registrationManagement']);
-    // The second event is never attempted, and nothing was written from a blind read.
-    expect(mockHitobitoService.fetchParticipations).toHaveBeenCalledTimes(1);
-    expect(mockParticipantRepo.update).not.toHaveBeenCalled();
-    expect(mockParticipantRepo.create).not.toHaveBeenCalled();
-  });
   describe('a participation that has already been billed', () => {
     it('parks a billed participant for review instead of queueing a second bill', async () => {
       // The role stops being priced — the settings row was renamed. Before, this wrote
@@ -1094,6 +1063,21 @@ describe('Sync Service', () => {
     });
   });
 
+  /** Syncs an event of two billed registrations whose list comes back empty. */
+  const syncEmptyList = (): ReturnType<typeof syncParticipantsUseCase> => {
+    mockHitobitoService.fetchParticipations.mockResolvedValue([]);
+    mockParticipantRepo.findActiveForEvent.mockResolvedValue([
+      billedRow(),
+      billedRow({ id: 'doc-2', participationUuid: 'part-2' }),
+    ]);
+    return syncParticipantsUseCase(
+      mockParticipantRepo,
+      mockHitobitoService,
+      mockSettingsRepo,
+      mockLogger,
+    );
+  };
+
   describe('a registration the Cevi.DB no longer lists', () => {
     /** Four registrations stay, so losing one is well below the drop guard. */
     const staying = ['part-2', 'part-3', 'part-4', 'part-5'];
@@ -1175,6 +1159,79 @@ describe('Sync Service', () => {
       expect(summary.errors.at(-1)).toContain('Abmeldungen wurden nicht übernommen');
     });
 
+    it('leaves a row as it was when its answers could not be read, and removes nothing', async () => {
+      // `part-2` is billed and its bill is out, so an empty answers map would clear its bill
+      // e-mail and write "Rechnung gestellt" back over whatever the Cevi.DB holds.
+      mockHitobitoService.fetchParticipations.mockResolvedValue(
+        staying.map((id) =>
+          externalParticipant({ participationId: id, participantId: `user-${id}` }),
+        ),
+      );
+      mockHitobitoService.fetchParticipationAnswers.mockImplementation((_eventId, id) =>
+        id === 'part-2'
+          ? Promise.reject(new Error('This operation was aborted'))
+          : Promise.resolve(completeAnswers),
+      );
+      const rows = staying.map((id) =>
+        id === 'part-2'
+          ? billedRow({ id: `doc-${id}`, participationUuid: id })
+          : waitingRow({ id: `doc-${id}`, participationUuid: id }),
+      );
+      mockParticipantRepo.findByParticipationUuid.mockImplementation((uuid) =>
+        Promise.resolve(rows.find((row) => row.participationUuid === uuid) ?? null),
+      );
+      mockParticipantRepo.findActiveForEvent.mockResolvedValue([billedRow(), ...rows]);
+
+      const summary = await syncParticipantsUseCase(
+        mockParticipantRepo,
+        mockHitobitoService,
+        mockSettingsRepo,
+        mockLogger,
+      );
+
+      expect(mockParticipantRepo.update.mock.calls.map(([id]) => id)).toEqual([
+        'doc-part-3',
+        'doc-part-4',
+        'doc-part-5',
+      ]);
+      expect(mockHitobitoService.updateParticipationAnswer).not.toHaveBeenCalled();
+      expect(summary.removedCount).toBe(0);
+      expect(summary.errors).toEqual([
+        expect.stringContaining('Teilnahme part-2 konnte nicht synchronisiert werden'),
+        expect.stringContaining('Abmeldungen wurden nicht übernommen'),
+      ]);
+    });
+
+    describe('when the list comes back empty for a Hof too small for the drop guard', () => {
+      it('cancels no bill when the API token has no access to the event', async () => {
+        mockHitobitoService.fetchListedParticipationIds.mockRejectedValue(
+          new Error('API GET failed: 403 Forbidden'),
+        );
+
+        const summary = await syncEmptyList();
+
+        expect(mockParticipantRepo.update).not.toHaveBeenCalled();
+        expect(summary.removedCount).toBe(0);
+        expect(summary.errors).toEqual([expect.stringContaining('API-Token darauf Zugriff')]);
+      });
+
+      it('cancels no bill when the Cevi.DB still lists one of the registrations', async () => {
+        mockHitobitoService.fetchListedParticipationIds.mockResolvedValue(new Set(['part-2']));
+
+        const summary = await syncEmptyList();
+
+        expect(mockParticipantRepo.update).not.toHaveBeenCalled();
+        expect(summary.errors).toHaveLength(1);
+      });
+
+      it('cancels the bills when the Cevi.DB confirms that the event is empty', async () => {
+        const summary = await syncEmptyList();
+
+        expect(summary.removedCount).toBe(2);
+        expect(summary.errors).toEqual([]);
+      });
+    });
+
     it('removes nothing when the Cevi.DB list could not be read', async () => {
       mockHitobitoService.fetchParticipations.mockRejectedValue(
         new Error('Cevi.DB meldet für Anlass event-1 5 Anmeldungen, abgerufen wurden 4.'),
@@ -1254,6 +1311,18 @@ describe('Sync Service', () => {
       expect(summary.errors[0]).toContain('nicht mehr vorhanden');
     });
 
+    it('does not call a registration gone when the Cevi.DB does not confirm it', async () => {
+      mockHitobitoService.fetchParticipations.mockResolvedValue([]);
+      mockHitobitoService.fetchListedParticipationIds.mockRejectedValue(
+        new Error('API GET failed: 403 Forbidden'),
+      );
+
+      const summary = await syncOne();
+
+      expect(mockParticipantRepo.update).not.toHaveBeenCalled();
+      expect(summary.errors).toEqual([expect.stringContaining('API-Token darauf Zugriff')]);
+    });
+
     it('refuses a row whose event no Hof carries any more', async () => {
       mockSettingsRepo.getHofEvents.mockResolvedValue([
         { eventId: 'event-2', eventName: 'Other', groupId: 'group-2' },
@@ -1266,17 +1335,22 @@ describe('Sync Service', () => {
       expect(summary.errors).toHaveLength(1);
     });
 
-    it('writes nothing when the Cevi.DB session is gone', async () => {
-      mockHitobitoService.fetchParticipations.mockResolvedValue([externalParticipant()]);
-      mockHitobitoService.fetchParticipationAnswers.mockRejectedValue(
-        new SessionExpiredError('https://db.cevi.ch/groups/7/events/42/participations/900/edit'),
+    it.each([
+      ['person', externalParticipant({ participantId: '' }), completeAnswers],
+      ['answers', externalParticipant(), new Error('API GET failed: 503')],
+    ])('writes nothing when the %s could not be read', async (_case, external, answers) => {
+      mockHitobitoService.fetchParticipations.mockResolvedValue([external]);
+      mockHitobitoService.fetchParticipationAnswers.mockImplementation(() =>
+        answers instanceof Error ? Promise.reject(answers) : Promise.resolve(answers),
       );
 
       const summary = await syncOne();
 
-      expect(summary.errors).toEqual([CEVIDB_SESSION_EXPIRED_MESSAGE]);
-      expect(summary.relatedDocuments).toEqual(['registrationManagement']);
+      expect(summary.errors).toEqual([
+        expect.stringContaining('Teilnahme part-1 konnte nicht synchronisiert werden'),
+      ]);
       expect(mockParticipantRepo.update).not.toHaveBeenCalled();
+      expect(mockParticipantRepo.create).not.toHaveBeenCalled();
     });
   });
 });
