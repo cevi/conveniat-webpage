@@ -71,13 +71,21 @@ it('blocks nobody when neither is blocked, or when the id moves along with the u
   expect([...mockBlocks.keys()]).toEqual([4711]);
 });
 
-it('does not merge a blocked person into the admin, who would block themselves', async () => {
+it.each(['admin', 'ADMIN'])('does not merge a blocked person into the admin, as %s', async (id) => {
   block(4711);
 
-  await expect(mergeUsersAction({ sourceId: 'old', targetId: 'admin' })).resolves.toMatchObject({
+  await expect(mergeUsersAction({ sourceId: 'old', targetId: id })).resolves.toMatchObject({
     ok: false,
   });
 
   expect(mockMergeUsers).not.toHaveBeenCalled();
   expect([...mockBlocks.keys()]).toEqual([4711]);
+});
+
+it('does not merge the admin away by an id in capitals', async () => {
+  await expect(mergeUsersAction({ sourceId: 'ADMIN', targetId: 'current' })).resolves.toMatchObject(
+    { ok: false },
+  );
+
+  expect(mockMergeUsers).not.toHaveBeenCalled();
 });

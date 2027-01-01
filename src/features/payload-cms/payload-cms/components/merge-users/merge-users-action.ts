@@ -22,7 +22,9 @@ import { z } from 'zod';
 
 const logger = createLogger('merge-users');
 
-const mergeSchema = z.object({ sourceId: z.string().min(1), targetId: z.string().min(1) });
+// MongoDB finds a user by an id in capitals too, and the checks below compare ids as text
+const userIdSchema = z.string().min(1).toLowerCase();
+const mergeSchema = z.object({ sourceId: userIdSchema, targetId: userIdSchema });
 
 export type MergeUsersResult = { ok: true } | { ok: false; reason: 'forbidden' | 'failed' };
 
