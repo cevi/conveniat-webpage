@@ -1,0 +1,130 @@
+import type { StaticTranslationString } from '@/types/types';
+
+export const ceviDatabaseSessionTexts = {
+  title: { de: 'Cevi.DB-Sitzung', en: 'Cevi.DB session', fr: 'Session Cevi.DB' },
+  intro: {
+    de: 'Wo der API-Zugang nicht reicht, liest und schreibt die App in der Cevi.DB über ein Dienstkonto. Dafür ist hier das Cookie einer angemeldeten Sitzung hinterlegt.',
+    en: 'Where the API access is not enough, the app reads and writes in Cevi.DB through a service account. For that, the cookie of a signed-in session is stored here.',
+    fr: 'Là où l’accès API ne suffit pas, l’app lit et écrit dans Cevi.DB avec un compte de service. Pour cela, le cookie d’une session connectée est enregistré ici.',
+  },
+  session: { de: 'Sitzung', en: 'Session', fr: 'Session' },
+  state: { de: 'Zustand', en: 'State', fr: 'État' },
+  alive: { de: 'Aktiv', en: 'Active', fr: 'Active' },
+  expired: { de: 'Abgelaufen', en: 'Expired', fr: 'Expirée' },
+  unreachable: {
+    de: 'Cevi.DB nicht erreichbar',
+    en: 'Cevi.DB unreachable',
+    fr: 'Cevi.DB inaccessible',
+  },
+  unchecked: { de: 'Noch nicht geprüft', en: 'Not checked yet', fr: 'Pas encore vérifiée' },
+  noCookie: { de: 'Kein Cookie', en: 'No cookie', fr: 'Aucun cookie' },
+  checkedAt: { de: 'zuletzt geprüft', en: 'last checked', fr: 'dernière vérification' },
+  since: { de: 'seit', en: 'since', fr: 'depuis' },
+  stored: { de: 'Hinterlegt', en: 'Stored', fr: 'Enregistré' },
+  storedBy: { de: 'von', en: 'by', fr: 'par' },
+  remembered: { de: 'Angemeldet bleiben', en: 'Remember me', fr: 'Se souvenir de moi' },
+  rememberedUntil: { de: 'höchstens bis', en: 'at most until', fr: 'au plus tard jusqu’au' },
+  rememberedEnded: { de: 'abgelaufen am', en: 'ended on', fr: 'expiré le' },
+  rememberedHint: {
+    de: 'Solange es gilt, übersteht die Sitzung auch einen längeren Ausfall. Danach hält nur noch die Anfrage der App alle zehn Minuten sie am Leben. Meldet sich jemand auf irgendeinem Gerät vom Dienstkonto ab, endet es früher, und das ist hier nicht sichtbar.',
+    en: 'While it is valid, the session survives a longer outage as well. After that, only the request of the app every ten minutes keeps it alive. If somebody signs out of the service account on any device, it ends earlier, and that is not visible here.',
+    fr: 'Tant que cela vaut, la session survit aussi à une panne prolongée. Ensuite, seule la requête de l’app toutes les dix minutes la maintient. Si quelqu’un se déconnecte du compte de service sur n’importe quel appareil, cela se termine plus tôt, sans que ce soit visible ici.',
+  },
+  usedFor: { de: 'Gebraucht für', en: 'Used for', fr: 'Utilisée pour' },
+  uses: {
+    de: 'Anmeldestatus und Zahlungen in die Cevi.DB zurückschreiben, Funktionen abgleichen',
+    en: 'Writing the registration status and payments back to Cevi.DB, syncing the functions',
+    fr: 'Reporter le statut d’inscription et les paiements dans Cevi.DB, synchroniser les fonctions',
+  },
+  expiredBanner: {
+    de: 'Die Sitzung ist abgelaufen. Bis ein neues Cookie hinterlegt ist, schreibt die App keinen Anmeldestatus und keine Zahlungen in die Cevi.DB zurück und gleicht die Funktionen nicht ab.',
+    en: 'The session has expired. Until a new cookie is stored, the app writes no registration status and no payments back to Cevi.DB and does not sync the functions.',
+    fr: 'La session a expiré. Tant qu’aucun nouveau cookie n’est enregistré, l’app ne reporte ni statut d’inscription ni paiement dans Cevi.DB et ne synchronise pas les fonctions.',
+  },
+  noCookieBanner: {
+    de: 'Es ist kein Cookie hinterlegt. So gleicht die App weder Anmeldungen noch Funktionen ab und schreibt nichts in die Cevi.DB zurück.',
+    en: 'No cookie is stored. Without one the app syncs neither registrations nor functions and writes nothing back to Cevi.DB.',
+    fr: 'Aucun cookie n’est enregistré. Sans lui, l’app ne synchronise ni les inscriptions ni les fonctions et ne reporte rien dans Cevi.DB.',
+  },
+  check: { de: 'Jetzt prüfen', en: 'Check now', fr: 'Vérifier' },
+  checking: { de: 'Prüft …', en: 'Checking …', fr: 'Vérification …' },
+  isAlive: {
+    de: 'Die Sitzung funktioniert.',
+    en: 'The session works.',
+    fr: 'La session fonctionne.',
+  },
+  isExpired: {
+    de: 'Die Sitzung ist abgelaufen.',
+    en: 'The session has expired.',
+    fr: 'La session a expiré.',
+  },
+  isUnreachable: {
+    de: 'Die Cevi.DB antwortet gerade nicht. Die App versucht es jede Minute nochmals.',
+    en: 'Cevi.DB does not answer right now. The app tries again every minute.',
+    fr: 'Cevi.DB ne répond pas pour le moment. L’app réessaie chaque minute.',
+  },
+  replace: { de: 'Cookie ersetzen', en: 'Replace cookie', fr: 'Remplacer le cookie' },
+  store: { de: 'Cookie hinterlegen', en: 'Store cookie', fr: 'Enregistrer un cookie' },
+  neverShown: {
+    de: 'Der Wert wird nach dem Speichern nie mehr angezeigt.',
+    en: 'The value is never shown again after saving.',
+    fr: 'La valeur n’est plus jamais affichée après l’enregistrement.',
+  },
+  // in the steps, `**` marks what must not be missed
+  stepSignIn: {
+    de: 'Öffne ein **privates Fenster** und melde dich auf {host} mit dem Dienstkonto an. Kreuze «Angemeldet bleiben» an.',
+    en: 'Open a **private window** and sign in on {host} with the service account. Tick “Remember me”.',
+    fr: 'Ouvre une **fenêtre privée** et connecte-toi sur {host} avec le compte de service. Coche « Se souvenir de moi ».',
+  },
+  stepCopy: {
+    de: 'Öffne die Entwicklerwerkzeuge (F12), Register «Netzwerk», und lade die Seite neu. Kopiere aus der obersten Anfrage den ganzen Wert des Headers «Cookie».',
+    en: 'Open the developer tools (F12), tab “Network”, and reload the page. From the topmost request, copy the whole value of the “Cookie” header.',
+    fr: 'Ouvre les outils de développement (F12), onglet « Réseau », et recharge la page. Dans la première requête, copie toute la valeur de l’en-tête « Cookie ».',
+  },
+  stepPaste: {
+    de: 'Füge ihn hier ein und speichere.',
+    en: 'Paste it here and save.',
+    fr: 'Colle-la ici et enregistre.',
+  },
+  stepClose: {
+    de: 'Schliesse das private Fenster, **ohne dich abzumelden**. Ein Abmelden auf irgendeinem Gerät macht «Angemeldet bleiben» ungültig.',
+    en: 'Close the private window **without signing out**. Signing out on any device makes “Remember me” invalid.',
+    fr: 'Ferme la fenêtre privée **sans te déconnecter**. Une déconnexion sur n’importe quel appareil rend « Se souvenir de moi » invalide.',
+  },
+  save: { de: 'Speichern und prüfen', en: 'Save and check', fr: 'Enregistrer et vérifier' },
+  saving: { de: 'Speichert …', en: 'Saving …', fr: 'Enregistrement …' },
+  cancel: { de: 'Abbrechen', en: 'Cancel', fr: 'Annuler' },
+  savedAlive: {
+    de: 'Das Cookie ist gespeichert, und die Sitzung funktioniert.',
+    en: 'The cookie is saved, and the session works.',
+    fr: 'Le cookie est enregistré et la session fonctionne.',
+  },
+  savedExpired: {
+    de: 'Das Cookie ist gespeichert, aber die Cevi.DB nimmt es nicht an. Melde dich nochmals an und kopiere den Header neu.',
+    en: 'The cookie is saved, but Cevi.DB does not accept it. Sign in again and copy the header once more.',
+    fr: 'Le cookie est enregistré, mais Cevi.DB ne l’accepte pas. Reconnecte-toi et copie à nouveau l’en-tête.',
+  },
+  savedUnchecked: {
+    de: 'Das Cookie ist gespeichert, liess sich aber noch nicht prüfen. Die App versucht es jede Minute nochmals.',
+    en: 'The cookie is saved but could not be checked yet. The app tries again every minute.',
+    fr: 'Le cookie est enregistré mais n’a pas encore pu être vérifié. L’app réessaie chaque minute.',
+  },
+  delete: { de: 'Cookie löschen', en: 'Delete cookie', fr: 'Supprimer le cookie' },
+  askDelete: { de: 'Cookie löschen?', en: 'Delete the cookie?', fr: 'Supprimer le cookie ?' },
+  deleteConsequence: {
+    de: 'Danach gleicht die App weder Anmeldungen noch Funktionen ab und schreibt nichts in die Cevi.DB zurück, bis ein neues Cookie hinterlegt ist. In der Cevi.DB bleibt die Sitzung angemeldet.',
+    en: 'After that, the app syncs neither registrations nor functions and writes nothing back to Cevi.DB until a new cookie is stored. In Cevi.DB the session stays signed in.',
+    fr: 'Ensuite, l’app ne synchronise ni les inscriptions ni les fonctions et ne reporte rien dans Cevi.DB jusqu’à ce qu’un nouveau cookie soit enregistré. Dans Cevi.DB, la session reste connectée.',
+  },
+  deleting: { de: 'Löscht …', en: 'Deleting …', fr: 'Suppression …' },
+  deleted: {
+    de: 'Das Cookie ist gelöscht.',
+    en: 'The cookie is deleted.',
+    fr: 'Le cookie est supprimé.',
+  },
+  failed: {
+    de: 'Das hat nicht geklappt. Versuche es nochmals.',
+    en: 'That did not work. Try again.',
+    fr: 'Cela n’a pas fonctionné. Réessaie.',
+  },
+} as const satisfies Record<string, StaticTranslationString>;

@@ -155,6 +155,7 @@ import { ReferenceNumberExplainer as ReferenceNumberExplainer_3438cefe1bd20b8f7d
 import { BillPreviewComponent as BillPreviewComponent_d78523c13a506b78b722b6b8ac6d4236 } from '@/features/billing/components/bill-preview-component'
 import { VisitDayBillPreview as VisitDayBillPreview_d7132ee6d016c3f798f1f9f8c73224e3 } from '@/features/visit-day/billing/components/visit-day-bill-preview'
 import { VisitDayExportButton as VisitDayExportButton_4b6e952f6d29976647b1e0579eb03e30 } from '@/features/visit-day/components/visit-day-export-button'
+import { default as default_aae4811539149cc1f2b5876ebde74e9c } from '@/features/payload-cms/payload-cms/cevidb-session/cevidb-session-view'
 import { default as default_ca24980ef56b9b5023ff164dd084145b } from '@/features/payload-cms/payload-cms/components/admin-nav/admin-nav'
 import { ConveniatLogo as ConveniatLogo_1dcd95bfbb6787f73675c94df91c942d } from '@/components/svg-logos/conveniat-logo.tsx'
 import { default as default_0d2a253b23abf0b4824b384b2f64cbf4 } from '@/features/concepts/payload-cms/components/concept-help-link'
@@ -339,6 +340,7 @@ export const importMap = {
   "@/features/billing/components/bill-preview-component#BillPreviewComponent": BillPreviewComponent_d78523c13a506b78b722b6b8ac6d4236,
   "@/features/visit-day/billing/components/visit-day-bill-preview#VisitDayBillPreview": VisitDayBillPreview_d7132ee6d016c3f798f1f9f8c73224e3,
   "@/features/visit-day/components/visit-day-export-button#VisitDayExportButton": VisitDayExportButton_4b6e952f6d29976647b1e0579eb03e30,
+  "@/features/payload-cms/payload-cms/cevidb-session/cevidb-session-view#default": default_aae4811539149cc1f2b5876ebde74e9c,
   "@/features/payload-cms/payload-cms/components/admin-nav/admin-nav#default": default_ca24980ef56b9b5023ff164dd084145b,
   "@/components/svg-logos/conveniat-logo.tsx#ConveniatLogo": ConveniatLogo_1dcd95bfbb6787f73675c94df91c942d,
   "@/features/concepts/payload-cms/components/concept-help-link#default": default_0d2a253b23abf0b4824b384b2f64cbf4,

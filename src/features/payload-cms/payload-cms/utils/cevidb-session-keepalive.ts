@@ -1,3 +1,4 @@
+import { rememberCeviDatabaseSessionStatus } from '@/features/payload-cms/payload-cms/utils/cevidb-session-status';
 import { HITOBITO_CONFIG } from '@/lib/hitobito';
 import { HitobitoClient } from '@/lib/hitobito/client';
 import { SessionExpiredError } from '@/lib/hitobito/errors';
@@ -43,6 +44,7 @@ interface FlagStore {
   setex: (key: string, seconds: number, value: string) => Promise<unknown>;
   del: (key: string) => Promise<number>;
   exists: (key: string) => Promise<number>;
+  get: (key: string) => Promise<string | null>;
   incr: (key: string) => Promise<number>;
 }
 
@@ -65,7 +67,7 @@ export const wasCeviDatabaseSessionUsedRecently = async (
  * Notes that Cevi.DB answered, which ends an outage and holds the next request back. If Redis
  * fails here, the next run asks again a minute later.
  */
-export const rememberCeviDatabaseAnswer = async (
+const rememberCeviDatabaseAnswer = async (
   flags: Pick<FlagStore, 'setex' | 'del'>,
 ): Promise<void> => {
   await Promise.allSettled([
@@ -105,40 +107,20 @@ const reportUnreachable = async (
   }
 };
 
-/**
- * Uses the stored Cevi.DB browser session once, so that it does not time out.
- *
- * The cookie in the Cevi.DB session settings is a copy of somebody's browser session, and
- * Hitobito ends a session after thirty minutes without a request. Our own use is far
- * sparser than that: a nightly sync, a bill run now and then. Without this the session is
- * gone by the time it is needed, and the first sign of it is a write-back that fails for
- * every registration of a run.
- *
- * Any page that needs a signed-in person counts as a request. The start page is one, and
- * Hitobito redirects it to that person's own profile.
- *
- * This cannot bring a session back. One that somebody ended by signing out stays ended and
- * needs a new cookie; that is logged once per day rather than on every run.
- *
- * @param ping requests a page with the given cookie; replaced in tests
- */
-export const keepCeviDatabaseSessionAlive = async (
+type Ping = (browserCookie: string) => Promise<{ response: { ok: boolean; status: number } }>;
+
+const requestStartPage: Ping = (browserCookie) =>
+  new HitobitoClient({ ...HITOBITO_CONFIG, browserCookie }).frontendRequest('GET', '/', {
+    dispatcher: patientDispatcher,
+  });
+
+/** Requests one page with the session, and logs what an operator has to know of the outcome. */
+const requestWithSession = async (
   payload: Payload,
   flags: FlagStore,
-  ping: (browserCookie: string) => Promise<{ response: { ok: boolean; status: number } }> = (
-    browserCookie,
-  ) =>
-    new HitobitoClient({ ...HITOBITO_CONFIG, browserCookie }).frontendRequest('GET', '/', {
-      dispatcher: patientDispatcher,
-    }),
-): Promise<CeviDatabaseSessionState> => {
-  const settings = await payload.findGlobal({
-    slug: 'registration-management',
-    context: { internal: true },
-  });
-  const browserCookie = (settings.browserCookie ?? '').trim();
-  if (browserCookie === '') return 'no-cookie';
-
+  browserCookie: string,
+  ping: Ping,
+): Promise<Exclude<CeviDatabaseSessionState, 'no-cookie'>> => {
   try {
     const { response } = await ping(browserCookie);
     // An error page from Cevi.DB or the proxy in front of it arrives as a normal response.
@@ -176,4 +158,45 @@ export const keepCeviDatabaseSessionAlive = async (
     payload.logger.info('The Cevi.DB session works again.');
   }
   return 'alive';
+};
+
+/**
+ * Uses the stored Cevi.DB browser session once, so that it does not time out.
+ *
+ * The cookie in the Cevi.DB session settings is a copy of somebody's browser session, and
+ * Hitobito ends a session after thirty minutes without a request. Our own use is far
+ * sparser than that: a nightly sync, a bill run now and then. Without this the session is
+ * gone by the time it is needed, and the first sign of it is a write-back that fails for
+ * every registration of a run.
+ *
+ * Any page that needs a signed-in person counts as a request. The start page is one, and
+ * Hitobito redirects it to that person's own profile.
+ *
+ * This cannot bring a session back. One that somebody ended by signing out stays ended and
+ * needs a new cookie; that is logged once per day rather than on every run.
+ *
+ * What it found is kept for the page of the session, see `readCeviDatabaseSessionStatus`.
+ *
+ * @param ping requests a page with the given cookie; replaced in tests
+ */
+export const keepCeviDatabaseSessionAlive = async (
+  payload: Payload,
+  flags: FlagStore,
+  ping: Ping = requestStartPage,
+): Promise<CeviDatabaseSessionState> => {
+  const settings = await payload.findGlobal({
+    slug: 'registration-management',
+    context: { internal: true },
+  });
+  const browserCookie = (settings.browserCookie ?? '').trim();
+  const state =
+    browserCookie === ''
+      ? 'no-cookie'
+      : await requestWithSession(payload, flags, browserCookie, ping);
+
+  if (state !== 'unreachable') await rememberCeviDatabaseAnswer(flags);
+  if (state !== 'no-cookie') {
+    await rememberCeviDatabaseSessionStatus(flags, state, settings.updatedAt ?? '');
+  }
+  return state;
 };

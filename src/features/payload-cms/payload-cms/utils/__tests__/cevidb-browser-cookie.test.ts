@@ -1,4 +1,10 @@
-import { findBrowserCookieProblem } from '@/features/payload-cms/payload-cms/utils/cevidb-browser-cookie';
+import {
+  findBrowserCookieProblem,
+  readRememberedUntil,
+} from '@/features/payload-cms/payload-cms/utils/cevidb-browser-cookie';
+
+const header = (content: unknown): string =>
+  `_session_id=abc; remember_person_token=${encodeURIComponent(`${btoa(JSON.stringify(content))}--5f2c`)}`;
 
 describe('findBrowserCookieProblem', () => {
   it('accepts the full header of a browser signed in with "remember me"', () => {
@@ -24,10 +30,26 @@ describe('findBrowserCookieProblem', () => {
     );
   });
 
-  it('has nothing to say about an empty field or the clear keyword', () => {
-    // Empty keeps the stored cookie, because the field never shows its value.
-    expect(findBrowserCookieProblem('')).toBeUndefined();
-    expect(findBrowserCookieProblem('  ')).toBeUndefined();
-    expect(findBrowserCookieProblem('CLEAR')).toBeUndefined();
+  it('rejects an empty field, which would delete the stored cookie', () => {
+    expect(findBrowserCookieProblem('')).toBe('no-session');
+    expect(findBrowserCookieProblem([])).toBe('no-session');
+  });
+});
+
+describe('readRememberedUntil', () => {
+  it('reads the end of "remember me" that Rails signed into the cookie', () => {
+    const exp = '2027-01-15T13:06:51.519Z';
+    expect(
+      readRememberedUntil(
+        header({ _rails: { message: 'W10=', exp, pur: 'cookie.remember_person_token' } }),
+      ),
+    ).toEqual(new Date(exp));
+  });
+
+  it('knows nothing of a cookie written in another way', () => {
+    expect(readRememberedUntil(header([[1], 'token', '1798808811.5']))).toBeUndefined();
+    expect(readRememberedUntil(header({ _rails: { message: 'W10=' } }))).toBeUndefined();
+    expect(readRememberedUntil('_session_id=abc; remember_person_token=%E0%A4%A')).toBeUndefined();
+    expect(readRememberedUntil('')).toBeUndefined();
   });
 });

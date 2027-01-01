@@ -55,11 +55,10 @@ export const keepCeviDatabaseSessionAliveTask: TaskConfig<'keepCeviDbSessionAliv
   }: {
     req: PayloadRequest;
   }): Promise<{ output: Record<string, unknown> }> => {
-    const { keepCeviDatabaseSessionAlive, rememberCeviDatabaseAnswer } =
+    const { keepCeviDatabaseSessionAlive } =
       await import('@/features/payload-cms/payload-cms/utils/cevidb-session-keepalive');
     const { redis } = await import('@/lib/db/redis');
     const session = await keepCeviDatabaseSessionAlive(req.payload, redis);
-    if (session !== 'unreachable') await rememberCeviDatabaseAnswer(redis);
     return { output: { session } };
   },
 };
