@@ -28,6 +28,7 @@ export const FeaturedSection: React.FC<FeaturedSectionBlock & { locale: Locale }
             src={getRelativeImageUrl(mainImage.url)}
             alt={getImageAltInLocale(locale, mainImage)}
             fill
+            sizes="(max-width: 1039px) 100vw, 50vw"
             className="object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
@@ -85,6 +86,7 @@ export const FeaturedSection: React.FC<FeaturedSectionBlock & { locale: Locale }
                       src={getRelativeImageUrl(subImage.url)}
                       alt={getImageAltInLocale(locale, subImage)}
                       fill
+                      sizes="(max-width: 479px) 96px, 240px"
                       className="object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                   )}

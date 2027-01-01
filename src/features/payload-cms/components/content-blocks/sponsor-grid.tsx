@@ -37,10 +37,20 @@ const gridColsMap: Record<SponsorGridTier['columnsDesktop'], string> = {
   '6': 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6',
 };
 
+/** The widest a card gets in `gridColsMap`, in a content column of at most 1120px. */
+const imageSizesMap: Record<SponsorGridTier['columnsDesktop'], string> = {
+  '2': '(min-width: 1024px) 560px, (min-width: 640px) 50vw, 100vw',
+  '3': '(min-width: 1024px) 373px, (min-width: 640px) 50vw, 100vw',
+  '4': '(min-width: 1024px) 280px, (min-width: 640px) 33vw, 50vw',
+  '5': '(min-width: 1024px) 224px, (min-width: 640px) 33vw, 50vw',
+  '6': '(min-width: 1024px) 187px, (min-width: 640px) 25vw, 50vw',
+};
+
 const SponsorCard: React.FC<{
   sponsor: SponsorGridSponsor;
+  imageSizes: string;
   locale: Locale;
-}> = ({ sponsor, locale }) => {
+}> = ({ sponsor, imageSizes, locale }) => {
   const url = getURLForLinkField(sponsor.linkField, locale);
   const image =
     typeof sponsor.image === 'object' && sponsor.image !== null ? sponsor.image : undefined;
@@ -53,6 +63,7 @@ const SponsorCard: React.FC<{
           src={image.url}
           alt={getImageAltInLocale(locale, image)}
           fill
+          sizes={imageSizes}
           className="object-contain p-2 transition-transform duration-500 group-hover:scale-105"
         />
       </div>
@@ -99,7 +110,12 @@ export const SponsorGrid: React.FC<SponsorGridType & { locale: Locale }> = ({ ti
           )}
           <div className={cn('grid gap-4 md:gap-6', gridColsMap[tier.columnsDesktop])}>
             {tier.sponsors.map((sponsor, sponsorIndex) => (
-              <SponsorCard key={sponsor.id ?? sponsorIndex} sponsor={sponsor} locale={locale} />
+              <SponsorCard
+                key={sponsor.id ?? sponsorIndex}
+                sponsor={sponsor}
+                imageSizes={imageSizesMap[tier.columnsDesktop]}
+                locale={locale}
+              />
             ))}
           </div>
         </div>
