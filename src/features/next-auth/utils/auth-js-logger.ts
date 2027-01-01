@@ -79,9 +79,14 @@ const unknownActionPath = /^Cannot parse action at (\S+)$/;
  * refused.
  *
  * @param target - The logger the records are written to; injectable for tests.
+ * @param onError - Told the type and the provider's OAuth code of every error but `UnknownAction`,
+ *   for the audit entry of a failed login.
  * @returns A `logger` object for `NextAuthConfig`.
  */
-export const createAuthJsLogger = (target: ServerLogger): AuthJsLogger => ({
+export const createAuthJsLogger = (
+  target: ServerLogger,
+  onError?: (type: string, oauthError: string | undefined) => void,
+): AuthJsLogger => ({
   error: (error: Error): void => {
     const type = errorType(error);
     const message = stripDocumentationLink(error.message);
@@ -98,6 +103,7 @@ export const createAuthJsLogger = (target: ServerLogger): AuthJsLogger => ({
     const cause = wrappedError(error);
     const oauthError = oauthErrorCode(cause);
     const status = responseStatus(cause);
+    onError?.(type, oauthError);
     target.error(message === '' ? type : message, {
       'auth.error': type,
       error,

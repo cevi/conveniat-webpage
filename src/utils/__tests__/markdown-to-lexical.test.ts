@@ -1,6 +1,10 @@
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical';
 
-import { convertLexicalToMarkdown, convertMarkdownToLexical } from '@/utils/markdown-to-lexical';
+import {
+  convertLexicalToMarkdown,
+  convertMarkdownToLexical,
+  isEditableAsMarkdown,
+} from '@/utils/markdown-to-lexical';
 
 /**
  * Builds a minimal Lexical editor state around the given root children.
@@ -203,5 +207,76 @@ describe('convertMarkdownToLexical', () => {
 
   it('produces an empty document for an empty string', () => {
     expect(convertLexicalToMarkdown(convertMarkdownToLexical(''))).toBe('');
+  });
+});
+
+const textOf = (text: string, format = 0): unknown => ({ type: 'text', text, format });
+const block = (type: string, children: unknown[], more: object = {}): unknown => ({
+  type,
+  children,
+  format: '',
+  indent: 0,
+  ...more,
+});
+
+describe('an edit of a text written in the admin panel', () => {
+  const listOf = (listType: string, ...items: unknown[][]): unknown =>
+    block(
+      'list',
+      items.map((children) => block('listitem', children)),
+      { listType, tag: listType === 'number' ? 'ol' : 'ul' },
+    );
+  const linkOf = (fields: object): unknown => block('link', [textOf('der Seite')], { fields });
+
+  it.each([
+    ['a heading', block('heading', [textOf('Ablauf')], { tag: 'h3' }), '### Ablauf'],
+    [
+      'a link',
+      block('paragraph', [
+        textOf('Mehr auf '),
+        linkOf({ linkType: 'custom', url: 'https://cevi.ch/spiel', newTab: false }),
+        textOf('.'),
+      ]),
+      'Mehr auf [der Seite](https://cevi.ch/spiel).',
+    ],
+    [
+      'a line break',
+      block('paragraph', [textOf('Zeile eins '), { type: 'linebreak' }, textOf('zwei', 1)]),
+      'Zeile eins \n**zwei**',
+    ],
+    [
+      'a bullet list',
+      listOf('bullet', [textOf('Seil')], [textOf('Helm', 1)]),
+      '- Seil\n- **Helm**',
+    ],
+  ])('keeps %s', (_label, node, markdown) => {
+    const state = editorStateOf([block('paragraph', []), node]);
+
+    expect(convertLexicalToMarkdown(state).trim()).toBe(markdown);
+    expect(isEditableAsMarkdown(state)).toBe(true);
+  });
+
+  it.each([
+    ['a numbered list', listOf('number', [textOf('Seil')])],
+    ['a nested list', listOf('bullet', [textOf('Seil')], [listOf('bullet', [textOf('lang')])])],
+    ['underlined words', block('paragraph', [textOf('wichtig', 8)])],
+    ['a large heading', block('heading', [textOf('Ablauf')], { tag: 'h2' })],
+    ['centred text', block('paragraph', [textOf('Mitte')], { format: 'center' })],
+    [
+      'a link to a page',
+      block('paragraph', [linkOf({ linkType: 'internal', doc: { value: '1' } })]),
+    ],
+    ['stars that are no formatting', block('paragraph', [textOf('3 * 4 * 5')])],
+  ])('is refused where it would lose %s', (_label, node) => {
+    expect(isEditableAsMarkdown(editorStateOf([node]))).toBe(false);
+  });
+
+  it('is possible where nothing is written yet', () => {
+    expect(isEditableAsMarkdown(null)).toBe(true);
+  });
+
+  it('writes list items the way the admin panel does, so the text opens there', () => {
+    const [list] = convertMarkdownToLexical('- Seil').root.children;
+    expect(list).toMatchObject({ children: [{ children: [{ type: 'text', text: 'Seil' }] }] });
   });
 });

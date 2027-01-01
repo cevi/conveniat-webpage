@@ -158,6 +158,13 @@ export const environmentVariables = createEnv({
      * own default is 7. A session lives as long, so never set it higher than Cevi.DB has it.
      */
     CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS: z.coerce.number().int().min(1).default(7),
+    /**
+     * How long admin mode lasts after the Cevi.DB login that started it, see
+     * `src/features/next-auth/admin-mode`. Fractions are allowed, to try it out locally.
+     */
+    ADMIN_MODE_HOURS: z.coerce.number().positive().default(8),
+    /** After how many minutes without a request admin mode ends. */
+    ADMIN_MODE_IDLE_MINUTES: z.coerce.number().positive().default(60),
     S3_ACCESS_KEY_ID: z.string().min(5),
     S3_SECRET_ACCESS_KEY: z.string().min(5),
     S3_BUCKET_NAME: z.string().min(5),
@@ -186,6 +193,12 @@ export const environmentVariables = createEnv({
     // rest of the mail server's hourly limit stays free for mail somebody is waiting for,
     // like a form confirmation.
     BACKGROUND_EMAIL_HOURLY_LIMIT: z.coerce.number().int().min(1).default(50),
+    /**
+     * The GeoIP database that names the country, and with a city database the city, of a login.
+     * The image ships DB-IP's IP to Country Lite (CC BY 4.0), fetched at build time. Without a
+     * file at this path every login is from an unknown place.
+     */
+    GEOIP_DATABASE_PATH: z.string().default('/app/geoip/dbip-country-lite.mmdb'),
     VAPID_PRIVATE_KEY: z.string().min(5),
     FEATURE_ENABLE_APP_FEATURE: z.string().transform((value) => value === 'true'),
     FEATURE_ENABLE_WORKFLOWS: z

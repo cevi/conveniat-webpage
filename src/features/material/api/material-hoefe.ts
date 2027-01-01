@@ -65,7 +65,7 @@ const getMyRegisteredEventIds = async (userUuid: string): Promise<string[]> => {
  */
 export const getMyHofIds = cache(async (user: HitobitoNextAuthUser): Promise<string[]> => {
   const [hoefe, eventIds] = await Promise.all([listHoefe(), getMyRegisteredEventIds(user.uuid)]);
-  const mine = findMyHofIds(hoefe, user.group_ids, eventIds);
+  const mine = findMyHofIds(hoefe, user.member_group_ids ?? user.group_ids, eventIds);
   logger.debug('Resolved the Höfe of a material depot user', {
     'material.hoefe.registrations': eventIds.length,
     'material.hoefe.mine': mine.length,

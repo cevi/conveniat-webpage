@@ -11,6 +11,10 @@ import { type CmsUserName, findCmsUserNames } from '@/features/chat/api/utils/fi
 import { getStatusFromMessageEvents } from '@/features/chat/api/utils/get-status-from-message-events';
 import { resolveChatName } from '@/features/chat/api/utils/resolve-chat-name';
 import { senderFieldsOf } from '@/features/chat/api/utils/sender-fields';
+import {
+  areMembersHiddenFrom,
+  visibleMembersWhere,
+} from '@/features/chat/api/utils/visible-members';
 import { ONLINE_WINDOW_MS } from '@/features/chat/constants';
 import { ChatMembershipPermission, ChatType, MessageEventType } from '@/lib/prisma/enums';
 import { trpcBaseProcedure } from '@/trpc/init';
@@ -87,6 +91,11 @@ export const getChat = trpcBaseProcedure
     const showsMembers = chat.type !== ChatType.ANNOUNCEMENT && chat.type !== ChatType.FORUM;
     const isOneToOne = chat.type === ChatType.ONE_TO_ONE;
 
+    const ownPermission = chat.chatMemberships.find(
+      (membership) => membership.userId === user.uuid,
+    )?.chatPermission;
+    const membersHidden = areMembersHiddenFrom(chat, ownPermission);
+
     let memberCount: number | undefined;
     let owners: ChatDetails['owners'];
     let heroes: ChatDetails['heroes'];
@@ -104,7 +113,11 @@ export const getChat = trpcBaseProcedure
         isOneToOne
           ? []
           : prisma.chatMembership.findMany({
-              where: { chatId, userId: { not: user.uuid } },
+              where: {
+                chatId,
+                userId: { not: user.uuid },
+                ...(membersHidden ? visibleMembersWhere(user.uuid) : {}),
+              },
               orderBy: { userId: 'asc' },
               take: HEROES,
               select: { user: { select: { uuid: true, name: true } } },
@@ -198,10 +211,9 @@ export const getChat = trpcBaseProcedure
         };
       }),
       self: {
-        chatPermission:
-          chat.chatMemberships.find((membership) => membership.userId === user.uuid)
-            ?.chatPermission ?? ChatMembershipPermission.MEMBER,
+        chatPermission: ownPermission ?? ChatMembershipPermission.MEMBER,
       },
+      ...(membersHidden ? { membersHidden } : {}),
       ...(memberCount === undefined ? {} : { memberCount }),
       ...(owners === undefined ? {} : { owners }),
       ...(heroes === undefined ? {} : { heroes }),

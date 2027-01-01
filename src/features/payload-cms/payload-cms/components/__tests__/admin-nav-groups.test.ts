@@ -8,7 +8,7 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_LVZ: [111],
     CEVIDB_GROUP_EMERGENCY_CENTER: [],
     CEVIDB_GROUP_SAFETY_TEAM: [],
-    CEVIDB_GROUP_HELPER_POOL: [],
+    CEVIDB_GROUP_HELPER_POOL: [112],
     CEVIDB_GROUP_REGION_MANAGERS: [],
     FEATURE_ENABLE_CONCEPT_PAGES: false,
   },
@@ -27,6 +27,7 @@ const TRANSLATION_TEAM = 106;
 const PROGRAM_TEAM = 107;
 const MATERIAL_TEAM = 108;
 const LVZ = 111;
+const HELPER_POOL = 112;
 
 const userIn = (...groupIds: number[]): TypedUser =>
   ({ id: 'u1', groups: groupIds.map((id) => ({ id })) }) as unknown as TypedUser;
@@ -59,10 +60,11 @@ const linksByGroup = (groups: ReturnType<typeof buildAdminNavGroups>): Record<st
   Object.fromEntries(groups.map((group) => [group.label, group.links.map((link) => link.href)]));
 
 describe('buildAdminNavGroups', () => {
+  // the duties come from their own groups, so this full admin is in them as well
   it('puts the custom views of a full admin into their sidebar groups', () => {
     const groups = buildAdminNavGroups({
       entityGroups: entityGroups(),
-      user: userIn(FULL_ADMIN),
+      user: userIn(FULL_ADMIN, MATERIAL_TEAM, LVZ, HELPER_POOL),
       locale: 'de',
       adminRoute: '/admin',
     });
@@ -100,7 +102,7 @@ describe('buildAdminNavGroups', () => {
   it('finds the groups in the language of the admin panel', () => {
     const groups = buildAdminNavGroups({
       entityGroups: entityGroups('fr'),
-      user: userIn(FULL_ADMIN),
+      user: userIn(FULL_ADMIN, MATERIAL_TEAM, LVZ, HELPER_POOL),
       locale: 'fr',
       adminRoute: '/admin',
     });

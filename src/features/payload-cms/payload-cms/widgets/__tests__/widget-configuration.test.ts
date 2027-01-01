@@ -24,9 +24,8 @@ const widgetsFor = async (groupId: number): Promise<string[]> => {
 };
 
 describe('the dashboard of the admin panel', () => {
-  it('shows the full admins the alerts and the statistics', async () => {
+  it('shows the full admins the statistics without the alerts, which are a duty', async () => {
     expect(await widgetsFor(541)).toEqual([
-      'emergency-alerts',
       'email-stats',
       'admin-areas',
       'presence-count',

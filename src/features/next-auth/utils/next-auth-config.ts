@@ -1,8 +1,27 @@
 import { environmentVariables } from '@/config/environment-variables';
+import {
+  endAdminModeOfToken,
+  findAdminSessionOfToken,
+  openAdminModeOfLogin,
+} from '@/features/next-auth/admin-mode/admin-mode';
+import {
+  isFirstEndOfRevokedSession,
+  isSessionRevoked,
+  revokeSession,
+} from '@/features/next-auth/login-audit/revoked-sessions';
+import {
+  auditLogin,
+  auditSessionEnd,
+  noteCallbackError,
+} from '@/features/next-auth/login-audit/session-audit';
 import type { HitobitoProfile } from '@/features/next-auth/types/hitobito-profile';
 import { createAuthJsLogger } from '@/features/next-auth/utils/auth-js-logger';
 import { reportSessionTokenKept } from '@/features/next-auth/utils/session-token-change';
-import { shareRefreshAcrossReplicas } from '@/features/next-auth/utils/shared-refresh';
+import {
+  REFRESH_DEADLINE_MS,
+  shareRefreshAcrossReplicas,
+} from '@/features/next-auth/utils/shared-refresh';
+import { getActingGroupIds } from '@/features/payload-cms/payload-cms/access-rules/admin-mode-groups';
 import { recordGroupChanges } from '@/features/payload-cms/payload-cms/audit-log/record-group-changes';
 import type { User } from '@/features/payload-cms/payload-types';
 import { measureCeviDatabaseFetch, routeTemplate } from '@/lib/hitobito/request-metrics';
@@ -281,16 +300,18 @@ export async function saveAndFetchUserFromPayload(
 interface RetryOptions {
   maxAttempts?: number;
   isRetryable?: (error: unknown) => boolean;
+  /** Epoch milliseconds after which no further attempt starts. */
+  deadline?: number | undefined;
 }
 
 /**
- * Runs `request` again when it throws, after a pause of one second, then two. An HTTP error is an
- * answer and does not throw.
+ * Runs `request` again when it throws, after a pause of one second, then two, as long as the
+ * pause ends before `deadline`. An HTTP error is an answer and does not throw.
  */
 async function withRetry<T>(
   url: string,
   request: () => Promise<T>,
-  { maxAttempts = 3, isRetryable = (): boolean => true }: RetryOptions = {},
+  { maxAttempts = 3, isRetryable = (): boolean => true, deadline }: RetryOptions = {},
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -302,16 +323,30 @@ async function withRetry<T>(
         'retry.max_attempts': maxAttempts,
         error,
       });
-      if (attempt >= maxAttempts || !isRetryable(error)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 500 * Math.pow(2, attempt)));
+      const pause = 500 * Math.pow(2, attempt);
+      const isPastDeadline = deadline !== undefined && Date.now() + pause >= deadline;
+      if (attempt >= maxAttempts || !isRetryable(error) || isPastDeadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, pause));
     }
   }
 }
 
-function fetchFromHitobito(url: string, options: RequestInit): Promise<Response> {
+/** A fetch to Cevi.DB, aborted at `deadline` (epoch milliseconds) when one is given. */
+function fetchFromHitobito(
+  url: string,
+  options: RequestInit,
+  deadline?: number,
+): Promise<Response> {
+  const signal =
+    deadline === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadline - Date.now()));
   return measureCeviDatabaseFetch(
     { channel: 'oauth', method: options.method ?? 'GET', route: routeTemplate(url) },
-    () => fetch(url, { ...withCeviDatabaseUserAgent(options), cache: 'no-store' }),
+    () =>
+      fetch(url, {
+        ...withCeviDatabaseUserAgent(options),
+        cache: 'no-store',
+        ...(signal === undefined ? {} : { signal }),
+      }),
   );
 }
 
@@ -322,17 +357,26 @@ function fetchFromHitobito(url: string, options: RequestInit): Promise<Response>
  */
 async function fetchProfile(
   accessToken: string,
+  deadline?: number,
 ): Promise<{ status: number; body: string | undefined }> {
   const url = `${HITOBITO_BASE_URL}/oauth/profile`;
-  return await withRetry(url, async () => {
-    const response = await fetchFromHitobito(url, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'X-Scope': 'with_roles',
-      },
-    });
-    return { status: response.status, body: response.ok ? await response.text() : undefined };
-  });
+  return await withRetry(
+    url,
+    async () => {
+      const response = await fetchFromHitobito(
+        url,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'X-Scope': 'with_roles',
+          },
+        },
+        deadline,
+      );
+      return { status: response.status, body: response.ok ? await response.text() : undefined };
+    },
+    { deadline },
+  );
 }
 
 const CONNECTION_ERROR_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'UND_ERR_SOCKET']);
@@ -380,6 +424,12 @@ const isWithinSyncInterval = (unixSeconds: number | undefined): boolean =>
  */
 const mustWaitForRequestedSync = (token: JWT): boolean =>
   isWithinSyncInterval(token.groups_synced_at) || isWithinSyncInterval(token.sync_requested_at);
+
+/** Whether a session update asks to end admin mode, see `endAdminMode`. */
+const isEndOfAdminModeAsked = (update: unknown): boolean =>
+  typeof update === 'object' &&
+  update !== null &&
+  (update as { endAdminMode?: unknown }).endAdminMode === true;
 
 /**
  * What the `jwt` callback answers to end a session: Auth.js clears the session cookie instead of
@@ -445,6 +495,42 @@ const sessionAgeAttributes = (token: JWT): Record<string, string | number> => ({
     : { 'auth.refresh_token_age_seconds': Math.floor(Date.now() / 1000) - token.refreshed_at }),
 });
 
+/** Spare time for clocks and slow refreshes before a refresh token counts as run out. */
+const REFRESH_TOKEN_EXPIRY_MARGIN_SECONDS = 60 * 60;
+
+/**
+ * Whether a refresh token Cevi.DB refused was used up elsewhere: it is younger than its lifetime,
+ * so it did not run out. Cevi.DB hands out a new refresh token at every refresh and refuses the
+ * old one, so another copy of this session cookie refreshed first (OAuth 2.0 Security BCP,
+ * RFC 9700 section 4.14.2). A session from before `refreshed_at` existed cannot tell.
+ */
+const isUsedUpElsewhere = (token: JWT): boolean =>
+  token.refreshed_at !== undefined &&
+  Math.floor(Date.now() / 1000) - token.refreshed_at <
+    CEVI_DB_REFRESH_TOKEN_LIFETIME - REFRESH_TOKEN_EXPIRY_MARGIN_SECONDS;
+
+/**
+ * Ends every copy of a session whose refresh token was used up elsewhere, at their next request.
+ * The copy that was refused ends anyway, so for a cookie that only lost a response this changes
+ * nothing; a copy somebody took keeps the newer refresh token and would otherwise go on for the
+ * whole lifetime of the session.
+ */
+const endCopiesOfSession = async (token: JWT): Promise<void> => {
+  if (token.session_id === undefined) return;
+  logger.warn('A refresh token was used up by another copy of its session', {
+    'auth.user_uuid': token.uuid,
+    ...sessionAgeAttributes(token),
+  });
+  try {
+    await revokeSession(token.session_id);
+  } catch (error: unknown) {
+    logger.error('Could not end the other copies of a session', {
+      error,
+      'auth.session_id': token.session_id,
+    });
+  }
+};
+
 /**
  * Refreshes in flight, by refresh token. Requests that carry the same session share one call to
  * Cevi.DB, because the second use of a refresh token is refused. This covers one process, and
@@ -506,20 +592,30 @@ async function doRefreshAccessToken(
       activeSpan.setAttribute('hitobito.refresh_reason', reason);
     }
 
+    // Cevi.DB refuses a refresh token once the access token issued for it was used, not when it
+    // issued it, so an attempt that timed out after Cevi.DB answered can be repeated.
+    const deadline = Date.now() + REFRESH_DEADLINE_MS;
     const url = `${HITOBITO_BASE_URL}/oauth/token`;
-    const response = await withRetry(url, () =>
-      fetchFromHitobito(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          client_id: CEVI_DB_CLIENT_ID,
-          client_secret: CEVI_DB_CLIENT_SECRET,
-          grant_type: 'refresh_token',
-          refresh_token: token.refresh_token ?? '',
-        }),
-      }),
+    const response = await withRetry(
+      url,
+      () =>
+        fetchFromHitobito(
+          url,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: new URLSearchParams({
+              client_id: CEVI_DB_CLIENT_ID,
+              client_secret: CEVI_DB_CLIENT_SECRET,
+              grant_type: 'refresh_token',
+              refresh_token: token.refresh_token ?? '',
+            }),
+          },
+          deadline,
+        ),
+      { deadline },
     );
 
     const responseText = await response.text();
@@ -551,8 +647,18 @@ async function doRefreshAccessToken(
       typeof refreshedTokens.expires_in === 'number' ? refreshedTokens.expires_in : 3600;
     const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
 
-    // After refreshing the token, we re-fetch the user profile to get updated groups
-    const profileResponse = await fetchProfile(refreshedTokens.access_token);
+    // The groups only arrive with the profile. Without it the session still keeps the new
+    // tokens: the profile fetch may have used the new access token, which makes Cevi.DB refuse
+    // the old refresh token.
+    const profileResponse = await fetchProfile(refreshedTokens.access_token, deadline).catch(
+      (error: unknown) => {
+        logger.warn('Could not fetch the profile after a token refresh', {
+          'auth.user_uuid': token.uuid,
+          error,
+        });
+        return { status: 0, body: undefined };
+      },
+    );
 
     if (typeof profileResponse.body === 'string') {
       const profile = JSON.parse(profileResponse.body) as HitobitoProfile;
@@ -620,7 +726,11 @@ async function doRefreshAccessToken(
     // A session that can no longer be refreshed would otherwise keep the groups it was issued
     // with for as long as its cookie lives. Cevi.DB staying unreachable is not a reason to sign
     // anybody out, so only the terminal case ends it.
-    return isTerminal ? SESSION_ENDED : undefined;
+    if (!isTerminal) return undefined;
+    const isReused = isUsedUpElsewhere(token);
+    if (isReused) await endCopiesOfSession(token);
+    auditSessionEnd('session-ended', token, isReused ? 'reused' : 'refused');
+    return SESSION_ENDED;
   }
 }
 
@@ -732,7 +842,7 @@ export const authOptions: NextAuthConfig = {
     },
   ],
   debug: false,
-  logger: createAuthJsLogger(logger),
+  logger: createAuthJsLogger(logger, noteCallbackError),
   session: {
     strategy: 'jwt',
     maxAge: CEVI_DB_REFRESH_TOKEN_LIFETIME,
@@ -740,7 +850,10 @@ export const authOptions: NextAuthConfig = {
 
   events: {
     async signOut(message) {
-      if ('token' in message && message.token !== null) await revokeRefreshToken(message.token);
+      if (!('token' in message) || message.token === null) return;
+      auditSessionEnd('logout', message.token);
+      await endAdminModeOfToken(message.token, 'logout');
+      await revokeRefreshToken(message.token);
     },
   },
 
@@ -750,14 +863,21 @@ export const authOptions: NextAuthConfig = {
     // warning: these fields are also exposed to the client
     // The session callback is called whenever a session is checked.
     // By default, only a subset of the token is returned for increased security.
-    session({ session, token }) {
+    // Without admin mode the groups that need it are left out, see `admin-mode-groups.ts`.
+    async session({ session, token }) {
       const identity = TokenIdentitySchema.parse(token);
+      const memberGroupIds = token.group_ids ?? [];
+      const adminSession = await findAdminSessionOfToken(token);
 
       session.user = {
         ...session.user,
         uuid: identity.uuid,
         cevi_db_uuid: identity.cevi_db_uuid,
-        group_ids: token.group_ids ?? [],
+        group_ids: getActingGroupIds(memberGroupIds, adminSession !== undefined),
+        member_group_ids: memberGroupIds,
+        ...(adminSession === undefined
+          ? {}
+          : { admin_mode_until: Math.floor(adminSession.expires / 1000) }),
         groups_synced_at: token.groups_synced_at,
         nickname: token.nickname,
         firstName: token.firstName,
@@ -768,7 +888,7 @@ export const authOptions: NextAuthConfig = {
     },
 
     // This callback is called whenever a JSON Web Token is created (i.e. at sign in) or updated (i.e whenever a session is accessed in the client).
-    async jwt({ token, account, profile: _profile, trigger }): Promise<JWT | null> {
+    async jwt({ token, account, profile: _profile, trigger, session }): Promise<JWT | null> {
       // Initial sign in
       if (account && _profile) {
         const activeSpan = trace.getActiveSpan();
@@ -780,24 +900,60 @@ export const authOptions: NextAuthConfig = {
         const config = await import('@payload-config');
         const payload = await getPayload({ config: config.default });
         const payloadCMSUser = await saveAndFetchUserFromPayload(payload, profile);
+        const sessionId = randomUUID();
+        const groupIds = profile.roles.map((role) => role.group_id);
+        const name = formatUserFullName(
+          profile.first_name + ' ' + profile.last_name,
+          profile.nickname,
+        );
+        const adminSessionId = await openAdminModeOfLogin(
+          { userId: payloadCMSUser.id, userName: name, appSessionId: sessionId },
+          groupIds,
+        );
 
-        return {
+        return auditLogin({
           ...token,
           access_token: account.access_token,
           refresh_token: account.refresh_token,
           expires_at: account.expires_at ?? Math.floor(Date.now() / 1000) + 3600,
-          session_id: randomUUID(),
+          session_id: sessionId,
+          ...(adminSessionId === undefined ? {} : { admin_session_id: adminSessionId }),
           refreshed_at: Math.floor(Date.now() / 1000),
           uuid: payloadCMSUser.id,
           cevi_db_uuid: payloadCMSUser.cevi_db_uuid ?? undefined, // the id of the user in the CeviDB as number
-          group_ids: profile.roles.map((role) => role.group_id),
+          group_ids: groupIds,
           groups_synced_at: Math.floor(Date.now() / 1000),
           email: profile.email,
-          name: formatUserFullName(profile.first_name + ' ' + profile.last_name, profile.nickname),
+          name,
           nickname: profile.nickname,
           firstName: profile.first_name,
           lastName: profile.last_name,
-        };
+        });
+      }
+
+      // Ended after its owner reported the login, see `login/report`
+      if (await isSessionRevoked(token.session_id)) {
+        if (
+          token.session_id !== undefined &&
+          (await isFirstEndOfRevokedSession(token.session_id))
+        ) {
+          logger.info('Ending a revoked session', { ...sessionAgeAttributes(token) });
+          void revokeRefreshToken(token);
+        } else {
+          logger.debug('A revoked session was sent again', { ...sessionAgeAttributes(token) });
+        }
+        return SESSION_ENDED;
+      }
+      if (token.session_id !== undefined) {
+        trace.getActiveSpan()?.setAttribute('auth.session_id', token.session_id);
+      }
+
+      // "Admin-Modus beenden" in the admin panel posts a session update for it
+      if (trigger === 'update' && isEndOfAdminModeAsked(session)) {
+        await endAdminModeOfToken(token, 'ended');
+        const withoutAdminMode = { ...token };
+        delete withoutAdminMode.admin_session_id;
+        return withoutAdminMode;
       }
 
       // Return previous token if the access token has not expired yet

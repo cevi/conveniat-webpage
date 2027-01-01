@@ -20,6 +20,7 @@ import {
   toProtocolEntry,
 } from '@/features/payload-cms/payload-cms/audit-log/describe-audit-event';
 import { isFirstRead } from '@/features/payload-cms/payload-cms/audit-log/first-read';
+import { findLoginAddresses } from '@/features/payload-cms/payload-cms/audit-log/login-addresses';
 import {
   auditActorOf,
   recordAuditEventIfPossible,
@@ -77,6 +78,7 @@ export default async function AuditLogView(
   const context = {
     entities: listAdminEntities(payload.config, i18n),
     userNames: await findTargetUserNames(shown),
+    loginAddresses: await findLoginAddresses(shown.map((event) => event.id)),
     adminRoute,
     locale,
   };

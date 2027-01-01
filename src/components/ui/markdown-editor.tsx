@@ -61,6 +61,9 @@ export const MarkdownEditor: React.FC<MarkdownEditorProperties> = ({
     html = html.replaceAll(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
     html = html.replaceAll(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em>$1</em>');
 
+    // Links: [text](https://...)
+    html = html.replaceAll(/\[([^\]]+)\]\(https?:\/\/[^\s)]+\)/g, '<u>$1</u>');
+
     // Bullet lists: lines starting with "- " or "* "
     const lines = html.split('\n');
     const processedLines: string[] = [];
@@ -78,7 +81,9 @@ export const MarkdownEditor: React.FC<MarkdownEditorProperties> = ({
           processedLines.push('</ul>');
           inList = false;
         }
-        if (line.trim()) {
+        if (line.startsWith('### ')) {
+          processedLines.push(`<h3>${line.slice(4)}</h3>`);
+        } else if (line.trim()) {
           processedLines.push(`<p>${line}</p>`);
         } else {
           processedLines.push('<br/>');

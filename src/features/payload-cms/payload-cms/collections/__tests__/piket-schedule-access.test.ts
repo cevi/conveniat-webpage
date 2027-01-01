@@ -41,12 +41,13 @@ const only = (kind: string, other: string): object => ({
 });
 
 describe('the piket schedule', () => {
-  it('is open to the full admins, who alone pick what an entry is for', () => {
+  it('is a duty: a full admin plans a piket through the group of its team', () => {
     for (const operation of ['read', 'create', 'update', 'delete'] as const) {
-      expect(ask(operation, FULL_ADMIN)).toBe(true);
+      expect(ask(operation, FULL_ADMIN)).toBe(false);
+      expect(ask(operation, FULL_ADMIN, LVZ, EMERGENCY_CENTER)).toBe(true);
     }
-    expect(mayPickKind(FULL_ADMIN)).toBe(true);
-    expect(defaultKind(FULL_ADMIN)).toBeUndefined();
+    expect(mayPickKind(FULL_ADMIN, LVZ, EMERGENCY_CENTER)).toBe(true);
+    expect(defaultKind(FULL_ADMIN, LVZ, EMERGENCY_CENTER)).toBeUndefined();
   });
 
   it('lets the Einsatzzentrale see and plan the emergency piket alone', () => {

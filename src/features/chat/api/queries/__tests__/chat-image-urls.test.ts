@@ -274,10 +274,20 @@ describe('chat image downloads', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it('refuses an admin a key outside the chat as well', async () => {
+  it('refuses whoever reads the alerts a key outside the chat as well', async () => {
     await expect(
-      callerAs(admin).getDownloadUrl({ chatId: ALERT_CHAT_ID, key: 'exports/participants.csv' }),
+      callerAs(lvz).getDownloadUrl({ chatId: ALERT_CHAT_ID, key: 'exports/participants.csv' }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('keeps the alerts from a full admin outside the teams on duty', async () => {
+    const image = {
+      chatId: ALERT_CHAT_ID,
+      key: `chat-images/${ALERT_CHAT_ID}/1700000000000-abc123.jpg`,
+    };
+    await expect(callerAs(admin).getDownloadUrl(image)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
   });
 });
 

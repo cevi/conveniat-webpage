@@ -388,6 +388,7 @@ export const ChatDetails: React.FC = () => {
             <ParticipantsList
               participants={participants}
               count={memberCountOf(chatDetails)}
+              membersHidden={chatDetails.membersHidden === true}
               sentinelReference={sentinelReference}
               currentUser={currentUser}
               onAdd={canManage ? (): void => setIsAddSheetOpen(true) : undefined}

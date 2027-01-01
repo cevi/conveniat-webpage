@@ -157,6 +157,7 @@ import { VisitDayBillPreview as VisitDayBillPreview_d7132ee6d016c3f798f1f9f8c732
 import { VisitDayExportButton as VisitDayExportButton_4b6e952f6d29976647b1e0579eb03e30 } from '@/features/visit-day/components/visit-day-export-button'
 import { default as default_aae4811539149cc1f2b5876ebde74e9c } from '@/features/payload-cms/payload-cms/cevidb-session/cevidb-session-view'
 import { default as default_ca24980ef56b9b5023ff164dd084145b } from '@/features/payload-cms/payload-cms/components/admin-nav/admin-nav'
+import { default as default_b524e5e82b68d44b038d486bcafdc7d1 } from '@/features/payload-cms/payload-cms/components/admin-mode/admin-mode-header'
 import { ConveniatLogo as ConveniatLogo_1dcd95bfbb6787f73675c94df91c942d } from '@/components/svg-logos/conveniat-logo.tsx'
 import { default as default_0d2a253b23abf0b4824b384b2f64cbf4 } from '@/features/concepts/payload-cms/components/concept-help-link'
 import { default as default_d432a7de1921f0e10a01eefbe71b022a } from '@/features/payload-cms/payload-cms/components/login-page/admin-panel-login-page'
@@ -165,10 +166,12 @@ import { UploadSizeGuard as UploadSizeGuard_eaeb4abe4034540768dce4d0ae049678 } f
 import { DocumentUploads as DocumentUploads_2d5a23cb5bbbcaee2f83100dfee0a2c7 } from '@/features/payload-cms/payload-cms/components/document-uploads'
 import { FormStateWithoutFiles as FormStateWithoutFiles_38e4b596ceb8f9512b2f7313a2b786d1 } from '@/features/payload-cms/payload-cms/components/form-state-without-files'
 import { ImportExportProvider as ImportExportProvider_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
+import { default as default_ca9d46d7203819844a6cceb9b1f5b1b8 } from '@/features/payload-cms/payload-cms/components/admin-mode/admin-unauthorized-view'
 import { default as default_1e4b7ed358a9b39713ba1bd44bbcc1f1 } from '@/features/payload-cms/payload-cms/views/access-overview-view'
 import { default as default_192499a171d622819bcdb206e6914963 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-view'
 import { default as default_f4913fe0f44f54c6f1f21287e8292954 } from '@/features/concepts/payload-cms/concept-overview-view'
 import { default as default_817448654e157f5910ed2cdc349d2477 } from '@/features/payload-cms/payload-cms/views/forum-protocol-view'
+import { default as default_7d8b9d89244e126ea258a2a4c05b055c } from '@/features/payload-cms/payload-cms/views/admin-sessions-view'
 import { default as default_dbd7fa7f7e394074f3d89896acb3145a } from '@/features/payload-cms/payload-cms/views/merge-users-view'
 import { default as default_bddf5124e0a255102b491a3f76a08f03 } from '@/features/payload-cms/payload-cms/views/hof-shift-quota-view'
 import { default as default_1301ab5d76cd2e924cf1719e5409e3b4 } from '@/features/material/payload-cms/material-setup-view'
@@ -342,6 +345,7 @@ export const importMap = {
   "@/features/visit-day/components/visit-day-export-button#VisitDayExportButton": VisitDayExportButton_4b6e952f6d29976647b1e0579eb03e30,
   "@/features/payload-cms/payload-cms/cevidb-session/cevidb-session-view#default": default_aae4811539149cc1f2b5876ebde74e9c,
   "@/features/payload-cms/payload-cms/components/admin-nav/admin-nav#default": default_ca24980ef56b9b5023ff164dd084145b,
+  "@/features/payload-cms/payload-cms/components/admin-mode/admin-mode-header#default": default_b524e5e82b68d44b038d486bcafdc7d1,
   "@/components/svg-logos/conveniat-logo.tsx#ConveniatLogo": ConveniatLogo_1dcd95bfbb6787f73675c94df91c942d,
   "@/features/concepts/payload-cms/components/concept-help-link#default": default_0d2a253b23abf0b4824b384b2f64cbf4,
   "@/features/payload-cms/payload-cms/components/login-page/admin-panel-login-page#default": default_d432a7de1921f0e10a01eefbe71b022a,
@@ -350,10 +354,12 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads": DocumentUploads_2d5a23cb5bbbcaee2f83100dfee0a2c7,
   "@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles": FormStateWithoutFiles_38e4b596ceb8f9512b2f7313a2b786d1,
   "@payloadcms/plugin-import-export/rsc#ImportExportProvider": ImportExportProvider_cdf7e044479f899a31f804427d568b36,
+  "@/features/payload-cms/payload-cms/components/admin-mode/admin-unauthorized-view#default": default_ca9d46d7203819844a6cceb9b1f5b1b8,
   "@/features/payload-cms/payload-cms/views/access-overview-view#default": default_1e4b7ed358a9b39713ba1bd44bbcc1f1,
   "@/features/payload-cms/payload-cms/audit-log/audit-log-view#default": default_192499a171d622819bcdb206e6914963,
   "@/features/concepts/payload-cms/concept-overview-view#default": default_f4913fe0f44f54c6f1f21287e8292954,
   "@/features/payload-cms/payload-cms/views/forum-protocol-view#default": default_817448654e157f5910ed2cdc349d2477,
+  "@/features/payload-cms/payload-cms/views/admin-sessions-view#default": default_7d8b9d89244e126ea258a2a4c05b055c,
   "@/features/payload-cms/payload-cms/views/merge-users-view#default": default_dbd7fa7f7e394074f3d89896acb3145a,
   "@/features/payload-cms/payload-cms/views/hof-shift-quota-view#default": default_bddf5124e0a255102b491a3f76a08f03,
   "@/features/material/payload-cms/material-setup-view#default": default_1301ab5d76cd2e924cf1719e5409e3b4,
