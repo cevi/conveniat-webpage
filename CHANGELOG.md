@@ -1,5 +1,80 @@
 # Changelog
 
+## [1.84.0](https://github.com/cevi/conveniat-webpage/compare/v1.83.0...v1.84.0) (2027-01-01)
+
+
+### Features
+
+* **admin:** feature flags get a page of their own, with what the server runs with ([d6ee7c4](https://github.com/cevi/conveniat-webpage/commit/d6ee7c4d82adb31e24c75a802accd6d3ceb122fc))
+* **admin:** the Cevi.DB session page shows whether the session works ([ba3f852](https://github.com/cevi/conveniat-webpage/commit/ba3f852c1acc1d3676f25f8c89ef057a7cccecae))
+* **admin:** the feature flag page shows the length of admin mode ([a457e43](https://github.com/cevi/conveniat-webpage/commit/a457e4317b7c0b24ca9b1b83437b9e833ddc9b2b))
+* **app:** pin more pages to the desktop rail, the Einsatzzentrale by default ([40818d7](https://github.com/cevi/conveniat-webpage/commit/40818d7fc78b34dbf1db55acef08d5fdd9a78fe1))
+* **app:** save the emergency numbers with one tap in the iPhone app ([cad22ed](https://github.com/cevi/conveniat-webpage/commit/cad22ed206e1ed8ca67b9300d654fd26434fd588))
+* **app:** the number of the Einsatzzentrale is part of the build ([6b1a80c](https://github.com/cevi/conveniat-webpage/commit/6b1a80cda7d8d96d666c158d3f5ef5cdc5adf1a9))
+* **auth:** a list of open admin sessions, each with an end button ([0eb8c4b](https://github.com/cevi/conveniat-webpage/commit/0eb8c4bbbf42afaecfa625db5dbe5e98bcd343ed))
+* **auth:** a session from the app is watched when it first opens /admin ([6a3b3ce](https://github.com/cevi/conveniat-webpage/commit/6a3b3ce29d973f25795150d199b76625ca12c79f))
+* **auth:** admin mode, a server-side session for the admin panel ([f3d621e](https://github.com/cevi/conveniat-webpage/commit/f3d621e4254e6172235a3924177333f99ef9a813))
+* **auth:** admin rights only in admin mode, a separate login that ends after 8 hours ([73a940f](https://github.com/cevi/conveniat-webpage/commit/73a940f33f1cb31d3c532205b879350b06159238))
+* **auth:** every login of somebody who may open /admin is watched ([d6584b8](https://github.com/cevi/conveniat-webpage/commit/d6584b838bea424ea525900a2e1e0622e63299b8))
+* **auth:** logins are in the audit log, and admins hear of a new device ([ef6f117](https://github.com/cevi/conveniat-webpage/commit/ef6f117a4b5e6ae2322fdbbb9b8e64865d7d0973))
+* **auth:** only logins into the admin panel are watched ([511806f](https://github.com/cevi/conveniat-webpage/commit/511806faddfcb58ad9083ea1b5acfba4d0934211))
+* **auth:** the audit log keeps the IP address of a login ([11a0d25](https://github.com/cevi/conveniat-webpage/commit/11a0d253c5fea859539c379216daeef91bb752f6))
+* **auth:** the full IP address of a login stays 90 days, the network two years ([ad96282](https://github.com/cevi/conveniat-webpage/commit/ad96282561363489ef5b2f1b8c788e848d9fba96))
+* **auth:** the login notice shows the IP address, the audit log keeps the user agent ([bc7c1ad](https://github.com/cevi/conveniat-webpage/commit/bc7c1ad94dc9359681acc30889a67c542f46e444))
+* **cms:** editors can sort images into folders ([63627ef](https://github.com/cevi/conveniat-webpage/commit/63627ef1c711ded6c9f740cc1da306dec6e9b711)), refs [#1125](https://github.com/cevi/conveniat-webpage/issues/1125)
+* **emergency:** Einsatzzentrale screen in the app replaces the admin alert view ([8ef6273](https://github.com/cevi/conveniat-webpage/commit/8ef6273cc36f00838fbe043db15b0986cbcef719))
+* **emergency:** the Einsatzzentrale works in the app, pinned to the desktop rail ([dbd7f6a](https://github.com/cevi/conveniat-webpage/commit/dbd7f6ab2657e704ce86dcf1ae5201dea6369532))
+* **schedule:** organisers change the place of their block, admins set its group chat ([0bebe30](https://github.com/cevi/conveniat-webpage/commit/0bebe30f45f48b9bbec92dbd88fa899b0beb0e9e))
+* **schedule:** programme blocks show whether they are confirmed ([0a9267c](https://github.com/cevi/conveniat-webpage/commit/0a9267c61664c71063947d0f0f1422cabe1ac048))
+
+
+### Bug Fixes
+
+* **admin:** a log that never answers does not hold up the feature flag switches ([dcbfa6e](https://github.com/cevi/conveniat-webpage/commit/dcbfa6e15c0cfb647b80866712ffcc000daf101f))
+* **admin:** say that Schichteinsätze can link to a hidden place ([946cfb9](https://github.com/cevi/conveniat-webpage/commit/946cfb9a61f53af40fb16b740b77ebdaec6d7ad8)), refs [#1245](https://github.com/cevi/conveniat-webpage/issues/1245)
+* **app:** a failed page no longer replaces the saved copy ([c5f8317](https://github.com/cevi/conveniat-webpage/commit/c5f8317241f69fb5a2167d6554a6efaa2c7ba0f3))
+* **app:** a short start after a release no longer breaks the next one offline ([3c2c4ee](https://github.com/cevi/conveniat-webpage/commit/3c2c4eeafc8e94168e1762f991c97ed7a08fcdc9)), refs [#3293](https://github.com/cevi/conveniat-webpage/issues/3293)
+* **app:** message actions, contest photos and the preview badge work by keyboard ([a0b652e](https://github.com/cevi/conveniat-webpage/commit/a0b652e72be5f83226dd7c529216349f064f509c)), refs [#2200](https://github.com/cevi/conveniat-webpage/issues/2200)
+* **app:** Notfall and the offline page show the camp's number without the offline download ([1adee84](https://github.com/cevi/conveniat-webpage/commit/1adee8402ba1e21b51b31b0e75c9fb913db3d1a0))
+* **app:** Notfall opens offline without the offline download ([cea8039](https://github.com/cevi/conveniat-webpage/commit/cea80398e6a1f735e7d5f45be028491fec72dd60))
+* **app:** the offline page looks like the app and calls the Einsatzzentrale ([b8ccfe0](https://github.com/cevi/conveniat-webpage/commit/b8ccfe08c9866f155f5f7debda9e43f14e75de8c))
+* **auth:** a prefetch of /admin does not count as opening it ([82b5bf5](https://github.com/cevi/conveniat-webpage/commit/82b5bf54730798f14b4b6ca54254a42faee44152))
+* **auth:** a slow or late refresh no longer ends the session as reused ([9bceb3b](https://github.com/cevi/conveniat-webpage/commit/9bceb3b0198ed16a58d737d4ef03902bf629b6ff))
+* **auth:** close gaps from the second review of the login watch ([34f51cb](https://github.com/cevi/conveniat-webpage/commit/34f51cb1cae25f7bc6499087f38f5fac4d68d2ac))
+* **auth:** close the gaps a review of the login watch found ([47b5b3f](https://github.com/cevi/conveniat-webpage/commit/47b5b3f168d1f1b221cc125104cf48edc824f1dd))
+* **auth:** end every copy of a session whose refresh token was used up ([9e10891](https://github.com/cevi/conveniat-webpage/commit/9e1089141c895a5e5f18a9f2ee61685988c5d396))
+* **auth:** refuse Payload requests from another origin ([21168b8](https://github.com/cevi/conveniat-webpage/commit/21168b8ede29ea51d5b0e056b81641a22afd432b))
+* **auth:** tell a prefetch of /admin from a visit by what the browser sends ([5faeff3](https://github.com/cevi/conveniat-webpage/commit/5faeff3dde2c5cff5efd4f504a6f99e6cfd20f21))
+* **auth:** the report page sends people to the App-Team ([2208515](https://github.com/cevi/conveniat-webpage/commit/2208515565dd4b5e29a1355eb55eff3ea14a4583))
+* **billing:** cancel a bill only when Cevi.DB confirms the deregistration ([819f30d](https://github.com/cevi/conveniat-webpage/commit/819f30d0af0c156ad40fd47b3150eeb80285422e))
+* **cevidb:** a slow Cevi.DB no longer ends the stored session ([a6b638c](https://github.com/cevi/conveniat-webpage/commit/a6b638c7d5e091f9a806c35bad2e7a613d9f1a46))
+* **chat:** an overloaded database no longer signs people out ([9b05bc6](https://github.com/cevi/conveniat-webpage/commit/9b05bc6c39f5e18b5ab8ebab4217e4c00364c75e)), refs [#3366](https://github.com/cevi/conveniat-webpage/issues/3366)
+* **emergency:** a slow CMS no longer holds up every other alarm ([7f1e557](https://github.com/cevi/conveniat-webpage/commit/7f1e5570e3023aa7e67abc130792168da46fe551))
+* **emergency:** an interrupted alarm slide no longer lets the next tap raise an alarm ([a39af5d](https://github.com/cevi/conveniat-webpage/commit/a39af5dd9940b57ec1ea59b7cbdba3bd82ba77c1)), refs [#3322](https://github.com/cevi/conveniat-webpage/issues/3322)
+* **emergency:** count other news on back, silence the open alert's push, resend only unsent text ([6fb46d6](https://github.com/cevi/conveniat-webpage/commit/6fb46d666af3d2d94c1545c022d7994b35e86f23))
+* **forms:** a dropdown in an accordion is no longer cut off at its edge ([fe4d4cc](https://github.com/cevi/conveniat-webpage/commit/fe4d4cc649a0dc45c0ea87a5dca37e47ea022ba0))
+* **forms:** autosave waits a second after the last change, like pages ([11c15eb](https://github.com/cevi/conveniat-webpage/commit/11c15eb2134d877ff8a46bd228ab728f27e2e1f8)), refs [#2148](https://github.com/cevi/conveniat-webpage/issues/2148)
+* **forum:** a question opens again when its marked answer is deleted ([289f5cc](https://github.com/cevi/conveniat-webpage/commit/289f5cc4f1701ca360ca576c280c4ad108645d84)), refs [#3314](https://github.com/cevi/conveniat-webpage/issues/3314)
+* **infra:** Swarm no longer kills a replica that is only busy ([d6b6850](https://github.com/cevi/conveniat-webpage/commit/d6b68503f57c0249be4e3421aa3f5a3717ba75a6))
+* **push:** a failed logout keeps the push notifications on ([c2ac5e1](https://github.com/cevi/conveniat-webpage/commit/c2ac5e18987dee3e00f7cc3842ff6920ddbb6543)), refs [#2936](https://github.com/cevi/conveniat-webpage/issues/2936)
+* **schedule:** enrolling again after a lost answer counts as enrolled ([074c0ac](https://github.com/cevi/conveniat-webpage/commit/074c0acc56ac8f452e731081348224e3d9873067)), refs [#3295](https://github.com/cevi/conveniat-webpage/issues/3295)
+* **schedule:** enrolling no longer waits on the CMS for everybody ([d177954](https://github.com/cevi/conveniat-webpage/commit/d177954aac1f9ed9dbcdd2d52a26669e62cdc379)), refs [#774](https://github.com/cevi/conveniat-webpage/issues/774)
+* **search:** a draft no longer removes a live page from the search ([ac131a3](https://github.com/cevi/conveniat-webpage/commit/ac131a3259e7fac0bb9b4f92d83da575a4df6170)), refs [#2148](https://github.com/cevi/conveniat-webpage/issues/2148)
+* **search:** moving a page to the trash no longer fails ([acde808](https://github.com/cevi/conveniat-webpage/commit/acde8086c1ed554f24feec0accff09eb4fd67175))
+* **seed:** the local demo data is created to the end ([8919c0c](https://github.com/cevi/conveniat-webpage/commit/8919c0ce48ebee44926f8e5d293871c840ec6fbc))
+* **trpc:** refuse mutations from another origin ([3c21d27](https://github.com/cevi/conveniat-webpage/commit/3c21d270f7cc5c66d365af851291d11eabbcf41e))
+* **website:** a page that fails to load no longer says 404 ([c24d6b9](https://github.com/cevi/conveniat-webpage/commit/c24d6b957d61ababc31ea3ddc33af2bbcc039e60))
+* **website:** keep the header when the database is down ([973c2f9](https://github.com/cevi/conveniat-webpage/commit/973c2f9b511e0b0bf5e8d8e83d353f51eae4e5a3))
+* **website:** report a footer that fails in the browser ([aa01e94](https://github.com/cevi/conveniat-webpage/commit/aa01e94bde33cc755189c048a92fe0cf29550615))
+* **website:** switching the contact page to German no longer shows a 404 ([a7add56](https://github.com/cevi/conveniat-webpage/commit/a7add566b19887c6470033fb8e390ba36bb94b14)), refs [#3356](https://github.com/cevi/conveniat-webpage/issues/3356)
+* **wristbands:** say clearly that NFC is off, and keep the band sheet still ([66658e1](https://github.com/cevi/conveniat-webpage/commit/66658e19fa97151fec648b2ecf67a7b20029ce91))
+
+
+### Performance
+
+* a first visit loads the page once in Chrome ([cbe5045](https://github.com/cevi/conveniat-webpage/commit/cbe504521e7bb980c1a4230f37e89012220cd5ff)), refs [#3352](https://github.com/cevi/conveniat-webpage/issues/3352)
+* **admin:** the first visit to the admin panel loads once in Chrome ([3b2c169](https://github.com/cevi/conveniat-webpage/commit/3b2c16957473390fe480f1d52b852d05e886fb4d))
+
 ## [1.83.0](https://github.com/cevi/conveniat-webpage/compare/v1.82.1...v1.83.0) (2026-12-30)
 
 
