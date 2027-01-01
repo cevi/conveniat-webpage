@@ -1,6 +1,7 @@
 'use client';
 
 import { clearUnsentChatData } from '@/lib/chat-local-storage';
+import { clearAllFormDrafts } from '@/lib/form-draft-storage';
 import { withKeyvalStore } from '@/lib/idb-keyval-store';
 import { forgetOnboardingComplete } from '@/lib/onboarding-complete';
 import { clearPersonalPreferences } from '@/lib/preferences';
@@ -49,6 +50,7 @@ export const readPersonalDataFlushedAt = (): string | undefined => {
  * - TanStack DB `stars` collection (personal starred items)
  * - Preferences whose scope has ended, see `clearPersonalPreferences`; the answers given in the
  *   onboarding go only with `clearCachedPages`
+ * - With `clearCachedPages`, the answers of forms not sent yet, see `form-draft-storage.ts`
  * - The record that the onboarding is done, so the next start runs it again
  * - Legacy `starredItems` localStorage key
  * - Unsent chat messages and drafts, and reminders switched but not sent yet, unless
@@ -91,9 +93,10 @@ export function flushPersonalData({
   forgetOnboardingComplete();
 
   // The notifications show the leaving person's messages. An expired session keeps them: the
-  // person did not leave, and they are still theirs.
+  // person did not leave, and they are still theirs. So are the answers in a form they fill in.
   if (clearCachedPages) {
     void closeAllNotifications();
+    clearAllFormDrafts();
   }
 
   // Clear Service Worker NextAuth session cache
