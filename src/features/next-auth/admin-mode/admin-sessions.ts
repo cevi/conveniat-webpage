@@ -291,6 +291,55 @@ export const findOpenAdminSession = async (
   return session;
 };
 
+/** An open admin session as the list in the admin panel shows it. */
+export interface ListedAdminSession {
+  id: string;
+  userId: string;
+  userName: string;
+  createdAt: Date;
+  lastUsedAt: Date;
+  /** The absolute end, as the session's `admin_mode_until` has it. */
+  expires: Date;
+  /** The earlier of the absolute end and the end by idle time. */
+  endsAt: Date;
+  country?: string;
+}
+
+/**
+ * The admin sessions that still count, newest first: not closed, not run out and not unused for
+ * too long. A row that lapsed but was not closed yet is left out, it closes at its next use.
+ *
+ * @param userId - only the sessions of this person; without it everybody's
+ */
+export const listOpenAdminSessions = async (userId?: string): Promise<ListedAdminSession[]> => {
+  const now = Date.now();
+  const rows = await prisma.adminSession.findMany({
+    where: {
+      endedAt: null,
+      expires: { gt: new Date(now) },
+      lastUsedAt: { gt: new Date(now - idleMs()) },
+      ...(userId === undefined ? {} : { userId }),
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    userName: row.userName,
+    createdAt: row.createdAt,
+    lastUsedAt: row.lastUsedAt,
+    expires: row.expires,
+    endsAt: new Date(Math.min(row.expires.getTime(), row.lastUsedAt.getTime() + idleMs())),
+    ...(row.country === null ? {} : { country: row.country }),
+  }));
+};
+
+/** The owner of an admin session, open or not; nothing for an id that is not known. */
+export const findAdminSessionOwner = async (id: string): Promise<string | undefined> => {
+  const row = await prisma.adminSession.findUnique({ where: { id }, select: { userId: true } });
+  return row?.userId;
+};
+
 /** Notes the country of the login that started a session, once the login entry knows it. */
 export const noteAdminSessionCountry = async (id: string, country: string): Promise<void> => {
   await prisma.adminSession.update({ where: { id }, data: { country } });

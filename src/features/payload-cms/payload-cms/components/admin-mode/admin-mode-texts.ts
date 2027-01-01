@@ -52,3 +52,63 @@ export const openInBrowserText: StaticTranslationString = {
   en: 'Open the admin panel in the browser, not in the app.',
   fr: 'Ouvre le panneau d’administration dans le navigateur, pas dans l’app.',
 };
+
+export const adminSessionsTitle: StaticTranslationString = {
+  de: 'Admin-Sitzungen',
+  en: 'Admin sessions',
+  fr: 'Sessions admin',
+};
+
+export const adminSessionsIntro: StaticTranslationString = {
+  de: 'Jede Sitzung hat mit einer eigenen Anmeldung bei der Cevi.DB begonnen. Beende eine, die du nicht kennst oder nicht mehr brauchst: sie verliert ihre Rechte sofort, die Anmeldung in der App bleibt.',
+  en: 'Each session began with a Cevi.DB login of its own. End one you do not recognise or no longer need: it loses its rights at once, the login to the app stays.',
+  fr: 'Chaque session a commencé par sa propre connexion à Cevi.DB. Termine celle que tu ne reconnais pas ou dont tu n’as plus besoin : elle perd ses droits tout de suite, la connexion à l’app reste.',
+};
+
+export const allAdminSessionsIntro: StaticTranslationString = {
+  de: 'Als Full Admin siehst du die offenen Sitzungen aller. Beendest du die Sitzung einer anderen Person, steht dein Name im Protokoll.',
+  en: 'As a full admin you see everybody’s open sessions. If you end somebody else’s session, the audit log names you.',
+  fr: 'En tant que full admin, tu vois les sessions ouvertes de tout le monde. Si tu termines la session d’une autre personne, le journal d’audit indique ton nom.',
+};
+
+export const noAdminSessionsText: StaticTranslationString = {
+  de: 'Keine offene Sitzung.',
+  en: 'No open session.',
+  fr: 'Aucune session ouverte.',
+};
+
+export const adminSessionColumns: Record<
+  'person' | 'started' | 'lastUsed' | 'endsAt' | 'country' | 'action',
+  StaticTranslationString
+> = {
+  person: { de: 'Person', en: 'Person', fr: 'Personne' },
+  started: { de: 'Begonnen', en: 'Started', fr: 'Commencée' },
+  lastUsed: { de: 'Zuletzt verwendet', en: 'Last used', fr: 'Dernière utilisation' },
+  endsAt: { de: 'Endet spätestens', en: 'Ends at the latest', fr: 'Se termine au plus tard' },
+  country: { de: 'Land', en: 'Country', fr: 'Pays' },
+  action: { de: 'Aktion', en: 'Action', fr: 'Action' },
+};
+
+export const thisSessionText: StaticTranslationString = {
+  de: 'Diese Sitzung',
+  en: 'This session',
+  fr: 'Cette session',
+};
+
+export const endAdminSessionText: StaticTranslationString = {
+  de: 'Beenden',
+  en: 'End',
+  fr: 'Terminer',
+};
+
+export const couldNotEndAdminSessionText: StaticTranslationString = {
+  de: 'Die Sitzung konnte nicht beendet werden. Versuche es nochmals.',
+  en: 'The session could not be ended. Please try again.',
+  fr: 'La session n’a pas pu être terminée. Réessaie.',
+};
+
+export const showAdminSessionsText: StaticTranslationString = {
+  de: 'Sitzungen',
+  en: 'Sessions',
+  fr: 'Sessions',
+};
