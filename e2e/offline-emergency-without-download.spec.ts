@@ -92,7 +92,7 @@ test.describe('Notfall offline without the offline download', () => {
     await expect(page.getByRole('link', { name: 'Ganzes Programm' })).toBeVisible();
   });
 
-  test('a phone without the offline page of the app still offers 112', async ({ context }) => {
+  test('a phone without the offline page of the app still offers a call', async ({ context }) => {
     const page = await context.newPage();
     await page.goto('/app/emergency');
     await page.evaluate(async () => {
@@ -101,10 +101,10 @@ test.describe('Notfall offline without the offline download', () => {
     });
     await page.goto('/app/settings');
 
-    await expect(page.getByRole('link', { name: 'Notruf 112 anrufen' })).toHaveAttribute(
-      'href',
-      'tel:112',
-    );
+    // the number of the build, or 112 in a build without one
+    await expect(
+      page.getByRole('link', { name: /^(Einsatzzentrale|Notruf 112) anrufen/ }),
+    ).toHaveAttribute('href', /^tel:(\+\d{11}|112)$/);
     await page.getByRole('link', { name: 'Zu Home' }).click();
     await page.waitForURL('**/app/dashboard');
     await expect(page.getByRole('link', { name: 'Ganzes Programm' })).toBeVisible();

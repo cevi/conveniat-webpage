@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/buttons/button';
 import { Card } from '@/components/ui/card';
 import { listRowClassName } from '@/components/ui/list-row';
 import { SectionLabel } from '@/components/ui/section-label';
+import { BUILT_IN_EMERGENCY_PHONE_NUMBER } from '@/config/emergency-phone-number';
 import {
   CallCircle,
   EMERGENCY_ROW_CLASS,
@@ -244,7 +245,8 @@ export const AlarmPractice: React.FC<{ locale: Locale }> = ({ locale }) => {
       staleTime: 1000 * 60, // 1 minute
     }),
   );
-  const operationsCentreNumber = alertSettings?.emergencyPhoneNumber;
+  const operationsCentreNumber =
+    alertSettings?.emergencyPhoneNumber ?? BUILT_IN_EMERGENCY_PHONE_NUMBER;
   const phoneNumber = operationsCentreNumber ?? '112';
   const phoneName = (
     operationsCentreNumber === undefined ? emergencyCallText : operationsCentreText
@@ -260,8 +262,9 @@ export const AlarmPractice: React.FC<{ locale: Locale }> = ({ locale }) => {
   const whatWouldHappen = wouldAlarm
     ? [
         texts.alarmGoesOut[locale],
-        // 112 is only ever dialled by hand
-        ...(operationsCentreNumber === undefined || alertSettings?.callAfterAlert === false
+        // without the settings the phone calls nobody by itself
+        ...(alertSettings?.emergencyPhoneNumber === undefined ||
+        alertSettings.callAfterAlert === false
           ? []
           : [texts.phoneCalls[locale]]),
         ...(alertSettings?.openChatAfterAlert === false ? [] : [texts.chatOpens[locale]]),

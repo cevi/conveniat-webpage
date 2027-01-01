@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
+import { BUILT_IN_EMERGENCY_PHONE_NUMBER } from '@/config/emergency-phone-number';
 import { EmergencyCallRow } from '@/features/emergency/components/emergency-call-row';
 import { EmergencyCardRow } from '@/features/emergency/components/emergency-card-row';
 import { EmergencyCardsSkeleton } from '@/features/emergency/components/emergency-cards-skeleton';
@@ -232,7 +233,8 @@ export const EmergencyComponent: React.FC = () => {
   const latestSettings = (): typeof alertSettings =>
     queryClient.getQueryData(trpc.emergency.getAlertSettings.queryKey());
 
-  const operationsCentreNumber = (alertSettings ?? latestSettings())?.emergencyPhoneNumber;
+  const operationsCentreNumber =
+    (alertSettings ?? latestSettings())?.emergencyPhoneNumber ?? BUILT_IN_EMERGENCY_PHONE_NUMBER;
   const emergencyPhoneHref = phoneNumberToTelHref(operationsCentreNumber ?? '112');
 
   // Track online/offline status and auth status
@@ -372,7 +374,8 @@ export const EmergencyComponent: React.FC = () => {
 
   const handleAlarmTrigger = (): Promise<void> => {
     const call = new AbortController();
-    /** Calls the Einsatzzentrale once per alarm. 112 is only ever dialled by hand. */
+    /** Calls the Einsatzzentrale once per alarm. Only the number of the settings: 112 and the one of
+     * the build are dialled by hand. */
     const callOnce = (): void => {
       const { emergencyPhoneNumber: number, callAfterAlert } = latestSettings() ?? {};
       if (call.signal.aborted || number === undefined || callAfterAlert === false) return;

@@ -2,6 +2,7 @@
 
 import { Card } from '@/components/ui/card';
 import { listRowClassName } from '@/components/ui/list-row';
+import { BUILT_IN_EMERGENCY_PHONE_NUMBER } from '@/config/emergency-phone-number';
 import { CallCircle, EmergencyRowBody } from '@/features/emergency/components/emergency-row';
 import {
   callText,
@@ -16,7 +17,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Phone } from 'lucide-react';
 import type React from 'react';
 
-/** Dials the Einsatzzentrale, or 112 while its number is not known. */
+/** Dials the Einsatzzentrale, or 112 where its number is not known. */
 export const EmergencyCallRow: React.FC<{
   operationsCentreNumber: string | undefined;
   locale: Locale;
@@ -40,10 +41,15 @@ export const EmergencyCallRow: React.FC<{
   );
 };
 
-/** The same row with the number this phone loaded last, for a page that has nothing else to show. */
+/** The same row with the number this phone loaded last, or the one of the build, for a page that has nothing else to show. */
 export const SavedEmergencyCallRow: React.FC<{ locale: Locale }> = ({ locale }) => {
   const trpc = useTRPC();
   // eslint-disable-next-line unicorn/no-useless-undefined
   const { data } = useQuery(trpc.emergency.getAlertSettings.queryOptions(undefined));
-  return <EmergencyCallRow operationsCentreNumber={data?.emergencyPhoneNumber} locale={locale} />;
+  return (
+    <EmergencyCallRow
+      operationsCentreNumber={data?.emergencyPhoneNumber ?? BUILT_IN_EMERGENCY_PHONE_NUMBER}
+      locale={locale}
+    />
+  );
 };

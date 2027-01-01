@@ -431,6 +431,23 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
         },
         storeUrl('NEXT_PUBLIC_APP_STORE_URL', 'App Store'),
         storeUrl('NEXT_PUBLIC_PLAY_STORE_URL', 'Google Play'),
+        {
+          label: {
+            de: 'Nummer der Einsatzzentrale',
+            en: 'Number of the operations centre',
+            fr: 'Numéro de la centrale d’intervention',
+          },
+          description: {
+            de: 'Für Handys, welche die Nummer aus den Alarmeinstellungen noch nie geladen haben. Ohne sie steht dort 112.',
+            en: 'For phones that never loaded the number of the alert settings. Without it they show 112.',
+            fr: 'Pour les téléphones qui n’ont jamais chargé le numéro des paramètres d’alerte. Sans lui, ils affichent le 112.',
+          },
+          variables: ['NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER'],
+          value: isSet(environmentVariables.NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER)
+            ? (environmentVariables.NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER ?? '')
+            : SET.false[locale],
+          guide: sectionOf('build', 'NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER'),
+        },
       ],
     },
   ];
