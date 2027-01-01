@@ -34,6 +34,7 @@ jest.mock('payload', () => ({
 const createVisitDayBill = jest.fn().mockResolvedValue('bill-1');
 jest.mock('@/features/visit-day/billing/create-visit-day-bill', () => ({
   createVisitDayBill: (...args: unknown[]): unknown => createVisitDayBill(...args),
+  deleteVisitDayBill: jest.fn(),
 }));
 
 interface Answer {

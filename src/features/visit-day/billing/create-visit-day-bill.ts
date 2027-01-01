@@ -183,3 +183,39 @@ export async function createVisitDayBill(
   });
   return bill.id;
 }
+
+/**
+ * Deletes the bill of a registration that is being undone, with its history. Nobody got the bill
+ * yet. Does nothing when the registration has none.
+ */
+export async function deleteVisitDayBill(
+  payload: Payload,
+  registrationId: string,
+  request: PayloadRequest,
+): Promise<void> {
+  const { docs } = await payload.find({
+    collection: 'visit-day-bills',
+    where: { registrationId: { equals: registrationId } },
+    limit: 1,
+    depth: 0,
+    joins: false,
+    select: {},
+    overrideAccess: true,
+    req: request,
+  });
+  const [bill] = docs;
+  if (bill === undefined) return;
+  // by its id: a deletion by a query reports a failure in its result and does not throw
+  await payload.delete({
+    collection: 'visit-day-bills',
+    id: bill.id,
+    overrideAccess: true,
+    req: request,
+  });
+  await payload.delete({
+    collection: 'visit-day-bill-events',
+    where: { bill: { equals: bill.id } },
+    overrideAccess: true,
+    req: request,
+  });
+}
