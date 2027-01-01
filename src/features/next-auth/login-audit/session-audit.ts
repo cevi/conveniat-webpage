@@ -134,14 +134,28 @@ interface AdminPanelRequest {
 const adminPanelRequest = new AsyncLocalStorage<AdminPanelRequest>();
 
 /**
- * Whether a request only fetches ahead of a navigation that may never come: the router's prefetch
- * of a link in view, which a CMS link to `/admin` on any page would start, or the browser's own.
+ * Whether a request to the admin panel is somebody using it, and not a fetch ahead of a navigation
+ * that may never come.
+ *
+ * Next.js takes its router headers, `next-router-prefetch` among them, off the request before the
+ * proxy runs and hides them from the route as well, so a prefetch of the router cannot be told from
+ * a navigation of the router. What the browser sends can: a page load is `Sec-Fetch-Mode:
+ * navigate`, or has no such header in a browser too old to send it; a fetch of the router counts
+ * when it comes from a page of the admin panel, so a CMS link to `/admin` in view on another page
+ * does not; and whatever the browser fetches ahead of time, as a page it prerenders while somebody
+ * types its address, says so in `Sec-Purpose`, or in `Purpose` in older browsers.
  */
-const isPrefetch = (requestHeaderList: Headers): boolean =>
-  requestHeaderList.has('next-router-prefetch') ||
-  [requestHeaderList.get('sec-purpose'), requestHeaderList.get('purpose')].some(
-    (purpose) => purpose?.includes('prefetch') === true,
-  );
+const isAdminPanelUse = (requestHeaderList: Headers): boolean => {
+  const purposes = [requestHeaderList.get('sec-purpose'), requestHeaderList.get('purpose')];
+  if (purposes.some((purpose) => purpose?.includes('prefetch') === true)) return false;
+  const mode = requestHeaderList.get('sec-fetch-mode');
+  if (mode === null || mode === 'navigate') return true;
+  try {
+    return returnsToAdminPanel(new URL(requestHeaderList.get('referer') ?? '').pathname);
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Runs the session check of the proxy, and for a request that opens the admin panel lets the `jwt`
@@ -151,7 +165,7 @@ export const checkSessionOfRequest = <T>(
   request: { pathname: string; headers: Headers; locale: string | undefined },
   check: () => Promise<T>,
 ): Promise<T> => {
-  if (!returnsToAdminPanel(request.pathname) || isPrefetch(request.headers)) return check();
+  if (!returnsToAdminPanel(request.pathname) || !isAdminPanelUse(request.headers)) return check();
   const locale =
     request.locale !== undefined && i18nConfig.locales.includes(request.locale)
       ? (request.locale as Locale)

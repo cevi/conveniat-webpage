@@ -191,18 +191,43 @@ describe('noteAdminPanelVisit', () => {
     );
   });
 
-  it.each([
-    ['next-router-prefetch', '1'],
-    ['sec-purpose', 'prefetch'],
-    ['sec-purpose', 'prefetch;prerender'],
-    ['purpose', 'prefetch'],
-  ])('ignores a prefetch of the admin panel (%s: %s)', async (name, value) => {
+  const visitWith = async (sessionId: string, extra: Record<string, string>): Promise<void> => {
     const headers = new Headers(adminRequest.headers);
-    headers.set(name, value);
+    for (const [name, value] of Object.entries(extra)) headers.set(name, value);
     await checkSessionOfRequest({ ...adminRequest, headers }, () => {
-      noteAdminPanelVisit(appToken(`prefetch-${name}-${value}`));
+      noteAdminPanelVisit(appToken(sessionId));
       return Promise.resolve();
     });
+  };
+
+  it.each([
+    ['a page load', { 'sec-fetch-mode': 'navigate' }],
+    ['a page load in a browser without Sec-Fetch headers', {}],
+    [
+      'a navigation of the router inside the admin panel',
+      { 'sec-fetch-mode': 'cors', referer: 'https://x.example/admin/collections/users' },
+    ],
+  ])('counts %s', async (_name, extra) => {
+    await visitWith(`use-${_name}`, extra);
+    await until(() => mockVisit.mock.calls.length > 0);
+
+    expect(mockVisit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      'a prefetch of the router from a page of the app',
+      { 'sec-fetch-mode': 'cors', referer: 'https://x.example/app/dashboard' },
+    ],
+    ['a fetch without a referer', { 'sec-fetch-mode': 'cors' }],
+    ['a prefetch of the browser', { 'sec-fetch-mode': 'navigate', 'sec-purpose': 'prefetch' }],
+    [
+      'a prerender of the browser',
+      { 'sec-fetch-mode': 'navigate', 'sec-purpose': 'prefetch;prerender' },
+    ],
+    ['a prefetch of an older browser', { purpose: 'prefetch' }],
+  ])('ignores %s', async (_name, extra) => {
+    await visitWith(`skip-${_name}`, extra);
     for (let tries = 0; tries < 20; tries++) await flush();
 
     expect(mockVisit).not.toHaveBeenCalled();
