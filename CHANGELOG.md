@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.85.1](https://github.com/cevi/conveniat-webpage/compare/v1.85.0...v1.85.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **admin:** the list of admin logins no longer has the tab title "Nicht gefunden" ([b1b6d71](https://github.com/cevi/conveniat-webpage/commit/b1b6d718fe0fbd4e264218cb4502fe7c9d9f9f4a))
+* **cms:** a new replica announces its build before its first save ([5e44dbc](https://github.com/cevi/conveniat-webpage/commit/5e44dbcd2e5dab987d7857fec1947fd7e1aa1480))
+* **cms:** a save during a rollout keeps the new fields ([77786c4](https://github.com/cevi/conveniat-webpage/commit/77786c4495b30f33385807ae7da533e1be52e108))
+* **offline:** the download in the onboarding updates the saved programme ([7e0662e](https://github.com/cevi/conveniat-webpage/commit/7e0662e8120105a2225c5dd0dd1955d496b3fece)), refs [#3341](https://github.com/cevi/conveniat-webpage/issues/3341)
+* **website:** hero image is sharp on tablets ([93e4edf](https://github.com/cevi/conveniat-webpage/commit/93e4edfaabebda86340422fe703890ccc7de58ef))
+
+
+### Performance
+
+* **website:** hero image on content pages appears sooner ([fe16b2e](https://github.com/cevi/conveniat-webpage/commit/fe16b2ef389111eadfcafdee483fd5afbb21d4de))
+
 ## [1.85.0](https://github.com/cevi/conveniat-webpage/compare/v1.84.0...v1.85.0) (2027-01-01)
 
 
