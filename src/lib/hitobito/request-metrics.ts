@@ -20,7 +20,7 @@ import { defineHistogram } from '@/lib/telemetry/metrics';
 
 /** Which of the three ways in a request took. */
 export type CeviDatabaseChannel =
-  /** The JSON API, authenticated with the service token. */
+  /** The JSON API and the event's `participations.json`, read with the service token alone. */
   | 'api'
   /** The web interface, read with the stored browser session. */
   | 'frontend'

@@ -11172,65 +11172,20 @@ export interface PWA {
  */
 export interface AppFeatureFlag {
   id: string;
-  /**
-   * Toggles the ability for users to send messages globally.
-   */
   globalMessagingEnabled?: boolean | null;
-  /**
-   * Toggles the ability for users to create new chats (1-on-1 and Group). Emergency chats are excluded.
-   */
   createChatsEnabled?: boolean | null;
-  /**
-   * When on, the contact list for new chats shows only the people in the own address book, that is whose chat QR code or wristband was scanned (or who scanned one’s own), and the groups switched on below. The helper pool also sees everyone enrolled in a shift. Nobody is removed from an existing chat. When off, it shows everyone.
-   */
   restrictContactList?: boolean | null;
-  /**
-   * Everyone registered at a Hof the user is registered at.
-   */
   contactListIncludesHof?: boolean | null;
-  /**
-   * Everyone holding one of the functions listed under "Funktionen und Adressbuch", e.g. in the Kernteam or a Ressort.
-   */
   contactListIncludesFunktionen?: boolean | null;
-  /**
-   * The AVP (Abteilungsverantwortliche Person) of each Hof, also for people from other Höfe.
-   */
   contactListIncludesAvp?: boolean | null;
-  /**
-   * Hides the Hof and Quartier sections in the app. This is used for testing purposes.
-   */
   hideHofAndQuartier?: boolean | null;
-  /**
-   * Toggles visibility of the Helper Shifts (Schichteinsätze) menu item in the app.
-   */
   helperShiftsEnabled?: boolean | null;
-  /**
-   * Toggles hiding full helper slots for users who are not enrolled in them.
-   */
   hideFullHelperShifts?: boolean | null;
-  /**
-   * Toggles visibility of the Image Upload menu item in the app.
-   */
   imageUploadEnabled?: boolean | null;
-  /**
-   * Toggles visibility of the Photo Contest menu item in the app.
-   */
   photoContestEnabled?: boolean | null;
-  /**
-   * Toggles visibility of the Reservations menu item in the app.
-   */
   reservationsEnabled?: boolean | null;
-  /**
-   * Toggles visibility of the conveniat27 Forum menu item in the app.
-   */
   forumEnabled?: boolean | null;
-  /**
-   * Against spam, for every topic at once. While on, a new forum post is seen only by its author and the moderators (the Kernteam of its topic and the piket on duty) until one of them approves it. Posts by the Kernteam need no approval, comments are never held back. A single topic is switched in its settings under Forum Topics.
-   */
   forumModerationRequired?: boolean | null;
-  /**
-   * A prototype: two people can call each other from their one-to-one chat.
-   */
   voiceCallsEnabled?: boolean | null;
   updatedAt?: string | null;
   createdAt?: string | null;
