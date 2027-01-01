@@ -1,5 +1,6 @@
 import { createServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { text } from 'node:stream/consumers';
 
 import { trpcAnswer } from './offline-app-data';
 
@@ -15,8 +16,23 @@ export interface SlowServer {
   delayMs: number;
   /** How long the script of the service worker takes, which is when the worker can start. */
   workerDelayMs: number;
+  /** Whether a part of every page fails on the server, see `failToRender`. */
+  failsToRender: boolean;
   close: () => void;
 }
+
+/**
+ * The page as it arrives when a part of it throws on the server: still a 200, with an error in the
+ * Flight data. `data-failed` on the body tells it from the saved copy.
+ */
+const failToRender = (html: string): string => {
+  const end = html.lastIndexOf('</script>') + '</script>'.length;
+  const row = JSON.stringify([1, 'fffff:E{"digest":"4218104096"}\n']);
+  return `${html.slice(0, end)}<script>self.__next_f.push(${row})</script>${html.slice(end)}`.replace(
+    '<body',
+    '<body data-failed',
+  );
+};
 
 /**
  * Puts a server in front of the app that answers the session and tRPC itself and can hold back
@@ -50,6 +66,11 @@ export const startSlowServer = async (appUrl: string): Promise<SlowServer> => {
         },
         (fromApp) => {
           response.writeHead(fromApp.statusCode ?? 502, fromApp.headers);
+          const isPage = fromApp.headers['content-type']?.includes('text/html') === true;
+          if (slowServer.failsToRender && isPage) {
+            void text(fromApp).then((html) => response.end(failToRender(html)));
+            return;
+          }
           fromApp.pipe(response);
         },
       );
@@ -65,6 +86,7 @@ export const startSlowServer = async (appUrl: string): Promise<SlowServer> => {
     url: `http://localhost:${(server.address() as AddressInfo).port}`,
     delayMs: 0,
     workerDelayMs: 0,
+    failsToRender: false,
     close: () => {
       server.closeAllConnections();
       server.close();

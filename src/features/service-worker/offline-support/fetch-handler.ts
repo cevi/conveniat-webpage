@@ -10,6 +10,7 @@ import {
   reportStaleBuildPage,
   servedPage,
 } from '@/features/service-worker/offline-support/build-skew-reporting';
+import { isFailedRender } from '@/features/service-worker/offline-support/failed-render';
 import { normalizeTileUrl } from '@/features/service-worker/offline-support/map-viewer';
 import {
   confirmNetworkFailure,
@@ -493,13 +494,23 @@ async function watchForAnswer(fromNetwork: Promise<unknown>, usual: number): Pro
 /**
  * Stores an App Mode page or RSC payload for offline use. RSC payloads are buffered and stored
  * without `Vary`, so later lookups match regardless of the request headers.
+ *
+ * @returns whether it was stored; one that failed to render is not
  */
-async function storeAppModeResponse(response: Response, url: URL, isRsc: boolean): Promise<void> {
+async function storeAppModeResponse(
+  response: Response,
+  url: URL,
+  isRsc: boolean,
+): Promise<boolean> {
   try {
+    if (await isFailedRender(response)) {
+      console.warn(`[SW] Not saving ${url.pathname}, it failed to render on the server`);
+      return false;
+    }
     const cache = await caches.open(isRsc ? CACHE_NAMES.RSC : CACHE_NAMES.PAGES);
     if (!isRsc) {
       await cache.put(url.toString(), response);
-      return;
+      return true;
     }
     const buffer = await response.arrayBuffer();
     const cleanHeaders = new Headers(response.headers);
@@ -512,8 +523,10 @@ async function storeAppModeResponse(response: Response, url: URL, isRsc: boolean
         headers: cleanHeaders,
       }),
     );
+    return true;
   } catch (error) {
     console.warn('[SW] App Mode cache write failed:', error);
+    return false;
   }
 }
 
@@ -663,7 +676,7 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
             event.waitUntil(
               // a page requested before a login or logout is the previous user's
               isDocument && generation === sessionGeneration
-                ? stored.then(() => trustSavedStart(url))
+                ? stored.then((isStored) => (isStored ? trustSavedStart(url) : undefined))
                 : stored,
             );
           }
