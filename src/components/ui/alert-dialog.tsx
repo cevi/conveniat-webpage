@@ -92,12 +92,6 @@ const AlertDialogDescription = React.forwardRef<
 AlertDialogDescription.displayName = AlertDialogPrimitive.Description.displayName;
 
 /**
- * A destructive button, `outlined` in red: for the confirm in a dialog and for the button that
- * opens it.
- */
-export const destructiveButtonClassName = buttonVariants({ variant: 'danger', size: 'touch' });
-
-/**
  * The confirming button: `primary` by default. A confirm that destroys something, like leaving
  * a chat, is `destructive` and names the action in its label; Cancel stays the default focus.
  */
@@ -110,9 +104,7 @@ const AlertDialogAction = React.forwardRef<
   <AlertDialogPrimitive.Action
     ref={reference}
     className={cn(
-      variant === 'destructive'
-        ? destructiveButtonClassName
-        : buttonVariants({ variant, size: 'touch' }),
+      buttonVariants({ variant: variant === 'destructive' ? 'danger' : variant, size: 'touch' }),
       className,
     )}
     {...props}

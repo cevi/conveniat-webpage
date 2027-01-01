@@ -1,6 +1,5 @@
 'use client';
 
-import { destructiveButtonClassName } from '@/components/ui/alert-dialog';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/buttons/button';
 import type { ChatMessage } from '@/features/chat/api/types';
@@ -334,7 +333,9 @@ export const MessageActionsSheet: React.FC<MessageActionsSheetProperties> = ({
           )}
           <div className="flex flex-col gap-2">
             <Button
-              className={cn(destructiveButtonClassName, 'w-full')}
+              variant="danger"
+              size="touch"
+              className="w-full"
               disabled={deleteMutation.isPending || !isOnline}
               onClick={() =>
                 deleteMutation.mutate({ messageId: message.id }, { onSuccess: onClose })
