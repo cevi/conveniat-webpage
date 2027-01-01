@@ -9,7 +9,10 @@ import {
   reservePlaces,
 } from '@/features/visit-day/api/visit-day-places';
 import type { BillAnswerFields } from '@/features/visit-day/billing/create-visit-day-bill';
-import { createVisitDayBill } from '@/features/visit-day/billing/create-visit-day-bill';
+import {
+  createVisitDayBill,
+  deleteVisitDayBill,
+} from '@/features/visit-day/billing/create-visit-day-bill';
 import { formatVisitDay } from '@/features/visit-day/format-visit-day';
 import {
   NO_HOF_ANSWER,
@@ -452,6 +455,9 @@ export const reserveVisitDayPlaces: CollectionAfterChangeHook<FormSubmission> = 
     // Without a bill nobody would ask this visitor to pay, so the registration is undone and
     // the person told to try again, like a day that filled up in the meantime.
     req.context[PENDING_VISIT] = undefined;
+    // The bill first: without the registration its number goes to the next visitor of the Hof, and
+    // a bill that still has it would refuse theirs. If this fails, the registration keeps it.
+    await deleteVisitDayBill(req.payload, result.registrationId, req);
     await prisma.visitDayRegistration.deleteMany({ where: { submissionId: doc.id } });
     await req.payload.delete({
       collection: 'form-submissions',
