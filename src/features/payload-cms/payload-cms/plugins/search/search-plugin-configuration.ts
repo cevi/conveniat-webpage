@@ -1,6 +1,6 @@
 import { beforeSyncWithSearch } from '@/features/payload-cms/payload-cms/plugins/search/before-sync';
 import { searchOverrides } from '@/features/payload-cms/payload-cms/plugins/search/search-overrides';
-import { skipSyncOfRestrictedDocuments } from '@/features/payload-cms/payload-cms/plugins/search/skip-sync';
+import { skipSyncOfDraftsAndRestrictedDocuments } from '@/features/payload-cms/payload-cms/plugins/search/skip-sync';
 import { searchPlugin } from '@payloadcms/plugin-search';
 
 /**
@@ -13,5 +13,5 @@ export const searchPluginConfiguration = searchPlugin({
   collections: ['generic-page', 'documents', 'timeline'],
   searchOverrides: searchOverrides,
   beforeSync: beforeSyncWithSearch,
-  skipSync: skipSyncOfRestrictedDocuments,
+  skipSync: skipSyncOfDraftsAndRestrictedDocuments,
 });
