@@ -1,11 +1,12 @@
 import { environmentVariables } from '@/config/environment-variables';
+import type { ServerVariable } from '@/features/payload-cms/payload-cms/feature-flags/server-variables';
 import type { StaticTranslationString } from '@/types/types';
 
 /** One environment variable, as the page shows it: a state, or a value that is no secret. */
 export interface ServerSetting {
   label: StaticTranslationString;
   description?: StaticTranslationString;
-  variable: string;
+  variables: ServerVariable[];
   value: boolean | string;
   /** the section of the guide `feature-flags`, as the address names it behind `#thema-` */
   guide: string;
@@ -29,9 +30,8 @@ const SET: Record<'false' | 'true', StaticTranslationString> = {
 };
 
 /**
- * What the server was started with, for `/admin/globals/app-feature-flags`. Every variable is
- * listed by hand, so a new one is never shown by accident. Of a key only whether it is there
- * leaves this function; passwords, hosts and the addresses of databases are not listed at all.
+ * What the server was started with, for `/admin/globals/app-feature-flags`. `SERVER_VARIABLES`
+ * says what may be shown of each one: of a key only whether it is there leaves this function.
  */
 export const listServerSettings = (locale: keyof StaticTranslationString): ServerSettingGroup[] => {
   const area = (
@@ -42,7 +42,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
   ): ServerSetting => ({
     label,
     description,
-    variable,
+    variables: [variable],
     value: environmentVariables[variable],
     guide: sectionOf(topic, variable),
   });
@@ -56,7 +56,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
       en: 'The button on the pages of the app',
       fr: 'Le bouton sur les pages de l’app',
     },
-    variable,
+    variables: [variable],
     value: SET[isSet(environmentVariables[variable]) ? 'true' : 'false'][locale],
     guide: sectionOf('build', variable),
   });
@@ -187,7 +187,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'While off, the server only writes mails to its log',
             fr: 'Désactivé, le serveur écrit les mails seulement dans son journal',
           },
-          variable: 'ENABLE_NODEMAILER',
+          variables: ['ENABLE_NODEMAILER'],
           value: environmentVariables.ENABLE_NODEMAILER,
           guide: sectionOf('weitere', 'ENABLE_NODEMAILER'),
         },
@@ -209,7 +209,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'When publishing',
             fr: 'Lors de la publication',
           },
-          variable: 'GEMINI_API_KEY',
+          variables: ['GEMINI_API_KEY'],
           value: isSet(environmentVariables.GEMINI_API_KEY),
           guide: sectionOf('weitere', 'GEMINI_API_KEY'),
         },
@@ -224,7 +224,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'In the admin panel',
             fr: 'Dans l’administration',
           },
-          variable: 'GOOGLE_TRANSLATE_API_KEY',
+          variables: ['GOOGLE_TRANSLATE_API_KEY'],
           value: isSet(environmentVariables.GOOGLE_TRANSLATE_API_KEY),
           guide: sectionOf('weitere', 'GOOGLE_TRANSLATE_API_KEY'),
         },
@@ -239,7 +239,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'When two phones cannot reach each other directly',
             fr: 'Quand deux téléphones ne peuvent pas se joindre directement',
           },
-          variable: 'CALL_TURN_URLS, CALL_TURN_SECRET',
+          variables: ['CALL_TURN_URLS', 'CALL_TURN_SECRET'],
           // the relay is used only with both
           value:
             isSet(environmentVariables.CALL_TURN_URLS) &&
@@ -268,7 +268,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'Accepts cheap stickers for testing',
             fr: 'Accepte des autocollants bon marché pour tester',
           },
-          variable: 'NFC_ALLOW_UNSIGNED_TAGS',
+          variables: ['NFC_ALLOW_UNSIGNED_TAGS'],
           value: environmentVariables.NFC_ALLOW_UNSIGNED_TAGS,
           guide: sectionOf('weitere', 'NFC_ALLOW_UNSIGNED_TAGS'),
         },
@@ -283,7 +283,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'Overwrites every bill and its number',
             fr: 'Remplace chaque facture et son numéro',
           },
-          variable: 'BILLING_ALLOW_REGENERATE_ALL',
+          variables: ['BILLING_ALLOW_REGENERATE_ALL'],
           value: environmentVariables.BILLING_ALLOW_REGENERATE_ALL,
           guide: sectionOf('weitere', 'BILLING_ALLOW_REGENERATE_ALL'),
         },
@@ -304,7 +304,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'At most per hour',
             fr: 'Maximum par heure',
           },
-          variable: 'BACKGROUND_EMAIL_HOURLY_LIMIT',
+          variables: ['BACKGROUND_EMAIL_HOURLY_LIMIT'],
           value: String(environmentVariables.BACKGROUND_EMAIL_HOURLY_LIMIT),
           guide: sectionOf('weitere', 'BACKGROUND_EMAIL_HOURLY_LIMIT'),
         },
@@ -319,13 +319,13 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'Days, at most as many as in Cevi.DB',
             fr: 'Jours, au maximum autant que dans Cevi.DB',
           },
-          variable: 'CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS',
+          variables: ['CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS'],
           value: String(environmentVariables.CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS),
           guide: sectionOf('weitere', 'CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS'),
         },
         {
           label: { de: 'Support-Adresse', en: 'Support address', fr: 'Adresse du support' },
-          variable: 'APP_SUPPORT_EMAIL',
+          variables: ['APP_SUPPORT_EMAIL'],
           value: environmentVariables.APP_SUPPORT_EMAIL,
           guide: sectionOf('weitere', 'APP_SUPPORT_EMAIL'),
         },
@@ -340,7 +340,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'Longitude and latitude',
             fr: 'Longitude et latitude',
           },
-          variable: 'CAMP_MAP_INITIAL_MAP_CENTER',
+          variables: ['CAMP_MAP_INITIAL_MAP_CENTER'],
           value: environmentVariables.CAMP_MAP_INITIAL_MAP_CENTER,
           guide: 'weitere--camp-map-initial',
         },
@@ -350,7 +350,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'First view of the map: zoom',
             fr: 'Vue initiale de la carte : zoom',
           },
-          variable: 'CAMP_MAP_INITIAL_ZOOM',
+          variables: ['CAMP_MAP_INITIAL_ZOOM'],
           value: String(environmentVariables.CAMP_MAP_INITIAL_ZOOM),
           guide: 'weitere--camp-map-initial',
         },
@@ -365,7 +365,7 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'Degrees clockwise',
             fr: 'Degrés dans le sens horaire',
           },
-          variable: 'CAMP_MAP_INITIAL_BEARING',
+          variables: ['CAMP_MAP_INITIAL_BEARING'],
           value: String(environmentVariables.CAMP_MAP_INITIAL_BEARING),
           guide: 'weitere--camp-map-initial',
         },
@@ -387,13 +387,13 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             en: 'At the top or left',
             fr: 'En haut ou à gauche',
           },
-          variable: 'NEXT_PUBLIC_NAVIGATION_MODE',
+          variables: ['NEXT_PUBLIC_NAVIGATION_MODE'],
           value: environmentVariables.NEXT_PUBLIC_NAVIGATION_MODE,
           guide: sectionOf('build', 'NEXT_PUBLIC_NAVIGATION_MODE'),
         },
         {
           label: { de: 'Sprachen', en: 'Languages', fr: 'Langues' },
-          variable: 'NEXT_PUBLIC_ENABLED_LOCALES',
+          variables: ['NEXT_PUBLIC_ENABLED_LOCALES'],
           value: isSet(environmentVariables.NEXT_PUBLIC_ENABLED_LOCALES)
             ? (environmentVariables.NEXT_PUBLIC_ENABLED_LOCALES ?? '')
             : { de: 'alle', en: 'all', fr: 'toutes' }[locale],

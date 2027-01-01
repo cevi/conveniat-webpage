@@ -29,9 +29,12 @@ const MISSING_IN_CONTACTS: StaticTranslationString = {
 };
 
 /**
- * The switches of `/admin/globals/app-feature-flags`, in the order the page lists them.
- * `reservationsEnabled` is not among them: no page of the app belongs to it.
+ * The flags without a switch. No page of the app belongs to `reservationsEnabled`. Every other
+ * flag needs a switch in `FEATURE_FLAG_GROUPS`, or the tests fail.
  */
+export const FEATURE_FLAGS_WITHOUT_SWITCH: readonly FeatureFlagName[] = ['reservationsEnabled'];
+
+/** The switches of `/admin/globals/app-feature-flags`, in the order the page lists them. */
 export const FEATURE_FLAG_GROUPS: {
   title: StaticTranslationString;
   switches: FeatureFlagSwitch[];

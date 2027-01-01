@@ -70,8 +70,8 @@ export const ServerSettingsList: React.FC<{
         ]}
         columns={COLUMNS}
       >
-        {settings.map(({ label, description, variable, value, guide }) => (
-          <FlagRow key={variable} columns={COLUMNS}>
+        {settings.map(({ label, description, variables, value, guide }) => (
+          <FlagRow key={variables.join(',')} columns={COLUMNS}>
             <div className="min-w-0">
               <span className="flex items-center gap-1.5 font-semibold">
                 {label[locale]}
@@ -89,7 +89,7 @@ export const ServerSettingsList: React.FC<{
               )}
             </div>
             <code className="bg-transparent p-0 text-xs break-all text-(--theme-elevation-600) max-md:order-3 max-md:col-span-2">
-              {variable}
+              {variables.join(', ')}
             </code>
             <div className="max-md:max-w-40 max-md:text-right">
               <SettingValue value={value} group={id} locale={locale} />
