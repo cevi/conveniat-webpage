@@ -51,7 +51,12 @@ const answerWith = (status: number, body: string, headers: HeadersInit = {}): vo
 };
 
 const client = (): HitobitoClient =>
-  new HitobitoClient({ baseUrl: BASE_URL, apiToken: 'token', browserCookie: 'session' });
+  new HitobitoClient({
+    baseUrl: BASE_URL,
+    apiToken: 'token',
+    tokenLayerId: '',
+    browserCookie: 'session',
+  });
 
 describe('Cevi.DB request metrics', () => {
   it('records an API request under its route template, never its ids', async () => {

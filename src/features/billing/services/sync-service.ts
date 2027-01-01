@@ -1025,8 +1025,7 @@ async function createSyncContext(
 
   const hitobitoService = new HitobitoServiceAdapter(
     {
-      baseUrl: HITOBITO_CONFIG.baseUrl,
-      apiToken: HITOBITO_CONFIG.apiToken,
+      ...HITOBITO_CONFIG,
       browserCookie,
     },
     logger,

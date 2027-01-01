@@ -11,7 +11,7 @@ import {
   routeTemplate,
   startCeviDatabaseRequest,
 } from '@/lib/hitobito/request-metrics';
-import type { Logger, RequestOptions } from '@/lib/hitobito/types';
+import type { HitobitoConfig, Logger, RequestOptions } from '@/lib/hitobito/types';
 import { CEVI_DATABASE_USER_AGENT } from '@/lib/hitobito/user-agent';
 import { createLogger } from '@/utils/server-logger';
 import { withSpan } from '@/utils/tracing-helpers';
@@ -53,11 +53,7 @@ function isSignInRedirect(requestedUrl: string, finalUrl: string): boolean {
 
 export class HitobitoClient {
   constructor(
-    public readonly config: {
-      baseUrl: string;
-      apiToken: string;
-      browserCookie: string;
-    },
+    public readonly config: HitobitoConfig,
     private readonly logger?: Logger,
   ) {}
 

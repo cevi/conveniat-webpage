@@ -14,6 +14,7 @@ import {
 } from '@/lib/hitobito/html-parser';
 import { EventService } from '@/lib/hitobito/services/event.service';
 import { GroupService } from '@/lib/hitobito/services/group.service';
+import type { HitobitoConfig } from '@/lib/hitobito/types';
 import { formatUserFullName } from '@/utils/format-user-name';
 import { trace } from '@opentelemetry/api';
 import { z } from 'zod';
@@ -96,7 +97,7 @@ export class HitobitoServiceAdapter implements HitobitoServicePort {
   private readonly eventAnswersCache = new Map<string, EventAnswers>();
 
   constructor(
-    configOrClient: { baseUrl: string; apiToken: string; browserCookie: string } | HitobitoClient,
+    configOrClient: HitobitoConfig | HitobitoClient,
     logger: {
       info: (message: string) => void;
       warn: (message: string) => void;
@@ -297,10 +298,7 @@ export class HitobitoServiceAdapter implements HitobitoServicePort {
   }
 
   async fetchAddressManagers(groupId: string): Promise<HofAddressManager[]> {
-    const holders = await this.groupService.listPeopleWithRole(
-      groupId,
-      HOF_ADMINISTRATOR_ROLE_CLASS,
-    );
+    const holders = await this.groupService.listRoleHolders(groupId, HOF_ADMINISTRATOR_ROLE_CLASS);
 
     const managers = new Map<string, HofAddressManager>();
     for (const holder of holders) {

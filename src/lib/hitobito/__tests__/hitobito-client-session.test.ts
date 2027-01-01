@@ -45,7 +45,12 @@ const fetchAnswering = (...responses: Response[]): jest.Mock => {
 };
 
 const client = (): HitobitoClient =>
-  new HitobitoClient({ baseUrl: BASE_URL, apiToken: 'token', browserCookie: 'session' });
+  new HitobitoClient({
+    baseUrl: BASE_URL,
+    apiToken: 'token',
+    tokenLayerId: '',
+    browserCookie: 'session',
+  });
 
 /** The URL and headers of every request that went out. */
 const requestsOf = (fetchMock: jest.Mock): { url: string; headers: Headers }[] =>
@@ -135,7 +140,7 @@ describe('HitobitoClient.frontendRequest', () => {
     const fetchMock = fetchAnswering();
     const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
     const logged = new HitobitoClient(
-      { baseUrl: BASE_URL, apiToken: 'token', browserCookie: 'session' },
+      { baseUrl: BASE_URL, apiToken: 'token', tokenLayerId: '', browserCookie: 'session' },
       logger,
     );
 
