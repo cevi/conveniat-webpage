@@ -51,10 +51,6 @@ jest.mock('@/features/schedule/components/participant-list', () => ({
   ParticipantList: (): React.ReactNode => <></>,
 }));
 
-jest.mock('@/features/schedule/components/workshop-admin-actions', () => ({
-  WorkshopAdminActions: (): React.ReactNode => <></>,
-}));
-
 jest.mock('@/features/schedule/components/enrollment-action', () => ({
   EnrollmentAction: (): React.ReactNode => <p>Einschreiben</p>,
 }));

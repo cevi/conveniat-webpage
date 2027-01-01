@@ -72,6 +72,16 @@ export const scheduleErrorTexts = {
     en: 'The maximum number of participants cannot be lower than the number already enrolled.',
     fr: 'Le nombre maximum de participants ne peut pas être inférieur au nombre d’inscrits.',
   },
+  entryChangedMeanwhile: {
+    de: 'Jemand hat den Block inzwischen geändert. Kopiere deine Texte, brich ab und bearbeite ihn nochmals.',
+    en: 'Somebody has changed the block in the meantime. Copy your texts, cancel and edit it again.',
+    fr: 'Quelqu’un a modifié le bloc entre-temps. Copie tes textes, annule et modifie-le à nouveau.',
+  },
+  placeNotAvailable: {
+    de: 'Diesen Ort gibt es nicht mehr. Wähle einen anderen.',
+    en: 'This place no longer exists. Choose another one.',
+    fr: 'Ce lieu n’existe plus. Choisis-en un autre.',
+  },
   hofChoiceRequired: {
     de: 'Wähle, für welchen deiner Höfe dieser Schichteinsatz zählt.',
     en: 'Choose which of your Höfe this shift counts for.',

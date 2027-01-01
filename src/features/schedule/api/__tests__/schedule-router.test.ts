@@ -47,9 +47,8 @@ jest.mock('@/features/chat/api/database-interactions/create-new-chat', () => ({
   createNewChat: jest.fn(),
 }));
 
-jest.mock('@/features/chat/api/utils/system-message-helpers', () => ({
-  getJoinGroupMessagePayload: jest.fn(),
-  getLeftGroupMessagePayload: jest.fn(),
+jest.mock('@/features/payload-cms/payload-cms/utils/sync-course-chat', () => ({
+  syncCourseChat: jest.fn(),
 }));
 
 jest.mock('@/features/schedule/api/organiser-entries', () => ({
@@ -63,6 +62,7 @@ jest.mock('@/lib/db/publish-membership-revoked', () => ({
 jest.mock('@/utils/markdown-to-lexical', () => ({
   convertLexicalToMarkdown: jest.fn(),
   convertMarkdownToLexical: jest.fn(),
+  isEditableAsMarkdown: jest.fn(),
 }));
 
 jest.mock('@/utils/server-logger', () => ({

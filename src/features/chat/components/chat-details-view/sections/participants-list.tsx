@@ -27,6 +27,8 @@ interface ParticipantsListProperties {
    * only the pages loaded so far; the label counts the whole chat. Defaults to the loaded ones.
    */
   count?: number;
+  /** The list holds only who leads the chat and the reader, and a note says so. */
+  membersHidden?: boolean;
   currentUser: string | undefined;
   /** Shows the row that opens the add sheet; for the chat's admins in a group. */
   onAdd: (() => void) | undefined;
@@ -46,6 +48,12 @@ const participantsText = (count: number, locale: Locale): string => {
   if (locale === 'de') return `${count} Teilnehmende`;
   if (locale === 'fr') return `${count} participant·es`;
   return count === 1 ? '1 participant' : `${count} participants`;
+};
+
+const membersHiddenText: StaticTranslationString = {
+  de: 'Wer sonst angemeldet ist, sehen nur die Organisatoren.',
+  en: 'Only the organisers see who else is enrolled.',
+  fr: 'Seuls les organisateurs voient qui d’autre est inscrit.',
 };
 
 const addParticipantsText: StaticTranslationString = {
@@ -132,6 +140,7 @@ const ParticipantBody: React.FC<{
 export const ParticipantsList: React.FC<ParticipantsListProperties> = ({
   participants,
   count,
+  membersHidden = false,
   currentUser,
   onAdd,
   actionFor,
@@ -199,6 +208,9 @@ export const ParticipantsList: React.FC<ParticipantsListProperties> = ({
           );
         })}
       </ul>
+      {membersHidden && (
+        <p className="mt-2 px-1 text-[13px] text-green-700">{membersHiddenText[locale]}</p>
+      )}
       {sentinelReference !== undefined && (
         <div ref={sentinelReference} className="h-1 w-full opacity-0" aria-hidden="true" />
       )}

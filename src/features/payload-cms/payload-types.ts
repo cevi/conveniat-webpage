@@ -1360,6 +1360,14 @@ export interface CampScheduleEntry {
   participants_min?: number | null;
   participants_max?: number | null;
   /**
+   * The app opens the chat as soon as the block has an organiser, and adds whoever enrols. "No group chat" closes an existing chat; nothing in it is lost.
+   */
+  group_chat?: ('none' | 'organisers' | 'everyone') | null;
+  /**
+   * Off: only the organisers see who else is in the chat. Nobody can react to messages, and turning it off removes the reactions and the notes about who joined.
+   */
+  group_chat_members_visible?: boolean | null;
+  /**
    * Location of the Schedule Entry
    */
   location: string | CampMapAnnotation;
@@ -8419,6 +8427,8 @@ export interface CampScheduleEntrySelect<T extends boolean = true> {
   hide_participant_list?: T;
   participants_min?: T;
   participants_max?: T;
+  group_chat?: T;
+  group_chat_members_visible?: T;
   location?: T;
   quartiere?: T;
   organiser?: T;

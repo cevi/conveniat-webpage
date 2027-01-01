@@ -48,6 +48,10 @@ jest.mock('@/features/chat/api/database-interactions/create-new-chat', () => ({
   createNewChat: jest.fn(),
 }));
 
+jest.mock('@/features/payload-cms/payload-cms/utils/sync-course-chat', () => ({
+  syncCourseChat: jest.fn(),
+}));
+
 jest.mock('@/features/schedule/api/organiser-entries', () => ({
   ensureOrganiserStars: jest.fn(),
 }));

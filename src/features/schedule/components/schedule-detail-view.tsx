@@ -10,6 +10,7 @@ import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { environmentVariables } from '@/config/environment-variables';
 import { useScheduleEntries } from '@/context/schedule-entries-context';
 import type { CampScheduleEntry } from '@/features/payload-cms/payload-types';
+import { RelocationSheet } from '@/features/schedule/components/relocation-sheet';
 import { ScheduleDetailContent } from '@/features/schedule/components/schedule-detail-content';
 import { ScheduleDetailSkeleton } from '@/features/schedule/components/schedule-detail-skeleton';
 import { ScheduleEditHeaderActions } from '@/features/schedule/components/schedule-edit-header-actions';
@@ -18,6 +19,7 @@ import { useLeaderNotes } from '@/features/schedule/hooks/use-leader-notes';
 import { useProgrammeAgeText } from '@/features/schedule/hooks/use-programme-age-text';
 import { useScheduleEdit } from '@/features/schedule/hooks/use-schedule-edit';
 import { useScheduleScope } from '@/features/schedule/hooks/use-schedule-scope';
+import { annotationOfPlace } from '@/features/schedule/utils/annotation-of-place';
 import {
   findOtherSlots,
   findWhatComesNext,
@@ -26,6 +28,7 @@ import {
 } from '@/features/schedule/utils/programme-utils';
 import { isProvisional } from '@/features/schedule/utils/provisional';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useMapPlaces } from '@/hooks/use-map-places';
 import { useNow } from '@/hooks/use-now';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
@@ -245,20 +248,26 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
   } = useLeaderNotes(id, slotEntry?.hasLeaderSection === true, !!entry);
 
   // 5. Use shared edit hook
+  const { data: places } = useMapPlaces(locale, { enabled: courseStatus?.isAdmin === true });
   const {
+    canEdit,
     isEditing,
     editError,
     editData,
     isAdmin,
     isSaving,
+    relocation,
     handleStartEdit,
     handleCancelEdit,
     handleSave,
+    handleRelocationAnswer,
+    handleRelocationClose,
     setEditData,
   } = useScheduleEdit({
     courseId: id,
     locale,
     courseStatus: courseStatus ?? undefined,
+    placeTitleOf: (placeId) => annotationOfPlace(places, placeId)?.title,
   });
 
   const navigateToEntry = useCallback(
@@ -381,7 +390,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
           <ScheduleEditHeaderActions
             entryId={entry.id}
             locale={locale}
-            isAdmin={isAdmin}
+            canEdit={canEdit}
             isEditing={isEditing}
             isSaving={isSaving}
             onStartEdit={handleStartEdit}
@@ -426,6 +435,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
               courseStatus={courseStatus ?? undefined}
               editData={editData}
               onEditDataChange={setEditData}
+              editLocation={annotationOfPlace(places, editData.locationId)}
               editError={editError}
               slotEntry={slotEntry}
               isOwnSlot={isOwnSlot}
@@ -439,6 +449,13 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
             />
           </SafeErrorBoundary>
         </div>
+
+        <RelocationSheet
+          relocation={relocation}
+          onAnswer={handleRelocationAnswer}
+          onClose={handleRelocationClose}
+          locale={locale}
+        />
       </div>
     </>
   );

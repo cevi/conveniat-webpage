@@ -139,6 +139,23 @@ describe('ChatHeader', () => {
     expect(screen.getByText('Fuchs, Dachs und du')).toBeInTheDocument();
   });
 
+  it('counts the others where only the organisers are named', async () => {
+    renderHeader([listEntry({ name: 'Seilbrücke', chatType: 'COURSE_GROUP' })]);
+
+    await detailsArrive({
+      id: CHAT_ID,
+      name: 'Seilbrücke',
+      type: 'COURSE_GROUP',
+      capabilities: [] as string[],
+      membersHidden: true,
+      self: { chatPermission: 'GUEST' },
+      memberCount: 9,
+      heroes: [{ id: 'user-anna', name: 'Anna Muster v/o Fuchs' }],
+    } as ChatDetails);
+
+    expect(screen.getByText('Fuchs und 7 weitere')).toBeInTheDocument();
+  });
+
   it('reads the member line a cache persisted before the summary replaced it', async () => {
     renderHeader([listEntry({ name: 'Hofleitung Züri 11', chatType: 'GROUP' })]);
 

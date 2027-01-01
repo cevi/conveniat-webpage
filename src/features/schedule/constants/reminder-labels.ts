@@ -57,6 +57,12 @@ export const reminderLabels = {
     en: '{{title}} is cancelled: {{start}}',
     fr: "{{title}} n'a pas lieu : {{start}}",
   },
+  // the push ends with the place, after the text
+  pushRelocated: {
+    de: 'Neuer Ort für {{title}}: {{start}}',
+    en: 'New place for {{title}}: {{start}}',
+    fr: 'Nouveau lieu pour {{title}} : {{start}}',
+  },
   pushReinstated: {
     de: '{{title}} findet doch statt: {{start}}',
     en: '{{title}} takes place after all: {{start}}',

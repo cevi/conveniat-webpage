@@ -37,6 +37,7 @@ import {
   notifyEntryChange,
   previewEntryCancellation,
   previewEntryMove,
+  previewEntryRelocation,
 } from '@/features/schedule/api/notify-entry-change';
 import { enqueuePushNotification } from '@/lib/push/push-queue';
 import { getPayload } from 'payload';
@@ -200,5 +201,23 @@ describe('telling people about a moved entry', () => {
     stored = undefined;
     await expect(notifyEntryChange(SLOT, 'moved', NOON)).resolves.toBe(0);
     expect(enqueue).not.toHaveBeenCalled();
+  });
+});
+
+describe('a new place', () => {
+  it('counts whom it is news to, and nobody once the block has started', async () => {
+    await expect(previewEntryRelocation(SLOT, NOON)).resolves.toEqual({ affected: 3, reached: 2 });
+    await expect(
+      previewEntryRelocation(SLOT, new Date('2027-07-24T12:00:00.000Z')),
+    ).resolves.toEqual({ affected: 0, reached: 0 });
+  });
+
+  it('names the place in the push', async () => {
+    await expect(notifyEntryChange(SLOT, 'relocated', NOON)).resolves.toBe(3);
+
+    const bodies = enqueue.mock.calls.map(([push]: [{ body: string }]) => push.body);
+    expect(bodies).toContainEqual(
+      expect.stringMatching(/^Neuer Ort für Ballspiele: .*Spielwiese Mitte$/),
+    );
   });
 });
