@@ -100,15 +100,16 @@ const resolveTarget = (redirectPage: Go): RedirectTarget => {
  * names nothing.
  */
 export const GET = async (
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ slugs: string[] | undefined }> },
 ): Promise<Response> => {
   const { slugs } = await params;
   const slug = slugs?.join('/') ?? '';
 
-  // Handle app redirects specially, since this is no collection
+  // Handle app redirects specially, since this is no collection. The query names what the screen
+  // opens, like the block in `/app/schedule?id=…` or the place in `/app/map?locationId=…`.
   if (slugs !== undefined && slugs.length > 0 && slugs[0] === 'app') {
-    return redirectTo({ path: `/${slug}` });
+    return redirectTo({ path: `/${slug}${new URL(request.url).search}` });
   }
 
   const redirectPages = await fetchRedirectPages(slug);
