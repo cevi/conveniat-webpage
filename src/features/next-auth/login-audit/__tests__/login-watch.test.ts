@@ -1,5 +1,5 @@
 import type { WatchedLogin } from '@/features/next-auth/login-audit/login-watch';
-import { recordLogin } from '@/features/next-auth/login-audit/login-watch';
+import { recordAdminPanelVisit, recordLogin } from '@/features/next-auth/login-audit/login-watch';
 import type { Payload } from 'payload';
 
 const FULL_ADMIN_GROUP = 541;
@@ -10,6 +10,7 @@ const GIVEN_ENTRY_GROUP = 377;
 
 const mockEnvironment = {
   APP_HOST_URL: 'https://conveniat27.example',
+  CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS: 21,
   PAYLOAD_SECRET: 'a-secret-for-tests',
   CEVIDB_GROUP_FULL_ADMIN: [FULL_ADMIN_GROUP],
   CEVIDB_GROUP_WEB_CORE_TEAM: [WEB_CORE_GROUP],
@@ -58,15 +59,12 @@ const mockAuditCreate = jest.fn((input: { data: Omit<StoredEvent, 'id' | 'create
   return Promise.resolve(event);
 });
 interface AuditQuery {
-  where: { actorId: string; action: string; createdAt?: { gte: Date } };
+  where: { actorId: string; action: { in: string[] } };
 }
 const matching = ({ where }: AuditQuery): StoredEvent[] =>
-  mockEvents.filter(
-    (event) =>
-      event.actorId === where.actorId &&
-      event.action === where.action &&
-      (where.createdAt === undefined || event.createdAt >= where.createdAt.gte),
-  );
+  mockEvents
+    .filter((event) => event.actorId === where.actorId && where.action.in.includes(event.action))
+    .toReversed();
 const mockAuditFind = jest.fn((query: AuditQuery): Promise<StoredEvent[]> =>
   Promise.resolve(matching(query)),
 );
@@ -77,16 +75,21 @@ jest.mock('@/lib/db/prisma', () => ({
     auditEvent: {
       create: (input: never): unknown => mockAuditCreate(input),
       findMany: (query: never): unknown => mockAuditFind(query),
-      findFirst: (query: AuditQuery): unknown => Promise.resolve(matching(query)[0] ?? null),
     },
     loginAddress: { create: (input: never): unknown => mockAddress(input) },
   },
 }));
 
 const mockCounters = new Map<string, number>();
+const mockFlags = new Set<string>();
 let mockRedisFails = false;
 jest.mock('@/lib/db/redis', () => ({
   redis: {
+    set: (key: string): Promise<string | null> => {
+      if (mockFlags.has(key)) return Promise.resolve(null);
+      mockFlags.add(key);
+      return Promise.resolve('OK');
+    },
     multi: (): unknown => {
       const keys: string[] = [];
       const chain = {
@@ -179,6 +182,7 @@ const mailedTo = (): unknown[] =>
 beforeEach(() => {
   mockEvents.length = 0;
   mockCounters.clear();
+  mockFlags.clear();
   mockWithDevice.clear();
   mockRedisFails = false;
   jest.clearAllMocks();
@@ -381,6 +385,48 @@ describe('recordLogin', () => {
     });
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockMail).not.toHaveBeenCalled();
+  });
+
+  it('counts only watched logins as seen, not logins in the app', async () => {
+    await recordLogin(payload, loginOf());
+    await recordLogin(
+      payload,
+      loginOf({
+        isAdminPanelLogin: false,
+        sessionId: 'session-2',
+        origin: { ...FIREFOX_WINDOWS, browser: 'Chrome' },
+      }),
+    );
+    await recordLogin(
+      payload,
+      loginOf({ sessionId: 'session-3', origin: { ...FIREFOX_WINDOWS, browser: 'Chrome' } }),
+    );
+
+    expect(loginEvents()[2]?.details).toMatchObject({ login: { isNew: true } });
+    expect(mailedTo()).toEqual(['editor-1@example.ch']);
+  });
+
+  it('watches a session from the app when it first opens the admin panel, once', async () => {
+    mockWithDevice.add('editor-1');
+    await recordLogin(payload, loginOf());
+    await recordLogin(
+      payload,
+      loginOf({
+        isAdminPanelLogin: false,
+        sessionId: 'session-2',
+        origin: { ...FIREFOX_WINDOWS, country: 'DE' },
+      }),
+    );
+    const visit = {
+      ...loginOf({ sessionId: 'session-2', origin: { ...FIREFOX_WINDOWS, country: 'DE' } }),
+    };
+    await recordAdminPanelVisit(payload, visit);
+    await recordAdminPanelVisit(payload, visit);
+
+    const visits = mockEvents.filter((event) => event.action === 'admin-panel-opened');
+    expect(visits).toHaveLength(1);
+    expect(visits[0]?.details).toMatchObject({ login: { country: 'DE', isNew: true } });
+    expect(pushedTo()).toEqual(['editor-1', 'admin-1', 'admin-2']);
   });
 
   it('records the logins of somebody who may not open the admin panel and never tells anybody', async () => {

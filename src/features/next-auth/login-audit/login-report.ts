@@ -31,7 +31,7 @@ const findLogin = async (token: string | undefined): Promise<ReportableLogin | u
   const eventId = readLoginReportToken(token);
   if (eventId === undefined) return undefined;
   const event = await prisma.auditEvent.findFirst({
-    where: { id: eventId, area: 'login', action: 'login' },
+    where: { id: eventId, area: 'login', action: { in: ['login', 'admin-panel-opened'] } },
   });
   if (event === null || event.actorId === null || event.targetId === null) return undefined;
   const { login = {} } = event.details as { login?: LoginDetails };

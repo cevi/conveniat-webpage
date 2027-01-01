@@ -26,6 +26,7 @@ export const AUDIT_ACTIONS = [
   'mcp-request',
   'mcp-refused',
   'login',
+  'admin-panel-opened',
   'login-failed',
   'logout',
   'session-ended',

@@ -1,7 +1,9 @@
+import { checkSessionOfRequest } from '@/features/next-auth/login-audit/session-audit';
 import {
   isReissuedSessionToken,
   trackSessionToken,
 } from '@/features/next-auth/utils/session-token-change';
+import { Cookie } from '@/types/types';
 import { auth } from '@/utils/auth';
 import type { Session } from 'next-auth';
 import type { NextFetchEvent, NextRequest, NextResponse } from 'next/server';
@@ -53,8 +55,14 @@ export async function rotateSessionToken(
     session = request_.auth;
   });
 
-  const { result: authResponse, isTokenKept } = await trackSessionToken(() =>
-    authMiddleware(request, event),
+  // a request to the admin panel may be the first of a session that started in the app
+  const { result: authResponse, isTokenKept } = await checkSessionOfRequest(
+    {
+      pathname: request.nextUrl.pathname,
+      headers: request.headers,
+      locale: request.cookies.get(Cookie.LOCALE_COOKIE)?.value,
+    },
+    () => trackSessionToken(() => authMiddleware(request, event)),
   );
 
   // A token that was kept is not sent back: it would let this response overwrite the cookie of

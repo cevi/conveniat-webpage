@@ -71,16 +71,20 @@ export interface WatchedLogin extends SessionOwner {
   locale: Locale;
 }
 
+/** Whether somebody may open the admin panel, by a role or by a single entry given their group. */
+export const mayOpenAdminPanel = (groupIds: readonly number[]): boolean =>
+  getAdminPanelGroupIds().some((groupId) => groupIds.includes(groupId));
+
 /**
  * Whether a login is watched for new devices and places: a login into the admin panel by somebody
- * who may open it, by a role or by a single entry a full admin gave their group. Logins in the app
- * and on the website are only recorded.
+ * who may open it. A session that started in the app or on the website is watched when it first
+ * opens the admin panel, see `recordAdminPanelVisit`.
  */
 export const isWatched = ({
   groupIds,
   isAdminPanelLogin,
 }: Pick<WatchedLogin, 'groupIds' | 'isAdminPanelLogin'>): boolean =>
-  isAdminPanelLogin && getAdminPanelGroupIds().some((groupId) => groupIds.includes(groupId));
+  isAdminPanelLogin && mayOpenAdminPanel(groupIds);
 
 /**
  * The country counts only when both logins have one: an image without the GeoIP database must not
@@ -91,33 +95,31 @@ const isSameDevice = (seen: LoginDetails, origin: LoginOrigin): boolean =>
   seen.os === origin.os &&
   (seen.country === undefined || origin.country === undefined || seen.country === origin.country);
 
+/** The entries that start watching a session: a login into the admin panel, or its first visit. */
+const WATCHED_ACTIONS = ['login', 'admin-panel-opened'] as const;
+
 /**
- * Whether the person logged in with the same browser and system from the same country within
- * `SEEN_DAYS`. The first login of somebody without any recorded login at all is not new: it is the
- * baseline, and otherwise every admin would be told about their first login after the release.
- * Somebody whose last login is older than `SEEN_DAYS` hears of the next one.
+ * Whether the person came into the admin panel with the same browser and system from the same
+ * country within `SEEN_DAYS`. Only watched entries count: a login in the app says nothing about
+ * who opens the admin panel. Somebody without any watched entry is not new: that is the baseline,
+ * and otherwise every admin would be told about their first login after the release. Somebody
+ * whose last one is older than `SEEN_DAYS` hears of the next one.
  */
 export const isNewDeviceOrPlace = async (userId: string, origin: LoginOrigin): Promise<boolean> => {
   const earlier = await prisma.auditEvent.findMany({
-    where: {
-      actorId: userId,
-      area: 'login',
-      action: 'login',
-      createdAt: { gte: new Date(Date.now() - SEEN_DAYS * 24 * 60 * 60 * 1000) },
-    },
-    select: { details: true },
+    where: { actorId: userId, area: 'login', action: { in: [...WATCHED_ACTIONS] } },
+    select: { details: true, createdAt: true },
     orderBy: { createdAt: 'desc' },
     take: 500,
   });
-  if (earlier.length === 0) {
-    const anyLogin = await prisma.auditEvent.findFirst({
-      where: { actorId: userId, area: 'login', action: 'login' },
-      select: { id: true },
-    });
-    return anyLogin !== null;
-  }
-  return !earlier.some(({ details }) =>
-    isSameDevice((details as { login?: LoginDetails }).login ?? {}, origin),
+  const watched = earlier.flatMap(({ details, createdAt }) => {
+    const login = (details as { login?: LoginDetails }).login;
+    return login?.isNew === undefined ? [] : [{ login, createdAt }];
+  });
+  if (watched.length === 0) return false;
+  const seenSince = new Date(Date.now() - SEEN_DAYS * 24 * 60 * 60 * 1000);
+  return !watched.some(
+    ({ login, createdAt }) => createdAt >= seenSince && isSameDevice(login, origin),
   );
 };
 
@@ -275,53 +277,99 @@ export const alertFullAdmins = async (
 };
 
 /**
+ * Writes the entry that starts watching a session, and when the device or the place is new tells
+ * the person, and the full admins as well when it is at night or from abroad.
+ */
+const recordWatched = async (
+  payload: Payload,
+  action: (typeof WATCHED_ACTIONS)[number],
+  login: WatchedLogin,
+  watched: boolean,
+): Promise<void> => {
+  const isNew = watched && (await isNewDeviceOrPlace(login.userId, login.origin));
+  const eventId = await recordSessionEvent(
+    action,
+    login,
+    {
+      ...loginDetailsOf(login.origin),
+      ...(watched ? { isNew } : {}),
+    },
+    login.origin.ip,
+  );
+  if (!isNew || eventId === undefined) return;
+
+  logger.info('A login of somebody watched came from a new device or place', {
+    'user.id': login.userId,
+    'auth.session_id': login.sessionId,
+    'audit.event_id': eventId,
+    'audit.action': action,
+  });
+  const path = `${LOGIN_REPORT_PATH}?t=${createLoginReportToken(eventId, login.at)}`;
+  if (
+    await claimDailySend(`login-watch:notified:${login.userId}`, NOTIFICATIONS_PER_PERSON_AND_DAY)
+  ) {
+    const facts = loginFactsOf(login, login.locale);
+    const texts = newLoginTexts[login.locale];
+    await deliverCounted(payload, 'owner', login.userId, {
+      title: texts.title(facts),
+      body: texts.body(facts),
+      mail: texts.mail(facts),
+      path,
+    });
+  } else {
+    deliveries.add(1, { recipient: 'owner', delivery: 'capped' });
+  }
+
+  const reasons = adminAlertReasons(login);
+  if (reasons.length > 0) await alertFullAdmins(payload, login, reasons);
+};
+
+/**
  * Records a login, and for somebody watched tells them, when the device or the place is new, and
  * the full admins as well when it is at night or from abroad. Runs after the login was answered;
  * nothing in here may throw.
  */
 export const recordLogin = async (payload: Payload, login: WatchedLogin): Promise<void> => {
   try {
-    const watched = isWatched(login);
-    const isNew = watched && (await isNewDeviceOrPlace(login.userId, login.origin));
-    const eventId = await recordSessionEvent(
-      'login',
-      login,
-      {
-        ...loginDetailsOf(login.origin),
-        ...(watched ? { isNew } : {}),
-      },
-      login.origin.ip,
-    );
-    if (!isNew || eventId === undefined) return;
-
-    logger.info('A login of somebody watched came from a new device or place', {
-      'user.id': login.userId,
-      'auth.session_id': login.sessionId,
-      'audit.event_id': eventId,
-    });
-    const path = `${LOGIN_REPORT_PATH}?t=${createLoginReportToken(eventId, login.at)}`;
-    if (
-      await claimDailySend(`login-watch:notified:${login.userId}`, NOTIFICATIONS_PER_PERSON_AND_DAY)
-    ) {
-      const facts = loginFactsOf(login, login.locale);
-      const texts = newLoginTexts[login.locale];
-      await deliverCounted(payload, 'owner', login.userId, {
-        title: texts.title(facts),
-        body: texts.body(facts),
-        mail: texts.mail(facts),
-        path,
-      });
-    } else {
-      deliveries.add(1, { recipient: 'owner', delivery: 'capped' });
-    }
-
-    const reasons = adminAlertReasons(login);
-    if (reasons.length > 0) await alertFullAdmins(payload, login, reasons);
+    await recordWatched(payload, 'login', login, isWatched(login));
   } catch (error: unknown) {
     logger.error('Could not record or announce a login', {
       error,
       'user.id': login.userId,
       'auth.session_id': login.sessionId,
+    });
+  }
+};
+
+const VISITED_KEY_PREFIX = 'login-watch:admin-panel-visit:';
+
+/**
+ * Watches a session that started in the app or on the website, at its first request to the admin
+ * panel: the same check and the same notifications as a login into the admin panel, under an
+ * entry of its own. Once per session across the replicas; a Redis that cannot answer skips it, so
+ * a visit never waits for it. Runs after the request was answered; nothing in here may throw.
+ */
+export const recordAdminPanelVisit = async (
+  payload: Payload,
+  visit: Omit<WatchedLogin, 'isAdminPanelLogin'>,
+): Promise<void> => {
+  try {
+    const isFirst =
+      (await redis.set(
+        `${VISITED_KEY_PREFIX}${visit.sessionId}`,
+        '1',
+        'EX',
+        // a session cookie lives this long after its last refresh, so the mark needs no longer
+        environmentVariables.CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS * 24 * 60 * 60,
+        'NX',
+      )) === 'OK';
+    if (!isFirst) return;
+    await recordWatched(payload, 'admin-panel-opened', { ...visit, isAdminPanelLogin: true }, true);
+  } catch (error: unknown) {
+    logger.error('Could not record or announce a visit of the admin panel', {
+      error,
+      'user.id': visit.userId,
+      'auth.session_id': visit.sessionId,
     });
   }
 };

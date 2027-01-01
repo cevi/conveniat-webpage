@@ -151,6 +151,11 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     fr: 'Requêtes MCP refusées',
   },
   login: { de: 'Angemeldet', en: 'Logged in', fr: 'Connecté' },
+  'admin-panel-opened': {
+    de: 'Adminpanel geöffnet',
+    en: 'Admin panel opened',
+    fr: 'Panneau admin ouvert',
+  },
   'login-failed': {
     de: 'Anmeldung fehlgeschlagen',
     en: 'Login failed',

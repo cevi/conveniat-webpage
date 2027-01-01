@@ -91,17 +91,20 @@ const ownerOf = (token: JWT): (() => SessionOwner) | undefined => {
 
 /**
  * Records a login from the token the `jwt` callback is about to hand out, after the response, and
- * hands the token on. For somebody watched it may tell them and the full admins, see
- * `login-watch.ts`.
+ * hands the token on, marked when the login returns to the admin panel. For somebody watched it
+ * may tell them and the full admins, see `login-watch.ts`.
  */
-export const auditLogin = (token: JWT): JWT => {
+export const auditLogin = async (token: JWT): Promise<JWT> => {
   const owner = ownerOf(token);
   if (owner === undefined) return token;
   const at = new Date();
   // read now: a server component may not read the request inside `after`
-  const request = Promise.all([requestHeaders(), localeOfRequest(), isAdminPanelLoginOfRequest()]);
+  const [requestHeaderList, locale, isAdminPanelLogin] = await Promise.all([
+    requestHeaders(),
+    localeOfRequest(),
+    isAdminPanelLoginOfRequest(),
+  ]);
   afterResponse('login', async () => {
-    const [requestHeaderList, locale, isAdminPanelLogin] = await request;
     const origin = await originOf(requestHeaderList);
     // late, like the `jwt` callback: the Payload config imports this module through its auth
     // strategy
@@ -119,7 +122,67 @@ export const auditLogin = (token: JWT): JWT => {
       locale,
     });
   });
-  return token;
+  return isAdminPanelLogin ? { ...token, admin_panel_login: true } : token;
+};
+
+/** A request to the admin panel whose session the proxy checks. */
+interface AdminPanelRequest {
+  headers: Headers;
+  locale: Locale;
+}
+
+const adminPanelRequest = new AsyncLocalStorage<AdminPanelRequest>();
+
+/**
+ * Runs the session check of the proxy, and for a request to the admin panel lets the `jwt`
+ * callback see it, see `noteAdminPanelVisit`.
+ */
+export const checkSessionOfRequest = <T>(
+  request: { pathname: string; headers: Headers; locale: string | undefined },
+  check: () => Promise<T>,
+): Promise<T> => {
+  if (!returnsToAdminPanel(request.pathname)) return check();
+  const locale =
+    request.locale !== undefined && i18nConfig.locales.includes(request.locale)
+      ? (request.locale as Locale)
+      : (i18nConfig.defaultLocale as Locale);
+  return adminPanelRequest.run({ headers: request.headers, locale }, check);
+};
+
+/** Sessions whose visit of the admin panel this replica handed on; cleared as it grows. */
+const visitedSessions = new Set<string>();
+
+/**
+ * Hands the first request of a session to the admin panel on to `recordAdminPanelVisit`, after the
+ * response, when the session did not start with a login into the admin panel and its owner may
+ * open it. Without this, somebody who logs in through the app could open the admin panel unseen.
+ * Costs nothing on any other request, and on a later one of the same session a lookup in memory.
+ */
+export const noteAdminPanelVisit = (token: JWT): void => {
+  const visit = adminPanelRequest.getStore();
+  if (visit === undefined || token.admin_panel_login === true) return;
+  const owner = ownerOf(token);
+  const { session_id: sessionId, group_ids: groupIds = [] } = token;
+  if (owner === undefined || sessionId === undefined || visitedSessions.has(sessionId)) return;
+  if (visitedSessions.size >= 5000) visitedSessions.clear();
+  visitedSessions.add(sessionId);
+  const at = new Date();
+  afterResponse('admin-panel-visit', async () => {
+    const [{ mayOpenAdminPanel, recordAdminPanelVisit }, { getPayload }, { default: config }] =
+      await Promise.all([
+        import('@/features/next-auth/login-audit/login-watch'),
+        import('payload'),
+        import('@payload-config'),
+      ]);
+    if (!mayOpenAdminPanel(groupIds)) return;
+    await recordAdminPanelVisit(await getPayload({ config }), {
+      ...owner(),
+      groupIds,
+      origin: await describeOrigin(visit.headers),
+      at,
+      locale: visit.locale,
+    });
+  });
 };
 
 /** Records that a session ended: at a logout, or because it could not go on. */

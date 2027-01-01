@@ -41,7 +41,12 @@ const keepAddress = async (eventId: string | undefined, ip: string | undefined):
 export const recordSessionEvent = async (
   action: Extract<
     AuditAction,
-    'login' | 'logout' | 'session-ended' | 'login-reported' | 'session-revoked'
+    | 'login'
+    | 'admin-panel-opened'
+    | 'logout'
+    | 'session-ended'
+    | 'login-reported'
+    | 'session-revoked'
   >,
   owner: SessionOwner,
   login: LoginDetails,

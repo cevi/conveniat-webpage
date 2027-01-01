@@ -32,8 +32,9 @@ jest.mock('@/config/environment-variables', () => ({
 }));
 
 jest.mock('@/features/next-auth/login-audit/session-audit', () => ({
-  auditLogin: (token: unknown): unknown => token,
+  auditLogin: (token: unknown): unknown => Promise.resolve(token),
   auditSessionEnd: jest.fn(),
+  noteAdminPanelVisit: jest.fn(),
   noteCallbackError: jest.fn(),
 }));
 

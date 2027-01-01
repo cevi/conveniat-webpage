@@ -6,6 +6,7 @@ import {
 import {
   auditLogin,
   auditSessionEnd,
+  noteAdminPanelVisit,
   noteCallbackError,
 } from '@/features/next-auth/login-audit/session-audit';
 import type { HitobitoProfile } from '@/features/next-auth/types/hitobito-profile';
@@ -828,6 +829,7 @@ export const authOptions: NextAuthConfig = {
       if (token.session_id !== undefined) {
         trace.getActiveSpan()?.setAttribute('auth.session_id', token.session_id);
       }
+      noteAdminPanelVisit(token);
 
       // Return previous token if the access token has not expired yet
       // buffer time of 10s

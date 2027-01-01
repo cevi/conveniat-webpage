@@ -82,15 +82,21 @@ device is new is decided on the families and the country, so a browser update or
 at home stays silent. The country comes from DB-IP's IP to Country Lite (CC BY 4.0), which the
 image fetches at build time; the report page names the source, as the licence asks.
 
-Logins into the admin panel are watched (`login-watch.ts`): those whose Auth.js callback cookie
-returns to `/admin`, by somebody `getAdminPanelGroupIds` lets in, a group given a single entry
-included. Logins in the app and on the website are only recorded, and they count as seen devices.
-A watched login with a browser, system or country not seen from that person in 90 days is
-pushed to them, mailed when no device takes pushes, never through the queue of background mail and at most three times a day. The mail
-and the page of its link show the IP address, so the person can recognise their own network. The
-first login of somebody without any is the baseline and stays silent. The full admins hear of such a
-login when it is at night or from abroad, and of every report, at most ten times a day together.
-A report revokes the session in Redis, and the `jwt` callback ends it at its next request.
+Coming into the admin panel is watched (`login-watch.ts`) for somebody `getAdminPanelGroupIds`
+lets in, a group given a single entry included. A login whose Auth.js callback cookie returns to
+`/admin` is watched at once, and its token carries `admin_panel_login`. A session that started in
+the app or on the website is watched at its first request to `/admin`: the proxy's session check
+lets the `jwt` callback see that request (`noteAdminPanelVisit`), and the check runs after the
+response under an entry `admin-panel-opened`, once per session through a flag in Redis. Logins in
+the app and on the website are otherwise only recorded, and only watched entries count as seen
+devices. A watched entry with a browser, system or country not seen from that person in 90 days
+is pushed to them, mailed when no device takes pushes, never through the queue of background mail
+and at most three times a day. A country missing on either side does not count. The mail and the
+page of its link show the IP address, so the person can recognise their own network. Somebody
+without any watched entry gets a silent baseline. The full admins hear of such a login when it is
+at night or from abroad, and of every report, at most ten times a day together. A report revokes
+the session in Redis, and the `jwt` callback ends it at its next request, revoking the refresh
+token at Cevi.DB once.
 
 What session X did: its entries in the audit log, then the entries of the same `actorId` between
 its `login` and its `logout` or `session-ended`, and in Tempo `{ span.auth.session_id = "X" }` for

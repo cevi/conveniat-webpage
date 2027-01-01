@@ -1,5 +1,7 @@
 import {
   auditLogin,
+  checkSessionOfRequest,
+  noteAdminPanelVisit,
   noteCallbackError,
   withFailedLoginAudit,
 } from '@/features/next-auth/login-audit/session-audit';
@@ -40,8 +42,12 @@ jest.mock('@/features/next-auth/login-audit/login-events', () => ({
 const mockRecordLogin = jest.fn<Promise<void>, unknown[]>(() =>
   Promise.reject(new Error('broken')),
 );
+const mockVisit = jest.fn<Promise<void>, unknown[]>(() => Promise.resolve());
+const ADMIN_GROUP = 105;
 jest.mock('@/features/next-auth/login-audit/login-watch', () => ({
   recordLogin: (...input: unknown[]): unknown => mockRecordLogin(...input),
+  recordAdminPanelVisit: (...input: unknown[]): unknown => mockVisit(...input),
+  mayOpenAdminPanel: (groupIds: number[]): boolean => groupIds.includes(ADMIN_GROUP),
 }));
 jest.mock('payload', () => ({ getPayload: (): Promise<unknown> => Promise.resolve({}) }));
 jest.mock('@payload-config', () => ({}), { virtual: true });
@@ -110,7 +116,7 @@ describe('withFailedLoginAudit', () => {
 describe('auditLogin', () => {
   it('hands the token on, whatever the recording does', async () => {
     const token = { uuid: 'user-1', session_id: 'session-1', name: 'Pia Muster', group_ids: [] };
-    expect(auditLogin(token)).toBe(token);
+    expect(await auditLogin(token)).toBe(token);
     await until(() => mockRecordLogin.mock.calls.length > 0);
     expect(mockRecordLogin).toHaveBeenCalledWith(
       {},
@@ -131,12 +137,67 @@ describe('auditLogin', () => {
     'tells from the cookie %s=%s whether the login is into the admin panel',
     async (name, url, isAdminPanelLogin) => {
       mockCookies = { [name]: url };
-      auditLogin({ uuid: 'user-1', session_id: 'session-1', group_ids: [] });
+      const token = await auditLogin({ uuid: 'user-1', session_id: 'session-1', group_ids: [] });
       await until(() => mockRecordLogin.mock.calls.length > 0);
       expect(mockRecordLogin).toHaveBeenCalledWith(
         {},
         expect.objectContaining({ isAdminPanelLogin }),
       );
+      expect(token.admin_panel_login === true).toBe(isAdminPanelLogin);
     },
   );
+});
+
+const appToken = (
+  sessionId: string,
+  groupIds = [ADMIN_GROUP],
+): Parameters<typeof noteAdminPanelVisit>[0] => ({
+  uuid: 'user-1',
+  session_id: sessionId,
+  name: 'Pia Muster',
+  group_ids: groupIds,
+});
+
+describe('noteAdminPanelVisit', () => {
+  const adminRequest = {
+    pathname: '/admin/collections/users',
+    headers: new Headers({ 'x-forwarded-for': '203.0.113.7', 'user-agent': 'curl/8.11.1' }),
+    locale: 'fr',
+  };
+  const check = (
+    pathname: string,
+    token: Parameters<typeof noteAdminPanelVisit>[0],
+  ): Promise<void> =>
+    checkSessionOfRequest({ ...adminRequest, pathname }, () => {
+      noteAdminPanelVisit(token);
+      return Promise.resolve();
+    });
+
+  it('watches a session from the app at its first request to the admin panel, once', async () => {
+    await check('/admin', appToken('app-session'));
+    await check('/admin/collections/users', appToken('app-session'));
+    await until(() => mockVisit.mock.calls.length > 0);
+    await flush();
+
+    expect(mockVisit).toHaveBeenCalledTimes(1);
+    expect(mockVisit).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({
+        userId: 'user-1',
+        sessionId: 'app-session',
+        locale: 'fr',
+        origin: expect.objectContaining({ ip: '203.0.113.7' }) as unknown,
+      }),
+    );
+  });
+
+  it('leaves sessions alone that logged in through the admin panel, or are not in it', async () => {
+    await check('/admin', { ...appToken('admin-session'), admin_panel_login: true });
+    await check('/app/schedule', appToken('elsewhere'));
+    noteAdminPanelVisit(appToken('outside-the-proxy'));
+    await check('/admin', appToken('no-rights', [1]));
+    for (let tries = 0; tries < 20; tries++) await flush();
+
+    expect(mockVisit).not.toHaveBeenCalled();
+  });
 });
