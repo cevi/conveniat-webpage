@@ -33,6 +33,28 @@ describe('isNewerBuildServing', () => {
     await expect(isNewerBuildServing()).resolves.toBe(expected);
   });
 
+  it('announces this build before it takes its first write, and only then', async () => {
+    const order: string[] = [];
+    evaluate.mockImplementation(() => Promise.resolve(order.push('announce')));
+    get.mockImplementation(() => Promise.resolve(void order.push('read')));
+    const { isNewerBuildServing } = await load();
+
+    await isNewerBuildServing();
+    await isNewerBuildServing();
+
+    expect(order).toEqual(['announce', 'read', 'read']);
+  });
+
+  it('announces with the next write when the first announcement failed', async () => {
+    evaluate.mockRejectedValueOnce(new Error('Command timed out'));
+    const { isNewerBuildServing } = await load();
+
+    await expect(isNewerBuildServing()).resolves.toBe(false);
+    await isNewerBuildServing();
+
+    expect(evaluate).toHaveBeenCalledTimes(2);
+  });
+
   it('lets editors save while Redis is down', async () => {
     get.mockRejectedValue(new Error('Command timed out'));
     const { isNewerBuildServing } = await load();

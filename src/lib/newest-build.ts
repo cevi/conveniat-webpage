@@ -27,14 +27,12 @@ const refusalText: StaticTranslationString = {
   en: 'A new version is being installed. Nothing was saved, please try again in a minute.',
 };
 
-let isAnnouncing = false;
+let isRenewing = false;
+let hasAnnounced = false;
 
 const announce = async (): Promise<void> => {
-  try {
-    await redis.eval(ANNOUNCE_SCRIPT, 1, KEY, builtAt, TTL_MS);
-  } catch (error: unknown) {
-    logger.warn('Could not announce the build', { error });
-  }
+  await redis.eval(ANNOUNCE_SCRIPT, 1, KEY, builtAt, TTL_MS);
+  hasAnnounced = true;
 };
 
 /**
@@ -43,12 +41,17 @@ const announce = async (): Promise<void> => {
  * Called by the healthcheck once it answers ok: a release that never gets healthy must not take
  * the writes of the one still running. The first announcement waits for one interval, because
  * Swarm sends requests to a replica only a moment after it got healthy, and until then nobody
- * could take the writes the previous build refuses.
+ * could take the writes the previous build refuses. A write that arrives earlier announces the
+ * build itself, see {@link isNewerBuildServing}.
  */
 export const announceBuild = (): void => {
-  if (isAnnouncing) return;
-  isAnnouncing = true;
-  setInterval(() => void announce(), RENEW_EVERY_MS).unref();
+  if (isRenewing) return;
+  isRenewing = true;
+  setInterval(() => {
+    announce().catch((error: unknown) => {
+      logger.warn('Could not announce the build', { error });
+    });
+  }, RENEW_EVERY_MS).unref();
 };
 
 /**
@@ -58,12 +61,16 @@ export const announceBuild = (): void => {
  * Payload drops every field it does not know when it reads a document, and then stores the whole
  * document again. A replica of the previous build that changes a document would so delete what
  * somebody entered in a field that only the newer build has.
+ *
+ * Asked before every write. The first one shows that requests reach this replica, so it announces
+ * the build before it stores anything the previous build could delete again.
  */
 export const isNewerBuildServing = async (): Promise<boolean> => {
   try {
+    if (!hasAnnounced) await announce();
     return Number((await redis.get(KEY)) ?? 0) > builtAt;
   } catch (error: unknown) {
-    logger.warn('Could not read the newest build', { error });
+    logger.warn('Could not announce the build or read the newest one', { error });
     return false;
   }
 };
