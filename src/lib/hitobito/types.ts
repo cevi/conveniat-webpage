@@ -14,6 +14,8 @@ export type PersonResource = z.infer<typeof PersonResourceSchema>;
 export interface HitobitoConfig {
   baseUrl: string;
   apiToken: string;
+  /** The layer whose people the API token may all see; empty when it is not configured. */
+  tokenLayerId: string;
   browserCookie: string;
 }
 

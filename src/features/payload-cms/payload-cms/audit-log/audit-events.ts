@@ -19,6 +19,8 @@ export const AUDIT_ACTIONS = [
   'untrashed',
   'version-restored',
   'private-chat-opened',
+  'switched-on',
+  'switched-off',
   'guest-link-created',
   'guest-link-revoked',
   'mcp-request',

@@ -31,7 +31,8 @@ not require two roles at once, because nobody can then tell from a person's grou
 do. `canOpenAdminPanel` decides who gets into `/admin` and grants nothing else.
 A person's groups are stored at login and with every session renewal, and `syncAccessGroupMembers`
 reads the members of the groups with rights every hour. It covers only the groups the API token may
-read in full, those in the layer of "conveniat27" (4331), so put a new group with rights there.
+read in full, those in the layer of "conveniat27" (4331, `CEVIDB_TOKEN_LAYER_ID`), so put a new group
+with rights there.
 `/admin/access-overview` renders every Cevi.DB group and any person against the real rules, so
 open it after you change one and check the group you meant to change, and no other.
 
@@ -54,7 +55,9 @@ can delete the entries. A private chat reaches somebody who is not a member of
 it through `openPrivateChat` alone, which takes a reason, writes the entry and only then answers
 with the messages: nothing else, the live stream included, may hand a private chat to an admin. An
 entry holds ids and the names of fields, never a value, an address or a search text; the
-explanation typed for a private chat is the one free text. The table refuses updates, and deletes
+explanation typed for a private chat is the one free text. A feature flag gets an entry each time it is
+switched, `switched-on` or `switched-off` as its page shows it; a switch works while the log does not,
+because it is there for emergencies. The table refuses updates, and deletes
 before two years; a new kind of entry is a new literal in `audit-events.ts`, not a migration.
 
 ## Rights inside the app

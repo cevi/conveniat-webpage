@@ -102,9 +102,9 @@ const ADDRESS_BOOK_RULES: AddressBookRule[] = [
 ];
 
 const hintFootnote: StaticTranslationString = {
-  de: 'Nur wer sich schon einmal angemeldet hat. Das Adressbuch legt auch fest, wem man einen neuen Chat schreiben kann. Gilt, solange «Kontaktliste im Chat einschränken» in den App-Funktions-Flags aktiv ist; sonst sehen alle alle, ausser Testkonten.',
-  en: 'Only people who have logged in at least once. The address book also decides who someone can start a new chat with. Applies while «Restrict the chat contact list» is on in the App Feature Flags; otherwise everyone sees everyone, except test accounts.',
-  fr: "Seulement les personnes qui se sont déjà connectées. Le carnet d'adresses décide aussi avec qui on peut démarrer une nouvelle discussion. Vaut tant que «Restreindre la liste de contacts du chat» est activé dans les indicateurs de fonctionnalités ; sinon, tout le monde voit tout le monde, sauf les comptes de test.",
+  de: 'Nur wer sich schon einmal angemeldet hat. Das Adressbuch legt auch fest, wem man einen neuen Chat schreiben kann. Gilt, solange «Kontaktliste einschränken» in den Feature-Flags an ist; sonst sehen alle alle, ausser Testkonten.',
+  en: 'Only people who have logged in at least once. The address book also decides who someone can start a new chat with. Applies while «Restrict the contact list» is on in the feature flags; otherwise everyone sees everyone, except test accounts.',
+  fr: "Seulement les personnes qui se sont déjà connectées. Le carnet d'adresses décide aussi avec qui on peut démarrer une nouvelle discussion. Vaut tant que «Restreindre la liste de contacts» est activé dans les feature flags ; sinon, tout le monde voit tout le monde, sauf les comptes de test.",
 };
 
 /**

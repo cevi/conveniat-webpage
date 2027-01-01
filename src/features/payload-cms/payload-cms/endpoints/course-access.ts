@@ -25,6 +25,14 @@ export const courseCollectionOf = (
     ? 'camp-schedule-entry'
     : 'helper-shifts';
 
+/** Whether the request may change blocks or shifts, by the collection's own rule. */
+export const mayUpdateEntry = async (
+  request: PayloadRequest,
+  collection: 'helper-shifts' | 'camp-schedule-entry',
+): Promise<boolean> =>
+  request.user !== null &&
+  (await request.payload.collections[collection].config.access.update({ req: request })) === true;
+
 /**
  * The block or shift a request is about, or the answer that refuses it, for the endpoints that
  * change an entry and tell people about it.
@@ -34,10 +42,8 @@ export const resolveEntry = async (
 ): Promise<{ id: string; type: 'PROGRAM' | 'SHIFT' } | Response> => {
   const collection = courseCollectionOf(request.url);
   // the collection's own rule, so whoever may move an entry may also tell people about it
-  const mayUpdate =
-    request.user !== null &&
-    (await request.payload.collections[collection].config.access.update({ req: request })) === true;
-  if (!mayUpdate) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!(await mayUpdateEntry(request, collection)))
+    return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
   const id = (request.routeParams as { id?: string } | undefined)?.id;
   if (id === undefined || id === '') {

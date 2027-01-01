@@ -6,6 +6,7 @@ import type { Payload } from 'payload';
 export const HITOBITO_CONFIG = {
   baseUrl: environmentVariables.NEXT_PUBLIC_HITOBITO_API_URL ?? '',
   apiToken: environmentVariables.API_TOKEN,
+  tokenLayerId: environmentVariables.CEVIDB_TOKEN_LAYER_ID,
 };
 
 export async function getHitobito(payload: Payload, logger?: Logger): Promise<Hitobito> {

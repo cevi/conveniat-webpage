@@ -30,6 +30,8 @@ export interface CampScheduleEntryFrontendType {
   updatedAt?: string | undefined;
   /** ISO; set when the block does not take place, see `isCancelled` */
   cancelledAt?: string | null | undefined;
+  /** whether the time and place are fixed, see `isProvisional` */
+  confirmationStatus?: CampScheduleEntry['confirmationStatus'] | undefined;
   /**
    * empty for the whole camp; an unpopulated or dangling Quartier arrives as an id or `null`, and
    * `number` and `rufname` are newer than `name`

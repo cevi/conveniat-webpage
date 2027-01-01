@@ -7,6 +7,7 @@ const context = {
   entities: [
     { type: 'collections' as const, slug: 'camp-map-annotations', label: 'Lagerplatzkarte' },
     { type: 'collections' as const, slug: 'users', label: 'Benutzer' },
+    { type: 'globals' as const, slug: 'app-feature-flags', label: 'Feature-Flags' },
   ],
   userNames: new Map([['u2', 'Kim Beispiel']]),
   adminRoute: '/admin',
@@ -63,6 +64,22 @@ describe('an entry in words', () => {
       entity: 'Benutzer',
       target: 'Kim Beispiel',
       details: ['Aufgelöster Benutzer: u9'],
+    });
+  });
+
+  it('names the feature flag that was switched, and links to the page', () => {
+    const switched = event({
+      area: 'content',
+      action: 'switched-off',
+      entity: 'globals/app-feature-flags',
+      targetId: 'globalMessagingEnabled',
+      targetName: null,
+    });
+    expect(describeAuditEvent(switched, context)).toMatchObject({
+      action: 'Ausgeschaltet',
+      entity: 'Feature-Flags',
+      target: 'Nachrichten senden',
+      href: '/admin/globals/app-feature-flags',
     });
   });
 

@@ -28,6 +28,10 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/hooks/use-current-locale', () => ({
   useCurrentLocale: (): string => 'de',
 }));
+// before the camp, when the app still marks what is provisional
+jest.mock('@/hooks/use-now', () => ({
+  useNow: (): Date => new Date('2027-05-20T12:00:00Z'),
+}));
 jest.mock('@/hooks/use-online-status', () => ({
   recheckNetwork: jest.fn(),
   useOnlineStatus: (): boolean => true,
@@ -45,15 +49,18 @@ jest.mock('@/features/schedule/components/schedule-detail-content', () => ({
     entry,
     slotEntry,
     isOff,
+    isProvisional,
   }: {
     entry: { title: string; quartiere: { name: string }[] };
     slotEntry?: { title: string };
     isOff: boolean;
+    isProvisional: boolean;
   }): React.ReactNode => (
     <>
       <h1>{entry.title}</h1>
       <p>In der Liste: {slotEntry?.title}</p>
       {isOff && <p>Abgesagt</p>}
+      {isProvisional && <p>Provisorisch</p>}
       <p>{entry.quartiere.map(({ name }) => name).join(', ')}</p>
     </>
   ),
@@ -284,6 +291,23 @@ describe('ScheduleDetailView', () => {
       ).toBeInTheDocument();
       expect(screen.getByText('Abgesagt')).toBeInTheDocument();
     });
+  });
+
+  it('says that a block is provisional until the newer copy is confirmed', async () => {
+    const provisional = {
+      ...blocks[0],
+      confirmationStatus: 'provisional',
+      updatedAt: '2027-05-10T07:00:00.000Z',
+    };
+    const confirmed = {
+      ...blocks[0],
+      confirmationStatus: 'confirmed',
+      updatedAt: '2027-05-12T07:00:00.000Z',
+    };
+    await openStoredBlock(() => confirmed, { stored: [provisional], getScheduleEntries: never });
+    expect(screen.getByText('Provisorisch')).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.queryByText('Provisorisch')).toBeNull());
   });
 
   describe('without an answer', () => {

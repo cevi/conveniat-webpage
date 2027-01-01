@@ -185,6 +185,7 @@ const scheduleEntrySchema = z.object({
   kind: z.string().nullable().optional(),
   form: z.string().nullable().optional(),
   cancelledAt: z.string().nullable().optional(),
+  confirmationStatus: z.string().nullable().optional(),
   quartiere: z.array(z.any()).nullable().optional(),
   bring: z.array(z.any()).nullable().optional(),
   steps: z.array(z.any()).nullable().optional(),

@@ -45,7 +45,8 @@ file in full. Where this file touches the same topic, it gives only the headline
 - **Payload patches.** Before you change a collection, global, block, field or plugin option, or
   the Payload version: [payload-patches.md](docs/agents/payload-patches.md).
 - **Server code.** Before you add or change a tRPC procedure, show an error in a component, add or
-  rename a metric, or build a browser upload: [server-code.md](docs/agents/server-code.md).
+  rename a metric, build a browser upload, or add, rename or remove an environment variable or a
+  feature flag: [server-code.md](docs/agents/server-code.md).
 - **Releases and `/konzepte`.** Before you prepare or merge a release, change a CI workflow or
   `src/features/concepts`, or write a page, a screenshot or a GIF for a concept or a guide:
   [concepts-and-releases.md](docs/agents/concepts-and-releases.md).
@@ -155,7 +156,8 @@ after your deploy. Read new fields defensively or you crash returning users.
 - Client components: `useCurrentLocale(i18nConfig)` from `@/hooks/use-current-locale`.
 
 **Both deployments.** A change gated on nothing ships to both. Put a difference behind a feature
-flag or an env value, never behind a hostname check inside a component.
+flag or an env value, never behind a hostname check inside a component. A new one of either needs a
+decision for the page of the feature flags in `/admin`, and a secret is never shown there.
 
 **The CMS round trip.** A change that renders correctly but drops a CMS field is still wrong.
 

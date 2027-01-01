@@ -57,12 +57,16 @@ import { default as default_5e6e3bcc43a18e826de12d19a3b1de10 } from '@/features/
 import { default as default_4c4fde438445a819805cfbe983551661 } from '@/features/payload-cms/payload-cms/shared-fields/map-polygon/map-polygon-field'
 import { EntryCancelledCell as EntryCancelledCell_5f55ffc54c537d9e583cb3e7bfb28144 } from '@/features/payload-cms/payload-cms/components/entry-cancelled-cell'
 import { EntryCancellationField as EntryCancellationField_24f58457a216b4f611e658ff9a1ab741 } from '@/features/payload-cms/payload-cms/components/entry-cancellation'
+import { ConfirmationCell as ConfirmationCell_3ca056bed1ff80b66be847ab0cc26874 } from '@/features/payload-cms/payload-cms/components/entry-confirmation/entry-confirmation'
+import { ConfirmationNotice as ConfirmationNotice_3ca056bed1ff80b66be847ab0cc26874 } from '@/features/payload-cms/payload-cms/components/entry-confirmation/entry-confirmation'
 import { BlocksFeatureClient as BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { ParticipantsAdminUI as ParticipantsAdminUI_6073fbd2f4ec389b3079bf8bb78b9c59 } from '@/features/payload-cms/payload-cms/components/participants-admin-ui/participants-admin-ui'
 import { StoryLinksField as StoryLinksField_073dd66750933fe145f6d6173c913e10 } from '@/features/story/payload-cms/components/story-links-field'
 import { default as default_8b164d24e43c08886430864e5953a5d7 } from '@/features/payload-cms/payload-cms/components/timeslot-cell'
 import { default as default_9a47e1efa5ebe7e17cc6bea1c1b3bad9 } from '@/features/payload-cms/payload-cms/components/filled-status/filled-status-cell'
+import { ConfirmationPanel as ConfirmationPanel_ca77bb61eddaa87cb094f75a6bd1c5e6 } from '@/features/payload-cms/payload-cms/components/entry-confirmation/confirmation-panel'
 import { CampScheduleOrganiserExport as CampScheduleOrganiserExport_2f5bf8d677cca7cfe25e44ae3a73b945 } from '@/features/payload-cms/payload-cms/components/camp-schedule-organiser-export'
+import { ConfirmationControls as ConfirmationControls_3ca056bed1ff80b66be847ab0cc26874 } from '@/features/payload-cms/payload-cms/components/entry-confirmation/entry-confirmation'
 import { EntryCancellationMenuItem as EntryCancellationMenuItem_24f58457a216b4f611e658ff9a1ab741 } from '@/features/payload-cms/payload-cms/components/entry-cancellation'
 import { EntryMoveSaveButton as EntryMoveSaveButton_fccac5748ba68d9ac19b21541cf843aa } from '@/features/payload-cms/payload-cms/components/entry-move-save-button'
 import { default as default_1e95e18ff98032b69bda4bd8327a52ac } from '@/features/payload-cms/payload-cms/components/pdf-report-generator-ui'
@@ -142,7 +146,7 @@ import { default as default_72094444c4748ea6819cf00010baebe6 } from '@/features/
 import { default as default_f72329dca34ac878c275d9291e68c35c } from '@/features/payload-cms/components/chat-manager/chat-list-manager-field'
 import { default as default_cd35b3d8d72e9d0e9e863a18826ee991 } from '@/features/presence/payload-cms/components/density-plot-field'
 import { default as default_95aac01a1d24126400a908467acf9d8a } from '@/features/presence/payload-cms/components/open-people-list-field'
-import { FeatureFlagToggle as FeatureFlagToggle_970a7ebdf4155aada53759bd86956a49 } from '@/features/payload-cms/payload-cms/components/fields/feature-flag-toggle'
+import { default as default_86b86e9ed6111a938bc0de225d3ba29f } from '@/features/payload-cms/payload-cms/feature-flags/feature-flags-view'
 import { WeeklyReportDownloadButton as WeeklyReportDownloadButton_4feb29f94908f9b1a61df99625cd4f11 } from '@/features/billing/components/weekly-report-download-button'
 import { RegionReportDownloadButton as RegionReportDownloadButton_4dafea25a812fa7304335e3f509900f5 } from '@/features/billing/components/region-report-download-button'
 import { FinanceOverviewDownloadButton as FinanceOverviewDownloadButton_ff022ac0ed53841b3398e8154467b8f0 } from '@/features/billing/components/finance-overview-download-button'
@@ -237,12 +241,16 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/shared-fields/map-polygon/map-polygon-field#default": default_4c4fde438445a819805cfbe983551661,
   "@/features/payload-cms/payload-cms/components/entry-cancelled-cell#EntryCancelledCell": EntryCancelledCell_5f55ffc54c537d9e583cb3e7bfb28144,
   "@/features/payload-cms/payload-cms/components/entry-cancellation#EntryCancellationField": EntryCancellationField_24f58457a216b4f611e658ff9a1ab741,
+  "@/features/payload-cms/payload-cms/components/entry-confirmation/entry-confirmation#ConfirmationCell": ConfirmationCell_3ca056bed1ff80b66be847ab0cc26874,
+  "@/features/payload-cms/payload-cms/components/entry-confirmation/entry-confirmation#ConfirmationNotice": ConfirmationNotice_3ca056bed1ff80b66be847ab0cc26874,
   "@payloadcms/richtext-lexical/client#BlocksFeatureClient": BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@/features/payload-cms/payload-cms/components/participants-admin-ui/participants-admin-ui#ParticipantsAdminUI": ParticipantsAdminUI_6073fbd2f4ec389b3079bf8bb78b9c59,
   "@/features/story/payload-cms/components/story-links-field#StoryLinksField": StoryLinksField_073dd66750933fe145f6d6173c913e10,
   "@/features/payload-cms/payload-cms/components/timeslot-cell#default": default_8b164d24e43c08886430864e5953a5d7,
   "@/features/payload-cms/payload-cms/components/filled-status/filled-status-cell#default": default_9a47e1efa5ebe7e17cc6bea1c1b3bad9,
+  "@/features/payload-cms/payload-cms/components/entry-confirmation/confirmation-panel#ConfirmationPanel": ConfirmationPanel_ca77bb61eddaa87cb094f75a6bd1c5e6,
   "@/features/payload-cms/payload-cms/components/camp-schedule-organiser-export#CampScheduleOrganiserExport": CampScheduleOrganiserExport_2f5bf8d677cca7cfe25e44ae3a73b945,
+  "@/features/payload-cms/payload-cms/components/entry-confirmation/entry-confirmation#ConfirmationControls": ConfirmationControls_3ca056bed1ff80b66be847ab0cc26874,
   "@/features/payload-cms/payload-cms/components/entry-cancellation#EntryCancellationMenuItem": EntryCancellationMenuItem_24f58457a216b4f611e658ff9a1ab741,
   "@/features/payload-cms/payload-cms/components/entry-move-save-button#EntryMoveSaveButton": EntryMoveSaveButton_fccac5748ba68d9ac19b21541cf843aa,
   "@/features/payload-cms/payload-cms/components/pdf-report-generator-ui#default": default_1e95e18ff98032b69bda4bd8327a52ac,
@@ -322,7 +330,7 @@ export const importMap = {
   "@/features/payload-cms/components/chat-manager/chat-list-manager-field#default": default_f72329dca34ac878c275d9291e68c35c,
   "@/features/presence/payload-cms/components/density-plot-field#default": default_cd35b3d8d72e9d0e9e863a18826ee991,
   "@/features/presence/payload-cms/components/open-people-list-field#default": default_95aac01a1d24126400a908467acf9d8a,
-  "@/features/payload-cms/payload-cms/components/fields/feature-flag-toggle#FeatureFlagToggle": FeatureFlagToggle_970a7ebdf4155aada53759bd86956a49,
+  "@/features/payload-cms/payload-cms/feature-flags/feature-flags-view#default": default_86b86e9ed6111a938bc0de225d3ba29f,
   "@/features/billing/components/weekly-report-download-button#WeeklyReportDownloadButton": WeeklyReportDownloadButton_4feb29f94908f9b1a61df99625cd4f11,
   "@/features/billing/components/region-report-download-button#RegionReportDownloadButton": RegionReportDownloadButton_4dafea25a812fa7304335e3f509900f5,
   "@/features/billing/components/finance-overview-download-button#FinanceOverviewDownloadButton": FinanceOverviewDownloadButton_ff022ac0ed53841b3398e8154467b8f0,
