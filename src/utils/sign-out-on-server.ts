@@ -7,6 +7,14 @@ import { signOut } from 'next-auth/react';
 /** Longer than a replica trusts its last look at the session, see `isSessionRevoked`. */
 const SIGNING_OUT_MS = 5 * 60 * 1000;
 
+let isSignOutRequested = false;
+
+/**
+ * Whether somebody on this page asked to sign out, and it has not failed. A request still on its
+ * way is then answered with a 401, which looks like an expired session but is their logout.
+ */
+export const isSigningOut = (): boolean => isSignOutRequested;
+
 /**
  * Signs out on the server, which ends this device's push subscriptions with the same request: a
  * subscription outlives the session, so a shared phone would keep receiving the previous user's
@@ -24,6 +32,7 @@ const SIGNING_OUT_MS = 5 * 60 * 1000;
 export const signOutOnServer = async (): Promise<void> => {
   let hasFailed = false;
   let failure: unknown;
+  isSignOutRequested = true;
   Cookies.set(Cookie.SIGNING_OUT_DEVICE, getOrCreateDeviceId(), {
     expires: new Date(Date.now() + SIGNING_OUT_MS),
     sameSite: 'strict',
@@ -38,6 +47,7 @@ export const signOutOnServer = async (): Promise<void> => {
   const verdict = await fetchSessionVerdict();
   if (verdict === 'expired') Cookies.remove(Cookie.SIGNING_OUT_DEVICE);
   if (verdict === 'valid' || (hasFailed && verdict === undefined)) {
+    isSignOutRequested = false;
     throw new Error('The sign out did not reach the server', { cause: failure });
   }
 };
