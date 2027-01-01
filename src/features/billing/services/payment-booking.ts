@@ -42,6 +42,8 @@ export interface ReconcileResult {
   /** Bills this run marked paid, whose Cevi.DB registration still has to follow. */
   bookedIds: string[];
   errors: string[];
+  /** The invoice numbers of the bills that could not be updated. */
+  failedInvoices: string[];
 }
 
 interface SyncHistoryEntry {
@@ -117,6 +119,20 @@ export async function findPaymentsAllocatedTo(
   return found.docs;
 }
 
+/** Every camp bill marked as paid twice. */
+export async function findDoublePaidBillIds(payload: Payload): Promise<string[]> {
+  const found = await payload.find({
+    collection: 'bill-participants',
+    where: { doublePayment: { equals: true } },
+    pagination: false,
+    depth: 0,
+    joins: false,
+    select: {},
+    context: { internal: true },
+  });
+  return found.docs.map((participant) => participant.id);
+}
+
 /**
  * Books every bill whose allocations now pay it, and flags or clears a double payment.
  *
@@ -132,7 +148,7 @@ export async function reconcileParticipantPayments(
   source: BookingSource,
   justSaved: BillPayment[] = [],
 ): Promise<ReconcileResult> {
-  const result: ReconcileResult = { bookedIds: [], errors: [] };
+  const result: ReconcileResult = { bookedIds: [], errors: [], failedInvoices: [] };
   const ids = [...new Set(participantIds)];
   if (ids.length === 0) return result;
 
@@ -238,6 +254,7 @@ export async function reconcileParticipantPayments(
           payload.logger.warn(
             `Could not bring bill participant ${participant.id} in line with its payments: ${reason}`,
           );
+          result.failedInvoices.push(participant.invoiceNumber ?? participant.id);
           result.errors.push(`${participant.fullName}: konnte nicht verbucht werden – ${reason}`);
         }
       }),

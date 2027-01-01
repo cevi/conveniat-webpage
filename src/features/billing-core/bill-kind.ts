@@ -27,12 +27,16 @@ export interface BillKind {
   }) => Promise<void>;
   /**
    * Books its bills in line with the payments allocated to them, after an allocation was
-   * changed by hand. Gets the ids of its bills the payment pays now or paid before.
+   * changed by hand. Gets the ids of its bills the payment pays now or paid before, maybe none,
+   * and takes along every bill marked as overpaid: one whose update failed when a payment left it
+   * is named by no payment any more, and is repaired by the next save this way.
+   *
+   * @returns the invoice numbers of the bills that could not be updated
    */
   reconcileAfterPaymentChange: (args: {
     payload: Payload;
     user: unknown;
     doc: BillPayment;
     billIds: string[];
-  }) => Promise<void>;
+  }) => Promise<string[]>;
 }

@@ -8,6 +8,7 @@ import {
 } from '@/features/billing-core/payment-allocation';
 import { PAID } from '@/features/billing/services/billing-status';
 import {
+  findDoublePaidBillIds,
   findPaymentsAllocatedTo,
   queuePaymentWriteBack,
   reconcileParticipantPayments,
@@ -59,13 +60,11 @@ export const campBillKind: BillKind = {
   reconcileAfterPaymentChange: async ({ payload, user, doc, billIds }) => {
     const result = await reconcileParticipantPayments(
       payload,
-      billIds,
+      [...billIds, ...(await findDoublePaidBillIds(payload))],
       { actor: describeActor(user), verb: 'zugeordnet' },
       [doc],
     );
-    for (const error of result.errors) {
-      payload.logger.warn(`Payment ${doc.transactionReference}: ${error}`);
-    }
     await queuePaymentWriteBack(payload, result.bookedIds);
+    return result.failedInvoices;
   },
 };
