@@ -324,6 +324,36 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
           guide: sectionOf('weitere', 'CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS'),
         },
         {
+          label: {
+            de: 'Dauer des Admin-Modus',
+            en: 'Length of admin mode',
+            fr: 'Durée du mode admin',
+          },
+          description: {
+            de: 'Stunden nach der Anmeldung für das Admin Panel',
+            en: 'Hours after the login for the admin panel',
+            fr: 'Heures après la connexion au panneau d’administration',
+          },
+          variables: ['ADMIN_MODE_HOURS'],
+          value: String(environmentVariables.ADMIN_MODE_HOURS),
+          guide: sectionOf('weitere', 'ADMIN_MODE_HOURS'),
+        },
+        {
+          label: {
+            de: 'Admin-Modus ohne Nutzung',
+            en: 'Admin mode without use',
+            fr: 'Mode admin sans utilisation',
+          },
+          description: {
+            de: 'Minuten, nach denen er endet',
+            en: 'Minutes after which it ends',
+            fr: 'Minutes après lesquelles il se termine',
+          },
+          variables: ['ADMIN_MODE_IDLE_MINUTES'],
+          value: String(environmentVariables.ADMIN_MODE_IDLE_MINUTES),
+          guide: sectionOf('weitere', 'ADMIN_MODE_IDLE_MINUTES'),
+        },
+        {
           label: { de: 'Support-Adresse', en: 'Support address', fr: 'Adresse du support' },
           variables: ['APP_SUPPORT_EMAIL'],
           value: environmentVariables.APP_SUPPORT_EMAIL,
