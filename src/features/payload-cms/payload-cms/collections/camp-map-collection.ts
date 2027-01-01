@@ -386,9 +386,9 @@ export const CampMapAnnotationsCollection: CollectionConfig = {
               defaultValue: false,
               admin: {
                 description: {
-                  en: 'If checked, this annotation will not be shown on the main map, but can still be linked to from schedules.',
-                  de: 'Wenn aktiviert, wird diese Markierung nicht auf der Hauptkarte angezeigt, kann aber trotzdem aus dem Programm verlinkt werden.',
-                  fr: 'Si coché, cette annotation ne sera pas affichée sur la carte principale, mais peut toujours être liée depuis les programmes.',
+                  en: 'If checked, this annotation will not be shown on the main map, but programme blocks and shifts can still link to it.',
+                  de: 'Wenn aktiviert, wird diese Markierung nicht auf der Hauptkarte angezeigt, kann aber trotzdem aus Programmblöcken und Schichteinsätzen verlinkt werden.',
+                  fr: 'Si coché, cette annotation ne sera pas affichée sur la carte principale, mais les blocs du programme et les services peuvent toujours y renvoyer.',
                 },
               },
             },
