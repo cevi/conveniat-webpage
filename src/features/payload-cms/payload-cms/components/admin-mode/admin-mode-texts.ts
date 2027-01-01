@@ -1,15 +1,15 @@
 import type { StaticTranslationString } from '@/types/types';
 
 export const startAdminModeText: StaticTranslationString = {
-  de: 'Admin-Modus starten',
-  en: 'Start admin mode',
-  fr: 'Démarrer le mode admin',
+  de: 'Admin-Sitzung starten',
+  en: 'Start admin session',
+  fr: 'Démarrer la session admin',
 };
 
 export const endAdminModeText: StaticTranslationString = {
-  de: 'Admin-Modus beenden',
-  en: 'End admin mode',
-  fr: 'Terminer le mode admin',
+  de: 'Admin-Sitzung beenden',
+  en: 'End admin session',
+  fr: 'Terminer la session admin',
 };
 
 /** Under the button on the login page and on the page that asks for admin mode. */
@@ -17,34 +17,34 @@ export const adminModeExplanation = (
   hours: number,
   idleMinutes: number,
 ): StaticTranslationString => ({
-  de: `Du meldest dich dafür mit deinem Cevi.DB-Passwort an. Der Admin-Modus endet nach ${hours} Stunden, oder wenn du ihn ${idleMinutes} Minuten nicht verwendest.`,
-  en: `You log in with your Cevi.DB password for it. Admin mode ends after ${hours} hours, or when you do not use it for ${idleMinutes} minutes.`,
-  fr: `Tu te connectes pour cela avec ton mot de passe Cevi.DB. Le mode admin se termine après ${hours} heures, ou si tu ne l’utilises pas pendant ${idleMinutes} minutes.`,
+  de: `Du meldest dich dafür mit deinem Cevi.DB-Account an. Die Admin-Sitzung endet spätestens nach ${hours} Stunden, oder schon früher, wenn du das Adminpanel ${idleMinutes} Minuten nicht verwendest. In der App bleibst du angemeldet.`,
+  en: `You log in with your Cevi.DB account for it. The admin session ends after ${hours} hours at the latest, or earlier when you do not use the admin panel for ${idleMinutes} minutes. You stay logged in to the app.`,
+  fr: `Tu te connectes pour cela avec ton compte Cevi.DB. La session admin se termine au plus tard après ${hours} heures, ou plus tôt si tu n’utilises pas le panneau d’administration pendant ${idleMinutes} minutes. Tu restes connecté·e à l’app.`,
 });
 
 export const adminModeNeededTitle: StaticTranslationString = {
-  de: 'Admin-Modus nötig',
-  en: 'Admin mode needed',
-  fr: 'Mode admin nécessaire',
+  de: 'Admin-Sitzung nötig',
+  en: 'Admin session needed',
+  fr: 'Session admin nécessaire',
 };
 
 export const adminModeNeededText: StaticTranslationString = {
-  de: 'Das Adminpanel öffnet sich nur im Admin-Modus. In der App bist du weiterhin angemeldet.',
-  en: 'The admin panel opens in admin mode only. You stay logged in to the app.',
-  fr: 'Le panneau d’administration ne s’ouvre qu’en mode admin. Tu restes connecté·e à l’app.',
+  de: 'Das Adminpanel öffnet sich nur mit einer Admin-Sitzung.',
+  en: 'The admin panel opens with an admin session only.',
+  fr: 'Le panneau d’administration ne s’ouvre qu’avec une session admin.',
 };
 
 /** The banner above every page of the admin panel. */
 export const adminModeUntilText = (time: string): StaticTranslationString => ({
-  de: `Admin-Modus bis ${time}`,
-  en: `Admin mode until ${time}`,
-  fr: `Mode admin jusqu’à ${time}`,
+  de: `Admin-Sitzung bis ${time}`,
+  en: `Admin session until ${time}`,
+  fr: `Session admin jusqu’à ${time}`,
 });
 
 export const couldNotEndAdminModeText: StaticTranslationString = {
-  de: 'Der Admin-Modus konnte nicht beendet werden. Versuche es nochmals.',
-  en: 'Admin mode could not be ended. Please try again.',
-  fr: 'Le mode admin n’a pas pu être terminé. Réessaie.',
+  de: 'Die Admin-Sitzung konnte nicht beendet werden. Versuche es nochmals.',
+  en: 'The admin session could not be ended. Please try again.',
+  fr: 'La session admin n’a pas pu être terminée. Réessaie.',
 };
 
 export const openInBrowserText: StaticTranslationString = {

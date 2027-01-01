@@ -115,13 +115,13 @@ apart by time and by Tempo only.
 
 The Auth.js session lasts for days and serves the app; admin mode is a second session on the
 server for the office work (`src/features/next-auth/admin-mode`). Only a Cevi.DB login that the
-admin panel asked for starts it: "Admin-Modus starten" posts to `/api/auth/admin-mode`, which keeps
+admin panel asked for starts it: "Admin-Sitzung starten" posts to `/api/auth/admin-mode`, which keeps
 a one-time request in Redis and a cookie for five minutes, and sends the login with
 `prompt=login`, so Cevi.DB asks for the password. The callback opens a row of `AdminSession` in
 Postgres and puts its id into the new token (`admin_session_id`); a fresh browser needs that one
 login only. Cevi.DB sends no `auth_time`, so the fresh password cannot be proven, only asked for.
 Admin mode lasts `ADMIN_MODE_HOURS` (8) and ends after `ADMIN_MODE_IDLE_MINUTES` (60) without a
-request, with "Admin-Modus beenden", the logout, a report, or when Cevi.DB gives no role of the
+request, with "Admin-Sitzung beenden", the logout, a report, or when Cevi.DB gives no role of the
 admin panel any more. Every request with the id reads the row from Redis, Postgres when Redis does
 not have it, and counts as without admin mode when neither answers. A use from another country than
 the login is an entry and an alert to the full admins, and the session goes on. Ended rows are
