@@ -259,7 +259,8 @@ export const MessageList: React.FC<{
           </div>
         )}
         {!isThread && <div className="flex-1" />}
-        <div className={cn('px-2', isThread ? 'py-1' : 'py-4')}>
+        {/* the messages lay out by the width of this column, which is narrow beside a thread */}
+        <div className={cn('@container px-2', isThread ? 'py-1' : 'py-4')}>
           {/* Load more sentinel */}
           <div ref={topSentinelReference} className="h-1 w-full opacity-0" aria-hidden="true" />
 
