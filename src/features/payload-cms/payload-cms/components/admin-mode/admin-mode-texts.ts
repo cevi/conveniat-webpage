@@ -1,15 +1,15 @@
 import type { StaticTranslationString } from '@/types/types';
 
 export const startAdminModeText: StaticTranslationString = {
-  de: 'Admin-Sitzung starten',
-  en: 'Start admin session',
-  fr: 'Démarrer la session admin',
+  de: 'Admin-Login starten',
+  en: 'Start admin login',
+  fr: 'Démarrer la connexion admin',
 };
 
 export const endAdminModeText: StaticTranslationString = {
-  de: 'Admin-Sitzung beenden',
-  en: 'End admin session',
-  fr: 'Terminer la session admin',
+  de: 'Admin-Login beenden',
+  en: 'End admin login',
+  fr: 'Terminer la connexion admin',
 };
 
 /** Under the button on the login page and on the page that asks for admin mode. */
@@ -17,34 +17,34 @@ export const adminModeExplanation = (
   hours: number,
   idleMinutes: number,
 ): StaticTranslationString => ({
-  de: `Du meldest dich dafür mit deinem Cevi.DB-Account an. Die Admin-Sitzung endet spätestens nach ${hours} Stunden, oder schon früher, wenn du das Adminpanel ${idleMinutes} Minuten nicht verwendest. In der App bleibst du angemeldet.`,
-  en: `You log in with your Cevi.DB account for it. The admin session ends after ${hours} hours at the latest, or earlier when you do not use the admin panel for ${idleMinutes} minutes. You stay logged in to the app.`,
-  fr: `Tu te connectes pour cela avec ton compte Cevi.DB. La session admin se termine au plus tard après ${hours} heures, ou plus tôt si tu n’utilises pas le panneau d’administration pendant ${idleMinutes} minutes. Tu restes connecté·e à l’app.`,
+  de: `Du meldest dich dafür mit deinem Cevi.DB-Account an. Der Admin-Login endet spätestens nach ${hours} Stunden, oder schon früher, wenn du das Adminpanel ${idleMinutes} Minuten nicht verwendest. In der App bleibst du angemeldet.`,
+  en: `You log in with your Cevi.DB account for it. The admin login ends after ${hours} hours at the latest, or earlier when you do not use the admin panel for ${idleMinutes} minutes. You stay logged in to the app.`,
+  fr: `Tu te connectes pour cela avec ton compte Cevi.DB. La connexion admin se termine au plus tard après ${hours} heures, ou plus tôt si tu n’utilises pas le panneau d’administration pendant ${idleMinutes} minutes. Tu restes connecté·e à l’app.`,
 });
 
 export const adminModeNeededTitle: StaticTranslationString = {
-  de: 'Admin-Sitzung nötig',
-  en: 'Admin session needed',
-  fr: 'Session admin nécessaire',
+  de: 'Admin-Login nötig',
+  en: 'Admin login needed',
+  fr: 'Connexion admin nécessaire',
 };
 
 export const adminModeNeededText: StaticTranslationString = {
-  de: 'Das Adminpanel öffnet sich nur mit einer Admin-Sitzung.',
-  en: 'The admin panel opens with an admin session only.',
-  fr: 'Le panneau d’administration ne s’ouvre qu’avec une session admin.',
+  de: 'Das Adminpanel öffnet sich nur mit einem Admin-Login.',
+  en: 'The admin panel opens with an admin login only.',
+  fr: 'Le panneau d’administration ne s’ouvre qu’avec une connexion admin.',
 };
 
 /** The banner above every page of the admin panel. */
 export const adminModeUntilText = (time: string): StaticTranslationString => ({
-  de: `Admin-Sitzung bis ${time}`,
-  en: `Admin session until ${time}`,
-  fr: `Session admin jusqu’à ${time}`,
+  de: `Als Admin angemeldet bis ${time}`,
+  en: `Logged in as admin until ${time}`,
+  fr: `Connecté·e comme admin jusqu’à ${time}`,
 });
 
 export const couldNotEndAdminModeText: StaticTranslationString = {
-  de: 'Die Admin-Sitzung konnte nicht beendet werden. Versuche es nochmals.',
-  en: 'The admin session could not be ended. Please try again.',
-  fr: 'La session admin n’a pas pu être terminée. Réessaie.',
+  de: 'Der Admin-Login konnte nicht beendet werden. Versuche es nochmals.',
+  en: 'The admin login could not be ended. Please try again.',
+  fr: 'La connexion admin n’a pas pu être terminée. Réessaie.',
 };
 
 export const openInBrowserText: StaticTranslationString = {
@@ -54,27 +54,27 @@ export const openInBrowserText: StaticTranslationString = {
 };
 
 export const adminSessionsTitle: StaticTranslationString = {
-  de: 'Admin-Sitzungen',
-  en: 'Admin sessions',
-  fr: 'Sessions admin',
+  de: 'Offene Admin-Logins',
+  en: 'Open admin logins',
+  fr: 'Connexions admin ouvertes',
 };
 
 export const adminSessionsIntro: StaticTranslationString = {
-  de: 'Jede Sitzung hat mit einer eigenen Anmeldung bei der Cevi.DB begonnen. Beende eine, die du nicht kennst oder nicht mehr brauchst: sie verliert ihre Rechte sofort, die Anmeldung in der App bleibt.',
-  en: 'Each session began with a Cevi.DB login of its own. End one you do not recognise or no longer need: it loses its rights at once, the login to the app stays.',
-  fr: 'Chaque session a commencé par sa propre connexion à Cevi.DB. Termine celle que tu ne reconnais pas ou dont tu n’as plus besoin : elle perd ses droits tout de suite, la connexion à l’app reste.',
+  de: 'Jeder Admin-Login hat mit einer eigenen Anmeldung bei der Cevi.DB begonnen. Beende einen, den du nicht kennst oder nicht mehr brauchst: er verliert seine Rechte sofort, die Anmeldung in der App bleibt.',
+  en: 'Each admin login began with a Cevi.DB login of its own. End one you do not recognise or no longer need: it loses its rights at once, the login to the app stays.',
+  fr: 'Chaque connexion admin a commencé par sa propre connexion à Cevi.DB. Termine celle que tu ne reconnais pas ou dont tu n’as plus besoin : elle perd ses droits tout de suite, la connexion à l’app reste.',
 };
 
 export const allAdminSessionsIntro: StaticTranslationString = {
-  de: 'Als Full Admin siehst du die offenen Sitzungen aller. Beendest du die Sitzung einer anderen Person, steht dein Name im Protokoll.',
-  en: 'As a full admin you see everybody’s open sessions. If you end somebody else’s session, the audit log names you.',
-  fr: 'En tant que full admin, tu vois les sessions ouvertes de tout le monde. Si tu termines la session d’une autre personne, le journal d’audit indique ton nom.',
+  de: 'Als Full Admin siehst du die offenen Admin-Logins aller. Beendest du den Admin-Login einer anderen Person, steht dein Name im Protokoll.',
+  en: 'As a full admin you see everybody’s open admin logins. If you end somebody else’s admin login, the audit log names you.',
+  fr: 'En tant que full admin, tu vois les connexions admin ouvertes de tout le monde. Si tu termines la connexion admin d’une autre personne, le journal d’audit indique ton nom.',
 };
 
 export const noAdminSessionsText: StaticTranslationString = {
-  de: 'Keine offene Sitzung.',
-  en: 'No open session.',
-  fr: 'Aucune session ouverte.',
+  de: 'Kein offener Admin-Login.',
+  en: 'No open admin login.',
+  fr: 'Aucune connexion admin ouverte.',
 };
 
 export const adminSessionColumns: Record<
@@ -90,9 +90,9 @@ export const adminSessionColumns: Record<
 };
 
 export const thisSessionText: StaticTranslationString = {
-  de: 'Diese Sitzung',
-  en: 'This session',
-  fr: 'Cette session',
+  de: 'Dieser Login',
+  en: 'This login',
+  fr: 'Cette connexion',
 };
 
 export const endAdminSessionText: StaticTranslationString = {
@@ -102,15 +102,15 @@ export const endAdminSessionText: StaticTranslationString = {
 };
 
 export const couldNotEndAdminSessionText: StaticTranslationString = {
-  de: 'Die Sitzung konnte nicht beendet werden. Versuche es nochmals.',
-  en: 'The session could not be ended. Please try again.',
-  fr: 'La session n’a pas pu être terminée. Réessaie.',
+  de: 'Der Admin-Login konnte nicht beendet werden. Versuche es nochmals.',
+  en: 'The admin login could not be ended. Please try again.',
+  fr: 'La connexion admin n’a pas pu être terminée. Réessaie.',
 };
 
 export const showAdminSessionsText: StaticTranslationString = {
-  de: 'Sitzungen',
-  en: 'Sessions',
-  fr: 'Sessions',
+  de: 'Alle Admin-Logins',
+  en: 'All admin logins',
+  fr: 'Toutes les connexions admin',
 };
 
 /** To somebody signed in with an account that has no role of the admin panel. */

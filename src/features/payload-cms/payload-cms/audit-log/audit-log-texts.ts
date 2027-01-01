@@ -181,19 +181,19 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     fr: 'Session révoquée',
   },
   'admin-mode-started': {
-    de: 'Admin-Sitzung gestartet',
-    en: 'Admin session started',
-    fr: 'Session admin démarrée',
+    de: 'Admin-Login gestartet',
+    en: 'Admin login started',
+    fr: 'Connexion admin démarrée',
   },
   'admin-mode-ended': {
-    de: 'Admin-Sitzung beendet',
-    en: 'Admin session ended',
-    fr: 'Session admin terminée',
+    de: 'Admin-Login beendet',
+    en: 'Admin login ended',
+    fr: 'Connexion admin terminée',
   },
   'admin-mode-country-changed': {
-    de: 'Admin-Sitzung aus einem anderen Land verwendet',
-    en: 'Admin session used from another country',
-    fr: 'Session admin utilisée depuis un autre pays',
+    de: 'Admin-Login aus einem anderen Land verwendet',
+    en: 'Admin login used from another country',
+    fr: 'Connexion admin utilisée depuis un autre pays',
   },
 };
 
