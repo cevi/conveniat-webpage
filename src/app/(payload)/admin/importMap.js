@@ -37,12 +37,12 @@ import { default as default_ad2ab9e4ee1f1c863c85f67238030f8f } from '@/features/
 import { default as default_53541964f1f77ac699f302d7a3bb4c1b } from '@/features/payload-cms/payload-cms/views/version-preview-view'
 import { VersionCompareTabs as VersionCompareTabs_5ed5c47b0d664851b63616b8c0d2cd6a } from '@/features/payload-cms/payload-cms/components/version-compare/version-compare-tabs'
 import { default as default_053a35f396246b47bb9b07bfa72ecc48 } from '@/features/payload-cms/payload-cms/views/version-history-view'
+import { FolderTableCell as FolderTableCell_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
+import { FolderField as FolderField_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { DocumentDownloadsField as DocumentDownloadsField_9005a834a54ba1652a3f047bde98f7eb } from '@/features/payload-cms/payload-cms/components/document-downloads'
 import { DocumentDownloadsCell as DocumentDownloadsCell_9005a834a54ba1652a3f047bde98f7eb } from '@/features/payload-cms/payload-cms/components/document-downloads'
 import { DocumentUsageField as DocumentUsageField_f47b3a62171ac873c428999a5b0d9583 } from '@/features/payload-cms/payload-cms/components/document-usage'
 import { DocumentUsageCell as DocumentUsageCell_f47b3a62171ac873c428999a5b0d9583 } from '@/features/payload-cms/payload-cms/components/document-usage'
-import { FolderTableCell as FolderTableCell_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
-import { FolderField as FolderField_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { DocumentUsageFilter as DocumentUsageFilter_681da369ca73cb04d87ca9256f8f38db } from '@/features/payload-cms/payload-cms/components/document-usage-filter'
 import { CeviGroupPicker as CeviGroupPicker_284df5311270166d7e64a0e780f6a244 } from '@/features/payload-cms/payload-cms/components/chat-channel/cevi-group-picker'
 import { CeviGroupRowLabel as CeviGroupRowLabel_33b19abb2f046c4eafe465547a5eff27 } from '@/features/payload-cms/payload-cms/components/chat-channel/cevi-group-row-label'
@@ -225,12 +225,12 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/views/version-preview-view#default": default_53541964f1f77ac699f302d7a3bb4c1b,
   "@/features/payload-cms/payload-cms/components/version-compare/version-compare-tabs#VersionCompareTabs": VersionCompareTabs_5ed5c47b0d664851b63616b8c0d2cd6a,
   "@/features/payload-cms/payload-cms/views/version-history-view#default": default_053a35f396246b47bb9b07bfa72ecc48,
+  "@payloadcms/next/rsc#FolderTableCell": FolderTableCell_f9c02e79a4aed9a3924487c0cd4cafb1,
+  "@payloadcms/next/rsc#FolderField": FolderField_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@/features/payload-cms/payload-cms/components/document-downloads#DocumentDownloadsField": DocumentDownloadsField_9005a834a54ba1652a3f047bde98f7eb,
   "@/features/payload-cms/payload-cms/components/document-downloads#DocumentDownloadsCell": DocumentDownloadsCell_9005a834a54ba1652a3f047bde98f7eb,
   "@/features/payload-cms/payload-cms/components/document-usage#DocumentUsageField": DocumentUsageField_f47b3a62171ac873c428999a5b0d9583,
   "@/features/payload-cms/payload-cms/components/document-usage#DocumentUsageCell": DocumentUsageCell_f47b3a62171ac873c428999a5b0d9583,
-  "@payloadcms/next/rsc#FolderTableCell": FolderTableCell_f9c02e79a4aed9a3924487c0cd4cafb1,
-  "@payloadcms/next/rsc#FolderField": FolderField_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@/features/payload-cms/payload-cms/components/document-usage-filter#DocumentUsageFilter": DocumentUsageFilter_681da369ca73cb04d87ca9256f8f38db,
   "@/features/payload-cms/payload-cms/components/chat-channel/cevi-group-picker#CeviGroupPicker": CeviGroupPicker_284df5311270166d7e64a0e780f6a244,
   "@/features/payload-cms/payload-cms/components/chat-channel/cevi-group-row-label#CeviGroupRowLabel": CeviGroupRowLabel_33b19abb2f046c4eafe465547a5eff27,

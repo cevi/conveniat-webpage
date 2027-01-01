@@ -150,7 +150,7 @@ export interface Config {
       submissions: 'form-submissions';
     };
     'payload-folders': {
-      documentsAndFolders: 'payload-folders' | 'documents';
+      documentsAndFolders: 'payload-folders' | 'images' | 'documents';
     };
   };
   collectionsSelect: {
@@ -960,6 +960,7 @@ export interface Image {
   internalDescription?: string | null;
   lastEditedByUser?: (string | null) | User;
   _objectKey?: string | null;
+  folder?: (string | null) | FolderInterface;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -989,6 +990,106 @@ export interface Image {
       filename?: string | null;
     };
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payload-folders".
+ */
+export interface FolderInterface {
+  id: string;
+  name: string;
+  folder?: (string | null) | FolderInterface;
+  documentsAndFolders?: {
+    docs?: (
+      | {
+          relationTo?: 'payload-folders';
+          value: string | FolderInterface;
+        }
+      | {
+          relationTo?: 'images';
+          value: string | Image;
+        }
+      | {
+          relationTo?: 'documents';
+          value: string | Document;
+        }
+    )[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  folderType?: ('images' | 'documents')[] | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "documents".
+ */
+export interface Document {
+  id: string;
+  /**
+   * Shown to visitors instead of the file name. Leave empty to show the file name.
+   */
+  title?: string | null;
+  /**
+   * Example: for the newsletter
+   */
+  internalDescription?: string | null;
+  pdfThumbnailUrl?: string | null;
+  pdfPages?:
+    | {
+        text?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  pdfPagesSource?: string | null;
+  permissions?: (string | null) | Permission;
+  lastEditedByUser?: (string | null) | User;
+  _objectKey?: string | null;
+  folder?: (string | null) | FolderInterface;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "permissions".
+ */
+export interface Permission {
+  id: string;
+  /**
+   * The name of the permission.
+   */
+  permissionName: string;
+  /**
+   * List of Groups in Cevi.DB for this permission. Disables the special permissions section.
+   */
+  permissions?:
+    | {
+        group_id: number;
+        note?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * These permissions are special and disable group checking for Cevi.DB groups.
+   */
+  special_permissions?: {
+    public?: boolean | null;
+    logged_in?: boolean | null;
+  };
+  lastEditedByUser?: (string | null) | User;
+  updatedAt: string;
+  createdAt: string;
+  deletedAt?: string | null;
 }
 /**
  * Functions in the camp organisation, synced every night from the leaders of the Cevi.DB groups. Set the label and the order here; who holds a function is changed in Cevi.DB.
@@ -1031,38 +1132,6 @@ export interface PresenceLog {
   timestamp: string;
   updatedAt: string;
   createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "permissions".
- */
-export interface Permission {
-  id: string;
-  /**
-   * The name of the permission.
-   */
-  permissionName: string;
-  /**
-   * List of Groups in Cevi.DB for this permission. Disables the special permissions section.
-   */
-  permissions?:
-    | {
-        group_id: number;
-        note?: string | null;
-        id?: string | null;
-      }[]
-    | null;
-  /**
-   * These permissions are special and disable group checking for Cevi.DB groups.
-   */
-  special_permissions?: {
-    public?: boolean | null;
-    logged_in?: boolean | null;
-  };
-  lastEditedByUser?: (string | null) | User;
-  updatedAt: string;
-  createdAt: string;
-  deletedAt?: string | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1186,70 +1255,6 @@ export interface MediaTextBlock {
   id?: string | null;
   blockName?: string | null;
   blockType: 'mediaText';
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "documents".
- */
-export interface Document {
-  id: string;
-  /**
-   * Shown to visitors instead of the file name. Leave empty to show the file name.
-   */
-  title?: string | null;
-  /**
-   * Example: for the newsletter
-   */
-  internalDescription?: string | null;
-  pdfThumbnailUrl?: string | null;
-  pdfPages?:
-    | {
-        text?: string | null;
-        id?: string | null;
-      }[]
-    | null;
-  pdfPagesSource?: string | null;
-  permissions?: (string | null) | Permission;
-  lastEditedByUser?: (string | null) | User;
-  _objectKey?: string | null;
-  folder?: (string | null) | FolderInterface;
-  updatedAt: string;
-  createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "payload-folders".
- */
-export interface FolderInterface {
-  id: string;
-  name: string;
-  folder?: (string | null) | FolderInterface;
-  documentsAndFolders?: {
-    docs?: (
-      | {
-          relationTo?: 'payload-folders';
-          value: string | FolderInterface;
-        }
-      | {
-          relationTo?: 'documents';
-          value: string | Document;
-        }
-    )[];
-    hasNextPage?: boolean;
-    totalDocs?: number;
-  };
-  folderType?: 'documents'[] | null;
-  updatedAt: string;
-  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -7985,6 +7990,7 @@ export interface ImagesSelect<T extends boolean = true> {
   internalDescription?: T;
   lastEditedByUser?: T;
   _objectKey?: T;
+  folder?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
