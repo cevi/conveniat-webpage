@@ -41,6 +41,15 @@ export const environmentVariables = createEnv({
     HITOBITO_BASE_URL: z.url(),
     HITOBITO_FORWARD_URL: z.url(),
     API_TOKEN: z.string().default(''),
+    /**
+     * The Cevi.DB layer the API token was made for, whose people it may all see. Required with an
+     * API token: Cevi.DB shortens the list of any other group without saying so, and without this
+     * the sync of the rights and of the Adressverwalter stops with an error.
+     */
+    CEVIDB_TOKEN_LAYER_ID: z
+      .string()
+      .regex(/^\d{0,6}$/)
+      .default(''),
     // Destructive: resets every participant to `new` and overwrites their PDFs and
     // invoice numbers. Off unless a deployment opts in explicitly.
     BILLING_ALLOW_REGENERATE_ALL: z

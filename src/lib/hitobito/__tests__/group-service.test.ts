@@ -99,55 +99,177 @@ describe('GroupService.listPeopleWithRole across pages', () => {
   });
 });
 
-/** A Cevi.DB client whose `people.json` answers with a status and whose roles API has pages. */
-const clientWithRoles = (status: number, pages: unknown[]): HitobitoClient => {
+const TOKEN_LAYER_ID = '4000';
+
+/** The answer of `/api/groups/:id`; the id is a string there, the layer a number. */
+const groupInLayer = (layerGroupId: unknown, id = '5001'): unknown => ({
+  data: { id, type: 'groups', attributes: { name: 'Gruppe', layer_group_id: layerGroupId } },
+});
+
+/**
+ * A Cevi.DB client whose JSON:API gives the answers in turn, the group first and then the pages
+ * of its roles. An `Error` stands for an answer that is not a 200.
+ */
+const clientAnswering = (
+  answers: unknown[],
+  tokenLayerId = TOKEN_LAYER_ID,
+): { client: HitobitoClient; apiRequest: jest.Mock; frontendRequest: jest.Mock } => {
   const apiRequest = jest.fn();
-  for (const page of pages) apiRequest.mockResolvedValueOnce(page);
-  return {
-    config: { apiToken: 'token', baseUrl: 'https://db.cevi.ch' },
-    getFrontendHeaders: (): Record<string, string> => ({}),
-    frontendRequest: jest
-      .fn()
-      .mockResolvedValue({ response: { ok: status === 200, status }, body: '{}' }),
+  for (const answer of answers) {
+    if (answer instanceof Error) apiRequest.mockRejectedValueOnce(answer);
+    else apiRequest.mockResolvedValueOnce(answer);
+  }
+  const frontendRequest = jest.fn();
+  const client = {
+    config: { apiToken: 'token', baseUrl: 'https://db.cevi.ch', tokenLayerId },
     apiRequest,
+    frontendRequest,
   } as unknown as HitobitoClient;
+  return { client, apiRequest, frontendRequest };
 };
 
-const roleResource = (personId: number, groupId = 5001): unknown => ({
-  attributes: { person_id: personId, group_id: groupId, name: 'Externe/-r', type: 'Externer' },
+const ROLE_CLASS = 'Group::MitgliederorganisationExterne::Adressverwalter';
+
+const roleResource = (personId: number, groupId = 5001, type = ROLE_CLASS): unknown => ({
+  attributes: { person_id: personId, group_id: groupId, name: 'Adressverwalter/-in', type },
+});
+
+const personResource = (id: number, attributes: Record<string, unknown> = {}): unknown => ({
+  id: String(id),
+  type: 'people',
+  attributes: { email: `person${String(id)}@example.com`, ...attributes },
+});
+
+/** Both reads of `/api/roles`, which must refuse the same answers. */
+const READS: [string, (groups: GroupService) => Promise<unknown>][] = [
+  ['listRoles', (groups): Promise<unknown> => groups.listRoles('5001')],
+  ['listRoleHolders', (groups): Promise<unknown> => groups.listRoleHolders('5001', ROLE_CLASS)],
+];
+
+describe.each(READS)('GroupService.%s refusing what it cannot trust', (_name, read) => {
+  it.each([
+    ['an outage', new Error('API GET failed: 502')],
+    ['an empty answer', {}],
+    ['a group without a layer', groupInLayer(null)],
+    ['another group', groupInLayer(4000, '6001')],
+  ])('throws when the layer check meets %s, and reads no roles', async (_case, answer) => {
+    const { client, apiRequest } = clientAnswering([answer, { data: [] }]);
+
+    await expect(read(new GroupService(client))).rejects.toThrow();
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws without a configured layer', async () => {
+    const { client, apiRequest } = clientAnswering([groupInLayer(4000)], '');
+
+    await expect(read(new GroupService(client))).rejects.toThrow('CEVIDB_TOKEN_LAYER_ID');
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an outage', new Error('API GET failed: 502')],
+    ['another shape', {}],
+    ['roles of another group', { data: [roleResource(11, 6001)], included: [personResource(11)] }],
+  ])('throws when the roles are %s, also on a later page', async (_case, answer) => {
+    const firstPage = {
+      data: [roleResource(12)],
+      included: [personResource(12)],
+      links: { next: '/api/roles?page=2' },
+    };
+
+    await expect(
+      read(new GroupService(clientAnswering([groupInLayer(4000), answer]).client)),
+    ).rejects.toThrow();
+    await expect(
+      read(new GroupService(clientAnswering([groupInLayer(4000), firstPage, answer]).client)),
+    ).rejects.toThrow();
+  });
 });
 
 describe('GroupService.listRoles', () => {
-  it('reads the roles of every page', async () => {
-    const client = clientWithRoles(200, [
+  it('reads the roles of every page, with the API token alone', async () => {
+    const { client, apiRequest, frontendRequest } = clientAnswering([
+      groupInLayer(4000),
       { data: [roleResource(11)], links: { next: '/api/roles?page=2' } },
-      { data: [roleResource(12)], links: {} },
+      { data: [roleResource(12), roleResource(12, 5001, 'Externer')], links: {} },
     ]);
 
     await expect(new GroupService(client).listRoles('5001')).resolves.toEqual([
-      { personId: 11, roleName: 'Externe/-r', roleClass: 'Externer' },
-      { personId: 12, roleName: 'Externe/-r', roleClass: 'Externer' },
+      { personId: 11, roleName: 'Adressverwalter/-in', roleClass: ROLE_CLASS },
+      { personId: 12, roleName: 'Adressverwalter/-in', roleClass: ROLE_CLASS },
+      { personId: 12, roleName: 'Adressverwalter/-in', roleClass: 'Externer' },
     ]);
+    expect(apiRequest).toHaveBeenLastCalledWith('GET', '/api/roles?page=2', {});
+    expect(frontendRequest).not.toHaveBeenCalled();
   });
 
   it('knows no roles of a group the token may not see in full', async () => {
     // the roles API would answer with the few people the token happens to see
-    const client = clientWithRoles(403, [{ data: [roleResource(11)] }]);
+    const { client } = clientAnswering([groupInLayer(1), { data: [roleResource(11)] }]);
 
     await expect(new GroupService(client).listRoles('5001')).resolves.toBeUndefined();
   });
+});
 
-  it('throws on an outage, another shape or roles of another group', async () => {
-    await expect(new GroupService(clientWithRoles(502, [])).listRoles('5001')).rejects.toThrow(
-      '502',
+describe('GroupService.listRoleHolders', () => {
+  it('lists each person of every page once, with what Cevi.DB has of them', async () => {
+    const { client, frontendRequest } = clientAnswering([
+      groupInLayer(4000),
+      {
+        data: [roleResource(11), roleResource(12)],
+        included: [
+          personResource(11, {
+            email: ' Anna@Example.com ',
+            first_name: 'Anna',
+            last_name: 'Muster',
+            nickname: 'Flink',
+            picture: 'https://db.cevi.ch/profile.png',
+          }),
+          personResource(12, { email: null }),
+        ],
+        links: { next: '/api/roles?page=2' },
+      },
+      {
+        data: [roleResource(11), roleResource(13)],
+        included: [11, 13].map((id) => personResource(id)),
+      },
+    ]);
+
+    const holders = await new GroupService(client).listRoleHolders('5001', ROLE_CLASS);
+
+    expect(holders.map(({ personId }) => personId)).toEqual(['11', '12', '13']);
+    expect(holders[1]).toEqual({
+      personId: '12',
+      email: '',
+      firstName: '',
+      lastName: '',
+      nickname: '',
+      picture: '',
+    });
+    expect(frontendRequest).not.toHaveBeenCalled();
+  });
+
+  it('throws for a group the token may not see in full, instead of a shorter list', async () => {
+    const { client, apiRequest } = clientAnswering([
+      groupInLayer(1),
+      { data: [roleResource(11)], included: [personResource(11)] },
+    ]);
+
+    await expect(new GroupService(client).listRoleHolders('5001', ROLE_CLASS)).rejects.toThrow(
+      'may not see all people',
     );
-    await expect(new GroupService(clientWithRoles(200, [{}])).listRoles('5001')).rejects.toThrow(
-      'unexpected shape',
-    );
-    await expect(
-      new GroupService(clientWithRoles(200, [{ data: [roleResource(11, 6001)] }])).listRoles(
-        '5001',
-      ),
-    ).rejects.toThrow('unexpected shape');
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['without its person', { data: [roleResource(11)], included: [personResource(12)] }],
+    [
+      'of another type',
+      { data: [roleResource(11, 5001, 'Externer')], included: [personResource(11)] },
+    ],
+  ])('throws on a role %s', async (_case, page) => {
+    const { client } = clientAnswering([groupInLayer(4000), page]);
+
+    await expect(new GroupService(client).listRoleHolders('5001', ROLE_CLASS)).rejects.toThrow();
   });
 });
