@@ -1,5 +1,5 @@
-import type { FeatureFlagKey } from '@/lib/feature-flags';
-import { featureFlagNames, featureFlags, type FeatureFlagName } from '@/lib/feature-flags';
+import type { FeatureFlagKey, FeatureFlagName, FeatureFlagValues } from '@/lib/feature-flags';
+import { featureFlags, toFeatureFlagValues } from '@/lib/feature-flags';
 import { defineCounter } from '@/lib/telemetry/metrics';
 import { createLogger } from '@/utils/server-logger';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
@@ -31,8 +31,6 @@ const evaluations = defineCounter<{ flag: FeatureFlagKey; source: FeatureFlagSou
   description: 'Feature flag reads, by flag and by where the value came from',
 });
 
-type FeatureFlagValues = Record<FeatureFlagName, boolean>;
-
 interface FeatureFlagCache {
   values: FeatureFlagValues | undefined;
   /** When the latest load started, successful or not, in epoch milliseconds. */
@@ -62,14 +60,6 @@ const cache = (): FeatureFlagCache =>
     saves: 0,
   });
 
-const valuesOf = (document: Record<string, unknown>): FeatureFlagValues =>
-  Object.fromEntries(
-    featureFlagNames.map((name) => {
-      const value = document[name];
-      return [name, typeof value === 'boolean' ? value : featureFlags[name].default];
-    }),
-  ) as FeatureFlagValues;
-
 const load = async (): Promise<void> => {
   const state = cache();
   state.attemptedAt = Date.now();
@@ -82,7 +72,7 @@ const load = async (): Promise<void> => {
     const document = await payload.findGlobal({ slug: 'app-feature-flags', depth: 0 });
     // an admin saved while this load ran, and the save is newer than what the load read
     if (state.saves !== savesBefore) return;
-    state.values = valuesOf(document as unknown as Record<string, unknown>);
+    state.values = toFeatureFlagValues(document as unknown as Record<string, unknown>);
     if (state.failing) logger.info('Feature flags load again');
     state.failing = false;
   } catch (error) {
@@ -161,7 +151,7 @@ export const readFeatureFlag = async (name: FeatureFlagName): Promise<boolean> =
  */
 export const rememberSavedFeatureFlags = (document: Record<string, unknown>): void => {
   const state = cache();
-  state.values = valuesOf(document);
+  state.values = toFeatureFlagValues(document);
   state.saves += 1;
   state.attemptedAt = Date.now();
   state.failing = false;
