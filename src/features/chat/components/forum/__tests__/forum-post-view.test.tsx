@@ -288,3 +288,29 @@ describe('a problem that was just reported', () => {
     expect(confirmation()).toBeNull();
   });
 });
+
+describe('the comment marked as the answer', () => {
+  const answer = {
+    id: 'answer',
+    senderId: 'reto',
+    senderName: 'Reto',
+    messagePayload: { text: 'Beim Infozelt' },
+  };
+
+  it('stands above the other comments', async () => {
+    renderPost(post({ answerCommentId: 'answer' }), { 'chat.getMessage': () => answer });
+
+    expect(await screen.findByText('Beim Infozelt')).toBeTruthy();
+    expect(screen.getByText(/Reto/)).toBeTruthy();
+  });
+
+  it('leaves no box behind on a post that still points at it after it was deleted', async () => {
+    const { calls } = renderPost(post({ answerCommentId: 'answer' }), {
+      'chat.getMessage': () => ({ ...answer, messagePayload: {}, deletedAt: new Date() }),
+    });
+
+    await waitFor(() => expect(calls.map((call) => call.path)).toContain('chat.getMessage'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/Reto/)).toBeNull();
+  });
+});

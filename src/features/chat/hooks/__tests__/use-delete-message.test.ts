@@ -52,4 +52,20 @@ describe('applyMessageDeletion', () => {
       expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
     },
   );
+
+  it('has the forum post of a deleted comment fetched again, and no other', () => {
+    const { trpc, queryClient } = createTestTrpc();
+    const keyOf = (postId: string): ReturnType<typeof trpc.forum.getForumPost.queryKey> =>
+      trpc.forum.getForumPost.queryKey({ postId });
+    queryClient.setQueryData(keyOf('post'), { answerCommentId: 'comment' } as never);
+    queryClient.setQueryData(keyOf('other'), { answerCommentId: null } as never);
+
+    applyMessageDeletion(
+      { trpc, queryClient },
+      { chatId: 'topic', messageId: 'comment', parentId: 'post', deletedAt: new Date() },
+    );
+
+    expect(queryClient.getQueryState(keyOf('post'))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(keyOf('other'))?.isInvalidated).toBe(false);
+  });
 });

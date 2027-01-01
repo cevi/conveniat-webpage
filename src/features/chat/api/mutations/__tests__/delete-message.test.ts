@@ -4,7 +4,11 @@ import { createCallerFactory, createTRPCRouter } from '@/trpc/init';
 jest.mock('@payload-config', () => ({}), { virtual: true });
 jest.mock('payload', () => ({ getPayload: jest.fn() }));
 jest.mock('@/utils/auth', () => ({ auth: jest.fn() }));
-jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
+// reads the forum post after the commit, to find out who hears of the deletion
+jest.mock('@/lib/db/prisma', () => ({
+  __esModule: true,
+  default: { forumPost: { findUnique: jest.fn().mockResolvedValue(null) } },
+}));
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
 jest.mock('@/utils/get-locale-from-cookies', () => ({
   getLocaleFromCookies: jest.fn().mockResolvedValue('de'),
@@ -46,6 +50,7 @@ interface StoredMessage {
 let messages: StoredMessage[];
 let reactions: { messageId: string; userId: string; emoji: string }[];
 let contentChanges: number;
+let forumPosts: { messageId: string; answerMessageId: string | null }[];
 
 const seed = (
   senderId: string | null,
@@ -99,6 +104,22 @@ const prisma = {
       return Promise.resolve({ count: 1 });
     },
   },
+  forumPost: {
+    updateMany: ({
+      where,
+      data,
+    }: {
+      where: { messageId: string; answerMessageId: string };
+      data: { answerMessageId: null };
+    }): Promise<{ count: number }> => {
+      const matching = forumPosts.filter(
+        (post) =>
+          post.messageId === where.messageId && post.answerMessageId === where.answerMessageId,
+      );
+      for (const post of matching) post.answerMessageId = data.answerMessageId;
+      return Promise.resolve({ count: matching.length });
+    },
+  },
   messageReaction: {
     deleteMany: ({ where }: { where: { messageId: string } }): Promise<{ count: number }> => {
       const before = reactions.length;
@@ -130,6 +151,7 @@ beforeEach(() => {
   messages = [];
   reactions = [];
   contentChanges = 0;
+  forumPosts = [];
   mockPublish.mockClear();
 });
 
@@ -209,5 +231,22 @@ describe('deleteMessage', () => {
     });
     expect(stored(messageId)?.deletedAt).toBeNull();
     expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['opens a question again when its marked answer is deleted', true],
+    ['keeps the marked answer of a question when another comment is deleted', false],
+  ])('%s', async (_, deletesAnswer) => {
+    const postId = seed(BEN, 'TEXT_MSG', { reactedAt: null });
+    const [answerId, otherId] = [seed(ANNA), seed(ANNA)];
+    for (const message of messages.slice(1)) {
+      message.parentId = postId;
+      message.chat.type = 'FORUM';
+    }
+    forumPosts.push({ messageId: postId, answerMessageId: answerId });
+
+    await as(ANNA).deleteMessage({ messageId: deletesAnswer ? answerId : otherId });
+
+    expect(forumPosts[0]?.answerMessageId).toBe(deletesAnswer ? null : answerId);
   });
 });
