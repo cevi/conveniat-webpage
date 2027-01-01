@@ -12,6 +12,13 @@ const logger = createLogger('trpc');
 /** What only Leitende may read, and what must be gone from a phone once they sign out. */
 const NEVER_STORED_PATHS = new Set(['schedule.getLeaderNotes', 'schedule.getLeaderNotesList']);
 
+/**
+ * Calls an open app repeats on a timer, whether or not the last one failed. While the database is
+ * down, every phone on a chat screen would write an error line every 25 s, so their server faults
+ * are logged at `debug`. The span and the duration metric still count each of them as failed.
+ */
+const PERIODIC_PATHS = new Set(['chat.onlinePing']);
+
 const handleTrpcRequest = (request: Request): Promise<Response> =>
   fetchRequestHandler({
     endpoint: '/api/trpc',
@@ -71,7 +78,8 @@ const handleTrpcRequest = (request: Request): Promise<Response> =>
       // carries chat message bodies on other paths. The logger flattens the `Error` and the OTel
       // destination attaches the trace id of the span the procedure ran in, so the failing line
       // in Loki links straight to the trace.
-      logger.error('procedure failed', {
+      const level = path !== undefined && PERIODIC_PATHS.has(path) ? 'debug' : 'error';
+      logger[level]('procedure failed', {
         'trpc.path': path,
         'trpc.code': error.code,
         error,
