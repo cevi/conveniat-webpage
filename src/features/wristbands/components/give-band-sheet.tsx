@@ -3,7 +3,9 @@
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/buttons/button';
 import { personDetails } from '@/features/wristbands/components/band-labels';
+import { NfcOffStage } from '@/features/wristbands/components/nfc-off-stage';
 import { ScanNoticeBox } from '@/features/wristbands/components/scan-notice-box';
+import { Circle, StageText } from '@/features/wristbands/components/scan-stage';
 import type { GiveStep } from '@/features/wristbands/hooks/use-give-band';
 import { useGiveBand } from '@/features/wristbands/hooks/use-give-band';
 import { useNativeNfcAvailable } from '@/features/wristbands/hooks/use-native-nfc-available';
@@ -86,28 +88,9 @@ const useBandTapsStayOneSheet = (open: boolean, onClose: () => void): OfferTake 
 };
 
 const CancelButton: React.FC<{ locale: Locale; onClose: () => void }> = ({ locale, onClose }) => (
-  <Button variant="quiet" size="touch" className="mt-6 w-full" onClick={onClose}>
+  <Button variant="quiet" size="touch" className="w-full" onClick={onClose}>
     {translate('cancel', locale)}
   </Button>
-);
-
-const Circle: React.FC<{ tone: 'scan' | 'done'; pulse?: boolean; children: React.ReactNode }> = ({
-  tone,
-  pulse = false,
-  children,
-}) => (
-  <div
-    className={cn(
-      'mx-auto my-6 grid size-28 place-items-center rounded-full',
-      tone === 'done'
-        ? 'bg-conveniat-green text-white [&_svg]:size-14'
-        : 'bg-tint text-conveniat-green ring-[14px] ring-green-50 [&_svg]:size-12',
-      pulse && 'animate-pulse',
-    )}
-    aria-hidden
-  >
-    {children}
-  </div>
 );
 
 const phaseHint = (phase: string, locale: Locale): string => {
@@ -160,10 +143,10 @@ const GiveBand: React.FC<{
         <Circle tone="done">
           <Check />
         </Circle>
-        <p className="font-heading text-heading text-[17px] font-bold">
-          {translate('bandIsNow', locale, { name })}
-        </p>
-        <p className="mt-1 text-[13px] text-green-700">{translate('bandIsNowHint', locale)}</p>
+        <StageText
+          title={translate('bandIsNow', locale, { name })}
+          hint={translate('bandIsNowHint', locale)}
+        />
         {step.step === 'undoFailed' && (
           <p className="text-danger-text mt-3 text-[13px] font-semibold" role="alert">
             {step.message}
@@ -195,12 +178,33 @@ const GiveBand: React.FC<{
             {translate('notInAppDescription', locale)}
           </p>
         </div>
-        <CancelButton locale={locale} onClose={onClose} />
+        <div className="mt-6">
+          <CancelButton locale={locale} onClose={onClose} />
+        </div>
       </>
     );
   }
 
   const { phase, notice, resume } = scanner;
+  const cancelButton = <CancelButton locale={locale} onClose={onClose} />;
+  // said in every state, or the sheet would change its height with them
+  const oldBandBlocked = replace && (
+    <p className="mt-3 text-[13px] text-balance text-green-700">
+      {translate('oldBandBlocked', locale)}
+    </p>
+  );
+  if (phase === 'nfc-off') {
+    return (
+      <div className="text-center">
+        <NfcOffStage locale={locale} onBackOn={resume} cancelButton={cancelButton}>
+          {oldBandBlocked}
+        </NfcOffStage>
+      </div>
+    );
+  }
+
+  // why the scanner stopped, in place of asking for a band it does not wait for
+  const stopped = phase === 'paused' ? notice : undefined;
   const busy = phase === 'checking' || phase === 'writing' || phase === 'saving';
   return (
     <div className="text-center">
@@ -208,28 +212,25 @@ const GiveBand: React.FC<{
         {busy ? <Loader2 className="animate-spin" /> : <Nfc />}
       </Circle>
       <div aria-live="polite">
-        <p className="font-heading text-heading text-[17px] font-bold">
-          {translate(replace ? 'holdNewBand' : 'holdBand', locale)}
-        </p>
-        <p className="mt-1 text-[13px] text-green-700">{phaseHint(phase, locale)}</p>
+        <StageText
+          title={stopped?.title ?? translate(replace ? 'holdNewBand' : 'holdBand', locale)}
+          hint={stopped?.description ?? phaseHint(phase, locale)}
+        />
       </div>
-      {replace && (
-        <p className="mt-3 text-[13px] text-balance text-green-700">
-          {translate('oldBandBlocked', locale)}
-        </p>
-      )}
-      {notice !== undefined && (
+      {oldBandBlocked}
+      {notice !== undefined && stopped === undefined && (
         <div className="mt-4 text-left">
           <ScanNoticeBox notice={notice} />
         </div>
       )}
-      {phase === 'paused' && (
-        <Button variant="primary" size="touch" className="mt-4 w-full" onClick={resume}>
-          <Nfc aria-hidden />
-          {translate('resume', locale)}
-        </Button>
-      )}
-      <CancelButton locale={locale} onClose={onClose} />
+      <div className={cn('mt-6 grid gap-2.5', phase === 'paused' && 'grid-cols-[2fr_3fr]')}>
+        {cancelButton}
+        {phase === 'paused' && (
+          <Button variant="primary" size="touch" onClick={resume}>
+            {translate('resume', locale)}
+          </Button>
+        )}
+      </div>
     </div>
   );
 };

@@ -28,7 +28,9 @@ export type ScanPhase =
   /** written; the page records it and hands it out */
   | 'saving'
   /** stopped by itself, until "Weiter scannen" */
-  | 'paused';
+  | 'paused'
+  /** stopped because the phone's NFC is off, until it is on again */
+  | 'nfc-off';
 
 /** What the scanner says about the last band, in the page's language. */
 export interface ScanNotice {
@@ -87,8 +89,8 @@ export const useBandScanner = ({
 } => {
   const trpcClient = useTRPCClient();
   const visible = usePageVisible();
-  const [phase, setPhase] = useState<Exclude<ScanPhase, 'off' | 'paused'>>('waiting');
-  const [paused, setPaused] = useState(false);
+  const [phase, setPhase] = useState<Exclude<ScanPhase, 'off' | 'paused' | 'nfc-off'>>('waiting');
+  const [paused, setPaused] = useState<'paused' | 'nfc-off' | undefined>();
   const [notice, setNotice] = useState<ScanNotice | undefined>();
   // every finished session bumps it, which starts the next one
   const [run, setRun] = useState(0);
@@ -100,7 +102,7 @@ export const useBandScanner = ({
     localeReference.current = locale;
   });
 
-  const armed = active && visible && !paused;
+  const armed = active && visible && paused === undefined;
 
   useEffect(() => {
     if (!armed) return;
@@ -125,7 +127,7 @@ export const useBandScanner = ({
       setPhase('waiting');
       failuresInARow.current += 1;
       if (problem.kind === 'stop' || failuresInARow.current >= MAX_FAILURES_IN_A_ROW) {
-        setPaused(true);
+        setPaused('paused');
         setNotice({ ...problem, kind: 'stop' });
         return;
       }
@@ -207,7 +209,14 @@ export const useBandScanner = ({
         // cancelled on the phone, by iOS's sheet: the AVP stopped it, so it stays stopped
         if (failure.code === 'cancelled') {
           setPhase('waiting');
-          setPaused(true);
+          setPaused('paused');
+          return;
+        }
+        // a state of the phone, not a problem with a band: the sheet shows it in full
+        if (failure.code === 'disabled') {
+          setPhase('waiting');
+          setNotice(undefined);
+          setPaused('nfc-off');
           return;
         }
         const kind = scanFailureKind(failure.code);
@@ -225,11 +234,11 @@ export const useBandScanner = ({
   const resume = useCallback((): void => {
     failuresInARow.current = 0;
     setNotice(undefined);
-    setPaused(false);
+    setPaused(undefined);
   }, []);
 
   let shownPhase: ScanPhase = phase;
-  if (paused) shownPhase = 'paused';
+  if (paused !== undefined) shownPhase = paused;
   else if (!active) shownPhase = 'off';
   return { phase: shownPhase, notice, resume };
 };
