@@ -1,6 +1,11 @@
 import { deploymentId } from '@/config/deployment-id';
-import { CACHE_NAMES, SAVED_PAGE_FLAG } from '@/features/service-worker/constants';
+import {
+  CACHE_NAMES,
+  SAVED_PAGE_FLAG,
+  USER_CHANGE_FLAG,
+} from '@/features/service-worker/constants';
 import { cachePageAndScrape } from '@/features/service-worker/offline-support/prefetch';
+import { localeOfSavedPage } from '@/features/service-worker/offline-support/saved-language';
 
 /**
  * What every phone keeps, the most important first: a weak connection may end after any of them.
@@ -8,7 +13,7 @@ import { cachePageAndScrape } from '@/features/service-worker/offline-support/pr
  * stands in for every page that is not on the phone. The entrypoint is the page the installed app
  * opens, under the address it opens.
  */
-const SAVED_PAGES = [
+export const SAVED_PAGES = [
   '/app/emergency',
   '/app/emergency/practice',
   '/app/dashboard',
@@ -23,6 +28,8 @@ let lastSave: Promise<void> = Promise.resolve();
 /** Counts logins and logouts: a page requested before one is the previous user's. */
 let userChanges = 0;
 
+const versionIn = (locale: string): string => `${deploymentId} ${locale}`;
+
 async function saveUnlessCurrent(
   page: string,
   locale: string,
@@ -30,7 +37,7 @@ async function saveUnlessCurrent(
 ): Promise<void> {
   if (userChanges !== userChangesBefore) return;
   try {
-    const version = `${deploymentId} ${locale}`;
+    const version = versionIn(locale);
     const status = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
     const pages = await caches.open(CACHE_NAMES.PAGES);
     const savedVersion = await status.match(SAVED_PAGE_FLAG + page);
@@ -68,10 +75,33 @@ export function savePages(locale: string): Promise<void> {
   return lastSave;
 }
 
+/**
+ * Notes that this build has the pages already, loaded while the worker was installed. Those of a
+ * phone that did not keep them for whoever is logged in now stay unmarked, so they are loaded again.
+ */
+export async function confirmSavedPages(): Promise<void> {
+  const status = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
+  const pages = await caches.open(CACHE_NAMES.PAGES);
+  for (const page of SAVED_PAGES) {
+    const saved = await pages.match(page);
+    const locale = saved && (await localeOfSavedPage(saved));
+    if (locale === undefined || (await status.match(SAVED_PAGE_FLAG + page)) === undefined)
+      continue;
+    await status.put(SAVED_PAGE_FLAG + page, new Response(versionIn(locale)));
+  }
+}
+
+/** Tells a worker that is installing that the pages it loaded may be somebody else's. */
+export async function noteUserChange(): Promise<void> {
+  const status = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
+  await status.put(USER_CHANGE_FLAG, new Response(`${Date.now()}-${Math.random()}`));
+}
+
 /** Has the next start load the pages again: their menu depends on who is logged in. */
 export async function forgetSavedPages(): Promise<void> {
   userChanges++;
   try {
+    await noteUserChange();
     const status = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
     await Promise.all(SAVED_PAGES.map((page) => status.delete(SAVED_PAGE_FLAG + page)));
   } catch (error) {

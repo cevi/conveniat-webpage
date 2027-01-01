@@ -1,9 +1,10 @@
-import { CACHE_NAMES } from '@/features/service-worker/constants';
+import { CACHE_NAMES, cacheNamesOfAllBuilds } from '@/features/service-worker/constants';
 import {
   cancelRunningDownload,
   setOfflineSupportEnabled,
 } from '@/features/service-worker/offline-support/prefetch';
 import { getCleanAppPath } from '@/features/service-worker/offline-support/rsc-utils';
+import { noteUserChange } from '@/features/service-worker/offline-support/saved-pages';
 
 /**
  * Pages without anything personal on them that the app needs to start offline at all: the
@@ -23,6 +24,7 @@ const SHARED_PAGES = new Set(['/entrypoint', '/~offline']);
  */
 export async function clearPersonalCaches(): Promise<void> {
   cancelRunningDownload();
+  await noteUserChange();
 
   const pagesCache = await caches.open(CACHE_NAMES.PAGES);
   const pages = await pagesCache.keys();
@@ -31,7 +33,12 @@ export async function clearPersonalCaches(): Promise<void> {
       .filter((request) => !SHARED_PAGES.has(getCleanAppPath(new URL(request.url).pathname)))
       .map((request) => pagesCache.delete(request)),
   );
-  await caches.delete(CACHE_NAMES.RSC);
+  // a worker that is still installing has loaded pages for the same user
+  const pagesOfAllBuilds = await cacheNamesOfAllBuilds('PAGES');
+  const payloadsOfAllBuilds = await cacheNamesOfAllBuilds('RSC');
+  for (const name of [...pagesOfAllBuilds, ...payloadsOfAllBuilds]) {
+    if (name !== CACHE_NAMES.PAGES) await caches.delete(name);
+  }
   // a document can be limited to some groups
   await caches.delete(CACHE_NAMES.OFFLINE_FILES);
   await setOfflineSupportEnabled(false);

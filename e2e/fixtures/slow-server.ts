@@ -19,8 +19,8 @@ export interface SlowServer {
   /** Whether a part of every page fails on the server, see `failToRender`. */
   failsToRender: boolean;
   /**
-   * Whether the server runs the next release, whose pages name files the phone does not have, see
-   * `ofNextRelease`.
+   * Whether the server runs the next release, with a service worker and files of its own, see
+   * `ofNextRelease`. The files of the release before are gone then.
    */
   runsNextRelease: boolean;
   /** Whether the files of the next release get lost on the way, as on a bad connection. */
@@ -41,15 +41,25 @@ const failToRender = (html: string): string => {
   );
 };
 
-const NEXT_RELEASE_FILES = '/_next/static/chunks/next-release/';
+const RELEASE_FILES = 'static/chunks/';
+const NEXT_RELEASE_FILES = `${RELEASE_FILES}n-`;
 
 /**
- * The page as the next release would send it: every script and style has another address.
- * `data-next-release` on the body tells it from the saved copy.
+ * The commit the next release is built from. Scripts put the build id together from it, so it is
+ * what differs between two builds. As long as the one it stands in for.
  */
-const ofNextRelease = (html: string): string =>
-  html
-    .replaceAll('/_next/static/chunks/', NEXT_RELEASE_FILES)
+const nextCommitOf = (commit: string): string =>
+  commit.slice(0, -1) + (commit.endsWith('0') ? '1' : '0');
+
+/**
+ * A page, a payload, a script or the service worker as the next release would send it: it is of
+ * another build, and every script and style has another address. `data-next-release` on the body
+ * tells a page from the saved copy.
+ */
+const ofNextRelease = (body: string, commit: string): string =>
+  body
+    .replaceAll(RELEASE_FILES, NEXT_RELEASE_FILES)
+    .replaceAll(commit, nextCommitOf(commit))
     .replace('<body', '<body data-next-release');
 
 /**
@@ -61,14 +71,36 @@ const ofNextRelease = (html: string): string =>
  */
 export const startSlowServer = async (appUrl: string): Promise<SlowServer> => {
   const app = new URL(appUrl);
+  const start = await fetch(new URL('/entrypoint', app));
+  const commit = /data-dpl-id="[^"]*-(\w+)"/.exec(await start.text())?.[1] ?? 'unknown';
   const server = createServer((request, response) => {
     const requested = request.url ?? '/';
-    const isNextFile = requested.startsWith(NEXT_RELEASE_FILES);
+    const isNextFile = requested.includes(NEXT_RELEASE_FILES);
     if (isNextFile && slowServer.losesNextFiles) {
       request.destroy();
       return;
     }
-    const path = requested.replace(NEXT_RELEASE_FILES, '/_next/static/chunks/');
+    const isFile = requested.includes(RELEASE_FILES);
+    if (isFile && isNextFile !== slowServer.runsNextRelease) {
+      response.writeHead(404).end();
+      return;
+    }
+    const path = requested
+      .replace(NEXT_RELEASE_FILES, RELEASE_FILES)
+      .replaceAll(nextCommitOf(commit), commit);
+    const headers = { ...request.headers };
+    if (slowServer.runsNextRelease) {
+      // whole and uncompressed, as the answer is rewritten
+      for (const name of ['accept-encoding', 'if-none-match', 'if-modified-since', 'range']) {
+        delete headers[name];
+      }
+      const theirs = headers['x-deployment-id'];
+      if (theirs !== undefined) {
+        headers['x-deployment-id'] = String(theirs).endsWith(nextCommitOf(commit))
+          ? String(theirs).replace(nextCommitOf(commit), commit)
+          : 'another-build';
+      }
+    }
     const answer = (): void => {
       if (path.startsWith('/api/auth/session')) {
         response.setHeader('Content-Type', 'application/json');
@@ -86,17 +118,29 @@ export const startSlowServer = async (appUrl: string): Promise<SlowServer> => {
           port: app.port,
           path,
           method: request.method,
-          headers: request.headers,
+          headers,
         },
         (fromApp) => {
-          response.writeHead(fromApp.statusCode ?? 502, fromApp.headers);
-          const isPage = fromApp.headers['content-type']?.includes('text/html') === true;
-          if (slowServer.failsToRender && isPage) {
-            void text(fromApp).then((html) => response.end(failToRender(html)));
+          const type = fromApp.headers['content-type'] ?? '';
+          if (slowServer.runsNextRelease && /html|javascript|x-component|css/.test(type)) {
+            const kept = { ...fromApp.headers };
+            delete kept['content-length'];
+            delete kept.etag;
+            const buildOfPayload = kept['x-nextjs-deployment-id'];
+            if (buildOfPayload !== undefined) {
+              kept['x-nextjs-deployment-id'] = String(buildOfPayload).replace(
+                commit,
+                nextCommitOf(commit),
+              );
+            }
+            response.writeHead(fromApp.statusCode ?? 502, kept);
+            void text(fromApp).then((body) => response.end(ofNextRelease(body, commit)));
             return;
           }
-          if (slowServer.runsNextRelease && isPage) {
-            void text(fromApp).then((html) => response.end(ofNextRelease(html)));
+          response.writeHead(fromApp.statusCode ?? 502, fromApp.headers);
+          const isPage = type.includes('text/html');
+          if (slowServer.failsToRender && isPage) {
+            void text(fromApp).then((html) => response.end(failToRender(html)));
             return;
           }
           fromApp.pipe(response);

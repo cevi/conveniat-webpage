@@ -1,3 +1,4 @@
+import { deploymentId } from '@/config/deployment-id';
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG } from '@/features/service-worker/constants';
 import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -21,7 +22,7 @@ const script = (chunk: [number, string]): string =>
 /** A document as Next.js sends it, with its Flight data in one script per chunk. */
 const page = (text: string, ...flight: (string | [number, string])[]): Response =>
   new Response(
-    `<!DOCTYPE html><html><body><p>${text}</p><script>(self.__next_f=self.__next_f||[]).push([0])</script>${[
+    `<!DOCTYPE html><html data-dpl-id="${deploymentId}"><body><p>${text}</p><script>(self.__next_f=self.__next_f||[]).push([0])</script>${[
       `0:{"text":"${text}"}\n`,
       ...flight,
     ]
@@ -98,9 +99,6 @@ const load = async (
   for (const work of background) await work;
   return shown;
 };
-
-/** The text of a page that needs a script. */
-const NEWER_WITH_SCRIPT = 'newer<script src="/_next/static/b.js"></script>';
 
 /** The ways a page or its payload gets into a cache while someone uses the site. */
 const WAYS = [
@@ -220,25 +218,6 @@ describe('a page that failed to render on the server', () => {
       await expect(saved(cacheName, url)).resolves.toBeUndefined();
     });
   });
-
-  // the same two ways for a page that rendered, but whose script does not arrive
-  it.each(WAYS.filter(([, cacheName]) => cacheName === CACHE_NAMES.PAGES))(
-    'is no worse than one without its script: %s does not replace the saved copy then',
-    async (_way, cacheName, url, options) => {
-      server = (): Response => page('good');
-      await load(url, options);
-
-      server = (asked): Response =>
-        asked.startsWith('/_next/') ? new Response('', { status: 404 }) : page(NEWER_WITH_SCRIPT);
-      await expect(load(url, options)).resolves.toContain('newer');
-      await expect(saved(cacheName, url)).resolves.toContain('good');
-
-      server = (asked): Response =>
-        asked.startsWith('/_next/') ? new Response('code') : page(NEWER_WITH_SCRIPT);
-      await load(url, options);
-      await expect(saved(cacheName, url)).resolves.toContain('newer');
-    },
-  );
 
   it('is recognised when its row is split over two scripts, and after binary data', async () => {
     server = (): Response =>

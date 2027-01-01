@@ -1,3 +1,4 @@
+import { deploymentId } from '@/config/deployment-id';
 import { OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
 import { prefetchOfflinePages } from '@/features/service-worker/offline-support/prefetch';
 
@@ -58,9 +59,10 @@ describe('offline download with many pages', () => {
         return Promise.resolve(new Response('chunk'));
       }
       return Promise.resolve(
-        new Response(`<script src="${chunkOf(url.pathname)}"></script>`, {
-          headers: { 'content-type': 'text/html' },
-        }),
+        new Response(
+          `<html data-dpl-id="${deploymentId}"><script src="${chunkOf(url.pathname)}"></script></html>`,
+          { headers: { 'content-type': 'text/html' } },
+        ),
       );
     }) as typeof fetch;
     jest.spyOn(console, 'log').mockImplementation(() => {});

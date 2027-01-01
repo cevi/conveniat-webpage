@@ -65,7 +65,6 @@ describe('useFullLoadAfterRelease', () => {
     });
     expect(askedWorker).toHaveBeenCalledWith({
       type: ServiceWorkerMessages.BUILD_STATUS,
-      payload: { build: OLD_BUILD },
     });
     unmount();
   });

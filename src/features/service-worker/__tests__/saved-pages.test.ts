@@ -1,4 +1,4 @@
-import { CACHE_NAMES } from '@/features/service-worker/constants';
+import { CACHE_NAMES, SAVED_PAGE_FLAG } from '@/features/service-worker/constants';
 import { forgetCachedSession } from '@/features/service-worker/offline-support/fetch-handler';
 import { clearPersonalCaches } from '@/features/service-worker/offline-support/personal-caches';
 import { isOfflineSupportEnabled } from '@/features/service-worker/offline-support/prefetch';
@@ -9,12 +9,8 @@ jest.mock('@/features/service-worker/offline-support/map-viewer', () => ({
   normalizeTileUrl: jest.fn(),
 }));
 
-const mockBuild = { deploymentId: 'build-1' };
-jest.mock('@/config/deployment-id', () => ({
-  get deploymentId(): string {
-    return mockBuild.deploymentId;
-  },
-}));
+const BUILD = 'build-2';
+jest.mock('@/config/deployment-id', () => ({ deploymentId: 'build-2' }));
 
 const ORIGIN = 'https://conveniat27.ch';
 const PROGRAMME = '/app/schedule';
@@ -50,6 +46,7 @@ const inMemoryCaches = (): CacheStorage => {
   return {
     open,
     match: () => Promise.resolve(),
+    keys: () => Promise.resolve([...stores.keys()]),
     delete: (name: string) => Promise.resolve(stores.delete(name)),
   } as unknown as CacheStorage;
 };
@@ -71,7 +68,10 @@ const answer = (input: RequestInfo | URL): Promise<Response> => {
   if (url.pathname === CHUNK) return reply('chunk', 'text/javascript');
   if (url.searchParams.has('_rsc')) return reply(`payload of ${user}`, 'text/x-component');
   pageLoads.push(url.pathname + url.search);
-  return reply(`<script src="${CHUNK}"></script>${user}`, 'text/html');
+  return reply(
+    `<html data-dpl-id="${BUILD}"><script src="${CHUNK}"></script>${user}</html>`,
+    'text/html',
+  );
 };
 
 const savedPage = async (path: string): Promise<string | undefined> => {
@@ -102,7 +102,6 @@ describe('keeping Notfall, the programme and the start page without the offline 
     globalThis.Request = WorkerRequest;
     Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
     Object.defineProperty(globalThis, 'location', { value: new URL(ORIGIN), configurable: true });
-    mockBuild.deploymentId = 'build-1';
     user = 'Lena';
     isServerUp = true;
     missingPage = undefined;
@@ -124,19 +123,23 @@ describe('keeping Notfall, the programme and the start page without the offline 
     await savePages('de');
 
     for (const page of PAGES) expect(await savedPage(page)).toContain('Lena');
-    const assets = await caches.open(CACHE_NAMES.OFFLINE_ASSETS);
+    const assets = await caches.open(CACHE_NAMES.JS);
     expect(await assets.match(CHUNK)).toBeDefined();
     expect(await isOfflineSupportEnabled()).toBe(false);
   });
 
-  it('loads each page once for all starts of a build, and again for the next build', async () => {
+  it('loads each page once for all starts of a build', async () => {
     await Promise.all([savePages('de'), savePages('de')]);
     await savePages('de');
     expect(pageLoads).toEqual(PAGES);
+  });
 
-    mockBuild.deploymentId = 'build-2';
+  it('loads the pages again that another build saved', async () => {
+    const status = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
+    for (const page of PAGES) await status.put(SAVED_PAGE_FLAG + page, new Response('build-1 de'));
+
     await savePages('de');
-    expect(pageLoads).toEqual([...PAGES, ...PAGES]);
+    expect(pageLoads).toEqual(PAGES);
   });
 
   it('loads the pages again in another language', async () => {

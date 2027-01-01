@@ -5,6 +5,7 @@ import {
   cutTrpc,
   downloadOfflinePages,
   mockAppBackend,
+  nameOfPageCache,
   NATIVE_APP_USER_AGENT,
   readPersisted,
   scheduleEntry,
@@ -35,18 +36,21 @@ const serveProgrammeInLanguageOfCookie = async (context: BrowserContext): Promis
 
 /** The languages of the app's saved pages, and how many there are. */
 const savedPages = async (page: Page): Promise<{ count: number; languages: string[] }> =>
-  await page.evaluate(async () => {
-    const cache = await caches.open('pages-cache-v1');
-    const saved = await cache.keys();
-    const keys = saved.filter(({ url }) => new URL(url).pathname.startsWith('/app/'));
-    const languages = new Set<string>();
-    for (const key of keys) {
-      const response = await cache.match(key, { ignoreVary: true });
-      const html = (await response?.text()) ?? '';
-      languages.add(/<html[^>]*\slang="([^"]*)"/.exec(html)?.[1] ?? 'none');
-    }
-    return { count: keys.length, languages: [...languages] };
-  });
+  await page.evaluate(
+    async (name) => {
+      const cache = await caches.open(name);
+      const saved = await cache.keys();
+      const keys = saved.filter(({ url }) => new URL(url).pathname.startsWith('/app/'));
+      const languages = new Set<string>();
+      for (const key of keys) {
+        const response = await cache.match(key, { ignoreVary: true });
+        const html = (await response?.text()) ?? '';
+        languages.add(/<html[^>]*\slang="([^"]*)"/.exec(html)?.[1] ?? 'none');
+      }
+      return { count: keys.length, languages: [...languages] };
+    },
+    await nameOfPageCache(page),
+  );
 
 /** Chooses a language with the switcher on the app's settings screen, which loads the page again. */
 const chooseLanguage = async (page: Page, language: string): Promise<void> => {
