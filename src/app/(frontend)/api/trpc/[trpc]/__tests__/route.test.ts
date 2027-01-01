@@ -37,6 +37,11 @@ const mockRouter: AnyRouter = t.router({
     getLeaderNotes: t.procedure.query(() => null),
     getLeaderNotesList: t.procedure.query(() => null),
   }),
+  chat: t.router({
+    onlinePing: t.procedure.mutation(() => {
+      throw new Error('timeout exceeded when trying to connect');
+    }),
+  }),
   crash: t.procedure.mutation(() => {
     throw new Error('connect ECONNREFUSED 10.0.0.4:5432');
   }),
@@ -103,6 +108,20 @@ describe('the level a failed procedure is logged at', () => {
       expect.objectContaining({ 'trpc.path': 'crash', 'trpc.code': 'INTERNAL_SERVER_ERROR' }),
     );
     expect(mockLog.warn).not.toHaveBeenCalled();
+  });
+
+  it('is debug for a server fault of the online ping, which every open chat repeats', async () => {
+    await call('chat.onlinePing');
+
+    expect(mockLog.debug).toHaveBeenCalledWith(
+      'procedure failed',
+      expect.objectContaining({
+        'trpc.path': 'chat.onlinePing',
+        'trpc.code': 'INTERNAL_SERVER_ERROR',
+      }),
+    );
+    expect(mockLog.warn).not.toHaveBeenCalled();
+    expect(mockLog.error).not.toHaveBeenCalled();
   });
 });
 
