@@ -131,6 +131,7 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       },
     ],
     Nav: '@/features/payload-cms/payload-cms/components/admin-nav/admin-nav',
+    header: ['@/features/payload-cms/payload-cms/components/admin-mode/admin-mode-header'],
     actions: ['@/features/concepts/payload-cms/components/concept-help-link'],
     providers: [
       '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
@@ -138,6 +139,12 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       '@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles',
     ],
     views: {
+      // replaces Payload's own page, to offer admin mode to whoever only lacks it
+      unauthorized: {
+        Component:
+          '@/features/payload-cms/payload-cms/components/admin-mode/admin-unauthorized-view#default',
+        path: '/unauthorized',
+      },
       accessOverview: {
         Component: '@/features/payload-cms/payload-cms/views/access-overview-view#default',
         path: '/access-overview',

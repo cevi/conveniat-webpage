@@ -32,11 +32,15 @@ let isLoginStarting = false;
  *
  * @param callbackUrl where the login returns to; the open page if not given
  * @param onUnreachable called when the login could not start
+ * @param options.adminMode starts admin mode with this login, see
+ *   `src/features/next-auth/admin-mode`: the server keeps a request for it, and Cevi.DB asks for
+ *   the password even when the browser is still logged in there
  * @returns whether this call started a login; false while another one is under way
  */
 export const handleLogin = (
   callbackUrl: string | undefined,
   onUnreachable: () => void,
+  { adminMode = false }: { adminMode?: boolean } = {},
 ): boolean => {
   // a second tap would have its requests cut off by the navigation of the first and report that
   if (isLoginStarting) return false;
@@ -55,7 +59,15 @@ export const handleLogin = (
     const [providers, csrfToken] = await Promise.all([getProviders(), getCsrfToken()]);
     if (hasTimedOut) return;
     if (!providers || csrfToken === '') throw new Error('The server does not answer.');
-    await signIn('cevi-db', callbackUrl ? { callbackUrl } : undefined);
+    if (adminMode) {
+      const response = await fetch('/api/auth/admin-mode', { method: 'POST' });
+      if (!response.ok) throw new Error('The server could not keep the request for admin mode.');
+    }
+    await signIn(
+      'cevi-db',
+      callbackUrl ? { callbackUrl } : undefined,
+      adminMode ? { prompt: 'login' } : undefined,
+    );
   };
 
   Promise.race([startLogin(), timeout])
@@ -87,4 +99,21 @@ export const handleSkipLogin = (): void => {
   Cookies.set(Cookie.HAS_SKIPPED_AUTH, 'true', {
     expires: 730, // 2 years
   });
+};
+
+/**
+ * Ends admin mode, and keeps the login of the app. Posts the session update the `jwt` callback
+ * answers with a token without admin mode.
+ *
+ * @returns whether the server ended it
+ */
+export const endAdminMode = async (): Promise<boolean> => {
+  const csrfToken = await getCsrfToken();
+  if (csrfToken === '') return false;
+  const response = await fetch('/api/auth/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ csrfToken, data: { endAdminMode: true } }),
+  });
+  return response.ok;
 };

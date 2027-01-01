@@ -18,6 +18,11 @@ const mockRevoke = jest.fn<Promise<void>, [string]>(() => Promise.resolve());
 jest.mock('@/features/next-auth/login-audit/revoked-sessions', () => ({
   revokeSession: (sessionId: string): unknown => mockRevoke(sessionId),
 }));
+const mockEndAdminMode = jest.fn<Promise<void>, [string, string]>(() => Promise.resolve());
+jest.mock('@/features/next-auth/admin-mode/admin-sessions', () => ({
+  endAdminSessionsOfAppSession: (sessionId: string, reason: string): unknown =>
+    mockEndAdminMode(sessionId, reason),
+}));
 jest.mock('@/features/payload-cms/payload-cms/audit-log/login-addresses', () => ({
   findLoginAddresses: (): unknown => Promise.resolve(new Map()),
 }));
@@ -65,6 +70,7 @@ describe('reportLogin', () => {
 
     expect(mockRevoke).toHaveBeenCalledTimes(1);
     expect(mockRevoke).toHaveBeenCalledWith('session-1');
+    expect(mockEndAdminMode).toHaveBeenCalledWith('session-1', 'reported');
     expect(mockAlert).toHaveBeenCalledTimes(1);
   });
 

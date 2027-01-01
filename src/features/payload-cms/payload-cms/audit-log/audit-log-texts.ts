@@ -1,4 +1,5 @@
 import type {
+  AdminSessionEndReason,
   AuditAction,
   AuditArea,
   AuditChannel,
@@ -172,6 +173,47 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     de: 'Sitzung gesperrt',
     en: 'Session revoked',
     fr: 'Session révoquée',
+  },
+  'admin-mode-started': {
+    de: 'Admin-Modus gestartet',
+    en: 'Admin mode started',
+    fr: 'Mode admin démarré',
+  },
+  'admin-mode-ended': {
+    de: 'Admin-Modus beendet',
+    en: 'Admin mode ended',
+    fr: 'Mode admin terminé',
+  },
+  'admin-mode-country-changed': {
+    de: 'Admin-Modus aus einem anderen Land verwendet',
+    en: 'Admin mode used from another country',
+    fr: 'Mode admin utilisé depuis un autre pays',
+  },
+};
+
+export const adminModeEndLabels: Record<AdminSessionEndReason, StaticTranslationString> = {
+  ended: { de: 'Selbst beendet', en: 'Ended by the person', fr: 'Terminé par la personne' },
+  logout: { de: 'Abgemeldet', en: 'Logged out', fr: 'Déconnexion' },
+  expired: { de: 'Zeit abgelaufen', en: 'Time ran out', fr: 'Durée écoulée' },
+  idle: {
+    de: 'Eine Stunde nicht verwendet',
+    en: 'Not used for an hour',
+    fr: 'Inutilisé pendant une heure',
+  },
+  reported: {
+    de: 'Nach einer Meldung beendet',
+    en: 'Ended after a report',
+    fr: 'Terminé après un signalement',
+  },
+  revoked: {
+    de: 'Von einem Admin beendet',
+    en: 'Ended by an admin',
+    fr: 'Terminé par un admin',
+  },
+  'role-lost': {
+    de: 'Keine Rolle des Adminpanels mehr',
+    en: 'No role of the admin panel left',
+    fr: 'Plus aucun rôle du panneau d’administration',
   },
 };
 

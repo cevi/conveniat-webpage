@@ -67,7 +67,8 @@ export const hasPermissions = async (
     return false;
   }
 
-  const userGroupIds = userPerm.user.group_ids;
+  // membership, not a right: a page for a group stays open to it without admin mode
+  const userGroupIds = userPerm.user.member_group_ids ?? userPerm.user.group_ids;
   const isLoggedInOk = await isPermissionLoggedInRequired(permission, userPerm);
   const isGroupOk = hasGroupPermissions(permission, userGroupIds);
   return isLoggedInOk && isGroupOk;

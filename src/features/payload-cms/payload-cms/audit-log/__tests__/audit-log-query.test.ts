@@ -1,6 +1,7 @@
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
 jest.mock('payload', () => ({}));
 jest.mock('@/features/payload-cms/payload-cms/tasks/cleanup-stale-jobs', () => ({}));
+jest.mock('@/features/next-auth/admin-mode/admin-sessions', () => ({}));
 
 import { toCsvCell } from '@/features/payload-cms/payload-cms/audit-log/audit-log-csv';
 import {

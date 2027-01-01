@@ -45,3 +45,32 @@ model LoginAddress {
 
   @@index([createdAt])
 }
+
+/// A session in admin mode, see `src/features/next-auth/admin-mode`. Only a fresh Cevi.DB login
+/// starts one, and the Auth.js token of that login carries its id. Shaped like the `Session` of
+/// Auth.js, with what the list of admin sessions shows. Where and with what it started is the
+/// login entry of its app session in the audit log. The cleanup of the audit log deletes it
+/// `ADMIN_SESSION_RETENTION_DAYS` after it ran out.
+model AdminSession {
+  id           String    @id @default(uuid())
+  /// the Payload user; no foreign key, like the audit log
+  userId       String
+  /// a copy, like the audit log keeps one, for the list of admin sessions
+  userName     String
+  /// the `session_id` of the Auth.js token; its login entry says where the session started
+  appSessionId String
+  createdAt    DateTime  @default(now())
+  /// written at most once a minute
+  lastUsedAt   DateTime  @default(now())
+  /// when it ends at the latest, `ADMIN_MODE_HOURS` after the login
+  expires      DateTime
+  endedAt      DateTime?
+  /// `ADMIN_SESSION_END_REASONS`
+  endReason    String?
+  /// ISO 3166 code of the login, to notice a request from another country
+  country      String?
+
+  @@index([userId, createdAt])
+  @@index([appSessionId])
+  @@index([expires])
+}

@@ -5,7 +5,8 @@ else reads the group settings. On top of the settings, the full admins give grou
 level on a single collection or global, in `/admin/access-overview`, see `access-grants.ts`. A person in several groups holds the roles of all of them, and a
 group may hold several roles.
 
-- full admin: can do everything but the billing, and alone reads the chats between participants
+- full admin: can do everything but the billing and the duties below, and alone reads the chats
+  between participants; a full admin who has a duty is in its group as well
 - web core team: can create collection entries, the content of the website and the app, but not the
   story, which it does not even read
 - translation team: can read and update collection entries, but not create or delete
@@ -27,6 +28,11 @@ group may hold several roles.
   the helpers who signed up for a Helfende Job or by availability
 - international team: the Ressort International, which reads and answers the concept pages shared
   with it at /konzepte and nothing more; it does not open the admin panel
+
+The office roles need admin mode, a fresh Cevi.DB login, for what they open in the app, and every
+role of the admin panel needs it for the admin panel, see `admin-mode-groups.ts`. The duties, the
+material team, the Einsatzzentrale, the Ressort Sicherheit, the LVZ and the Helferpool, work in the
+app without it.
 
 `/admin/access-overview` renders these roles against every collection and global.
 */
@@ -219,11 +225,11 @@ export const EDITOR_ROLES: Roles[] = [
 /**
  * Who plans the Schichteinsätze: creates, changes and deletes them, names their Schichtleitung,
  * enrols and removes helpers by hand and exports who did how many hours. They also export the
- * helpers who signed up through a helper form, from the list of Helfende Jobs. The full admins and
- * the Helferpool. The web core team is left out on purpose: it writes the Helfende Jobs, but does
- * not plan who works when.
+ * helpers who signed up through a helper form, from the list of Helfende Jobs. The Helferpool
+ * alone, a duty like the others: a full admin who plans shifts is in its group. The web core team
+ * is left out on purpose: it writes the Helfende Jobs, but does not plan who works when.
  */
-export const HELPER_SHIFT_ROLES: Roles[] = [Roles.FullAdmin, Roles.HelperPool];
+export const HELPER_SHIFT_ROLES: Roles[] = [Roles.HelperPool];
 
 /** Whether the user plans the Schichteinsätze, see `HELPER_SHIFT_ROLES`. */
 export const canManageHelperShifts: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>
@@ -272,11 +278,11 @@ export const ADMIN_PANEL_ROLES: Roles[] = [
 export const BILLING_ROLES: Roles[] = [Roles.BillingTeam];
 
 /**
- * Who runs the material depot: the material team and the full admins. Checked on the tRPC side
- * with the session user for the app, and by the depot setup in the admin panel, which is the
- * only admin page the material team may open.
+ * Who runs the material depot: the material team alone, a duty that a full admin holds only
+ * through its group. Checked on the tRPC side with the session user for the app, and by the depot
+ * setup in the admin panel, which is the only admin page the material team may open.
  */
-export const MATERIAL_DEPOT_ROLES: Roles[] = [Roles.FullAdmin, Roles.MaterialTeam];
+export const MATERIAL_DEPOT_ROLES: Roles[] = [Roles.MaterialTeam];
 
 /**
  * Who reviews what the Höfe hand in on the Hof dashboard and edits its settings: the full
@@ -308,15 +314,11 @@ export const getManagedRegions = (groupIds: readonly number[]): RegionKey[] =>
 
 /**
  * Who reads an NFC wristband in the app and sees whose it is, and keeps the list of every
- * band offline on the phone: the Ressort Sicherheit, the Einsatzzentrale and the full admins.
- * Checked on the tRPC side with the session user. Programming a band is not a role: the AVP of a Hof programs the
+ * band offline on the phone: the Ressort Sicherheit and the Einsatzzentrale, duties that a full
+ * admin holds only through their groups. Checked on the tRPC side with the session user. Programming a band is not a role: the AVP of a Hof programs the
  * bands of that Hof, see `WRISTBAND_ADMIN_ROLES`.
  */
-export const WRISTBAND_READER_ROLES: Roles[] = [
-  Roles.FullAdmin,
-  Roles.EmergencyCenter,
-  Roles.SafetyTeam,
-];
+export const WRISTBAND_READER_ROLES: Roles[] = [Roles.EmergencyCenter, Roles.SafetyTeam];
 
 /**
  * Who programs, hands out and blocks the NFC wristbands of every Hof: the full admins alone.
@@ -328,32 +330,27 @@ export const WRISTBAND_READER_ROLES: Roles[] = [
 export const WRISTBAND_ADMIN_ROLES: Roles[] = [Roles.FullAdmin];
 
 /**
- * Who reads the emergency alerts in the admin panel without being a member of their chats: the
- * full admins, the Einsatzzentrale, the LVZ and the Ressort Sicherheit. Reading leaves no trace
- * in the chat, see `EMERGENCY_HANDLER_ROLES`. Checked in tRPC and on the realtime stream with
- * the session user.
+ * Who reads the emergency alerts without being a member of their chats: the Einsatzzentrale, the
+ * LVZ and the Ressort Sicherheit. Reading leaves no trace in the chat, see
+ * `EMERGENCY_HANDLER_ROLES`. Checked in tRPC and on the realtime stream with the session user.
  */
-export const EMERGENCY_READER_ROLES: Roles[] = [
-  Roles.FullAdmin,
-  Roles.EmergencyCenter,
-  Roles.LVZ,
-  Roles.SafetyTeam,
-];
+export const EMERGENCY_READER_ROLES: Roles[] = [Roles.EmergencyCenter, Roles.LVZ, Roles.SafetyTeam];
 
 /**
  * Who handles the emergency alerts: answers, marks them as read, closes and reopens them, adds
- * people and plans the emergency piket. The full admins and the Einsatzzentrale alone, so that
- * whoever reported an emergency is answered by one team, and a read mark means that it saw it.
- * They alone read the mobile number a person left for emergencies, with an alert of that person.
+ * people and plans the emergency piket. The Einsatzzentrale alone, so that whoever reported an
+ * emergency is answered by one team, and a read mark means that it saw it. A full admin who stands
+ * in for it, as when nobody is on piket, is in its group. It alone reads the mobile number a person
+ * left for emergencies, with an alert of that person.
  */
-export const EMERGENCY_HANDLER_ROLES: Roles[] = [Roles.FullAdmin, Roles.EmergencyCenter];
+export const EMERGENCY_HANDLER_ROLES: Roles[] = [Roles.EmergencyCenter];
 
 /** What a piket is planned for: an emergency alert or the forum. */
 export type PiketKind = 'EMERGENCY' | 'FORUM';
 
 /**
  * The kinds of piket a user plans: whoever handles the alerts the emergency piket, whoever runs
- * the forum the forum piket, and the full admins both.
+ * the forum the forum piket.
  */
 export const getPlannedPiketKinds = (
   user: ClientUser | TypedUser | null | undefined,
@@ -386,11 +383,12 @@ export const canUploadMedia: ({ req }: { req: PayloadRequest }) => boolean = ({ 
   hasAdminOrWebAccess({ req }) || canEditEmergencyInfo({ req });
 
 /**
- * Who runs the forum all year: the full admins and the LVZ. They moderate every topic like the
- * piket on duty, see `resolveForumModerator`, write the topics and the introduction, plan the
- * forum piket and read the protocol. Checked in Payload and, with the session user, in tRPC.
+ * Who runs the forum all year: the LVZ, a duty that a full admin holds only through its group. It
+ * moderates every topic like the piket on duty, see `resolveForumModerator`, writes the topics and
+ * the introduction, plans the forum piket and reads the protocol. Checked in Payload and, with the
+ * session user, in tRPC.
  */
-export const FORUM_ZENTRALE_ROLES: Roles[] = [Roles.FullAdmin, Roles.LVZ];
+export const FORUM_ZENTRALE_ROLES: Roles[] = [Roles.LVZ];
 
 /** Whether the user runs the forum, see `FORUM_ZENTRALE_ROLES`. */
 export const canManageForum: ({ req }: { req: PayloadRequest }) => boolean = ({ req }) =>

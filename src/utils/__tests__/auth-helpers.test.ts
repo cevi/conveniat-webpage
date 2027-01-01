@@ -1,6 +1,21 @@
 jest.mock('@/utils/auth', () => ({ getCachedSession: jest.fn() }));
 jest.mock('@/config/environment-variables', () => ({
-  environmentVariables: { APP_HOST_URL: 'https://conveniat27.example/' },
+  environmentVariables: {
+    APP_HOST_URL: 'https://conveniat27.example/',
+    CEVIDB_GROUP_FULL_ADMIN: [541],
+    CEVIDB_GROUP_WEB_CORE_TEAM: [105],
+    CEVIDB_GROUP_TRANSLATION_TEAM: [106],
+    CEVIDB_GROUP_PROGRAM_TEAM: [107],
+    BILLING_ADMIN_GROUP_ID: [900],
+    CEVIDB_GROUP_MATERIAL_TEAM: [108],
+    CEVIDB_GROUP_HOF_DASHBOARD_REVIEWERS: [109],
+    CEVIDB_GROUP_SAFETY_TEAM: [110],
+    CEVIDB_GROUP_LVZ: [111],
+    CEVIDB_GROUP_EMERGENCY_CENTER: [113],
+    CEVIDB_GROUP_HELPER_POOL: [112],
+    CEVIDB_GROUP_INTERNATIONAL_TEAM: [114],
+    CEVIDB_GROUP_REGION_MANAGERS: [],
+  },
 }));
 
 import { getCachedSession } from '@/utils/auth';
@@ -43,6 +58,17 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
+const sessionOf = (adminModeUntil?: number): unknown => ({
+  user: {
+    uuid: '0123456789abcdef01234567',
+    cevi_db_uuid: 4242,
+    email: 'admin@cevi-uster.ch',
+    name: 'Test Admin',
+    group_ids: [],
+    ...(adminModeUntil === undefined ? {} : { admin_mode_until: adminModeUntil }),
+  },
+});
+
 describe('getAuthenticateUsingCeviDB', () => {
   // Payload hands the value on through payload.auth(), whose callers tell a visitor who is not
   // signed in by `user === null`; an undefined user took them down the signed-in branch.
@@ -56,6 +82,26 @@ describe('getAuthenticateUsingCeviDB', () => {
     const find = jest.fn().mockResolvedValue({ docs: [] });
     await expect(authenticate({ find })).resolves.toBeNull();
     expect(find).toHaveBeenCalled();
+  });
+
+  describe('admin mode', () => {
+    // a full admin who is also in the Einsatzzentrale, a Hof group and a region group
+    const storedGroups = [{ id: 541 }, { id: 113 }, { id: 4412 }, { id: 109 }];
+    const groupsOf = async (): Promise<number[]> => {
+      const find = jest.fn().mockResolvedValue({ docs: [{ id: 'u1', groups: storedGroups }] });
+      const user = (await authenticate({ find })) as { groups: { id: number }[] };
+      return user.groups.map(({ id }) => id);
+    };
+
+    it('acts without any group of the admin panel until admin mode is started', async () => {
+      (getCachedSession as jest.Mock).mockResolvedValue(sessionOf());
+      await expect(groupsOf()).resolves.toEqual([4412, 109]);
+    });
+
+    it('acts with every group in admin mode', async () => {
+      (getCachedSession as jest.Mock).mockResolvedValue(sessionOf(1_900_000_000));
+      await expect(groupsOf()).resolves.toEqual([541, 113, 4412, 109]);
+    });
   });
 });
 

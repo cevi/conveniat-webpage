@@ -270,11 +270,16 @@ describe('canReadHelperJobs', () => {
 });
 
 describe('canManageHelperShifts', () => {
-  it('lets the full admins and the Helferpool plan the Schichteinsätze', () => {
-    for (const groupId of [FULL_ADMIN, HELPER_POOL]) {
-      expect(canManageHelperShifts({ req: requestFor(groupId) })).toBe(true);
-    }
-    for (const groupId of [WEB_CORE_TEAM, TRANSLATION_TEAM, PROGRAM_TEAM, BILLING, PARTICIPANT]) {
+  it('lets the Helferpool alone plan the Schichteinsätze, a duty even a full admin has by its group', () => {
+    expect(canManageHelperShifts({ req: requestFor(HELPER_POOL) })).toBe(true);
+    for (const groupId of [
+      FULL_ADMIN,
+      WEB_CORE_TEAM,
+      TRANSLATION_TEAM,
+      PROGRAM_TEAM,
+      BILLING,
+      PARTICIPANT,
+    ]) {
       expect(canManageHelperShifts({ req: requestFor(groupId) })).toBe(false);
     }
     expect(canManageHelperShifts({ req: anonymous })).toBe(false);
@@ -325,14 +330,9 @@ const holdersOf = (requiredRoles: Roles[]): number[] =>
   holders(hasAccessToThisHelper({ requiredRoles }));
 
 describe('who does what in an emergency and in the forum', () => {
-  it('lets four teams read the alerts, and only two of them handle one', () => {
-    expect(holdersOf(EMERGENCY_READER_ROLES)).toEqual([
-      FULL_ADMIN,
-      SAFETY_TEAM,
-      LVZ,
-      EMERGENCY_CENTER,
-    ]);
-    expect(holdersOf(EMERGENCY_HANDLER_ROLES)).toEqual([FULL_ADMIN, EMERGENCY_CENTER]);
+  it('lets three duty teams read the alerts, and the Einsatzzentrale alone handle one', () => {
+    expect(holdersOf(EMERGENCY_READER_ROLES)).toEqual([SAFETY_TEAM, LVZ, EMERGENCY_CENTER]);
+    expect(holdersOf(EMERGENCY_HANDLER_ROLES)).toEqual([EMERGENCY_CENTER]);
   });
 
   it('lets the Ressort Sicherheit add files for its cards, and change none', () => {
@@ -351,8 +351,8 @@ describe('who does what in an emergency and in the forum', () => {
   });
 
   it('leaves the forum to the LVZ and the wristbands to the other two', () => {
-    expect(holders(canManageForum)).toEqual([FULL_ADMIN, LVZ]);
-    expect(holdersOf(WRISTBAND_READER_ROLES)).toEqual([FULL_ADMIN, SAFETY_TEAM, EMERGENCY_CENTER]);
+    expect(holders(canManageForum)).toEqual([LVZ]);
+    expect(holdersOf(WRISTBAND_READER_ROLES)).toEqual([SAFETY_TEAM, EMERGENCY_CENTER]);
   });
 });
 

@@ -1,3 +1,4 @@
+import { endAdminSessionsOfAppSession } from '@/features/next-auth/admin-mode/admin-sessions';
 import type { SessionOwner } from '@/features/next-auth/login-audit/login-events';
 import { recordSessionEvent } from '@/features/next-auth/login-audit/login-events';
 import type { LoginFacts } from '@/features/next-auth/login-audit/login-notification-texts';
@@ -77,7 +78,10 @@ export const getLoginReport = async (
   return { facts: loginFactsOf(login, locale), isReported };
 };
 
-/** Ends the session of a reported login, records the report and alerts the full admins. */
+/**
+ * Ends the session of a reported login and its admin mode, records the report and alerts the full
+ * admins.
+ */
 const reportOnce = async (payload: Payload, login: ReportableLogin): Promise<void> => {
   const reportedKey = `${REPORTED_KEY_PREFIX}${login.eventId}`;
   if ((await redis.exists(reportedKey)) === 1) return;
@@ -90,6 +94,7 @@ const reportOnce = async (payload: Payload, login: ReportableLogin): Promise<voi
   // the flag comes last, so a report that stopped halfway counts as none and the owner's retry
   // does it all again
   await revokeSession(login.sessionId);
+  await endAdminSessionsOfAppSession(login.sessionId, 'reported');
   await recordSessionEvent('login-reported', login, {});
   await recordSessionEvent('session-revoked', login, { reason: 'revoked' });
   await redis.set(reportedKey, '1', 'EX', REPORTED_SECONDS);

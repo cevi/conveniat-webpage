@@ -117,7 +117,7 @@ export const newLoginTexts: Record<Locale, { title: Text; body: Text; mail: Text
 };
 
 /** Why the full admins hear of a login. */
-export type AdminAlertReason = 'night' | 'abroad' | 'reported';
+export type AdminAlertReason = 'night' | 'abroad' | 'reported' | 'country-changed';
 
 const reasonWords: Record<AdminAlertReason, StaticTranslationString> = {
   night: { de: 'in der Nacht', en: 'at night', fr: 'pendant la nuit' },
@@ -126,6 +126,11 @@ const reasonWords: Record<AdminAlertReason, StaticTranslationString> = {
     de: 'als fremd gemeldet',
     en: 'reported as not theirs',
     fr: 'signalée comme étrangère',
+  },
+  'country-changed': {
+    de: 'im Admin-Modus aus einem anderen Land verwendet',
+    en: 'used in admin mode from another country',
+    fr: 'utilisée en mode admin depuis un autre pays',
   },
 };
 

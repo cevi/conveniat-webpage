@@ -785,7 +785,8 @@ describe('what the app shows whom', () => {
 
   it('counts no Hof for a Hof dashboard reviewer, and every Hof for a full admin', async () => {
     await expect(reviewer.getWristbandAccess()).resolves.toEqual({ hoefe: 0, reader: false });
-    await expect(fullAdmin.getWristbandAccess()).resolves.toEqual({ hoefe: 2, reader: true });
+    // reading a band is a duty of Sicherheit and the Einsatzzentrale, not of the full admins
+    await expect(fullAdmin.getWristbandAccess()).resolves.toEqual({ hoefe: 2, reader: false });
   });
 
   it('shows a participant neither page', async () => {
