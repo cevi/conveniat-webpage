@@ -267,11 +267,13 @@ export const onPayloadInit = async (payload: Payload): Promise<void> => {
         }
       }
 
-      await withSpan('payload.init.seed', async () => {
+      const seeded = await withSpan('payload.init.seed', async () => {
         await seedDatabase(payload);
         payload.logger.info('Seeding complete.');
+        return true;
       }).catch((error: unknown) => {
         payload.logger.error({ err: error }, '[Lock Manager] Seeding failed');
+        return false;
       });
 
       // Run in the background so index generation doesn't block the first request
@@ -281,9 +283,16 @@ export const onPayloadInit = async (payload: Payload): Promise<void> => {
         payload.logger.error({ err: error }, '[Index Manager] Index verification failed');
       });
 
-      // Mark the lock as successfully done
+      // Done after a failed seed as well: the app runs on what is there, and no start seeds again
+      // into a database that has data
       await fs.writeFile(LOCK_FILE, 'done');
-      payload.logger.info('[Lock Manager] Database initialization complete. Lock released.');
+      if (seeded) {
+        payload.logger.info('[Lock Manager] Database initialization complete. Lock released.');
+      } else {
+        payload.logger.error(
+          '[Lock Manager] The demo data is INCOMPLETE: the seed stopped at the error above. Lock released. Fix it, empty the databases and start again.',
+        );
+      }
       setPayloadInitCompleted(true);
     } catch (error: unknown) {
       payload.logger.error({ err: error }, '[Lock Manager] Database initialization failed');
