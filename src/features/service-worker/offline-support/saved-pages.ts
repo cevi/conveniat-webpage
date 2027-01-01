@@ -4,13 +4,14 @@ import { cachePageAndScrape } from '@/features/service-worker/offline-support/pr
 
 /**
  * What every phone keeps, the most important first: a weak connection may end after any of them.
- * Home is where the offline page leads back to, and a first start can show it before the worker
- * runs. The entrypoint is the page the installed app opens, under the address it opens.
+ * A first start can show Home before the worker runs, so it is kept here too. The offline page
+ * stands in for every page that is not on the phone. The entrypoint is the page the installed app opens, under the address it opens.
  */
 const SAVED_PAGES = [
   '/app/emergency',
   '/app/emergency/practice',
   '/app/dashboard',
+  '/~offline?app-mode=true',
   '/entrypoint?app-mode=true',
   '/app/schedule',
 ] as const;
@@ -46,7 +47,7 @@ async function saveUnlessCurrent(
 }
 
 /**
- * Keeps Notfall, Home, the programme and the start page with their scripts and styles for offline use,
+ * Keeps Notfall, Home, the programme, the start page and the offline page with their scripts and styles for offline use,
  * whether or not the user took the offline download. The phone numbers, the emergency cards and
  * the programme entries themselves are in the persisted query cache, see `EmergencyDataSync` and
  * Home, which read them on every start.

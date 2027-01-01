@@ -342,17 +342,12 @@ async function offlineFallback(
     // Generic Offline Page (final fallback for documents)
     const offlineUrl = isAppMode ? '/~offline?app-mode=true' : '/~offline';
 
-    // Try multiple cache lookup strategies for the offline page with ignoreSearch and ignoreVary
+    // only in the cache of the pages: another one answers with the RSC payload of the same address
     const pagesCache = await caches.open(CACHE_NAMES.PAGES);
     const offlineFromPages =
       (await pagesCache.match(offlineUrl, { ignoreVary: true, ignoreSearch: true })) ??
       (await pagesCache.match('/~offline', { ignoreVary: true, ignoreSearch: true }));
     if (offlineFromPages) return offlineFromPages;
-
-    const offlinePage =
-      (await caches.match(offlineUrl, { ignoreVary: true, ignoreSearch: true })) ??
-      (await caches.match('/~offline', { ignoreVary: true, ignoreSearch: true }));
-    if (offlinePage) return offlinePage;
 
     console.warn(`[SW] Returning inline HTML offline fallback for document: ${url.toString()}`);
     return new Response(

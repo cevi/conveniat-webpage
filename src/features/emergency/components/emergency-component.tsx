@@ -1,19 +1,15 @@
 'use client';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ListRow, listRowClassName } from '@/components/ui/list-row';
+import { ListRow } from '@/components/ui/list-row';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
 import { SectionLabel } from '@/components/ui/section-label';
+import { EmergencyCallRow } from '@/features/emergency/components/emergency-call-row';
 import { EmergencyCardRow } from '@/features/emergency/components/emergency-card-row';
 import { EmergencyCardsSkeleton } from '@/features/emergency/components/emergency-cards-skeleton';
-import { CallCircle, EmergencyRowBody } from '@/features/emergency/components/emergency-row';
+import { EmergencyRowBody } from '@/features/emergency/components/emergency-row';
 import { ConfirmationSlider } from '@/features/emergency/components/slide-to-confirm';
-import {
-  callText,
-  emergencyCallText,
-  operationsCentreText,
-  practiceTitle,
-} from '@/features/emergency/emergency-texts';
+import { practiceTitle } from '@/features/emergency/emergency-texts';
 import type { CachedEmergencyCard } from '@/features/emergency/utils/emergency-sections';
 import { sectionOf } from '@/features/emergency/utils/emergency-sections';
 import { locatePhone } from '@/features/emergency/utils/locate-phone';
@@ -38,7 +34,7 @@ import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { TRPCClientError } from '@trpc/client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BriefcaseMedical, ChevronRight, CirclePlay, Phone } from 'lucide-react';
+import { BriefcaseMedical, ChevronRight, CirclePlay } from 'lucide-react';
 import { getSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import type React from 'react';
@@ -237,11 +233,7 @@ export const EmergencyComponent: React.FC = () => {
     queryClient.getQueryData(trpc.emergency.getAlertSettings.queryKey());
 
   const operationsCentreNumber = (alertSettings ?? latestSettings())?.emergencyPhoneNumber;
-  const emergencyPhoneNumber = operationsCentreNumber ?? '112';
-  const emergencyPhoneHref = phoneNumberToTelHref(emergencyPhoneNumber);
-  const emergencyPhoneName = (
-    operationsCentreNumber === undefined ? emergencyCallText : operationsCentreText
-  )[locale];
+  const emergencyPhoneHref = phoneNumberToTelHref(operationsCentreNumber ?? '112');
 
   // Track online/offline status and auth status
   useEffect(() => {
@@ -476,22 +468,7 @@ export const EmergencyComponent: React.FC = () => {
       {/* stays under the header at every scroll position, on a strip the rows disappear behind; the
           strip reaches up by as much as the website's logo hangs out of the header, over the label */}
       <div className="bg-page sticky top-[calc(var(--app-header-height)+var(--page-bar-height,0px)+var(--offline-banner-height,0px))] z-20 -mx-4 mt-[calc(var(--app-logo-overhang,0px)*-1)] px-4 pt-[calc(var(--app-logo-overhang,0px)+8px)] pb-2">
-        <Card>
-          {/* the whole row dials, so a shaking thumb hits it */}
-          <a
-            href={emergencyPhoneHref}
-            aria-label={`${emergencyPhoneName}, ${emergencyPhoneNumber}: ${callText[locale]}`}
-            className={cn(listRowClassName(), 'min-h-[62px] px-3.5')}
-          >
-            <EmergencyRowBody
-              icon={Phone}
-              tone="danger"
-              title={emergencyPhoneName}
-              sub={emergencyPhoneNumber}
-            />
-            <CallCircle tone="danger" />
-          </a>
-        </Card>
+        <EmergencyCallRow operationsCentreNumber={operationsCentreNumber} locale={locale} />
       </div>
 
       {renderCards()}

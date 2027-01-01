@@ -87,13 +87,15 @@ export const offlinePageLocale = async (url: URL): Promise<Locale> => {
 export const isAppPage = (url: URL): boolean => getCleanAppPath(url.pathname).startsWith('/app/');
 
 /**
- * The page shown for a page that was never stored for offline use.
+ * The page shown for a page that was never stored for offline use, on a phone that does not have the
+ * app's own offline page yet, and on the website. It has the colours of the app, and 112 in place of
+ * the number of the Einsatzzentrale, which such a phone has hardly loaded.
  *
  * @param isInApp whether "Home" is the one of the app or the homepage of the website
  */
 export const offlinePageHtml = (locale: Locale, isInApp: boolean): string => {
   const website = locale === i18nConfig.defaultLocale ? '/' : `/${locale}`;
-  return `<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | conveniat27</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#090d16;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;padding:16px;box-sizing:border-box}h1{font-size:24px;margin-bottom:8px}p{color:#9ca3af;margin-bottom:24px}button,a{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:48px;margin-top:12px;background:none;color:#fff;border:none;padding:12px 24px;border-radius:8px;font:600 16px system-ui,-apple-system,sans-serif;text-decoration:none;cursor:pointer}button{background:#2563eb}.call{background:#dc2626}</style></head><body><div><h1>${offlineTitle[locale]}</h1><p>${pageNotAvailable[locale]}</p><a class="call" href="tel:112">${emergencyCall[locale]}</a><button onclick="window.location.reload()">${tryAgain[locale]}</button><a href="${isInApp ? '/app/dashboard' : website}">${home[locale]}</a></div><script>addEventListener('online',function(){location.reload()})</script></body></html>`;
+  return `<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | conveniat27</title><style>html{color-scheme:light}body{font-family:Inter,system-ui,-apple-system,sans-serif;background:#f8fafc;color:#3d4841;display:flex;align-items:center;justify-content:center;min-height:100vh;min-height:100dvh;margin:0;text-align:center;padding:16px;box-sizing:border-box}h1{font:700 17px Montserrat,Helvetica,Arial,sans-serif;color:#2f3b33;margin:0 0 4px}p{font-size:15px;line-height:1.5;margin:0 0 16px}button,a{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:44px;margin-top:12px;background:#fff;color:#2d342f;border:1px solid #d5dbd6;padding:10px 16px;border-radius:12px;font:600 15px Inter,system-ui,-apple-system,sans-serif;text-decoration:none;cursor:pointer}.call{background:#c41333;border-color:#c41333;color:#fff}</style></head><body><div><h1>${offlineTitle[locale]}</h1><p>${pageNotAvailable[locale]}</p><a class="call" href="tel:112">${emergencyCall[locale]}</a><button onclick="window.location.reload()">${tryAgain[locale]}</button><a href="${isInApp ? '/app/dashboard' : website}">${home[locale]}</a></div><script>addEventListener('online',function(){location.reload()})</script></body></html>`;
 };
 
 /** The page shown while a page request that bypasses the worker's caches cannot get through. */

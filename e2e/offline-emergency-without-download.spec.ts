@@ -77,18 +77,37 @@ test.describe('Notfall offline without the offline download', () => {
     await expect(number).toBeVisible();
   });
 
-  test('a page that is not on the phone offers 112 and the way to Home', async ({ context }) => {
+  test('a page that is not on the phone offers the same number and the way to Home', async ({
+    context,
+  }) => {
     const page = await context.newPage();
     await page.goto('/app/settings');
 
     await expect(page.getByRole('heading', { name: 'Du bist offline' })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: `Einsatzzentrale, ${OPERATIONS_CENTRE}` }),
+    ).toHaveAttribute('href', 'tel:+41441234567');
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
+    await page.waitForURL('**/app/dashboard');
+    await expect(page.getByRole('link', { name: 'Ganzes Programm' })).toBeVisible();
+  });
+
+  test('a phone without the offline page of the app still offers 112', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('/app/emergency');
+    await page.evaluate(async () => {
+      const pages = await caches.open('pages-cache-v1');
+      await pages.delete('/~offline?app-mode=true');
+    });
+    await page.goto('/app/settings');
+
     await expect(page.getByRole('link', { name: 'Notruf 112 anrufen' })).toHaveAttribute(
       'href',
       'tel:112',
     );
     await page.getByRole('link', { name: 'Zu Home' }).click();
     await page.waitForURL('**/app/dashboard');
-    await expect(page.locator('a[href$="/app/emergency"]').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ganzes Programm' })).toBeVisible();
   });
 });
 
@@ -107,7 +126,7 @@ test('Home is there offline when the first start showed it before the worker ran
 
     await context.setOffline(true);
     await page.goto(`${server.url}/app/settings`);
-    await page.getByRole('link', { name: 'Zu Home' }).click();
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
 
     await page.waitForURL('**/app/dashboard');
     await expect(page.getByRole('link', { name: 'Ganzes Programm' })).toBeVisible();

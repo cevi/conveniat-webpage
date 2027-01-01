@@ -23,6 +23,7 @@ const PAGES = [
   NOTFALL,
   '/app/emergency/practice',
   '/app/dashboard',
+  '/~offline?app-mode=true',
   '/entrypoint?app-mode=true',
   PROGRAMME,
 ];
