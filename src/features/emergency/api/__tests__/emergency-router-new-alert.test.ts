@@ -345,6 +345,25 @@ describe('emergencyRouter.newAlert', () => {
       expect(database.statements[lock]).toContain('emergency-case:2026-07-28');
       expect(lock).toBeLessThan(database.statements.indexOf('count'));
     });
+
+    it('holds nothing in Postgres while MongoDB is slow to answer', async () => {
+      const openTransaction = jest.spyOn(
+        database.prisma as { $transaction: () => Promise<unknown> },
+        '$transaction',
+      );
+      const settings = Promise.withResolvers<object>();
+      const findGlobal = jest.fn(() => settings.promise);
+      (getPayload as jest.Mock).mockResolvedValue({ findGlobal, find: jest.fn(findUsers) });
+
+      const raised = raiseAlert();
+      while (findGlobal.mock.calls.length === 0) await new Promise(setImmediate);
+      expect(openTransaction).not.toHaveBeenCalled();
+
+      settings.resolve(alertSettings);
+      await raised;
+      expect(openTransaction).toHaveBeenCalledTimes(1);
+      expect(caseNumbers()).toEqual(['2026-07-28-001']);
+    });
   });
 
   it('opens one case and alerts once when the phone sends the same alarm again', async () => {
