@@ -214,6 +214,27 @@ describe('the copy of the programme the download leaves on the phone', () => {
       queryClient.getQueryState(trpc.schedule.getById.queryKey({ id: 'block-1' }))?.dataUpdatedAt,
     ).toBe(fetchedAt);
   });
+
+  // The onboarding downloads without the provider that subscribes to the copy.
+  test('replaces the copy of an earlier visit that nothing has read yet', async () => {
+    const reported = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { server, handlers } = createServer();
+    handlers['schedule.getCourseStatuses'] = jest.fn().mockResolvedValue({});
+    handlers['schedule.getScheduleEntries']?.mockResolvedValue(blocks);
+    await syncAllOfflineData(server);
+    // back to how a fresh start finds it: stored, but not read
+    await scheduleEntriesCollection.cleanup();
+    expect(scheduleEntriesCollection.state.size).toBe(0);
+
+    const moved = { ...blocks[0], title: 'Beim Lagerplatz' };
+    handlers['schedule.getScheduleEntries']?.mockResolvedValue([moved]);
+    await syncAllOfflineData(server);
+
+    expect(reported).not.toHaveBeenCalled();
+    expect([...scheduleEntriesCollection.state.values()].map(({ title }) => title)).toEqual([
+      'Beim Lagerplatz',
+    ]);
+  });
 });
 
 /** What a request without an answer fails with. */

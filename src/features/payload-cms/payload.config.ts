@@ -171,7 +171,9 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       },
       adminSessions: {
         Component: '@/features/payload-cms/payload-cms/views/admin-sessions-view#default',
-        path: '/admin-sessions',
+        // not `/admin-…`: Payload cuts the first `/admin` out of an address to find the title of its
+        // tab, and such a page reads "Nicht gefunden"
+        path: '/sessions',
         exact: true,
       },
       blockedPeople: {

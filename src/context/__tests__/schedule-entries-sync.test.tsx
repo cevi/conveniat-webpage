@@ -21,6 +21,7 @@ jest.mock('@/lib/tanstack-db', () => ({
     get state(): Map<string, Record<string, unknown>> {
       return collectionState;
     },
+    startSyncImmediate: (): void => {},
     insert: (...arguments_: unknown[]): unknown => insertMock(...arguments_),
     update: (...arguments_: unknown[]): unknown => updateMock(...arguments_),
     delete: (...arguments_: unknown[]): unknown => deleteMock(...arguments_),
