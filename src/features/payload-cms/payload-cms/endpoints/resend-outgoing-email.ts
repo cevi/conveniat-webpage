@@ -5,14 +5,17 @@ import {
   claimQueuedEmail,
   holdQueue,
   loadQueuedAttachments,
+  readQueuedHeaders,
   releaseQueuedAttachments,
 } from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import {
+  recipientAddresses,
   splitSuppressedRecipients,
   suppressedReason,
 } from '@/features/payload-cms/payload-cms/utils/email-suppression';
 import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { isRateLimitRejection } from '@/features/payload-cms/payload-cms/utils/rate-limit-rejection';
+import type { SendEmailOptions } from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
 import type { OutgoingEmail } from '@/features/payload-cms/payload-types';
 import type { Payload, PayloadHandler } from 'payload';
 
@@ -65,10 +68,20 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
     });
 
     // A resend is no way around the suppression list. Deleting the entry is.
-    const { deliverable, suppressed } = await splitSuppressedRecipients(payload, emailDocument.to);
-    if (suppressed.length > 0 && deliverable.length === 0) {
+    // Copies count too: an address that must get no mail must not get it as a copy either.
+    const headers = readQueuedHeaders(emailDocument.queuedHeaders);
+    const everyone = await splitSuppressedRecipients(payload, [
+      emailDocument.to,
+      headers.cc,
+      headers.bcc,
+    ]);
+    const { suppressed } = everyone;
+    if (suppressed.length > 0 && everyone.deliverable.length === 0) {
       return Response.json({ error: suppressedReason(suppressed) }, { status: 409 });
     }
+    const allowed = (field: unknown): string[] =>
+      recipientAddresses(field).filter((address) => !suppressed.includes(address));
+    const deliverable = allowed(emailDocument.to);
 
     // A mail that is still queued, or that failed on its way out of the queue, has its
     // attachments waiting. Resending it means "send it now", attachments included.
@@ -97,6 +110,8 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
       text: emailDocument.text ?? undefined,
     });
     const emailOptions = {
+      ...headers,
+      ...(suppressed.length > 0 ? { cc: allowed(headers.cc), bcc: allowed(headers.bcc) } : {}),
       to: suppressed.length > 0 ? deliverable : emailDocument.to,
       subject: emailDocument.subject,
       ...(attachments.length > 0 ? { attachments } : {}),
@@ -124,7 +139,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
     let responseOrError: unknown;
 
     try {
-      const emailPromise = await payload.sendEmail(emailOptions);
+      const emailPromise = await payload.sendEmail(emailOptions as SendEmailOptions);
       success = true;
       responseOrError = emailPromise;
     } catch (error: unknown) {

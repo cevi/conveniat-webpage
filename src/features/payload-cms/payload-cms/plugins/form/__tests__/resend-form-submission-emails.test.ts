@@ -2,22 +2,35 @@ jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
   hasAccessToThis: (): boolean => true,
   Roles: { FullAdmin: 'full-admin', WebCoreTeam: 'web-core-team' },
 }));
-const mockSendEmailByHand = jest.fn();
+const mockCreateFormEmailRecord = jest.fn();
+const mockSendFormEmail = jest.fn();
+const mockLoadQueuedAttachments = jest.fn();
 jest.mock('@/features/payload-cms/payload-cms/utils/email-outbox', () => ({
-  sendEmailByHand: (...args: unknown[]): unknown => mockSendEmailByHand(...args),
+  createFormEmailRecord: (...args: unknown[]): unknown => mockCreateFormEmailRecord(...args),
+  loadQueuedAttachments: (...args: unknown[]): unknown => mockLoadQueuedAttachments(...args),
+  readQueuedHeaders: (value: unknown): unknown => value ?? {},
+  sendFormEmail: (...args: unknown[]): unknown => mockSendFormEmail(...args),
 }));
 
 import { resendFormSubmissionEmailsHandler } from '@/features/payload-cms/payload-cms/plugins/form/endpoints/resend-form-submission-emails';
 import type { PayloadRequest } from 'payload';
 
-const resend = async (ids: string[]): Promise<{ status: number; body: unknown }> => {
+const resend = async (
+  ids: string[],
+  mail: Record<string, unknown> = {},
+): Promise<{ status: number; body: unknown }> => {
   const response = await resendFormSubmissionEmailsHandler({
     routeParams: { id: 'submission-1' },
     json: () => Promise.resolve({ outgoingEmailIds: ids }),
     payload: {
       find: () =>
         Promise.resolve({
-          docs: ids.map((id) => ({ id, to: 'uster@example.com', subject: 'Bestätigung' })),
+          docs: ids.map((id) => ({
+            id,
+            to: 'uster@example.com',
+            subject: 'Bestätigung',
+            ...mail,
+          })),
         }),
       logger: { error: jest.fn() },
     },
@@ -26,8 +39,14 @@ const resend = async (ids: string[]): Promise<{ status: number; body: unknown }>
 };
 
 describe('resending the mails of a form submission', () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mockCreateFormEmailRecord.mockResolvedValue('new-row');
+    mockLoadQueuedAttachments.mockResolvedValue([]);
+  });
+
   it('says how many were sent, how many wait in the queue and how many failed', async () => {
-    mockSendEmailByHand
+    mockSendFormEmail
       .mockResolvedValueOnce({ success: true })
       .mockResolvedValueOnce({ success: false, rateLimited: true, queued: true })
       .mockResolvedValueOnce({ success: false, error: '550' });
@@ -39,8 +58,45 @@ describe('resending the mails of a form submission', () => {
   });
 
   it('does not answer ok when no mail was sent', async () => {
-    mockSendEmailByHand.mockResolvedValueOnce({ success: false, error: '550' });
+    mockSendFormEmail.mockResolvedValueOnce({ success: false, error: '550' });
 
     await expect(resend(['a'])).resolves.toMatchObject({ status: 409 });
+  });
+
+  it('still sends the other mails when the attachments of one cannot be read', async () => {
+    mockLoadQueuedAttachments.mockRejectedValueOnce(new Error('NoSuchKey'));
+    mockSendFormEmail.mockResolvedValue({ success: true });
+
+    await expect(resend(['a', 'b'])).resolves.toEqual({
+      status: 200,
+      body: { sentCount: 1, queuedCount: 0, failedCount: 1 },
+    });
+  });
+
+  it('sends the mail with the envelope and the attachments it was written with', async () => {
+    const attachments = [{ filename: 'plan.pdf', content: Buffer.from([1]) }];
+    const queuedHeaders = {
+      from: 'lager@example.com',
+      cc: 'ressort@example.com',
+      replyTo: 'besucher@example.com',
+    };
+    mockLoadQueuedAttachments.mockResolvedValue(attachments);
+    mockSendFormEmail.mockResolvedValue({ success: true });
+
+    await resend(['a'], { queuedHeaders });
+
+    const mail = expect.objectContaining({
+      to: 'uster@example.com',
+      ...queuedHeaders,
+      attachments,
+    }) as unknown;
+    // the new row keeps them as well, so it can be resent in turn
+    expect(mockCreateFormEmailRecord).toHaveBeenCalledWith(expect.anything(), mail, 'submission-1');
+    expect(mockSendFormEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      mail,
+      'submission-1',
+      'new-row',
+    );
   });
 });
