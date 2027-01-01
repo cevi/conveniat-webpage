@@ -16,6 +16,7 @@ import {
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
   actionLabels,
+  adminModeEndLabels,
   areaLabels,
   channelLabels,
   operationLabels,
@@ -126,6 +127,9 @@ const summarise = (action: string, details: AuditDetails, context: DescriptionCo
     return describeLogin(details.login, locale);
   }
   if (details.right !== undefined) return describeRight(action, details, context);
+  if (action === 'admin-mode-country-changed') {
+    return `${details.from ?? texts.unknownPlace[locale]} → ${details.to ?? texts.unknownPlace[locale]}`;
+  }
   if (details.operation !== undefined) {
     return operationLabels[details.operation]?.[locale] ?? details.operation;
   }
@@ -151,6 +155,7 @@ const listDetails = (
   const flags = [
     ...(login.isNew === true ? [texts.newDevice[locale]] : []),
     ...(login.reason === undefined ? [] : [endedLabels[login.reason][locale]]),
+    ...(login.adminModeEnd === undefined ? [] : [adminModeEndLabels[login.adminModeEnd][locale]]),
   ];
   const lines: [string, readonly (string | number)[] | undefined][] = [
     [(action === 'listed' ? texts.filteredBy : texts.fields)[locale], details.fields],

@@ -1,3 +1,4 @@
+import { answerMeWithActingGroups } from '@/features/payload-cms/payload-cms/access-rules/admin-mode-groups';
 import {
   canOpenAdminPanel,
   canReadUser,
@@ -207,6 +208,7 @@ export const UserCollection: CollectionConfig = {
   hooks: {
     beforeChange: [fillCampDataOfNewPerson],
     afterChange: [syncUserToPostgres, syncForumKernteamOfChangedUser],
+    afterMe: [answerMeWithActingGroups],
   },
 
   access: {

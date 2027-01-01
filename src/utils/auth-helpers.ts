@@ -1,4 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
+import { getActingPayloadGroups } from '@/features/payload-cms/payload-cms/access-rules/admin-mode-groups';
 import type { User } from '@/features/payload-cms/payload-types';
 import type { HitobitoNextAuthUser } from '@/types/hitobito-next-auth-user';
 import { HitobitoNextAuthUserSchema } from '@/types/hitobito-next-auth-user';
@@ -72,6 +73,9 @@ export const isFromThisSite = (headers: Headers, method: string | undefined): bo
  * Payload's auth strategy for a Cevi.DB session. No user is `null`, as Payload's contract has it:
  * `payload.auth()` passes the value on, and its callers check for `null`. A request that changes
  * something from a page of another site gets no user, see {@link isFromThisSite}.
+ *
+ * Without admin mode the user lacks every group that opens the admin panel, see
+ * `admin-mode-groups.ts`. The stored user keeps its groups.
  */
 export const getAuthenticateUsingCeviDB: AuthStrategyFunction = async ({
   payload,
@@ -104,9 +108,13 @@ export const getAuthenticateUsingCeviDB: AuthStrategyFunction = async ({
     return { user: null };
   }
 
+  const isAdminMode = nextAuthUser.admin_mode_until !== undefined;
   return {
     user: {
       ...user,
+      ...(user.groups === undefined
+        ? {}
+        : { groups: getActingPayloadGroups(user.groups, isAdminMode) }),
       collection: 'users',
     },
   };

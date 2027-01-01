@@ -31,6 +31,9 @@ export const AUDIT_ACTIONS = [
   'session-ended',
   'login-reported',
   'session-revoked',
+  'admin-mode-started',
+  'admin-mode-ended',
+  'admin-mode-country-changed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -39,6 +42,22 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
  * their login.
  */
 export type AuditChannel = 'admin' | 'mcp' | 'login';
+
+/**
+ * Why admin mode ended: its own button, the logout of the app session, its time or an hour
+ * without use, a report of its login, a full admin in the list of admin sessions, or Cevi.DB no
+ * longer giving any role of the admin panel.
+ */
+export const ADMIN_SESSION_END_REASONS = [
+  'ended',
+  'logout',
+  'expired',
+  'idle',
+  'reported',
+  'revoked',
+  'role-lost',
+] as const;
+export type AdminSessionEndReason = (typeof ADMIN_SESSION_END_REASONS)[number];
 
 /** Why somebody opens a private chat they are not a member of. */
 export const PRIVATE_CHAT_REASONS = ['report', 'safety', 'technical', 'other'] as const;
@@ -108,6 +127,8 @@ export type LoginDetails = {
   reason?: 'refused' | 'revoked' | 'reused';
   /** a login of somebody watched for logins: whether it came from a device or place not seen */
   isNew?: boolean;
+  /** the end of admin mode: why, see `ADMIN_SESSION_END_REASONS` */
+  adminModeEnd?: AdminSessionEndReason;
 };
 
 export interface AuditActor {

@@ -1,5 +1,10 @@
 import { environmentVariables } from '@/config/environment-variables';
 import {
+  endAdminModeOfToken,
+  findAdminSessionOfToken,
+  openAdminModeOfLogin,
+} from '@/features/next-auth/admin-mode/admin-mode';
+import {
   isFirstEndOfRevokedSession,
   isSessionRevoked,
   revokeSession,
@@ -16,6 +21,7 @@ import {
   REFRESH_DEADLINE_MS,
   shareRefreshAcrossReplicas,
 } from '@/features/next-auth/utils/shared-refresh';
+import { getActingGroupIds } from '@/features/payload-cms/payload-cms/access-rules/admin-mode-groups';
 import { recordGroupChanges } from '@/features/payload-cms/payload-cms/audit-log/record-group-changes';
 import type { User } from '@/features/payload-cms/payload-types';
 import { measureCeviDatabaseFetch, routeTemplate } from '@/lib/hitobito/request-metrics';
@@ -418,6 +424,12 @@ const isWithinSyncInterval = (unixSeconds: number | undefined): boolean =>
  */
 const mustWaitForRequestedSync = (token: JWT): boolean =>
   isWithinSyncInterval(token.groups_synced_at) || isWithinSyncInterval(token.sync_requested_at);
+
+/** Whether a session update asks to end admin mode, see `endAdminMode`. */
+const isEndOfAdminModeAsked = (update: unknown): boolean =>
+  typeof update === 'object' &&
+  update !== null &&
+  (update as { endAdminMode?: unknown }).endAdminMode === true;
 
 /**
  * What the `jwt` callback answers to end a session: Auth.js clears the session cookie instead of
@@ -840,6 +852,7 @@ export const authOptions: NextAuthConfig = {
     async signOut(message) {
       if (!('token' in message) || message.token === null) return;
       auditSessionEnd('logout', message.token);
+      await endAdminModeOfToken(message.token, 'logout');
       await revokeRefreshToken(message.token);
     },
   },
@@ -850,14 +863,21 @@ export const authOptions: NextAuthConfig = {
     // warning: these fields are also exposed to the client
     // The session callback is called whenever a session is checked.
     // By default, only a subset of the token is returned for increased security.
-    session({ session, token }) {
+    // Without admin mode the groups that need it are left out, see `admin-mode-groups.ts`.
+    async session({ session, token }) {
       const identity = TokenIdentitySchema.parse(token);
+      const memberGroupIds = token.group_ids ?? [];
+      const adminSession = await findAdminSessionOfToken(token);
 
       session.user = {
         ...session.user,
         uuid: identity.uuid,
         cevi_db_uuid: identity.cevi_db_uuid,
-        group_ids: token.group_ids ?? [],
+        group_ids: getActingGroupIds(memberGroupIds, adminSession !== undefined),
+        member_group_ids: memberGroupIds,
+        ...(adminSession === undefined
+          ? {}
+          : { admin_mode_until: Math.floor(adminSession.expires / 1000) }),
         groups_synced_at: token.groups_synced_at,
         nickname: token.nickname,
         firstName: token.firstName,
@@ -868,7 +888,7 @@ export const authOptions: NextAuthConfig = {
     },
 
     // This callback is called whenever a JSON Web Token is created (i.e. at sign in) or updated (i.e whenever a session is accessed in the client).
-    async jwt({ token, account, profile: _profile, trigger }): Promise<JWT | null> {
+    async jwt({ token, account, profile: _profile, trigger, session }): Promise<JWT | null> {
       // Initial sign in
       if (account && _profile) {
         const activeSpan = trace.getActiveSpan();
@@ -880,20 +900,31 @@ export const authOptions: NextAuthConfig = {
         const config = await import('@payload-config');
         const payload = await getPayload({ config: config.default });
         const payloadCMSUser = await saveAndFetchUserFromPayload(payload, profile);
+        const sessionId = randomUUID();
+        const groupIds = profile.roles.map((role) => role.group_id);
+        const name = formatUserFullName(
+          profile.first_name + ' ' + profile.last_name,
+          profile.nickname,
+        );
+        const adminSessionId = await openAdminModeOfLogin(
+          { userId: payloadCMSUser.id, userName: name, appSessionId: sessionId },
+          groupIds,
+        );
 
         return auditLogin({
           ...token,
           access_token: account.access_token,
           refresh_token: account.refresh_token,
           expires_at: account.expires_at ?? Math.floor(Date.now() / 1000) + 3600,
-          session_id: randomUUID(),
+          session_id: sessionId,
+          ...(adminSessionId === undefined ? {} : { admin_session_id: adminSessionId }),
           refreshed_at: Math.floor(Date.now() / 1000),
           uuid: payloadCMSUser.id,
           cevi_db_uuid: payloadCMSUser.cevi_db_uuid ?? undefined, // the id of the user in the CeviDB as number
-          group_ids: profile.roles.map((role) => role.group_id),
+          group_ids: groupIds,
           groups_synced_at: Math.floor(Date.now() / 1000),
           email: profile.email,
-          name: formatUserFullName(profile.first_name + ' ' + profile.last_name, profile.nickname),
+          name,
           nickname: profile.nickname,
           firstName: profile.first_name,
           lastName: profile.last_name,
@@ -915,6 +946,14 @@ export const authOptions: NextAuthConfig = {
       }
       if (token.session_id !== undefined) {
         trace.getActiveSpan()?.setAttribute('auth.session_id', token.session_id);
+      }
+
+      // "Admin-Modus beenden" in the admin panel posts a session update for it
+      if (trigger === 'update' && isEndOfAdminModeAsked(session)) {
+        await endAdminModeOfToken(token, 'ended');
+        const withoutAdminMode = { ...token };
+        delete withoutAdminMode.admin_session_id;
+        return withoutAdminMode;
       }
 
       // Return previous token if the access token has not expired yet

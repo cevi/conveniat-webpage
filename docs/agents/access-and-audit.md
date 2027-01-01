@@ -82,10 +82,10 @@ device is new is decided on the families and the country, so a browser update or
 at home stays silent. The country comes from DB-IP's IP to Country Lite (CC BY 4.0), which the
 image fetches at build time; the report page names the source, as the licence asks.
 
-Logins into the admin panel are watched (`login-watch.ts`): those whose Auth.js callback cookie
-returns to `/admin`, by somebody `getAdminPanelGroupIds` lets in, a group given a single entry
-included. Logins in the app and on the website are only recorded, and only watched logins count
-as seen devices. A watched login with a browser, system or country not seen from that person in
+Logins that start admin mode are watched (`login-watch.ts`), by somebody `getAdminPanelGroupIds`
+lets in, a group given a single entry included. Logins in the app and on the website are only
+recorded, and only watched logins count as seen devices. A watched login with a browser, system or
+country not seen from that person in
 90 days is pushed to them, mailed when no device takes pushes, never through the queue of
 background mail and at most three times a day. A country missing on either side does not count.
 The mail and the page of its link show the IP address, so the person can recognise their own
@@ -105,6 +105,35 @@ its `login` and its `logout` or `session-ended`, and in Tempo `{ span.auth.sessi
 the requests that checked it, with `user.id` on the tRPC spans of the same person. Saves in the
 admin panel carry the person, not the session, so two sessions of one person at once are told
 apart by time and by Tempo only.
+
+## Admin mode
+
+The Auth.js session lasts for days and serves the app; admin mode is a second session on the
+server for the office work (`src/features/next-auth/admin-mode`). Only a Cevi.DB login that the
+admin panel asked for starts it: "Admin-Modus starten" posts to `/api/auth/admin-mode`, which keeps
+a one-time request in Redis and a cookie for five minutes, and sends the login with
+`prompt=login`, so Cevi.DB asks for the password. The callback opens a row of `AdminSession` in
+Postgres and puts its id into the new token (`admin_session_id`); a fresh browser needs that one
+login only. Cevi.DB sends no `auth_time`, so the fresh password cannot be proven, only asked for.
+Admin mode lasts `ADMIN_MODE_HOURS` (8) and ends after `ADMIN_MODE_IDLE_MINUTES` (60) without a
+request, with "Admin-Modus beenden", the logout, a report, or when Cevi.DB gives no role of the
+admin panel any more. Every request with the id reads the row from Redis, Postgres when Redis does
+not have it, and counts as without admin mode when neither answers. A use from another country than
+the login is an entry and an alert to the full admins, and the session goes on. Ended rows are
+deleted 90 days after they ran out.
+
+Without admin mode the session and Payload leave groups out, in the two places a request learns
+them (`admin-mode-groups.ts`): `session.user.group_ids` lacks `OFFICE_ROLES` and groups given single
+entries, and Payload's `req.user.groups` lacks every group of the admin panel, so `/admin`, the REST
+and GraphQL API and Payload's endpoints need admin mode for every role. The duties, Einsatzzentrale,
+Sicherheit, LVZ, material team and Helferpool, come from their own groups and work in the app
+without it; the duty lists in `roles.ts` leave the full admins out, and a full admin with a duty is
+in its group. Read the acting person's roles from the session or `req.user`, never from a user you
+loaded yourself, or the check skips admin mode. Who belongs to a group reads
+`session.user.member_group_ids`: the pages restricted to groups, the audiences of the concept pages
+and the Höfe. Who belongs to a role, like a channel's audience or who is alerted, reads the stored
+users, which keep their groups. The entries `admin-mode-started`, `admin-mode-ended` with its
+reason and `admin-mode-country-changed` stand on the app session, next to its login.
 
 ## Rights inside the app
 

@@ -43,6 +43,13 @@ const mockRecordLogin = jest.fn<Promise<void>, unknown[]>(() =>
 jest.mock('@/features/next-auth/login-audit/login-watch', () => ({
   recordLogin: (...input: unknown[]): unknown => mockRecordLogin(...input),
 }));
+const mockAdminModeEvent = jest.fn<Promise<void>, unknown[]>(() => Promise.resolve());
+jest.mock('@/features/next-auth/admin-mode/admin-mode-events', () => ({
+  recordAdminModeEvent: (...input: unknown[]): unknown => mockAdminModeEvent(...input),
+}));
+jest.mock('@/features/next-auth/admin-mode/admin-sessions', () => ({
+  noteAdminSessionCountry: (): Promise<void> => Promise.resolve(),
+}));
 jest.mock('payload', () => ({ getPayload: (): Promise<unknown> => Promise.resolve({}) }));
 jest.mock('@payload-config', () => ({}), { virtual: true });
 
@@ -131,21 +138,25 @@ describe('auditLogin', () => {
     );
   });
 
-  it.each([
-    ['__Secure-authjs.callback-url', 'https://x.example/admin/collections/users', true],
-    ['authjs.callback-url', 'http://localhost:3000/admin', true],
-    ['__Secure-authjs.callback-url', 'https://x.example/app/schedule', false],
-    ['__Secure-authjs.callback-url', 'https://x.example/administration', false],
-  ])(
-    'tells from the cookie %s=%s whether the login is into the admin panel',
-    async (name, url, isAdminPanelLogin) => {
-      mockCookies = { [name]: url };
-      auditLogin({ uuid: 'user-1', session_id: 'session-1', group_ids: [] });
-      await until(() => mockRecordLogin.mock.calls.length > 0);
-      expect(mockRecordLogin).toHaveBeenCalledWith(
-        {},
-        expect.objectContaining({ isAdminPanelLogin }),
-      );
-    },
-  );
+  it('watches a login that opened admin mode, and records that admin mode started', async () => {
+    auditLogin({
+      uuid: 'user-1',
+      session_id: 'session-1',
+      name: 'Pia Muster',
+      group_ids: [],
+      admin_session_id: 'admin-1',
+    });
+    await until(
+      () => mockRecordLogin.mock.calls.length > 0 && mockAdminModeEvent.mock.calls.length > 0,
+    );
+    expect(mockRecordLogin).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ isAdminPanelLogin: true }),
+    );
+    expect(mockAdminModeEvent).toHaveBeenCalledWith(
+      'admin-mode-started',
+      expect.objectContaining({ userId: 'user-1', appSessionId: 'session-1' }),
+      {},
+    );
+  });
 });
