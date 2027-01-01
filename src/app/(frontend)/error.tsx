@@ -6,12 +6,9 @@ import { TeaserText } from '@/components/ui/typography/teaser-text';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import {
-  attemptMixedBuildRecovery,
-  attemptStaleBundleRecovery,
-} from '@/utils/chunk-error-recovery';
 import { isConnectionLostError } from '@/utils/connection-lost-error';
 import { isDraftOrPreviewMode } from '@/utils/draft-mode';
+import { reportPageError } from '@/utils/report-page-error';
 import { errorMessageTranslation, retryButtonTranslation } from '@/utils/shared-translations';
 import { Loader2 } from 'lucide-react';
 import type React from 'react';
@@ -92,20 +89,9 @@ const ErrorPage: React.FC<{
     if (navigator.onLine) {
       console.error(error);
       console.error(error.stack);
-      if (!isPreviewMode) {
-        void import('posthog-js')
-          .then(({ default: ph }) => {
-            ph.captureException(error);
-          })
-          // A chunk this bundle needs but the current deployment no longer serves makes this
-          // boundary a dead end. Reload onto the current build instead - after the report
-          // above, so the skew stays visible in PostHog. Preview is excluded: the live-preview
-          // iframe has its own reload handling in `global-error.tsx`.
-          .finally(() => {
-            // a chunk of an older build in this page fails with an ordinary-looking error
-            if (!attemptStaleBundleRecovery(error)) void attemptMixedBuildRecovery(error);
-          });
-      }
+      // Preview is excluded: the live-preview iframe has its own reload handling in
+      // `global-error.tsx`.
+      if (!isPreviewMode) reportPageError(error);
     } else {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsOffline(true);
