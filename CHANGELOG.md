@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.85.0](https://github.com/cevi/conveniat-webpage/compare/v1.84.0...v1.85.0) (2027-01-01)
+
+
+### Features
+
+* **admin:** the admin login is a button in the header instead of a second row ([0f5d77b](https://github.com/cevi/conveniat-webpage/commit/0f5d77b8a93aa5241e054647caba346051363b69))
+* **admin:** the page that refuses access names the account and offers another login ([7c33d12](https://github.com/cevi/conveniat-webpage/commit/7c33d12df1b9c3c2dc9e1fba37589e491919a3ff))
+* **auth:** a full admin can block a person from the app ([cd4cfc7](https://github.com/cevi/conveniat-webpage/commit/cd4cfc7f355a078110f105402c143fa6b1cac8e5)), refs [#1239](https://github.com/cevi/conveniat-webpage/issues/1239)
+
+
+### Bug Fixes
+
+* **admin:** call it «Admin-Login», as «Sitzung» reads like a meeting ([0c3ee6f](https://github.com/cevi/conveniat-webpage/commit/0c3ee6fc3463416d0b0e2e18f4d433aae0e51cd4))
+* **admin:** call the login of the admin panel «Admin-Sitzung», and say what it asks for ([787f78e](https://github.com/cevi/conveniat-webpage/commit/787f78e76501245510d4e8a4aa96027b6cc440bd))
+* **admin:** call the login of the admin panel a session, and say what it asks for ([257d3e1](https://github.com/cevi/conveniat-webpage/commit/257d3e179e018901fc04c27589ad7a8d0cb58a26))
+* **admin:** call the login of the admin panel Admin-Login ([e976a47](https://github.com/cevi/conveniat-webpage/commit/e976a4706ec28864d0a3e45a3d45b878e0cbf8ef))
+* **auth:** a logout always clears this person's data from the phone ([4a73e5c](https://github.com/cevi/conveniat-webpage/commit/4a73e5c46d2a763b4be589d8241dbf146332f67d))
+* **auth:** an id in capitals does not get past the checks of a merge ([beef135](https://github.com/cevi/conveniat-webpage/commit/beef13539abdb48a3b0f5e3e930ce90a9da099b4))
+* **auth:** close the gaps the reviews of the block found ([00c9187](https://github.com/cevi/conveniat-webpage/commit/00c9187ab72e09aa7af0815fca89d0fdebeb4116))
+* **auth:** the page about a new login has a way back into the app ([ff3c3db](https://github.com/cevi/conveniat-webpage/commit/ff3c3db17e06bcaeb6ef0e0d73dd24162745ccbf))
+* **billing:** a payment whose bills could not be updated can be saved again ([8b25f66](https://github.com/cevi/conveniat-webpage/commit/8b25f668478bd1495203d1c70f3053b2c9b4fd3c)), refs [#2152](https://github.com/cevi/conveniat-webpage/issues/2152)
+* **cms:** Payload says openly that it has no transactions ([704ba2d](https://github.com/cevi/conveniat-webpage/commit/704ba2d0f80997e383d2bfe9ad0634be5727df83))
+* **emergency:** the chat of an emergency stays open while messaging is off ([51d7f47](https://github.com/cevi/conveniat-webpage/commit/51d7f47cd1869d03cd74e6e7879202ec8879e38e))
+* **forms:** a form reopens with its answers, not just on its step ([0180122](https://github.com/cevi/conveniat-webpage/commit/0180122c11d95c9ce3f2618608e507c26c7a3b9f)), refs [#3310](https://github.com/cevi/conveniat-webpage/issues/3310)
+* **forms:** the approval mail goes out when the form also sent a confirmation ([9b84b56](https://github.com/cevi/conveniat-webpage/commit/9b84b5600e87e8cc6c6b2b3dfe3abc0c8bcd78d9))
+* **hof-dashboard:** switching the dashboard off no longer opens the files of the Höfe ([dc201a9](https://github.com/cevi/conveniat-webpage/commit/dc201a998c00fd919170fa912f53a068c87129f3))
+* **offline:** an update takes over only with its pages and scripts complete ([ee4acb2](https://github.com/cevi/conveniat-webpage/commit/ee4acb2aefd6cd6ee104a2f6c975590452a5c3f3)), refs [#2188](https://github.com/cevi/conveniat-webpage/issues/2188)
+* **seo:** a page never shows the language links of another page ([cebce00](https://github.com/cevi/conveniat-webpage/commit/cebce0003a87f950572b413fc1913935515fb356)), refs [#2382](https://github.com/cevi/conveniat-webpage/issues/2382)
+* **ui:** menus highlight the entry you are on, dead colour classes are gone ([6382cab](https://github.com/cevi/conveniat-webpage/commit/6382cab9eb55da6775ac6273242b15c3bc8de8b5)), refs [#2195](https://github.com/cevi/conveniat-webpage/issues/2195)
+* **visit-day:** a registration that fails leaves no bill behind ([63aeacf](https://github.com/cevi/conveniat-webpage/commit/63aeacff797cd84ec604cfceff0599000c5cb228))
+
 ## [1.84.0](https://github.com/cevi/conveniat-webpage/compare/v1.83.0...v1.84.0) (2027-01-01)
 
 
