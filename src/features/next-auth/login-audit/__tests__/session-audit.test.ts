@@ -191,6 +191,23 @@ describe('noteAdminPanelVisit', () => {
     );
   });
 
+  it.each([
+    ['next-router-prefetch', '1'],
+    ['sec-purpose', 'prefetch'],
+    ['sec-purpose', 'prefetch;prerender'],
+    ['purpose', 'prefetch'],
+  ])('ignores a prefetch of the admin panel (%s: %s)', async (name, value) => {
+    const headers = new Headers(adminRequest.headers);
+    headers.set(name, value);
+    await checkSessionOfRequest({ ...adminRequest, headers }, () => {
+      noteAdminPanelVisit(appToken(`prefetch-${name}-${value}`));
+      return Promise.resolve();
+    });
+    for (let tries = 0; tries < 20; tries++) await flush();
+
+    expect(mockVisit).not.toHaveBeenCalled();
+  });
+
   it('leaves sessions alone that logged in through the admin panel, or are not in it', async () => {
     await check('/admin', { ...appToken('admin-session'), admin_panel_login: true });
     await check('/app/schedule', appToken('elsewhere'));

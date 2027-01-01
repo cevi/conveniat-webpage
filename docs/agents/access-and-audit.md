@@ -85,7 +85,8 @@ image fetches at build time; the report page names the source, as the licence as
 Coming into the admin panel is watched (`login-watch.ts`) for somebody `getAdminPanelGroupIds`
 lets in, a group given a single entry included. A login whose Auth.js callback cookie returns to
 `/admin` is watched at once, and its token carries `admin_panel_login`. A session that started in
-the app or on the website is watched at its first request to `/admin`: the proxy's session check
+the app or on the website is watched at its first request to `/admin` that is no prefetch (a CMS
+link to `/admin` in view would start one): the proxy's session check
 lets the `jwt` callback see that request (`noteAdminPanelVisit`), and the check runs after the
 response under an entry `admin-panel-opened`, once per session through a flag in Redis. Logins in
 the app and on the website are otherwise only recorded, and only watched entries count as seen

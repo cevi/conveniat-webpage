@@ -134,14 +134,24 @@ interface AdminPanelRequest {
 const adminPanelRequest = new AsyncLocalStorage<AdminPanelRequest>();
 
 /**
- * Runs the session check of the proxy, and for a request to the admin panel lets the `jwt`
+ * Whether a request only fetches ahead of a navigation that may never come: the router's prefetch
+ * of a link in view, which a CMS link to `/admin` on any page would start, or the browser's own.
+ */
+const isPrefetch = (requestHeaderList: Headers): boolean =>
+  requestHeaderList.has('next-router-prefetch') ||
+  [requestHeaderList.get('sec-purpose'), requestHeaderList.get('purpose')].some(
+    (purpose) => purpose?.includes('prefetch') === true,
+  );
+
+/**
+ * Runs the session check of the proxy, and for a request that opens the admin panel lets the `jwt`
  * callback see it, see `noteAdminPanelVisit`.
  */
 export const checkSessionOfRequest = <T>(
   request: { pathname: string; headers: Headers; locale: string | undefined },
   check: () => Promise<T>,
 ): Promise<T> => {
-  if (!returnsToAdminPanel(request.pathname)) return check();
+  if (!returnsToAdminPanel(request.pathname) || isPrefetch(request.headers)) return check();
   const locale =
     request.locale !== undefined && i18nConfig.locales.includes(request.locale)
       ? (request.locale as Locale)
