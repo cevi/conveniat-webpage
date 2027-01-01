@@ -140,7 +140,7 @@ export const DashboardWelcomeBannerClient: React.FC<DashboardWelcomeBannerClient
 
   const flushCacheHandler = async (): Promise<void> => {
     try {
-      const response = await fetch('/api/flush-cache');
+      const response = await fetch('/api/flush-cache', { method: 'POST' });
       if (response.ok) {
         setModalState('success');
       } else {

@@ -380,8 +380,8 @@ export const payloadConfig: RoutableConfig = {
     disablePlaygroundInProduction: true,
   },
   secret: env.PAYLOAD_SECRET,
-  // helps prevent CSRF attacks
-  // (see https://payloadcms.com/docs/authentication/cookies#csrf-prevention)
+  // Payload checks this list only for its own `payload-token` cookie, which the disabled local
+  // strategy never sets. The Cevi.DB session is checked in `getAuthenticateUsingCeviDB`.
   csrf: [env.APP_HOST_URL],
   typescript: {
     autoGenerate: false,

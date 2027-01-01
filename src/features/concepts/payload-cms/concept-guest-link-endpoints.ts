@@ -35,10 +35,6 @@ export interface GuestLinkSummary {
 const refuse = (reason: GuestLinkRefusal, status: number): Response =>
   Response.json({ reason }, { status });
 
-/** The login cookie alone does not tell: a browser also sends it for a page of another subdomain. */
-const isFromThisSite = (request: PayloadRequest): boolean =>
-  request.headers.get('origin') === new URL(environmentVariables.APP_HOST_URL).origin;
-
 const pageIdSchema = z.string().regex(/^[0-9a-f]{24}$/);
 
 const createSchema = z.object({
@@ -90,7 +86,6 @@ export const listGuestLinksHandler: PayloadHandler = async (request) => {
 export const createGuestLinkHandler: PayloadHandler = async (request) => {
   const { payload, user } = request;
   if (!canEditConcepts({ req: request }) || !user) return refuse('forbidden', 403);
-  if (!isFromThisSite(request)) return refuse('forbidden', 403);
   const pageId = pageIdSchema.safeParse(request.routeParams?.['pageId']);
   const body: unknown = await request.json?.().catch(() => {});
   const input = createSchema.safeParse(body);
@@ -138,7 +133,6 @@ export const createGuestLinkHandler: PayloadHandler = async (request) => {
 export const revokeGuestLinkHandler: PayloadHandler = async (request) => {
   const { payload } = request;
   if (!canEditConcepts({ req: request })) return refuse('forbidden', 403);
-  if (!isFromThisSite(request)) return refuse('forbidden', 403);
   const id = pageIdSchema.safeParse(request.routeParams?.['id']);
   if (!id.success) return refuse('invalid', 400);
 
