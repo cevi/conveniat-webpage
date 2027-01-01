@@ -82,6 +82,15 @@ describe('cachedSitemapGenerator', () => {
     expect(await sitemapOf([page])).toEqual(['https://conveniat27.ch/nur-deutsch']);
   });
 
+  it('leaves out a published locale without a slug instead of listing the landing page', async () => {
+    const page = buildPage('ohne-adresse', ['de', 'fr']) as {
+      seo: { urlSlug: Record<string, unknown> };
+    };
+    delete page.seo.urlSlug['fr'];
+
+    expect(await sitemapOf([page])).toEqual(['https://conveniat27.ch/ohne-adresse']);
+  });
+
   it('leaves out a page whose status is null and lists the others', async () => {
     const broken = { ...(buildPage('kaputt', ['de']) as object), _localized_status: null };
     expect(await sitemapOf([broken, buildPage('anmeldung', ['de'])])).toEqual([

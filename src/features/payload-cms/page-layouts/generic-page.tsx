@@ -240,7 +240,7 @@ const generateMetadataInternal = async (
   const page = result.docs[0];
   if (!page) return {};
 
-  const slugsByLocale = await getGenericPageAlternativesCached(page.internalPageName);
+  const slugsByLocale = await getGenericPageAlternativesCached(page.id);
 
   return {
     ...buildMetadata({ seo: page.seo, locale, slugsByLocale }),
