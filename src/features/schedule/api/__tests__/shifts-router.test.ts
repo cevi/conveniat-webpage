@@ -350,6 +350,7 @@ describe('shiftsRouter and a Schichteinsatz nobody can take on any more', () => 
     create: jest.fn(),
     delete: jest.fn(),
     findFirst: jest.fn(),
+    findUnique: jest.fn(),
     findMany: jest.fn(),
   };
   const prisma: Record<string, unknown> = {

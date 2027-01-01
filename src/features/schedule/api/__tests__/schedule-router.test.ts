@@ -113,6 +113,7 @@ describe('scheduleRouter and the shift withdrawal deadline', () => {
     delete: jest.fn(),
     create: jest.fn(),
     findFirst: jest.fn(),
+    findUnique: jest.fn(),
     findMany: jest.fn(),
     count: jest.fn(),
   };
@@ -255,6 +256,7 @@ describe('enrolment mutations and the cached course statuses', () => {
     delete: jest.fn(),
     deleteMany: jest.fn(),
     findFirst: jest.fn(),
+    findUnique: jest.fn(),
     findMany: jest.fn(),
     count: jest.fn(),
   };
