@@ -101,14 +101,22 @@ export const reportLogin = async (
     'audit.event_id': login.eventId,
   });
   try {
-    await recordSessionEvent('login-reported', login, {});
     await revokeSession(login.sessionId);
-    await recordSessionEvent('session-revoked', login, { reason: 'revoked' });
-    await alertFullAdmins(payload, login, ['reported']);
   } catch (error: unknown) {
-    // the owner is asked to try again, and the retry has to do the work once more
+    // nothing is written yet, so the retry the owner is asked for does the whole report
     await redis.del(`${REPORTED_KEY_PREFIX}${login.eventId}`);
     throw error;
+  }
+  await recordSessionEvent('login-reported', login, {});
+  await recordSessionEvent('session-revoked', login, { reason: 'revoked' });
+  try {
+    await alertFullAdmins(payload, login, ['reported']);
+  } catch (error: unknown) {
+    // the session is ended and the report recorded: a retry would only write both twice
+    logger.error('Could not alert the full admins of a reported login', {
+      error,
+      'audit.event_id': login.eventId,
+    });
   }
   return true;
 };

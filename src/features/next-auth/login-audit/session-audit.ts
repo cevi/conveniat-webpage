@@ -43,6 +43,11 @@ const requestHeaders = async (): Promise<Headers | undefined> => {
   }
 };
 
+/**
+ * The locale of the request, as `getLocaleFromCookies` reads it. That helper imports
+ * `server-only`, and the Payload config, which the Payload CLI loads outside Next.js, imports this
+ * module through its auth strategy.
+ */
 const localeOfRequest = async (): Promise<Locale> => {
   try {
     const cookieStore = await cookies();
@@ -253,12 +258,20 @@ export const noteCallbackError = (failure: string, oauthError?: string): void =>
 
 const CALLBACK_PATH = '/api/auth/callback/';
 
-/** Whether a callback ended on the login page with an error, and with which. */
+/** The page Auth.js sends a failed login to, see `pages.error` in `next-auth-config.ts`. */
+const ERROR_PAGE_PATH = '/login';
+
+/**
+ * Whether a callback ended on the error page, and with which error. A login that worked returns
+ * to the page it started on, whose own address may hold an `error` parameter.
+ */
 const failureOf = (response: Response): string | undefined => {
   const location = response.headers.get('location');
   if (location === null) return undefined;
   try {
-    return new URL(location, 'http://localhost').searchParams.get('error') ?? undefined;
+    const url = new URL(location, 'http://localhost');
+    if (url.pathname !== ERROR_PAGE_PATH) return undefined;
+    return url.searchParams.get('error') ?? undefined;
   } catch {
     return undefined;
   }

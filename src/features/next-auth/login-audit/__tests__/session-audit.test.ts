@@ -100,6 +100,15 @@ describe('withFailedLoginAudit', () => {
     );
   });
 
+  it('records nothing for a login that returns to a page with an error parameter of its own', async () => {
+    await withFailedLoginAudit(() =>
+      Promise.resolve(redirectTo('https://x.example/anmeldung?error=missing-field')),
+    )(new Request(`${CALLBACK}?code=c&state=s`));
+    await flush();
+
+    expect(mockFailed).not.toHaveBeenCalled();
+  });
+
   it('records nothing for a login that worked or a request that is no callback', async () => {
     await withFailedLoginAudit(() => Promise.resolve(redirectTo('https://x.example/app')))(
       new Request(`${CALLBACK}?code=c&state=s`),

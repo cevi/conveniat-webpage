@@ -100,21 +100,31 @@ const WATCHED_ACTIONS = ['login', 'admin-panel-opened'] as const;
 
 /**
  * Whether the person came into the admin panel with the same browser and system from the same
- * country within `SEEN_DAYS`. Only watched entries count: a login in the app says nothing about
+ * country within `SEEN_DAYS`. Only watched entries count, and none of a reported session: a login in the app says nothing about
  * who opens the admin panel. Somebody without any watched entry is not new: that is the baseline,
  * and otherwise every admin would be told about their first login after the release. Somebody
  * whose last one is older than `SEEN_DAYS` hears of the next one.
  */
 export const isNewDeviceOrPlace = async (userId: string, origin: LoginOrigin): Promise<boolean> => {
-  const earlier = await prisma.auditEvent.findMany({
-    where: { actorId: userId, area: 'login', action: { in: [...WATCHED_ACTIONS] } },
-    select: { details: true, createdAt: true },
-    orderBy: { createdAt: 'desc' },
-    take: 500,
-  });
-  const watched = earlier.flatMap(({ details, createdAt }) => {
+  const [earlier, reports] = await Promise.all([
+    prisma.auditEvent.findMany({
+      where: { actorId: userId, area: 'login', action: { in: [...WATCHED_ACTIONS] } },
+      select: { details: true, createdAt: true, targetId: true },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    }),
+    prisma.auditEvent.findMany({
+      where: { actorId: userId, area: 'login', action: 'login-reported' },
+      select: { targetId: true },
+      take: 500,
+    }),
+  ]);
+  // a login its owner reported was somebody else: their device is no reason to stay silent
+  const reportedSessions = new Set(reports.map(({ targetId }) => targetId));
+  const watched = earlier.flatMap(({ details, createdAt, targetId }) => {
     const login = (details as { login?: LoginDetails }).login;
-    return login?.isNew === undefined ? [] : [{ login, createdAt }];
+    if (login?.isNew === undefined || reportedSessions.has(targetId)) return [];
+    return [{ login, createdAt }];
   });
   if (watched.length === 0) return false;
   const seenSince = new Date(Date.now() - SEEN_DAYS * 24 * 60 * 60 * 1000);
@@ -251,7 +261,11 @@ export const alertFullAdmins = async (
 ): Promise<void> => {
   const groupIds = getRoleGroupIds(Roles.FullAdmin);
   if (groupIds.length === 0) return;
-  if (!(await claimDailySend('login-watch:admin-alerts', ADMIN_ALERTS_PER_DAY))) {
+  // reports count apart, so that alerts about logins at night cannot use up the room for them
+  const capKey = reasons.includes('reported')
+    ? 'login-watch:report-alerts'
+    : 'login-watch:admin-alerts';
+  if (!(await claimDailySend(capKey, ADMIN_ALERTS_PER_DAY))) {
     deliveries.add(1, { recipient: 'admin', delivery: 'capped' });
     logger.warn('The daily alerts about logins are used up', { 'user.id': login.userId });
     return;

@@ -41,6 +41,7 @@ jest.mock('@/features/payload-cms/payload-cms/access-rules/access-grants', () =>
 
 interface StoredEvent {
   id: string;
+  targetId?: string | null;
   createdAt: Date;
   actorId: string | null;
   area: string;
@@ -59,11 +60,17 @@ const mockAuditCreate = jest.fn((input: { data: Omit<StoredEvent, 'id' | 'create
   return Promise.resolve(event);
 });
 interface AuditQuery {
-  where: { actorId: string; action: { in: string[] } };
+  where: { actorId: string; action: string | { in: string[] } };
 }
 const matching = ({ where }: AuditQuery): StoredEvent[] =>
   mockEvents
-    .filter((event) => event.actorId === where.actorId && where.action.in.includes(event.action))
+    .filter(
+      (event) =>
+        event.actorId === where.actorId &&
+        (typeof where.action === 'string'
+          ? event.action === where.action
+          : where.action.in.includes(event.action)),
+    )
     .toReversed();
 const mockAuditFind = jest.fn((query: AuditQuery): Promise<StoredEvent[]> =>
   Promise.resolve(matching(query)),
@@ -385,6 +392,26 @@ describe('recordLogin', () => {
     });
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockMail).not.toHaveBeenCalled();
+  });
+
+  it('does not count the device of a reported login as seen', async () => {
+    await recordLogin(payload, loginOf());
+    const intruder = { ...FIREFOX_WINDOWS, browser: 'Chrome', country: 'DE' };
+    await recordLogin(payload, loginOf({ sessionId: 'stolen', origin: intruder }));
+    mockEvents.push({
+      id: 'report',
+      createdAt: new Date(),
+      actorId: 'editor-1',
+      targetId: 'stolen',
+      area: 'login',
+      action: 'login-reported',
+      details: {},
+    });
+    mockMail.mockClear();
+    await recordLogin(payload, loginOf({ sessionId: 'stolen-again', origin: intruder }));
+
+    expect(loginEvents()[2]?.details).toMatchObject({ login: { isNew: true } });
+    expect(mailedTo()).toContain('editor-1@example.ch');
   });
 
   it('counts only watched logins as seen, not logins in the app', async () => {

@@ -81,4 +81,16 @@ describe('reportLogin', () => {
     expect(await reportLogin(payload, 'forged')).toBe(false);
     expect(mockRevoke).not.toHaveBeenCalled();
   });
+
+  it('keeps the report when only the alert of the full admins fails', async () => {
+    mockAlert.mockRejectedValueOnce(new Error('Mongo is away'));
+    expect(await reportLogin(payload, 'good')).toBe(true);
+    expect(await reportLogin(payload, 'good')).toBe(true);
+
+    expect(mockRevoke).toHaveBeenCalledTimes(1);
+    expect(mockRecord.mock.calls.map(([action]) => action)).toEqual([
+      'login-reported',
+      'session-revoked',
+    ]);
+  });
 });
