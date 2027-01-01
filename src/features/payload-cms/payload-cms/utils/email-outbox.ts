@@ -44,8 +44,8 @@ type QueuedHeaders = {
 
 const HEADER_NAMES = ['from', 'cc', 'bcc', 'replyTo'] as const;
 
-/** The column is `json`, so it holds whatever was written, including nothing. */
-const readQueuedHeaders = (value: unknown): QueuedHeaders => {
+/** The envelope a mail was written with. The column is `json`, so it may hold anything. */
+export const readQueuedHeaders = (value: unknown): QueuedHeaders => {
   if (typeof value !== 'object' || value === null) return {};
   const stored = value as Record<string, unknown>;
   return Object.fromEntries(
@@ -461,11 +461,9 @@ export const sendEmailByHand = async (
   payload: Payload,
   email: SendEmailOptions,
   {
-    formSubmissionId,
     billParticipantId,
     beforeQueued,
   }: {
-    formSubmissionId?: string;
     /** one participation for a bill, several for a reminder to a Hof */
     billParticipantId?: string | string[];
     /** Runs before the mail can leave the queue. When it throws, the mail fails instead. */
@@ -475,7 +473,7 @@ export const sendEmailByHand = async (
   const result = await sendTrackedEmail(
     payload,
     email,
-    formSubmissionId,
+    undefined,
     billParticipantId,
     undefined,
     async () => {

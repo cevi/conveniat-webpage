@@ -1,12 +1,44 @@
 import { hasAccessToThis, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
-import { sendEmailByHand } from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import {
+  createFormEmailRecord,
+  loadQueuedAttachments,
+  readQueuedHeaders,
+  sendFormEmail,
+} from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
+import type {
+  SendEmailOptions,
+  TrackedEmailResult,
+} from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
 import type { OutgoingEmail } from '@/features/payload-cms/payload-types';
-import type { PayloadHandler } from 'payload';
+import type { Payload, PayloadHandler } from 'payload';
 
 interface ResendRequestBody {
   outgoingEmailIds?: unknown;
 }
+
+/**
+ * Sends a mail of a submission again, as a new row, with the sender, copies, reply address and
+ * attachments stored with it. The attachments of a mail that was delivered are no longer stored.
+ */
+const resendFormEmail = async (
+  payload: Payload,
+  outgoingEmail: OutgoingEmail,
+  formSubmissionId: string,
+): Promise<TrackedEmailResult> => {
+  const attachments = await loadQueuedAttachments(outgoingEmail);
+  const email = {
+    ...readQueuedHeaders(outgoingEmail.queuedHeaders),
+    to: outgoingEmail.to,
+    subject: outgoingEmail.subject,
+    ...(typeof outgoingEmail.html === 'string' && outgoingEmail.html.length > 0
+      ? { html: outgoingEmail.html }
+      : {}),
+    ...(attachments.length > 0 ? { attachments } : {}),
+  } as SendEmailOptions;
+  const rowId = await createFormEmailRecord(payload, email, formSubmissionId);
+  return sendFormEmail(payload, email, formSubmissionId, rowId);
+};
 
 export const resendFormSubmissionEmailsHandler: PayloadHandler = async (request) => {
   try {
@@ -70,20 +102,21 @@ export const resendFormSubmissionEmailsHandler: PayloadHandler = async (request)
         continue;
       }
 
-      const result = await sendEmailByHand(
-        request.payload,
-        {
-          to: outgoingEmail.to,
-          subject: outgoingEmail.subject,
-          ...(typeof outgoingEmail.html === 'string' && outgoingEmail.html.length > 0
-            ? { html: outgoingEmail.html }
-            : {}),
-        },
-        { formSubmissionId: id },
-      );
-      if (result.success) sentCount++;
-      else if (result.queued === true) queuedCount++;
-      else failedCount++;
+      try {
+        const result = await resendFormEmail(request.payload, outgoingEmail, id);
+        if (result.success) sentCount++;
+        else if (result.queued === true) queuedCount++;
+        else failedCount++;
+      } catch (error) {
+        // the other mails still go out, and the answer counts this one as failed
+        failedCount++;
+        request.payload.logger.error({
+          'outgoing_email.id': emailId,
+          'form_submission.id': id,
+          err: mailErrorForLog(error),
+          msg: 'A mail of a form submission could not be resent.',
+        });
+      }
     }
 
     return Response.json(

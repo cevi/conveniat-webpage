@@ -4,14 +4,24 @@ jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
   Roles: { FullAdmin: 'full-admin' },
 }));
 jest.mock('@/features/payload-cms/payload-cms/utils/email-suppression', () => ({
-  splitSuppressedRecipients: (): Promise<unknown> =>
-    Promise.resolve({ deliverable: ['eltern@example.com'], suppressed: [] }),
+  recipientAddresses: (field: unknown): string[] =>
+    typeof field === 'string' && field !== '' ? field.split(', ') : [],
+  splitSuppressedRecipients: (_payload: unknown, fields: unknown[]): Promise<unknown> => {
+    const all = fields.flatMap((field) =>
+      typeof field === 'string' && field !== '' ? field.split(', ') : [],
+    );
+    return Promise.resolve({
+      deliverable: all.filter((address) => !address.startsWith('bounced')),
+      suppressed: all.filter((address) => address.startsWith('bounced')),
+    });
+  },
   suppressedReason: (): string => '',
 }));
 const mockLoadQueuedAttachments = jest.fn();
 const mockClaimQueuedEmail = jest.fn();
 const mockHoldQueue = jest.fn();
 jest.mock('@/features/payload-cms/payload-cms/utils/email-outbox', () => ({
+  readQueuedHeaders: (value: unknown): unknown => value ?? {},
   loadQueuedAttachments: (...args: unknown[]): unknown => mockLoadQueuedAttachments(...args),
   releaseQueuedAttachments: jest.fn(),
   claimQueuedEmail: (...args: unknown[]): unknown => mockClaimQueuedEmail(...args),
@@ -90,6 +100,29 @@ describe('resending an outgoing email from its row', () => {
     const { sendEmail } = await resend({});
 
     expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the sender, the copies and the reply address the mail was written with', async () => {
+    const queuedHeaders = {
+      from: 'lager@example.com',
+      cc: 'ressort@example.com',
+      bcc: 'archiv@example.com',
+      replyTo: 'besucher@example.com',
+    };
+
+    const { sendEmail } = await resend({ queuedHeaders });
+
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining(queuedHeaders));
+  });
+
+  it('sends no copy to an address that bounced before', async () => {
+    const { sendEmail } = await resend({
+      queuedHeaders: { cc: 'bounced@example.com, ressort@example.com' },
+    });
+
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: ['eltern@example.com'], cc: ['ressort@example.com'] }),
+    );
   });
 
   it('queues a mail the server refuses for its limit, ahead of scheduled mail', async () => {
