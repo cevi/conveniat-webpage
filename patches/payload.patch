@@ -12,6 +12,19 @@ index 1d5d440dfc2e87127470888af0907f6f669c09c7..120322529d29efb08a78c60dab5faf28
                                  hoistedValue = fallbackValue;
                              }
                              break;
+diff --git a/dist/globals/operations/update.js b/dist/globals/operations/update.js
+index 98afdcd21c41990ebc41c292f860d24c5bd05a9d..c25cf50821c2458e39d1634a81de5758d4c9b6c3 100644
+--- a/dist/globals/operations/update.js
++++ b/dist/globals/operations/update.js
+@@ -213,6 +213,8 @@ export const updateOperation = async (args)=>{
+             fieldsToValidate: submittedTopLevelFieldNames,
+             global: globalConfig,
+             operation: 'update',
++            // the checks of the fields follow the rights of the write, as for a collection
++            overrideAccess,
+             req,
+             skipValidation: isSavingDraft && !hasDraftValidationEnabled(globalConfig)
+         };
 diff --git a/dist/utilities/addLocalesToRequest.js b/dist/utilities/addLocalesToRequest.js
 index d8e805059bddbf4bb5d259e90dd7112381251260..073deb88bdac2d6a5f28d28567c498f54282a806 100644
 --- a/dist/utilities/addLocalesToRequest.js

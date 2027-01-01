@@ -100,4 +100,16 @@ describe('onPayloadInit', () => {
     expect(execSync).toHaveBeenCalledWith('npx prisma migrate deploy', { stdio: 'inherit' });
     expect(seedDatabase).toHaveBeenCalled();
   });
+
+  it('does not report a complete database when the seed stopped halfway', async () => {
+    jest.mocked(seedDatabase).mockRejectedValueOnce(new Error('the main menu is invalid'));
+    const payload = payloadWith(jest.fn().mockResolvedValue({ totalDocs: 0 }));
+
+    await onPayloadInit(payload);
+
+    expect(payload.logger.error).toHaveBeenLastCalledWith(expect.stringContaining('INCOMPLETE'));
+    expect(payload.logger.info).not.toHaveBeenCalledWith(expect.stringContaining('complete'));
+    // the app still runs on what is there
+    expect(initializationCompleted()).toBe(true);
+  });
 });
