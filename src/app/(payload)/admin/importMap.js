@@ -96,6 +96,7 @@ import { VisitDayMailStatusCell as VisitDayMailStatusCell_685cee8137575f172df2ec
 import { VisitDayBillActions as VisitDayBillActions_127d282e456b1418afc552f9b8cb25e5 } from '@/features/visit-day/billing/components/visit-day-bill-actions'
 import { default as default_9299c19f90b85d6627ce494150a0b624 } from '@/features/visit-day/billing/components/visit-day-bills-toolbar'
 import { default as default_96dadebc60fbc2b92e64bd956d60c3cb } from '@/features/billing-core/components/bill-payments-toolbar'
+import { default as default_1da3ec67d70fac90e8de2efd828c754d } from '@/features/billing-core/components/keep-save-enabled'
 import { EventRowLabel as EventRowLabel_7fd9e802aba4470ba78c74210269ca9c } from '@/features/billing/components/event-row-label'
 import { PopulateSubeventsButton as PopulateSubeventsButton_86724c46a81ed646b2583a53129c1678 } from '@/features/billing/components/populate-subevents-button'
 import { default as default_8bdc89c2416fb696c31b1f7365611d9a } from '@/features/concepts/payload-cms/components/concept-topic-row-label'
@@ -284,6 +285,7 @@ export const importMap = {
   "@/features/visit-day/billing/components/visit-day-bill-actions#VisitDayBillActions": VisitDayBillActions_127d282e456b1418afc552f9b8cb25e5,
   "@/features/visit-day/billing/components/visit-day-bills-toolbar#default": default_9299c19f90b85d6627ce494150a0b624,
   "@/features/billing-core/components/bill-payments-toolbar#default": default_96dadebc60fbc2b92e64bd956d60c3cb,
+  "@/features/billing-core/components/keep-save-enabled#default": default_1da3ec67d70fac90e8de2efd828c754d,
   "@/features/billing/components/event-row-label#EventRowLabel": EventRowLabel_7fd9e802aba4470ba78c74210269ca9c,
   "@/features/billing/components/populate-subevents-button#PopulateSubeventsButton": PopulateSubeventsButton_86724c46a81ed646b2583a53129c1678,
   "@/features/concepts/payload-cms/components/concept-topic-row-label#default": default_8bdc89c2416fb696c31b1f7365611d9a,

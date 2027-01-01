@@ -34,6 +34,20 @@ export async function findPaymentsForVisitDayBills(
   return found.docs;
 }
 
+/** Every Besuchstag bill marked with money to give back. */
+export async function findVisitDayBillIdsToRefund(payload: Payload): Promise<string[]> {
+  const found = await payload.find({
+    collection: VISIT_DAY_BILL_COLLECTION,
+    where: { refundDue: { greater_than: 0 } },
+    pagination: false,
+    depth: 0,
+    joins: false,
+    overrideAccess: true,
+    select: {},
+  });
+  return found.docs.map((bill) => bill.id);
+}
+
 /**
  * How much was paid on a bill beyond its amount, in CHF, once that is more than the rounding the
  * import accepts. Two payments, or a bill reduced after it was paid, both read as money to give
@@ -50,16 +64,20 @@ export const refundDueOn = (allocatedRappen: number, invoiceAmount: number): num
  * bill is not unbooked here; the ledger refuses a change that would leave it short.
  *
  * @param justSaved payments written in this request, used in place of what a read returns
- * @returns the bills this run booked as paid
+ * @returns the bills this run booked as paid, and the invoice numbers of those it could not update
  */
 export async function reconcileVisitDayBills(
   payload: Payload,
   billIds: Iterable<string>,
   source: VisitDayBookingSource,
   justSaved: BillPayment[] = [],
-): Promise<{ bookedIds: string[]; errors: string[] }> {
+): Promise<{ bookedIds: string[]; errors: string[]; failedInvoices: string[] }> {
   const ids = [...new Set(billIds)];
-  const result = { bookedIds: [] as string[], errors: [] as string[] };
+  const result = {
+    bookedIds: [] as string[],
+    errors: [] as string[],
+    failedInvoices: [] as string[],
+  };
   if (ids.length === 0) return result;
 
   const bills = await payload.find({
@@ -145,6 +163,7 @@ export async function reconcileVisitDayBills(
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       payload.logger.warn(`Could not book Besuchstag bill ${bill.id}: ${reason}`);
+      result.failedInvoices.push(bill.invoiceNumber);
       result.errors.push(`${bill.registrationNumber}: konnte nicht verbucht werden – ${reason}`);
     }
   }

@@ -46,10 +46,12 @@ const ledger = createBillPaymentsCollection([campBillKind]);
 const [syncLegacyFields] = ledger.hooks?.beforeValidate ?? [];
 const [validatePaymentChange] = ledger.hooks?.beforeChange ?? [];
 const [reconcileAfterPaymentChange] = ledger.hooks?.afterChange ?? [];
+const [reportFailedInvoices] = ledger.hooks?.afterOperation ?? [];
 if (
   syncLegacyFields === undefined ||
   validatePaymentChange === undefined ||
-  reconcileAfterPaymentChange === undefined
+  reconcileAfterPaymentChange === undefined ||
+  reportFailedInvoices === undefined
 ) {
   throw new Error('The payment ledger lost its hooks');
 }
@@ -125,6 +127,8 @@ const fakePayload = (
   participants: Document_[],
 ): {
   payload: Payload;
+  /** Lets the next update of a document fail, as when Mongo is unreachable for a moment. */
+  failNextUpdateOf: (id: string) => void;
   queue: jest.Mock;
   participant: (id: string) => Document_;
   payment: (transaction: string) => Document_;
@@ -135,6 +139,7 @@ const fakePayload = (
     'bill-payments': [],
   };
   let nextId = 1;
+  const failing = new Set<string>();
   const queue = jest.fn().mockResolvedValue({ id: 'job-1' });
 
   const payload = {
@@ -181,6 +186,7 @@ const fakePayload = (
     ),
     update: jest.fn(
       ({ collection, id, data }: { collection: string; id: string; data: Document_ }) => {
+        if (failing.delete(id)) throw new Error('connection closed');
         const documents = store[collection] ?? [];
         const index = documents.findIndex((document_) => document_.id === id);
         const updated = { ...documents[index], ...structuredClone(data), id };
@@ -200,6 +206,7 @@ const fakePayload = (
 
   return {
     payload,
+    failNextUpdateOf: (id) => failing.add(id),
     queue,
     participant: (id) => byId('bill-participants', (document_) => document_.id === id),
     payment: (transaction) =>
@@ -242,7 +249,12 @@ const editPayment = async (
   changes: Partial<BillPayment>,
 ): Promise<void> => {
   const original = structuredClone(fake.payment(transaction)) as unknown as BillPayment;
-  const request = { payload: fake.payload, context: {}, user: { name: 'Mia Finanzen' } };
+  const request = {
+    payload: fake.payload,
+    context: {},
+    user: { name: 'Mia Finanzen' },
+    i18n: { language: 'de' },
+  };
   const synced = (await syncLegacyFields({
     data: structuredClone(changes),
     originalDoc: original,
@@ -265,6 +277,11 @@ const editPayment = async (
     doc: document_,
     previousDoc: original,
     req: request,
+  } as never);
+  await reportFailedInvoices({
+    operation: 'updateByID',
+    req: request,
+    result: document_,
   } as never);
 };
 
@@ -441,6 +458,17 @@ describe('importPayments', () => {
   });
 });
 
+/** Lea's bill is paid twice, and the second payment is about to move to Noah's. */
+const paidTwice = async (): Promise<ReturnType<typeof fakePayload>> => {
+  const fake = fakePayload([lea(), noah()]);
+  await importPayments(
+    fake.payload,
+    bankFile([reference, 330, 'GS00000000000001'], [reference, 330, 'GS00000000000002']),
+    'Finanzen',
+  );
+  return fake;
+};
+
 describe('assigning payments by hand', () => {
   it('moves a double payment to the sibling it was meant for, keeping the reference it came with', async () => {
     // A mother paid both children with the first child's bill, twice.
@@ -537,5 +565,63 @@ describe('assigning payments by hand', () => {
     expect(fake.participant('lea')).toEqual(
       expect.objectContaining({ status: 'paid', doublePayment: false }),
     );
+  });
+
+  describe('when a bill cannot be updated', () => {
+    const moveToNoah = { allocations: [{ bill: camp('noah'), amount: 330 }] };
+
+    it('tells finance which bill, and still books the other one', async () => {
+      const fake = await paidTwice();
+      fake.failNextUpdateOf('lea');
+
+      await expect(editPayment(fake, 'GS00000000000002', moveToNoah)).rejects.toThrow(
+        'R-2026-00001',
+      );
+
+      expect(fake.participant('noah')['status']).toBe('paid');
+    });
+
+    it('repairs the bill the payment left when it is saved again', async () => {
+      const fake = await paidTwice();
+      fake.failNextUpdateOf('lea');
+      await expect(editPayment(fake, 'GS00000000000002', moveToNoah)).rejects.toThrow();
+      expect(fake.participant('lea')['doublePayment']).toBe(true);
+
+      await editPayment(fake, 'GS00000000000002', moveToNoah);
+
+      expect(fake.participant('lea')).toEqual(
+        expect.objectContaining({ status: 'paid', doublePayment: false }),
+      );
+    });
+
+    it('repairs it also when the payment pays no bill any more', async () => {
+      const fake = await paidTwice();
+      fake.failNextUpdateOf('lea');
+      await expect(editPayment(fake, 'GS00000000000002', { allocations: [] })).rejects.toThrow();
+
+      await editPayment(fake, 'GS00000000000002', { allocations: [] });
+
+      expect(fake.participant('lea')['doublePayment']).toBe(false);
+    });
+
+    it('books the bill the payment moved to when it is saved again', async () => {
+      const fake = await paidTwice();
+      fake.failNextUpdateOf('noah');
+      await expect(editPayment(fake, 'GS00000000000002', moveToNoah)).rejects.toThrow(
+        'R-2026-00002',
+      );
+
+      await editPayment(fake, 'GS00000000000002', moveToNoah);
+
+      expect(fake.participant('noah')['status']).toBe('paid');
+    });
+
+    it('leaves a bill flagged that is still paid twice', async () => {
+      const fake = await paidTwice();
+
+      await editPayment(fake, 'GS00000000000002', { note: 'Familie angerufen' });
+
+      expect(fake.participant('lea')['doublePayment']).toBe(true);
+    });
   });
 });
