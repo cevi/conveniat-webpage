@@ -100,6 +100,11 @@ refresh token younger than its lifetime, another copy of the session cookie refr
 the session is revoked in Redis and every copy ends (`reason: 'reused'`). A cookie that only lost
 a response ends as it would anyway.
 
+A logout revokes the session in Redis as well, because only its answer removes the cookie and the
+answer can get lost. The same request ends the push subscriptions of the device, which the cookie
+`signing-out-device` names. While a device sends that cookie, every replica asks Redis about its
+session instead of trusting its last look for a minute.
+
 What session X did: its entries in the audit log, then the entries of the same `actorId` between
 its `login` and its `logout` or `session-ended`, and in Tempo `{ span.auth.session_id = "X" }` for
 the requests that checked it, with `user.id` on the tRPC spans of the same person. Saves in the

@@ -36,12 +36,18 @@ const prune = (now: number): void => {
 /**
  * Whether a session was revoked. A Redis that cannot answer keeps the session: a revocation is
  * rare, and Redis being away must not sign anybody out.
+ *
+ * @param options.isAskedAgain - asks Redis even if it answered within the last minute, for a
+ *   session that may have been revoked on another replica just now
  */
-export const isSessionRevoked = async (sessionId?: string): Promise<boolean> => {
+export const isSessionRevoked = async (
+  sessionId?: string,
+  { isAskedAgain = false }: { isAskedAgain?: boolean } = {},
+): Promise<boolean> => {
   if (sessionId === undefined) return false;
   const now = Date.now();
   const lastCheck = checkedAt.get(sessionId);
-  if (lastCheck !== undefined && now - lastCheck < CHECK_INTERVAL_MS) return false;
+  if (!isAskedAgain && lastCheck !== undefined && now - lastCheck < CHECK_INTERVAL_MS) return false;
   try {
     const isRevoked = (await redis.exists(`${KEY_PREFIX}${sessionId}`)) === 1;
     if (!isRevoked) {

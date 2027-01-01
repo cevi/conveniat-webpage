@@ -21,6 +21,10 @@ import {
   REFRESH_DEADLINE_MS,
   shareRefreshAcrossReplicas,
 } from '@/features/next-auth/utils/shared-refresh';
+import {
+  isDeviceSigningOut,
+  releasePushOfSigningOutDevice,
+} from '@/features/next-auth/utils/signing-out-device';
 import { getActingGroupIds } from '@/features/payload-cms/payload-cms/access-rules/admin-mode-groups';
 import { recordGroupChanges } from '@/features/payload-cms/payload-cms/audit-log/record-group-changes';
 import type { User } from '@/features/payload-cms/payload-types';
@@ -531,6 +535,19 @@ const endCopiesOfSession = async (token: JWT): Promise<void> => {
   }
 };
 
+/** Ends a session that signed out, should its cookie come back. Redis being away stops no logout. */
+const endCookieOfSession = async (token: JWT): Promise<void> => {
+  if (token.session_id === undefined) return;
+  try {
+    await revokeSession(token.session_id);
+  } catch (error: unknown) {
+    logger.warn('Could not revoke a session that signed out', {
+      error,
+      'auth.session_id': token.session_id,
+    });
+  }
+};
+
 /**
  * Refreshes in flight, by refresh token. Requests that carry the same session share one call to
  * Cevi.DB, because the second use of a refresh token is refused. This covers one process, and
@@ -851,9 +868,14 @@ export const authOptions: NextAuthConfig = {
   events: {
     async signOut(message) {
       if (!('token' in message) || message.token === null) return;
-      auditSessionEnd('logout', message.token);
-      await endAdminModeOfToken(message.token, 'logout');
-      await revokeRefreshToken(message.token);
+      const { token } = message;
+      auditSessionEnd('logout', token);
+      // Only the answer to this request removes the cookie. When it is lost, the cookie that stays
+      // behind must not register the device again, so the session ends before the release.
+      await endCookieOfSession(token);
+      await releasePushOfSigningOutDevice(token);
+      await endAdminModeOfToken(token, 'logout');
+      await revokeRefreshToken(token);
     },
   },
 
@@ -931,8 +953,8 @@ export const authOptions: NextAuthConfig = {
         });
       }
 
-      // Ended after its owner reported the login, see `login/report`
-      if (await isSessionRevoked(token.session_id)) {
+      // Ended by a sign out, or after its owner reported the login, see `login/report`
+      if (await isSessionRevoked(token.session_id, { isAskedAgain: await isDeviceSigningOut() })) {
         if (
           token.session_id !== undefined &&
           (await isFirstEndOfRevokedSession(token.session_id))
