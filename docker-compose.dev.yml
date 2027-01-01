@@ -82,7 +82,8 @@ services:
       - observability-net
 
     healthcheck:
-      test: ['CMD-SHELL', 'curl -fs http://localhost:3000/status | grep -q "status\":\"ok"']
+      # A port of its own, so it does not queue behind the users (src/lib/healthcheck-listener.ts).
+      test: ['CMD-SHELL', 'curl -fs http://127.0.0.1:9465/status | grep -q "status\":\"ok"']
       interval: 5s
       timeout: 3s
       retries: 3
