@@ -29,7 +29,7 @@ export interface CapabilityContext {
 }
 
 /** The columns of a chat that the capability checks decide on. */
-export type CapabilityChat = Pick<Chat, 'capabilities' | 'status' | 'archivedAt'>;
+export type CapabilityChat = Pick<Chat, 'type' | 'capabilities' | 'status' | 'archivedAt'>;
 
 export interface CapabilitiesMap {
   [CapabilitySubject.Messages]: CapabilityAction.Send;

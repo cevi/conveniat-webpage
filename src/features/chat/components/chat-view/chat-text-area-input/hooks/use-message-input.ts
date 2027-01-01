@@ -1,6 +1,7 @@
 import { useAutoResizeTextarea } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-auto-resize-textarea';
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { getChatDraftKey, useChatDraft } from '@/features/chat/hooks/use-chat-draft';
+import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useMessageSend } from '@/features/chat/hooks/use-message-send';
 import { useTypingSignal } from '@/features/chat/hooks/use-typing';
 import { generateMessageId } from '@/features/chat/utils';
@@ -8,6 +9,7 @@ import { isChatClosedError, isRateLimitError } from '@/features/chat/utils/send-
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { chatErrorTexts } from '@/lib/chat-error-texts';
 import { featureFlags as flagDefinitions } from '@/lib/feature-flags';
+import { ChatType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import { i18nConfig, type Locale } from '@/types/types';
 import { errorReasonOf, userErrorMessage } from '@/utils/user-error-message';
@@ -98,7 +100,10 @@ export const useMessageInput = (): UseMessageInputLogicResult => {
     }),
   );
 
-  const isGlobalMessagingEnabled = isGlobalMessagingEnabledIn(featureFlags);
+  // the chat of an emergency stays writable, like `MessageCapabilities` on the server
+  const { data: chatDetails } = useChatDetail(chatId);
+  const isGlobalMessagingEnabled =
+    chatDetails?.type === ChatType.EMERGENCY || isGlobalMessagingEnabledIn(featureFlags);
 
   /**
    * Shows why the server refused a send, text or image, above the composer. Offline sends are
