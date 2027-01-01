@@ -4,6 +4,7 @@ import { QuartierGroupBadge } from '@/components/quartier/quartier-badge';
 import { CancelledPill } from '@/components/ui/cancelled-pill';
 import { EnrollmentAction } from '@/features/schedule/components/enrollment-action';
 import { ProgrammeStarButton } from '@/features/schedule/components/programme-star-button';
+import { ProvisionalPill } from '@/features/schedule/components/provisional-mark';
 import {
   ScheduleTimelineItem,
   TimelineTimes,
@@ -38,6 +39,8 @@ interface ScheduleRowProperties {
   showSlots: boolean;
   /** the block is over, on the day that is today */
   isPast: boolean;
+  /** the entries marked as provisional */
+  provisionalIds: ReadonlySet<string>;
   /** "Läuft · noch 18 min", when it is running */
   runningLabel?: string | undefined;
   /** the block shown beside the list on a desktop; on a phone the list is hidden while one is open */
@@ -53,6 +56,7 @@ export const ScheduleRow: React.FC<ScheduleRowProperties> = ({
   myQuartierIds,
   showSlots,
   isPast,
+  provisionalIds,
   runningLabel,
   openId: shownId,
 }) => {
@@ -78,6 +82,7 @@ export const ScheduleRow: React.FC<ScheduleRowProperties> = ({
   const isGrouped = stop.slots.length > 1;
   // with the slots listed, the block is off once all of them are; each slot says it for itself
   const isOff = stop.slots.every((entry) => isCancelled(entry));
+  const isWhollyProvisional = stop.slots.every(({ id }) => provisionalIds.has(id));
   const openId = stop.slots.find(({ id }) => id === shownId)?.id;
 
   const hrefOf = (entry: Entry): string => {
@@ -168,6 +173,11 @@ export const ScheduleRow: React.FC<ScheduleRowProperties> = ({
               {meta.join(' · ')}
             </p>
           )}
+          {isWhollyProvisional && (
+            <span className="mt-2 flex">
+              <ProvisionalPill locale={locale} />
+            </span>
+          )}
           {showSlots && !isGrouped && quartiereOf(primary).length > 0 && (
             <span className="mt-2 flex">
               <QuartierGroupBadge quartiere={quartiereOf(primary)} myQuartierIds={myQuartierIds} />
@@ -220,6 +230,9 @@ export const ScheduleRow: React.FC<ScheduleRowProperties> = ({
                       />
                     </span>
                     {!isOff && isCancelled(entry) && <CancelledPill locale={locale} />}
+                    {!isWhollyProvisional && provisionalIds.has(entry.id) && (
+                      <ProvisionalPill locale={locale} />
+                    )}
                     <span
                       className={cn(
                         'shrink-0 text-[13px] font-semibold whitespace-nowrap text-green-900 tabular-nums',

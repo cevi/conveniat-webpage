@@ -1258,6 +1258,7 @@ export interface FolderInterface {
 export interface CampScheduleEntry {
   id: string;
   cancelledAt?: string | null;
+  confirmationStatus?: ('provisional' | 'confirmed') | null;
   /**
    * The title of the entry.
    */
@@ -1376,6 +1377,17 @@ export interface CampScheduleEntry {
    */
   furtherPage?: (string | null) | GenericPage;
   furtherPageLabel?: string | null;
+  confirmedAt?: string | null;
+  confirmedBy?: (string | null) | User;
+  confirmedValues?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   lastEditedByUser?: (string | null) | User;
   updatedAt: string;
   createdAt: string;
@@ -8360,6 +8372,7 @@ export interface CampCategoriesSelect<T extends boolean = true> {
  */
 export interface CampScheduleEntrySelect<T extends boolean = true> {
   cancelledAt?: T;
+  confirmationStatus?: T;
   title?: T;
   kind?: T;
   form?: T;
@@ -8412,6 +8425,9 @@ export interface CampScheduleEntrySelect<T extends boolean = true> {
   category?: T;
   furtherPage?: T;
   furtherPageLabel?: T;
+  confirmedAt?: T;
+  confirmedBy?: T;
+  confirmedValues?: T;
   lastEditedByUser?: T;
   updatedAt?: T;
   createdAt?: T;
