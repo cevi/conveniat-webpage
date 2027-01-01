@@ -1,5 +1,4 @@
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
-import { mapAnnotationDescriptionLexicalEditorSettings } from '@/features/payload-cms/payload-cms/collections/camp-map-collection';
 import {
   refuseDeletingEntryWithPeople,
   refuseTrashingEntryWithPeople,
@@ -25,6 +24,7 @@ import {
   defaultEditorLexicalConfig,
   HeadingFeature,
   lexicalEditor,
+  UnorderedListFeature,
 } from '@payloadcms/richtext-lexical';
 import type { CollectionAfterReadHook, CollectionConfig, TextFieldSingleValidation } from 'payload';
 
@@ -41,7 +41,7 @@ import { entryCancellationEndpoints } from '@/features/payload-cms/payload-cms/e
 import { entryConfirmationEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-confirmation';
 import { entryMoveEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-move';
 import { reachesLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
-import { syncOrganisers } from '@/features/payload-cms/payload-cms/utils/sync-organisers';
+import { syncCourseChatOnChange } from '@/features/payload-cms/payload-cms/utils/sync-course-chat';
 
 /**
  * The description of a block can hold a YouTube video, such as the introduction to a
@@ -51,7 +51,18 @@ const scheduleDescriptionLexicalEditorSettings = lexicalEditor({
   features: [
     ...minimalEditorFeatures,
     HeadingFeature({ enabledHeadingSizes: ['h3'] }),
+    UnorderedListFeature(),
     BlocksFeature({ blocks: [youtubeEmbedBlock] }),
+  ],
+  lexical: defaultEditorLexicalConfig,
+});
+
+/** What the organisers can write in the app, lists included, has to open here as well. */
+const targetGroupLexicalEditorSettings = lexicalEditor({
+  features: [
+    ...minimalEditorFeatures,
+    HeadingFeature({ enabledHeadingSizes: ['h3'] }),
+    UnorderedListFeature(),
   ],
   lexical: defaultEditorLexicalConfig,
 });
@@ -111,7 +122,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
   slug: 'camp-schedule-entry',
   trash: true,
   hooks: {
-    afterChange: [flushPageCacheOnChange, syncOrganisers],
+    afterChange: [flushPageCacheOnChange, syncCourseChatOnChange],
     afterDelete: [flushPageCacheOnDelete],
     beforeChange: [refuseTrashingEntryWithPeople, keepEntryConfirmation],
     beforeDelete: [refuseDeletingEntryWithPeople],
@@ -400,7 +411,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
               },
               type: 'richText',
               localized: true,
-              editor: mapAnnotationDescriptionLexicalEditorSettings,
+              editor: targetGroupLexicalEditorSettings,
             },
           ],
         },
@@ -671,6 +682,74 @@ export const CampScheduleEntryCollection: CollectionConfig = {
               type: 'number',
               admin: {
                 condition: (data) => Boolean(data['enable_enrolment']),
+              },
+            },
+            {
+              name: 'group_chat',
+              label: { en: 'Group chat', de: 'Gruppenchat', fr: 'Chat de groupe' },
+              type: 'radio',
+              defaultValue: 'none',
+              options: [
+                {
+                  value: 'none',
+                  label: {
+                    en: 'No group chat',
+                    de: 'Kein Gruppenchat',
+                    fr: 'Pas de chat de groupe',
+                  },
+                },
+                {
+                  value: 'organisers',
+                  label: {
+                    en: 'Only the organisers write',
+                    de: 'Nur die Organisatoren schreiben',
+                    fr: 'Seuls les organisateurs écrivent',
+                  },
+                },
+                {
+                  value: 'everyone',
+                  label: {
+                    en: 'Everybody writes',
+                    de: 'Alle schreiben',
+                    fr: 'Tout le monde écrit',
+                  },
+                },
+              ],
+              validate: (value, { siblingData, req }): string | true => {
+                const entry = siblingData as Partial<CampScheduleEntry>;
+                if ((value ?? 'none') === 'none' || entry.hide_participant_list !== true)
+                  return true;
+                return getValidationMessage(req.i18n.language, {
+                  en: 'The participant list is hidden, and a chat would show it. Turn off "Hide Participant List" under "Allow User Enrolment" first.',
+                  de: 'Die Teilnehmerliste ist ausgeblendet, und ein Chat würde sie zeigen. Schalte unter «Benutzeranmeldung erlauben» zuerst «Teilnehmerliste ausblenden» aus.',
+                  fr: 'La liste des participants est masquée, et un chat la montrerait. Désactive d’abord « Masquer la liste des participants » sous « Autoriser l’inscription des utilisateurs ».',
+                });
+              },
+              admin: {
+                description: {
+                  en: 'The app opens the chat as soon as the block has an organiser, and adds whoever enrols. "No group chat" closes an existing chat; nothing in it is lost.',
+                  de: 'Die App eröffnet den Chat, sobald der Block einen Organisator hat, und fügt alle Angemeldeten hinzu. «Kein Gruppenchat» schliesst einen bestehenden Chat, sein Inhalt bleibt erhalten.',
+                  fr: 'L’app ouvre le chat dès que le bloc a un organisateur et y ajoute les personnes inscrites. « Pas de chat de groupe » ferme un chat existant, son contenu est conservé.',
+                },
+              },
+            },
+            {
+              name: 'group_chat_members_visible',
+              label: {
+                en: 'Enrolled people see each other',
+                de: 'Angemeldete sehen einander',
+                fr: 'Les personnes inscrites se voient',
+              },
+              type: 'checkbox',
+              defaultValue: false,
+              admin: {
+                // where everybody writes, everybody is seen
+                condition: (data) => data['group_chat'] === 'organisers',
+                description: {
+                  en: 'Off: only the organisers see who else is in the chat. Nobody can react to messages, and turning it off removes the reactions and the notes about who joined.',
+                  de: 'Aus: Nur die Organisatoren sehen, wer sonst im Chat ist. Reaktionen auf Nachrichten gibt es dann nicht, und beim Ausschalten verschwinden die bisherigen Reaktionen und die Hinweise, wer beigetreten ist.',
+                  fr: 'Désactivé : seuls les organisateurs voient qui d’autre est dans le chat. Personne ne peut réagir aux messages, et la désactivation supprime les réactions et les mentions des arrivées.',
+                },
               },
             },
           ],

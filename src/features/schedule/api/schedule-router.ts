@@ -1,8 +1,10 @@
 import { createNewChat } from '@/features/chat/api/database-interactions/create-new-chat'; // eslint-disable-line import/no-restricted-paths
 import {
-  getJoinGroupMessagePayload,
-  getLeftGroupMessagePayload,
-} from '@/features/chat/api/utils/system-message-helpers'; // eslint-disable-line import/no-restricted-paths
+  courseChatModeOf,
+  courseChatShowsMembers,
+} from '@/features/payload-cms/payload-cms/utils/course-chat-mode';
+import { syncCourseChat } from '@/features/payload-cms/payload-cms/utils/sync-course-chat';
+import { getEditableCourse, saveCourseChanges } from '@/features/schedule/api/course-editing';
 import { ensureOrganiserStars } from '@/features/schedule/api/organiser-entries';
 import { remindersRouter } from '@/features/schedule/api/reminders-router';
 import { legacyTimeConflict, scheduleError } from '@/features/schedule/api/schedule-errors';
@@ -11,13 +13,7 @@ import { isOrganiserOf } from '@/features/schedule/utils/organiser-check';
 import { isOverlapping } from '@/features/schedule/utils/time-utils';
 import { isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import { publishMembershipRevoked } from '@/lib/db/publish-membership-revoked';
-import {
-  ChatMembershipPermission,
-  ChatType,
-  CourseType,
-  MessageEventType,
-  MessageType,
-} from '@/lib/prisma/enums';
+import { ChatMembershipPermission, ChatType, CourseType } from '@/lib/prisma/enums';
 import { MAX_STAR_CHANGES_PER_SYNC } from '@/lib/star-sync';
 import { invariantError } from '@/trpc/error-formatter';
 import { createTRPCRouter, publicProcedure, trpcBaseProcedure } from '@/trpc/init';
@@ -25,7 +21,6 @@ import { databaseTransactionWrapper } from '@/trpc/middleware/database-transacti
 import { ensureUserExistsMiddleware } from '@/trpc/middleware/ensure-user-exists';
 import { rateLimit } from '@/trpc/middleware/rate-limit';
 import { isCancelled, TAKES_PLACE } from '@/utils/cancelled-entry';
-import { convertLexicalToMarkdown, convertMarkdownToLexical } from '@/utils/markdown-to-lexical';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
 import { revalidateTag } from 'next/cache';
@@ -44,6 +39,20 @@ const enrollInCourseSchema = z.object({
 /** Whether a chat membership manages the chat, as the Schichtleitung does in a shift chat. */
 const isLeadPermission = (permission: ChatMembershipPermission): boolean =>
   permission === ChatMembershipPermission.ADMIN || permission === ChatMembershipPermission.OWNER;
+
+/** A text an organiser edited, in the language `getCourseStatus` handed it out in. */
+const editedTextSchema = z.object({
+  markdown: z.string().max(20_000),
+  locale: z.enum(['de', 'en', 'fr']),
+});
+
+/** An organiser saves their block a few times in a row, not dozens a minute. */
+const courseEditRateLimit = rateLimit({
+  name: 'schedule.updateCourseDetails',
+  limit: 20,
+  windowMs: 60_000,
+  refuse: () => scheduleError('TOO_MANY_REQUESTS', 'tooManyRosterChanges'),
+});
 
 /** A Schichtleitung opens the chat of their shift a few times a day, not dozens a minute. */
 const shiftChatRateLimit = rateLimit({
@@ -174,11 +183,16 @@ export const scheduleRouter = createTRPCRouter({
       isEnrolled = ownEnrollment !== null && ownEnrollment !== undefined;
     }
 
-    // Check if a group chat exists for this course
-    const courseChat = await prisma.chat.findFirst({
-      where: { courseId, courseType: CourseType.PROGRAM },
-      select: { uuid: true },
-    });
+    const chatMode = courseChatModeOf(course);
+    const [courseChat, editing] = await Promise.all([
+      chatMode === 'none'
+        ? undefined
+        : prisma.chat.findFirst({
+            where: { courseId, courseType: CourseType.PROGRAM },
+            select: { uuid: true },
+          }),
+      isOrganiser ? getEditableCourse(payload, courseId, ctx.locale) : undefined,
+    ]);
 
     return {
       enrolledCount,
@@ -194,6 +208,9 @@ export const scheduleRouter = createTRPCRouter({
       enableEnrolment: course.enable_enrolment,
       hideList: course.hide_participant_list,
       chatId: courseChat?.uuid,
+      /** who writes in the group chat, and whether the enrolled people see each other there */
+      chatMode,
+      chatShowsMembers: courseChatShowsMembers(course),
       /**
        * The roster is for the organisers of the course and nobody else, and they only get it
        * while "Teilnehmerliste ausblenden" is off - with it on, the list stays exclusive to
@@ -209,9 +226,8 @@ export const scheduleRouter = createTRPCRouter({
        * default ("not hidden") rather than withhold the list.
        */
       participants,
-      // Markdown versions for editing
-      descriptionMarkdown: isOrganiser ? convertLexicalToMarkdown(course.description) : undefined,
-      targetGroupMarkdown: isOrganiser ? convertLexicalToMarkdown(course.target_group) : undefined,
+      /** what the organisers can change; nobody else gets it */
+      editing,
     };
   }),
 
@@ -264,9 +280,6 @@ export const scheduleRouter = createTRPCRouter({
         depth: 0,
       });
 
-      // Check if user is an organizer of this course
-      const isOrganiser = isOrganiserOf(course.organiser, user.uuid);
-
       if (course.enable_enrolment === false) {
         throw scheduleError('BAD_REQUEST', 'workshopEnrolmentClosed');
       }
@@ -298,7 +311,9 @@ export const scheduleRouter = createTRPCRouter({
       if (ownEnrollment) return { success: true };
 
       // Check capacity
-      const currentCount = await prisma.enrollment.count({ where: { courseId } });
+      const currentCount = await prisma.enrollment.count({
+        where: { courseId, courseType: CourseType.PROGRAM },
+      });
       if (
         course.participants_max !== null &&
         course.participants_max !== undefined &&
@@ -387,56 +402,7 @@ export const scheduleRouter = createTRPCRouter({
         data: { userId: user.uuid, courseId, courseType: CourseType.PROGRAM },
       });
 
-      // Add user to course group chat if it exists
-      const courseChat = await prisma.chat.findFirst({
-        where: { courseId, courseType: CourseType.PROGRAM },
-        select: { uuid: true },
-      });
-
-      if (courseChat) {
-        // Check if user is already a member (e.g., organizer)
-        const existingMembership = await prisma.chatMembership.findUnique({
-          where: {
-            userId_chatId: {
-              userId: user.uuid,
-              chatId: courseChat.uuid,
-            },
-          },
-        });
-
-        if (!existingMembership) {
-          // Add as ADMIN if organizer, otherwise GUEST
-          await prisma.chatMembership.create({
-            data: {
-              userId: user.uuid,
-              chatId: courseChat.uuid,
-              chatPermission: isOrganiser
-                ? ChatMembershipPermission.ADMIN
-                : ChatMembershipPermission.GUEST,
-            },
-          });
-
-          // Create system message for joining
-          await prisma.message.create({
-            data: {
-              chatId: courseChat.uuid,
-              type: MessageType.SYSTEM_MSG,
-              contentVersions: {
-                create: [{ payload: getJoinGroupMessagePayload(user.name) }],
-              },
-              messageEvents: {
-                create: [{ type: MessageEventType.CREATED }, { type: MessageEventType.STORED }],
-              },
-            },
-          });
-
-          // Update chat lastUpdate
-          await prisma.chat.update({
-            where: { uuid: courseChat.uuid },
-            data: { lastUpdate: new Date() },
-          });
-        }
-      }
+      await syncCourseChat(prisma, course, ctx.afterTransactionCommit);
 
       // The cached bulk statuses carry this enrolment's count; flush the tag now that the
       // enrolment is committed, see `get-course-statuses.ts`.
@@ -482,15 +448,6 @@ export const scheduleRouter = createTRPCRouter({
         }),
       ]);
 
-      // Check if user is an organizer of each course
-      const fromOrganisers =
-        fromCourseType === 'workshop' && 'organiser' in fromCourse
-          ? ((fromCourse.organiser ?? []) as string[])
-          : [];
-      const toOrganisers = (toCourse.organiser ?? []) as string[];
-      const isFromOrganiser = fromOrganisers.includes(user.uuid);
-      const isToOrganiser = toOrganisers.includes(user.uuid);
-
       // Verify user is enrolled in the from course
       const existingEnrollment = await prisma.enrollment.findFirst({
         where: {
@@ -522,8 +479,12 @@ export const scheduleRouter = createTRPCRouter({
       }
 
       // Acquire advisory lock to prevent race condition when checking/updating capacity
-      // This ensures only one enrollment can be processed at a time for the target course
-      await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${toCourseId}))`;
+      // This ensures only one enrollment can be processed at a time for the target course. Both
+      // courses are locked, in a fixed order: two people who swap places would otherwise wait for
+      // each other once the chats of both courses change.
+      for (const courseId of [fromCourseId, toCourseId].toSorted((a, b) => a.localeCompare(b))) {
+        await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${courseId}))`;
+      }
 
       // Check capacity of target course
       const currentCount = await prisma.enrollment.count({ where: { courseId: toCourseId } });
@@ -640,106 +601,10 @@ export const scheduleRouter = createTRPCRouter({
         data: { userId: user.uuid, courseId: toCourseId, courseType: CourseType.PROGRAM },
       });
 
-      // Handle chat membership changes
-      // Remove from old course chat if exists
-      const fromCourseChat = await prisma.chat.findFirst({
-        where: { courseId: fromCourseId, courseType: CourseType.PROGRAM },
-        select: { uuid: true },
-      });
-
-      if (fromCourseChat) {
-        const fromMembership = await prisma.chatMembership.findUnique({
-          where: {
-            userId_chatId: {
-              userId: user.uuid,
-              chatId: fromCourseChat.uuid,
-            },
-          },
-        });
-
-        if (
-          fromMembership && // Only remove if user is NOT an organizer of the old course
-          !isFromOrganiser
-        ) {
-          await prisma.chatMembership.delete({
-            where: {
-              userId_chatId: {
-                userId: user.uuid,
-                chatId: fromCourseChat.uuid,
-              },
-            },
-          });
-          ctx.afterTransactionCommit(() => {
-            void publishMembershipRevoked(user.uuid, fromCourseChat.uuid, user.uuid);
-          });
-
-          await prisma.message.create({
-            data: {
-              chatId: fromCourseChat.uuid,
-              type: MessageType.SYSTEM_MSG,
-              contentVersions: {
-                create: [{ payload: getLeftGroupMessagePayload(user.name) }],
-              },
-              messageEvents: {
-                create: [{ type: MessageEventType.CREATED }, { type: MessageEventType.STORED }],
-              },
-            },
-          });
-
-          await prisma.chat.update({
-            where: { uuid: fromCourseChat.uuid },
-            data: { lastUpdate: new Date() },
-          });
-        }
+      if (fromCourseType === 'workshop') {
+        await syncCourseChat(prisma, fromCourse, ctx.afterTransactionCommit);
       }
-
-      // Add to new course chat if exists
-      const toCourseChat = await prisma.chat.findFirst({
-        where: { courseId: toCourseId, courseType: CourseType.PROGRAM },
-        select: { uuid: true },
-      });
-
-      if (toCourseChat) {
-        const toMembership = await prisma.chatMembership.findUnique({
-          where: {
-            userId_chatId: {
-              userId: user.uuid,
-              chatId: toCourseChat.uuid,
-            },
-          },
-        });
-
-        if (!toMembership) {
-          // Add as ADMIN if organizer, otherwise GUEST
-          await prisma.chatMembership.create({
-            data: {
-              userId: user.uuid,
-              chatId: toCourseChat.uuid,
-              chatPermission: isToOrganiser
-                ? ChatMembershipPermission.ADMIN
-                : ChatMembershipPermission.GUEST,
-            },
-          });
-
-          await prisma.message.create({
-            data: {
-              chatId: toCourseChat.uuid,
-              type: MessageType.SYSTEM_MSG,
-              contentVersions: {
-                create: [{ payload: getJoinGroupMessagePayload(user.name) }],
-              },
-              messageEvents: {
-                create: [{ type: MessageEventType.CREATED }, { type: MessageEventType.STORED }],
-              },
-            },
-          });
-
-          await prisma.chat.update({
-            where: { uuid: toCourseChat.uuid },
-            data: { lastUpdate: new Date() },
-          });
-        }
-      }
+      await syncCourseChat(prisma, toCourse, ctx.afterTransactionCommit);
 
       // The switch moved an enrolment between two blocks whose counts the cached bulk statuses
       // carry; flush the tag now that it is committed, see `get-course-statuses.ts`.
@@ -769,66 +634,14 @@ export const scheduleRouter = createTRPCRouter({
         where: { userId: user.uuid, courseId, courseType: CourseType.PROGRAM },
       });
 
-      // Remove user from course group chat if it exists
-      const courseChat = await prisma.chat.findFirst({
-        where: { courseId, courseType: CourseType.PROGRAM },
-        select: { uuid: true },
+      const payload = await getPayload({ config });
+      const course = await payload.findByID({
+        collection: 'camp-schedule-entry',
+        id: courseId,
+        depth: 0,
+        disableErrors: true,
       });
-
-      if (courseChat) {
-        const payload = await getPayload({ config });
-        const course = await payload.findByID({
-          collection: 'camp-schedule-entry',
-          id: courseId,
-          depth: 0,
-        });
-        const organisers = (course.organiser ?? []) as string[];
-
-        // Check if user is a member
-        const membership = await prisma.chatMembership.findUnique({
-          where: {
-            userId_chatId: {
-              userId: user.uuid,
-              chatId: courseChat.uuid,
-            },
-          },
-        });
-
-        if (membership && !organisers.includes(user.uuid)) {
-          // Remove membership
-          await prisma.chatMembership.delete({
-            where: {
-              userId_chatId: {
-                userId: user.uuid,
-                chatId: courseChat.uuid,
-              },
-            },
-          });
-          ctx.afterTransactionCommit(() => {
-            void publishMembershipRevoked(user.uuid, courseChat.uuid, user.uuid);
-          });
-
-          // Create system message for leaving
-          await prisma.message.create({
-            data: {
-              chatId: courseChat.uuid,
-              type: MessageType.SYSTEM_MSG,
-              contentVersions: {
-                create: [{ payload: getLeftGroupMessagePayload(user.name) }],
-              },
-              messageEvents: {
-                create: [{ type: MessageEventType.CREATED }, { type: MessageEventType.STORED }],
-              },
-            },
-          });
-
-          // Update chat lastUpdate
-          await prisma.chat.update({
-            where: { uuid: courseChat.uuid },
-            data: { lastUpdate: new Date() },
-          });
-        }
-      }
+      if (course !== null) await syncCourseChat(prisma, course, ctx.afterTransactionCommit);
 
       // The cached bulk statuses carry this enrolment's count; flush the tag now that the
       // withdrawal is committed, see `get-course-statuses.ts`.
@@ -839,131 +652,91 @@ export const scheduleRouter = createTRPCRouter({
       return { success: true };
     }),
 
+  /**
+   * Whom a new place of a block would be news to, for the question before the organiser saves it.
+   * Both numbers are 0 once the block has started or is cancelled.
+   */
+  getRelocationAudience: trpcBaseProcedure
+    .input(enrollInCourseSchema)
+    .query(async ({ input, ctx }) => {
+      const payload = await getPayload({ config });
+      const course = await payload.findByID({
+        collection: 'camp-schedule-entry',
+        id: input.courseId,
+        depth: 0,
+      });
+      if (!isOrganiserOf(course.organiser, ctx.user.uuid)) {
+        throw scheduleError('FORBIDDEN', 'onlyOrganisersEdit');
+      }
+      const { previewEntryRelocation } = await import('./notify-entry-change');
+      return previewEntryRelocation({ id: input.courseId, type: CourseType.PROGRAM });
+    }),
+
+  /** Saves what the organisers of a block may change: its texts, its place and its limit. */
   updateCourseDetails: trpcBaseProcedure
     .input(
       z.object({
         courseId: z.string(),
-        description: z.string().optional(),
-        targetGroup: z.string().optional(),
-        maxParticipants: z.number().optional(),
+        /** the state of the block the edit started from, see `getCourseStatus` */
+        updatedAt: z.string(),
+        description: editedTextSchema.optional(),
+        targetGroup: editedTextSchema.optional(),
+        /** `null` takes the limit away */
+        maxParticipants: z.number().int().min(1).max(10_000).nullable().optional(),
+        locationId: z.string().optional(),
+        /** tells the people of the block about the new place */
+        notifyPeople: z.boolean().default(false),
       }),
     )
+    .use(courseEditRateLimit)
     .mutation(async ({ input, ctx }) => {
       const { user, prisma } = ctx;
+      const { courseId, updatedAt, notifyPeople, ...changes } = input;
 
       const payload = await getPayload({ config });
 
       const course = await payload.findByID({
         collection: 'camp-schedule-entry',
-        id: input.courseId,
+        id: courseId,
         depth: 0,
       });
 
-      const organisers = (course.organiser ?? []) as string[];
-      if (!organisers.includes(user.uuid)) {
+      if (!isOrganiserOf(course.organiser, user.uuid)) {
         throw scheduleError('FORBIDDEN', 'onlyOrganisersEdit');
       }
+      if (course.updatedAt !== updatedAt) {
+        throw scheduleError('CONFLICT', 'entryChangedMeanwhile');
+      }
 
-      // Validate maxParticipants
-      if (input.maxParticipants !== undefined) {
-        const currentCount = await prisma.enrollment.count({ where: { courseId: input.courseId } });
-        if (input.maxParticipants < currentCount) {
+      if (typeof changes.maxParticipants === 'number') {
+        const currentCount = await prisma.enrollment.count({
+          where: { courseId, courseType: CourseType.PROGRAM },
+        });
+        if (changes.maxParticipants < currentCount) {
           throw scheduleError('BAD_REQUEST', 'maxBelowEnrolled');
         }
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const updateData: Record<string, any> = {};
-      if (input.description !== undefined) {
-        updateData['description'] = convertMarkdownToLexical(input.description);
-      }
-      if (input.targetGroup !== undefined) {
-        updateData['target_group'] = convertMarkdownToLexical(input.targetGroup);
-      }
-      if (input.maxParticipants !== undefined) {
-        updateData['participants_max'] = input.maxParticipants;
-      }
+      await saveCourseChanges(payload, courseId, user.uuid, changes);
 
-      await payload.update({
-        collection: 'camp-schedule-entry',
-        id: input.courseId,
-        data: updateData,
-      });
-
-      return { success: true };
-    }),
-
-  createWorkshopChat: trpcBaseProcedure
-    .input(z.object({ courseId: z.string(), chatName: z.string() }))
-    .use(databaseTransactionWrapper)
-    .mutation(async ({ input, ctx }) => {
-      const { user, prisma, locale } = ctx;
-
-      const payload = await getPayload({ config });
-
-      const course = await payload.findByID({
-        collection: 'camp-schedule-entry',
-        id: input.courseId,
-        depth: 0,
-      });
-
-      const organisers = (course.organiser ?? []) as string[];
-      if (!organisers.includes(user.uuid)) {
-        throw scheduleError('FORBIDDEN', 'onlyOrganisersChat');
-      }
-
-      // Check if a chat already exists for this course
-      const existingChat = await prisma.chat.findFirst({
-        where: { courseId: input.courseId, courseType: CourseType.PROGRAM },
-        select: { uuid: true },
-      });
-
-      if (existingChat) {
-        return { chatId: existingChat.uuid };
-      }
-
-      const enrollments = await prisma.enrollment.findMany({
-        where: { courseId: input.courseId },
-        select: { userId: true },
-      });
-
-      // Filter out the current user from enrollments - they will be added as OWNER
-      const enrolledMemberIds = enrollments
-        .filter((enrollment_) => enrollment_.userId !== user.uuid)
-        .map((enrollment_) => enrollment_.userId);
-
-      // Get other organizers (not the current user) to add as ADMIN
-      const otherOrganisers = organisers.filter((orgId) => orgId !== user.uuid);
-
-      // Create the chat with COURSE_GROUP type
-      const chat = await createNewChat(input.chatName, locale, user, [], prisma, {
-        courseId: input.courseId,
-        chatType: ChatType.COURSE_GROUP,
-        afterCommit: ctx.afterTransactionCommit,
-      });
-
-      // Add other organizers as ADMIN
-      for (const orgId of otherOrganisers) {
-        await prisma.chatMembership.create({
-          data: {
-            userId: orgId,
-            chatId: chat.uuid,
-            chatPermission: ChatMembershipPermission.ADMIN,
-          },
+      const isRelocated =
+        changes.locationId !== undefined && changes.locationId !== course.location;
+      if (!notifyPeople || !isRelocated) return { notified: undefined };
+      try {
+        const { notifyEntryChange } = await import('./notify-entry-change');
+        const notified = await notifyEntryChange(
+          { id: courseId, type: CourseType.PROGRAM },
+          'relocated',
+        );
+        return { notified };
+      } catch (error) {
+        // the place is saved, so the answer says what did not happen instead of failing
+        logger.error('Could not tell the people of a block about its new place', {
+          error,
+          'course.id': courseId,
         });
+        return { notified: 'failed' as const };
       }
-
-      // Add enrolled users as GUEST (can read but not send messages by default)
-      await prisma.chatMembership.createMany({
-        data: enrolledMemberIds.map((id) => ({
-          userId: id,
-          chatId: chat.uuid,
-          chatPermission: ChatMembershipPermission.GUEST,
-        })),
-        skipDuplicates: true,
-      });
-
-      return { chatId: chat.uuid };
     }),
 
   /**

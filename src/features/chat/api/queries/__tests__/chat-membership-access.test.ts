@@ -85,6 +85,7 @@ const chat = {
   archivedAt: undefined,
   adminReadAt: undefined,
   capabilities: [],
+  membersHidden: false,
   messages: [message],
 };
 
@@ -99,20 +100,33 @@ const prisma = {
     count: jest.fn().mockResolvedValue(chatMemberships.length),
     findMany: jest.fn(
       (args: {
-        where: { chatPermission?: string; userId?: { not?: string; gt?: string } };
+        where: {
+          chatPermission?: string;
+          userId?: { not?: string; gt?: string };
+          OR?: [{ chatPermission: { in: string[] } }, { userId: string }];
+        };
         select?: { chatPermission?: boolean };
         take?: number;
       }): Promise<unknown[]> => {
         if (args.where.chatPermission === 'OWNER') return Promise.resolve([]);
+        const { OR: visible } = args.where;
+        const readable =
+          visible === undefined
+            ? chatMemberships
+            : chatMemberships.filter(
+                (m) =>
+                  visible[0].chatPermission.in.includes(m.chatPermission) ||
+                  m.userId === visible[1].userId,
+              );
         // the member list pages walk the members by their user id
         if (args.select?.chatPermission === true) {
           const after = args.where.userId?.gt;
           const walkable =
-            after === undefined ? chatMemberships : chatMemberships.filter((m) => m.userId > after);
+            after === undefined ? readable : readable.filter((m) => m.userId > after);
           return Promise.resolve(walkable.slice(0, args.take));
         }
         // the summary's heroes: the members beside the caller, at most `take` of them
-        const others = chatMemberships.filter((m) => m.userId !== args.where.userId?.not);
+        const others = readable.filter((m) => m.userId !== args.where.userId?.not);
         return Promise.resolve(args.take === undefined ? others : others.slice(0, args.take));
       },
     ),
@@ -120,7 +134,9 @@ const prisma = {
       Promise.resolve(
         where.userId === undefined
           ? null
-          : (chatMemberships.find((m) => m.userId === where.userId) ?? null),
+          : (chatMemberships
+              .filter((m) => m.userId === where.userId)
+              .map((m) => ({ ...m, chat }))[0] ?? null),
       ),
     ),
   },
@@ -171,6 +187,12 @@ const hiddenBy = (userId: string): void => {
   for (const m of chatMemberships) Object.assign(m, { hasDeleted: m.userId === userId });
 };
 
+const makeAdmin = (userId?: string): void => {
+  for (const m of chatMemberships) {
+    Object.assign(m, { chatPermission: m.userId === userId ? 'ADMIN' : 'GUEST' });
+  }
+};
+
 describe('chat reads are limited to members', () => {
   it('shows the chat summary to a member', async () => {
     const details = await callerAs(member).getChat({ chatId: CHAT_ID });
@@ -207,6 +229,39 @@ describe('chat reads are limited to members', () => {
 
     expect(first.items.map((item) => item.id)).toEqual([member.uuid, 'someone-else']);
     expect(first.nextCursor).toBeUndefined();
+  });
+
+  describe('of a chat whose members do not see each other', () => {
+    beforeEach(() => {
+      chat.membersHidden = true;
+    });
+    afterEach(() => {
+      chat.membersHidden = false;
+      for (const m of chatMemberships) Object.assign(m, { chatPermission: 'MEMBER' });
+    });
+
+    it('names a member nobody but themselves and who leads the chat', async () => {
+      makeAdmin();
+      const details = await callerAs(member).getChat({ chatId: CHAT_ID });
+      const { items } = await callerAs(member).getChatMemberList({ chatId: CHAT_ID });
+
+      expect(details).toMatchObject({ membersHidden: true, heroes: [], memberCount: 2 });
+      expect(items.map(({ id }) => id)).toEqual([member.uuid]);
+
+      makeAdmin('someone-else');
+      const led = await callerAs(member).getChatMemberList({ chatId: CHAT_ID });
+      expect(led.items.map(({ id }) => id)).toEqual([member.uuid, 'someone-else']);
+    });
+
+    it('shows everybody to who leads the chat', async () => {
+      makeAdmin(member.uuid);
+      const details = await callerAs(member).getChat({ chatId: CHAT_ID });
+      const { items } = await callerAs(member).getChatMemberList({ chatId: CHAT_ID });
+
+      expect(details.membersHidden).toBeUndefined();
+      expect(details.heroes).toEqual([{ id: 'someone-else', name: 'Name of someone-else' }]);
+      expect(items.map(({ id }) => id)).toEqual([member.uuid, 'someone-else']);
+    });
   });
 
   it('answers not found to someone who only knows the chat id when paging its members', async () => {

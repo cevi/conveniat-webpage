@@ -13,6 +13,7 @@ import * as migration_20261228_160000_single_form_title_again from './20261228_1
 import * as migration_20261228_180000_first_place_versions from './20261228_180000_first_place_versions';
 import * as migration_20261229_120000_publish_story_entries from './20261229_120000_publish_story_entries';
 import * as migration_20261230_120000_programme_blocks_are_provisional from './20261230_120000_programme_blocks_are_provisional';
+import * as migration_20270101_110000_group_chat_of_programme_blocks from './20270101_110000_group_chat_of_programme_blocks';
 
 export const migrations = [
   {
@@ -89,5 +90,10 @@ export const migrations = [
     up: migration_20261230_120000_programme_blocks_are_provisional.up,
     down: migration_20261230_120000_programme_blocks_are_provisional.down,
     name: '20261230_120000_programme_blocks_are_provisional',
+  },
+  {
+    up: migration_20270101_110000_group_chat_of_programme_blocks.up,
+    down: migration_20270101_110000_group_chat_of_programme_blocks.down,
+    name: '20270101_110000_group_chat_of_programme_blocks',
   },
 ];

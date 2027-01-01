@@ -24,14 +24,11 @@ jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
 jest.mock('@/features/payload-cms/payload-cms/utils/flush-page-cache-on-change', () => ({
   flushPageCacheOnChange: jest.fn(),
 }));
-jest.mock('@/features/payload-cms/payload-cms/utils/sync-organisers', () => ({
-  syncOrganisers: jest.fn(),
+jest.mock('@/features/payload-cms/payload-cms/utils/sync-course-chat', () => ({
+  syncCourseChatOnChange: jest.fn(),
 }));
 jest.mock('@/features/payload-cms/payload-cms/utils/link-field-logic', () => ({
   patchRichTextLinkHook: {},
-}));
-jest.mock('@/features/payload-cms/payload-cms/collections/camp-map-collection', () => ({
-  mapAnnotationDescriptionLexicalEditorSettings: {},
 }));
 jest.mock('@/features/payload-cms/payload-cms/plugins/lexical-editor', () => ({
   minimalEditorFeatures: [],
@@ -41,6 +38,7 @@ jest.mock('@payloadcms/richtext-lexical', () => ({
   defaultEditorLexicalConfig: {},
   HeadingFeature: jest.fn(),
   lexicalEditor: jest.fn(),
+  UnorderedListFeature: jest.fn(),
 }));
 jest.mock('@/features/payload-cms/payload-cms/endpoints/course-organiser-export', () => ({}));
 jest.mock('@/features/payload-cms/payload-cms/endpoints/course-participants-export', () => ({}));

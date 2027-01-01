@@ -1,4 +1,8 @@
 import type { ChatMember } from '@/features/chat/api/types';
+import {
+  areMembersHiddenFrom,
+  visibleMembersWhere,
+} from '@/features/chat/api/utils/visible-members';
 import { CHAT_MEMBER_PAGE_SIZE } from '@/features/chat/constants';
 import { trpcBaseProcedure } from '@/trpc/init';
 import { profilePictureUrlOrUndefined } from '@/utils/profile-picture-url';
@@ -11,7 +15,8 @@ import { z } from 'zod';
  * the rest, see #2796.
  *
  * The pages walk the members by their user id, so a page never repeats or skips one while the
- * list grows. A chat the user is not a member of answers exactly like one that does not exist,
+ * list grows. A chat whose members do not see each other answers with its admins and the user
+ * themselves, unless they are one of its admins. A chat the user is not a member of answers exactly like one that does not exist,
  * as in `getChat`.
  */
 export const getChatMemberList = trpcBaseProcedure
@@ -30,7 +35,7 @@ export const getChatMemberList = trpcBaseProcedure
 
       const membership = await prisma.chatMembership.findFirst({
         where: { chatId, userId: user.uuid },
-        select: { userId: true },
+        select: { chatPermission: true, chat: { select: { membersHidden: true } } },
       });
       if (membership === null) {
         throw new TRPCError({
@@ -40,7 +45,13 @@ export const getChatMemberList = trpcBaseProcedure
       }
 
       const members = await prisma.chatMembership.findMany({
-        where: { chatId, ...(cursor == null ? {} : { userId: { gt: cursor } }) },
+        where: {
+          chatId,
+          ...(cursor == null ? {} : { userId: { gt: cursor } }),
+          ...(areMembersHiddenFrom(membership.chat, membership.chatPermission)
+            ? visibleMembersWhere(user.uuid)
+            : {}),
+        },
         orderBy: { userId: 'asc' },
         take: limit + 1, // one extra row tells whether there is a next page
         select: {

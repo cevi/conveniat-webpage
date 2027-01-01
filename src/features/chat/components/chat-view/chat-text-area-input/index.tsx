@@ -125,6 +125,12 @@ const isGuestMessage: StaticTranslationString = {
   fr: 'Tu es invité·e dans ce chat. Tu ne peux pas envoyer de messages.',
 };
 
+const onlyOrganisersWriteText: StaticTranslationString = {
+  de: 'Hier schreiben nur die Organisatoren.',
+  en: 'Only the organisers write here.',
+  fr: 'Seuls les organisateurs écrivent ici.',
+};
+
 const isAnnouncementChannelMessage: StaticTranslationString = {
   de: 'Dies ist ein Ankündigungskanal. Du kannst hier keine Nachrichten senden.',
   en: 'This is an announcement channel. You cannot send messages here.',
@@ -431,7 +437,16 @@ export const ChatTextAreaInput: React.FC = () => {
     );
   }
 
-  if (cannotWriteAsGuest) return <ComposerNotice icon={Lock} text={isGuestMessage[locale]} />;
+  if (cannotWriteAsGuest) {
+    const isProgrammeBlock =
+      chatDetails.type === ChatType.COURSE_GROUP && chatDetails.courseType !== 'SHIFT';
+    return (
+      <ComposerNotice
+        icon={Lock}
+        text={(isProgrammeBlock ? onlyOrganisersWriteText : isGuestMessage)[locale]}
+      />
+    );
+  }
 
   // for all chats or in this one alone; either way the chat itself is still open
   if (isGlobalMessagingDisabled || !canSendMessagesInChat) {

@@ -2,6 +2,7 @@ import {
   canManageCourseEnrolments,
   courseCollectionOf,
 } from '@/features/payload-cms/payload-cms/endpoints/course-access';
+import { syncCourseChatInTransaction } from '@/features/payload-cms/payload-cms/utils/sync-course-chat';
 import { isOverlapping } from '@/features/schedule/utils/time-utils';
 import prisma from '@/lib/db/prisma';
 import { isCancelled, TAKES_PLACE } from '@/utils/cancelled-entry';
@@ -14,6 +15,31 @@ export type EnrolmentRefusal = 'cancelled' | 'full' | 'shift_conflict' | 'progra
 /** @param conflict the title of the entry the person is already enrolled in at that time */
 const refuseEnrolment = (reason: EnrolmentRefusal, conflict?: string): Response =>
   Response.json({ reason, conflict }, { status: 400 });
+
+/** Brings the group chat of a Programmblock in line; a Schichtleitung opens theirs by hand. */
+const syncChatOf = async (
+  request: Parameters<PayloadHandler>[0],
+  courseId: string,
+  courseType: 'SHIFT' | 'PROGRAM',
+): Promise<void> => {
+  if (courseType === 'SHIFT') return;
+  try {
+    const entry = await request.payload.findByID({
+      collection: 'camp-schedule-entry',
+      id: courseId,
+      depth: 0,
+      locale: 'de',
+    });
+    await syncCourseChatInTransaction(entry);
+  } catch (error) {
+    // the enrolment itself is saved, and the next one or the next save of the block catches up
+    request.payload.logger.error({
+      err: error,
+      msg: 'Failed to sync the group chat with a changed enrolment',
+      'course.id': courseId,
+    });
+  }
+};
 
 /** Enrols a person in a Schichteinsatz or Programmblock by hand, or takes them out again. */
 export const handleParticipantMutation: PayloadHandler = async (request) => {
@@ -88,7 +114,7 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
       // The tRPC enrolment takes the same lock (`enrollInCourse`, `enrollInShift`), so a
       // participant enrolling in the app and an admin adding someone cannot both take the last
       // place. Held until the upsert commits.
-      return await prisma.$transaction(async (tx) => {
+      const response = await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${courseId}))`;
 
         // Check max capacity
@@ -196,6 +222,8 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
 
         return Response.json({ success: true });
       });
+      if (response.ok) await syncChatOf(request, courseId, courseType);
+      return response;
     }
 
     if (method === 'DELETE') {
@@ -212,6 +240,7 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
           courseType,
         },
       });
+      await syncChatOf(request, courseId, courseType);
 
       return Response.json({ success: true });
     }
