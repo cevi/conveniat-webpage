@@ -46,6 +46,12 @@ import { Maximize2, Minimize2, ShieldOff } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 
+const otherNewsText: StaticTranslationString = {
+  de: 'andere mit neuen Meldungen',
+  en: 'others with new messages',
+  fr: 'autres avec de nouveaux messages',
+};
+
 const listTitle: StaticTranslationString = { de: 'Alarme', en: 'Alerts', fr: 'Alertes' };
 
 const noAccessTitle: StaticTranslationString = {
@@ -156,6 +162,10 @@ const AlertConsoleContent: React.FC<{
 
   const listed = showClosed ? (closedChats ?? []) : openChats;
   const pins = pinsOf(listed, selectedChat, locale);
+  // on a phone the open alert covers the list, so its back button counts the others with news
+  const otherNewsCount = openChats.filter(
+    (chat) => chat.unreadCount > 0 && chat.id !== selectedId,
+  ).length;
   const location = selectedChat?.alert?.location;
   const mapFallback = location && <LocationFallback {...location} />;
   // an alert opened from a link, whose chat has not loaded yet, shows the list until it has
@@ -257,6 +267,8 @@ const AlertConsoleContent: React.FC<{
                 locale={locale}
                 fallbackHref="/app/einsatzzentrale"
                 onBack={leave}
+                backBadgeCount={otherNewsCount}
+                backBadgeText={otherNewsText[locale]}
                 actions={<AlertMoreActions {...actionProperties} />}
               />
               <section

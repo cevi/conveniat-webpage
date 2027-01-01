@@ -165,13 +165,18 @@ export const AlertInput: React.FC<AlertInputProperties> = ({
     setText('');
     setError(undefined);
     resize();
+    const chunks = isTooLong ? splitIntoMessages(content) : [content];
+    let sent = 0;
     try {
-      for (const chunk of isTooLong ? splitIntoMessages(content) : [content]) {
+      for (const chunk of chunks) {
         await onSendMessage(chunk.trim());
+        sent += 1;
       }
     } catch (sendError) {
-      // whatever was typed meanwhile stays, and the text that failed comes back in front of it
-      setText((typed) => (typed === '' ? content : `${content}\n${typed}`));
+      // whatever was typed meanwhile stays, and the part that was not sent comes back in front
+      // of it; the parts before it reached the reporter and are not sent twice
+      const unsent = chunks.slice(sent).join('\n');
+      setText((typed) => (typed === '' ? unsent : `${unsent}\n${typed}`));
       setError(`${userErrorMessage(sendError, locale, chatErrorTexts)} ${sendFailedText[locale]}`);
     }
     textareaRef.current?.focus();

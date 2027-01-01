@@ -24,9 +24,26 @@ export const SubpageHeader: React.FC<{
   actions?: React.ReactNode;
   /** for a step the page keeps in its own address, like the open alert: it goes back itself */
   onBack?: () => void;
-}> = ({ title, locale, fallbackHref, description, actions, onBack }) => {
+  /** how many things behind back have news, like the other alerts, shown on the button */
+  backBadgeCount?: number;
+  /** what the count means, read out with it, like "andere mit neuen Meldungen" */
+  backBadgeText?: string;
+}> = ({
+  title,
+  locale,
+  fallbackHref,
+  description,
+  actions,
+  onBack,
+  backBadgeCount = 0,
+  backBadgeText,
+}) => {
   const goBackInHistory = useGoBack(fallbackHref);
   const goBack = onBack ?? goBackInHistory;
+  const backLabel =
+    backBadgeCount > 0 && backBadgeText !== undefined
+      ? `${backText[locale]}, ${backBadgeCount} ${backBadgeText}`
+      : backText[locale];
   return (
     // in the place of the hidden app header, which the page below still leaves room for, and
     // like it from the very top: its white reaches under the status bar, or the page scrolls
@@ -36,10 +53,18 @@ export const SubpageHeader: React.FC<{
       <button
         type="button"
         onClick={goBack}
-        aria-label={backText[locale]}
-        className="focus-visible:focus-surface hover:bg-quiet flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-green-900"
+        aria-label={backLabel}
+        className="focus-visible:focus-surface hover:bg-quiet relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-green-900"
       >
         <ArrowLeft className="h-[22px] w-[22px]" aria-hidden="true" />
+        {backBadgeCount > 0 && (
+          <span
+            aria-hidden="true"
+            className="bg-danger absolute top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold text-white tabular-nums"
+          >
+            {backBadgeCount}
+          </span>
+        )}
       </button>
       <div className="min-w-0 flex-1 pl-1">
         <h1 className="font-heading text-heading truncate text-[17px] font-bold">{title}</h1>

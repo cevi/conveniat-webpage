@@ -53,10 +53,13 @@ export const useSelectedAlert = (): {
   const select = (id: string): void => {
     if (id === readSelected()) return;
     // Next.js copies its own state into an entry it did not make, and then follows the new address
-    const state = { [FROM_LIST_MARK]: true };
-    // a second alert replaces the first, so back leads to the list and not through each of them
-    if (readSelected() === '') globalThis.history.pushState(state, '', urlWith(id));
-    else globalThis.history.replaceState(state, '', urlWith(id));
+    // a second alert replaces the first, so back leads to the list and not through each of them;
+    // the replaced entry keeps its mark, so an alert opened from a link is still left in place
+    if (readSelected() === '') {
+      globalThis.history.pushState({ [FROM_LIST_MARK]: true }, '', urlWith(id));
+    } else {
+      globalThis.history.replaceState({ [FROM_LIST_MARK]: isFromList() }, '', urlWith(id));
+    }
     globalThis.dispatchEvent(new Event(CHANGE_EVENT));
   };
 
