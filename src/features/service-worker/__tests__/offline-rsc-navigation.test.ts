@@ -1,4 +1,5 @@
 import { addAppModeClient } from '@/features/service-worker/app-mode';
+import { CACHE_NAMES } from '@/features/service-worker/constants';
 import { handleFetchEvent } from '@/features/service-worker/offline-support/fetch-handler';
 import type { Serwist } from 'serwist';
 
@@ -143,7 +144,7 @@ describe('offline RSC answers for navigations', () => {
   });
 
   test('answers a navigation from any router state with the page the download stored', async () => {
-    const rsc = await caches.open('next-rsc-cache-v1');
+    const rsc = await caches.open(CACHE_NAMES.RSC);
     await rsc.put(`${ORIGIN}/app/chat?_rsc`, new Response('whole page'));
 
     setOnline(false);

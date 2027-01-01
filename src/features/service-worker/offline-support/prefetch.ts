@@ -1,4 +1,6 @@
+import { deploymentId } from '@/config/deployment-id';
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
+import { isOfOwnBuild } from '@/features/service-worker/offline-support/build-skew-reporting';
 import { isFailedRender } from '@/features/service-worker/offline-support/failed-render';
 import {
   asEnabledLocale,
@@ -176,7 +178,7 @@ export async function isOfflineSupportEnabled(): Promise<boolean> {
 export async function setOfflineSupportEnabled(enabled: boolean): Promise<void> {
   const cache = await caches.open(OFFLINE_STATUS_CACHE);
   await (enabled
-    ? cache.put(OFFLINE_ENABLED_FLAG, new Response('true'))
+    ? cache.put(OFFLINE_ENABLED_FLAG, new Response(deploymentId))
     : cache.delete(OFFLINE_ENABLED_FLAG));
 }
 
@@ -189,8 +191,6 @@ let downloadGeneration = 0;
 
 /** Page fetches in progress, shared by concurrent requests for the same page. */
 const inFlightPageRequests = new Map<string, Promise<boolean>>();
-/** Stands in it for a run of `replaceSavedPages`; no page has this address. */
-const REPLACEMENT_KEY = 'replacement';
 
 type ProgressListener = (total: number, current: number) => void;
 
@@ -204,17 +204,6 @@ export function cancelRunningDownload(): void {
   // The cancelled fetches keep running but no longer write; a new download must not wait on
   // them and end up with those pages missing.
   inFlightPageRequests.clear();
-}
-
-/** How many page downloads this worker has started, see `idlePageDownloads`. */
-let startedPageDownloads = 0;
-
-/**
- * The number of page downloads so far, or undefined while one runs. The same number twice means
- * that no page and none of its files were stored in between.
- */
-export function idlePageDownloads(): number | undefined {
-  return inFlightPageRequests.size === 0 ? startedPageDownloads : undefined;
 }
 
 const NEXT_STATIC_PATH = '/_next/static/';
@@ -234,11 +223,8 @@ const isHtml = (response: Response): boolean =>
 
 /**
  * Whether a file under `/_next/static/` is already on the phone. `ignoreSearch` also finds the
- * copies that phones hold under `?dpl=<build id>`.
- *
- * The precache and the runtime caches count too, but their copy is added to `target`: the
- * precache drops the files of a build as soon as the next worker activates, and a page of that
- * build may still be open, see `pruneUnusedStaticFiles`.
+ * copies that phones hold under `?dpl=<build id>`. Any cache counts, and usually it is the
+ * precache: it holds every script and style of this worker's build, and the pages are of no other.
  */
 async function hasStaticFile(target: Cache, key: Request): Promise<boolean> {
   const options = { ignoreSearch: true, ignoreVary: true };
@@ -249,9 +235,7 @@ async function hasStaticFile(target: Cache, key: Request): Promise<boolean> {
     await target.delete(key, options);
   }
   const elsewhere = await caches.match(key, options);
-  if (!elsewhere || isHtml(elsewhere)) return false;
-  await target.put(key, elsewhere);
-  return true;
+  return elsewhere !== undefined && !isHtml(elsewhere);
 }
 
 const inFlightAssetRequests = new Map<string, Promise<boolean>>();
@@ -273,6 +257,8 @@ async function cacheAsset(url: string): Promise<boolean> {
       cacheTarget = await caches.open(CACHE_NAMES.MAP_TILES);
     } else if (/\.(woff2?|ttf|otf|eot)(\?.*)?$/i.test(url)) {
       cacheTarget = await caches.open(CACHE_NAMES.FONTS);
+    } else if (isStaticFile) {
+      cacheTarget = await caches.open(getCacheNameForUrl(url));
     } else {
       cacheTarget = await caches.open(CACHE_NAMES.OFFLINE_ASSETS);
     }
@@ -469,6 +455,8 @@ async function cacheSinglePageAndScrape(
       pageUrl,
       {
         credentials: 'same-origin',
+        // the browser's own cache may hold the page of an earlier build
+        cache: 'no-store',
         headers: {
           Accept: 'text/html',
           [DesignModeTriggers.HEADER_IMPLICIT]: 'true',
@@ -489,6 +477,10 @@ async function cacheSinglePageAndScrape(
     }
 
     const htmlText = await response.text();
+    if (!isOfOwnBuild(htmlText)) {
+      console.warn(`[SW] Not saving ${pageUrl}, it is not of this worker's build`);
+      return false;
+    }
     const safeHeaders = cleanHeaders(response.headers);
 
     let rscText = '';
@@ -511,6 +503,7 @@ async function cacheSinglePageAndScrape(
         rscUrl,
         {
           credentials: 'same-origin',
+          cache: 'no-store',
           headers: rscHeaders,
         },
         TIMEOUTS.RSC_FETCH,
@@ -534,6 +527,7 @@ async function cacheSinglePageAndScrape(
             retryUrl.toString(),
             {
               credentials: 'same-origin',
+              cache: 'no-store',
               headers: rscHeaders,
             },
             TIMEOUTS.RSC_FETCH,
@@ -543,7 +537,10 @@ async function cacheSinglePageAndScrape(
 
         if (rscResponse?.ok === true && !(await isFailedRender(rscResponse))) {
           const finalContentType = rscResponse.headers.get('content-type');
-          if (finalContentType?.includes('text/x-component') === true) {
+          const build = rscResponse.headers.get('x-nextjs-deployment-id');
+          if (build !== null && build !== deploymentId) {
+            console.warn(`[SW] Not saving the RSC payload of ${pageUrl}, it is of ${build}`);
+          } else if (finalContentType?.includes('text/x-component') === true) {
             const safeRscHeaders = cleanHeaders(rscResponse.headers);
             const rscBlob = await rscResponse.blob();
             rscText = await rscBlob.text();
@@ -595,14 +592,13 @@ async function cacheSinglePageAndScrape(
       if (hasAllAssets) onFetched({ url: pageUrl, html: htmlText, store });
       return hasAllAssets;
     }
-    // Last, so a page of a new release never replaces a working copy without its scripts. A page
-    // that was not there at all is better kept than not.
+    // Last, so a page never replaces a working copy without its files. A page that was not there
+    // at all is better kept than not.
     if (hasAllAssets || (await pagesCache.match(pageUrl)) === undefined) await storeHtml();
     return hasAllAssets;
   };
 
   if (onFetched !== undefined) return doPageCache();
-  startedPageDownloads++;
   const promise = doPageCache();
   inFlightPageRequests.set(pageUrl, promise);
 
@@ -615,43 +611,6 @@ async function cacheSinglePageAndScrape(
 
 export async function cachePageAndScrape(pageUrl: string): Promise<boolean> {
   return cacheSinglePageAndScrape(pageUrl);
-}
-
-/**
- * Keeps the scripts and styles of a page the reader has just loaded, and says whether the page may
- * now be saved in place of the copy on the phone. Right after a release the page is of the new
- * build, while the phone may hold the files of the previous one only: until the new ones are there,
- * and when one of them cannot be had, the copy saved earlier has to stay. Without such a copy an
- * incomplete page is better than none.
- *
- * It also keeps the files of this page when the next release empties the precache.
- *
- * @param pageUrl the address the page is saved under
- * @param html the page
- */
-export async function mayReplaceSavedPage(pageUrl: string, html: string): Promise<boolean> {
-  const generation = downloadGeneration;
-  const isComplete = async (): Promise<boolean> => {
-    if (await cacheFilesOfPage(pageUrl, html)) return true;
-    const pages = await caches.open(CACHE_NAMES.PAGES);
-    // offline, a copy under another query answers as well
-    const copy = await pages.match(pageUrl, { ignoreSearch: true, ignoreVary: true });
-    if (copy === undefined) return true;
-    console.warn(`[SW] Not saving ${pageUrl}, some of its scripts or styles are missing`);
-    return false;
-  };
-
-  // counts as a page download, so none of its files is pruned meanwhile
-  startedPageDownloads++;
-  const key = `${pageUrl}#${startedPageDownloads}`;
-  const promise = isComplete();
-  inFlightPageRequests.set(key, promise);
-  try {
-    // after a logout the page is the previous user's
-    return (await promise) && generation === downloadGeneration;
-  } finally {
-    inFlightPageRequests.delete(key);
-  }
 }
 
 /** Whether the offline download is running, which writes every page anew. */
@@ -698,17 +657,7 @@ export async function replaceSavedPages(
     return true;
   };
 
-  // counts as one page download, so no script it relies on is pruned before the pages are saved
-  startedPageDownloads++;
-  const promise = fetchAndReplace();
-  inFlightPageRequests.set(REPLACEMENT_KEY, promise);
-  try {
-    return await promise;
-  } finally {
-    if (inFlightPageRequests.get(REPLACEMENT_KEY) === promise) {
-      inFlightPageRequests.delete(REPLACEMENT_KEY);
-    }
-  }
+  return fetchAndReplace();
 }
 
 /**
@@ -716,14 +665,14 @@ export async function replaceSavedPages(
  * that started it may be gone, and the next one asks again.
  *
  * A failed download changes nothing about an earlier one: what that saved stays, and so does its
- * flag. This also runs after an update of the worker, where nobody would see it fail.
+ * flag.
  *
  * @param clientId the page that asked, to report progress to
  * @param onProgress called after each page or asset, and every few seconds as a sign of life
  * @param savedLocale the language the reader chose, as the page read it from the locale cookie:
  *   a worker sees that cookie only where the browser has the Cookie Store API
  * @param isInBackground whether the user is doing something else meanwhile, see
- *   `BACKGROUND_PREFETCH_CONCURRENCY`
+ *   `BACKGROUND_PREFETCH_CONCURRENCY`. It then only adds the pages that are missing.
  * @returns whether the download is complete, and recorded as done. A page the server did not
  *   answer for or without its scripts, or a connection that is gone, leaves the app incomplete
  *   offline. Map tiles and images may be missing.
@@ -752,6 +701,40 @@ export async function prefetchOfflinePages(
   }
 }
 
+/**
+ * Completes the offline download for the build of this worker. The worker brought the pages along
+ * when it was installed, see `release-pages.ts`; this loads the ones it had to leave out and the
+ * files the release added. Asked whenever a page starts, so an interrupted attempt is repeated.
+ * Does nothing on a phone without the download.
+ */
+export async function completeDownloadOfRelease(): Promise<void> {
+  const status = await caches.open(OFFLINE_STATUS_CACHE);
+  const completedIn = await status.match(OFFLINE_ENABLED_FLAG);
+  if (completedIn === undefined || (await completedIn.text()) === deploymentId) return;
+  if (!navigator.onLine) return;
+  await prefetchOfflinePages(undefined, undefined, undefined, true);
+}
+
+/** The pages of the offline download, as far as the language of the reader is known. */
+export async function pagesOfDownload(savedLocale?: string): Promise<Set<string>> {
+  const pages = new Set<string>(offlinePages);
+  // `/` is the German homepage, whatever the reader's language: add theirs.
+  const homeLocale =
+    asEnabledLocale(savedLocale) ?? (await offlinePageLocale(new URL('/', location.origin)));
+  if (homeLocale !== i18nConfig.defaultLocale) pages.add(`/${homeLocale}`);
+  for (const url of offlineRegistry.getPrefetchUrls()) pages.add(url);
+  return pages;
+}
+
+/** Loads a page that is missing. Of one that is there, only the files that are missing. */
+async function addMissingPage(pageUrl: string): Promise<boolean> {
+  const pages = await caches.open(CACHE_NAMES.PAGES);
+  const saved = await pages.match(pageUrl, { ignoreVary: true });
+  return saved === undefined
+    ? cachePageAndScrape(pageUrl)
+    : cacheFilesOfPage(pageUrl, await saved.text());
+}
+
 async function downloadPagesAndAssets(
   listeners: Set<ProgressListener>,
   savedLocale: string | undefined,
@@ -765,15 +748,7 @@ async function downloadPagesAndAssets(
     (globalThis as unknown as { __SW_MANIFEST?: ({ url: string } | string)[] }).__SW_MANIFEST ?? [];
   const manifestUrls = swManifest.map((entry) => (typeof entry === 'string' ? entry : entry.url));
 
-  const pagesToPrefetch = new Set<string>(offlinePages);
-  // `/` is the German homepage, whatever the reader's language: add theirs.
-  const homeLocale =
-    asEnabledLocale(savedLocale) ?? (await offlinePageLocale(new URL('/', location.origin)));
-  if (homeLocale !== i18nConfig.defaultLocale) pagesToPrefetch.add(`/${homeLocale}`);
-
-  const registryPages = offlineRegistry.getPrefetchUrls();
-  for (const url of registryPages) pagesToPrefetch.add(url);
-
+  const pagesToPrefetch = await pagesOfDownload(savedLocale);
   const registryAssets = offlineRegistry.getPrecacheAssets();
   const allAssetsToPrefetch = new Set([...registryAssets, ...manifestUrls]);
 
@@ -800,7 +775,8 @@ async function downloadPagesAndAssets(
       (isInBackground ? backgroundLimit : pageLimit)(async () => {
         if (generation !== downloadGeneration) return;
         try {
-          if (!(await cachePageAndScrape(pageUrl))) failedPages++;
+          const loadPage = isInBackground ? addMissingPage : cachePageAndScrape;
+          if (!(await loadPage(pageUrl))) failedPages++;
         } catch (error) {
           failedPages++;
           console.error(`Page prefetch failed: ${pageUrl}`, error);

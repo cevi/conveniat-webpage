@@ -21,12 +21,19 @@ import { clearPersonalCaches } from '@/features/service-worker/offline-support/p
 import {
   cachePageAndScrape,
   cancelRunningDownload,
+  completeDownloadOfRelease,
   isOfflineSupportEnabled,
   prefetchOfflinePages,
 } from '@/features/service-worker/offline-support/prefetch';
+import {
+  adoptReleasePages,
+  deleteDownloadedScripts,
+  forgetPageAges,
+  keepPreviousBuildFiles,
+  loadReleasePages,
+} from '@/features/service-worker/offline-support/release-pages';
 import { keepSavedPagesInLanguage } from '@/features/service-worker/offline-support/saved-language';
 import { savePages } from '@/features/service-worker/offline-support/saved-pages';
-import { pruneUnusedStaticFiles } from '@/features/service-worker/offline-support/static-file-pruning';
 import {
   notificationClickHandler,
   notificationCloseHandler,
@@ -64,26 +71,34 @@ self.addEventListener('notificationclose', notificationCloseHandler);
 self.addEventListener('install', (event) => {
   logToPostHog('service_worker_installing');
   event.waitUntil(
-    serwist.handleInstall(event).catch((error: unknown) => {
-      console.warn('[SW] Precache install error handled safely:', error);
-    }),
+    (async (): Promise<void> => {
+      // the browser drops a worker that misses a script or a page, and the previous one goes on
+      await serwist.handleInstall(event);
+      await keepPreviousBuildFiles(serwist).catch((error: unknown) =>
+        console.warn('[SW] Could not keep the scripts of the previous build', error),
+      );
+      await loadReleasePages();
+    })(),
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async (): Promise<void> => {
-      // Standard activation tasks
+      await adoptReleasePages();
       await Promise.all([
         serwist.handleActivate(event),
         self.clients.claim(),
         pruneInactiveAppModeClients(self),
+        deleteDownloadedScripts(),
       ]);
 
       // Selective Invalidation (Automated Lifecycle)
-      // Only delete caches that are safe to prune (Assets/Fonts/Images are kept!)
+      // Only delete caches that are safe to prune (Assets/Fonts/Images are kept!). The pages of
+      // other builds go with them.
       const expectedCaches = new Set<string>(Object.values(CACHE_NAMES));
       const currentCaches = await caches.keys();
+      await forgetPageAges();
       await Promise.all(
         currentCaches.map((cacheName) => {
           if (!expectedCaches.has(cacheName) && !cacheName.includes('precache')) {
@@ -94,29 +109,8 @@ self.addEventListener('activate', (event) => {
         }),
       );
 
-      // An RSC payload only works in the build that rendered it: the router compares the build
-      // id inside it with its own and reloads the whole page on a mismatch. The cache keys
-      // survive a deploy (the `_rsc` hash covers only request headers), so nothing would ever
-      // replace an entry the previous build wrote, and every offline navigation that hit one
-      // flashed a blank page. The re-download below and the next online visits refill it.
-      await caches.delete(CACHE_NAMES.RSC);
       // so the open pages of the previous build load their next page from the server
       await reportBuildStatus();
-
-      // Handle offline cache update if previously enabled
-      const offlineEnabled = await isOfflineSupportEnabled();
-      if (offlineEnabled) {
-        console.log('[SW] Service Worker updated. Flushing and redownloading offline content...');
-
-        // Trigger redownload using reliable Client Claiming
-        console.log('[SW] Triggering offline content redownload for all clients...');
-
-        // Wait for control to be active
-        await self.clients.claim();
-
-        // Trigger internally for the SW itself
-        void prefetchOfflinePages().then(() => keepSavedPagesInLanguage());
-      }
 
       console.log('[SW] Activated and ready to handle requests.');
       logToPostHog('service_worker_activated');
@@ -215,10 +209,8 @@ self.addEventListener('message', (event) => {
 
   // a page that started after the worker told the pages asks for it
   if (data?.type === ServiceWorkerMessages.BUILD_STATUS && event.source instanceof Client) {
-    const { payload } = data as { payload?: { build?: unknown } };
-    const build = typeof payload?.build === 'string' ? payload.build : undefined;
-    // a page that has just started is the moment the last page of the old build may be gone
-    event.waitUntil(answerBuildStatus(event.source, build).then(pruneUnusedStaticFiles));
+    event.waitUntil(answerBuildStatus(event.source));
+    event.waitUntil(completeDownloadOfRelease().then(() => keepSavedPagesInLanguage()));
   }
 
   if (data?.type === ServiceWorkerMessages.CHECK_OFFLINE_READY && event.source instanceof Client) {

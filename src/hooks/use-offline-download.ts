@@ -1,8 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-// eslint-disable-next-line import/no-restricted-paths
-import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
+import {
+  CACHE_NAMES,
+  cacheNamesOfAllBuilds,
+  OFFLINE_ENABLED_FLAG,
+  TIMEOUTS,
+} from '@/features/service-worker/constants'; // eslint-disable-line import/no-restricted-paths
 import { usePreference } from '@/hooks/use-preference';
 import { readPreference, writePreference } from '@/lib/preferences';
 import { PERSISTER_THROTTLE_MS } from '@/trpc/query-persistence';
@@ -10,6 +13,7 @@ import { Cookie } from '@/types/types';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 import { registerServiceWorker } from '@/utils/service-worker-utils';
 import Cookies from 'js-cookie';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 /** `checking` until the service worker runs, `sw-error` when it does not start. */
 export type OfflineDownloadStatus =
@@ -343,12 +347,12 @@ export const useOfflineDownload = (
   const deleteContent = useCallback(async (): Promise<void> => {
     if ('serviceWorker' in navigator) stopDownload();
     const cacheNamesToDelete = [
-      CACHE_NAMES.PAGES,
+      ...(await cacheNamesOfAllBuilds('PAGES')),
+      ...(await cacheNamesOfAllBuilds('RSC')),
       CACHE_NAMES.MAP_TILES,
       CACHE_NAMES.MAP_TILES_BROWSED,
       CACHE_NAMES.OFFLINE_ASSETS,
       CACHE_NAMES.OFFLINE_FILES,
-      CACHE_NAMES.RSC,
       // Holds the "download done" flag. Left behind, the app still reported the content as
       // downloaded, and every service worker update downloaded all of it again.
       CACHE_NAMES.OFFLINE_STATUS,

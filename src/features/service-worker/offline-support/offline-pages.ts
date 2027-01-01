@@ -1,11 +1,8 @@
 /**
  * Configuration for pages that should be available offline.
  *
- * When the service worker activates, these pages will be prefetched
- * along with all their dependencies (CSS, JS, images, fonts).
- *
- * Download: Only when manually trigger the "Start Offline Download"
- * action (or whenever the code calls prefetchOfflinePages).
+ * The offline download loads them with all their dependencies (CSS, JS, images, fonts), see
+ * `prefetchOfflinePages`, and a worker of a new build brings them along, see `release-pages.ts`.
  *
  * Simply add page URLs to this array to make them work offline.
  *

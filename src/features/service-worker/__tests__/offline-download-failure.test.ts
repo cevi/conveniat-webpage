@@ -1,3 +1,4 @@
+import { deploymentId } from '@/config/deployment-id';
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG } from '@/features/service-worker/constants';
 import { offlineRegistry } from '@/features/service-worker/offline-support/offline-registry';
 import {
@@ -26,7 +27,7 @@ const release =
       new Response(
         path.startsWith('/_next/') || path.startsWith('https:')
           ? 'file'
-          : `${version} <script src="/_next/static/chunks/${version}.js"></script>`,
+          : `<html data-dpl-id="${deploymentId}">${version} <script src="/_next/static/chunks/${version}.js"></script></html>`,
       ),
     );
 

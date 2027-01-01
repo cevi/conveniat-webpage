@@ -5,6 +5,7 @@ import {
   cutTrpc,
   emergencyCard,
   mockAppBackend,
+  nameOfPageCache,
   NATIVE_APP_USER_AGENT,
   waitForPersisted,
   waitForSavedPages,
@@ -95,10 +96,13 @@ test.describe('Notfall offline without the offline download', () => {
   test('a phone without the offline page of the app still offers a call', async ({ context }) => {
     const page = await context.newPage();
     await page.goto('/app/emergency');
-    await page.evaluate(async () => {
-      const pages = await caches.open('pages-cache-v1');
-      await pages.delete('/~offline?app-mode=true');
-    });
+    await page.evaluate(
+      async (name) => {
+        const pages = await caches.open(name);
+        await pages.delete('/~offline?app-mode=true');
+      },
+      await nameOfPageCache(page),
+    );
     await page.goto('/app/settings');
 
     // the number of the build, or 112 in a build without one

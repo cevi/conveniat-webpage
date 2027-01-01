@@ -1,7 +1,10 @@
 'use client';
 
-// eslint-disable-next-line import/no-restricted-paths
-import { CACHE_NAMES, OFFLINE_ENABLED_FLAG } from '@/features/service-worker/constants';
+import {
+  CACHE_NAMES,
+  cacheNamesOfAllBuilds,
+  OFFLINE_ENABLED_FLAG,
+} from '@/features/service-worker/constants'; // eslint-disable-line import/no-restricted-paths
 import { useEffect, useState } from 'react';
 
 /**
@@ -35,7 +38,11 @@ export const useOnboardingStorage = (): UseOnboardingStorageResult => {
 
     let isCancelled = false;
     const readCaches = async (): Promise<void> => {
-      const hasCachedContent = await hasCachedAppShell(await caches.open(CACHE_NAMES.PAGES));
+      // those of the worker in charge, which can be of another build than this page
+      const namesOfPageCaches = await cacheNamesOfAllBuilds('PAGES');
+      const pageCaches = await Promise.all(namesOfPageCaches.map((name) => caches.open(name)));
+      const shells = await Promise.all(pageCaches.map((cache) => hasCachedAppShell(cache)));
+      const hasCachedContent = shells.includes(true);
       const statusCache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
       const hasDownloadedContent = (await statusCache.match(OFFLINE_ENABLED_FLAG)) !== undefined;
       if (!isCancelled) setContent({ hasCachedContent, hasDownloadedContent });

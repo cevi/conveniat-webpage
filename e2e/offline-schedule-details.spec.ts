@@ -5,6 +5,7 @@ import {
   cutTrpc,
   downloadOfflinePages,
   mockAppBackend,
+  nameOfPageCache,
   NATIVE_APP_USER_AGENT,
   scheduleEntry,
   waitForPersisted,
@@ -126,14 +127,18 @@ test.describe('Offline Schedule Details', () => {
     await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
     await page.goto('/app/dashboard');
     await waitForPersisted(page, 'schedule.getScheduleEntries');
-    const savedPages = await page.evaluate(async () => {
-      const pages = await caches.open('pages-cache-v1');
+    const cacheNames = {
+      pages: await nameOfPageCache(page),
+      payloads: await nameOfPageCache(page, 'next-rsc-cache-'),
+    };
+    const savedPages = await page.evaluate(async (names) => {
+      const pages = await caches.open(names.pages);
       // the app saves the list by itself; here its save has failed
       await pages.delete('/app/schedule');
-      await caches.delete('next-rsc-cache-v1');
+      await caches.delete(names.payloads);
       const saved = await pages.keys();
       return saved.map(({ url }) => new URL(url)).map(({ pathname, search }) => pathname + search);
-    });
+    }, cacheNames);
     expect(savedPages).toContain(`/app/schedule?id=${scheduleEntry.id}`);
     expect(savedPages).not.toContain('/app/schedule');
 

@@ -106,12 +106,8 @@ export const useFullLoadAfterRelease = (): void => {
     };
 
     serviceWorker.addEventListener('message', handleMessage);
-    // The worker may have learned it before this page listened. It gets this page's build in
-    // return, and keeps the static files of older builds until no page runs one.
-    serviceWorker.controller?.postMessage({
-      type: ServiceWorkerMessages.BUILD_STATUS,
-      payload: { build: deploymentId },
-    });
+    // the worker may have learned it before this page listened
+    serviceWorker.controller?.postMessage({ type: ServiceWorkerMessages.BUILD_STATUS });
     return (): void => {
       serviceWorker.removeEventListener('message', handleMessage);
       restore?.();

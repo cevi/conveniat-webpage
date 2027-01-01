@@ -81,24 +81,4 @@ test.describe('Programme offline without the offline download', () => {
       await readProgramme(page);
     });
   }
-
-  test('still opens after a release, before the app saved the page of the new build', async ({
-    context,
-  }) => {
-    await useAppOnline(context, { opensProgramme: true });
-    // what the next worker does when it takes over: the files of this build leave the precache
-    const page = await context.newPage();
-    await page.goto('/~offline');
-    await page.evaluate(async () => {
-      for (const name of await caches.keys()) {
-        if (/precache|static|^next-/.test(name)) await caches.delete(name);
-      }
-    });
-    await page.close();
-
-    const offlinePage = await startOffline(context);
-    await offlinePage.goto('/app/schedule');
-
-    await readProgramme(offlinePage);
-  });
 });
