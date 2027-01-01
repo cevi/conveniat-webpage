@@ -37,6 +37,12 @@ export interface HitobitoServicePort {
    */
   fetchParticipations(groupId: string, eventId: string): Promise<SyncedExternalParticipant[]>;
   /**
+   * The ids of an event's registrations from a list that rejects when the API token has no
+   * access to the event. `fetchParticipations` answers with an empty list then, so a
+   * registration counts as deregistered only when it is missing here as well.
+   */
+  fetchListedParticipationIds(groupId: string, eventId: string): Promise<ReadonlySet<string>>;
+  /**
    * The answers of one registration by question text. Empty only when Cevi.DB says there
    * are none: a read that failed, or that did not list the registration, rejects.
    */

@@ -495,6 +495,34 @@ async function syncParticipation(
 }
 
 /**
+ * Whether the Cevi.DB confirms that these registrations are gone. The list of the JSON:API
+ * is empty for an event the API token may not read, so their absence there is no proof.
+ */
+async function areDeregistered(
+  participationIds: string[],
+  event: BillSettingsEvent,
+  hitobitoService: HitobitoServicePort,
+  logger: SyncLogger,
+): Promise<boolean> {
+  try {
+    const listedIds = await hitobitoService.fetchListedParticipationIds(
+      event.groupId,
+      event.eventId,
+    );
+    return participationIds.every((id) => !listedIds.has(id));
+  } catch (error) {
+    logger.warn(
+      `Could not confirm the deregistrations of event ${event.eventId}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return false;
+  }
+}
+
+/** What to check when the Cevi.DB does not confirm a deregistration. */
+const CHECK_EVENT_ACCESS =
+  'Bitte prüfen, ob es den Anlass in der Cevi.DB noch gibt und ob der API-Token darauf Zugriff hat.';
+
+/**
  * Synchronizes event participations for a single event using Ports.
  */
 async function syncSingleEvent(
@@ -533,15 +561,8 @@ async function syncSingleEvent(
     (document_) => !fetchedParticipationIds.has(document_.participationUuid),
   );
 
-  // An empty participation list used to abort the whole event, because a failed fetch and
-  // a genuinely empty event both arrived here as `[]`. They no longer do: the client
-  // throws on a transport error and now also on an unparseable body, so reaching this
-  // point means Cevi.DB answered and meant it. An event that really has emptied out is
-  // therefore reconciled rather than reported as an irreconcilable error on every run.
-  //
-  // What remains worth guarding is the shape the old check never covered: a response that
-  // is readable but *partial*. Losing most of an event at once is not something a camp
-  // does between two syncs, so a removal that large is refused and left for a human.
+  // Losing most of an event at once is not something a camp does between two syncs, so a
+  // removal that large is refused and left for a human, even when the Cevi.DB confirms it.
   const isSuspiciousDrop =
     allExistingForEvent.length >= MIN_PARTICIPANTS_FOR_DROP_GUARD &&
     vanished.length / allExistingForEvent.length > MAX_REMOVED_FRACTION_PER_SYNC;
@@ -564,6 +585,22 @@ async function syncSingleEvent(
         `Das sind ${String(vanished.length)} Abmeldungen auf einmal – der Abgleich hat sie nicht ` +
         `übernommen, damit ein unvollständiger Abruf nicht ganze Anlässe leert. Bitte im Cevi.DB prüfen.`,
     );
+  }
+
+  const isConfirmed =
+    vanished.length === 0 ||
+    (await areDeregistered(
+      vanished.map((document_) => document_.participationUuid),
+      event,
+      hitobitoService,
+      logger,
+    ));
+  if (!isConfirmed) {
+    summary.errors.push(
+      `Anlass ${event.eventId} (${event.eventName ?? '–'}): ${String(vanished.length)} ` +
+        `Abmeldungen wurden nicht übernommen, weil die Cevi.DB sie nicht bestätigt hat. ${CHECK_EVENT_ACCESS}`,
+    );
+    return;
   }
 
   for (const document_ of vanished) {
@@ -814,8 +851,16 @@ export async function syncSingleParticipantUseCase(
   );
 
   if (participation === undefined) {
+    const isConfirmed = await areDeregistered(
+      [participant.participationUuid],
+      event,
+      hitobitoService,
+      logger,
+    );
     summary.errors.push(
-      'Die Anmeldung ist in der Cevi.DB nicht mehr vorhanden. Sie wird beim nächsten vollständigen Abgleich storniert, oder sofort über «Stornieren».',
+      isConfirmed
+        ? 'Die Anmeldung ist in der Cevi.DB nicht mehr vorhanden. Sie wird beim nächsten vollständigen Abgleich storniert, oder sofort über «Stornieren».'
+        : `Die Cevi.DB liefert die Anmeldung nicht, bestätigt aber auch keine Abmeldung. ${CHECK_EVENT_ACCESS}`,
     );
     return summary;
   }

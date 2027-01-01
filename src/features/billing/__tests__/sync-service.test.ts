@@ -176,6 +176,7 @@ describe('Sync Service', () => {
 
     mockHitobitoService = {
       fetchParticipations: jest.fn(),
+      fetchListedParticipationIds: jest.fn().mockResolvedValue(new Set()),
       fetchParticipationAnswers: jest.fn(),
       fetchSubgroups: jest.fn(),
       fetchEventsForGroup: jest.fn(),
@@ -1062,6 +1063,21 @@ describe('Sync Service', () => {
     });
   });
 
+  /** Syncs an event of two billed registrations whose list comes back empty. */
+  const syncEmptyList = (): ReturnType<typeof syncParticipantsUseCase> => {
+    mockHitobitoService.fetchParticipations.mockResolvedValue([]);
+    mockParticipantRepo.findActiveForEvent.mockResolvedValue([
+      billedRow(),
+      billedRow({ id: 'doc-2', participationUuid: 'part-2' }),
+    ]);
+    return syncParticipantsUseCase(
+      mockParticipantRepo,
+      mockHitobitoService,
+      mockSettingsRepo,
+      mockLogger,
+    );
+  };
+
   describe('a registration the Cevi.DB no longer lists', () => {
     /** Four registrations stay, so losing one is well below the drop guard. */
     const staying = ['part-2', 'part-3', 'part-4', 'part-5'];
@@ -1186,6 +1202,36 @@ describe('Sync Service', () => {
       ]);
     });
 
+    describe('when the list comes back empty for a Hof too small for the drop guard', () => {
+      it('cancels no bill when the API token has no access to the event', async () => {
+        mockHitobitoService.fetchListedParticipationIds.mockRejectedValue(
+          new Error('API GET failed: 403 Forbidden'),
+        );
+
+        const summary = await syncEmptyList();
+
+        expect(mockParticipantRepo.update).not.toHaveBeenCalled();
+        expect(summary.removedCount).toBe(0);
+        expect(summary.errors).toEqual([expect.stringContaining('API-Token darauf Zugriff')]);
+      });
+
+      it('cancels no bill when the Cevi.DB still lists one of the registrations', async () => {
+        mockHitobitoService.fetchListedParticipationIds.mockResolvedValue(new Set(['part-2']));
+
+        const summary = await syncEmptyList();
+
+        expect(mockParticipantRepo.update).not.toHaveBeenCalled();
+        expect(summary.errors).toHaveLength(1);
+      });
+
+      it('cancels the bills when the Cevi.DB confirms that the event is empty', async () => {
+        const summary = await syncEmptyList();
+
+        expect(summary.removedCount).toBe(2);
+        expect(summary.errors).toEqual([]);
+      });
+    });
+
     it('removes nothing when the Cevi.DB list could not be read', async () => {
       mockHitobitoService.fetchParticipations.mockRejectedValue(
         new Error('Cevi.DB meldet für Anlass event-1 5 Anmeldungen, abgerufen wurden 4.'),
@@ -1263,6 +1309,18 @@ describe('Sync Service', () => {
       expect(mockParticipantRepo.create).not.toHaveBeenCalled();
       expect(summary.removedCount).toBe(0);
       expect(summary.errors[0]).toContain('nicht mehr vorhanden');
+    });
+
+    it('does not call a registration gone when the Cevi.DB does not confirm it', async () => {
+      mockHitobitoService.fetchParticipations.mockResolvedValue([]);
+      mockHitobitoService.fetchListedParticipationIds.mockRejectedValue(
+        new Error('API GET failed: 403 Forbidden'),
+      );
+
+      const summary = await syncOne();
+
+      expect(mockParticipantRepo.update).not.toHaveBeenCalled();
+      expect(summary.errors).toEqual([expect.stringContaining('API-Token darauf Zugriff')]);
     });
 
     it('refuses a row whose event no Hof carries any more', async () => {

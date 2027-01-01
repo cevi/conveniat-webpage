@@ -199,11 +199,7 @@ export class HitobitoServiceAdapter implements HitobitoServicePort {
     // is thrown, because an empty map would read as a registration without any answers.
     recordAttempt(`Try Legacy API (/groups/${groupId}/events/${eventId}/participations.json)`);
     try {
-      const cacheKey = `${groupId}:${eventId}`;
-      const eventAnswers =
-        this.eventAnswersCache.get(cacheKey) ?? (await this.fetchEventAnswers(groupId, eventId));
-      this.eventAnswersCache.set(cacheKey, eventAnswers);
-
+      const eventAnswers = await this.getEventAnswers(groupId, eventId);
       const answers = eventAnswers.get(participationId);
       if (answers === undefined) {
         throw new Error(
@@ -216,6 +212,23 @@ export class HitobitoServiceAdapter implements HitobitoServicePort {
       recordAttempt(`Fail Legacy API (${error instanceof Error ? error.message : String(error)})`);
       throw error;
     }
+  }
+
+  async fetchListedParticipationIds(
+    groupId: string,
+    eventId: string,
+  ): Promise<ReadonlySet<string>> {
+    const eventAnswers = await this.getEventAnswers(groupId, eventId);
+    return new Set(eventAnswers.keys());
+  }
+
+  /** The answers of an event, read once per adapter; a failed read is not kept. */
+  private async getEventAnswers(groupId: string, eventId: string): Promise<EventAnswers> {
+    const cacheKey = `${groupId}:${eventId}`;
+    const eventAnswers =
+      this.eventAnswersCache.get(cacheKey) ?? (await this.fetchEventAnswers(groupId, eventId));
+    this.eventAnswersCache.set(cacheKey, eventAnswers);
+    return eventAnswers;
   }
 
   /**

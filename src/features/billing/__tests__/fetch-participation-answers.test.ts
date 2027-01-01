@@ -116,6 +116,34 @@ describe('HitobitoServiceAdapter.fetchParticipationAnswers', () => {
   });
 });
 
+describe('HitobitoServiceAdapter.fetchListedParticipationIds', () => {
+  it('lists the registrations of every page', async () => {
+    const { adapter } = adapterWithLegacyList((page) =>
+      Promise.resolve({ total_pages: 2, event_participations: [{ id: Number(page) }] }),
+    );
+
+    await expect(adapter.fetchListedParticipationIds('7', '42')).resolves.toEqual(
+      new Set(['1', '2']),
+    );
+  });
+
+  it('answers empty for an event without registrations', async () => {
+    const { adapter } = adapterWithLegacyList(() =>
+      Promise.resolve({ total_pages: 0, event_participations: [] }),
+    );
+
+    await expect(adapter.fetchListedParticipationIds('7', '42')).resolves.toEqual(new Set());
+  });
+
+  it('fails when the API token has no access to the event', async () => {
+    const { adapter } = adapterWithLegacyList(() =>
+      Promise.reject(new Error('API GET failed: 403 Forbidden')),
+    );
+
+    await expect(adapter.fetchListedParticipationIds('7', '42')).rejects.toThrow('403');
+  });
+});
+
 const participationResource = (id: string): Record<string, unknown> => ({
   id,
   type: 'event_participations',
