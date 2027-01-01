@@ -28,7 +28,7 @@ const AdminModeAction = async ({
     <AdminModeMenu
       locale={locale}
       endsText={adminModeEndsText(time, environmentVariables.ADMIN_MODE_IDLE_MINUTES)[locale]}
-      sessionsUrl={`${payload.config.routes.admin}/admin-sessions`}
+      sessionsUrl={`${payload.config.routes.admin}/sessions`}
     />
   );
 };
