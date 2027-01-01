@@ -75,6 +75,7 @@ const imageCaption = (locale: string): Field => {
 
 export const ImageCollection: CollectionConfig = {
   slug: 'images',
+  folders: true,
   hooks: { afterChange: [flushPageCacheOnChange], afterDelete: [flushPageCacheOnDelete] },
 
   labels: {

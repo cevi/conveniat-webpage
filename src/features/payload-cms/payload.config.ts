@@ -78,7 +78,7 @@ import {
 } from '@/features/payload-cms/payload-cms/widgets/widget-configuration';
 import { withVisitDayPlaces } from '@/features/visit-day/payload-cms/visit-day-submission-hooks';
 import { dbConfig } from '@/lib/db/mongodb';
-import type { Endpoint, JobsConfig, MetaConfig } from 'payload';
+import type { CollectionConfig, Endpoint, JobsConfig, MetaConfig } from 'payload';
 import { de } from 'payload/i18n/de';
 import { en } from 'payload/i18n/en';
 import { fr } from 'payload/i18n/fr';
@@ -423,6 +423,16 @@ export const payloadConfig: RoutableConfig = {
   ...emailSettings,
   folders: {
     browseByFolder: false,
+    collectionOverrides: [
+      // Payload names its folder collection in English only, and builds its buttons from the name
+      ({ collection }): CollectionConfig => ({
+        ...collection,
+        labels: {
+          singular: { en: 'Folder', de: 'Ordner', fr: 'Dossier' },
+          plural: { en: 'Folders', de: 'Ordner', fr: 'Dossiers' },
+        },
+      }),
+    ],
   },
 };
 
