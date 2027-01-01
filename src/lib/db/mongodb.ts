@@ -11,6 +11,11 @@ import type { BaseDatabaseAdapter, DatabaseAdapterObj, Migration } from 'payload
 
 const adapter = mongooseAdapter({
   url: env.DATABASE_URI,
+  // No write is rolled back: a hook that throws after the save leaves the document saved, so it has
+  // to undo its own work or be safe to run again. The standalone Mongo has no transactions. On a
+  // replica set they would also need `req` in every nested call of a hook, and a retry on a write
+  // conflict, which Payload does not do.
+  transactionOptions: false,
   connectOptions: {
     minPoolSize: 50,
     maxPoolSize: 200,
