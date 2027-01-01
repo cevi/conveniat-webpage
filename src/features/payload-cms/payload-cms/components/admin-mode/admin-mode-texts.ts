@@ -112,3 +112,22 @@ export const showAdminSessionsText: StaticTranslationString = {
   en: 'Sessions',
   fr: 'Sessions',
 };
+
+/** To somebody signed in with an account that has no role of the admin panel. */
+export const noAdminAccessTitle: StaticTranslationString = {
+  de: 'Kein Zugriff auf das Adminpanel',
+  en: 'No access to the admin panel',
+  fr: 'Pas d’accès au panneau d’administration',
+};
+
+export const noAdminAccessText = (name: string): StaticTranslationString => ({
+  de: `Du bist als «${name}» angemeldet. Dieser Account hat keinen Zugriff auf das Adminpanel.`,
+  en: `You are logged in as “${name}”. This account has no access to the admin panel.`,
+  fr: `Tu es connecté·e en tant que «\u00A0${name}\u00A0». Ce compte n’a pas accès au panneau d’administration.`,
+});
+
+export const logInWithOtherAccountText: StaticTranslationString = {
+  de: 'Mit anderem Account anmelden',
+  en: 'Log in with another account',
+  fr: 'Se connecter avec un autre compte',
+};

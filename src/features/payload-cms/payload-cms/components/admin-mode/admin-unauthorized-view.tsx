@@ -5,6 +5,9 @@ import {
   adminModeExplanation,
   adminModeNeededText,
   adminModeNeededTitle,
+  logInWithOtherAccountText,
+  noAdminAccessText,
+  noAdminAccessTitle,
 } from '@/features/payload-cms/payload-cms/components/admin-mode/admin-mode-texts';
 import {
   resolveLoginReturnPath,
@@ -34,7 +37,9 @@ const needsAdminMode = async (): Promise<boolean> => {
 /**
  * Payload's page for somebody signed in who may not open the admin panel. Whoever has a role of
  * it and only lacks admin mode starts it here, and returns to the page Payload turned them away
- * from, which it names in `?redirect`. Everybody else gets Payload's own words.
+ * from, which it names in `?redirect`. Somebody whose account has no role of it reads which account
+ * that is, because the login of Cevi.DB may have filled in another one than they meant; the button
+ * logs them out and leads to the login page. Everybody else gets Payload's own words.
  */
 const AdminUnauthorizedView: React.FC<AdminViewServerProps> = async ({
   initPageResult,
@@ -70,24 +75,30 @@ const AdminUnauthorizedView: React.FC<AdminViewServerProps> = async ({
     admin: { routes },
     routes: { admin: adminRoute },
   } = payload.config;
+  const hasNoAdminAccess = user !== null && initPageResult.permissions.canAccessAdmin !== true;
+  const session = await getCachedSession();
+  const accountName = session?.user.name;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex max-w-xl flex-col gap-6">
       <h1 className="m-0 text-3xl font-bold">
-        {i18n.t(
-          user !== null && initPageResult.permissions.canAccessAdmin !== true
-            ? 'error:unauthorizedAdmin'
-            : 'error:unauthorized',
-        )}
+        {hasNoAdminAccess ? noAdminAccessTitle[locale] : i18n.t('error:unauthorized')}
       </h1>
-      <p className="m-0 text-(--theme-elevation-600)">{i18n.t('error:notAllowedToAccessPage')}</p>
+      <p className="m-0 text-(--theme-elevation-600)">
+        {hasNoAdminAccess && typeof accountName === 'string'
+          ? noAdminAccessText(accountName)[locale]
+          : i18n.t('error:notAllowedToAccessPage')}
+      </p>
       <div>
         <Button
           el="link"
           size="large"
           className="m-0"
-          to={formatAdminURL({ adminRoute, path: routes.logout })}
+          to={formatAdminURL({
+            adminRoute,
+            path: hasNoAdminAccess ? `${routes.logout}?then=login` : routes.logout,
+          })}
         >
-          {i18n.t('authentication:logOut')}
+          {hasNoAdminAccess ? logInWithOtherAccountText[locale] : i18n.t('authentication:logOut')}
         </Button>
       </div>
     </div>
