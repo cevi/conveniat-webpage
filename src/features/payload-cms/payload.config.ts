@@ -165,6 +165,11 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
         path: '/forum-protocol',
         exact: true,
       },
+      adminSessions: {
+        Component: '@/features/payload-cms/payload-cms/views/admin-sessions-view#default',
+        path: '/admin-sessions',
+        exact: true,
+      },
       mergeUsers: {
         Component: '@/features/payload-cms/payload-cms/views/merge-users-view#default',
         path: '/merge-users',

@@ -170,6 +170,7 @@ import { default as default_1e4b7ed358a9b39713ba1bd44bbcc1f1 } from '@/features/
 import { default as default_192499a171d622819bcdb206e6914963 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-view'
 import { default as default_f4913fe0f44f54c6f1f21287e8292954 } from '@/features/concepts/payload-cms/concept-overview-view'
 import { default as default_817448654e157f5910ed2cdc349d2477 } from '@/features/payload-cms/payload-cms/views/forum-protocol-view'
+import { default as default_7d8b9d89244e126ea258a2a4c05b055c } from '@/features/payload-cms/payload-cms/views/admin-sessions-view'
 import { default as default_dbd7fa7f7e394074f3d89896acb3145a } from '@/features/payload-cms/payload-cms/views/merge-users-view'
 import { default as default_bddf5124e0a255102b491a3f76a08f03 } from '@/features/payload-cms/payload-cms/views/hof-shift-quota-view'
 import { default as default_1301ab5d76cd2e924cf1719e5409e3b4 } from '@/features/material/payload-cms/material-setup-view'
@@ -356,6 +357,7 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/audit-log/audit-log-view#default": default_192499a171d622819bcdb206e6914963,
   "@/features/concepts/payload-cms/concept-overview-view#default": default_f4913fe0f44f54c6f1f21287e8292954,
   "@/features/payload-cms/payload-cms/views/forum-protocol-view#default": default_817448654e157f5910ed2cdc349d2477,
+  "@/features/payload-cms/payload-cms/views/admin-sessions-view#default": default_7d8b9d89244e126ea258a2a4c05b055c,
   "@/features/payload-cms/payload-cms/views/merge-users-view#default": default_dbd7fa7f7e394074f3d89896acb3145a,
   "@/features/payload-cms/payload-cms/views/hof-shift-quota-view#default": default_bddf5124e0a255102b491a3f76a08f03,
   "@/features/material/payload-cms/material-setup-view#default": default_1301ab5d76cd2e924cf1719e5409e3b4,
