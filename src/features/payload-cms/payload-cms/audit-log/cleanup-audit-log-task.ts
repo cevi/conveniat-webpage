@@ -1,4 +1,5 @@
 import { AUDIT_RETENTION_YEARS } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { deleteOldLoginAddresses } from '@/features/payload-cms/payload-cms/audit-log/login-addresses';
 import {
   cleanupCompletedScheduledJobs,
   cleanupStaleScheduledJobs,
@@ -50,12 +51,26 @@ export const cleanupAuditLogTask: TaskConfig<'cleanupAuditLog'> = {
   ],
   inputSchema: [],
   handler: async ({ req }): Promise<{ output: Record<string, unknown> }> => {
-    const { count } = await prisma.auditEvent.deleteMany({
-      where: { createdAt: { lt: auditLogCutoff(new Date()) } },
-    });
-    if (count > 0) {
-      req.payload.logger.info({ 'audit.deleted': count }, 'Deleted old entries of the audit log');
+    const now = new Date();
+    // independent of each other, so that one failing does not keep the other's data
+    const [entries, addresses] = await Promise.allSettled([
+      prisma.auditEvent.deleteMany({ where: { createdAt: { lt: auditLogCutoff(now) } } }),
+      deleteOldLoginAddresses(now),
+    ]);
+    if (entries.status === 'fulfilled' && entries.value.count > 0) {
+      req.payload.logger.info(
+        { 'audit.deleted': entries.value.count },
+        'Deleted old entries of the audit log',
+      );
     }
-    return { output: { deleted: count } };
+    if (addresses.status === 'fulfilled' && addresses.value > 0) {
+      req.payload.logger.info(
+        { 'audit.deleted_addresses': addresses.value },
+        'Deleted old IP addresses of login entries',
+      );
+    }
+    if (entries.status === 'rejected') throw entries.reason;
+    if (addresses.status === 'rejected') throw addresses.reason;
+    return { output: { deleted: entries.value.count, deletedAddresses: addresses.value } };
   },
 };

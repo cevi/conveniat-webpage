@@ -12,10 +12,21 @@ const logger = createLogger('next-auth:shared-refresh');
 export type RefreshOutcome = JWT | null | undefined;
 
 const KEY_PREFIX = 'auth:refresh:';
-/** Longer than a refresh takes, with its retries and the profile fetch after it. */
-const LOCK_TTL_MS = 15_000;
+/**
+ * How long a refresh may talk to Cevi.DB, its retries and the profile fetch included. It gives up
+ * after that, so the lock is still held when it ends.
+ */
+export const REFRESH_DEADLINE_MS = 20_000;
+/** The deadline of a refresh, with room for storing the profile in Payload after it. */
+const LOCK_TTL_MS = 30_000;
 /** How long a finished refresh answers late requests that still carry the old cookie. */
 const OUTCOME_TTL_MS = 60_000;
+/**
+ * How long a renewed refresh token is remembered without its outcome. A request that still
+ * carries it keeps its token instead of asking Cevi.DB, which would refuse the used token and end
+ * the session: the browser received the new cookie with the answer that renewed it.
+ */
+const RENEWED_TTL_MS = 10 * 60_000;
 const POLL_INTERVAL_MS = 100;
 
 const RELEASE_SCRIPT = `
@@ -48,9 +59,12 @@ const sleep = (milliseconds: number): Promise<void> =>
  * leaves what came of it in Redis; the others wait for that and answer with it. A request that
  * arrives shortly after, still with the old cookie, gets the same answer.
  *
+ * A request later than that, with a refresh token that was renewed in the last
+ * {@link RENEWED_TTL_MS}, goes on with its token and asks Cevi.DB nothing.
+ *
  * The refresh token is hashed into the key and never stored. The outcome holds the new tokens, so
- * it lives no longer than a late request needs. Without Redis every replica refreshes on its own,
- * as it did before.
+ * it lives no longer than a late request needs; the mark of a renewed token holds none. Without
+ * Redis every replica refreshes on its own.
  */
 export async function shareRefreshAcrossReplicas(
   refreshToken: string,
@@ -58,11 +72,16 @@ export async function shareRefreshAcrossReplicas(
 ): Promise<RefreshOutcome> {
   const key = `${KEY_PREFIX}${createHash('sha256').update(refreshToken).digest('hex')}`;
   const lockKey = `${key}:lock`;
+  const renewedKey = `${key}:renewed`;
   const lockValue = randomUUID();
 
   try {
     const known = await readOutcome(key);
     if (known !== undefined) return known.token;
+    if ((await redis.get(renewedKey)) !== null) {
+      logger.debug('Keeping a session whose refresh token was renewed a while ago');
+      return undefined;
+    }
 
     const acquired = await redis.set(lockKey, lockValue, 'PX', LOCK_TTL_MS, 'NX');
     if (acquired !== 'OK') {
@@ -87,6 +106,7 @@ export async function shareRefreshAcrossReplicas(
   const outcome = await refresh();
   try {
     if (outcome !== undefined) {
+      if (outcome !== null) await redis.set(renewedKey, '1', 'PX', RENEWED_TTL_MS);
       const stored: StoredOutcome = { token: outcome };
       await redis.set(key, JSON.stringify(stored), 'PX', OUTCOME_TTL_MS);
     }

@@ -60,6 +60,52 @@ switched, `switched-on` or `switched-off` as its page shows it; a switch works w
 because it is there for emergencies. The table refuses updates, and deletes
 before two years; a new kind of entry is a new literal in `audit-events.ts`, not a migration.
 
+## Logins and sessions
+
+Every login with Cevi.DB is an entry of the area `login` on the entity `sessions`, whose target is
+the token's `session_id`, so one session's entries are `/admin/audit-log?target=<session_id>`.
+`login` is written after the response by `session-audit.ts`, `logout` by the `signOut` event,
+`session-ended` when Cevi.DB refuses the refresh token, and `login-reported` and `session-revoked`
+when the owner presses "Das war ich nicht" on `/login/report`. A callback that fails, through a
+refused code, a missing profile, a failed state or PKCE check or a login declined at Cevi.DB, is a
+`login-failed` without a person; anybody can call the callback, so at most five an hour per
+address and a hundred an hour in all get an entry, and `auth_failed_logins_unrecorded_total`
+counts the rest. Entries about a login are the one place the log keeps something about a person
+beyond ids: the network of the IP address (`networkOf`: IPv4 `/24`, IPv6 `/48`), its country and
+the city when the GeoIP file has one, the `User-Agent` header (cut to 512 characters) and the
+families of browser and system read from it, never a token or a cookie. They are personal data
+and go with the log after two years. The full address sits in its own table, `LoginAddress`, for
+90 days (`LOGIN_ADDRESS_DAYS`, as long as GitHub's security log shows it), and the nightly cleanup
+of the audit log deletes it: the audit log refuses updates, so it cannot hold a value that has to
+go earlier. The admin panel shows the full address while it is there, the network after. Whether a
+device is new is decided on the families and the country, so a browser update or a new address
+at home stays silent. The country comes from DB-IP's IP to Country Lite (CC BY 4.0), which the
+image fetches at build time; the report page names the source, as the licence asks.
+
+Logins into the admin panel are watched (`login-watch.ts`): those whose Auth.js callback cookie
+returns to `/admin`, by somebody `getAdminPanelGroupIds` lets in, a group given a single entry
+included. Logins in the app and on the website are only recorded, and only watched logins count
+as seen devices. A watched login with a browser, system or country not seen from that person in
+90 days is pushed to them, mailed when no device takes pushes, never through the queue of
+background mail and at most three times a day. A country missing on either side does not count.
+The mail and the page of its link show the IP address, so the person can recognise their own
+network; the stored copy of the mail in `outgoing-emails` keeps the network only. Somebody without
+any watched login gets a silent baseline. The full admins hear of such a login when it is at night
+or from abroad, and of every report, at most ten times a day together. A report revokes the
+session in Redis, and the `jwt` callback ends it at its next request, revoking the refresh token
+at Cevi.DB once.
+
+Cevi.DB hands out a new refresh token at every refresh and refuses the old one. When it refuses a
+refresh token younger than its lifetime, another copy of the session cookie refreshed first, so
+the session is revoked in Redis and every copy ends (`reason: 'reused'`). A cookie that only lost
+a response ends as it would anyway.
+
+What session X did: its entries in the audit log, then the entries of the same `actorId` between
+its `login` and its `logout` or `session-ended`, and in Tempo `{ span.auth.session_id = "X" }` for
+the requests that checked it, with `user.id` on the tRPC spans of the same person. Saves in the
+admin panel carry the person, not the session, so two sessions of one person at once are told
+apart by time and by Tempo only.
+
 ## Rights inside the app
 
 The mobile number a person leaves for emergencies is in a table of its own, `EmergencyPhoneNumber`, so

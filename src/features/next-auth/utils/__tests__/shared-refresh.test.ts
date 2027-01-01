@@ -35,6 +35,13 @@ const fakeRedis = {
 };
 jest.mock('@/lib/db/redis', () => ({ redis: fakeRedis }));
 
+/** Lets the stored answers run out and keeps everything else, as Redis does after a minute. */
+const forgetOutcomes = (): void => {
+  for (const key of store.keys()) {
+    if (!key.endsWith(':renewed') && !key.endsWith(':lock')) store.delete(key);
+  }
+};
+
 type Share = (token: string, refresh: () => Promise<RefreshOutcome>) => Promise<RefreshOutcome>;
 
 /** A replica of its own: a fresh copy of the module, with only Redis in common. */
@@ -85,6 +92,30 @@ describe('a session refreshed on two replicas at once', () => {
 
     await expect((await replica())('expired-refresh', late)).resolves.toEqual(rotated);
     expect(late).not.toHaveBeenCalled();
+  });
+
+  it('keeps the token of a request that comes after the answer was forgotten, without asking Cevi.DB', async () => {
+    await (
+      await replica()
+    )('expired-refresh', slowRefresh(rotated));
+    forgetOutcomes();
+    const late = slowRefresh(null);
+
+    await expect((await replica())('expired-refresh', late)).resolves.toBeUndefined();
+    expect(late).not.toHaveBeenCalled();
+    const kept = [...store.values()].map((entry) => entry.value).join(',');
+    expect(kept).not.toContain('new-refresh');
+  });
+
+  it('asks Cevi.DB again for a refresh token it refused before', async () => {
+    await (
+      await replica()
+    )('revoked-refresh', slowRefresh(null));
+    forgetOutcomes();
+    const again = slowRefresh(null);
+
+    await expect((await replica())('revoked-refresh', again)).resolves.toBeNull();
+    expect(again).toHaveBeenCalledTimes(1);
   });
 
   it('ends the session on both when Cevi.DB refused the refresh token', async () => {

@@ -186,6 +186,12 @@ export const environmentVariables = createEnv({
     // rest of the mail server's hourly limit stays free for mail somebody is waiting for,
     // like a form confirmation.
     BACKGROUND_EMAIL_HOURLY_LIMIT: z.coerce.number().int().min(1).default(50),
+    /**
+     * The GeoIP database that names the country, and with a city database the city, of a login.
+     * The image ships DB-IP's IP to Country Lite (CC BY 4.0), fetched at build time. Without a
+     * file at this path every login is from an unknown place.
+     */
+    GEOIP_DATABASE_PATH: z.string().default('/app/geoip/dbip-country-lite.mmdb'),
     VAPID_PRIVATE_KEY: z.string().min(5),
     FEATURE_ENABLE_APP_FEATURE: z.string().transform((value) => value === 'true'),
     FEATURE_ENABLE_WORKFLOWS: z

@@ -51,6 +51,7 @@ export const SERVER_VARIABLES: Record<ServerVariable, Visibility> = {
   CEVI_DB_CLIENT_ID: 'hidden',
   CEVI_DB_CLIENT_SECRET: 'hidden',
   CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS: 'value',
+  GEOIP_DATABASE_PATH: 'hidden',
   S3_ACCESS_KEY_ID: 'hidden',
   S3_SECRET_ACCESS_KEY: 'hidden',
   S3_BUCKET_NAME: 'hidden',

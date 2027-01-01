@@ -10,6 +10,7 @@ import {
 import { auditLogTexts as texts } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
 import type { DescribedAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/describe-audit-event';
 import { describeAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/describe-audit-event';
+import { findLoginAddresses } from '@/features/payload-cms/payload-cms/audit-log/login-addresses';
 import {
   auditActorOf,
   recordAuditEvent,
@@ -89,6 +90,7 @@ export const auditLogExportHandler: PayloadHandler = async (request) => {
       const context = {
         entities,
         userNames: await findTargetUserNames(events),
+        loginAddresses: await findLoginAddresses(events.map((event) => event.id)),
         adminRoute: payload.config.routes.admin,
         locale,
       };

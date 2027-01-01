@@ -33,3 +33,15 @@ model AuditEvent {
   @@index([actorId, createdAt])
   @@index([entity, targetId, createdAt])
 }
+
+/// The full IP address of a login entry, kept for `LOGIN_ADDRESS_DAYS` and then deleted by the
+/// cleanup of the audit log. The entry itself keeps only the network, see `networkOf`. Its own
+/// table, because the audit log refuses every update.
+model LoginAddress {
+  /// the `AuditEvent` it belongs to; no foreign key, like the audit log itself
+  auditEventId String   @id
+  createdAt    DateTime @default(now())
+  ip           String
+
+  @@index([createdAt])
+}
