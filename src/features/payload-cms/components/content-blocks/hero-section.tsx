@@ -137,12 +137,15 @@ export const HeroSectionBlock: React.FC<HeroSectionType> = ({
           <div className="@3xl:col-span-5">
             <div className="relative overflow-hidden rounded-2xl bg-white p-2 ring-1 ring-gray-200/70">
               <div className="relative aspect-video w-full overflow-hidden rounded-xl">
+                {/* In the first screen on phones too, below the text. No high fetch priority: there
+                the image would compete with the styles and fonts the text needs. */}
                 <Image
                   src={imageUrl}
                   alt={imageAlt}
                   fill
+                  loading="eager"
                   className="object-cover"
-                  sizes="(max-width: 768px) 100vw, 40vw"
+                  sizes="(max-width: 1039px) 100vw, 40vw"
                 />
               </div>
             </div>
