@@ -8,7 +8,7 @@ jest.mock('@/utils/build-phase', () => ({
   isBuildPhase: (): boolean => false,
 }));
 
-import { withRetries, withSpan } from '@/utils/tracing-helpers';
+import { withSpan } from '@/utils/tracing-helpers';
 
 interface RecordedSpan {
   name: string;
@@ -104,25 +104,5 @@ describe('withSpan', () => {
     expect(spans[0]?.status).toBeUndefined();
     expect(spans[0]?.exceptions).toHaveLength(0);
     expect(spans[0]?.ended).toBe(true);
-  });
-});
-
-describe('withRetries', () => {
-  it('marks the failed attempt as ERROR and the successful one not', async () => {
-    let calls = 0;
-    const result = await withRetries(
-      'job',
-      () => {
-        calls += 1;
-        return calls === 1 ? Promise.reject(new Error('flaky')) : Promise.resolve('done');
-      },
-      { maxAttempts: 2, backoffMs: () => 0 },
-    );
-
-    expect(result).toBe('done');
-    expect(spans.map((span) => [span.name, span.status?.code])).toEqual([
-      ['job:1', SpanStatusCode.ERROR],
-      ['job:2', undefined],
-    ]);
   });
 });

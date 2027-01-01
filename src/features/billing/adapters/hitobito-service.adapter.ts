@@ -6,7 +6,6 @@ import type {
 import type { HofAddressManager } from '@/features/billing/types';
 import { HOF_ADMINISTRATOR_ROLE_CLASS } from '@/features/payload-cms/payload-cms/access-rules/hof-administrator-role';
 import { HitobitoClient } from '@/lib/hitobito/client';
-import { SessionExpiredError } from '@/lib/hitobito/errors';
 import {
   decodeDisplayText,
   extractFormFields,
@@ -17,6 +16,7 @@ import { EventService } from '@/lib/hitobito/services/event.service';
 import { GroupService } from '@/lib/hitobito/services/group.service';
 import { formatUserFullName } from '@/utils/format-user-name';
 import { trace } from '@opentelemetry/api';
+import { z } from 'zod';
 
 interface EventResource {
   id: string;
@@ -29,22 +29,37 @@ interface EventApiResponse {
   data?: EventResource[];
 }
 
-interface LegacyParticipationsResponse {
-  total_pages?: number;
-  event_participations?: Array<{
-    id: string | number;
-    links?: {
-      event_answers?: Array<string | number>;
-    };
-  }>;
-  linked?: {
-    event_answers?: Array<{
-      id: string | number;
-      question?: string | null;
-      answer?: string | null;
-    } | null>;
-  };
-}
+const LegacyIdSchema = z.union([z.string(), z.number()]).transform(String);
+
+/**
+ * One page of `participations.json`. Everything that tells "no answers" from "not read" is
+ * required, so a body that lacks it fails the read instead of looking like an empty event.
+ */
+const LegacyParticipationsPageSchema = z.object({
+  total_pages: z.number(),
+  event_participations: z.array(
+    z.object({
+      id: LegacyIdSchema,
+      links: z.object({ event_answers: z.array(LegacyIdSchema).optional() }).optional(),
+    }),
+  ),
+  linked: z
+    .object({
+      event_answers: z
+        .array(
+          z.object({
+            id: LegacyIdSchema,
+            question: z.string().nullish(),
+            answer: z.string().nullish(),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
+});
+
+/** The answers of an event, by participation id and then by question text. */
+type EventAnswers = Map<string, Record<string, string>>;
 
 /** The participation's "bezahlt" checkbox on the edit form. */
 const PAYED_FIELD = 'event_participation[payed]';
@@ -78,7 +93,7 @@ export class HitobitoServiceAdapter implements HitobitoServicePort {
   private readonly client: HitobitoClient;
   private readonly eventService: EventService;
   private readonly groupService: GroupService;
-  private readonly participationsJsonCache = new Map<string, LegacyParticipationsResponse>();
+  private readonly eventAnswersCache = new Map<string, EventAnswers>();
 
   constructor(
     configOrClient: { baseUrl: string; apiToken: string; browserCookie: string } | HitobitoClient,
@@ -124,7 +139,7 @@ export class HitobitoServiceAdapter implements HitobitoServicePort {
   async fetchParticipationAnswers(
     eventId: string,
     participationId: string,
-    groupId?: string,
+    groupId: string,
   ): Promise<Record<string, string>> {
     const activeSpan = trace.getActiveSpan();
     const attempts: string[] = [];
@@ -180,106 +195,71 @@ export class HitobitoServiceAdapter implements HitobitoServicePort {
       recordAttempt(`Fail JSON:API (${error instanceof Error ? error.message : String(error)})`);
     }
 
-    // 2. Then try to fetch using .json at the end of the URL (legacy endpoint)
-    if (groupId !== undefined && groupId !== '') {
-      recordAttempt(`Try Legacy API (/groups/${groupId}/events/${eventId}/participations.json)`);
-      try {
-        const cacheKey = `${groupId}:${eventId}`;
-        let parsed = this.participationsJsonCache.get(cacheKey);
+    // 2. Read them from the legacy list of the event, which has to answer: a failure here
+    // is thrown, because an empty map would read as a registration without any answers.
+    recordAttempt(`Try Legacy API (/groups/${groupId}/events/${eventId}/participations.json)`);
+    try {
+      const cacheKey = `${groupId}:${eventId}`;
+      const eventAnswers =
+        this.eventAnswersCache.get(cacheKey) ?? (await this.fetchEventAnswers(groupId, eventId));
+      this.eventAnswersCache.set(cacheKey, eventAnswers);
 
-        if (parsed === undefined) {
-          parsed = await this.fetchLegacyParticipations(groupId, eventId, recordAttempt);
-          if (parsed !== undefined) this.participationsJsonCache.set(cacheKey, parsed);
-        }
-
-        if (parsed !== undefined) {
-          const epList = parsed.event_participations;
-          const linkedAnswers = parsed.linked?.event_answers;
-          if (Array.isArray(epList) && Array.isArray(linkedAnswers)) {
-            const p = epList.find((ep) => String(ep.id) === participationId);
-            if (p !== undefined) {
-              const answers: Record<string, string> = {};
-              const answerIds = new Set(p.links?.event_answers?.map(String) ?? []);
-              if (answerIds.size > 0) {
-                for (const ans of linkedAnswers) {
-                  if (ans && answerIds.has(String(ans.id))) {
-                    const q = ans.question ?? '';
-                    const a = ans.answer ?? '';
-                    if (q !== '') {
-                      answers[q] = a;
-                    }
-                  }
-                }
-              }
-              recordAttempt(`Success Legacy API (${Object.keys(answers).length} answers)`);
-              return answers;
-            }
-          }
-          recordAttempt('Fail Legacy API (participation or linked answers not found in JSON)');
-        }
-      } catch (error) {
-        recordAttempt(
-          `Fail Legacy API (${error instanceof Error ? error.message : String(error)})`,
+      const answers = eventAnswers.get(participationId);
+      if (answers === undefined) {
+        throw new Error(
+          `Participation ${participationId} is missing from participations.json of event ${eventId}`,
         );
-        // The scraper below shares the session this one just lost, so there is nothing
-        // left to fall back to. Falling through would return an empty answers map.
-        if (error instanceof SessionExpiredError) throw error;
       }
-    } else {
-      recordAttempt('Skip Legacy API (groupId is undefined)');
+      recordAttempt(`Success Legacy API (${Object.keys(answers).length} answers)`);
+      return answers;
+    } catch (error) {
+      recordAttempt(`Fail Legacy API (${error instanceof Error ? error.message : String(error)})`);
+      throw error;
     }
-
-    // 3. As a final resort, try to fetch using frontend hack (edit page scraping)
-    recordAttempt(
-      `Try HTML Scraper (event: ${eventId}, part: ${participationId}, group: ${groupId ?? 'none'})`,
-    );
-    const finalAnswers = await this.eventService.fetchParticipationAnswers(
-      eventId,
-      participationId,
-      groupId,
-      recordAttempt,
-    );
-    recordAttempt(`Scraper complete (found ${Object.keys(finalAnswers).length} answers)`);
-    return finalAnswers;
   }
 
   /**
-   * Reads every page of the legacy participation list. Cevi.DB pages it at 50, and reading
-   * only the first sent everyone past the fiftieth registration of a Hof to the scraper.
+   * Reads the answers of every registration of an event from `participations.json`, which
+   * Cevi.DB pages at 50. `apiRequest` sends the API token and never the browser cookie: with
+   * both, Cevi.DB answers as the signed-in person, who may not see every question.
    */
-  private async fetchLegacyParticipations(
-    groupId: string,
-    eventId: string,
-    recordAttempt: (message: string) => void,
-  ): Promise<LegacyParticipationsResponse | undefined> {
+  private async fetchEventAnswers(groupId: string, eventId: string): Promise<EventAnswers> {
     const path = `/groups/${groupId}/events/${eventId}/participations.json`;
-    const merged: LegacyParticipationsResponse = {
-      event_participations: [],
-      linked: { event_answers: [] },
-    };
+    const eventAnswers: EventAnswers = new Map();
 
     let totalPages = 1;
     for (let page = 1; page <= totalPages; page++) {
-      const { response, body } = await this.client.frontendRequest('GET', path, {
+      const body = await this.client.apiRequest<unknown>('GET', path, {
         params: { page: String(page) },
-        headers: {
-          ...this.client.getFrontendHeaders(),
-          'X-Token': this.client.config.apiToken,
-        },
       });
-
-      if (!response.ok) {
-        recordAttempt(`Fail Legacy API request (page ${String(page)}, status ${response.status})`);
-        return undefined;
+      const parsed = LegacyParticipationsPageSchema.safeParse(body);
+      if (!parsed.success) {
+        throw new Error(
+          `Unreadable participations.json of event ${eventId} (page ${String(page)}): ${parsed.error.message}`,
+        );
       }
 
-      const parsed = JSON.parse(body) as LegacyParticipationsResponse;
-      totalPages = parsed.total_pages ?? 1;
-      merged.event_participations?.push(...(parsed.event_participations ?? []));
-      merged.linked?.event_answers?.push(...(parsed.linked?.event_answers ?? []));
+      totalPages = parsed.data.total_pages;
+      const linkedAnswers = new Map(
+        parsed.data.linked?.event_answers?.map((answer) => [answer.id, answer]),
+      );
+      for (const participation of parsed.data.event_participations) {
+        const answers: Record<string, string> = {};
+        for (const answerId of participation.links?.event_answers ?? []) {
+          const answer = linkedAnswers.get(answerId);
+          if (answer === undefined) {
+            throw new Error(
+              `Answer ${answerId} of participation ${participation.id} is missing from participations.json`,
+            );
+          }
+          const question = answer.question ?? '';
+          if (question !== '') answers[question] = answer.answer ?? '';
+        }
+        eventAnswers.set(participation.id, answers);
+      }
     }
 
-    return merged;
+    return eventAnswers;
   }
 
   async fetchSubgroups(parentGroupId: string): Promise<{ id: string; name: string }[]> {

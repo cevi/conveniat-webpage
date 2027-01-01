@@ -21,7 +21,6 @@ import {
   PAID,
   resolveSyncStatus,
 } from '@/features/billing/services/billing-status';
-import { CEVIDB_SESSION_EXPIRED_MESSAGE } from '@/features/billing/services/cevidb-session';
 import type { JobProgressReporter } from '@/features/billing/services/job-progress-reporter';
 import {
   isRoleAllowed,
@@ -32,7 +31,6 @@ import type { SyncSummary } from '@/features/billing/types';
 import { BillingTaskSlug } from '@/features/billing/types';
 import { isAufbauOrAbbaulager } from '@/features/billing/utils';
 import { HITOBITO_CONFIG } from '@/lib/hitobito';
-import { SessionExpiredError } from '@/lib/hitobito/errors';
 import { traceFunction, withSpan } from '@/utils/tracing-helpers';
 import { randomUUID } from 'node:crypto';
 import type { Payload } from 'payload';
@@ -122,6 +120,10 @@ function findAnmeldestatus(answers: Record<string, string>): string | null {
  * Brings one bill participant in line with its participation as the Cevi.DB lists it:
  * creates the row on first sight, otherwise records what changed and moves the status.
  * Removal is not decided here, because it needs the whole list of the event.
+ *
+ * Returns false when the Cevi.DB did not hand out the person or the answers. The row is then
+ * left as it was and the summary holds the error: written from a blind read, it would lose
+ * its address, its bill e-mail and its Anmeldestatus, and could be written back as invoiced.
  */
 async function syncParticipation(
   participation: SyncedExternalParticipant,
@@ -132,23 +134,41 @@ async function syncParticipation(
   summary: SyncSummary,
   rolePricingPatterns: string[],
   logger: SyncLogger,
-): Promise<void> {
+): Promise<boolean> {
+  if (participation.participantId.length === 0) {
+    summary.errors.push(
+      `Teilnahme ${participation.participationId} konnte nicht synchronisiert werden: Die Cevi.DB hat die Person dazu nicht geliefert.`,
+    );
+    return false;
+  }
+
   const roleType = resolveBilledRoleType(participation.roleTypes, rolePricingPatterns);
 
   // Fetch custom answers for custom questions verification
-  const answers = await withSpan('syncParticipants:fetchAnswers', async (span) => {
-    const answersResult = await hitobitoService.fetchParticipationAnswers(
-      participation.eventId,
-      participation.participationId,
-      event.groupId,
-    );
-    span.setAttributes({
-      'participant.id': participation.participantId,
-      'participation.id': participation.participationId,
-      'answers.count': Object.keys(answersResult).length,
+  let answers: Record<string, string>;
+  try {
+    answers = await withSpan('syncParticipants:fetchAnswers', async (span) => {
+      const answersResult = await hitobitoService.fetchParticipationAnswers(
+        participation.eventId,
+        participation.participationId,
+        event.groupId,
+      );
+      span.setAttributes({
+        'participant.id': participation.participantId,
+        'participation.id': participation.participationId,
+        'answers.count': Object.keys(answersResult).length,
+      });
+      return answersResult;
     });
-    return answersResult;
-  });
+  } catch (error) {
+    logger.warn(
+      `Could not read the answers of participation ${participation.participationId}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    summary.errors.push(
+      `Teilnahme ${participation.participationId} konnte nicht synchronisiert werden: Die Antworten aus der Anmeldung liessen sich in der Cevi.DB nicht lesen.`,
+    );
+    return false;
+  }
 
   // Validate the participant using the verification service component
   const validationResult = await withSpan('syncParticipants:validate', async (span) => {
@@ -471,6 +491,7 @@ async function syncParticipation(
       summary.unchangedCount++;
     }
   }
+  return true;
 }
 
 /**
@@ -492,15 +513,7 @@ async function syncSingleEvent(
   for (const participation of participations) {
     fetchedParticipationIds.add(participation.participationId);
 
-    if (participation.participantId.length === 0) {
-      unreadableParticipations++;
-      summary.errors.push(
-        `Teilnahme ${participation.participationId} konnte nicht synchronisiert werden: Personen-ID fehlt. Bitte stelle sicher, dass ein gültiger Browser-Cookie unter «Cevi.DB-Sitzung» eingetragen ist.`,
-      );
-      continue;
-    }
-
-    await syncParticipation(
+    const isSynced = await syncParticipation(
       participation,
       event,
       hitobitoService,
@@ -510,6 +523,7 @@ async function syncSingleEvent(
       rolePricingPatterns,
       logger,
     );
+    if (!isSynced) unreadableParticipations++;
   }
 
   // Detect removed participations (in DB but not in API response)
@@ -727,16 +741,6 @@ export async function syncParticipantsUseCase(
         logger,
       );
     } catch (error) {
-      if (error instanceof SessionExpiredError) {
-        // Every remaining event reads through the same dead session, and a run that
-        // cannot read must not write: an empty answers map looks exactly like a
-        // registration whose Pflichtangaben were all deleted.
-        logger.error(`Aborting participant sync: ${error.message}`);
-        summary.errors.push(CEVIDB_SESSION_EXPIRED_MESSAGE);
-        summary.relatedDocuments = ['registrationManagement'];
-        break;
-      }
-
       const errorMessage = error instanceof Error ? error.message : String(error);
       summary.errors.push(`Event ${event.eventId} (${event.eventName ?? '–'}): ${errorMessage}`);
     }
@@ -804,42 +808,28 @@ export async function syncSingleParticipantUseCase(
     (pricing) => pricing.roleTypePattern,
   );
 
-  try {
-    const participations = await hitobitoService.fetchParticipations(event.groupId, event.eventId);
-    const participation = participations.find(
-      (candidate) => candidate.participationId === participant.participationUuid,
-    );
+  const participations = await hitobitoService.fetchParticipations(event.groupId, event.eventId);
+  const participation = participations.find(
+    (candidate) => candidate.participationId === participant.participationUuid,
+  );
 
-    if (participation === undefined) {
-      summary.errors.push(
-        'Die Anmeldung ist in der Cevi.DB nicht mehr vorhanden. Sie wird beim nächsten vollständigen Abgleich storniert, oder sofort über «Stornieren».',
-      );
-      return summary;
-    }
-    if (participation.participantId.length === 0) {
-      summary.errors.push(
-        `Teilnahme ${participation.participationId} konnte nicht synchronisiert werden: Personen-ID fehlt. Bitte stelle sicher, dass ein gültiger Browser-Cookie unter «Cevi.DB-Sitzung» eingetragen ist.`,
-      );
-      summary.relatedDocuments = ['registrationManagement'];
-      return summary;
-    }
-
-    await syncParticipation(
-      participation,
-      event,
-      hitobitoService,
-      participantRepo,
-      now,
-      summary,
-      rolePricingPatterns,
-      logger,
+  if (participation === undefined) {
+    summary.errors.push(
+      'Die Anmeldung ist in der Cevi.DB nicht mehr vorhanden. Sie wird beim nächsten vollständigen Abgleich storniert, oder sofort über «Stornieren».',
     );
-  } catch (error) {
-    if (!(error instanceof SessionExpiredError)) throw error;
-    logger.error(`Aborting single participant sync: ${error.message}`);
-    summary.errors.push(CEVIDB_SESSION_EXPIRED_MESSAGE);
-    summary.relatedDocuments = ['registrationManagement'];
+    return summary;
   }
+
+  await syncParticipation(
+    participation,
+    event,
+    hitobitoService,
+    participantRepo,
+    now,
+    summary,
+    rolePricingPatterns,
+    logger,
+  );
 
   return summary;
 }
