@@ -58,6 +58,7 @@ const renderList = (
     <ScheduleList
       entries={entries}
       enrolledIds={new Set()}
+      provisionalIds={new Set()}
       starredIds={new Set()}
       onToggleStar={jest.fn()}
       myQuartierIds={new Set()}
@@ -281,5 +282,27 @@ describe('ScheduleList', () => {
       expect(screen.getByRole('link', { name: /14:00–15:00/ })).toHaveTextContent('Abgesagt');
       expect(screen.getByRole('link', { name: /15:00–16:00/ })).not.toHaveTextContent('Abgesagt');
     });
+  });
+});
+
+describe('provisional blocks', () => {
+  const MARK = 'Provisorisch';
+
+  it('marks a provisional block, and not the one beside it', () => {
+    renderList([entry('Seilbrücke', '10:00 - 11:00'), entry('Kubb', '14:00 - 15:00')], {
+      provisionalIds: new Set(['Seilbrücke']),
+    });
+    expect(screen.getAllByText(MARK)).toHaveLength(1);
+    expect(screen.getByText(MARK).closest('a')).toHaveTextContent('Seilbrücke');
+  });
+
+  it('marks the slot alone where the other slots of the block are confirmed', () => {
+    const slots = [
+      entry('first', '10:00 - 11:00', { title: 'Kubb', quartiere: [q(3)] }),
+      entry('second', '14:00 - 15:00', { title: 'Kubb', quartiere: [q(4)] }),
+    ];
+    renderList(slots, { groupSlots: true, provisionalIds: new Set(['second']) });
+    expect(screen.getAllByText(MARK)).toHaveLength(1);
+    expect(screen.getByText(MARK).closest('a')).toHaveTextContent('14:00–15:00');
   });
 });

@@ -16,7 +16,8 @@ function parseEnvironmentMapCenter(): [number, number] {
   return [Number.parseFloat(parts[0] ?? ''), Number.parseFloat(parts[1] ?? '')];
 }
 
-const initialMapPoseObergoms: InitialMapPose = {
+/** Where the Karte starts: the Lagerplatz of the running deployment, not of the build. */
+export const initialMapPoseObergoms: InitialMapPose = {
   initialMapCenter: parseEnvironmentMapCenter(),
   zoom: environmentVariables.CAMP_MAP_INITIAL_ZOOM,
   bearing: getCampMapBearing(),

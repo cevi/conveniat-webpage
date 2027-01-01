@@ -302,6 +302,7 @@ interface MessageBubbleProperties extends MessageBodyProperties {
   isPressed?: boolean;
   ref?: React.Ref<HTMLDivElement>;
   tabIndex?: number;
+  'aria-describedby'?: string;
 }
 
 /** A message in the chat: its bubble and cards, what hangs beside them and how a press looks. */
@@ -310,11 +311,13 @@ export const MessageBubble: React.FC<MessageBubbleProperties> = ({
   isPressed = false,
   ref,
   tabIndex,
+  'aria-describedby': describedBy,
   ...body
 }) => (
   <div
     ref={ref}
     tabIndex={tabIndex}
+    aria-describedby={describedBy}
     className={cn(
       messageBoxClassName,
       'relative max-w-full transition-transform duration-150',

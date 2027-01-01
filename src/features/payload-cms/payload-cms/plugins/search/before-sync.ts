@@ -27,6 +27,8 @@ const findPageReferences = async (request: PayloadRequest, pageId: string): Prom
     depth: 0,
     locale: 'all',
     draft: false,
+    // moving a page to the trash syncs it too, and the plugin then removes its entry
+    trash: true,
     req: request,
   });
   const { flattenedFields } = request.payload.collections['generic-page'].config;

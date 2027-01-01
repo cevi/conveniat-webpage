@@ -12,7 +12,7 @@ interface GroupListResponse {
   links?: { next?: string | null };
 }
 
-/** Somebody holding a role in a group, as `people.json` lists them. */
+/** Somebody holding a role in a group. */
 export interface GroupRoleHolder {
   personId: string;
   /** trimmed and lower-cased, empty when Cevi.DB has none */
@@ -74,23 +74,51 @@ export interface GroupRole {
   roleClass: string;
 }
 
+/** JSON:API ids, which are strings there but numbers in the attributes that point to them. */
+const ResourceId = z.coerce.number().int().positive();
+
+const GroupLayerResponseSchema = z.object({
+  data: z.object({
+    id: ResourceId,
+    attributes: z.object({ layer_group_id: ResourceId }),
+  }),
+});
+
 /** Read strictly: a role that lost its person would otherwise count as a role that ended. */
 const RolesResponseSchema = z.object({
   data: z.array(
     z.object({
       attributes: z.object({
-        person_id: z.coerce.number().int().positive(),
-        group_id: z.coerce.number().int().positive(),
+        person_id: ResourceId,
+        group_id: ResourceId,
         name: z.string(),
         type: z.string(),
       }),
     }),
   ),
+  /** The people of the roles, on a request with `include=person`. */
+  included: z
+    .array(
+      z.object({
+        id: ResourceId,
+        type: z.string(),
+        attributes: z.object({
+          email: z.string().nullish(),
+          first_name: z.string().nullish(),
+          last_name: z.string().nullish(),
+          nickname: z.string().nullish(),
+          picture: z.string().nullish(),
+        }),
+      }),
+    )
+    .nullish(),
   links: z.object({ next: z.string().nullish() }).nullish(),
 });
 
-/** A safety stop for `people.json`, far above any real group. */
-const MAX_PEOPLE_PAGES = 100;
+type RolesPage = z.infer<typeof RolesResponseSchema>;
+
+/** A safety stop for the lists of a group, far above any real group. */
+const MAX_PAGES = 100;
 
 /** Cevi.DB group ids are plain numbers. */
 const GROUP_ID = /^\d+$/;
@@ -147,15 +175,16 @@ export class GroupService {
 
   /**
    * The people holding a role of the given class in a group itself, not in its subgroups.
-   * Reads the legacy `people.json`, the only list that carries the role classes.
+   * Reads the legacy `people.json`, which answers a browser session also for groups outside the
+   * layer of the API token.
    */
   async listPeopleWithRole(groupId: string, roleClass: string): Promise<GroupRoleHolder[]> {
     assertGroupId(groupId);
     const holders: GroupRoleHolder[] = [];
     let nextPage: string | undefined = `/groups/${groupId}/people.json`;
     for (let page = 0; nextPage !== undefined; page += 1) {
-      if (page >= MAX_PEOPLE_PAGES) {
-        throw new Error(`The people of group ${groupId} span more than ${MAX_PEOPLE_PAGES} pages`);
+      if (page >= MAX_PAGES) {
+        throw new Error(`The people of group ${groupId} span more than ${MAX_PAGES} pages`);
       }
       const parsed = await this.fetchPeoplePage(groupId, nextPage);
 
@@ -186,38 +215,109 @@ export class GroupService {
   /**
    * Every role held in a group itself, not in its subgroups, or `undefined` when the API token
    * may not see all of its people.
-   *
-   * `/api/roles` answers for any group, but leaves out whoever the token may not see without
-   * saying so. `people.json` refuses such a group with a 403, so it is asked first.
    */
   async listRoles(groupId: string): Promise<GroupRole[] | undefined> {
-    assertGroupId(groupId);
-    const { response } = await this.client.frontendRequest(
-      'GET',
-      `/groups/${groupId}/people.json`,
-      {
-        headers: {
-          ...this.client.getFrontendHeaders(),
-          'X-Token': this.client.config.apiToken,
-        },
-      },
+    if (!(await this.isInTokenLayer(groupId))) return undefined;
+
+    const pages = await this.fetchRolePages(groupId);
+    return pages.flatMap(({ data }) =>
+      data.map(({ attributes }) => ({
+        personId: attributes.person_id,
+        roleName: attributes.name,
+        roleClass: attributes.type,
+      })),
     );
-    if (response.status === 403) return undefined;
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch the people of group ${groupId}: status ${String(response.status)}`,
-      );
+  }
+
+  /**
+   * The people holding a role of the given class in a group itself, not in its subgroups, read
+   * with the API token alone. Throws for a group whose people the token may not all see.
+   */
+  async listRoleHolders(groupId: string, roleClass: string): Promise<GroupRoleHolder[]> {
+    if (!(await this.isInTokenLayer(groupId))) {
+      throw new Error(`The API token may not see all people of group ${groupId}`);
     }
 
-    const roles: GroupRole[] = [];
+    const pages = await this.fetchRolePages(groupId, {
+      'filter[type]': roleClass,
+      include: 'person',
+    });
+    const holders = new Map<number, GroupRoleHolder>();
+    for (const { data, included } of pages) {
+      // every page includes the people of its own roles
+      const people = new Map(
+        (included ?? [])
+          .filter(({ type }) => type === 'people')
+          .map(({ id, attributes }) => [id, attributes]),
+      );
+      for (const { attributes: role } of data) {
+        if (role.type !== roleClass) {
+          throw new Error(`Cevi.DB answered roles of another type for group ${groupId}`);
+        }
+        const person = people.get(role.person_id);
+        if (person === undefined) {
+          throw new Error(`Cevi.DB answered a role of group ${groupId} without its person`);
+        }
+        holders.set(role.person_id, {
+          personId: String(role.person_id),
+          email: (person.email ?? '').trim().toLowerCase(),
+          firstName: person.first_name ?? '',
+          lastName: person.last_name ?? '',
+          nickname: person.nickname ?? '',
+          picture: person.picture ?? '',
+        });
+      }
+    }
+    return [...holders.values()];
+  }
+
+  /**
+   * Whether a group is in the layer whose people the API token may all see.
+   *
+   * `/api/roles` answers for any group, but leaves out whoever the token may not see without
+   * saying so, so nothing may be read from it before this.
+   */
+  private async isInTokenLayer(groupId: string): Promise<boolean> {
+    assertGroupId(groupId);
+    const { tokenLayerId } = this.client.config;
+    if (tokenLayerId === '') {
+      throw new Error('CEVIDB_TOKEN_LAYER_ID is not set, so no role list can be trusted');
+    }
+    const parsed = GroupLayerResponseSchema.safeParse(
+      await this.client.apiRequest<unknown>('GET', `/api/groups/${groupId}`),
+    );
+    if (!parsed.success || String(parsed.data.data.id) !== groupId) {
+      throw new Error(`Cevi.DB answered the layer of group ${groupId} in an unexpected shape`);
+    }
+    return String(parsed.data.data.attributes.layer_group_id) === tokenLayerId;
+  }
+
+  /** Every page of `/api/roles` for one group. Ask `isInTokenLayer` first. */
+  private async fetchRolePages(
+    groupId: string,
+    params: Record<string, string> = {},
+  ): Promise<RolesPage[]> {
+    const pages: RolesPage[] = [];
     let nextUrl: string | undefined = '/api/roles';
-    let isFirstPage = true;
     while (nextUrl !== undefined) {
+      if (pages.length >= MAX_PAGES) {
+        throw new Error(`The roles of group ${groupId} span more than ${MAX_PAGES} pages`);
+      }
       const parsed = RolesResponseSchema.safeParse(
         await this.client.apiRequest<unknown>(
           'GET',
           nextUrl,
-          isFirstPage ? { params: { 'filter[group_id][eq]': groupId, 'page[size]': '100' } } : {},
+          pages.length === 0
+            ? {
+                params: {
+                  'filter[group_id][eq]': groupId,
+                  ...params,
+                  // without an order, a role could be missing between two pages
+                  sort: 'id',
+                  'page[size]': '100',
+                },
+              }
+            : {},
         ),
       );
       if (
@@ -226,18 +326,11 @@ export class GroupService {
       ) {
         throw new Error(`Cevi.DB answered the roles of group ${groupId} in an unexpected shape`);
       }
-      for (const { attributes } of parsed.data.data) {
-        roles.push({
-          personId: attributes.person_id,
-          roleName: attributes.name,
-          roleClass: attributes.type,
-        });
-      }
+      pages.push(parsed.data);
       const next: string = parsed.data.links?.next ?? '';
       nextUrl = next === '' ? undefined : next;
-      isFirstPage = false;
     }
-    return roles;
+    return pages;
   }
 
   /** One page of `people.json`; the client refuses a next-page link on another origin. */

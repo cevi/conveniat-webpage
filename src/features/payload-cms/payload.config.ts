@@ -78,7 +78,7 @@ import {
 } from '@/features/payload-cms/payload-cms/widgets/widget-configuration';
 import { withVisitDayPlaces } from '@/features/visit-day/payload-cms/visit-day-submission-hooks';
 import { dbConfig } from '@/lib/db/mongodb';
-import type { Endpoint, JobsConfig, MetaConfig } from 'payload';
+import type { CollectionConfig, Endpoint, JobsConfig, MetaConfig } from 'payload';
 import { de } from 'payload/i18n/de';
 import { en } from 'payload/i18n/en';
 import { fr } from 'payload/i18n/fr';
@@ -131,6 +131,7 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       },
     ],
     Nav: '@/features/payload-cms/payload-cms/components/admin-nav/admin-nav',
+    header: ['@/features/payload-cms/payload-cms/components/admin-mode/admin-mode-header'],
     actions: ['@/features/concepts/payload-cms/components/concept-help-link'],
     providers: [
       '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
@@ -138,6 +139,12 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       '@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles',
     ],
     views: {
+      // replaces Payload's own page, to offer admin mode to whoever only lacks it
+      unauthorized: {
+        Component:
+          '@/features/payload-cms/payload-cms/components/admin-mode/admin-unauthorized-view#default',
+        path: '/unauthorized',
+      },
       accessOverview: {
         Component: '@/features/payload-cms/payload-cms/views/access-overview-view#default',
         path: '/access-overview',
@@ -156,6 +163,11 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       forumProtocol: {
         Component: '@/features/payload-cms/payload-cms/views/forum-protocol-view#default',
         path: '/forum-protocol',
+        exact: true,
+      },
+      adminSessions: {
+        Component: '@/features/payload-cms/payload-cms/views/admin-sessions-view#default',
+        path: '/admin-sessions',
         exact: true,
       },
       mergeUsers: {
@@ -380,8 +392,8 @@ export const payloadConfig: RoutableConfig = {
     disablePlaygroundInProduction: true,
   },
   secret: env.PAYLOAD_SECRET,
-  // helps prevent CSRF attacks
-  // (see https://payloadcms.com/docs/authentication/cookies#csrf-prevention)
+  // Payload checks this list only for its own `payload-token` cookie, which the disabled local
+  // strategy never sets. The Cevi.DB session is checked in `getAuthenticateUsingCeviDB`.
   csrf: [env.APP_HOST_URL],
   typescript: {
     autoGenerate: false,
@@ -411,6 +423,16 @@ export const payloadConfig: RoutableConfig = {
   ...emailSettings,
   folders: {
     browseByFolder: false,
+    collectionOverrides: [
+      // Payload names its folder collection in English only, and builds its buttons from the name
+      ({ collection }): CollectionConfig => ({
+        ...collection,
+        labels: {
+          singular: { en: 'Folder', de: 'Ordner', fr: 'Dossier' },
+          plural: { en: 'Folders', de: 'Ordner', fr: 'Dossiers' },
+        },
+      }),
+    ],
   },
 };
 

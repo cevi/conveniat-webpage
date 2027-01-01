@@ -31,9 +31,27 @@ jest.mock('@/config/environment-variables', () => ({
   },
 }));
 
+jest.mock('@/features/next-auth/login-audit/session-audit', () => ({
+  auditLogin: (token: unknown): unknown => token,
+  auditSessionEnd: jest.fn(),
+  noteCallbackError: jest.fn(),
+}));
+
+jest.mock('@/features/next-auth/login-audit/revoked-sessions', () => ({
+  isSessionRevoked: (): Promise<boolean> => Promise.resolve(false),
+  isFirstEndOfRevokedSession: (): Promise<boolean> => Promise.resolve(true),
+  revokeSession: jest.fn(() => Promise.resolve()),
+}));
+
 import { authOptions } from '@/features/next-auth/utils/next-auth-config';
 
 const { counted } = jest.requireMock<{ counted: jest.Mock }>('@/lib/telemetry/metrics');
+const { auditSessionEnd } = jest.requireMock<{ auditSessionEnd: jest.Mock }>(
+  '@/features/next-auth/login-audit/session-audit',
+);
+const { revokeSession } = jest.requireMock<{ revokeSession: jest.Mock }>(
+  '@/features/next-auth/login-audit/revoked-sessions',
+);
 const { logger: mockLogger } = jest.requireMock<{ logger: { error: jest.Mock } }>(
   '@/utils/server-logger',
 );
@@ -86,10 +104,13 @@ describe('a session whose access token has expired', () => {
 
   it('counts a refusal once, however many requests waited for it', async () => {
     fetchMock.mockResolvedValue(answer(400, { error: 'invalid_grant' }));
+    auditSessionEnd.mockClear();
     const token = expiredToken({ refresh_token: 'refused-for-two' });
 
     await Promise.all([jwt({ token }), jwt({ token })]);
 
+    expect(auditSessionEnd).toHaveBeenCalledTimes(1);
+    expect(auditSessionEnd).toHaveBeenCalledWith('session-ended', token, 'refused');
     expect(counted).toHaveBeenCalledTimes(1);
     expect(counted).toHaveBeenCalledWith(1, { outcome: 'refused', reason: 'token_expired' });
   });
@@ -127,6 +148,39 @@ describe('a session whose access token has expired', () => {
         'auth.refresh_token_age_seconds': 2 * 24 * 3600,
       }),
     );
+  });
+
+  it('ends every copy of the session when its young refresh token was used up elsewhere', async () => {
+    fetchMock.mockResolvedValue(answer(400, { error: 'invalid_grant' }));
+    auditSessionEnd.mockClear();
+    revokeSession.mockClear();
+    const token = expiredToken({
+      refresh_token: 'used-up-by-a-copy',
+      session_id: 'copied-session',
+      refreshed_at: oneHourAgo,
+    });
+
+    await expect(jwt({ token })).resolves.toBeNull();
+
+    expect(revokeSession).toHaveBeenCalledWith('copied-session');
+    expect(auditSessionEnd).toHaveBeenCalledWith('session-ended', token, 'reused');
+  });
+
+  it('ends only itself when its refresh token was about to run out', async () => {
+    fetchMock.mockResolvedValue(answer(400, { error: 'invalid_grant' }));
+    auditSessionEnd.mockClear();
+    revokeSession.mockClear();
+    const almostThreeWeeksAgo = Math.floor(Date.now() / 1000) - 21 * 24 * 3600 + 30 * 60;
+    const token = expiredToken({
+      refresh_token: 'ran-out',
+      session_id: 'old-session',
+      refreshed_at: almostThreeWeeksAgo,
+    });
+
+    await expect(jwt({ token })).resolves.toBeNull();
+
+    expect(revokeSession).not.toHaveBeenCalled();
+    expect(auditSessionEnd).toHaveBeenCalledWith('session-ended', token, 'refused');
   });
 
   it('ends when it has no refresh token left to learn its groups with', async () => {
@@ -215,6 +269,42 @@ describe('a session whose access token has expired', () => {
 
     expect(refreshed?.access_token).toBe('new-access-token');
     expect(refreshed?.refresh_token).toBe('rotated-refresh-token');
+  });
+
+  it('keeps its new tokens when the profile cannot be fetched at all', async () => {
+    fetchMock.mockImplementation((url) =>
+      url.endsWith('/oauth/token')
+        ? Promise.resolve(
+            answer(200, {
+              access_token: 'new-access-token',
+              refresh_token: 'rotated-refresh-token',
+              expires_in: 7200,
+            }),
+          )
+        : Promise.reject(new TypeError('fetch failed')),
+    );
+
+    const [refreshed] = await Promise.all([
+      jwt({ token: expiredToken({ refresh_token: 'unreachable-profile', group_ids: [541] }) }),
+      jest.runAllTimersAsync(),
+    ]);
+
+    expect(refreshed?.refresh_token).toBe('rotated-refresh-token');
+    expect(refreshed?.group_ids).toEqual([541]);
+  });
+
+  it('gives up before the other replicas stop waiting for it, and keeps the session', async () => {
+    // Each attempt hangs until shortly before the deadline of the refresh.
+    fetchMock.mockImplementation(() => {
+      jest.setSystemTime(Date.now() + 19_500);
+      return Promise.reject(new TypeError('fetch failed'));
+    });
+    const token = expiredToken({ refresh_token: 'slow-cevi-db' });
+
+    const [kept] = await Promise.all([jwt({ token }), jest.runAllTimersAsync()]);
+
+    expect(kept).toEqual(token);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps its session id and starts the age of the new refresh token at the refresh', async () => {

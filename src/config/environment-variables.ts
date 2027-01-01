@@ -41,6 +41,15 @@ export const environmentVariables = createEnv({
     HITOBITO_BASE_URL: z.url(),
     HITOBITO_FORWARD_URL: z.url(),
     API_TOKEN: z.string().default(''),
+    /**
+     * The Cevi.DB layer the API token was made for, whose people it may all see. Required with an
+     * API token: Cevi.DB shortens the list of any other group without saying so, and without this
+     * the sync of the rights and of the Adressverwalter stops with an error.
+     */
+    CEVIDB_TOKEN_LAYER_ID: z
+      .string()
+      .regex(/^\d{0,6}$/)
+      .default(''),
     // Destructive: resets every participant to `new` and overwrites their PDFs and
     // invoice numbers. Off unless a deployment opts in explicitly.
     BILLING_ALLOW_REGENERATE_ALL: z
@@ -149,6 +158,13 @@ export const environmentVariables = createEnv({
      * own default is 7. A session lives as long, so never set it higher than Cevi.DB has it.
      */
     CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS: z.coerce.number().int().min(1).default(7),
+    /**
+     * How long admin mode lasts after the Cevi.DB login that started it, see
+     * `src/features/next-auth/admin-mode`. Fractions are allowed, to try it out locally.
+     */
+    ADMIN_MODE_HOURS: z.coerce.number().positive().default(8),
+    /** After how many minutes without a request admin mode ends. */
+    ADMIN_MODE_IDLE_MINUTES: z.coerce.number().positive().default(60),
     S3_ACCESS_KEY_ID: z.string().min(5),
     S3_SECRET_ACCESS_KEY: z.string().min(5),
     S3_BUCKET_NAME: z.string().min(5),
@@ -177,6 +193,12 @@ export const environmentVariables = createEnv({
     // rest of the mail server's hourly limit stays free for mail somebody is waiting for,
     // like a form confirmation.
     BACKGROUND_EMAIL_HOURLY_LIMIT: z.coerce.number().int().min(1).default(50),
+    /**
+     * The GeoIP database that names the country, and with a city database the city, of a login.
+     * The image ships DB-IP's IP to Country Lite (CC BY 4.0), fetched at build time. Without a
+     * file at this path every login is from an unknown place.
+     */
+    GEOIP_DATABASE_PATH: z.string().default('/app/geoip/dbip-country-lite.mmdb'),
     VAPID_PRIVATE_KEY: z.string().min(5),
     FEATURE_ENABLE_APP_FEATURE: z.string().transform((value) => value === 'true'),
     FEATURE_ENABLE_WORKFLOWS: z
@@ -278,6 +300,8 @@ export const environmentVariables = createEnv({
      */
     NEXT_PUBLIC_APP_STORE_URL: z.url().optional(),
     NEXT_PUBLIC_PLAY_STORE_URL: z.url().optional(),
+    /** Read through `@/config/emergency-phone-number`, which the service worker can import too. */
+    NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER: z.string().optional(),
     /**
      * The website's menu: `top-nav` (conveniat27, and the default) or `side-nav` (konekta).
      *
@@ -301,6 +325,7 @@ export const environmentVariables = createEnv({
     NEXT_PUBLIC_HITOBITO_API_URL: process.env['NEXT_PUBLIC_HITOBITO_API_URL'],
     NEXT_PUBLIC_APP_STORE_URL: process.env['NEXT_PUBLIC_APP_STORE_URL'],
     NEXT_PUBLIC_PLAY_STORE_URL: process.env['NEXT_PUBLIC_PLAY_STORE_URL'],
+    NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER: process.env['NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER'],
     // compared here, not defaulted by the schema: the production build skips validation
     NEXT_PUBLIC_NAVIGATION_MODE:
       process.env['NEXT_PUBLIC_NAVIGATION_MODE'] === 'side-nav' ? 'side-nav' : 'top-nav',

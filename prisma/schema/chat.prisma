@@ -67,6 +67,10 @@ model Chat {
   /// Case number for alert / emergency chats (e.g. 2026-06-01-001)
   caseNumber String? @unique
 
+  /// only the owner and the admins see who else is a member, set from the CMS for the chat of a
+  /// programme block whose participants do not see each other
+  membersHidden Boolean @default(false)
+
   /// keeps the chat above all others in the chat overview, set from the CMS for announcement channels
   pinned Boolean @default(false)
 

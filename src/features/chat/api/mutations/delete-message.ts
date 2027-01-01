@@ -86,6 +86,13 @@ export const deleteMessage = trpcBaseProcedure
     }
 
     await prisma.messageReaction.deleteMany({ where: { messageId: message.uuid } });
+    // a question whose marked answer is gone counts as open again
+    if (isForum && message.parentId !== null) {
+      await prisma.forumPost.updateMany({
+        where: { messageId: message.parentId, answerMessageId: message.uuid },
+        data: { answerMessageId: null },
+      });
+    }
     await bumpChatContentChangeSeq(prisma, message.chatId);
 
     ctx.afterTransactionCommit(() => {

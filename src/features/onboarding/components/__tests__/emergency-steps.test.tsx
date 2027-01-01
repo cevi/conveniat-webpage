@@ -40,6 +40,9 @@ const FILE = '/api/emergency-contact/conveniat27%20Notfall.vcf?locale=de';
 
 describe('saving the emergency numbers as contacts', () => {
   const copy = jest.fn<Promise<void>, [string]>();
+  afterEach(() => {
+    globalThis.AppWebViewNativeApp = undefined;
+  });
   beforeEach(() => {
     jest.clearAllMocks();
     copy.mockResolvedValue();
@@ -66,9 +69,28 @@ describe('saving the emergency numbers as contacts', () => {
     expect(screen.getByRole('status').textContent).toMatch(hint);
   });
 
-  it('copies one number at a time in the iPhone app, which cannot open a contact file', async () => {
+  it('hands the contact file to an iPhone app build that shows it', () => {
     mockIsNativeApp.mockReturnValue(true);
     mockIsIos.mockReturnValue(true);
+    globalThis.AppWebViewNativeApp = {
+      version: '1.1.0',
+      buildNumber: '20',
+      platform: 'ios',
+      contactFiles: true,
+    };
+    render(<SaveEmergencyContact locale="de" contacts={CONTACTS} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'In Kontakten speichern' }));
+
+    expect(mockAssignLocation.mock.calls).toEqual([[FILE]]);
+    expect(screen.getByRole('status').textContent).toMatch(/Speichern auf deinem Gerät/);
+    expect(screen.queryByRole('button', { name: /^Kopieren/ })).toBeNull();
+  });
+
+  it('copies one number at a time in an iPhone app build that cannot open a contact file', async () => {
+    mockIsNativeApp.mockReturnValue(true);
+    mockIsIos.mockReturnValue(true);
+    globalThis.AppWebViewNativeApp = { version: '1.0.8', buildNumber: '18', platform: 'ios' };
     render(<SaveEmergencyContact locale="de" contacts={CONTACTS} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Kopieren: conveniat27 Offenes Ohr' }));

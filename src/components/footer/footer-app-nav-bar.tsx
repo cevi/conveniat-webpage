@@ -6,7 +6,10 @@ import {
   resolveAppNavBarEntries,
 } from '@/components/footer/footer-nav-bar-menu-entries';
 import { NavLink } from '@/components/footer/nav-link';
+import type { RailPinFlags } from '@/components/footer/rail-pins';
+import { RAIL_PINS, RailPins, useShownRailPins } from '@/components/footer/rail-pins';
 import type { Config } from '@/features/payload-cms/payload-types';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useKeyboardShrinksPage } from '@/hooks/use-keyboard-shrinks-page';
 import { cn } from '@/utils/tailwindcss-override';
 import { House } from 'lucide-react';
@@ -19,30 +22,42 @@ export interface FooterAppNavBarProperties {
   items?: AppNavBarItem[] | undefined;
   /** on a desktop, a rail down the left edge instead of a bar along the bottom */
   railOnDesktop?: boolean;
+  /** which pages the rail may pin on this deployment */
+  railPinFlags?: RailPinFlags;
 }
+
+const NO_PIN_FLAGS: RailPinFlags = { materialEnabled: false, wristbandsEnabled: false };
 
 export const FooterAppNavBar: React.FC<FooterAppNavBarProperties> = ({
   locale,
   items,
   railOnDesktop = false,
+  railPinFlags = NO_PIN_FLAGS,
 }) => {
   const pathname = usePathname();
   const keyboardShrinksPage = useKeyboardShrinksPage();
+  const isDesktop = useIsDesktop();
+  const pins = useShownRailPins(railPinFlags, railOnDesktop && isDesktop);
 
   const navItems = useMemo(() => {
     if (items && items.length > 0) return items;
     return resolveAppNavBarEntries(undefined, locale);
   }, [items, locale]);
 
+  const shownPins = pins?.shown;
   const longestMatch = useMemo(() => {
     const pathnameWithoutLocale = pathname.replace(/^\/(de|en|fr)\/(.*)/, '/$2');
-    return navItems.reduce((accumulator, item) => {
-      if (pathnameWithoutLocale.startsWith(item.href) && item.href.length > accumulator.length) {
-        return item.href;
+    const hrefs = [
+      ...navItems.map((item) => item.href),
+      ...(shownPins ?? []).map((id) => RAIL_PINS[id].href),
+    ];
+    return hrefs.reduce((accumulator, href) => {
+      if (pathnameWithoutLocale.startsWith(href) && href.length > accumulator.length) {
+        return href;
       }
       return accumulator;
     }, '');
-  }, [navItems, pathname]);
+  }, [navItems, pathname, shownPins]);
 
   return (
     <div
@@ -59,7 +74,9 @@ export const FooterAppNavBar: React.FC<FooterAppNavBarProperties> = ({
       <nav
         className={cn(
           'flex w-full items-center justify-around px-4',
-          railOnDesktop && 'xl:flex-col xl:justify-start xl:gap-2 xl:px-0 xl:py-4',
+          // pinned pages can make the rail taller than a low screen, so it scrolls
+          railOnDesktop &&
+            'xl:flex-col xl:justify-start xl:gap-2 xl:overflow-y-auto xl:px-0 xl:py-4',
         )}
       >
         {navItems.map((item) => {
@@ -77,6 +94,7 @@ export const FooterAppNavBar: React.FC<FooterAppNavBarProperties> = ({
             />
           );
         })}
+        {pins !== undefined && <RailPins locale={locale} pins={pins} currentHref={longestMatch} />}
       </nav>
     </div>
   );

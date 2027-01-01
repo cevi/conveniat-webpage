@@ -10,6 +10,7 @@ import {
   reportStaleBuildPage,
   servedPage,
 } from '@/features/service-worker/offline-support/build-skew-reporting';
+import { isFailedRender } from '@/features/service-worker/offline-support/failed-render';
 import { normalizeTileUrl } from '@/features/service-worker/offline-support/map-viewer';
 import {
   confirmNetworkFailure,
@@ -18,18 +19,20 @@ import {
   markNetworkUnreachable,
 } from '@/features/service-worker/offline-support/network-reachability';
 import {
+  isAppPage,
   offlinePageHtml,
   offlinePageLocale,
   reconnectingPageHtml,
 } from '@/features/service-worker/offline-support/offline-fallback-page';
 import { offlineFiles } from '@/features/service-worker/offline-support/offline-files';
+import { mayReplaceSavedPage } from '@/features/service-worker/offline-support/prefetch';
 import {
   findReplayableSiblingKey,
   getCleanAppPath,
   matchCachedRsc,
   sanitizeRscResponse,
 } from '@/features/service-worker/offline-support/rsc-utils';
-import { forgetSavedProgramme } from '@/features/service-worker/offline-support/saved-programme';
+import { forgetSavedPages } from '@/features/service-worker/offline-support/saved-pages';
 import {
   distrustSavedStart,
   isStartDocument,
@@ -339,23 +342,21 @@ async function offlineFallback(
     // Generic Offline Page (final fallback for documents)
     const offlineUrl = isAppMode ? '/~offline?app-mode=true' : '/~offline';
 
-    // Try multiple cache lookup strategies for the offline page with ignoreSearch and ignoreVary
+    // only in the cache of the pages: another one answers with the RSC payload of the same address
     const pagesCache = await caches.open(CACHE_NAMES.PAGES);
     const offlineFromPages =
       (await pagesCache.match(offlineUrl, { ignoreVary: true, ignoreSearch: true })) ??
       (await pagesCache.match('/~offline', { ignoreVary: true, ignoreSearch: true }));
     if (offlineFromPages) return offlineFromPages;
 
-    const offlinePage =
-      (await caches.match(offlineUrl, { ignoreVary: true, ignoreSearch: true })) ??
-      (await caches.match('/~offline', { ignoreVary: true, ignoreSearch: true }));
-    if (offlinePage) return offlinePage;
-
     console.warn(`[SW] Returning inline HTML offline fallback for document: ${url.toString()}`);
-    return new Response(offlinePageHtml(await offlinePageLocale(url)), {
-      status: 200,
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
-    });
+    return new Response(
+      offlinePageHtml(await offlinePageLocale(url), isAppMode || isAppPage(url)),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      },
+    );
   }
 
   // Strategy C: Manifest & Assets (Non-Document Only)
@@ -491,15 +492,30 @@ async function watchForAnswer(fromNetwork: Promise<unknown>, usual: number): Pro
 }
 
 /**
- * Stores an App Mode page or RSC payload for offline use. RSC payloads are buffered and stored
+ * Stores an App Mode page or RSC payload for offline use. A page replaces the saved one only once
+ * its scripts and styles are there, see `mayReplaceSavedPage`. RSC payloads are buffered and stored
  * without `Vary`, so later lookups match regardless of the request headers.
+ *
+ * @param isOutdated whether somebody logged in or out since the page was requested
+ * @returns whether it was stored; one that failed to render is not
  */
-async function storeAppModeResponse(response: Response, url: URL, isRsc: boolean): Promise<void> {
+async function storeAppModeResponse(
+  response: Response,
+  url: URL,
+  isRsc: boolean,
+  isOutdated: () => boolean,
+): Promise<boolean> {
   try {
+    if (await isFailedRender(response)) {
+      console.warn(`[SW] Not saving ${url.pathname}, it failed to render on the server`);
+      return false;
+    }
     const cache = await caches.open(isRsc ? CACHE_NAMES.RSC : CACHE_NAMES.PAGES);
     if (!isRsc) {
+      const mayReplace = await mayReplaceSavedPage(url.toString(), await response.clone().text());
+      if (!mayReplace || isOutdated()) return false;
       await cache.put(url.toString(), response);
-      return;
+      return true;
     }
     const buffer = await response.arrayBuffer();
     const cleanHeaders = new Headers(response.headers);
@@ -512,8 +528,10 @@ async function storeAppModeResponse(response: Response, url: URL, isRsc: boolean
         headers: cleanHeaders,
       }),
     );
+    return true;
   } catch (error) {
     console.warn('[SW] App Mode cache write failed:', error);
+    return false;
   }
 }
 
@@ -659,11 +677,12 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
             );
           }
           if (networkResponse.ok && !isPrefetch) {
-            const stored = storeAppModeResponse(networkResponse.clone(), url, isRsc);
+            // a page requested before a login or logout is the previous user's
+            const isOutdated = (): boolean => generation !== sessionGeneration;
+            const stored = storeAppModeResponse(networkResponse.clone(), url, isRsc, isOutdated);
             event.waitUntil(
-              // a page requested before a login or logout is the previous user's
-              isDocument && generation === sessionGeneration
-                ? stored.then(() => trustSavedStart(url))
+              isDocument
+                ? stored.then((isStored) => (isStored ? trustSavedStart(url) : undefined))
                 : stored,
             );
           }
@@ -825,7 +844,7 @@ export async function forgetCachedSession(): Promise<void> {
   await Promise.all([
     caches.delete(CACHE_NAMES.AUTH_SESSION),
     distrustSavedStart(),
-    forgetSavedProgramme(),
+    forgetSavedPages(),
   ]);
 }
 

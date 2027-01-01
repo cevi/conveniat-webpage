@@ -6,6 +6,7 @@ import type { NativeNfcBridge } from '@/features/wristbands/native-nfc';
 import {
   identifyBand,
   isNativeNfcAvailable,
+  isNfcSwitchedOn,
   NativeNfcError,
   provisionBand,
   WRISTBAND_URL_TEMPLATE,
@@ -48,6 +49,7 @@ beforeEach(() => {
     submitCredentials: jest.fn(id),
     abort: jest.fn(id),
     cancel: jest.fn(id),
+    openSettings: jest.fn(id),
   };
   globalThis.AppWebViewNativeNfc = bridge;
 });
@@ -260,5 +262,21 @@ describe('reading a band', () => {
     const result = identifyBand({});
     emit('error', { requestId: 'request-1', code: 'tag-lost' });
     await expect(result).rejects.toMatchObject({ code: 'tag-lost' });
+  });
+});
+
+describe('asking whether NFC is on', () => {
+  it('reads the answer to its own question', async () => {
+    const answer = isNfcSwitchedOn();
+    emit('status', { requestId: 'request-9', supported: true, enabled: true });
+    emit('status', { requestId: 'request-1', supported: true, enabled: false });
+    await expect(answer).resolves.toBe(false);
+  });
+
+  it('does not wait for good for an app that says nothing', async () => {
+    jest.useFakeTimers();
+    const answer = isNfcSwitchedOn();
+    jest.advanceTimersByTime(2000);
+    await expect(answer).resolves.toBeUndefined();
   });
 });

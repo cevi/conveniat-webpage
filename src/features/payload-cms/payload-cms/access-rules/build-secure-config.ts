@@ -180,7 +180,7 @@ const INTERNAL_COLLECTION_ACCESS: Record<string, EntityAccess> = {
     update: canOpenAdminPanel,
     delete: canOpenAdminPanel,
   },
-  // the folders of the document library: seen by the editors, arranged by who uploads documents
+  // the folders of the documents and images: seen by the editors, arranged by who edits these files
   'payload-folders': {
     read: isEditor,
     create: hasAdminOrWebAccess,

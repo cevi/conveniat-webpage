@@ -20,7 +20,8 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
 }) => {
   const trackReference = useRef<HTMLDivElement>(null);
   const handleReference = useRef<HTMLDivElement>(null);
-  const isDraggingReference = useRef(false);
+  // the pointer that started the slide; no other one may move or confirm it
+  const slidingPointerReference = useRef<number | undefined>(undefined);
   const startXReference = useRef(0);
   const currentTranslateXReference = useRef(0);
 
@@ -50,6 +51,9 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
 
   // Ensure slider is reset on mount
   React.useEffect(() => {
+    slidingPointerReference.current = undefined;
+    currentTranslateXReference.current = 0;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a page shown again keeps its state
     setIsConfirmed(false);
     setDisplayText(text);
     setIsProcessing(false);
@@ -150,9 +154,8 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
   );
 
   const handlePointerMove = useCallback(
-    (event: PointerEvent) => {
-      if (!isDraggingReference.current || !trackReference.current || isConfirmed || isProcessing)
-        return;
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.pointerId !== slidingPointerReference.current || !trackReference.current) return;
 
       const deltaX = event.clientX - startXReference.current;
       const handleWidth = handleReference.current?.offsetWidth ?? 64;
@@ -180,14 +183,14 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
         navigator.vibrate(5);
       }
     },
-    [isConfirmed, isProcessing, text, pendingText],
+    [text, pendingText],
   );
 
   const handlePointerUp = useCallback(
-    function onPointerUp() {
-      if (!isDraggingReference.current || !trackReference.current || isConfirmed || isProcessing)
-        return;
-      isDraggingReference.current = false;
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.pointerId !== slidingPointerReference.current) return;
+      slidingPointerReference.current = undefined;
+      if (!trackReference.current) return;
 
       const handleWidth = handleReference.current?.offsetWidth ?? 64;
       const trackWidth = trackReference.current.offsetWidth;
@@ -198,32 +201,39 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
       } else {
         resetSlider();
       }
-
-      globalThis.removeEventListener('pointermove', handlePointerMove);
-      globalThis.removeEventListener('pointerup', onPointerUp);
     },
-    [handlePointerMove, completeSlide, resetSlider, isConfirmed, isProcessing],
+    [completeSlide, resetSlider],
+  );
+
+  /** The browser took the touch away, like when another app comes to the front. */
+  const handlePointerCancel = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.pointerId !== slidingPointerReference.current) return;
+      slidingPointerReference.current = undefined;
+      resetSlider();
+    },
+    [resetSlider],
   );
 
   const handlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
-      if (isDraggingReference.current || isConfirmed || isProcessing) return;
+      if (slidingPointerReference.current !== undefined || isConfirmed || isProcessing) return;
 
       event.preventDefault();
+      // the track receives the moves and the release wherever the finger goes
       event.currentTarget.setPointerCapture(event.pointerId);
 
-      isDraggingReference.current = true;
+      slidingPointerReference.current = event.pointerId;
       startXReference.current = event.clientX;
+      // a tap must not confirm a handle the keyboard left halfway
+      currentTranslateXReference.current = 0;
       setIsAnimating(false);
 
       if (handleReference.current) {
         handleReference.current.style.transition = 'none';
       }
-
-      globalThis.addEventListener('pointermove', handlePointerMove);
-      globalThis.addEventListener('pointerup', handlePointerUp);
     },
-    [handlePointerMove, handlePointerUp, isConfirmed, isProcessing],
+    [isConfirmed, isProcessing],
   );
 
   return (
@@ -240,6 +250,9 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
           },
         )}
         onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         onKeyDown={handleKeyDown}
         // a handle left halfway by the keyboard goes back once the focus leaves
         onBlur={() => {

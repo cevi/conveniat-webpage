@@ -13,6 +13,8 @@ export enum Cookie {
   LOCALE_COOKIE = 'next-locale',
   HAS_SKIPPED_AUTH = 'has-skipped-auth',
   FORM_UPLOADER = 'form-uploader',
+  /** Names the device that is signing out, until it knows that the sign out worked. */
+  SIGNING_OUT_DEVICE = 'signing-out-device',
 }
 
 export enum Header {

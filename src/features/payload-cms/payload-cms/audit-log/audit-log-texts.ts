@@ -1,4 +1,5 @@
 import type {
+  AdminSessionEndReason,
   AuditAction,
   AuditArea,
   AuditChannel,
@@ -11,9 +12,9 @@ export const auditLogTexts = {
   ...protocolTexts,
   title: { de: 'Protokoll', en: 'Audit log', fr: 'Journal d’audit' },
   intro: {
-    de: 'Wer Rechte geändert, Rechnungsdaten geöffnet oder exportiert, private Chats geöffnet und im Adminpanel etwas gespeichert oder gelöscht hat, dazu jede Anfrage mit einem MCP-Schlüssel und höchstens einmal pro Stunde die Zahl der Anfragen ohne gültigen Schlüssel. Einträge lassen sich nicht ändern und verschwinden nach zwei Jahren; auch das Öffnen dieser Seite wird festgehalten.',
-    en: 'Who changed rights, opened or exported billing data, opened private chats, and saved or deleted something in the admin panel, and every request made with an MCP key and, at most once an hour, the number of requests without a valid one. Entries cannot be changed and disappear after two years; opening this page is recorded as well.',
-    fr: 'Qui a modifié des droits, ouvert ou exporté des données de facturation, ouvert des chats privés, et enregistré ou supprimé quelque chose dans le panneau d’administration, ainsi que chaque requête faite avec une clé MCP et, au plus une fois par heure, le nombre de requêtes sans clé valable. Les entrées ne peuvent pas être modifiées et disparaissent après deux ans ; l’ouverture de cette page est elle aussi enregistrée.',
+    de: 'Wer sich wann und von wo angemeldet und abgemeldet hat, wer Rechte geändert, Rechnungsdaten geöffnet oder exportiert, private Chats geöffnet und im Adminpanel etwas gespeichert oder gelöscht hat, dazu jede Anfrage mit einem MCP-Schlüssel und höchstens einmal pro Stunde die Zahl der Anfragen ohne gültigen Schlüssel. Einträge lassen sich nicht ändern und verschwinden nach zwei Jahren; auch das Öffnen dieser Seite wird festgehalten.',
+    en: 'Who logged in and out, when and from where, who changed rights, opened or exported billing data, opened private chats, and saved or deleted something in the admin panel, and every request made with an MCP key and, at most once an hour, the number of requests without a valid one. Entries cannot be changed and disappear after two years; opening this page is recorded as well.',
+    fr: 'Qui s’est connecté et déconnecté, quand et d’où, qui a modifié des droits, ouvert ou exporté des données de facturation, ouvert des chats privés, et enregistré ou supprimé quelque chose dans le panneau d’administration, ainsi que chaque requête faite avec une clé MCP et, au plus une fois par heure, le nombre de requêtes sans clé valable. Les entrées ne peuvent pas être modifiées et disparaissent après deux ans ; l’ouverture de cette page est elle aussi enregistrée.',
   },
   targetId: { de: 'ID oder Gruppennummer', en: 'ID or group number', fr: 'ID ou numéro de groupe' },
   exportCsv: { de: 'Als CSV exportieren', en: 'Export as CSV', fr: 'Exporter en CSV' },
@@ -48,6 +49,38 @@ export const auditLogTexts = {
   mcpServer: { de: 'MCP-Server', en: 'MCP server', fr: 'Serveur MCP' },
   history: { de: 'Verlauf der Rechte', en: 'History of the rights', fr: 'Historique des droits' },
   wholeHistory: { de: 'Ganzer Verlauf', en: 'Whole history', fr: 'Tout l’historique' },
+  session: { de: 'Sitzung', en: 'Session', fr: 'Session' },
+  unknownPlace: { de: 'Ort unbekannt', en: 'Unknown place', fr: 'Lieu inconnu' },
+  unknownFamily: { de: 'unbekannt', en: 'unknown', fr: 'inconnu' },
+  address: { de: 'IP-Adresse', en: 'IP address', fr: 'Adresse IP' },
+  network: {
+    de: 'Netz der IP-Adresse',
+    en: 'Network of the IP address',
+    fr: 'Réseau de l’adresse IP',
+  },
+  userAgent: { de: 'Browserkennung', en: 'User agent', fr: 'Agent utilisateur' },
+  failure: { de: 'Fehler', en: 'Error', fr: 'Erreur' },
+  cevidbError: { de: 'Antwort der Cevi.DB', en: 'Answer of Cevi.DB', fr: 'Réponse de la Cevi.DB' },
+  newDevice: {
+    de: 'Neues Gerät oder neuer Ort, gemeldet',
+    en: 'New device or place, notified',
+    fr: 'Nouvel appareil ou nouveau lieu, notifié',
+  },
+  endedByCeviDb: {
+    de: 'Cevi.DB hat die Sitzung nicht verlängert',
+    en: 'Cevi.DB did not renew the session',
+    fr: 'La Cevi.DB n’a pas prolongé la session',
+  },
+  endedByReport: {
+    de: 'Nach einer Meldung beendet',
+    en: 'Ended after a report',
+    fr: 'Terminée après un signalement',
+  },
+  endedByReuse: {
+    de: 'Beendet, weil die Sitzung auch anderswo verwendet wurde',
+    en: 'Ended because the session was also used elsewhere',
+    fr: 'Terminée, car la session a aussi été utilisée ailleurs',
+  },
 } as const satisfies Record<string, StaticTranslationString>;
 
 export const areaLabels: Record<AuditArea, StaticTranslationString> = {
@@ -57,6 +90,7 @@ export const areaLabels: Record<AuditArea, StaticTranslationString> = {
   chat: { de: 'Chats', en: 'Chats', fr: 'Chats' },
   mcp: { de: 'MCP', en: 'MCP', fr: 'MCP' },
   log: { de: 'Protokoll', en: 'Audit log', fr: 'Journal' },
+  login: { de: 'Anmeldungen', en: 'Logins', fr: 'Connexions' },
 };
 
 export const actionLabels: Record<AuditAction, StaticTranslationString> = {
@@ -104,6 +138,8 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     en: 'Private chat opened',
     fr: 'Chat privé ouvert',
   },
+  'switched-on': { de: 'Eingeschaltet', en: 'Switched on', fr: 'Activé' },
+  'switched-off': { de: 'Ausgeschaltet', en: 'Switched off', fr: 'Désactivé' },
   'guest-link-created': {
     de: 'Gast-Link erstellt',
     en: 'Guest link created',
@@ -119,6 +155,65 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     de: 'MCP-Anfragen abgelehnt',
     en: 'MCP requests refused',
     fr: 'Requêtes MCP refusées',
+  },
+  login: { de: 'Angemeldet', en: 'Logged in', fr: 'Connecté' },
+  'login-failed': {
+    de: 'Anmeldung fehlgeschlagen',
+    en: 'Login failed',
+    fr: 'Échec de la connexion',
+  },
+  logout: { de: 'Abgemeldet', en: 'Logged out', fr: 'Déconnecté' },
+  'session-ended': { de: 'Sitzung beendet', en: 'Session ended', fr: 'Session terminée' },
+  'login-reported': {
+    de: 'Anmeldung als fremd gemeldet',
+    en: 'Login reported as not theirs',
+    fr: 'Connexion signalée comme étrangère',
+  },
+  'session-revoked': {
+    de: 'Sitzung gesperrt',
+    en: 'Session revoked',
+    fr: 'Session révoquée',
+  },
+  'admin-mode-started': {
+    de: 'Admin-Modus gestartet',
+    en: 'Admin mode started',
+    fr: 'Mode admin démarré',
+  },
+  'admin-mode-ended': {
+    de: 'Admin-Modus beendet',
+    en: 'Admin mode ended',
+    fr: 'Mode admin terminé',
+  },
+  'admin-mode-country-changed': {
+    de: 'Admin-Modus aus einem anderen Land verwendet',
+    en: 'Admin mode used from another country',
+    fr: 'Mode admin utilisé depuis un autre pays',
+  },
+};
+
+export const adminModeEndLabels: Record<AdminSessionEndReason, StaticTranslationString> = {
+  ended: { de: 'Selbst beendet', en: 'Ended by the person', fr: 'Terminé par la personne' },
+  logout: { de: 'Abgemeldet', en: 'Logged out', fr: 'Déconnexion' },
+  expired: { de: 'Zeit abgelaufen', en: 'Time ran out', fr: 'Durée écoulée' },
+  idle: {
+    de: 'Eine Stunde nicht verwendet',
+    en: 'Not used for an hour',
+    fr: 'Inutilisé pendant une heure',
+  },
+  reported: {
+    de: 'Nach einer Meldung beendet',
+    en: 'Ended after a report',
+    fr: 'Terminé après un signalement',
+  },
+  revoked: {
+    de: 'Von einem Admin beendet',
+    en: 'Ended by an admin',
+    fr: 'Terminé par un admin',
+  },
+  'role-lost': {
+    de: 'Keine Rolle des Adminpanels mehr',
+    en: 'No role of the admin panel left',
+    fr: 'Plus aucun rôle du panneau d’administration',
   },
 };
 

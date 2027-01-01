@@ -15,6 +15,10 @@ applies, but not when it applies and Payload now works around it.
   dialog of the admin panel sends none, and without the patch Payload stores the empty list of a
   localized field without its language, which Mongo refuses. `request-without-locale.test.ts` runs
   the patched function.
+- `payload`: a write to a global passes `overrideAccess` on to the checks of its fields, as a write
+  to a collection does. Without the patch the seed cannot link a page in the main menu, because the
+  link is checked with the rights of a visitor. `global-write-checks-links.test.ts` runs the patched
+  function.
 - `@payloadcms/plugin-mcp`: the schemas of the MCP tools are built once per config and language,
   because building them blocks the server. No test covers it. Call `/api/mcp` twice, the second
   answer is fast, and look at the schema of the tool you changed. A schema that depends on anything

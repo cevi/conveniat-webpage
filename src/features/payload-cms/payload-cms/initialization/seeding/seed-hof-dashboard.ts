@@ -611,7 +611,6 @@ export const seedHofDashboard = async (payload: Payload, permission: Permission)
       ],
       documents: [{ document: merkblattId, area: 'infrastructure' }],
     },
-    context: { internal: true },
   });
 
   for (const content of [

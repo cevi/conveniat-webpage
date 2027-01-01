@@ -42,6 +42,10 @@ model User {
   /// order; null is the default tiles, so a release that changes the default reaches everybody
   /// who never chose. Postgres only, Payload never sees it
   quickAccessTiles Json?
+  /// the pages the user pinned to the rail of the desktop app, ids of `RAIL_PIN_IDS` in their
+  /// order; null is the default, which depends on whether the user reads the alerts. Postgres
+  /// only, Payload never sees it
+  railPins         Json?
 
   messages                   Message[]
   chatMemberships            ChatMembership[]

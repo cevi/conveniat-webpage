@@ -54,10 +54,11 @@ const copyFailedText: StaticTranslationString = {
 };
 
 /**
- * Whether the phone takes contacts over from a file. The iPhone app opens neither a contact file
- * nor another app that could, so there each number is copied.
+ * Whether the phone takes contacts over from a file. The iPhone app does so only in the builds
+ * that say it, in the others each number is copied.
  */
-const canOpenContactFile = (): boolean => !(isNativeAppWebView() && isIosDevice());
+const canOpenContactFile = (): boolean =>
+  !(isNativeAppWebView() && isIosDevice()) || globalThis.AppWebViewNativeApp?.contactFiles === true;
 
 type SaveResult = 'opened' | 'downloaded' | 'shown' | 'copied' | 'copy-failed';
 

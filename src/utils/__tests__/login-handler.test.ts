@@ -28,8 +28,38 @@ describe('starting the Cevi.DB login', () => {
     handleLogin('/entrypoint', jest.fn());
 
     await waitFor(() =>
-      expect(signIn).toHaveBeenCalledWith('cevi-db', { callbackUrl: '/entrypoint' }),
+      expect(signIn).toHaveBeenCalledWith('cevi-db', { callbackUrl: '/entrypoint' }, undefined),
     );
+  });
+
+  it('asks the server for admin mode, and Cevi.DB for the password, before the admin login', async () => {
+    jest.mocked(getProviders).mockResolvedValue(providers);
+    jest.mocked(getCsrfToken).mockResolvedValue('token');
+    const fetchSpy = jest.fn().mockResolvedValue({ ok: true });
+    globalThis.fetch = fetchSpy;
+
+    handleLogin('/admin', jest.fn(), { adminMode: true });
+
+    await waitFor(() =>
+      expect(signIn).toHaveBeenCalledWith(
+        'cevi-db',
+        { callbackUrl: '/admin' },
+        { prompt: 'login' },
+      ),
+    );
+    expect(fetchSpy).toHaveBeenCalledWith('/api/auth/admin-mode', { method: 'POST' });
+  });
+
+  it('stays on the page when the server cannot keep the request for admin mode', async () => {
+    jest.mocked(getProviders).mockResolvedValue(providers);
+    jest.mocked(getCsrfToken).mockResolvedValue('token');
+    globalThis.fetch = jest.fn().mockResolvedValue({ ok: false });
+    const onUnreachable = jest.fn();
+
+    handleLogin('/admin', onUnreachable, { adminMode: true });
+
+    await waitFor(() => expect(onUnreachable).toHaveBeenCalled());
+    expect(signIn).not.toHaveBeenCalled();
   });
 
   // next-auth reports a failed request as null and as an empty token

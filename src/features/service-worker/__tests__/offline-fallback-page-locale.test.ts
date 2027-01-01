@@ -5,6 +5,13 @@ jest.mock('@/features/service-worker/offline-support/map-viewer', () => ({
   normalizeTileUrl: jest.fn(),
 }));
 
+let mockBuiltInNumber: string | undefined;
+jest.mock('@/config/emergency-phone-number', () => ({
+  get BUILT_IN_EMERGENCY_PHONE_NUMBER(): string | undefined {
+    return mockBuiltInNumber;
+  },
+}));
+
 const ORIGIN = 'https://conveniat27.ch';
 
 /** Nothing was ever stored for offline use, not even the offline page. */
@@ -73,6 +80,7 @@ describe('the offline page the worker writes itself', () => {
   });
 
   afterEach(() => {
+    mockBuiltInNumber = undefined;
     globalThis.caches = originalCaches;
     Object.defineProperty(globalThis, 'navigator', {
       value: originalNavigator,
@@ -111,6 +119,28 @@ describe('the offline page the worker writes itself', () => {
     const page = await openOffline('/app/material', { languages: ['it-CH', 'fr-CH'] });
 
     expect(page).toContain('Vous êtes hors ligne');
+  });
+
+  it('calls the Einsatzzentrale on the number of the build', async () => {
+    mockBuiltInNumber = '+41 44 111 11 11';
+    const page = await openOffline('/app/material');
+
+    expect(page).toContain(
+      'href="tel:+41441111111">Einsatzzentrale anrufen<span>+41 44 111 11 11</span></a>',
+    );
+    expect(page).not.toContain('112');
+  });
+
+  it('calls 112 in a build without a number, and leads back to Home in the app', async () => {
+    const page = await openOffline('/fr/app/material');
+
+    expect(page).toContain('href="tel:112">Appeler le numéro d’urgence 112</a>');
+    expect(page).toContain('href="/app/dashboard">Aller à l’accueil</a>');
+  });
+
+  it('leads back to the homepage in the language of the reader on the website', async () => {
+    expect(await openOffline('/programm')).toContain('href="/">Zu Home</a>');
+    expect(await openOffline('/fr/programme')).toContain('href="/fr">Aller à l’accueil</a>');
   });
 
   it('names the deployment in the tab title', async () => {

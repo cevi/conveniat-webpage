@@ -120,6 +120,11 @@ export interface ChatDetails {
    */
   memberCount?: number | undefined;
   /**
+   * Set when the caller sees only who leads the chat and themselves, see `Chat.membersHidden`;
+   * `memberCount` still counts everybody.
+   */
+  membersHidden?: boolean | undefined;
+  /**
    * The owners of the chat, whom its first system message names and leaving asks about.
    * Missing as `memberCount` is.
    */

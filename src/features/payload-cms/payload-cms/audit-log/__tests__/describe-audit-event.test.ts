@@ -7,8 +7,10 @@ const context = {
   entities: [
     { type: 'collections' as const, slug: 'camp-map-annotations', label: 'Lagerplatzkarte' },
     { type: 'collections' as const, slug: 'users', label: 'Benutzer' },
+    { type: 'globals' as const, slug: 'app-feature-flags', label: 'Feature-Flags' },
   ],
   userNames: new Map([['u2', 'Kim Beispiel']]),
+  loginAddresses: new Map([['login-1', '85.214.132.117']]),
   adminRoute: '/admin',
   locale: 'de' as const,
 };
@@ -39,6 +41,17 @@ const mcpRequest = (operation: string, about: string): AuditEvent =>
     details: { operation, mcpKey: 'k1', mcpRequest: 'r1' },
   });
 
+const loginEvent = (id: string): AuditEvent =>
+  event({
+    id,
+    area: 'login',
+    action: 'login',
+    channel: 'login',
+    entity: 'sessions',
+    targetId: 's1',
+    details: { login: { browser: 'Firefox', os: 'Windows', network: '85.214.132.0/24' } },
+  });
+
 describe('an entry in words', () => {
   it('says which right changed from what to what, and links to the group', () => {
     const details = { right: 'collections/camp-map-annotations', from: 'view', to: 'manage' };
@@ -63,6 +76,22 @@ describe('an entry in words', () => {
       entity: 'Benutzer',
       target: 'Kim Beispiel',
       details: ['Aufgelöster Benutzer: u9'],
+    });
+  });
+
+  it('names the feature flag that was switched, and links to the page', () => {
+    const switched = event({
+      area: 'content',
+      action: 'switched-off',
+      entity: 'globals/app-feature-flags',
+      targetId: 'globalMessagingEnabled',
+      targetName: null,
+    });
+    expect(describeAuditEvent(switched, context)).toMatchObject({
+      action: 'Ausgeschaltet',
+      entity: 'Feature-Flags',
+      target: 'Nachrichten senden',
+      href: '/admin/globals/app-feature-flags',
     });
   });
 
@@ -121,6 +150,15 @@ describe('an entry in words', () => {
       summary: 'findCampMapAnnotations',
       entity: 'Lagerplatzkarte',
     });
+  });
+
+  it('shows the full IP address of a login while it is kept, and the network after', () => {
+    expect(describeAuditEvent(loginEvent('login-1'), context).details).toContain(
+      'IP-Adresse: 85.214.132.117',
+    );
+    expect(describeAuditEvent(loginEvent('login-2'), context).details).toContain(
+      'Netz der IP-Adresse: 85.214.132.0/24',
+    );
   });
 
   it('shows what it does not know as it is stored', () => {

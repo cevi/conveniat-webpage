@@ -47,9 +47,8 @@ jest.mock('@/features/chat/api/database-interactions/create-new-chat', () => ({
   createNewChat: jest.fn(),
 }));
 
-jest.mock('@/features/chat/api/utils/system-message-helpers', () => ({
-  getJoinGroupMessagePayload: jest.fn(),
-  getLeftGroupMessagePayload: jest.fn(),
+jest.mock('@/features/payload-cms/payload-cms/utils/sync-course-chat', () => ({
+  syncCourseChat: jest.fn(),
 }));
 
 jest.mock('@/features/schedule/api/organiser-entries', () => ({
@@ -63,6 +62,7 @@ jest.mock('@/lib/db/publish-membership-revoked', () => ({
 jest.mock('@/utils/markdown-to-lexical', () => ({
   convertLexicalToMarkdown: jest.fn(),
   convertMarkdownToLexical: jest.fn(),
+  isEditableAsMarkdown: jest.fn(),
 }));
 
 jest.mock('@/utils/server-logger', () => ({
@@ -113,6 +113,7 @@ describe('scheduleRouter and the shift withdrawal deadline', () => {
     delete: jest.fn(),
     create: jest.fn(),
     findFirst: jest.fn(),
+    findUnique: jest.fn(),
     findMany: jest.fn(),
     count: jest.fn(),
   };
@@ -191,10 +192,8 @@ describe('scheduleRouter and the shift withdrawal deadline', () => {
    */
   it('sees a time conflict with the eleventh shift a helper is enrolled in', async () => {
     const shiftIds = Array.from({ length: 11 }, (_, index) => `shift-${index + 1}`);
-    enrollment.findMany.mockImplementation(({ where }: { where: { courseType: CourseType } }) =>
-      Promise.resolve(
-        where.courseType === CourseType.SHIFT ? shiftIds.map((courseId) => ({ courseId })) : [],
-      ),
+    enrollment.findMany.mockResolvedValue(
+      shiftIds.map((courseId) => ({ courseId, courseType: CourseType.SHIFT })),
     );
     find.mockImplementation(
       ({ where, pagination, limit }: { where: { id: { in: string[] } } } & PaginationArguments) => {
@@ -255,6 +254,7 @@ describe('enrolment mutations and the cached course statuses', () => {
     delete: jest.fn(),
     deleteMany: jest.fn(),
     findFirst: jest.fn(),
+    findUnique: jest.fn(),
     findMany: jest.fn(),
     count: jest.fn(),
   };

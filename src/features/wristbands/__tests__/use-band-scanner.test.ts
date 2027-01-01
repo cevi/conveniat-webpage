@@ -4,6 +4,7 @@
 
 import type { BandScannerHandlers } from '@/features/wristbands/hooks/use-band-scanner';
 import { useBandScanner } from '@/features/wristbands/hooks/use-band-scanner';
+import { NativeNfcError } from '@/features/wristbands/native-nfc';
 import { createTestTrpc } from '@/trpc/test-trpc';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
@@ -110,5 +111,20 @@ describe('the band scanner when the app goes to the background', () => {
     mockVisible = false;
     rerender();
     expect(result.current.phase).toBe('waiting');
+  });
+});
+
+describe('the band scanner while the NFC of the phone is off', () => {
+  it('says so as its own state, and scans again once it is told to go on', async () => {
+    mockProvision
+      .mockRejectedValueOnce(new NativeNfcError('disabled'))
+      .mockReturnValue(new Promise(() => {}));
+    const { result } = renderScanner();
+    await waitFor(() => expect(result.current.phase).toBe('nfc-off'));
+    expect(result.current.notice).toBeUndefined();
+
+    act(() => result.current.resume());
+    expect(result.current.phase).toBe('waiting');
+    expect(mockProvision).toHaveBeenCalledTimes(2);
   });
 });

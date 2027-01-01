@@ -1,5 +1,4 @@
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
-import { mapAnnotationDescriptionLexicalEditorSettings } from '@/features/payload-cms/payload-cms/collections/camp-map-collection';
 import {
   refuseDeletingEntryWithPeople,
   refuseTrashingEntryWithPeople,
@@ -7,6 +6,11 @@ import {
 import { minimalEditorFeatures } from '@/features/payload-cms/payload-cms/plugins/lexical-editor';
 import { youtubeEmbedBlock } from '@/features/payload-cms/payload-cms/shared-blocks/youtube-embed-block';
 import { entryCancelledAtField } from '@/features/payload-cms/payload-cms/shared-fields/entry-cancelled-at-field';
+import {
+  confirmationStatusField,
+  keepEntryConfirmation,
+  lastConfirmationFields,
+} from '@/features/payload-cms/payload-cms/shared-fields/entry-confirmation-fields';
 import { LastEditedByUserField } from '@/features/payload-cms/payload-cms/shared-fields/last-edited-by-user-field';
 import {
   flushPageCacheOnChange,
@@ -20,6 +24,7 @@ import {
   defaultEditorLexicalConfig,
   HeadingFeature,
   lexicalEditor,
+  UnorderedListFeature,
 } from '@payloadcms/richtext-lexical';
 import type { CollectionAfterReadHook, CollectionConfig, TextFieldSingleValidation } from 'payload';
 
@@ -33,9 +38,10 @@ import { campScheduleOrganiserExportHandler } from '@/features/payload-cms/paylo
 import { courseParticipantsExportHandler } from '@/features/payload-cms/payload-cms/endpoints/course-participants-export';
 import { handleParticipantMutation } from '@/features/payload-cms/payload-cms/endpoints/course-participants-manager';
 import { entryCancellationEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-cancellation';
+import { entryConfirmationEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-confirmation';
 import { entryMoveEndpoints } from '@/features/payload-cms/payload-cms/endpoints/entry-move';
 import { reachesLevel } from '@/features/payload-cms/payload-cms/utils/access-levels';
-import { syncOrganisers } from '@/features/payload-cms/payload-cms/utils/sync-organisers';
+import { syncCourseChatOnChange } from '@/features/payload-cms/payload-cms/utils/sync-course-chat';
 
 /**
  * The description of a block can hold a YouTube video, such as the introduction to a
@@ -45,7 +51,18 @@ const scheduleDescriptionLexicalEditorSettings = lexicalEditor({
   features: [
     ...minimalEditorFeatures,
     HeadingFeature({ enabledHeadingSizes: ['h3'] }),
+    UnorderedListFeature(),
     BlocksFeature({ blocks: [youtubeEmbedBlock] }),
+  ],
+  lexical: defaultEditorLexicalConfig,
+});
+
+/** What the organisers can write in the app, lists included, has to open here as well. */
+const targetGroupLexicalEditorSettings = lexicalEditor({
+  features: [
+    ...minimalEditorFeatures,
+    HeadingFeature({ enabledHeadingSizes: ['h3'] }),
+    UnorderedListFeature(),
   ],
   lexical: defaultEditorLexicalConfig,
 });
@@ -61,7 +78,8 @@ export const LEADER_NOTES_CONTEXT = 'scheduleLeaderNotes';
  * blocks through the local API, which skips field access, so the list, the map and every other
  * reader would hand them to all participants. Removing them here keeps each of those readers
  * safe without knowing about it; editors still get them, or saving in the admin panel would
- * empty the fields.
+ * empty the fields. Who confirmed a block goes with them, for the same reason: the app says that
+ * a block is provisional, and names nobody.
  *
  * On the collection, not on the `leaders` group: Payload reads the fields of a group after the
  * group's own `afterRead` hook and fills the group back in, so a hook there removes nothing.
@@ -80,6 +98,7 @@ export const hideLeaderNotes: CollectionAfterReadHook<CampScheduleEntry> = ({ do
   // A read that did not select the notes cannot tell, so it says nothing.
   if ('leaders' in doc) publicPart.hasLeaderSection = hasLeaderNotes(doc.leaders);
   delete publicPart.leaders;
+  delete publicPart.confirmedBy;
   return publicPart;
 };
 
@@ -103,15 +122,16 @@ export const CampScheduleEntryCollection: CollectionConfig = {
   slug: 'camp-schedule-entry',
   trash: true,
   hooks: {
-    afterChange: [flushPageCacheOnChange, syncOrganisers],
+    afterChange: [flushPageCacheOnChange, syncCourseChatOnChange],
     afterDelete: [flushPageCacheOnDelete],
-    beforeChange: [refuseTrashingEntryWithPeople],
+    beforeChange: [refuseTrashingEntryWithPeople, keepEntryConfirmation],
     beforeDelete: [refuseDeletingEntryWithPeople],
     afterRead: [hideLeaderNotes],
   },
   endpoints: [
     ...entryMoveEndpoints,
     ...entryCancellationEndpoints,
+    ...entryConfirmationEndpoints,
     {
       path: '/organiser-export',
       method: 'get',
@@ -154,6 +174,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
     defaultColumns: [
       'title',
       'timeslotSummary',
+      'confirmationStatus',
       'cancelledAt',
       'quartiere',
       'location',
@@ -162,6 +183,9 @@ export const CampScheduleEntryCollection: CollectionConfig = {
     ],
     components: {
       edit: {
+        beforeDocumentControls: [
+          '@/features/payload-cms/payload-cms/components/entry-confirmation/entry-confirmation#ConfirmationControls',
+        ],
         SaveButton:
           '@/features/payload-cms/payload-cms/components/entry-move-save-button#EntryMoveSaveButton',
         editMenuItems: [
@@ -169,6 +193,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
         ],
       },
       beforeListTable: [
+        '@/features/payload-cms/payload-cms/components/entry-confirmation/confirmation-panel#ConfirmationPanel',
         '@/features/payload-cms/payload-cms/components/camp-schedule-organiser-export#CampScheduleOrganiserExport',
       ],
     },
@@ -183,6 +208,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
   },
   fields: [
     entryCancelledAtField,
+    confirmationStatusField,
     {
       type: 'tabs',
       tabs: [
@@ -385,7 +411,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
               },
               type: 'richText',
               localized: true,
-              editor: mapAnnotationDescriptionLexicalEditorSettings,
+              editor: targetGroupLexicalEditorSettings,
             },
           ],
         },
@@ -658,6 +684,74 @@ export const CampScheduleEntryCollection: CollectionConfig = {
                 condition: (data) => Boolean(data['enable_enrolment']),
               },
             },
+            {
+              name: 'group_chat',
+              label: { en: 'Group chat', de: 'Gruppenchat', fr: 'Chat de groupe' },
+              type: 'radio',
+              defaultValue: 'none',
+              options: [
+                {
+                  value: 'none',
+                  label: {
+                    en: 'No group chat',
+                    de: 'Kein Gruppenchat',
+                    fr: 'Pas de chat de groupe',
+                  },
+                },
+                {
+                  value: 'organisers',
+                  label: {
+                    en: 'Only the organisers write',
+                    de: 'Nur die Organisatoren schreiben',
+                    fr: 'Seuls les organisateurs écrivent',
+                  },
+                },
+                {
+                  value: 'everyone',
+                  label: {
+                    en: 'Everybody writes',
+                    de: 'Alle schreiben',
+                    fr: 'Tout le monde écrit',
+                  },
+                },
+              ],
+              validate: (value, { siblingData, req }): string | true => {
+                const entry = siblingData as Partial<CampScheduleEntry>;
+                if ((value ?? 'none') === 'none' || entry.hide_participant_list !== true)
+                  return true;
+                return getValidationMessage(req.i18n.language, {
+                  en: 'The participant list is hidden, and a chat would show it. Turn off "Hide Participant List" under "Allow User Enrolment" first.',
+                  de: 'Die Teilnehmerliste ist ausgeblendet, und ein Chat würde sie zeigen. Schalte unter «Benutzeranmeldung erlauben» zuerst «Teilnehmerliste ausblenden» aus.',
+                  fr: 'La liste des participants est masquée, et un chat la montrerait. Désactive d’abord « Masquer la liste des participants » sous « Autoriser l’inscription des utilisateurs ».',
+                });
+              },
+              admin: {
+                description: {
+                  en: 'The app opens the chat as soon as the block has an organiser, and adds whoever enrols. "No group chat" closes an existing chat; nothing in it is lost.',
+                  de: 'Die App eröffnet den Chat, sobald der Block einen Organisator hat, und fügt alle Angemeldeten hinzu. «Kein Gruppenchat» schliesst einen bestehenden Chat, sein Inhalt bleibt erhalten.',
+                  fr: 'L’app ouvre le chat dès que le bloc a un organisateur et y ajoute les personnes inscrites. « Pas de chat de groupe » ferme un chat existant, son contenu est conservé.',
+                },
+              },
+            },
+            {
+              name: 'group_chat_members_visible',
+              label: {
+                en: 'Enrolled people see each other',
+                de: 'Angemeldete sehen einander',
+                fr: 'Les personnes inscrites se voient',
+              },
+              type: 'checkbox',
+              defaultValue: false,
+              admin: {
+                // where everybody writes, everybody is seen
+                condition: (data) => data['group_chat'] === 'organisers',
+                description: {
+                  en: 'Off: only the organisers see who else is in the chat. Nobody can react to messages, and turning it off removes the reactions and the notes about who joined.',
+                  de: 'Aus: Nur die Organisatoren sehen, wer sonst im Chat ist. Reaktionen auf Nachrichten gibt es dann nicht, und beim Ausschalten verschwinden die bisherigen Reaktionen und die Hinweise, wer beigetreten ist.',
+                  fr: 'Désactivé : seuls les organisateurs voient qui d’autre est dans le chat. Personne ne peut réagir aux messages, et la désactivation supprime les réactions et les mentions des arrivées.',
+                },
+              },
+            },
           ],
         },
       ],
@@ -802,6 +896,7 @@ export const CampScheduleEntryCollection: CollectionConfig = {
         condition: (data) => Boolean(data['furtherPage']),
       },
     },
+    ...lastConfirmationFields,
     LastEditedByUserField,
     {
       name: 'timeslotSummary',

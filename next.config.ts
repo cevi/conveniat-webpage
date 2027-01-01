@@ -1,4 +1,5 @@
 import { cachingHeaders, optimizedImageMinimumCacheTTL } from '@/cache-control';
+import { limitClientHintsToAdminPanel } from '@/client-hint-headers';
 import { deploymentId } from '@/config/deployment-id';
 import { securityHeaders } from '@/security-headers';
 import { logStartupBanner } from '@/utils/startup-banner';
@@ -189,7 +190,12 @@ const nextConfig: NextConfig = {
   ],
 };
 
-const config = withPayload(nextConfig, { devBundleServerPackages: false });
+const payloadConfig = withPayload(nextConfig, { devBundleServerPackages: false });
+
+const config: NextConfig = {
+  ...payloadConfig,
+  headers: async () => limitClientHintsToAdminPanel((await payloadConfig.headers?.()) ?? []),
+};
 
 export default process.env['POSTHOG_API_KEY']
   ? withPostHogConfig(config, {

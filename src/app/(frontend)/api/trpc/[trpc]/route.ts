@@ -3,6 +3,7 @@ import { InvariantTRPCError } from '@/trpc/error-formatter';
 import { createTRPCContext } from '@/trpc/init';
 import { EXPECTED_ERROR_CODES } from '@/trpc/middleware/tracing';
 import { appRouter } from '@/trpc/routers/_app';
+import { isFromThisSite } from '@/utils/auth-helpers';
 import { createLogger } from '@/utils/server-logger';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 
@@ -10,6 +11,13 @@ const logger = createLogger('trpc');
 
 /** What only Leitende may read, and what must be gone from a phone once they sign out. */
 const NEVER_STORED_PATHS = new Set(['schedule.getLeaderNotes', 'schedule.getLeaderNotesList']);
+
+/**
+ * Calls an open app repeats on a timer, whether or not the last one failed. While the database is
+ * down, every phone on a chat screen would write an error line every 25 s, so their server faults
+ * are logged at `debug`. The span and the duration metric still count each of them as failed.
+ */
+const PERIODIC_PATHS = new Set(['chat.onlinePing']);
 
 const handleTrpcRequest = (request: Request): Promise<Response> =>
   fetchRequestHandler({
@@ -70,7 +78,8 @@ const handleTrpcRequest = (request: Request): Promise<Response> =>
       // carries chat message bodies on other paths. The logger flattens the `Error` and the OTel
       // destination attaches the trace id of the span the procedure ran in, so the failing line
       // in Loki links straight to the trace.
-      logger.error('procedure failed', {
+      const level = path !== undefined && PERIODIC_PATHS.has(path) ? 'debug' : 'error';
+      logger[level]('procedure failed', {
         'trpc.path': path,
         'trpc.code': error.code,
         error,
@@ -78,7 +87,21 @@ const handleTrpcRequest = (request: Request): Promise<Response> =>
     },
   });
 
-const handler = async (request: Request): Promise<Response> =>
-  withEntityTag(request, await handleTrpcRequest(request));
+/**
+ * A mutation from a page of another site is refused before anything reads the session: the
+ * `SameSite=Lax` cookie also comes along from a sibling subdomain, and the fetch adapter takes a
+ * multipart form, which needs no preflight, as the input of a mutation. Our own client never gets
+ * this answer, so it carries no reason to put into words.
+ */
+const handler = async (request: Request): Promise<Response> => {
+  if (!isFromThisSite(request.headers, request.method)) {
+    logger.warn('Refused a call from a page of another site', {
+      'http.request.header.origin': request.headers.get('origin'),
+      'http.request.header.sec-fetch-site': request.headers.get('sec-fetch-site'),
+    });
+    return Response.json({}, { status: 403 });
+  }
+  return withEntityTag(request, await handleTrpcRequest(request));
+};
 
 export { handler as GET, handler as POST };

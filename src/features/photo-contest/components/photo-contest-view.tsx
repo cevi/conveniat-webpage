@@ -16,6 +16,7 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { isUnavailable, queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { userErrorMessage } from '@/utils/user-error-message';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   Camera,
   Check,
@@ -248,42 +249,6 @@ const ContestSkeleton: React.FC<{ label: string }> = ({ label }) => (
   </div>
 );
 
-/** A photo of the gallery, or its place while it loads and when it could not be loaded. */
-const ContestPhoto: React.FC<{
-  url: string;
-  alt: string;
-  locale: Locale;
-  onOpen: () => void;
-}> = ({ url, alt, locale, onOpen }) => {
-  const photo = useImageLoad(url);
-  if (photo.status === 'failed') {
-    return (
-      <ImageLoadFailed onRetry={photo.retry} locale={locale} className="aspect-[4/3] w-full" />
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={cn(
-        'bg-quiet block w-full cursor-zoom-in',
-        photo.status === 'loading' && 'motion-safe:animate-pulse',
-      )}
-    >
-      <Image
-        src={url}
-        alt={alt}
-        width={1200}
-        height={900}
-        sizes="(max-width: 768px) 100vw, 768px"
-        className="h-auto w-full object-cover"
-        onLoad={photo.handleLoad}
-        onError={photo.handleError}
-      />
-    </button>
-  );
-};
-
 /** The photo across the whole screen, on the dark backdrop of the lightbox. */
 const LightboxPhoto: React.FC<{ url: string; locale: Locale }> = ({ url, locale }) => {
   const photo = useImageLoad(url);
@@ -315,6 +280,69 @@ const LightboxPhoto: React.FC<{ url: string; locale: Locale }> = ({ url, locale 
   );
 };
 
+/**
+ * A photo of the gallery, or its place while it loads and when it could not be loaded. It opens
+ * across the whole screen, which a tap anywhere, the ✕ or Escape closes again.
+ */
+const ContestPhoto: React.FC<{ url: string; alt: string; locale: Locale }> = ({
+  url,
+  alt,
+  locale,
+}) => {
+  const photo = useImageLoad(url);
+  const [isOpen, setIsOpen] = useState(false);
+  const openerReference = useRef<HTMLButtonElement>(null);
+
+  return (
+    <DialogPrimitive.Root open={isOpen} onOpenChange={setIsOpen}>
+      {photo.status === 'failed' ? (
+        <ImageLoadFailed onRetry={photo.retry} locale={locale} className="aspect-[4/3] w-full" />
+      ) : (
+        <DialogPrimitive.Trigger
+          ref={openerReference}
+          className={cn(
+            'focus-visible:focus-ring-inset bg-quiet block w-full cursor-zoom-in',
+            photo.status === 'loading' && 'motion-safe:animate-pulse',
+          )}
+        >
+          <Image
+            src={url}
+            alt={alt}
+            width={1200}
+            height={900}
+            sizes="(max-width: 768px) 100vw, 768px"
+            className="h-auto w-full object-cover"
+            onLoad={photo.handleLoad}
+            onError={photo.handleError}
+          />
+        </DialogPrimitive.Trigger>
+      )}
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[1000] bg-gray-950/90" />
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          onClick={() => setIsOpen(false)}
+          onCloseAutoFocus={(event) => {
+            // Radix would scroll a photo that is only partly on screen into view
+            event.preventDefault();
+            openerReference.current?.focus({ preventScroll: true });
+          }}
+          className="fixed inset-0 z-[1000] flex items-center justify-center p-4 focus:outline-none"
+        >
+          <DialogPrimitive.Title className="sr-only">{alt}</DialogPrimitive.Title>
+          <LightboxPhoto url={url} locale={locale} />
+          <DialogPrimitive.Close
+            aria-label={translations.closePreview[locale]}
+            className="absolute top-[max(1rem,var(--status-bar-height))] right-4 flex size-11 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-white"
+          >
+            <X className="size-6" aria-hidden="true" />
+          </DialogPrimitive.Close>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+};
+
 interface PhotoContestViewProperties {
   initialContestSlug?: string;
 }
@@ -336,7 +364,6 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
   const isAuthenticated = authStatus === 'authenticated';
 
   const [selectedSlug, setSelectedSlug] = useState<string | undefined>(initialContestSlug);
-  const [selectedImage, setSelectedImage] = useState<string>();
   const [localOverrides, setLocalOverrides] = useState<Record<string, number>>();
 
   // A contest that is switched to ACTIVE has to appear on the next visit, even one within the
@@ -661,7 +688,6 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
                     url={image.imageUrl}
                     alt={image.title ?? t('photoAlt', { n: rank })}
                     locale={locale}
-                    onOpen={() => setSelectedImage(image.imageUrl)}
                   />
 
                   {/* The voted marker is the loudest thing on the card on purpose. */}
@@ -807,24 +833,6 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
               {isSaving ? t('saving') : t('allSaved')}
             </div>
           </div>
-        </div>
-      )}
-
-      {/* ---- Lightbox ---- */}
-      {selectedImage !== undefined && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/90 p-4"
-          onClick={() => setSelectedImage(undefined)}
-        >
-          <button
-            type="button"
-            aria-label={t('closePreview')}
-            onClick={() => setSelectedImage(undefined)}
-            className="absolute top-4 right-4 flex size-11 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
-          >
-            <X className="size-6" />
-          </button>
-          <LightboxPhoto url={selectedImage} locale={locale} />
         </div>
       )}
     </div>

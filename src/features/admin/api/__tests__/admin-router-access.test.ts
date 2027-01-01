@@ -194,6 +194,7 @@ describe('reading the emergency alerts', () => {
     ['a participant', participant],
     ['the translation team', translationTeam],
     ['the web core team', webCoreTeam],
+    ['a full admin outside the teams on duty', fullAdmin],
   ])('is refused to %s', async (_, user) => {
     await expect(callerAs(user).listAlertChats()).rejects.toMatchObject(forbidden);
     await expect(callerAs(user).getChatMessages({ chatId: ALERT_CHAT_ID })).rejects.toMatchObject(
@@ -207,7 +208,6 @@ describe('reading the emergency alerts', () => {
     ['the Einsatzzentrale', emergencyCenter],
     ['the LVZ', lvz],
     ['the Ressort Sicherheit', safetyTeam],
-    ['the full admins', fullAdmin],
   ])('is open to %s, and shows no other chat', async (_, user) => {
     const caller = callerAs(user);
     await expect(caller.listAlertChats({ includeId: PRIVATE_CHAT_ID })).resolves.toEqual([]);
@@ -264,18 +264,18 @@ describe('who raised an alert', () => {
     });
   });
 
-  it.each([
-    ['the Einsatzzentrale', emergencyCenter],
-    ['the full admins', fullAdmin],
-  ])('comes with the number to call back on for %s', async (_, user) => {
-    await expect(callerAs(user).getAlertReporter({ chatId: ALERT_CHAT_ID })).resolves.toEqual({
-      ...reporter,
-      phoneNumber: '+41795550123',
-    });
-    expect(mockPhoneNumberFindUnique).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userUuid: 'participant-1' } }),
-    );
-  });
+  it.each([['the Einsatzzentrale', emergencyCenter]])(
+    'comes with the number to call back on for %s',
+    async (_, user) => {
+      await expect(callerAs(user).getAlertReporter({ chatId: ALERT_CHAT_ID })).resolves.toEqual({
+        ...reporter,
+        phoneNumber: '+41795550123',
+      });
+      expect(mockPhoneNumberFindUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userUuid: 'participant-1' } }),
+      );
+    },
+  );
 
   it.each([
     ['the LVZ', lvz],
@@ -288,7 +288,7 @@ describe('who raised an alert', () => {
   });
 
   it('is refused to everybody else, and for any other chat', async () => {
-    for (const user of [participant, webCoreTeam]) {
+    for (const user of [participant, webCoreTeam, fullAdmin]) {
       await expect(
         callerAs(user).getAlertReporter({ chatId: ALERT_CHAT_ID }),
       ).rejects.toMatchObject(forbidden);
@@ -433,9 +433,11 @@ describe('the chat oversight of the full admins', () => {
     await expect(callerAs(fullAdmin).getChatList()).resolves.toMatchObject({ chats: [], total: 0 });
   });
 
-  it('answers not found for a chat that does not exist', async () => {
+  it('answers not found for an alert that does not exist', async () => {
     await expect(
-      callerAs(fullAdmin).getChatMessages({ chatId: '0190a5b2-0000-7000-8000-00000000ffff' }),
+      callerAs(emergencyCenter).getChatMessages({
+        chatId: '0190a5b2-0000-7000-8000-00000000ffff',
+      }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

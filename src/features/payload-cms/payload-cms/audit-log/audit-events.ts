@@ -1,5 +1,5 @@
 /** What an entry is about, the first filter of the page. */
-export const AUDIT_AREAS = ['access', 'billing', 'content', 'chat', 'mcp', 'log'] as const;
+export const AUDIT_AREAS = ['access', 'billing', 'content', 'chat', 'mcp', 'log', 'login'] as const;
 export type AuditArea = (typeof AUDIT_AREAS)[number];
 
 export const AUDIT_ACTIONS = [
@@ -19,15 +19,45 @@ export const AUDIT_ACTIONS = [
   'untrashed',
   'version-restored',
   'private-chat-opened',
+  'switched-on',
+  'switched-off',
   'guest-link-created',
   'guest-link-revoked',
   'mcp-request',
   'mcp-refused',
+  'login',
+  'login-failed',
+  'logout',
+  'session-ended',
+  'login-reported',
+  'session-revoked',
+  'admin-mode-started',
+  'admin-mode-ended',
+  'admin-mode-country-changed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-/** How the person came in; `login` is Cevi.DB changing somebody's groups at their login. */
+/**
+ * How the person came in; `login` is a login itself, or Cevi.DB changing somebody's groups at
+ * their login.
+ */
 export type AuditChannel = 'admin' | 'mcp' | 'login';
+
+/**
+ * Why admin mode ended: its own button, the logout of the app session, its time or an hour
+ * without use, a report of its login, a full admin in the list of admin sessions, or Cevi.DB no
+ * longer giving any role of the admin panel.
+ */
+export const ADMIN_SESSION_END_REASONS = [
+  'ended',
+  'logout',
+  'expired',
+  'idle',
+  'reported',
+  'revoked',
+  'role-lost',
+] as const;
+export type AdminSessionEndReason = (typeof ADMIN_SESSION_END_REASONS)[number];
 
 /** Why somebody opens a private chat they are not a member of. */
 export const PRIVATE_CHAT_REASONS = ['report', 'safety', 'technical', 'other'] as const;
@@ -64,7 +94,42 @@ export interface AuditDetails {
   mcpRequest?: string;
   /** how many MCP requests had no key or a wrong one, since the last entry about them */
   refused?: { missing: number; wrong: number };
+  /** a login, a logout or the end of a session: where it came from, see `login-origin.ts` */
+  login?: LoginDetails;
 }
+
+/**
+ * Where a login came from: the network of the IP address, its country and city, the browser's user
+ * agent and the families read from it. The one place the log keeps something about a person beyond
+ * ids, because after a stolen login it has to say from where. The full address is kept apart, for
+ * 90 days only.
+ */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- Prisma takes it as JSON only with the index signature a type has
+export type LoginDetails = {
+  browser?: string;
+  os?: string;
+  country?: string;
+  city?: string;
+  /**
+   * the network of the IP address, see `networkOf`; the full address is in `LoginAddress` for
+   * `LOGIN_ADDRESS_DAYS`
+   */
+  network?: string;
+  /** the `User-Agent` header as the browser sent it, cut to `USER_AGENT_LENGTH` */
+  userAgent?: string;
+  /** a failed login: what Auth.js called the error, and Cevi.DB's OAuth error code */
+  failure?: string;
+  oauthError?: string;
+  /**
+   * a session that ended or was ended: `refused` by Cevi.DB, `revoked` after a report, or
+   * `reused` when Cevi.DB refused a refresh token that was used up elsewhere
+   */
+  reason?: 'refused' | 'revoked' | 'reused';
+  /** a login of somebody watched for logins: whether it came from a device or place not seen */
+  isNew?: boolean;
+  /** the end of admin mode: why, see `ADMIN_SESSION_END_REASONS` */
+  adminModeEnd?: AdminSessionEndReason;
+};
 
 export interface AuditActor {
   actorId: string | null;
@@ -88,6 +153,9 @@ export const CHAT_ENTITY = 'chats';
 
 /** The entity of an MCP request that is about no collection, such as listing the tools. */
 export const MCP_ENTITY = 'mcp';
+
+/** The entity of a login and of everything else about a session; the target is its `session_id`. */
+export const SESSION_ENTITY = 'sessions';
 
 /** The entity the audit log's own entries are about. */
 export const AUDIT_LOG_ENTITY = 'audit-log';

@@ -49,12 +49,13 @@ export interface EntryCancellation {
 }
 
 /** What a push about an entry can say, besides reminding of it. */
-export type EntryChange = 'moved' | 'cancelled' | 'reinstated';
+export type EntryChange = 'moved' | 'cancelled' | 'reinstated' | 'relocated';
 
 const TEXT_OF = {
   moved: reminderLabels.pushMoved,
   cancelled: reminderLabels.pushCancelled,
   reinstated: reminderLabels.pushReinstated,
+  relocated: reminderLabels.pushRelocated,
 } as const satisfies Record<EntryChange, StaticTranslationString>;
 
 /**
@@ -123,6 +124,23 @@ export const previewEntryMove = async (
   };
 };
 
+/** Whom a new place of a stored entry would be news to; nobody once it has started. */
+export const previewEntryRelocation = async (
+  entry: Pick<RemindableEntry, 'id' | 'type'>,
+  now: Date = new Date(),
+): Promise<Pick<EntryMove, 'affected' | 'reached'>> => {
+  const stored = await findEntry(entry);
+  const start = stored?.start;
+  if (start === undefined || start <= now || stored?.isCancelled === true) {
+    return { affected: 0, reached: 0 };
+  }
+  const recipientUserIds = await findAffectedUserIds(entry);
+  return {
+    affected: recipientUserIds.length,
+    reached: await countPushRecipients({ ...PUSH, recipientUserIds }),
+  };
+};
+
 /** What cancelling a stored entry, or taking that back, would mean. `undefined` when it is gone. */
 export const previewEntryCancellation = async (
   { id, type }: Pick<RemindableEntry, 'id' | 'type'>,
@@ -148,8 +166,8 @@ export const previewEntryCancellation = async (
 };
 
 /**
- * Tells everybody with a reminder for an entry, or enrolled in it, that it was moved, cancelled
- * or takes place after all. Only ever called because an editor chose to: changing an entry
+ * Tells everybody with a reminder for an entry, or enrolled in it, that it was moved, cancelled,
+ * takes place after all or elsewhere. Only ever called because an editor or an organiser chose to: changing an entry
  * sends nothing by itself.
  *
  * @returns how many people get the push; 0 once the entry has started or is gone, and when what

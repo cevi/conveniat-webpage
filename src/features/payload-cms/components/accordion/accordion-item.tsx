@@ -37,10 +37,9 @@ const AccordionItem: React.FC<AccordionItemProperties> = ({
               'has-[>button:focus-visible]:border-quiet rounded-[14px] border-2 border-gray-200 shadow-xs',
               'transition-transform duration-300',
               isNested === true ? 'bg-gray-50' : 'bg-white',
-              {
-                'hover:scale-[1.01]': !isExpanded,
-                'scale-100': isExpanded,
-              },
+              // an open card has no scale, not even 100%: that is a stacking context of its own, and
+              // the next open card would cover a dropdown menu that reaches over it
+              { 'hover:scale-[1.01]': !isExpanded },
             ],
       )}
     >
@@ -65,8 +64,9 @@ const AccordionItem: React.FC<AccordionItemProperties> = ({
       <div
         id={`content-${blockId}`}
         className={cn(
-          'overflow-hidden transition-transform duration-300 ease-in-out',
-          isExpanded ? 'opacity-100' : 'max-h-0 opacity-0',
+          'transition-transform duration-300 ease-in-out',
+          // open, the menu of a dropdown near the end of a form may reach past the card
+          isExpanded ? 'overflow-x-clip opacity-100' : 'max-h-0 overflow-hidden opacity-0',
         )}
       >
         <div

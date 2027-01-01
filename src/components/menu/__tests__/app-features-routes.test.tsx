@@ -24,12 +24,15 @@ jest.mock('@/features/payload-cms/api/cached-globals', () => ({
 jest.mock('@/components/menu/app-feature-menu-item', () => ({
   AppFeatureMenuItem: ({ href }: { href: string }): React.JSX.Element => <a href={href}>{href}</a>,
 }));
-// these two ask the server whether to show themselves; their own tests cover their links
+// these ask the server whether to show themselves; their own tests cover their links
 jest.mock('@/components/menu/story-menu-items', () => ({
   StoryMenuItems: (): undefined => undefined,
 }));
 jest.mock('@/components/menu/wristbands-menu-item', () => ({
   WristbandsMenuItem: (): undefined => undefined,
+}));
+jest.mock('@/components/menu/einsatzzentrale-menu-item', () => ({
+  EinsatzzentraleMenuItem: (): undefined => undefined,
 }));
 
 const APP_PAGES = path.join(process.cwd(), 'src/app/(frontend)/[locale]/[design]/(app-pages)');

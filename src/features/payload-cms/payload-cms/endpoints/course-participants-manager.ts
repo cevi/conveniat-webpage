@@ -2,9 +2,10 @@ import {
   canManageCourseEnrolments,
   courseCollectionOf,
 } from '@/features/payload-cms/payload-cms/endpoints/course-access';
-import { isOverlapping } from '@/features/schedule/utils/time-utils';
+import { syncCourseChatInTransaction } from '@/features/payload-cms/payload-cms/utils/sync-course-chat';
+import { findTimeConflict } from '@/features/schedule/api/find-time-conflict';
 import prisma from '@/lib/db/prisma';
-import { isCancelled, TAKES_PLACE } from '@/utils/cancelled-entry';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type { PayloadHandler } from 'payload';
 
@@ -14,6 +15,31 @@ export type EnrolmentRefusal = 'cancelled' | 'full' | 'shift_conflict' | 'progra
 /** @param conflict the title of the entry the person is already enrolled in at that time */
 const refuseEnrolment = (reason: EnrolmentRefusal, conflict?: string): Response =>
   Response.json({ reason, conflict }, { status: 400 });
+
+/** Brings the group chat of a Programmblock in line; a Schichtleitung opens theirs by hand. */
+const syncChatOf = async (
+  request: Parameters<PayloadHandler>[0],
+  courseId: string,
+  courseType: 'SHIFT' | 'PROGRAM',
+): Promise<void> => {
+  if (courseType === 'SHIFT') return;
+  try {
+    const entry = await request.payload.findByID({
+      collection: 'camp-schedule-entry',
+      id: courseId,
+      depth: 0,
+      locale: 'de',
+    });
+    await syncCourseChatInTransaction(entry);
+  } catch (error) {
+    // the enrolment itself is saved, and the next one or the next save of the block catches up
+    request.payload.logger.error({
+      err: error,
+      msg: 'Failed to sync the group chat with a changed enrolment',
+      'course.id': courseId,
+    });
+  }
+};
 
 /** Enrols a person in a Schichteinsatz or Programmblock by hand, or takes them out again. */
 export const handleParticipantMutation: PayloadHandler = async (request) => {
@@ -85,10 +111,19 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
         return refuseEnrolment('cancelled');
       }
 
+      const timeConflict = await findTimeConflict({
+        prisma,
+        payload: request.payload,
+        userId,
+        timeslot: course.timeslot,
+        ignoredIds: [courseId],
+        locale: 'de',
+      });
+
       // The tRPC enrolment takes the same lock (`enrollInCourse`, `enrollInShift`), so a
       // participant enrolling in the app and an admin adding someone cannot both take the last
       // place. Held until the upsert commits.
-      return await prisma.$transaction(async (tx) => {
+      const response = await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${courseId}))`;
 
         // Check max capacity
@@ -103,70 +138,11 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
           return refuseEnrolment('full');
         }
 
-        // Check time overlap
-        const userEnrollments = await tx.enrollment.findMany({
-          where: { userId, courseId: { not: courseId } },
-        });
-
-        if (userEnrollments.length > 0) {
-          const activeShifts = userEnrollments.filter(
-            (enrollment) => enrollment.courseType === 'SHIFT',
+        if (timeConflict) {
+          return refuseEnrolment(
+            timeConflict.kind === 'shift' ? 'shift_conflict' : 'programme_conflict',
+            timeConflict.title,
           );
-          const activePrograms = userEnrollments.filter(
-            (enrollment) => enrollment.courseType === 'PROGRAM',
-          );
-
-          if (activeShifts.length > 0) {
-            const otherShifts = await request.payload.find({
-              collection: 'helper-shifts',
-              where: {
-                id: { in: activeShifts.map((enrollment) => enrollment.courseId) },
-                ...TAKES_PLACE,
-              },
-              pagination: false,
-              depth: 0,
-              select: { timeslot: true, title: true },
-            });
-
-            for (const other of otherShifts.docs) {
-              if (
-                isOverlapping(
-                  String(course.timeslot.time),
-                  String(course.timeslot.date),
-                  String(other.timeslot.time),
-                  String(other.timeslot.date),
-                )
-              ) {
-                return refuseEnrolment('shift_conflict', other.title);
-              }
-            }
-          }
-
-          if (activePrograms.length > 0) {
-            const otherPrograms = await request.payload.find({
-              collection: 'camp-schedule-entry',
-              where: {
-                id: { in: activePrograms.map((enrollment) => enrollment.courseId) },
-                ...TAKES_PLACE,
-              },
-              pagination: false,
-              depth: 0,
-              select: { timeslot: true, title: true },
-            });
-
-            for (const other of otherPrograms.docs) {
-              if (
-                isOverlapping(
-                  String(course.timeslot.time),
-                  String(course.timeslot.date),
-                  String(other.timeslot.time),
-                  String(other.timeslot.date),
-                )
-              ) {
-                return refuseEnrolment('programme_conflict', other.title);
-              }
-            }
-          }
         }
 
         // a shift counts for the person's Hof when they are in exactly one; nobody asked a person
@@ -196,6 +172,8 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
 
         return Response.json({ success: true });
       });
+      if (response.ok) await syncChatOf(request, courseId, courseType);
+      return response;
     }
 
     if (method === 'DELETE') {
@@ -212,6 +190,7 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
           courseType,
         },
       });
+      await syncChatOf(request, courseId, courseType);
 
       return Response.json({ success: true });
     }

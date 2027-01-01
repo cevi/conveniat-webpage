@@ -20,6 +20,20 @@ COPY patches ./patches
 RUN corepack enable pnpm && pnpm install --frozen-lockfile
 
 
+# DB-IP's IP to Country Lite, which names the country of a login in the audit log. CC BY 4.0, a new
+# file every month: each build takes the current one, or last month's early on the first. A build
+# without it still succeeds, and logins are then from an unknown place. GEOIP_FETCH_ID differs per
+# CI run, so the layer cache never keeps an old file or a failed download beyond one build.
+FROM base AS geoip
+ARG GEOIP_FETCH_ID=local
+RUN echo "GeoIP fetch ${GEOIP_FETCH_ID}" && apk add --no-cache curl && mkdir /geoip && \
+  for month in "$(date -u +%Y-%m)" "$(date -u -d "@$(($(date -u +%s) - 15 * 86400))" +%Y-%m)"; do \
+  curl -fsSL --max-time 120 "https://download.db-ip.com/free/dbip-country-lite-${month}.mmdb.gz" \
+  | gunzip > /geoip/dbip-country-lite.mmdb && break; \
+  done; \
+  [ -s /geoip/dbip-country-lite.mmdb ] || rm -f /geoip/dbip-country-lite.mmdb
+
+
 # Rebuild the source code only when needed. Building on top of deps rather than copying its
 # node_modules over saves a copy of the whole tree, which is several hundred thousand files.
 FROM deps AS builder
@@ -55,6 +69,11 @@ ARG NEXT_PUBLIC_APP_STORE_URL=https://apps.apple.com/ch/app/conveniat-27/id68173
 ENV NEXT_PUBLIC_APP_STORE_URL=${NEXT_PUBLIC_APP_STORE_URL}
 ARG NEXT_PUBLIC_PLAY_STORE_URL=https://play.google.com/store/apps/details?id=ch.cevi.conveniat27.conveniat27app
 ENV NEXT_PUBLIC_PLAY_STORE_URL=${NEXT_PUBLIC_PLAY_STORE_URL}
+
+# The number of the Einsatzzentrale for a phone that never loaded the alert settings of the CMS.
+# Inlined at build time, also into the service worker. Unset means such a phone shows 112.
+ARG NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER
+ENV NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER=${NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER}
 
 # The website's menu, `top-nav` or `side-nav`. Prerendered into every page's shell, so it is a
 # build value. Unset means `top-nav`; konekta passes `side-nav`.
@@ -117,6 +136,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # copy the fallback cache containing pre-build / static assets
 COPY --from=builder --chown=nextjs:nodejs /app/.next/cache/fs-fallback ./.next/cache/fs-fallback
 
+COPY --from=geoip --chown=nextjs:nodejs /geoip ./geoip
 COPY --chown=nextjs:nodejs docker/entrypoint.sh ./entrypoint.sh
 
 USER nextjs

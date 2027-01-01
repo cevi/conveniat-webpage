@@ -15,7 +15,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 /**
  * Turns a message into its deleted form in every cache that holds it: the conversation or
  * the thread it is in, the conversation once more for quotes of it, the single message read
- * by a thread root or a quote, the chat details and the preview in the chat lists. Applying it
+ * by a thread root or a quote, the chat details and the preview in the chat lists. A forum post
+ * is asked for again when one of its comments goes, as that may have been its answer. Applying it
  * twice changes nothing, since the sender hears their own deletion on the stream as well.
  */
 export const applyMessageDeletion = (
@@ -45,6 +46,12 @@ export const applyMessageDeletion = (
   queryClient.setQueryData(trpc.chat.getMessage.queryKey({ messageId }), (old) =>
     old === undefined ? old : asDeletedMessage(old, deletedAt),
   );
+
+  if (parentId !== undefined) {
+    queryClient
+      .invalidateQueries(trpc.forum.getForumPost.queryFilter({ postId: parentId }))
+      .catch(console.error);
+  }
 
   queryClient.setQueryData(trpc.chat.chatDetails.queryKey({ chatId }), (old) => {
     if (!old) return old;

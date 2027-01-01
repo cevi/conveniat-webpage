@@ -1,7 +1,10 @@
 import { toRoleTarget } from '@/features/payload-cms/payload-cms/access-rules/access-grants';
 import { ROLE_LABELS } from '@/features/payload-cms/payload-cms/access-rules/role-labels';
 import { isRole, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
-import type { AuditDetails } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import type {
+  AuditDetails,
+  LoginDetails,
+} from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
   AUDIT_ACTIONS,
   AUDIT_AREAS,
@@ -9,17 +12,21 @@ import {
   CHAT_ENTITY,
   MCP_ENTITY,
   PRIVATE_CHAT_REASONS,
+  SESSION_ENTITY,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
   actionLabels,
+  adminModeEndLabels,
   areaLabels,
   channelLabels,
   operationLabels,
   privateChatReasonLabels,
   auditLogTexts as texts,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
+import { FEATURE_FLAGS_ENTITY } from '@/features/payload-cms/payload-cms/audit-log/record-feature-flags';
 import type { ProtocolEntry } from '@/features/payload-cms/payload-cms/components/protocol/protocol-table';
 import { formatProtocolTime } from '@/features/payload-cms/payload-cms/components/protocol/protocol-texts';
+import { findFeatureFlagSwitch } from '@/features/payload-cms/payload-cms/feature-flags/feature-flag-switches';
 import { ACCESS_LEVELS } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type { AdminEntity } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import {
@@ -54,6 +61,8 @@ export interface DescriptionContext {
   entities: readonly Pick<AdminEntity, 'type' | 'slug' | 'label'>[];
   /** see `findTargetUserNames` */
   userNames: ReadonlyMap<string, string>;
+  /** the full IP addresses of login entries that still have one, see `findLoginAddresses` */
+  loginAddresses: ReadonlyMap<string, string>;
   adminRoute: string;
   locale: Locale;
 }
@@ -72,6 +81,7 @@ const entityLabel = (entity: string, { entities, locale }: DescriptionContext): 
   if (entity === AUDIT_LOG_ENTITY) return texts.title[locale];
   if (entity === CHAT_ENTITY) return texts.chat[locale];
   if (entity === MCP_ENTITY) return texts.mcpServer[locale];
+  if (entity === SESSION_ENTITY) return texts.session[locale];
   return (
     entities.find((candidate) => `${candidate.type}/${candidate.slug}` === entity)?.label ?? entity
   );
@@ -93,9 +103,33 @@ const describeRight = (
     : `${label}: ${levelName(from, locale)} → ${given}`;
 };
 
+/** A login in one line: the device, then the place, like `Firefox / Windows · Zürich, Schweiz`. */
+const describeLogin = ({ browser, os, city, country }: LoginDetails, locale: Locale): string => {
+  const device = [browser, os]
+    .flatMap((family) => {
+      if (family === undefined) return [];
+      return family === 'other' ? [texts.unknownFamily[locale]] : [family];
+    })
+    .join(' / ');
+  const countryName =
+    country === undefined
+      ? undefined
+      : (new Intl.DisplayNames([locale], { type: 'region' }).of(country) ?? country);
+  const place = [city, countryName].filter((part) => part !== undefined).join(', ');
+  return [device, place === '' ? texts.unknownPlace[locale] : place]
+    .filter((part) => part !== '')
+    .join(' · ');
+};
+
 const summarise = (action: string, details: AuditDetails, context: DescriptionContext): string => {
   const { locale } = context;
+  if (details.login?.browser !== undefined) {
+    return describeLogin(details.login, locale);
+  }
   if (details.right !== undefined) return describeRight(action, details, context);
+  if (action === 'admin-mode-country-changed') {
+    return `${details.from ?? texts.unknownPlace[locale]} → ${details.to ?? texts.unknownPlace[locale]}`;
+  }
   if (details.operation !== undefined) {
     return operationLabels[details.operation]?.[locale] ?? details.operation;
   }
@@ -105,7 +139,24 @@ const summarise = (action: string, details: AuditDetails, context: DescriptionCo
   return details.count === undefined ? '' : `${details.count} ${texts.entries[locale]}`;
 };
 
-const listDetails = (action: string, details: AuditDetails, locale: Locale): string[] => {
+const endedLabels = {
+  refused: texts.endedByCeviDb,
+  revoked: texts.endedByReport,
+  reused: texts.endedByReuse,
+};
+
+const listDetails = (
+  action: string,
+  details: AuditDetails,
+  locale: Locale,
+  ip: string | undefined,
+): string[] => {
+  const { login = {} } = details;
+  const flags = [
+    ...(login.isNew === true ? [texts.newDevice[locale]] : []),
+    ...(login.reason === undefined ? [] : [endedLabels[login.reason][locale]]),
+    ...(login.adminModeEnd === undefined ? [] : [adminModeEndLabels[login.adminModeEnd][locale]]),
+  ];
   const lines: [string, readonly (string | number)[] | undefined][] = [
     [(action === 'listed' ? texts.filteredBy : texts.fields)[locale], details.fields],
     [texts.groupsAdded[locale], details.groupsAdded],
@@ -124,10 +175,19 @@ const listDetails = (action: string, details: AuditDetails, locale: Locale): str
       details.refused === undefined ? undefined : [details.refused.missing],
     ],
     [texts.mcpRequest[locale], details.mcpRequest === undefined ? undefined : [details.mcpRequest]],
+    [texts.failure[locale], login.failure === undefined ? undefined : [login.failure]],
+    [texts.cevidbError[locale], login.oauthError === undefined ? undefined : [login.oauthError]],
+    ip === undefined
+      ? [texts.network[locale], login.network === undefined ? undefined : [login.network]]
+      : [texts.address[locale], [ip]],
+    [texts.userAgent[locale], login.userAgent === undefined ? undefined : [login.userAgent]],
   ];
-  return lines.flatMap(([label, values]) =>
-    values === undefined || values.length === 0 ? [] : [`${label}: ${values.join(', ')}`],
-  );
+  return [
+    ...flags,
+    ...lines.flatMap(([label, values]) =>
+      values === undefined || values.length === 0 ? [] : [`${label}: ${values.join(', ')}`],
+    ),
+  ];
 };
 
 const hrefOf = (
@@ -163,6 +223,10 @@ export const describeAuditEvent = (
     event.entity === 'collections/users' && event.targetId !== null
       ? userNames.get(event.targetId)
       : undefined;
+  const flagName =
+    event.entity === FEATURE_FLAGS_ENTITY && event.targetId !== null
+      ? findFeatureFlagSwitch(event.targetId)?.label[locale]
+      : undefined;
   const href = hrefOf(event, context);
   return {
     id: event.id,
@@ -177,9 +241,9 @@ export const describeAuditEvent = (
     action: action === undefined ? event.action : actionLabels[action][locale],
     hasFailed: event.outcome === 'failed',
     summary: summarise(event.action, details, context),
-    details: listDetails(event.action, details, locale),
+    details: listDetails(event.action, details, locale, context.loginAddresses.get(event.id)),
     entity: entityLabel(event.entity, context),
-    target: event.targetName ?? userName ?? event.targetId ?? '',
+    target: event.targetName ?? userName ?? flagName ?? event.targetId ?? '',
     ...(href === undefined ? {} : { href }),
   };
 };

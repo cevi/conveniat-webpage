@@ -42,23 +42,6 @@ export type AccessGrantRefusal = 'forbidden' | 'invalid' | 'unknown_group';
 const refuse = (reason: AccessGrantRefusal, status: number): Response =>
   Response.json({ reason }, { status });
 
-/**
- * Whether a request comes from a page of this site. The login cookie alone does not tell: a
- * browser also sends it along for a page on another subdomain.
- */
-const isFromThisSite = (request: PayloadRequest): boolean => {
-  const origin = request.headers.get('origin');
-  if (origin === new URL(environmentVariables.APP_HOST_URL).origin) return true;
-  request.payload.logger.warn(
-    { 'http.request.header.origin': origin },
-    'Refused to change access rights for a page of another site',
-  );
-  return false;
-};
-
-/** Our own page never gets this answer, so it carries no reason to put into words. */
-const refuseOtherSite = (): Response => Response.json({}, { status: 403 });
-
 const groupIdSchema = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
 const giveSchema = z.object({
@@ -234,7 +217,6 @@ export const findGrantGroupHandler: PayloadHandler = async (request) => {
 export const giveAccessGrantsHandler: PayloadHandler = async (request) => {
   const { payload, user } = request;
   if (!isFullAdmin({ req: request }) || !user) return refuse('forbidden', 403);
-  if (!isFromThisSite(request)) return refuseOtherSite();
   const body: unknown = await request.json?.().catch(() => {});
   const parsed = giveSchema.safeParse(body);
   if (!parsed.success) return refuse('invalid', 400);
@@ -295,7 +277,6 @@ export const giveAccessGrantsHandler: PayloadHandler = async (request) => {
 export const removeAccessGrantHandler: PayloadHandler = async (request) => {
   const { payload } = request;
   if (!isFullAdmin({ req: request })) return refuse('forbidden', 403);
-  if (!isFromThisSite(request)) return refuseOtherSite();
   const id = request.routeParams?.['id'];
   if (typeof id !== 'string') return refuse('invalid', 400);
 

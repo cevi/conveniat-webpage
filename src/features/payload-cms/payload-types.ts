@@ -150,7 +150,7 @@ export interface Config {
       submissions: 'form-submissions';
     };
     'payload-folders': {
-      documentsAndFolders: 'payload-folders' | 'documents';
+      documentsAndFolders: 'payload-folders' | 'images' | 'documents';
     };
   };
   collectionsSelect: {
@@ -233,7 +233,6 @@ export interface Config {
     'app-landing-page': AppLandingPage;
     'image-submission': ImageSubmission;
     'forum-intro': ForumIntro;
-    'alert-management': AlertManagement;
     alert_settings: AlertSetting;
     'all-chats-management': AllChatsManagement;
     'campsite-presence': CampsitePresence;
@@ -255,7 +254,6 @@ export interface Config {
     'app-landing-page': AppLandingPageSelect<false> | AppLandingPageSelect<true>;
     'image-submission': ImageSubmissionSelect<false> | ImageSubmissionSelect<true>;
     'forum-intro': ForumIntroSelect<false> | ForumIntroSelect<true>;
-    'alert-management': AlertManagementSelect<false> | AlertManagementSelect<true>;
     alert_settings: AlertSettingsSelect<false> | AlertSettingsSelect<true>;
     'all-chats-management': AllChatsManagementSelect<false> | AllChatsManagementSelect<true>;
     'campsite-presence': CampsitePresenceSelect<false> | CampsitePresenceSelect<true>;
@@ -835,7 +833,7 @@ export interface CampMapAnnotation {
    */
   isInteractive?: boolean | null;
   /**
-   * If checked, this annotation will not be shown on the main map, but can still be linked to from schedules.
+   * If checked, this annotation will not be shown on the main map, but programme blocks and shifts can still link to it.
    */
   hiddenOnDefaultMap?: boolean | null;
   /**
@@ -962,6 +960,7 @@ export interface Image {
   internalDescription?: string | null;
   lastEditedByUser?: (string | null) | User;
   _objectKey?: string | null;
+  folder?: (string | null) | FolderInterface;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -991,6 +990,106 @@ export interface Image {
       filename?: string | null;
     };
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payload-folders".
+ */
+export interface FolderInterface {
+  id: string;
+  name: string;
+  folder?: (string | null) | FolderInterface;
+  documentsAndFolders?: {
+    docs?: (
+      | {
+          relationTo?: 'payload-folders';
+          value: string | FolderInterface;
+        }
+      | {
+          relationTo?: 'images';
+          value: string | Image;
+        }
+      | {
+          relationTo?: 'documents';
+          value: string | Document;
+        }
+    )[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  folderType?: ('images' | 'documents')[] | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "documents".
+ */
+export interface Document {
+  id: string;
+  /**
+   * Shown to visitors instead of the file name. Leave empty to show the file name.
+   */
+  title?: string | null;
+  /**
+   * Example: for the newsletter
+   */
+  internalDescription?: string | null;
+  pdfThumbnailUrl?: string | null;
+  pdfPages?:
+    | {
+        text?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  pdfPagesSource?: string | null;
+  permissions?: (string | null) | Permission;
+  lastEditedByUser?: (string | null) | User;
+  _objectKey?: string | null;
+  folder?: (string | null) | FolderInterface;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "permissions".
+ */
+export interface Permission {
+  id: string;
+  /**
+   * The name of the permission.
+   */
+  permissionName: string;
+  /**
+   * List of Groups in Cevi.DB for this permission. Disables the special permissions section.
+   */
+  permissions?:
+    | {
+        group_id: number;
+        note?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * These permissions are special and disable group checking for Cevi.DB groups.
+   */
+  special_permissions?: {
+    public?: boolean | null;
+    logged_in?: boolean | null;
+  };
+  lastEditedByUser?: (string | null) | User;
+  updatedAt: string;
+  createdAt: string;
+  deletedAt?: string | null;
 }
 /**
  * Functions in the camp organisation, synced every night from the leaders of the Cevi.DB groups. Set the label and the order here; who holds a function is changed in Cevi.DB.
@@ -1033,38 +1132,6 @@ export interface PresenceLog {
   timestamp: string;
   updatedAt: string;
   createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "permissions".
- */
-export interface Permission {
-  id: string;
-  /**
-   * The name of the permission.
-   */
-  permissionName: string;
-  /**
-   * List of Groups in Cevi.DB for this permission. Disables the special permissions section.
-   */
-  permissions?:
-    | {
-        group_id: number;
-        note?: string | null;
-        id?: string | null;
-      }[]
-    | null;
-  /**
-   * These permissions are special and disable group checking for Cevi.DB groups.
-   */
-  special_permissions?: {
-    public?: boolean | null;
-    logged_in?: boolean | null;
-  };
-  lastEditedByUser?: (string | null) | User;
-  updatedAt: string;
-  createdAt: string;
-  deletedAt?: string | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1191,75 +1258,12 @@ export interface MediaTextBlock {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "documents".
- */
-export interface Document {
-  id: string;
-  /**
-   * Shown to visitors instead of the file name. Leave empty to show the file name.
-   */
-  title?: string | null;
-  /**
-   * Example: for the newsletter
-   */
-  internalDescription?: string | null;
-  pdfThumbnailUrl?: string | null;
-  pdfPages?:
-    | {
-        text?: string | null;
-        id?: string | null;
-      }[]
-    | null;
-  pdfPagesSource?: string | null;
-  permissions?: (string | null) | Permission;
-  lastEditedByUser?: (string | null) | User;
-  _objectKey?: string | null;
-  folder?: (string | null) | FolderInterface;
-  updatedAt: string;
-  createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "payload-folders".
- */
-export interface FolderInterface {
-  id: string;
-  name: string;
-  folder?: (string | null) | FolderInterface;
-  documentsAndFolders?: {
-    docs?: (
-      | {
-          relationTo?: 'payload-folders';
-          value: string | FolderInterface;
-        }
-      | {
-          relationTo?: 'documents';
-          value: string | Document;
-        }
-    )[];
-    hasNextPage?: boolean;
-    totalDocs?: number;
-  };
-  folderType?: 'documents'[] | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "camp-schedule-entry".
  */
 export interface CampScheduleEntry {
   id: string;
   cancelledAt?: string | null;
+  confirmationStatus?: ('provisional' | 'confirmed') | null;
   /**
    * The title of the entry.
    */
@@ -1361,6 +1365,14 @@ export interface CampScheduleEntry {
   participants_min?: number | null;
   participants_max?: number | null;
   /**
+   * The app opens the chat as soon as the block has an organiser, and adds whoever enrols. "No group chat" closes an existing chat; nothing in it is lost.
+   */
+  group_chat?: ('none' | 'organisers' | 'everyone') | null;
+  /**
+   * Off: only the organisers see who else is in the chat. Nobody can react to messages, and turning it off removes the reactions and the notes about who joined.
+   */
+  group_chat_members_visible?: boolean | null;
+  /**
    * Location of the Schedule Entry
    */
   location: string | CampMapAnnotation;
@@ -1378,6 +1390,17 @@ export interface CampScheduleEntry {
    */
   furtherPage?: (string | null) | GenericPage;
   furtherPageLabel?: string | null;
+  confirmedAt?: string | null;
+  confirmedBy?: (string | null) | User;
+  confirmedValues?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   lastEditedByUser?: (string | null) | User;
   updatedAt: string;
   createdAt: string;
@@ -7967,6 +7990,7 @@ export interface ImagesSelect<T extends boolean = true> {
   internalDescription?: T;
   lastEditedByUser?: T;
   _objectKey?: T;
+  folder?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -8362,6 +8386,7 @@ export interface CampCategoriesSelect<T extends boolean = true> {
  */
 export interface CampScheduleEntrySelect<T extends boolean = true> {
   cancelledAt?: T;
+  confirmationStatus?: T;
   title?: T;
   kind?: T;
   form?: T;
@@ -8408,12 +8433,17 @@ export interface CampScheduleEntrySelect<T extends boolean = true> {
   hide_participant_list?: T;
   participants_min?: T;
   participants_max?: T;
+  group_chat?: T;
+  group_chat_members_visible?: T;
   location?: T;
   quartiere?: T;
   organiser?: T;
   category?: T;
   furtherPage?: T;
   furtherPageLabel?: T;
+  confirmedAt?: T;
+  confirmedBy?: T;
+  confirmedValues?: T;
   lastEditedByUser?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -11056,16 +11086,6 @@ export interface ForumIntro {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "alert-management".
- */
-export interface AlertManagement {
-  id: string;
-  dummy?: string | null;
-  updatedAt?: string | null;
-  createdAt?: string | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "alert_settings".
  */
 export interface AlertSetting {
@@ -11158,65 +11178,20 @@ export interface PWA {
  */
 export interface AppFeatureFlag {
   id: string;
-  /**
-   * Toggles the ability for users to send messages globally.
-   */
   globalMessagingEnabled?: boolean | null;
-  /**
-   * Toggles the ability for users to create new chats (1-on-1 and Group). Emergency chats are excluded.
-   */
   createChatsEnabled?: boolean | null;
-  /**
-   * When on, the contact list for new chats shows only the people in the own address book, that is whose chat QR code or wristband was scanned (or who scanned one’s own), and the groups switched on below. The helper pool also sees everyone enrolled in a shift. Nobody is removed from an existing chat. When off, it shows everyone.
-   */
   restrictContactList?: boolean | null;
-  /**
-   * Everyone registered at a Hof the user is registered at.
-   */
   contactListIncludesHof?: boolean | null;
-  /**
-   * Everyone holding one of the functions listed under "Funktionen und Adressbuch", e.g. in the Kernteam or a Ressort.
-   */
   contactListIncludesFunktionen?: boolean | null;
-  /**
-   * The AVP (Abteilungsverantwortliche Person) of each Hof, also for people from other Höfe.
-   */
   contactListIncludesAvp?: boolean | null;
-  /**
-   * Hides the Hof and Quartier sections in the app. This is used for testing purposes.
-   */
   hideHofAndQuartier?: boolean | null;
-  /**
-   * Toggles visibility of the Helper Shifts (Schichteinsätze) menu item in the app.
-   */
   helperShiftsEnabled?: boolean | null;
-  /**
-   * Toggles hiding full helper slots for users who are not enrolled in them.
-   */
   hideFullHelperShifts?: boolean | null;
-  /**
-   * Toggles visibility of the Image Upload menu item in the app.
-   */
   imageUploadEnabled?: boolean | null;
-  /**
-   * Toggles visibility of the Photo Contest menu item in the app.
-   */
   photoContestEnabled?: boolean | null;
-  /**
-   * Toggles visibility of the Reservations menu item in the app.
-   */
   reservationsEnabled?: boolean | null;
-  /**
-   * Toggles visibility of the conveniat27 Forum menu item in the app.
-   */
   forumEnabled?: boolean | null;
-  /**
-   * Against spam, for every topic at once. While on, a new forum post is seen only by its author and the moderators (the Kernteam of its topic and the piket on duty) until one of them approves it. Posts by the Kernteam need no approval, comments are never held back. A single topic is switched in its settings under Forum Topics.
-   */
   forumModerationRequired?: boolean | null;
-  /**
-   * A prototype: two people can call each other from their one-to-one chat.
-   */
   voiceCallsEnabled?: boolean | null;
   updatedAt?: string | null;
   createdAt?: string | null;
@@ -11627,9 +11602,6 @@ export interface VisitDaySetting {
  */
 export interface RegistrationManagement {
   id: string;
-  /**
-   * Session cookie of a signed-in Cevi.DB browser. Highly sensitive, write-only: the value is never shown after saving. Sign in with "Remember me" ticked and paste the whole Cookie header, including remember_person_token. The app uses the session every ten minutes to keep it alive, but signing out of Cevi.DB in that browser ends it for good. Leave empty to keep the current value. Type "CLEAR" to delete the cookie.
-   */
   browserCookie?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
@@ -12026,16 +11998,6 @@ export interface ForumIntroSelect<T extends boolean = true> {
         text?: T;
         id?: T;
       };
-  updatedAt?: T;
-  createdAt?: T;
-  globalType?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "alert-management_select".
- */
-export interface AlertManagementSelect<T extends boolean = true> {
-  dummy?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

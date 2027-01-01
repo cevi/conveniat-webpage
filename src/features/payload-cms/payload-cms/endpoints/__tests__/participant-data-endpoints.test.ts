@@ -23,6 +23,8 @@ const mockEnrollment = {
   upsert: jest.fn(),
   deleteMany: jest.fn(),
 };
+/** How often MongoDB had been asked when the transaction opened, and when it ended. */
+const mockAsked = { find: jest.fn(), atStart: -1, atEnd: -1 };
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {
@@ -31,12 +33,16 @@ jest.mock('@/lib/db/prisma', () => ({
       return mockEnrollment;
     },
     user: { upsert: jest.fn() },
-    $transaction: (run: (tx: unknown) => unknown): unknown =>
-      run({
+    $transaction: async (run: (tx: unknown) => unknown): Promise<unknown> => {
+      mockAsked.atStart = mockAsked.find.mock.calls.length;
+      const result = await run({
         enrollment: mockEnrollment,
         user: { findUnique: jest.fn().mockResolvedValue({ hofIds: [] }) },
         $executeRaw: jest.fn(),
-      }),
+      });
+      mockAsked.atEnd = mockAsked.find.mock.calls.length;
+      return result;
+    },
   },
 }));
 
@@ -158,10 +164,10 @@ const sectionWith = (blockType: string): unknown => ({
   },
 });
 
-/** What the export answers a full admin for a course with one enrolled person. */
+/** What the export answers the Helferpool for a course with one enrolled person. */
 const readEnrolled = async (format: string): Promise<string> => {
   const { request, find } = createRequest({
-    groupId: FULL_ADMIN,
+    groupId: HELPER_POOL,
     url: `http://localhost/api/helper-shifts/c1/participants-export?format=${format}`,
     id: 'c1',
   });
@@ -192,11 +198,12 @@ const enrolByHand = async ({
   otherEnrolment?: { courseType: 'SHIFT' | 'PROGRAM'; time: string };
 }): Promise<Response> => {
   const { request, find, findByID } = createRequest({
-    groupId: FULL_ADMIN,
+    groupId: HELPER_POOL,
     url: 'http://localhost/api/helper-shifts/c1/participants',
     method: 'POST',
     id: 'c1',
   });
+  mockAsked.find = find;
   findByID.mockImplementation(({ collection }: { collection: string }) =>
     collection === 'users'
       ? { id: 'u2', fullName: 'Anna Muster' }
@@ -255,12 +262,17 @@ describe('the endpoints that hand out participant data', () => {
   );
 
   it.each([
-    ['helpers of the shifts', helperShiftParticipationExportHandler, 'helper-shifts'],
-    ['organisers of the shifts', helperShiftOrganiserExportHandler, 'helper-shifts'],
-    ['organisers of the programme', campScheduleOrganiserExportHandler, 'camp-schedule-entry'],
-  ])('counts no hours of a cancelled entry for the %s', async (_, handler, collection) => {
+    ['helpers of the shifts', helperShiftParticipationExportHandler, 'helper-shifts', HELPER_POOL],
+    ['organisers of the shifts', helperShiftOrganiserExportHandler, 'helper-shifts', HELPER_POOL],
+    [
+      'organisers of the programme',
+      campScheduleOrganiserExportHandler,
+      'camp-schedule-entry',
+      FULL_ADMIN,
+    ],
+  ])('counts no hours of a cancelled entry for the %s', async (_, handler, collection, groupId) => {
     const { request, find } = createRequest({
-      groupId: FULL_ADMIN,
+      groupId,
       url: `http://localhost/api/${collection}/export`,
     });
 
@@ -272,9 +284,9 @@ describe('the endpoints that hand out participant data', () => {
     );
   });
 
-  it('lets a full admin remove a participant', async () => {
+  it('lets the Helferpool remove a participant', async () => {
     const { request } = createRequest({
-      groupId: FULL_ADMIN,
+      groupId: HELPER_POOL,
       url: 'http://localhost/api/helper-shifts/c1/participants?userId=u2',
       method: 'DELETE',
       id: 'c1',
@@ -317,6 +329,8 @@ describe('the endpoints that hand out participant data', () => {
 
     expect(response.status).toBe(200);
     expect(mockEnrollment.upsert).toHaveBeenCalled();
+    // everybody who wants a place waits for the lock of the transaction, so MongoDB comes first
+    expect(mockAsked).toMatchObject({ atStart: 1, atEnd: 1 });
   });
 
   it.each([

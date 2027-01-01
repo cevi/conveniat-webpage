@@ -18,6 +18,12 @@ jest.mock(
 jest.mock('@/features/payload-cms/components/content-blocks/lexical-rich-text-section', () => ({
   LexicalRichTextSection: (): null => null,
 }));
+let mockBuiltInNumber: string | undefined;
+jest.mock('@/config/emergency-phone-number', () => ({
+  get BUILT_IN_EMERGENCY_PHONE_NUMBER(): string | undefined {
+    return mockBuiltInNumber;
+  },
+}));
 const mockPush = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: (): object => ({ push: mockPush }) }));
 const mockStartPhoneCall = jest.fn();
@@ -103,6 +109,7 @@ const wait = (milliseconds: number): Promise<void> =>
 
 describe('EmergencyComponent', () => {
   afterEach(() => {
+    mockBuiltInNumber = undefined;
     isOnline = true;
     act(() => onlineManager.setOnline(true));
   });
@@ -133,6 +140,30 @@ describe('EmergencyComponent', () => {
       'href',
       'tel:112',
     );
+  });
+
+  it('offers the number of the build when the phone never loaded the settings', () => {
+    mockBuiltInNumber = '+41 44 111 11 11';
+    isOnline = false;
+    act(() => onlineManager.setOnline(false));
+    renderEmergency(() => [card]);
+
+    for (const name of ['Einsatzzentrale, +41 44 111 11 11: Anrufen', 'Notfall anrufen']) {
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', 'tel:+41441111111');
+    }
+  });
+
+  it('prefers the number of the settings to the one of the build', async () => {
+    mockBuiltInNumber = '+41 44 111 11 11';
+    renderEmergency(
+      () => [card],
+      undefined,
+      () => ({ emergencyPhoneNumber: '+41 44 000 00 00' }),
+    );
+
+    expect(
+      await screen.findByRole('link', { name: 'Einsatzzentrale, +41 44 000 00 00: Anrufen' }),
+    ).toBeInTheDocument();
   });
 
   it('says that there are no cards only when the server said so', async () => {
@@ -324,7 +355,8 @@ describe('EmergencyComponent', () => {
       });
       const { unmount, rerender } = render(<EmergencyComponent />, { wrapper: testTrpc.wrapper });
       await screen.findByText('Verletzte Person');
-      await screen.findByText(isLoaded ? 'Einsatzzentrale' : 'Notruf');
+      const knowsNumber = isLoaded || mockBuiltInNumber !== undefined;
+      await screen.findByText(knowsNumber ? 'Einsatzzentrale' : 'Notruf');
       return { ...testTrpc, unmount, again: () => rerender(<EmergencyComponent />) };
     };
     const addAlertLocation = jest.fn();
@@ -381,12 +413,16 @@ describe('EmergencyComponent', () => {
       expect(mockStartPhoneCall).toHaveBeenCalledWith('tel:+41440000000');
     });
 
-    it('never calls 112 by itself', async () => {
-      await slide(fail);
+    it.each([undefined, '+41 44 111 11 11'])(
+      'calls nobody by itself without the settings',
+      async (builtIn) => {
+        mockBuiltInNumber = builtIn;
+        await slide(fail);
 
-      expect(await screen.findByText('Alarm wurde ausgelöst')).toBeInTheDocument();
-      expect(mockStartPhoneCall).not.toHaveBeenCalled();
-    });
+        expect(await screen.findByText('Alarm wurde ausgelöst')).toBeInTheDocument();
+        expect(mockStartPhoneCall).not.toHaveBeenCalled();
+      },
+    );
 
     it('calls after three seconds when the server does not answer the alarm', async () => {
       await slide(() => number, slowAlarm().newAlert);

@@ -4,6 +4,10 @@ import { type AnyRouter, initTRPC, TRPCError } from '@trpc/server';
 
 const mockLog = { debug: jest.fn(), warn: jest.fn(), error: jest.fn() };
 jest.mock('@/utils/server-logger', () => ({ createLogger: (): typeof mockLog => mockLog }));
+jest.mock('@/config/environment-variables', () => ({
+  environmentVariables: { APP_HOST_URL: 'https://conveniat27.example' },
+}));
+jest.mock('@/utils/auth', () => ({ getCachedSession: jest.fn() }));
 jest.mock('@/trpc/init', () => ({
   createTRPCContext: (): object => ({ user: { uuid: 'anna' } }),
 }));
@@ -12,7 +16,13 @@ jest.mock('@/trpc/conditional-response', () => ({
 }));
 
 const t = initTRPC.create({ errorFormatter: formatTRPCError });
+const inviteCreated = jest.fn();
 const mockRouter: AnyRouter = t.router({
+  // like a mutation without input, which a multipart body does not fail
+  createInvite: t.procedure.mutation(() => {
+    inviteCreated();
+    return 'token';
+  }),
   forged: t.procedure.mutation(() => {
     throw invariantError(
       'BAD_REQUEST',
@@ -26,6 +36,11 @@ const mockRouter: AnyRouter = t.router({
     getScheduleEntries: t.procedure.query(() => []),
     getLeaderNotes: t.procedure.query(() => null),
     getLeaderNotesList: t.procedure.query(() => null),
+  }),
+  chat: t.router({
+    onlinePing: t.procedure.mutation(() => {
+      throw new Error('timeout exceeded when trying to connect');
+    }),
   }),
   crash: t.procedure.mutation(() => {
     throw new Error('connect ECONNREFUSED 10.0.0.4:5432');
@@ -94,6 +109,20 @@ describe('the level a failed procedure is logged at', () => {
     );
     expect(mockLog.warn).not.toHaveBeenCalled();
   });
+
+  it('is debug for a server fault of the online ping, which every open chat repeats', async () => {
+    await call('chat.onlinePing');
+
+    expect(mockLog.debug).toHaveBeenCalledWith(
+      'procedure failed',
+      expect.objectContaining({
+        'trpc.path': 'chat.onlinePing',
+        'trpc.code': 'INTERNAL_SERVER_ERROR',
+      }),
+    );
+    expect(mockLog.warn).not.toHaveBeenCalled();
+    expect(mockLog.error).not.toHaveBeenCalled();
+  });
 });
 
 const cacheControlOf = async (paths: string): Promise<string | null> => {
@@ -122,5 +151,52 @@ describe('what a phone may keep in its HTTP cache', () => {
 describe('the codes an invariant refusal may use', () => {
   it.each(INVARIANT_CODES)('keeps %s out of the error rate', (code) => {
     expect(EXPECTED_ERROR_CODES.has(code)).toBe(true);
+  });
+});
+
+/** A POST of the mutation `createInvite`, from the page the headers name. */
+const postInvite = async (headers: Record<string, string>, body: BodyInit): Promise<Response> => {
+  const { POST } = await import('@/app/(frontend)/api/trpc/[trpc]/route');
+  return POST(
+    new Request('https://conveniat27.example/api/trpc/createInvite', {
+      method: 'POST',
+      headers,
+      body,
+    }),
+  );
+};
+
+describe('a call from a page of another site', () => {
+  it('runs no mutation for a multipart form of a sibling subdomain', async () => {
+    const form = new FormData();
+    form.set('x', '1');
+    const response = await postInvite({ origin: 'https://other.conveniat27.example' }, form);
+    expect(response.status).toBe(403);
+    expect(inviteCreated).not.toHaveBeenCalled();
+    expect(mockLog.warn).toHaveBeenCalledWith(
+      'Refused a call from a page of another site',
+      expect.objectContaining({
+        'http.request.header.origin': 'https://other.conveniat27.example',
+      }),
+    );
+  });
+
+  it('runs the mutation for a page of this site', async () => {
+    const response = await postInvite(
+      { origin: 'https://conveniat27.example', 'content-type': 'application/json' },
+      '{}',
+    );
+    expect(response.status).toBe(200);
+    expect(inviteCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a query from another site as before, which changes nothing', async () => {
+    const { GET } = await import('@/app/(frontend)/api/trpc/[trpc]/route');
+    const response = await GET(
+      new Request('https://conveniat27.example/api/trpc/schedule.getScheduleEntries', {
+        headers: { origin: 'https://other.example' },
+      }),
+    );
+    expect(response.status).toBe(200);
   });
 });

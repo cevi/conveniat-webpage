@@ -24,7 +24,10 @@ const LAST_USED_EVERY_MS = 60_000;
 export interface ConceptUser {
   uuid: string;
   name: string;
+  /** the groups the person acts with, see `admin-mode-groups.ts` */
   group_ids: number[];
+  /** every group the person is in; where it is missing, `group_ids` */
+  member_group_ids?: number[] | undefined;
 }
 
 export interface ConceptAccess {
@@ -32,20 +35,28 @@ export interface ConceptAccess {
   viewer: ConceptViewer;
 }
 
-/** Whether a person sees a page: a full admin always, others through a role picked on it. */
-export const maySeeConcept = (
-  page: Pick<ConceptPage, 'audience'>,
-  user: Pick<ConceptUser, 'group_ids'>,
-): boolean =>
-  hasAccessToThisUser({
-    user: { group_ids: user.group_ids },
-    requiredRoles: [Roles.FullAdmin, ...(page.audience ?? []).filter((role) => isRole(role))],
-  });
-
+/**
+ * Whether a person runs the concept pages: reads the drafts and every page. A full admin, with
+ * the groups they act with, so in admin mode.
+ */
 export const isConceptAdmin = (user: Pick<ConceptUser, 'group_ids'>): boolean =>
   hasAccessToThisUser({
     user: { group_ids: user.group_ids },
     requiredRoles: [Roles.FullAdmin],
+  });
+
+/**
+ * Whether a person sees a page: a full admin always, others through a role picked on it. Being
+ * among those a page is shared with is membership, which needs no admin mode.
+ */
+export const maySeeConcept = (
+  page: Pick<ConceptPage, 'audience'>,
+  user: Pick<ConceptUser, 'group_ids' | 'member_group_ids'>,
+): boolean =>
+  isConceptAdmin(user) ||
+  hasAccessToThisUser({
+    user: { group_ids: user.member_group_ids ?? user.group_ids },
+    requiredRoles: (page.audience ?? []).filter((role) => isRole(role)),
   });
 
 /** The published state of a page, by its address. */

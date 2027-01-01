@@ -8,6 +8,9 @@ jest.mock('@/features/payload-cms/payload-cms/endpoints/entry-move', () => ({
 jest.mock('@/features/payload-cms/payload-cms/endpoints/entry-cancellation', () => ({
   entryCancellationEndpoints: [],
 }));
+jest.mock('@/features/payload-cms/payload-cms/endpoints/entry-confirmation', () => ({
+  entryConfirmationEndpoints: [],
+}));
 jest.mock('@/features/payload-cms/payload-cms/hooks/refuse-deleting-entry-with-people', () => ({}));
 jest.mock('@payload-config', () => ({}), { virtual: true });
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
@@ -21,14 +24,11 @@ jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
 jest.mock('@/features/payload-cms/payload-cms/utils/flush-page-cache-on-change', () => ({
   flushPageCacheOnChange: jest.fn(),
 }));
-jest.mock('@/features/payload-cms/payload-cms/utils/sync-organisers', () => ({
-  syncOrganisers: jest.fn(),
+jest.mock('@/features/payload-cms/payload-cms/utils/sync-course-chat', () => ({
+  syncCourseChatOnChange: jest.fn(),
 }));
 jest.mock('@/features/payload-cms/payload-cms/utils/link-field-logic', () => ({
   patchRichTextLinkHook: {},
-}));
-jest.mock('@/features/payload-cms/payload-cms/collections/camp-map-collection', () => ({
-  mapAnnotationDescriptionLexicalEditorSettings: {},
 }));
 jest.mock('@/features/payload-cms/payload-cms/plugins/lexical-editor', () => ({
   minimalEditorFeatures: [],
@@ -38,6 +38,7 @@ jest.mock('@payloadcms/richtext-lexical', () => ({
   defaultEditorLexicalConfig: {},
   HeadingFeature: jest.fn(),
   lexicalEditor: jest.fn(),
+  UnorderedListFeature: jest.fn(),
 }));
 jest.mock('@/features/payload-cms/payload-cms/endpoints/course-organiser-export', () => ({}));
 jest.mock('@/features/payload-cms/payload-cms/endpoints/course-participants-export', () => ({}));
@@ -86,6 +87,26 @@ describe('leader notes of a Lager-Programmblock', () => {
     setAccessGrants([{ kind: 'entry', groupId: 4800, entry, level: 'view' }]);
     expect(read({ user, context: {} })).toBeUndefined();
     setAccessGrants([]);
+  });
+});
+
+describe('who confirmed a Lager-Programmblock', () => {
+  const confirmed = { ...block, confirmationStatus: 'confirmed', confirmedBy: 'luchs' };
+  const readBy = (user: unknown): Record<string, unknown> =>
+    hideLeaderNotes({ doc: confirmed, req: { user, context: {} } } as never) as Record<
+      string,
+      unknown
+    >;
+
+  it('stays out of the app, which still learns that the block is confirmed', () => {
+    hasAdminOrWebAccess.mockReturnValue(false);
+    expect(readBy(null)).not.toHaveProperty('confirmedBy');
+    expect(readBy(null)).toHaveProperty('confirmationStatus', 'confirmed');
+  });
+
+  it('reaches the editors of the blocks', () => {
+    hasAdminOrWebAccess.mockReturnValue(true);
+    expect(readBy({ id: 'editor' })).toHaveProperty('confirmedBy', 'luchs');
   });
 });
 

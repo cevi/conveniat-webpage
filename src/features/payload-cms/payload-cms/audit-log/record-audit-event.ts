@@ -47,10 +47,14 @@ export class AuditLogUnavailableError extends Error {
 
 type AuditOutcome = 'done' | 'failed';
 
-const write = async (event: NewAuditEvent, outcome: AuditOutcome): Promise<void> => {
+/** Writes an entry and answers with its id. */
+const write = async (event: NewAuditEvent, outcome: AuditOutcome): Promise<string> => {
   const { details, ...rest } = event;
   try {
-    await prisma.auditEvent.create({ data: { ...rest, outcome, details: { ...details } } });
+    const created = await prisma.auditEvent.create({
+      data: { ...rest, outcome, details: { ...details } },
+    });
+    return created.id;
   } catch (error: unknown) {
     failedWrites.add(1, { area: event.area });
     logger.error('Could not write an entry of the audit log', {
@@ -69,12 +73,15 @@ const write = async (event: NewAuditEvent, outcome: AuditOutcome): Promise<void>
 export const recordAuditEvent = async (
   event: NewAuditEvent,
   outcome: AuditOutcome = 'done',
-): Promise<void> => write(event, outcome);
+): Promise<string> => write(event, outcome);
 
-/** Writes an entry, or logs that it could not: for what has happened already, and for reads. */
-export const recordAuditEventIfPossible = async (event: NewAuditEvent): Promise<void> => {
-  await write(event, 'done').catch(() => {});
-};
+/**
+ * Writes an entry, or logs that it could not: for what has happened already, and for reads.
+ * Answers with the id of the entry, if it was written.
+ */
+export const recordAuditEventIfPossible = async (
+  event: NewAuditEvent,
+): Promise<string | undefined> => write(event, 'done').catch((): undefined => {});
 
 /** Says that what an earlier entry announced failed, or logs that it could not. */
 export const recordFailedAuditEvent = async (event: NewAuditEvent): Promise<void> => {

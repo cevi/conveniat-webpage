@@ -48,6 +48,10 @@ jest.mock('@/features/chat/api/database-interactions/create-new-chat', () => ({
   createNewChat: jest.fn(),
 }));
 
+jest.mock('@/features/payload-cms/payload-cms/utils/sync-course-chat', () => ({
+  syncCourseChat: jest.fn(),
+}));
+
 jest.mock('@/features/schedule/api/organiser-entries', () => ({
   ensureOrganiserStars: jest.fn(),
 }));
@@ -87,11 +91,13 @@ const OTHER = {
 } as const;
 
 describe('a time conflict and its title', () => {
+  let isInTransaction = false;
   const find = jest.fn();
   const enrollment = {
     create: jest.fn(),
     delete: jest.fn(),
     findFirst: jest.fn(),
+    findUnique: jest.fn(),
     findMany: jest.fn(),
     count: jest.fn(),
   };
@@ -103,8 +109,14 @@ describe('a time conflict and its title', () => {
     enrollment,
     chat: { findFirst: jest.fn() },
     $executeRaw: jest.fn(),
-    $transaction: async (run: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
-      await run(prisma),
+    $transaction: async (run: (tx: unknown) => Promise<unknown>): Promise<unknown> => {
+      isInTransaction = true;
+      try {
+        return await run(prisma);
+      } finally {
+        isInTransaction = false;
+      }
+    },
   };
 
   const callerIn = (locale: Locale): Caller =>
@@ -121,9 +133,7 @@ describe('a time conflict and its title', () => {
     { isCancelled = false } = {},
   ): void => {
     const { collection, courseType } = OTHER[kind];
-    enrollment.findMany.mockImplementation(({ where }: { where: { courseType: CourseType } }) =>
-      Promise.resolve(where.courseType === courseType ? [{ courseId: 'other' }] : []),
-    );
+    enrollment.findMany.mockResolvedValue([{ courseId: 'other', courseType }]);
     find.mockImplementation((query: LocaleArguments) => {
       const isLeftOut = isCancelled && query.where?.cancelledAt?.exists === false;
       if (query.collection !== collection || isLeftOut) return Promise.resolve({ docs: [] });
@@ -169,6 +179,41 @@ describe('a time conflict and its title', () => {
         caller.shifts.switchIntoShift({ fromCourseId: 'old', toShiftId: 'new' }),
     ],
   ])('when %s', (_name, enrol) => {
+    it('asks MongoDB nothing while others wait for the lock', async () => {
+      enrolledIn('workshop', { de: 'Seilbrücke' }, { isCancelled: true });
+      const askedInTransaction: boolean[] = [];
+      const findByID = jest.fn(() => {
+        askedInTransaction.push(isInTransaction);
+        return Promise.resolve({ enable_enrolment: true, timeslot });
+      });
+      (getPayload as unknown as jest.Mock).mockResolvedValue({
+        findByID,
+        find: jest.fn(() => {
+          askedInTransaction.push(isInTransaction);
+          return Promise.resolve({ docs: [] });
+        }),
+      });
+
+      await expect(enrol(callerIn('de'))).resolves.toEqual({ success: true });
+      expect(askedInTransaction.length).toBeGreaterThanOrEqual(2);
+      expect(askedInTransaction).not.toContain(true);
+    });
+
+    it('says that the entry is full before it says that it overlaps', async () => {
+      enrolledIn('workshop', { de: 'Seilbrücke' });
+      (getPayload as unknown as jest.Mock).mockResolvedValue({
+        findByID: jest
+          .fn()
+          .mockResolvedValue({ enable_enrolment: true, participants_max: 1, timeslot }),
+        find,
+      });
+      enrollment.count.mockResolvedValue(1);
+
+      await expect(enrol(callerIn('de'))).rejects.toMatchObject({
+        reason: expect.stringMatching(/Full$/) as string,
+      });
+    });
+
     describe.each(['workshop', 'shift'] as const)('that overlaps with a %s', (kind) => {
       it('is in the language of the person', async () => {
         enrolledIn(kind, { de: 'Seilbrücke', fr: 'Pont de corde' });
@@ -197,6 +242,40 @@ describe('a time conflict and its title', () => {
           params: { kind, title: 'Seilbrücke', id: 'other' },
         });
       });
+    });
+  });
+
+  describe.each<[string, CourseType, (caller: Caller) => Promise<unknown>]>([
+    [
+      'block',
+      CourseType.PROGRAM,
+      (caller): Promise<unknown> => caller.schedule.enrollInCourse({ courseId: 'same' }),
+    ],
+    [
+      'shift',
+      CourseType.SHIFT,
+      (caller): Promise<unknown> => caller.shifts.enrollInShift({ shiftId: 'same' }),
+    ],
+  ])('when enrolling again in the same %s', (_name, courseType, enrol) => {
+    it('succeeds without a second enrolment, also when the last place is taken', async () => {
+      const own = { courseId: 'same', courseType, userId: 'helper-1' };
+      (getPayload as unknown as jest.Mock).mockResolvedValue({
+        findByID: jest.fn().mockResolvedValue({
+          enable_enrolment: true,
+          participants_max: 1,
+          timeslot,
+        }),
+        find: jest.fn().mockResolvedValue({ docs: [{ id: 'same', title: 'Abwasch', timeslot }] }),
+      });
+      enrollment.count.mockResolvedValue(1);
+      enrollment.findMany.mockResolvedValue([own]);
+      enrollment.findUnique.mockResolvedValueOnce(own);
+
+      await expect(enrol(callerIn('de'))).resolves.toEqual({ success: true });
+      expect(enrollment.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { courseId_courseType_userId: own } }),
+      );
+      expect(enrollment.create).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,7 +1,10 @@
 jest.mock('@/lib/hitobito', () => ({ HITOBITO_CONFIG: { baseUrl: 'https://db.cevi.test' } }));
 jest.mock('@/lib/hitobito/client', () => ({ HitobitoClient: class {} }));
 
-import { keepCeviDatabaseSessionAlive } from '@/features/payload-cms/payload-cms/utils/cevidb-session-keepalive';
+import {
+  keepCeviDatabaseSessionAlive,
+  wasCeviDatabaseSessionUsedRecently,
+} from '@/features/payload-cms/payload-cms/utils/cevidb-session-keepalive';
 import { SessionExpiredError } from '@/lib/hitobito/errors';
 import type { Payload } from 'payload';
 
@@ -13,8 +16,16 @@ const setup = (
   payload: Payload;
   warn: jest.Mock;
   info: jest.Mock;
-  flags: { set: jest.Mock; del: jest.Mock };
+  flags: {
+    set: jest.Mock;
+    setex: jest.Mock;
+    del: jest.Mock;
+    exists: jest.Mock;
+    get: jest.Mock;
+    incr: jest.Mock;
+  };
 } => {
+  let failures = 0;
   const warn = jest.fn();
   const info = jest.fn();
   const payload = {
@@ -25,7 +36,15 @@ const setup = (
     payload,
     warn,
     info,
-    flags: { set: jest.fn().mockResolvedValue('OK'), del: jest.fn().mockResolvedValue(0) },
+    flags: {
+      set: jest.fn().mockResolvedValue('OK'),
+      setex: jest.fn().mockResolvedValue('OK'),
+      del: jest.fn().mockResolvedValue(0),
+      exists: jest.fn().mockResolvedValue(0),
+      get: jest.fn().mockResolvedValue(null),
+      // Redis starts a counter it does not hold at 1
+      incr: jest.fn().mockImplementation(() => Promise.resolve((failures += 1))),
+    },
   };
 };
 
@@ -74,7 +93,7 @@ describe('keepCeviDatabaseSessionAlive', () => {
 
     expect(await keepCeviDatabaseSessionAlive(payload, flags, ping)).toBe('unreachable');
     expect(flags.del).not.toHaveBeenCalled();
-    expect(info).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalledWith('The Cevi.DB session works again.');
   });
 
   it('still reports an expired session when Redis is down', async () => {
@@ -102,5 +121,39 @@ describe('keepCeviDatabaseSessionAlive', () => {
     expect(await keepCeviDatabaseSessionAlive(payload, flags, ping)).toBe('unreachable');
     expect(flags.set).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('logs why Cevi.DB could not be reached', async () => {
+    const { payload, flags, info } = setup('_session_id=abc');
+    const cause = Object.assign(new Error('Headers Timeout Error'), {
+      code: 'UND_ERR_HEADERS_TIMEOUT',
+    });
+    const ping = jest.fn().mockRejectedValue(new TypeError('fetch failed', { cause }));
+
+    await keepCeviDatabaseSessionAlive(payload, flags, ping);
+
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({ 'error.code': 'UND_ERR_HEADERS_TIMEOUT' }),
+      expect.any(String),
+    );
+  });
+
+  it('warns once in an outage, and says nothing else above debug after the first failure', async () => {
+    const { payload, flags, warn, info } = setup('_session_id=abc');
+    const ping = jest.fn().mockResolvedValue({ response: { ok: false, status: 503 } });
+
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      await keepCeviDatabaseSessionAlive(payload, flags, ping);
+    }
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again when Redis cannot say whether Cevi.DB answered', async () => {
+    const { flags } = setup('_session_id=abc');
+    flags.exists.mockRejectedValue(new Error('redis down'));
+
+    expect(await wasCeviDatabaseSessionUsedRecently(flags)).toBe(false);
   });
 });

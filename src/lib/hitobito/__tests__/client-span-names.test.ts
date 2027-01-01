@@ -49,7 +49,12 @@ const answerWith = (status: number, body: string): void => {
 };
 
 const client = (): HitobitoClient =>
-  new HitobitoClient({ baseUrl: BASE_URL, apiToken: 'token', browserCookie: 'session' });
+  new HitobitoClient({
+    baseUrl: BASE_URL,
+    apiToken: 'token',
+    tokenLayerId: '',
+    browserCookie: 'session',
+  });
 
 describe('routeTemplate', () => {
   it.each([

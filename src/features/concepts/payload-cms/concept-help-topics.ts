@@ -25,10 +25,7 @@ const WRITING_THE_STORY: ConceptHelpTopic[] = [{ page: 'story', topic: 'schreibe
 const CONCEPT_HELP_TOPICS: Partial<Record<AdminPage, ConceptHelpTopic[]>> = {
   'collections/emergency-cards': [{ page: 'sicherheit', topic: 'anleitung' }],
   'globals/alert_settings': [{ page: 'sicherheit', topic: 'fragen-anpassen' }],
-  'globals/alert-management': [
-    { page: 'sicherheit', topic: 'zentrale' },
-    { page: 'lvz', topic: 'alarme' },
-  ],
+  'globals/app-feature-flags': [{ page: 'feature-flags', topic: 'uebersicht' }],
   'collections/piket-schedules': [
     { page: 'lvz', topic: 'piket' },
     { page: 'sicherheit', topic: 'piket' },

@@ -1,16 +1,20 @@
 import { QuartierBadge, QuartierGroupBadge } from '@/components/quartier/quartier-badge';
 import { CancelledPill } from '@/components/ui/cancelled-pill';
 import { FactRow } from '@/components/ui/fact-row';
-import { textInputClassName } from '@/components/ui/field';
-import { MarkdownEditor } from '@/components/ui/markdown-editor';
 import { SectionLabel } from '@/components/ui/section-label';
 import { LexicalRichTextSection } from '@/features/payload-cms/components/content-blocks/lexical-rich-text-section';
-import type { CampScheduleEntry, User } from '@/features/payload-cms/payload-types';
+import type {
+  CampMapAnnotation,
+  CampScheduleEntry,
+  User,
+} from '@/features/payload-cms/payload-types';
 import type { LeaderNotes } from '@/features/schedule/api/viewer';
 import { BringChecklist } from '@/features/schedule/components/bring-checklist';
+import { CourseChatSection } from '@/features/schedule/components/course-chat-section';
 import { EnrollmentAction } from '@/features/schedule/components/enrollment-action';
 import { OrganiserContacts } from '@/features/schedule/components/organiser-contacts';
 import { ParticipantList } from '@/features/schedule/components/participant-list';
+import { ProvisionalNote } from '@/features/schedule/components/provisional-mark';
 import { ScheduleDetailActions } from '@/features/schedule/components/schedule-detail-actions';
 import type { DetailTab } from '@/features/schedule/components/schedule-detail-tabs';
 import {
@@ -21,14 +25,16 @@ import {
   SafetyTab,
   StepsTab,
 } from '@/features/schedule/components/schedule-detail-tabs';
+import { ScheduleEditForm } from '@/features/schedule/components/schedule-edit-form';
 import { mapCenterOf, ScheduleMiniMap } from '@/features/schedule/components/schedule-mini-map';
 import { ScheduleStoryRows } from '@/features/schedule/components/schedule-story-rows';
-import { WorkshopAdminActions } from '@/features/schedule/components/workshop-admin-actions';
 import { programmeLabels } from '@/features/schedule/constants/schedule-labels';
 import {
   ScheduleStatusProvider,
   useCourseStatus,
 } from '@/features/schedule/context/schedule-status-context';
+import type { EditData } from '@/features/schedule/hooks/use-schedule-edit';
+import type { CourseStatus } from '@/features/schedule/types/course-status';
 import type { CampScheduleEntryFrontendType } from '@/features/schedule/types/types';
 import { getCategoryAccent } from '@/features/schedule/utils/category-utils';
 import { resolveLocation } from '@/features/schedule/utils/location-utils';
@@ -54,21 +60,8 @@ import { useState } from 'react';
 const labels = {
   location: { de: 'Ort', en: 'Location', fr: 'Lieu' },
   targetGroup: { de: 'Zielgruppe', en: 'Target Group', fr: 'Groupe cible' },
-  description: { de: 'Beschreibung', en: 'Description', fr: 'Description' },
-  maxParticipants: { de: 'Max. Teilnehmer', en: 'Max Participants', fr: 'Participants max.' },
-  editWarning: {
-    de: 'Formatierungen können beim Speichern vereinfacht werden.',
-    en: 'Formatting may be simplified when saving.',
-    fr: "Le formatage peut être simplifié lors de l'enregistrement.",
-  },
   dateTime: { de: 'Datum & Zeit', en: 'Date & Time', fr: 'Date & Heure' },
   enrollment: { de: 'Anmeldung', en: 'Enrollment', fr: 'Inscription' },
-  unlimited: { de: '0 = unbegrenzt', en: '0 = unlimited', fr: '0 = illimité' },
-  minimumEnrolled: {
-    de: 'Mindestens {{count}}, so viele sind angemeldet.',
-    en: 'At least {{count}}, that many are enrolled.',
-    fr: 'Au moins {{count}}, autant sont inscrits.',
-  },
 } as const;
 
 const EnrollmentSection: React.FC<{
@@ -96,35 +89,21 @@ const EnrollmentSection: React.FC<{
   );
 };
 
-interface EditData {
-  description: string;
-  targetGroup: string;
-  maxParticipants: number;
-}
-
-interface CourseStatus {
-  enrolledCount: number;
-  maxParticipants: number | undefined;
-  isEnrolled: boolean;
-  isAdmin: boolean;
-  enableEnrolment: boolean | null | undefined;
-  hideList: boolean | null | undefined;
-  chatId: string | undefined;
-  participants: { uuid: string; name: string }[];
-  descriptionMarkdown: string | undefined;
-  targetGroupMarkdown: string | undefined;
-}
-
 interface ScheduleDetailContentProperties {
   entry: CampScheduleEntry;
   /** the block was cancelled, by the newest copy the page has */
   isOff?: boolean;
+  /** the time and place can still change, by the newest copy the page has */
+  isProvisional?: boolean;
   locale: Locale;
   isEditing?: boolean;
   isAdmin?: boolean;
   courseStatus?: CourseStatus | undefined;
-  editData?: EditData;
+  /** what the organiser has typed so far; only read while editing */
+  editData?: EditData | undefined;
   onEditDataChange?: Dispatch<SetStateAction<EditData>>;
+  /** the place chosen in the edit, as far as the phone knows the places of the map */
+  editLocation?: CampMapAnnotation | undefined;
   editError?: string | undefined;
   /** the slot of the block the facts are about: the user's own, else the one opened */
   slotEntry?: CampScheduleEntryFrontendType | undefined;
@@ -147,6 +126,10 @@ interface ScheduleDetailContentProperties {
   missingLeaderNotes?: 'offline' | 'error' | undefined;
   onRetryLeaderNotes?: () => void;
 }
+
+/** The save button floats over the page, so what it reports may be out of sight further up. */
+const scrollIntoView = (element: HTMLElement | null): void =>
+  element?.scrollIntoView({ block: 'center' });
 
 const startOf = (entry: Pick<CampScheduleEntryFrontendType, 'timeslot'>): string =>
   entry.timeslot.time.split(' - ')[0] ?? '';
@@ -193,12 +176,14 @@ const WhatComesNextCard: React.FC<{
 export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = ({
   entry,
   isOff = false,
+  isProvisional = false,
   locale,
   isEditing = false,
   isAdmin = false,
   courseStatus,
   editData,
   onEditDataChange,
+  editLocation,
   editError,
   slotEntry,
   isOwnSlot = false,
@@ -211,7 +196,7 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
   onRetryLeaderNotes,
 }) => {
   const [selectedTab, setSelectedTab] = useState<DetailTab>('overview');
-  const location = resolveLocation(entry.location);
+  const location = (isEditing ? editLocation : undefined) ?? resolveLocation(entry.location);
   const organisers = (entry.organiser ?? []) as User[];
   const isOnline = useOnlineStatus();
   const accent = getCategoryAccent(entry.category);
@@ -225,11 +210,14 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
   const shown = slotEntry ?? entry;
   const slot = slotOf(shown);
   const date = formatScheduleDay(locale, shown.timeslot.date);
+  const timeText = [date, shown.timeslot.time.replace(' - ', '–')]
+    .filter((part) => part !== '')
+    .join(' · ');
   const steps = entry.steps ?? [];
   const bring = entry.bring ?? [];
   const quartiere = quartiereOf(shown).filter(({ name }) => name !== undefined);
   const hasMap = location !== undefined && mapCenterOf(location) !== undefined;
-  const showDescription = isEditing || !isDescriptionRedundant(entry.description, entry.title);
+  const showDescription = !isDescriptionRedundant(entry.description, entry.title);
 
   // Editing happens on the overview, and a tab can vanish under the reader when the block changes.
   const tabs: DetailTab[] = [
@@ -238,19 +226,6 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
     ...leaderTabsOf(leaderNotes),
   ];
   const activeTab = !isEditing && tabs.includes(selectedTab) ? selectedTab : 'overview';
-
-  const handleDescriptionChange = (value: string): void => {
-    onEditDataChange?.((previous) => ({ ...previous, description: value }));
-  };
-
-  const handleTargetGroupChange = (value: string): void => {
-    onEditDataChange?.((previous) => ({ ...previous, targetGroup: value }));
-  };
-
-  const handleMaxParticipantsChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
-    const value = Number.parseInt(event.target.value, 10) || 0;
-    onEditDataChange?.((previous) => ({ ...previous, maxParticipants: value }));
-  };
 
   /** a link that opens another entry in place, keeping the date and the view in the URL */
   const entryLink = (
@@ -287,17 +262,10 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
             hasMap ? '-mt-4 rounded-t-[18px] pt-5' : 'pt-[72px]',
           )}
         >
-          {/* Edit Warning Banner */}
-          {isEditing && (
-            <div className="bg-quiet flex items-center gap-2 rounded-[14px] px-3.5 py-3 text-[13px] font-medium text-green-900">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-green-700" aria-hidden="true" />
-              {labels.editWarning[locale]}
-            </div>
-          )}
-
           {/* Error Banner */}
           {editError && (
             <div
+              ref={scrollIntoView}
               role="alert"
               className="border-danger-line bg-danger-soft text-danger-text flex items-center gap-2 rounded-[14px] border px-3.5 py-3 text-[13px] font-medium"
             >
@@ -328,22 +296,23 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
             >
               {entry.title}
             </h1>
-            {isEditing && editData ? (
-              <MarkdownEditor
-                label={labels.description[locale]}
-                value={editData.description}
-                onChange={handleDescriptionChange}
-                rows={6}
-                placeholder="..."
-              />
-            ) : (
-              showDescription && (
-                <div className="prose prose-gray max-w-none text-[15px] leading-normal text-green-700">
-                  <LexicalRichTextSection richTextSection={entry.description} locale={locale} />
-                </div>
-              )
+            {!isEditing && showDescription && (
+              <div className="prose prose-gray max-w-none text-[15px] leading-normal text-green-700">
+                <LexicalRichTextSection richTextSection={entry.description} locale={locale} />
+              </div>
             )}
           </header>
+
+          {isEditing && editData !== undefined && (
+            <ScheduleEditForm
+              courseStatus={courseStatus}
+              data={editData}
+              onChange={(change) => onEditDataChange?.((previous) => ({ ...previous, ...change }))}
+              placeTitle={location?.title}
+              time={timeText}
+              locale={locale}
+            />
+          )}
 
           {/* the reminder is for the slot shown, the user's own where they have one */}
           {!isEditing && !isOff && (
@@ -387,17 +356,15 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
             <SafetyTab notes={leaderNotes} locale={locale} />
           )}
 
-          {activeTab === 'overview' && (
+          {activeTab === 'overview' && !isEditing && (
             <>
+              {isProvisional && <ProvisionalNote about="block" locale={locale} />}
               {/* When, where and who */}
               <div className="border-line overflow-hidden rounded-[14px] border bg-white">
                 <FactRow
                   icon={Clock}
                   title={
-                    <span className={cn('tabular-nums', isOff && 'line-through')}>
-                      {date !== '' && `${date} · `}
-                      {shown.timeslot.time.replace(' - ', '–')}
-                    </span>
+                    <span className={cn('tabular-nums', isOff && 'line-through')}>{timeText}</span>
                   }
                   sub={[
                     slot !== undefined && slot.end > slot.start
@@ -440,28 +407,18 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
                   </FactRow>
                 )}
 
-                {!isEditing && (
-                  <ScheduleStoryRows
-                    entryIds={[...new Set([entry.id, shown.id, ...otherSlots.map(({ id }) => id)])]}
-                    furtherPage={entry.furtherPage}
-                    furtherPageLabel={entry.furtherPageLabel}
-                    locale={locale}
-                  />
-                )}
+                <ScheduleStoryRows
+                  entryIds={[...new Set([entry.id, shown.id, ...otherSlots.map(({ id }) => id)])]}
+                  furtherPage={entry.furtherPage}
+                  furtherPageLabel={entry.furtherPageLabel}
+                  locale={locale}
+                />
 
                 {/* Target Group */}
                 {/* a draft can hold an empty target group, which would leave the label alone */}
-                {(hasRichText(entry.target_group) || isEditing) && (
+                {hasRichText(entry.target_group) && (
                   <FactRow icon={Target} title={labels.targetGroup[locale]}>
-                    {isEditing && editData ? (
-                      <MarkdownEditor
-                        value={editData.targetGroup}
-                        onChange={handleTargetGroupChange}
-                        rows={3}
-                        placeholder="..."
-                      />
-                    ) : undefined}
-                    {!isEditing && entry.target_group && (
+                    {entry.target_group && (
                       <div className="font-body mt-px text-[13px] leading-[18px] text-green-700">
                         <LexicalRichTextSection
                           richTextSection={entry.target_group}
@@ -471,33 +428,10 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
                     )}
                   </FactRow>
                 )}
-
-                {/* Max Participants (when editing) */}
-                {isEditing && editData && (
-                  <FactRow icon={Users} title={labels.maxParticipants[locale]}>
-                    <input
-                      type="number"
-                      aria-label={labels.maxParticipants[locale]}
-                      min={courseStatus?.enrolledCount ?? 0}
-                      value={editData.maxParticipants || ''}
-                      onChange={handleMaxParticipantsChange}
-                      className={cn(textInputClassName, 'mt-1')}
-                      placeholder={labels.unlimited[locale]}
-                    />
-                    {courseStatus && courseStatus.enrolledCount > 0 && (
-                      <p className="font-body mt-1 text-[13px] text-green-700">
-                        {labels.minimumEnrolled[locale].replace(
-                          '{{count}}',
-                          String(courseStatus.enrolledCount),
-                        )}
-                      </p>
-                    )}
-                  </FactRow>
-                )}
               </div>
 
               {/* The same block for the other Quartiere */}
-              {otherSlots.length > 0 && !isEditing && (
+              {otherSlots.length > 0 && (
                 <section>
                   <SectionLabel>{programmeLabels.otherTimeSlots[locale]}</SectionLabel>
                   <ul className="mt-2 space-y-1.5">
@@ -546,22 +480,14 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
                 </section>
               )}
 
-              {bring.length > 0 && !isEditing && (
+              {bring.length > 0 && (
                 <BringChecklist entryId={entry.id} items={bring} locale={locale} />
               )}
 
-              {/* Admin Actions (when admin & not editing) */}
-              {isAdmin && !isEditing && (
-                <WorkshopAdminActions
-                  courseId={entry.id}
-                  courseTitle={entry.title}
-                  isAdmin={isAdmin}
-                  courseStatus={courseStatus}
-                />
-              )}
+              {isAdmin && <CourseChatSection courseStatus={courseStatus} locale={locale} />}
 
-              {/* Enrollment Section (when enabled & not editing) */}
-              {!isEditing && !isOff && (
+              {/* Enrollment Section (when enabled) */}
+              {!isOff && (
                 <EnrollmentSection
                   courseId={entry.id}
                   timeslot={entry.timeslot}
@@ -570,12 +496,10 @@ export const ScheduleDetailContent: React.FC<ScheduleDetailContentProperties> = 
                 />
               )}
 
-              {/* Participant List (organisers only, when enrolment is enabled & not editing) */}
-              {!isEditing && isAdmin && (
-                <ParticipantList courseId={entry.id} courseStatus={courseStatus} />
-              )}
+              {/* Participant List (organisers only, when enrolment is enabled) */}
+              {isAdmin && <ParticipantList courseId={entry.id} courseStatus={courseStatus} />}
 
-              {!isEditing && <OrganiserContacts organisers={organisers} locale={locale} />}
+              <OrganiserContacts organisers={organisers} locale={locale} />
             </>
           )}
 

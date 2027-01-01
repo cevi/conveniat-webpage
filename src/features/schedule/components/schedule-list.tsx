@@ -32,6 +32,8 @@ interface ScheduleListProperties {
   groupSlots: boolean;
   /** the day and the minutes past midnight when the list shows today, `undefined` otherwise */
   now: { dayKey: string; minutes: number } | undefined;
+  /** the blocks marked as provisional; none where the whole day says it at once */
+  provisionalIds: ReadonlySet<string>;
   /** the block shown beside the list on a desktop, marked in it */
   openId?: string | undefined;
 }
@@ -65,6 +67,7 @@ export const ScheduleList: React.FC<ScheduleListProperties> = ({
   myQuartierIds,
   groupSlots,
   now,
+  provisionalIds,
   openId,
 }) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
@@ -116,6 +119,7 @@ export const ScheduleList: React.FC<ScheduleListProperties> = ({
                 myQuartierIds={myQuartierIds}
                 showSlots={groupSlots}
                 isPast={isPast}
+                provisionalIds={provisionalIds}
                 runningLabel={runningLabel}
                 openId={openId}
               />

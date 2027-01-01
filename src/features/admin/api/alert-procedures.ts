@@ -2,7 +2,7 @@ import {
   EMERGENCY_HANDLER_ROLES,
   EMERGENCY_READER_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
-import { canHandleAlerts, canOverseeAllChats } from '@/lib/chat-admin-access';
+import { canHandleAlerts, canOverseeAllChats, canReadAlerts } from '@/lib/chat-admin-access';
 import { ChatType } from '@/lib/prisma/enums';
 import { type Context, requireRoles, trpcBaseProcedure } from '@/trpc/init';
 import { createLogger } from '@/utils/server-logger';
@@ -79,3 +79,16 @@ export const chatSettingsProcedure = trpcBaseProcedure
     );
     return next({ ctx });
   });
+
+/** What the caller does with the emergency alerts, for the app to show or hide the Einsatzzentrale. */
+export type AlertAccess = 'none' | 'read' | 'handle';
+
+/**
+ * Whether the caller reads the alerts, handles them, or neither. It is no secret, so the app keeps
+ * it in its persisted cache and shows the way in offline as well; the procedures check the roles
+ * again on every call.
+ */
+export const getAlertAccess = trpcBaseProcedure.query(({ ctx }): { access: AlertAccess } => {
+  if (canHandleAlerts(ctx.user)) return { access: 'handle' };
+  return { access: canReadAlerts(ctx.user) ? 'read' : 'none' };
+});

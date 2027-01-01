@@ -14,7 +14,8 @@ const labels = {
 interface ScheduleEditHeaderActionsProperties {
   entryId: string;
   locale: Locale;
-  isAdmin: boolean;
+  /** whether the edit button is there, for an organiser of the block */
+  canEdit: boolean;
   isEditing: boolean;
   isSaving: boolean;
   onStartEdit: () => void;
@@ -33,7 +34,7 @@ interface ScheduleEditHeaderActionsProperties {
 export const ScheduleEditHeaderActions: React.FC<ScheduleEditHeaderActionsProperties> = ({
   entryId,
   locale,
-  isAdmin,
+  canEdit,
   isEditing,
   isSaving,
   onStartEdit,
@@ -44,7 +45,7 @@ export const ScheduleEditHeaderActions: React.FC<ScheduleEditHeaderActionsProper
 }) => {
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {isAdmin && !isEditing && (
+      {canEdit && !isEditing && (
         <button
           type="button"
           onClick={onStartEdit}

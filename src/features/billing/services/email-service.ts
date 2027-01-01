@@ -470,8 +470,7 @@ export async function createHitobitoService(
 
   return new HitobitoServiceAdapter(
     {
-      baseUrl: HITOBITO_CONFIG.baseUrl,
-      apiToken: HITOBITO_CONFIG.apiToken,
+      ...HITOBITO_CONFIG,
       browserCookie,
     },
     {

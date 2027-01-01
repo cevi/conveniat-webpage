@@ -5,6 +5,7 @@ import {
 } from '@/features/payload-cms/payload-cms/tasks/cleanup-stale-jobs';
 import {
   scheduleUnlessQueued,
+  skipSchedule,
   type ScheduleDecision,
 } from '@/features/payload-cms/payload-cms/tasks/schedule-decision';
 import type { PayloadRequest, TaskConfig } from 'payload';
@@ -13,23 +14,28 @@ import { countRunnableOrActiveJobsForQueue } from 'payload';
 /**
  * Keeps the stored Cevi.DB browser session from timing out.
  *
- * Every ten minutes, because Hitobito ends a session after thirty without a request: two
- * runs may fail or be skipped during a rollout before the session is lost. See
- * `keepCeviDatabaseSessionAlive`.
+ * Hitobito ends a session after thirty minutes without a request. Ten minutes after Cevi.DB last
+ * answered, a run asks again, and while Cevi.DB cannot be reached the next one follows every
+ * minute. That state is in Redis, so it outlives the replica. See `keepCeviDatabaseSessionAlive`.
  */
 export const keepCeviDatabaseSessionAliveTask: TaskConfig<'keepCeviDbSessionAlive'> = {
   slug: 'keepCeviDbSessionAlive',
   retries: 0,
   schedule: [
     {
-      cron: '*/10 * * * *',
+      cron: '* * * * *',
       queue: DEFAULT_QUEUE,
       hooks: {
         beforeSchedule: async ({ queueable, req }): Promise<ScheduleDecision> => {
           await cleanupCompletedScheduledJobs(req, 'keepCeviDbSessionAlive');
-          // One page request; a run still open after five minutes belongs to a replica
-          // that is gone.
-          await cleanupStaleScheduledJobs(req, 'keepCeviDbSessionAlive', 5);
+          // One page request; a run still open after two minutes belongs to a replica that is
+          // gone. The cleanup spares the job of a replica that still sends its heartbeat.
+          await cleanupStaleScheduledJobs(req, 'keepCeviDbSessionAlive', 2);
+
+          const { wasCeviDatabaseSessionUsedRecently } =
+            await import('@/features/payload-cms/payload-cms/utils/cevidb-session-keepalive');
+          const { redis } = await import('@/lib/db/redis');
+          if (await wasCeviDatabaseSessionUsedRecently(redis)) return skipSchedule();
 
           const runnableOrActiveJobsForQueue = await countRunnableOrActiveJobsForQueue({
             queue: queueable.scheduleConfig.queue,
@@ -52,6 +58,7 @@ export const keepCeviDatabaseSessionAliveTask: TaskConfig<'keepCeviDbSessionAliv
     const { keepCeviDatabaseSessionAlive } =
       await import('@/features/payload-cms/payload-cms/utils/cevidb-session-keepalive');
     const { redis } = await import('@/lib/db/redis');
-    return { output: { session: await keepCeviDatabaseSessionAlive(req.payload, redis) } };
+    const session = await keepCeviDatabaseSessionAlive(req.payload, redis);
+    return { output: { session } };
   },
 };

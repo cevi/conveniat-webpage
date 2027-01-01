@@ -1,4 +1,5 @@
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
+import { isFailedRender } from '@/features/service-worker/offline-support/failed-render';
 import {
   asEnabledLocale,
   offlinePageLocale,
@@ -402,6 +403,37 @@ export function extractAssetUrls(htmlText: string, rscText?: string): string[] {
   return [...urls.values()];
 }
 
+/**
+ * Keeps the scripts, styles and fonts a page or its RSC payload names for offline use.
+ *
+ * @returns whether all of them are on the phone
+ */
+async function cacheFilesOfPage(
+  pageUrl: string,
+  htmlText: string,
+  rscText?: string,
+): Promise<boolean> {
+  const extractedAssets = extractAssetUrls(htmlText, rscText);
+  console.log(
+    `[SW] Extracted ${extractedAssets.length} static JS/CSS chunk dependencies from ${pageUrl}`,
+  );
+  const results = await Promise.all(
+    extractedAssets.map((assetUrl) =>
+      limit(async () => {
+        try {
+          if (await cacheAsset(assetUrl)) return true;
+        } catch (error) {
+          console.warn(`Chunk asset prefetch failed: ${assetUrl}`, error);
+        }
+        // the precache usually has it too, and offline any cached copy answers
+        const anyCopy = await caches.match(assetUrl, { ignoreSearch: true, ignoreVary: true });
+        return anyCopy !== undefined && !isHtml(anyCopy);
+      }),
+    ),
+  );
+  return results.every(Boolean);
+}
+
 /** A page fetched with all its scripts and styles, not yet in the caches. */
 export interface FetchedPage {
   url: string;
@@ -416,7 +448,8 @@ export interface FetchedPage {
  *
  * @param onFetched gets the page instead of the caches, for a caller that replaces several pages
  *   at once. It is not called for a page that is incomplete or that the server does not have.
- * @returns whether both are there, or the server has no such page for this reader
+ * @returns whether both are there, or the server has no such page for this reader. A page that failed
+ *   to render is not there, and an earlier copy of it stays.
  */
 async function cacheSinglePageAndScrape(
   pageUrl: string,
@@ -449,6 +482,10 @@ async function cacheSinglePageAndScrape(
     if (response?.ok !== true) {
       console.warn(`[SW] Skipping page prefetch for failed URL: ${pageUrl}`);
       return response !== undefined;
+    }
+    if (await isFailedRender(response)) {
+      console.warn(`[SW] Not saving ${pageUrl}, it failed to render on the server`);
+      return false;
     }
 
     const htmlText = await response.text();
@@ -504,7 +541,7 @@ async function cacheSinglePageAndScrape(
           );
         }
 
-        if (rscResponse?.ok === true) {
+        if (rscResponse?.ok === true && !(await isFailedRender(rscResponse))) {
           const finalContentType = rscResponse.headers.get('content-type');
           if (finalContentType?.includes('text/x-component') === true) {
             const safeRscHeaders = cleanHeaders(rscResponse.headers);
@@ -537,28 +574,7 @@ async function cacheSinglePageAndScrape(
     }
 
     // F. Extract and prefetch all JS & CSS chunk dependencies referenced in page HTML and RSC stream
-    const extractedAssets = extractAssetUrls(htmlText, rscText);
-    let hasAllAssets = true;
-    if (extractedAssets.length > 0) {
-      console.log(
-        `[SW] Extracted ${extractedAssets.length} static JS/CSS chunk dependencies from ${pageUrl}`,
-      );
-      const results = await Promise.all(
-        extractedAssets.map((assetUrl) =>
-          limit(async () => {
-            try {
-              if (await cacheAsset(assetUrl)) return true;
-            } catch (error) {
-              console.warn(`Chunk asset prefetch failed: ${assetUrl}`, error);
-            }
-            // the precache usually has it too, and offline any cached copy answers
-            const anyCopy = await caches.match(assetUrl, { ignoreSearch: true, ignoreVary: true });
-            return anyCopy !== undefined && !isHtml(anyCopy);
-          }),
-        ),
-      );
-      hasAllAssets = results.every(Boolean);
-    }
+    const hasAllAssets = await cacheFilesOfPage(pageUrl, htmlText, rscText);
 
     if (generation !== downloadGeneration) return false;
     const storeHtml = (): Promise<void> =>
@@ -599,6 +615,43 @@ async function cacheSinglePageAndScrape(
 
 export async function cachePageAndScrape(pageUrl: string): Promise<boolean> {
   return cacheSinglePageAndScrape(pageUrl);
+}
+
+/**
+ * Keeps the scripts and styles of a page the reader has just loaded, and says whether the page may
+ * now be saved in place of the copy on the phone. Right after a release the page is of the new
+ * build, while the phone may hold the files of the previous one only: until the new ones are there,
+ * and when one of them cannot be had, the copy saved earlier has to stay. Without such a copy an
+ * incomplete page is better than none.
+ *
+ * It also keeps the files of this page when the next release empties the precache.
+ *
+ * @param pageUrl the address the page is saved under
+ * @param html the page
+ */
+export async function mayReplaceSavedPage(pageUrl: string, html: string): Promise<boolean> {
+  const generation = downloadGeneration;
+  const isComplete = async (): Promise<boolean> => {
+    if (await cacheFilesOfPage(pageUrl, html)) return true;
+    const pages = await caches.open(CACHE_NAMES.PAGES);
+    // offline, a copy under another query answers as well
+    const copy = await pages.match(pageUrl, { ignoreSearch: true, ignoreVary: true });
+    if (copy === undefined) return true;
+    console.warn(`[SW] Not saving ${pageUrl}, some of its scripts or styles are missing`);
+    return false;
+  };
+
+  // counts as a page download, so none of its files is pruned meanwhile
+  startedPageDownloads++;
+  const key = `${pageUrl}#${startedPageDownloads}`;
+  const promise = isComplete();
+  inFlightPageRequests.set(key, promise);
+  try {
+    // after a logout the page is the previous user's
+    return (await promise) && generation === downloadGeneration;
+  } finally {
+    inFlightPageRequests.delete(key);
+  }
 }
 
 /** Whether the offline download is running, which writes every page anew. */
