@@ -193,6 +193,18 @@ export const endAdminSessionsOfAppSession = async (
   for (const { id } of open) await endAdminSession(id, reason);
 };
 
+/** Closes every open admin session of a person, whom a full admin blocks. */
+export const endAdminSessionsOfUser = async (
+  userId: string,
+  endedBy: AdminModeActor,
+): Promise<void> => {
+  const open = await prisma.adminSession.findMany({
+    where: { userId, endedAt: null },
+    select: { id: true },
+  });
+  for (const { id } of open) await endAdminSession(id, 'revoked', endedBy);
+};
+
 const readRow = async (id: string): Promise<OpenAdminSession | 'closed'> => {
   const row = await prisma.adminSession.findUnique({ where: { id } });
   if (row?.endedAt !== null) return 'closed';

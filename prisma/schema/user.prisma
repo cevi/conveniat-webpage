@@ -97,3 +97,18 @@ model PresenceLog {
   @@index([userUuid])
   @@index([timestamp])
 }
+
+/// A person a full admin blocked from everything that needs a login, see
+/// `src/features/next-auth/user-blocks`. Unblocking deletes the row, and with it the reason; who
+/// blocked and unblocked whom stays in the audit log. By the Cevi.DB id, with no foreign key, so a
+/// block outlives a merge of the user and meets the person again at their next login
+model UserBlock {
+  ceviDbUuid    Int      @id
+  /// a copy, for the list of blocked people once the user is gone
+  userName      String
+  /// why, for the full admins only; the blocked person never sees it in the app
+  reason        String
+  createdAt     DateTime @default(now())
+  /// a copy, like the audit log keeps one
+  blockedByName String
+}

@@ -15,6 +15,11 @@ import {
   noteCallbackError,
 } from '@/features/next-auth/login-audit/session-audit';
 import type { HitobitoProfile } from '@/features/next-auth/types/hitobito-profile';
+import {
+  isLoginBlocked,
+  isUserBlocked,
+  USER_BLOCKED_ERROR,
+} from '@/features/next-auth/user-blocks/user-blocks';
 import { createAuthJsLogger } from '@/features/next-auth/utils/auth-js-logger';
 import { reportSessionTokenKept } from '@/features/next-auth/utils/session-token-change';
 import {
@@ -880,6 +885,17 @@ export const authOptions: NextAuthConfig = {
   },
 
   callbacks: {
+    // Everybody with a Cevi.DB login may use the app, except whom a full admin blocked. Before the
+    // `jwt` callback, so a blocked login neither creates nor updates a user.
+    async signIn({ profile }) {
+      const ceviDatabaseId = Number(profile?.id);
+      if (!(await isLoginBlocked(ceviDatabaseId))) return true;
+      logger.info('Refused the login of a blocked person', {
+        'hitobito.person_id': ceviDatabaseId,
+      });
+      return `/login?error=${USER_BLOCKED_ERROR}`;
+    },
+
     // we need to expose the additional fields from the token
     // for the Payload CMS to be able to use them
     // warning: these fields are also exposed to the client
@@ -953,8 +969,12 @@ export const authOptions: NextAuthConfig = {
         });
       }
 
-      // Ended by a sign out, or after its owner reported the login, see `login/report`
-      if (await isSessionRevoked(token.session_id, { isAskedAgain: await isDeviceSigningOut() })) {
+      // Ended by a sign out, after its owner reported the login, see `login/report`, or because a
+      // full admin blocked the person
+      if (
+        (await isSessionRevoked(token.session_id, { isAskedAgain: await isDeviceSigningOut() })) ||
+        (await isUserBlocked(token.cevi_db_uuid))
+      ) {
         if (
           token.session_id !== undefined &&
           (await isFirstEndOfRevokedSession(token.session_id))

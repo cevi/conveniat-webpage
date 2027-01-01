@@ -16,6 +16,7 @@ import {
 } from '@/lib/push-metrics';
 import type { PushOffSwitch } from '@/lib/push-switches';
 import { PUSH_SWITCH_COLUMN } from '@/lib/push-switches';
+import { findBlockedUserIds } from '@/lib/push/find-blocked-user-ids';
 import { notificationGroupingOf } from '@/lib/push/notification-grouping';
 import {
   isUrgentKind,
@@ -168,7 +169,9 @@ const resolvePushAudience = async (
   withDevice: Set<string>;
 }> => {
   const payload = await getPayload({ config });
-  const addressed = new Set(push.recipientUserIds);
+  // no push reaches a blocked person, not even an emergency
+  const blocked = await findBlockedUserIds(payload);
+  const addressed = new Set(push.recipientUserIds.filter((id) => !blocked.has(id)));
   const switchedOff = await findSwitchedOffIds(push, addressed);
   const recipients = new Set([...addressed].filter((id) => !switchedOff.has(id)));
   const { docs: found } = await payload.find({
@@ -525,7 +528,8 @@ async function deliverNextBatch(lane: PushQueueLane): Promise<DrainSummary | und
           claimed.flatMap((row) => (row.subscriptionId === null ? [] : [row.subscriptionId])),
         ),
       ];
-      const [notifications, { docs: subscriptions }] = await Promise.all([
+      const [blockedUserIds, notifications, { docs: subscriptions }] = await Promise.all([
+        findBlockedUserIds(payload),
         prisma.pushNotification.findMany({ where: { id: { in: notificationIds } } }),
         payload.find({
           collection: 'push-notification-subscriptions',
@@ -600,6 +604,8 @@ async function deliverNextBatch(lane: PushQueueLane): Promise<DrainSummary | und
           drop(row, notification.kind, 'message_deleted', 'The message was deleted');
         } else if (notification.expiresAt <= now) {
           drop(row, notification.kind, 'expired', 'Expired before it could be sent');
+        } else if (blockedUserIds.has(row.userId)) {
+          drop(row, notification.kind, 'user_blocked', 'The person was blocked');
         } else if (subscription === undefined) {
           drop(
             row,

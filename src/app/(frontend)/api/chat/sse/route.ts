@@ -1,3 +1,4 @@
+import { isUserBlocked } from '@/features/next-auth/user-blocks/user-blocks';
 import { canReadAlerts, isAlertChat } from '@/lib/chat-admin-access';
 import {
   recordSseEventDelivered,
@@ -60,6 +61,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     recordSseStreamRejected('unauthorized');
     return new Response('Unauthorized', { status: 401 });
   }
+
+  const ceviDatabaseId = session?.user.cevi_db_uuid;
 
   const { searchParams } = new URL(request.url);
   const chatIdsParameter = searchParams.get('chatIds');
@@ -207,8 +210,22 @@ export async function GET(request: NextRequest): Promise<Response> {
         write(`event: heartbeat\ndata: ${JSON.stringify({ at: Date.now() })}\n\n`);
       };
 
+      // The session is only checked when the stream opens, and a stream stays open for hours. The
+      // client then reconnects, is refused, and its next request signs it out.
+      const closeIfBlocked = async (): Promise<void> => {
+        if (!(await isUserBlocked(ceviDatabaseId)) || isCleanedUp()) return;
+        closeOutcome = 'user_blocked';
+        cleanup();
+        controller.close();
+      };
+
       sendHeartbeat();
-      keepAliveInterval = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
+      keepAliveInterval = setInterval((): void => {
+        sendHeartbeat();
+        closeIfBlocked().catch((error: unknown) => {
+          logger.debug('Could not close the stream of a blocked person', { error });
+        });
+      }, HEARTBEAT_INTERVAL_MS);
       // The open request keeps the process alive on its own; the timer must not.
       keepAliveInterval.unref();
 

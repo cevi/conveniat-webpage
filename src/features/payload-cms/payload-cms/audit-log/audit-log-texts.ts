@@ -106,6 +106,12 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     en: 'Users merged',
     fr: 'Utilisateurs fusionnés',
   },
+  'user-blocked': { de: 'Person gesperrt', en: 'Person blocked', fr: 'Personne bloquée' },
+  'user-unblocked': {
+    de: 'Sperre einer Person aufgehoben',
+    en: 'Person unblocked',
+    fr: 'Personne débloquée',
+  },
   opened: { de: 'Geöffnet', en: 'Opened', fr: 'Ouvert' },
   listed: { de: 'Liste geöffnet', en: 'List opened', fr: 'Liste ouverte' },
   exported: { de: 'Exportiert', en: 'Exported', fr: 'Exporté' },

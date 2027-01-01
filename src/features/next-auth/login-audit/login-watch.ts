@@ -30,6 +30,7 @@ import { sendTrackedEmail } from '@/features/payload-cms/payload-cms/utils/send-
 import prisma from '@/lib/db/prisma';
 import { redis } from '@/lib/db/redis';
 import { PushNotificationKind } from '@/lib/prisma/enums';
+import { findBlockedUserIds } from '@/lib/push/find-blocked-user-ids';
 import { enqueuePushNotification } from '@/lib/push/push-queue';
 import { defineCounter } from '@/lib/telemetry/metrics';
 import type { Locale } from '@/types/types';
@@ -304,7 +305,9 @@ export const alertFullAdmins = async (
     logger.warn('The daily alerts about logins are used up', { 'user.id': login.userId });
     return;
   }
-  const { docs } = await payload.find({
+  // without a device they would get the mail
+  const blocked = await findBlockedUserIds(payload);
+  const { docs: admins } = await payload.find({
     collection: 'users',
     where: { 'groups.id': { in: groupIds }, id: { not_equals: login.userId } },
     depth: 0,
@@ -322,7 +325,9 @@ export const alertFullAdmins = async (
     path: sessionAuditPath(login.sessionId),
     ...(facts.address === undefined ? {} : { address: facts.address }),
   };
-  for (const admin of docs) await deliverCounted(payload, 'admin', admin.id, message);
+  for (const { id } of admins) {
+    if (!blocked.has(id)) await deliverCounted(payload, 'admin', id, message);
+  }
 };
 
 /**

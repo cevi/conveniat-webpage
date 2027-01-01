@@ -7,11 +7,16 @@ import {
   startAdminModeText,
 } from '@/features/payload-cms/payload-cms/components/admin-mode/admin-mode-texts';
 import { AdminPanelBackgroundFaker } from '@/features/payload-cms/payload-cms/components/login-page/admin-panel-background-faker';
+import { supportMailLink } from '@/features/settings/utils/support-mail';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { handleLogin } from '@/utils/login-handler';
-import { loginFailedTranslation } from '@/utils/shared-translations';
+import {
+  contactUsTranslation,
+  loginBlockedTranslation,
+  loginFailedTranslation,
+} from '@/utils/shared-translations';
 import { isNativeAppWebView } from '@/utils/standalone-check';
 import { ExternalLink, LogIn } from 'lucide-react';
 import type React from 'react';
@@ -28,6 +33,9 @@ interface CeviDatabaseLoginPanelProperties {
   returnPath: string | undefined;
   /** Whether the person arrives here from a login that failed. */
   hasFailed: boolean;
+  /** Whether it failed because a full admin blocked the person. */
+  isBlocked: boolean;
+  supportEmail: string;
   adminModeHours: number;
   adminModeIdleMinutes: number;
 }
@@ -50,6 +58,8 @@ const useIsNativeApp = (): boolean =>
 export const CeviDatabaseLoginPanel: React.FC<CeviDatabaseLoginPanelProperties> = ({
   returnPath,
   hasFailed,
+  isBlocked,
+  supportEmail,
   adminModeHours,
   adminModeIdleMinutes,
 }) => {
@@ -73,8 +83,20 @@ export const CeviDatabaseLoginPanel: React.FC<CeviDatabaseLoginPanelProperties> 
 
         {(hasFailed || couldNotStart) && (
           <p role="alert" className="mt-6 max-w-sm text-base font-medium text-red-800">
-            {loginFailedTranslation[locale]}
+            {
+              (isBlocked && !couldNotStart ? loginBlockedTranslation : loginFailedTranslation)[
+                locale
+              ]
+            }
           </p>
+        )}
+        {isBlocked && (
+          <a
+            href={supportMailLink(supportEmail, locale)}
+            className="mt-3 font-bold text-red-800 underline-offset-4 hover:underline"
+          >
+            {contactUsTranslation[locale]}
+          </a>
         )}
 
         {isNativeApp ? (

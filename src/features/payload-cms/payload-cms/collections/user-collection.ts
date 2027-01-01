@@ -557,6 +557,19 @@ export const UserCollection: CollectionConfig = {
       ],
     },
     {
+      // the block is a row in Postgres, see `user-blocks.ts`, so the page shows it without storing it
+      name: 'appAccess',
+      type: 'ui',
+      label: { en: 'Access to the app', de: 'Zugang zur App', fr: 'Accès à l’app' },
+      admin: {
+        position: 'sidebar',
+        components: {
+          Field: '@/features/payload-cms/payload-cms/components/user-block/user-block-field',
+        },
+        disableListColumn: true,
+      },
+    },
+    {
       name: 'profilePictureVersion',
       access: { read: userFieldAccess(), update: isFullAdmin },
       type: 'text',

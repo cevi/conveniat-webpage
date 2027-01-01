@@ -41,6 +41,11 @@ jest.mock('@/lib/chat-realtime-metrics', () => ({
   recordSseSubscribeDuration: jest.fn(),
 }));
 
+const mockIsUserBlocked = jest.fn<Promise<boolean>, [number | undefined]>();
+jest.mock('@/features/next-auth/user-blocks/user-blocks', () => ({
+  isUserBlocked: (id: number | undefined): Promise<boolean> => mockIsUserBlocked(id),
+}));
+
 jest.mock('@/lib/chat-sse-streams', () => ({
   registerSseStream: jest.fn((): (() => void) => jest.fn()),
 }));
@@ -200,6 +205,36 @@ describe('GET /api/chat/sse', () => {
 
     expect(response.status).toBe(200);
     expect(chatPubSub.subscribe).toHaveBeenCalledWith(objectId, expect.any(Function));
+  });
+
+  it('ends an open stream once a full admin blocks its person', async () => {
+    jest.useFakeTimers();
+    try {
+      signInWithRoles();
+      mockAuth.mockResolvedValue({ user: { uuid: 'user-uuid-123', cevi_db_uuid: 4711 } });
+      mockIsUserBlocked.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      const response = await GET(new NextRequest('https://konekta.ch/api/chat/sse'));
+      let hasEnded = false;
+      const reader = response.body?.getReader();
+      const drained = (async (): Promise<void> => {
+        let chunk = await reader?.read();
+        while (chunk?.done === false) chunk = await reader?.read();
+        hasEnded = true;
+      })();
+
+      await jest.advanceTimersByTimeAsync(20_000);
+      expect(hasEnded).toBe(false);
+      await jest.advanceTimersByTimeAsync(20_000);
+      await drained;
+
+      expect(mockIsUserBlocked).toHaveBeenLastCalledWith(4711);
+      expect(mockMetrics.recordSseStreamClosed).toHaveBeenCalledWith(
+        'user_blocked',
+        expect.any(Number),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('opens the stream with a heartbeat event, so clients can detect a dead connection', async () => {
