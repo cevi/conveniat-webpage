@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import { flushPersonalData } from '@/lib/flush-personal-data';
+import { readFormDraft, saveFormDraft } from '@/lib/form-draft-storage';
 
 jest.mock('@/lib/tanstack-db', () => ({
   starsCollection: {
@@ -51,6 +52,20 @@ describe('flushPersonalData', () => {
 
     expect(localStorage.getItem('conveniat-offline-outbox')).toBe('[]');
     expect(localStorage.getItem('conveniat:chat-draft:chat-1:main')).toBe('half a sentence');
+  });
+
+  it('clears the unsent answers of forms on logout, but not when the session expired', () => {
+    sessionStorage.setItem('other', 'x');
+    saveFormDraft('form-1', { sectionId: undefined, values: { vorname: 'Mia' } });
+    saveFormDraft('form-2', { sectionId: undefined, values: { vorname: 'Mia' } });
+
+    flushPersonalData({ keepUnsentChatMessages: true });
+    expect(readFormDraft('form-1')).toBeDefined();
+
+    flushPersonalData({ clearCachedPages: true });
+    expect(readFormDraft('form-1')).toBeUndefined();
+    expect(readFormDraft('form-2')).toBeUndefined();
+    expect(sessionStorage.getItem('other')).toBe('x');
   });
 
   describe("the service worker's cached pages", () => {

@@ -19,17 +19,15 @@ export const HiddenFieldsContext = createContext<ReadonlySet<string>>(new Set())
 
 interface FormFieldRendererProperties {
   section: FormSection;
-  currentStepIndex: number;
   formId: string | undefined;
   renderMode?: 'all' | 'sidebar' | 'main';
 }
 
 const ConditionedField: React.FC<{
   block: ConditionedBlock;
-  currentStepIndex: number;
   formId: string | undefined;
   renderMode: 'all' | 'sidebar' | 'main';
-}> = ({ block, currentStepIndex, formId, renderMode }) => {
+}> = ({ block, formId, renderMode }) => {
   const { control, resetField } = useFormContext();
 
   // Use useWatch for performance instead of watch() which re-renders the root
@@ -75,7 +73,6 @@ const ConditionedField: React.FC<{
               : undefined) ?? index
           }
           field={field}
-          currentStepIndex={currentStepIndex}
           formId={formId}
           renderMode={renderMode}
         />
@@ -88,10 +85,9 @@ const SingleField: React.FC<{
   field: (FormFieldBlock | JobSelectionBlock | HofSelectionBlock | DateSlotSelectionBlock) & {
     required?: boolean;
   };
-  currentStepIndex: number;
   formId: string | undefined;
   renderMode: 'all' | 'sidebar' | 'main';
-}> = ({ field, currentStepIndex, formId, renderMode }) => {
+}> = ({ field, formId, renderMode }) => {
   const Component = fieldComponents[field.blockType];
   const { register, control } = useFormContext();
   const hiddenFields = useContext(HiddenFieldsContext);
@@ -128,7 +124,6 @@ const SingleField: React.FC<{
         control={control}
         error={fieldError}
         required={field.required}
-        currentStepIndex={currentStepIndex}
         formId={formId}
         renderMode={renderMode}
       />
@@ -138,7 +133,6 @@ const SingleField: React.FC<{
 
 export const FormFieldRenderer: React.FC<FormFieldRendererProperties> = ({
   section,
-  currentStepIndex,
   formId,
   renderMode = 'all',
 }) => {
@@ -158,7 +152,6 @@ export const FormFieldRenderer: React.FC<FormFieldRendererProperties> = ({
                 (typeof field.id === 'string' && field.id !== '' ? field.id : undefined) ?? index
               }
               block={field}
-              currentStepIndex={currentStepIndex}
               formId={formId}
               renderMode={renderMode}
             />
@@ -172,7 +165,6 @@ export const FormFieldRenderer: React.FC<FormFieldRendererProperties> = ({
                 : undefined) ?? index
             }
             field={field}
-            currentStepIndex={currentStepIndex}
             formId={formId}
             renderMode={renderMode}
           />

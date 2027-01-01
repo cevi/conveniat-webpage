@@ -4,7 +4,7 @@
 
 import { FormBlock } from '@/features/payload-cms/components/form';
 import type { ExtendedFormType } from '@/features/payload-cms/components/form/types';
-import { getFormStorageKey } from '@/features/payload-cms/components/form/utils/get-form-storage-key';
+import { saveFormDraft } from '@/lib/form-draft-storage';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 
@@ -85,6 +85,7 @@ const section = (
   fieldName: string,
   displayCondition?: { field: string; value: string },
 ): unknown => ({
+  id: fieldName,
   formSection: {
     sectionTitle,
     layout: 'standard',
@@ -173,17 +174,11 @@ describe('section display conditions', () => {
     expect(submitted['jobhauptlager']).toBeUndefined();
   });
 
-  /*
-   * Back from the Cevi.DB login, the form first renders with empty answers, so every gated
-   * section looks hidden until the stored answers are restored. A section that was never
-   * shown in this mount is not a branch the helper left.
-   */
-  it('keeps the restored answers of a branch when coming back from the login', async () => {
-    sessionStorage.setItem(
-      getFormStorageKey('test-form', 'state'),
-      JSON.stringify({ anmeldeart: 'rolle', jobhauptlager: 'Kuechenhilfe', vorname: 'Mia' }),
-    );
-    sessionStorage.setItem(getFormStorageKey('test-form', 'step'), '2');
+  it('keeps the answers of a branch when coming back from the login', async () => {
+    saveFormDraft('test-form', {
+      sectionId: 'vorname',
+      values: { anmeldeart: 'rolle', jobhauptlager: 'Kuechenhilfe', vorname: 'Mia' },
+    });
 
     render(<FormBlock form={config} />);
 
@@ -195,18 +190,11 @@ describe('section display conditions', () => {
     expect(submitted['jobhauptlager']).toBe('Kuechenhilfe');
   });
 
-  /*
-   * A helper sent through the Cevi DB login comes back with the stored step, but the stored
-   * answers can leave fewer steps than there were — an index past the end would render an
-   * empty form with no way forward.
-   */
-  it('falls back to the last remaining step when the restored index points past the end', async () => {
-    sessionStorage.setItem(getFormStorageKey('test-form', 'step'), '2');
+  it('starts at the first step when the one the draft was left on is not shown', () => {
+    saveFormDraft('test-form', { sectionId: 'jobhauptlager', values: { vorname: 'Mia' } });
 
     render(<FormBlock form={config} />);
 
-    // No branch chosen, so only the two unconditional steps remain.
-    expect(await screen.findByText('Schritt 2 von 2')).toBeInTheDocument();
-    expect(screen.getByLabelText('vorname')).toBeInTheDocument();
+    expect(screen.getByText('Schritt 1 von 2')).toBeInTheDocument();
   });
 });

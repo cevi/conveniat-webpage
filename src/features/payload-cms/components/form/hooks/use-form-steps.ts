@@ -6,7 +6,6 @@ import type {
   HofSelectionBlock,
   JobSelectionBlock,
 } from '@/features/payload-cms/components/form/types';
-import { getFormStorageKey } from '@/features/payload-cms/components/form/utils/get-form-storage-key';
 import { getJobPeriodFieldName } from '@/features/payload-cms/components/form/utils/job-period';
 import { scrollBelowNavigation } from '@/features/payload-cms/components/form/utils/scroll-in-form';
 import { MAX_CHILDREN, personAnswerName } from '@/features/visit-day/visit-day-choices';
@@ -178,8 +177,8 @@ export const useFormSteps = (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   formMethods: UseFormReturn<any>,
   formId?: string,
-  /** Off for an embedded form, which starts from its presets rather than a stored step. */
-  persistStep = true,
+  /** The section to start on, e.g. the one an unsent draft was left on. */
+  initialSectionId?: string,
   /** Answers given for the helper; a step that asks nothing else is skipped. */
   hiddenFields: ReadonlySet<string> = noHiddenFields,
 ): UseFormStepsReturn => {
@@ -229,10 +228,8 @@ export const useFormSteps = (
    * section's visibility, which would recompute this list, which would flip it back. Nor is
    * a hidden answer: it was given for the helper, and its step was skipped, not left.
    *
-   * Only a section that was shown and is now hidden counts as left. Back from the Cevi.DB
-   * login, the first render has empty answers and every gated section looks hidden; the
-   * stored answers are restored in the same mount, and dropping them then would lose the
-   * branch the helper actually took while keeping the answer that led there.
+   * Only a section that was shown and is now hidden counts as left. One hidden from the
+   * start is no branch the helper was on.
    */
   const previousVisibilityKey = useRef<string | undefined>(undefined);
   const { unregister } = formMethods;
@@ -249,41 +246,24 @@ export const useFormSteps = (
     if (leftFieldNames.length > 0) unregister(leftFieldNames);
   }, [sections, visibilityKey, conditionFieldNames, unregister, hiddenFields]);
 
-  /*
-   * Initialize state from sessionStorage if available to avoid layout shift
-   * and "setState during render" lint errors.
-   */
-  const [currentStepIndex, setCurrentStepIndex] = useState(() => {
-    if (
-      persistStep &&
-      typeof globalThis !== 'undefined' &&
-      typeof formId === 'string' &&
-      formId !== ''
-    ) {
-      const savedStep = sessionStorage.getItem(getFormStorageKey(formId, 'step'));
-      if (savedStep !== null) {
-        return Number(savedStep);
-      }
-    }
-    return 0;
-  });
+  // the first step unless the section the draft was left on is among the steps
+  const [currentStepIndex, setCurrentStepIndex] = useState(() =>
+    initialSectionId === undefined
+      ? 0
+      : Math.max(
+          steps.findIndex((section) => section.id === initialSectionId),
+          0,
+        ),
+  );
 
   /*
    * Switching the answer that gates a section shortens the list of steps, which can leave
-   * the index past its end — most visibly when the restored session index pointed at a
-   * step that is now skipped. Clamping on read rather than writing the state back keeps
+   * the index past its end. Clamping on read rather than writing the state back keeps
    * this out of an effect: every consumer, including `next` and `prev`, works off the
    * clamped value, so the stored index never has to be corrected.
    */
   const clampedStepIndex =
     steps.length === 0 ? 0 : Math.min(Math.max(currentStepIndex, 0), steps.length - 1);
-
-  // Save step to sessionStorage whenever it changes
-  useEffect(() => {
-    if (persistStep && typeof formId === 'string' && formId !== '') {
-      sessionStorage.setItem(getFormStorageKey(formId, 'step'), String(clampedStepIndex));
-    }
-  }, [formId, clampedStepIndex, persistStep]);
 
   const currentActualStep = steps[clampedStepIndex];
   const isFirstStep = clampedStepIndex === 0;

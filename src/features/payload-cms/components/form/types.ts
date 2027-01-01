@@ -171,7 +171,7 @@ export type ExtendedFormType = PayloadFormType & {
   fileUploadLimitMB?: number;
   sections: {
     id: string;
-    formSection: FormSection;
+    formSection: Omit<FormSection, 'id'>;
   }[];
   _localized_status: { published: boolean };
   confirmationType?: 'message' | 'redirect';
