@@ -145,7 +145,7 @@ export const HeroSectionBlock: React.FC<HeroSectionType> = ({
                   fill
                   loading="eager"
                   className="object-cover"
-                  sizes="(max-width: 768px) 100vw, 40vw"
+                  sizes="(max-width: 1039px) 100vw, 40vw"
                 />
               </div>
             </div>
