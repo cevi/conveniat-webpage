@@ -49,10 +49,13 @@ const NavLinkContent: React.FC<{
         </span>
       </div>
       <span
-        className={cn('mt-1 text-xs font-semibold text-gray-400', {
-          'text-conveniat-green font-bold': isHighlighted,
-          'text-cevi-red': color === 'red',
-        })}
+        className={cn(
+          'mt-1 max-w-full px-1 text-center text-xs font-semibold hyphens-auto text-gray-400',
+          {
+            'text-conveniat-green font-bold': isHighlighted,
+            'text-cevi-red': color === 'red',
+          },
+        )}
       >
         {label}
       </span>

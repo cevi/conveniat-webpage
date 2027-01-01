@@ -277,6 +277,25 @@ describe('answering an emergency alert', () => {
     expect(results.map((r) => r.status).toSorted()).toEqual(['fulfilled', 'rejected']);
     expect(finalResponses()).toHaveLength(1);
   });
+
+  it('reads the questions before it opens the transaction', async () => {
+    const question = seedFirstQuestion();
+    const openTransaction = jest.spyOn(prisma, '$transaction');
+    let openedBeforeRead: number | undefined;
+    mockFindGlobal.mockImplementation(() => {
+      openedBeforeRead = openTransaction.mock.calls.length;
+      return Promise.resolve(alertSettings);
+    });
+
+    await as(REPORTER).updateMessageContent({
+      messageId: question,
+      content: { selectedOption: 'Nein' },
+    });
+
+    expect(openedBeforeRead).toBe(0);
+    expect(openTransaction).toHaveBeenCalledTimes(1);
+    openTransaction.mockRestore();
+  });
 });
 
 describe('what a participant cannot edit', () => {

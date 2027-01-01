@@ -9,6 +9,8 @@ jest.mock('@/features/payload-cms/api/cached-globals', () => ({
 jest.mock('@/utils/auth', () => ({ auth: jest.fn() }));
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
 jest.mock('@/lib/db/prisma', () => ({ __esModule: true, default: {} }));
+// the rate limiter imports the client, whose connection would keep Jest from exiting
+jest.mock('@/lib/db/redis', () => ({ redis: {} }));
 jest.mock('@/lib/db/chat-pubsub', () => ({ chatPubSub: { publish: jest.fn() } }));
 jest.mock('@/lib/push/send-notification', () => ({ sendNotification: jest.fn() }));
 jest.mock('@/features/chat/api/utils/piket-service', () => ({ getActivePiketMembers: jest.fn() }));

@@ -4,7 +4,6 @@ import type { EmergencyCardDto } from '@/features/emergency/api/emergency-card-d
 import { findEmergencyCards } from '@/features/emergency/api/emergency-cards';
 import { getEmergencyContacts } from '@/features/emergency/api/emergency-contacts';
 import { getAlertSettingsCached } from '@/features/payload-cms/api/cached-globals';
-import type { AlertSetting } from '@/features/payload-cms/payload-types';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT } from '@/lib/chat-shared';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import type { Prisma } from '@/lib/prisma/client';
@@ -161,9 +160,24 @@ export const emergencyRouter = createTRPCRouter({
 
   newAlert: trpcBaseProcedure
     .input(newAlertSchema)
-    .use(databaseTransactionWrapper) // Ensure database transaction is used
+    // before the transaction: every alarm of the day waits for the lock it takes, and a slow
+    // MongoDB must not hold that lock until the transaction runs out of time
+    .use(async ({ ctx, next }) => {
+      const payload = await getPayload({ config });
+      const [alertSettings, alertRecipients] = await Promise.all([
+        payload.findGlobal({
+          slug: 'alert_settings',
+          locale: ctx.locale,
+          fallbackLocale: 'de',
+        }),
+        findAlertRecipients(payload, ctx.user.uuid, new Date()),
+      ]);
+      return next({ ctx: { alertSettings, alertRecipients } });
+    })
+    .use(databaseTransactionWrapper)
     .mutation(async ({ input, ctx }) => {
-      const { user, prisma } = ctx;
+      const { user, prisma, alertSettings } = ctx;
+      const { team: alertedTeam, members: alertedMembers } = ctx.alertRecipients;
       const { location, alertId } = input;
 
       // Ensure user exists in DB to prevent relation errors
@@ -223,19 +237,6 @@ export const emergencyRouter = createTRPCRouter({
       });
 
       const caseNumber = `${dateString}-${String(countToday + 1).padStart(3, '0')}`;
-
-      const payloadAPI = await getPayload({ config });
-      const alertSettings: AlertSetting = await payloadAPI.findGlobal({
-        slug: 'alert_settings',
-        locale: ctx.locale,
-        fallbackLocale: 'de',
-      });
-
-      const { team: alertedTeam, members: alertedMembers } = await findAlertRecipients(
-        payloadAPI,
-        user.uuid,
-        baseTime,
-      );
 
       // Ensure everyone who is alerted exists in Postgres User table
       for (const member of alertedMembers) {

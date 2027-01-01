@@ -54,7 +54,7 @@ const fetchGenericPageBySlug = async (
     ];
 
     // Cast is safe: selected fields cover everything the frontend rendering
-    // path accesses (id, _locale, _localized_status, internalPageName, content, seo).
+    // path accesses (id, _localized_status, internalPageName, content, seo).
     return { docs: uniqueDocuments as unknown as GenericPage[] };
   });
 };
@@ -138,7 +138,7 @@ const fetchGenericPageExistsBySlug = async (
     ];
 
     // Cast is safe: selected fields are a subset of GenericPage, and
-    // the fallback logic only accesses id, _locale, and content.permissions.
+    // the fallback logic only accesses id and content.permissions.
     return { docs: uniqueDocuments as unknown as GenericPage[] };
   });
 };

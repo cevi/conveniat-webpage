@@ -1,4 +1,5 @@
 import build from '@/build';
+import { startHealthcheckListener } from '@/lib/healthcheck-listener';
 import { initHttpClient } from '@/lib/http-client';
 import { registerGracefulShutdown } from '@/lib/server-shutdown';
 import { bindDatabaseInstrumentations, sdk, startRuntimeMetrics } from '@/tracing';
@@ -42,4 +43,9 @@ export const registerNodeInstrumentation = (): void => {
   // does, this handler also stops the listener and owns the exit; see
   // src/lib/server-shutdown.ts. See #2794 and #2218.
   registerGracefulShutdown({ flushTelemetry: (): Promise<void> => sdk.shutdown() });
+
+  // Only the image has a healthcheck, and several development servers on one host would fight
+  // over the port.
+  // eslint-disable-next-line n/no-process-env
+  if (process.env['NODE_ENV'] === 'production') startHealthcheckListener();
 };

@@ -1,6 +1,5 @@
 import { assertChatNotArchived } from '@/features/chat/api/checks/assert-can-write-in-chat';
 import { extractStringKey } from '@/features/payload-cms/payload-cms/utils/extract-string-key';
-import type { AlertSetting } from '@/features/payload-cms/payload-types';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import { MessageType } from '@/lib/prisma/enums';
 import { trpcBaseProcedure } from '@/trpc/init';
@@ -42,10 +41,22 @@ const readStoredOptions = (rawOptions: unknown): AlertOption[] =>
 
 export const updateMessageContent = trpcBaseProcedure
   .input(updateMessageContentSchema)
+  // before the transaction, so a slow MongoDB holds neither its connection nor its lock
+  .use(async ({ ctx, next }) => {
+    const { getPayload } = await import('payload');
+    const config = await import('@payload-config');
+    const payload = await getPayload({ config: config.default });
+    const alertSettings = await payload.findGlobal({
+      slug: 'alert_settings',
+      locale: ctx.locale,
+      fallbackLocale: 'de',
+    });
+    return next({ ctx: { alertSettings } });
+  })
   .use(databaseTransactionWrapper)
   .mutation(async ({ input, ctx }) => {
     const { messageId, content: answer } = input;
-    const { prisma, user } = ctx;
+    const { prisma, user, alertSettings } = ctx;
 
     // Serialise answers to the same question (a double tap, two devices), so the second one
     // sees the first answer and is rejected instead of sending a second follow-up. The lock
@@ -132,16 +143,6 @@ export const updateMessageContent = trpcBaseProcedure
     await prisma.chat.update({
       where: { uuid: message.chatId },
       data: { lastUpdate: new Date(), contentChangeSeq: { increment: 1 } },
-    });
-
-    const { getPayload } = await import('payload');
-    const config = await import('@payload-config');
-    const payloadAPI = await getPayload({ config: config.default });
-
-    const alertSettings: AlertSetting = await payloadAPI.findGlobal({
-      slug: 'alert_settings',
-      locale: ctx.locale,
-      fallbackLocale: 'de',
     });
 
     const questions = alertSettings.questions ?? [];

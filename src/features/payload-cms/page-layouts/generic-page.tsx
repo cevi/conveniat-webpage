@@ -138,7 +138,7 @@ const GenericPage: LocalizedCollectionComponent = async ({
   const articles = await Promise.all(
     locales.map(async (l) => {
       // Use the lightweight existence check — it skips mainContent blocks,
-      // fetching only id, _locale, and content.permissions.
+      // fetching only id and content.permissions.
       return await (renderInPreviewMode
         ? getGenericPageExistsBySlugCached(slug, l, true)
         : getGenericPageExistsBySlugCached(slug, l, false));
@@ -202,22 +202,8 @@ const GenericPage: LocalizedCollectionComponent = async ({
     notFound();
   }
 
-  let fallbackDocumentId: string | undefined;
-
-  if (articles.length === 1) {
-    fallbackDocumentId = articles[0]?.id;
-  } else if (articles.length > 1) {
-    // if possible choose de, otherwise fr, then fr
-    const preferredLocales = ['de', 'fr', 'en'];
-    for (const preferredLocale of preferredLocales) {
-      const articleInPreferredLocale = articles.find((a) => a._locale === preferredLocale);
-      if (articleInPreferredLocale) {
-        fallbackDocumentId = articleInPreferredLocale.id;
-        break;
-      }
-    }
-  }
-
+  // The articles are in the order of `i18nConfig.locales`: German first, then French, then English.
+  const fallbackDocumentId = articles[0]?.id;
   if (fallbackDocumentId === undefined) notFound();
 
   const article = await (renderInPreviewMode

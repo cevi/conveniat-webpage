@@ -36,7 +36,7 @@ function OpenAlertCount(): React.ReactElement {
       title={title[locale as Locale]}
       stats={[{ value: chats.length, isAlert: hasOpenAlerts }]}
       isAlert={hasOpenAlerts}
-      href="/admin/globals/alert-management"
+      href="/app/einsatzzentrale"
       footer={
         // The whole card is the link now; the label stays as the hint of where it leads.
         <span className="inline-flex items-center gap-1 text-(--theme-elevation-600)">
