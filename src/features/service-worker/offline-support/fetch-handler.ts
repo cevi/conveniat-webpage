@@ -19,6 +19,7 @@ import {
   markNetworkUnreachable,
 } from '@/features/service-worker/offline-support/network-reachability';
 import {
+  isAppPage,
   offlinePageHtml,
   offlinePageLocale,
   reconnectingPageHtml,
@@ -31,7 +32,7 @@ import {
   matchCachedRsc,
   sanitizeRscResponse,
 } from '@/features/service-worker/offline-support/rsc-utils';
-import { forgetSavedProgramme } from '@/features/service-worker/offline-support/saved-programme';
+import { forgetSavedPages } from '@/features/service-worker/offline-support/saved-pages';
 import {
   distrustSavedStart,
   isStartDocument,
@@ -341,23 +342,21 @@ async function offlineFallback(
     // Generic Offline Page (final fallback for documents)
     const offlineUrl = isAppMode ? '/~offline?app-mode=true' : '/~offline';
 
-    // Try multiple cache lookup strategies for the offline page with ignoreSearch and ignoreVary
+    // only in the cache of the pages: another one answers with the RSC payload of the same address
     const pagesCache = await caches.open(CACHE_NAMES.PAGES);
     const offlineFromPages =
       (await pagesCache.match(offlineUrl, { ignoreVary: true, ignoreSearch: true })) ??
       (await pagesCache.match('/~offline', { ignoreVary: true, ignoreSearch: true }));
     if (offlineFromPages) return offlineFromPages;
 
-    const offlinePage =
-      (await caches.match(offlineUrl, { ignoreVary: true, ignoreSearch: true })) ??
-      (await caches.match('/~offline', { ignoreVary: true, ignoreSearch: true }));
-    if (offlinePage) return offlinePage;
-
     console.warn(`[SW] Returning inline HTML offline fallback for document: ${url.toString()}`);
-    return new Response(offlinePageHtml(await offlinePageLocale(url)), {
-      status: 200,
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
-    });
+    return new Response(
+      offlinePageHtml(await offlinePageLocale(url), isAppMode || isAppPage(url)),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      },
+    );
   }
 
   // Strategy C: Manifest & Assets (Non-Document Only)
@@ -845,7 +844,7 @@ export async function forgetCachedSession(): Promise<void> {
   await Promise.all([
     caches.delete(CACHE_NAMES.AUTH_SESSION),
     distrustSavedStart(),
-    forgetSavedProgramme(),
+    forgetSavedPages(),
   ]);
 }
 

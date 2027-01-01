@@ -14,9 +14,10 @@ import { Toaster } from '@/components/ui/toast';
 import { ClientProviders } from '@/context/client-providers';
 import { ForumStatusOutboxSync } from '@/features/chat/components/forum/use-forum-status-outbox';
 import { OfflineQueueSync } from '@/features/chat/hooks/use-offline-queue-processor';
+import { EmergencyDataSync } from '@/features/emergency/components/emergency-data-sync';
 import { OnboardingRecheck } from '@/features/onboarding/components/onboarding-recheck';
 import { useReloadAfterPersonalDataFlush } from '@/hooks/use-reload-after-personal-data-flush';
-import { useSavedProgramme } from '@/hooks/use-saved-programme';
+import { useSavedPages } from '@/hooks/use-saved-pages';
 import { PostHogProvider } from '@/providers/post-hog-provider';
 import { TRPCProvider } from '@/trpc/client';
 import type { Locale, NavigationMode } from '@/types/types';
@@ -49,7 +50,7 @@ export const AppShell: React.FC<AppShellProperties> = ({
 }) => {
   const isTopNavMode = navigationMode === 'top-nav';
   useReloadAfterPersonalDataFlush();
-  useSavedProgramme(locale);
+  useSavedPages(locale);
 
   return (
     <PostHogProvider>
@@ -58,6 +59,7 @@ export const AppShell: React.FC<AppShellProperties> = ({
           <OfflineQueueSync />
           <ForumStatusOutboxSync />
           <OnboardingRecheck locale={locale} />
+          {inAppDesign && <EmergencyDataSync />}
           <NativePushProvider>
             <HideHeaderProvider>
               <HeaderActionsProvider>

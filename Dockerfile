@@ -70,6 +70,11 @@ ENV NEXT_PUBLIC_APP_STORE_URL=${NEXT_PUBLIC_APP_STORE_URL}
 ARG NEXT_PUBLIC_PLAY_STORE_URL=https://play.google.com/store/apps/details?id=ch.cevi.conveniat27.conveniat27app
 ENV NEXT_PUBLIC_PLAY_STORE_URL=${NEXT_PUBLIC_PLAY_STORE_URL}
 
+# The number of the Einsatzzentrale for a phone that never loaded the alert settings of the CMS.
+# Inlined at build time, also into the service worker. Unset means such a phone shows 112.
+ARG NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER
+ENV NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER=${NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER}
+
 # The website's menu, `top-nav` or `side-nav`. Prerendered into every page's shell, so it is a
 # build value. Unset means `top-nav`; konekta passes `side-nav`.
 ARG NEXT_PUBLIC_NAVIGATION_MODE

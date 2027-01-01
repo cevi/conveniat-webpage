@@ -2,7 +2,7 @@ import { CACHE_NAMES } from '@/features/service-worker/constants';
 import { forgetCachedSession } from '@/features/service-worker/offline-support/fetch-handler';
 import { clearPersonalCaches } from '@/features/service-worker/offline-support/personal-caches';
 import { isOfflineSupportEnabled } from '@/features/service-worker/offline-support/prefetch';
-import { saveProgramme } from '@/features/service-worker/offline-support/saved-programme';
+import { savePages } from '@/features/service-worker/offline-support/saved-pages';
 
 // The map module reads the worker's `self.location` on load; no request below is a map tile.
 jest.mock('@/features/service-worker/offline-support/map-viewer', () => ({
@@ -17,8 +17,17 @@ jest.mock('@/config/deployment-id', () => ({
 }));
 
 const ORIGIN = 'https://conveniat27.ch';
-const PROGRAMME = `${ORIGIN}/app/schedule`;
-const CHUNK = '/_next/static/chunks/programme.js';
+const PROGRAMME = '/app/schedule';
+const NOTFALL = '/app/emergency';
+const PAGES = [
+  NOTFALL,
+  '/app/emergency/practice',
+  '/app/dashboard',
+  '/~offline?app-mode=true',
+  '/entrypoint?app-mode=true',
+  PROGRAMME,
+];
+const CHUNK = '/_next/static/chunks/page.js';
 
 const urlOf = (key: RequestInfo | URL): string =>
   new URL(key instanceof Request ? key.url : key, ORIGIN).href;
@@ -48,22 +57,26 @@ const inMemoryCaches = (): CacheStorage => {
 /** The page as the server renders it for whoever is logged in. */
 let user = 'Lena';
 let isServerUp = true;
-let pageLoads = 0;
+/** The one page the server has no answer for. */
+let missingPage: string | undefined;
+let pageLoads: string[] = [];
 
 const answer = (input: RequestInfo | URL): Promise<Response> => {
-  if (!isServerUp) return Promise.resolve(new Response('', { status: 404 }));
   const url = new URL(urlOf(input));
+  if (!isServerUp || url.pathname === missingPage) {
+    return Promise.resolve(new Response('', { status: 404 }));
+  }
   const reply = (body: string, type: string): Promise<Response> =>
     Promise.resolve(new Response(body, { headers: { 'Content-Type': type } }));
   if (url.pathname === CHUNK) return reply('chunk', 'text/javascript');
   if (url.searchParams.has('_rsc')) return reply(`payload of ${user}`, 'text/x-component');
-  pageLoads++;
+  pageLoads.push(url.pathname + url.search);
   return reply(`<script src="${CHUNK}"></script>${user}`, 'text/html');
 };
 
-const savedPage = async (): Promise<string | undefined> => {
+const savedPage = async (path: string): Promise<string | undefined> => {
   const pages = await caches.open(CACHE_NAMES.PAGES);
-  const page = await pages.match(PROGRAMME);
+  const page = await pages.match(path);
   return page?.text();
 };
 
@@ -76,7 +89,7 @@ class WorkerRequest extends OriginalRequest {
   }
 }
 
-describe('keeping the programme for offline use without the offline download', () => {
+describe('keeping Notfall, the programme and the start page without the offline download', () => {
   const originals = {
     caches: globalThis.caches,
     fetch: globalThis.fetch,
@@ -92,7 +105,8 @@ describe('keeping the programme for offline use without the offline download', (
     mockBuild.deploymentId = 'build-1';
     user = 'Lena';
     isServerUp = true;
-    pageLoads = 0;
+    missingPage = undefined;
+    pageLoads = [];
   });
 
   afterEach(() => {
@@ -106,55 +120,67 @@ describe('keeping the programme for offline use without the offline download', (
     Reflect.deleteProperty(globalThis, 'location');
   });
 
-  it('keeps the page and its scripts, and still offers the download', async () => {
-    await saveProgramme('de');
+  it('keeps the pages and their scripts, and still offers the download', async () => {
+    await savePages('de');
 
-    expect(await savedPage()).toContain('Lena');
+    for (const page of PAGES) expect(await savedPage(page)).toContain('Lena');
     const assets = await caches.open(CACHE_NAMES.OFFLINE_ASSETS);
     expect(await assets.match(CHUNK)).toBeDefined();
     expect(await isOfflineSupportEnabled()).toBe(false);
   });
 
-  it('loads the page once for all starts of a build, and again for the next build', async () => {
-    await Promise.all([saveProgramme('de'), saveProgramme('de')]);
-    await saveProgramme('de');
-    expect(pageLoads).toBe(1);
+  it('loads each page once for all starts of a build, and again for the next build', async () => {
+    await Promise.all([savePages('de'), savePages('de')]);
+    await savePages('de');
+    expect(pageLoads).toEqual(PAGES);
 
     mockBuild.deploymentId = 'build-2';
-    await saveProgramme('de');
-    expect(pageLoads).toBe(2);
+    await savePages('de');
+    expect(pageLoads).toEqual([...PAGES, ...PAGES]);
   });
 
-  it('loads the page again in another language', async () => {
-    await saveProgramme('de');
-    await saveProgramme('fr');
+  it('loads the pages again in another language', async () => {
+    await savePages('de');
+    await savePages('fr');
 
-    expect(pageLoads).toBe(2);
+    expect(pageLoads).toEqual([...PAGES, ...PAGES]);
   });
 
-  it('tries again on the next start when the page could not be loaded', async () => {
+  it('tries again on the next start when nothing could be loaded', async () => {
     isServerUp = false;
-    await saveProgramme('de');
-    expect(await savedPage()).toBeUndefined();
+    await savePages('de');
+    expect(await savedPage(NOTFALL)).toBeUndefined();
 
     isServerUp = true;
-    await saveProgramme('de');
-    expect(await savedPage()).toContain('Lena');
+    await savePages('de');
+    expect(await savedPage(NOTFALL)).toContain('Lena');
   });
 
-  it('keeps nothing of the previous user after a logout, and saves the page of the next', async () => {
-    await saveProgramme('de');
+  it('keeps Notfall when another page could not be loaded, and asks only for that one again', async () => {
+    missingPage = PROGRAMME;
+    await savePages('de');
+    expect(await savedPage(NOTFALL)).toContain('Lena');
+    expect(await savedPage(PROGRAMME)).toBeUndefined();
+
+    missingPage = undefined;
+    pageLoads = [];
+    await savePages('de');
+    expect(pageLoads).toEqual([PROGRAMME]);
+  });
+
+  it('keeps nothing of the previous user after a logout, and saves the pages of the next', async () => {
+    await savePages('de');
 
     await clearPersonalCaches();
     await forgetCachedSession();
-    expect(await savedPage()).toBeUndefined();
+    expect(await savedPage(NOTFALL)).toBeUndefined();
 
     user = 'Noah';
-    await saveProgramme('de');
-    expect(await savedPage()).toContain('Noah');
+    await savePages('de');
+    expect(await savedPage(NOTFALL)).toContain('Noah');
   });
 
-  it('loads the page again when somebody logged in while it was loading', async () => {
+  it('loads the pages again when somebody logged in while the first was loading', async () => {
     let releasePage: (() => void) | undefined;
     const held = new Promise<void>((resolve) => {
       releasePage = resolve;
@@ -164,14 +190,16 @@ describe('keeping the programme for offline use without the offline download', (
       await held;
       return response;
     });
-    const saveBeforeLogin = saveProgramme('de');
+    const saveBeforeLogin = savePages('de');
     await new Promise((resolve) => setTimeout(resolve, 0));
     await forgetCachedSession();
     releasePage?.();
     await saveBeforeLogin;
+    // the rest waits for the next start too, or it could still be rendered for the previous user
+    expect(pageLoads).toEqual([NOTFALL]);
 
     user = 'Noah';
-    await saveProgramme('de');
-    expect(await savedPage()).toContain('Noah');
+    await savePages('de');
+    expect(await savedPage(NOTFALL)).toContain('Noah');
   });
 });

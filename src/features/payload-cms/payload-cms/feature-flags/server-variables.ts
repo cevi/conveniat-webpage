@@ -96,5 +96,6 @@ export const SERVER_VARIABLES: Record<ServerVariable, Visibility> = {
   NEXT_PUBLIC_HITOBITO_API_URL: 'hidden',
   NEXT_PUBLIC_APP_STORE_URL: 'presence',
   NEXT_PUBLIC_PLAY_STORE_URL: 'presence',
+  NEXT_PUBLIC_EMERGENCY_PHONE_NUMBER: 'value',
   NEXT_PUBLIC_NAVIGATION_MODE: 'value',
 };

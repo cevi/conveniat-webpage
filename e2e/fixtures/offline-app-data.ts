@@ -235,6 +235,23 @@ export const waitForServiceWorker = async (page: Page): Promise<void> => {
   });
 };
 
+/**
+ * Waits until the worker has kept the pages every phone has without the offline download. The
+ * programme is the last of them, see `savePages`.
+ */
+export const waitForSavedPages = async (page: Page): Promise<void> => {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const status = await caches.open('offline-status-cache-v1');
+          return (await status.match('/saved-page/app/schedule')) !== undefined;
+        }),
+      { message: 'the worker should have saved the pages', timeout: 30_000 },
+    )
+    .toBe(true);
+};
+
 /** The query cache as the app keeps it in IndexedDB, or an empty text when there is none. */
 export const readPersisted = async (page: Page): Promise<string> =>
   await page.evaluate(

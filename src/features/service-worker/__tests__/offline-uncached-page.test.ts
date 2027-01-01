@@ -86,6 +86,23 @@ describe('offline page request for a page that is not cached', () => {
     await expect(response.text()).resolves.toBe('the offline page');
   });
 
+  it('never shows the router payload of the offline page when its page is missing', async () => {
+    const noPages = cacheOf({});
+    const payloads = cacheOf({ '/~offline': '1:"$Sreact.fragment"' });
+    globalThis.caches = {
+      open: (name: string) => Promise.resolve(name === CACHE_NAMES.RSC ? payloads : noPages),
+      match: (key: RequestInfo | URL) => payloads.match(key),
+    } as unknown as CacheStorage;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: false, languages: ['de-CH'] },
+      configurable: true,
+    });
+
+    const response = await openPageOffline('/app/material');
+
+    await expect(response.text()).resolves.toContain('href="tel:112"');
+  });
+
   it('never shows the real alarm in place of the page that practises it', async () => {
     const response = await openPageOffline('/app/emergency/practice');
 

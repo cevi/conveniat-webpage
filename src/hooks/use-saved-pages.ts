@@ -7,11 +7,11 @@ import { isPWAStandalone } from '@/utils/standalone-check';
 import { useEffect } from 'react';
 
 /**
- * Has the service worker keep the programme for offline use: when the app starts, when the
- * connection returns, and when the worker of a new release takes over. The worker loads the page
- * only if it does not have it yet, see `saveProgramme`.
+ * Has the service worker keep Notfall, Home, the programme and the start page for offline use:
+ * when the app starts, when the connection returns, and when the worker of a new release takes over. The
+ * worker loads only what it does not have yet, see `savePages`.
  */
-export const useSavedProgramme = (locale: Locale): void => {
+export const useSavedPages = (locale: Locale): void => {
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !isPWAStandalone()) return;
     const { serviceWorker } = navigator;
@@ -20,7 +20,7 @@ export const useSavedProgramme = (locale: Locale): void => {
       if (!onlineStatusStore.getSnapshot()) return;
       // on the first start, the worker is still installing
       void serviceWorker.ready.then((registration) => {
-        registration.active?.postMessage({ type: ServiceWorkerMessages.SAVE_PROGRAMME, locale });
+        registration.active?.postMessage({ type: ServiceWorkerMessages.SAVE_PAGES, locale });
       });
     };
 

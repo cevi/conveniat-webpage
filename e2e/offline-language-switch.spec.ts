@@ -9,6 +9,7 @@ import {
   readPersisted,
   scheduleEntry,
   trpcAnswer,
+  waitForSavedPages,
   waitForServiceWorker,
 } from './fixtures/offline-app-data';
 import { signIn } from './fixtures/sign-in';
@@ -116,8 +117,8 @@ test.describe('switching the language of the app', () => {
     await waitForServiceWorker(page);
     await page.goto('/app/schedule');
     await page.goto('/app/settings');
-    // a page is saved once its scripts and styles are, which is after it is shown
-    await expect.poll(async () => await savedPages(page)).toMatchObject({ count: 2 });
+    // the app keeps a few pages by itself; none may be added after that
+    await waitForSavedPages(page);
     const before = await savedPages(page);
 
     await chooseLanguage(page, 'fr');

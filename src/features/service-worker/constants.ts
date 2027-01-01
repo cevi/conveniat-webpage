@@ -32,8 +32,11 @@ export const CACHE_NAMES = {
  */
 export const OFFLINE_ENABLED_FLAG = '/offline-enabled';
 
-/** Key in the `OFFLINE_STATUS` cache with the build and language the programme was saved in. */
-export const PROGRAMME_SAVED_FLAG = '/programme-saved';
+/**
+ * Start of the keys in the `OFFLINE_STATUS` cache that hold the build and language a page was saved
+ * in, followed by the address of the page, see `saved-pages.ts`.
+ */
+export const SAVED_PAGE_FLAG = '/saved-page';
 
 /** Key in the `OFFLINE_STATUS` cache with the build that last pruned the static files. */
 export const STATIC_FILES_PRUNED_FLAG = '/static-files-pruned';
