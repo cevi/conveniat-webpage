@@ -271,6 +271,42 @@ describe('a session whose access token has expired', () => {
     expect(refreshed?.refresh_token).toBe('rotated-refresh-token');
   });
 
+  it('keeps its new tokens when the profile cannot be fetched at all', async () => {
+    fetchMock.mockImplementation((url) =>
+      url.endsWith('/oauth/token')
+        ? Promise.resolve(
+            answer(200, {
+              access_token: 'new-access-token',
+              refresh_token: 'rotated-refresh-token',
+              expires_in: 7200,
+            }),
+          )
+        : Promise.reject(new TypeError('fetch failed')),
+    );
+
+    const [refreshed] = await Promise.all([
+      jwt({ token: expiredToken({ refresh_token: 'unreachable-profile', group_ids: [541] }) }),
+      jest.runAllTimersAsync(),
+    ]);
+
+    expect(refreshed?.refresh_token).toBe('rotated-refresh-token');
+    expect(refreshed?.group_ids).toEqual([541]);
+  });
+
+  it('gives up before the other replicas stop waiting for it, and keeps the session', async () => {
+    // Each attempt hangs until shortly before the deadline of the refresh.
+    fetchMock.mockImplementation(() => {
+      jest.setSystemTime(Date.now() + 19_500);
+      return Promise.reject(new TypeError('fetch failed'));
+    });
+    const token = expiredToken({ refresh_token: 'slow-cevi-db' });
+
+    const [kept] = await Promise.all([jwt({ token }), jest.runAllTimersAsync()]);
+
+    expect(kept).toEqual(token);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps its session id and starts the age of the new refresh token at the refresh', async () => {
     fetchMock
       .mockResolvedValueOnce(

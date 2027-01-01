@@ -12,7 +12,10 @@ import {
 import type { HitobitoProfile } from '@/features/next-auth/types/hitobito-profile';
 import { createAuthJsLogger } from '@/features/next-auth/utils/auth-js-logger';
 import { reportSessionTokenKept } from '@/features/next-auth/utils/session-token-change';
-import { shareRefreshAcrossReplicas } from '@/features/next-auth/utils/shared-refresh';
+import {
+  REFRESH_DEADLINE_MS,
+  shareRefreshAcrossReplicas,
+} from '@/features/next-auth/utils/shared-refresh';
 import { recordGroupChanges } from '@/features/payload-cms/payload-cms/audit-log/record-group-changes';
 import type { User } from '@/features/payload-cms/payload-types';
 import { measureCeviDatabaseFetch, routeTemplate } from '@/lib/hitobito/request-metrics';
@@ -291,16 +294,18 @@ export async function saveAndFetchUserFromPayload(
 interface RetryOptions {
   maxAttempts?: number;
   isRetryable?: (error: unknown) => boolean;
+  /** Epoch milliseconds after which no further attempt starts. */
+  deadline?: number | undefined;
 }
 
 /**
- * Runs `request` again when it throws, after a pause of one second, then two. An HTTP error is an
- * answer and does not throw.
+ * Runs `request` again when it throws, after a pause of one second, then two, as long as the
+ * pause ends before `deadline`. An HTTP error is an answer and does not throw.
  */
 async function withRetry<T>(
   url: string,
   request: () => Promise<T>,
-  { maxAttempts = 3, isRetryable = (): boolean => true }: RetryOptions = {},
+  { maxAttempts = 3, isRetryable = (): boolean => true, deadline }: RetryOptions = {},
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -312,16 +317,30 @@ async function withRetry<T>(
         'retry.max_attempts': maxAttempts,
         error,
       });
-      if (attempt >= maxAttempts || !isRetryable(error)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 500 * Math.pow(2, attempt)));
+      const pause = 500 * Math.pow(2, attempt);
+      const isPastDeadline = deadline !== undefined && Date.now() + pause >= deadline;
+      if (attempt >= maxAttempts || !isRetryable(error) || isPastDeadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, pause));
     }
   }
 }
 
-function fetchFromHitobito(url: string, options: RequestInit): Promise<Response> {
+/** A fetch to Cevi.DB, aborted at `deadline` (epoch milliseconds) when one is given. */
+function fetchFromHitobito(
+  url: string,
+  options: RequestInit,
+  deadline?: number,
+): Promise<Response> {
+  const signal =
+    deadline === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadline - Date.now()));
   return measureCeviDatabaseFetch(
     { channel: 'oauth', method: options.method ?? 'GET', route: routeTemplate(url) },
-    () => fetch(url, { ...withCeviDatabaseUserAgent(options), cache: 'no-store' }),
+    () =>
+      fetch(url, {
+        ...withCeviDatabaseUserAgent(options),
+        cache: 'no-store',
+        ...(signal === undefined ? {} : { signal }),
+      }),
   );
 }
 
@@ -332,17 +351,26 @@ function fetchFromHitobito(url: string, options: RequestInit): Promise<Response>
  */
 async function fetchProfile(
   accessToken: string,
+  deadline?: number,
 ): Promise<{ status: number; body: string | undefined }> {
   const url = `${HITOBITO_BASE_URL}/oauth/profile`;
-  return await withRetry(url, async () => {
-    const response = await fetchFromHitobito(url, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'X-Scope': 'with_roles',
-      },
-    });
-    return { status: response.status, body: response.ok ? await response.text() : undefined };
-  });
+  return await withRetry(
+    url,
+    async () => {
+      const response = await fetchFromHitobito(
+        url,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'X-Scope': 'with_roles',
+          },
+        },
+        deadline,
+      );
+      return { status: response.status, body: response.ok ? await response.text() : undefined };
+    },
+    { deadline },
+  );
 }
 
 const CONNECTION_ERROR_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'UND_ERR_SOCKET']);
@@ -552,20 +580,30 @@ async function doRefreshAccessToken(
       activeSpan.setAttribute('hitobito.refresh_reason', reason);
     }
 
+    // Cevi.DB refuses a refresh token once the access token issued for it was used, not when it
+    // issued it, so an attempt that timed out after Cevi.DB answered can be repeated.
+    const deadline = Date.now() + REFRESH_DEADLINE_MS;
     const url = `${HITOBITO_BASE_URL}/oauth/token`;
-    const response = await withRetry(url, () =>
-      fetchFromHitobito(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          client_id: CEVI_DB_CLIENT_ID,
-          client_secret: CEVI_DB_CLIENT_SECRET,
-          grant_type: 'refresh_token',
-          refresh_token: token.refresh_token ?? '',
-        }),
-      }),
+    const response = await withRetry(
+      url,
+      () =>
+        fetchFromHitobito(
+          url,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: new URLSearchParams({
+              client_id: CEVI_DB_CLIENT_ID,
+              client_secret: CEVI_DB_CLIENT_SECRET,
+              grant_type: 'refresh_token',
+              refresh_token: token.refresh_token ?? '',
+            }),
+          },
+          deadline,
+        ),
+      { deadline },
     );
 
     const responseText = await response.text();
@@ -597,8 +635,18 @@ async function doRefreshAccessToken(
       typeof refreshedTokens.expires_in === 'number' ? refreshedTokens.expires_in : 3600;
     const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
 
-    // After refreshing the token, we re-fetch the user profile to get updated groups
-    const profileResponse = await fetchProfile(refreshedTokens.access_token);
+    // The groups only arrive with the profile. Without it the session still keeps the new
+    // tokens: the profile fetch may have used the new access token, which makes Cevi.DB refuse
+    // the old refresh token.
+    const profileResponse = await fetchProfile(refreshedTokens.access_token, deadline).catch(
+      (error: unknown) => {
+        logger.warn('Could not fetch the profile after a token refresh', {
+          'auth.user_uuid': token.uuid,
+          error,
+        });
+        return { status: 0, body: undefined };
+      },
+    );
 
     if (typeof profileResponse.body === 'string') {
       const profile = JSON.parse(profileResponse.body) as HitobitoProfile;
