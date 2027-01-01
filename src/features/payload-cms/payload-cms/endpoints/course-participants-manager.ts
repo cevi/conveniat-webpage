@@ -2,9 +2,9 @@ import {
   canManageCourseEnrolments,
   courseCollectionOf,
 } from '@/features/payload-cms/payload-cms/endpoints/course-access';
-import { isOverlapping } from '@/features/schedule/utils/time-utils';
+import { findTimeConflict } from '@/features/schedule/api/find-time-conflict';
 import prisma from '@/lib/db/prisma';
-import { isCancelled, TAKES_PLACE } from '@/utils/cancelled-entry';
+import { isCancelled } from '@/utils/cancelled-entry';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type { PayloadHandler } from 'payload';
 
@@ -85,6 +85,15 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
         return refuseEnrolment('cancelled');
       }
 
+      const timeConflict = await findTimeConflict({
+        prisma,
+        payload: request.payload,
+        userId,
+        timeslot: course.timeslot,
+        ignoredIds: [courseId],
+        locale: 'de',
+      });
+
       // The tRPC enrolment takes the same lock (`enrollInCourse`, `enrollInShift`), so a
       // participant enrolling in the app and an admin adding someone cannot both take the last
       // place. Held until the upsert commits.
@@ -103,70 +112,11 @@ export const handleParticipantMutation: PayloadHandler = async (request) => {
           return refuseEnrolment('full');
         }
 
-        // Check time overlap
-        const userEnrollments = await tx.enrollment.findMany({
-          where: { userId, courseId: { not: courseId } },
-        });
-
-        if (userEnrollments.length > 0) {
-          const activeShifts = userEnrollments.filter(
-            (enrollment) => enrollment.courseType === 'SHIFT',
+        if (timeConflict) {
+          return refuseEnrolment(
+            timeConflict.kind === 'shift' ? 'shift_conflict' : 'programme_conflict',
+            timeConflict.title,
           );
-          const activePrograms = userEnrollments.filter(
-            (enrollment) => enrollment.courseType === 'PROGRAM',
-          );
-
-          if (activeShifts.length > 0) {
-            const otherShifts = await request.payload.find({
-              collection: 'helper-shifts',
-              where: {
-                id: { in: activeShifts.map((enrollment) => enrollment.courseId) },
-                ...TAKES_PLACE,
-              },
-              pagination: false,
-              depth: 0,
-              select: { timeslot: true, title: true },
-            });
-
-            for (const other of otherShifts.docs) {
-              if (
-                isOverlapping(
-                  String(course.timeslot.time),
-                  String(course.timeslot.date),
-                  String(other.timeslot.time),
-                  String(other.timeslot.date),
-                )
-              ) {
-                return refuseEnrolment('shift_conflict', other.title);
-              }
-            }
-          }
-
-          if (activePrograms.length > 0) {
-            const otherPrograms = await request.payload.find({
-              collection: 'camp-schedule-entry',
-              where: {
-                id: { in: activePrograms.map((enrollment) => enrollment.courseId) },
-                ...TAKES_PLACE,
-              },
-              pagination: false,
-              depth: 0,
-              select: { timeslot: true, title: true },
-            });
-
-            for (const other of otherPrograms.docs) {
-              if (
-                isOverlapping(
-                  String(course.timeslot.time),
-                  String(course.timeslot.date),
-                  String(other.timeslot.time),
-                  String(other.timeslot.date),
-                )
-              ) {
-                return refuseEnrolment('programme_conflict', other.title);
-              }
-            }
-          }
         }
 
         // a shift counts for the person's Hof when they are in exactly one; nobody asked a person

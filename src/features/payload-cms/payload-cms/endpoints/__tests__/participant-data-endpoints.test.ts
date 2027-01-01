@@ -23,6 +23,8 @@ const mockEnrollment = {
   upsert: jest.fn(),
   deleteMany: jest.fn(),
 };
+/** How often MongoDB had been asked when the transaction opened, and when it ended. */
+const mockAsked = { find: jest.fn(), atStart: -1, atEnd: -1 };
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {
@@ -31,12 +33,16 @@ jest.mock('@/lib/db/prisma', () => ({
       return mockEnrollment;
     },
     user: { upsert: jest.fn() },
-    $transaction: (run: (tx: unknown) => unknown): unknown =>
-      run({
+    $transaction: async (run: (tx: unknown) => unknown): Promise<unknown> => {
+      mockAsked.atStart = mockAsked.find.mock.calls.length;
+      const result = await run({
         enrollment: mockEnrollment,
         user: { findUnique: jest.fn().mockResolvedValue({ hofIds: [] }) },
         $executeRaw: jest.fn(),
-      }),
+      });
+      mockAsked.atEnd = mockAsked.find.mock.calls.length;
+      return result;
+    },
   },
 }));
 
@@ -197,6 +203,7 @@ const enrolByHand = async ({
     method: 'POST',
     id: 'c1',
   });
+  mockAsked.find = find;
   findByID.mockImplementation(({ collection }: { collection: string }) =>
     collection === 'users'
       ? { id: 'u2', fullName: 'Anna Muster' }
@@ -317,6 +324,8 @@ describe('the endpoints that hand out participant data', () => {
 
     expect(response.status).toBe(200);
     expect(mockEnrollment.upsert).toHaveBeenCalled();
+    // everybody who wants a place waits for the lock of the transaction, so MongoDB comes first
+    expect(mockAsked).toMatchObject({ atStart: 1, atEnd: 1 });
   });
 
   it.each([

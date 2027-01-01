@@ -1,5 +1,6 @@
 import type { HelperShift } from '@/features/payload-cms/payload-types';
-import { legacyTimeConflict, scheduleError } from '@/features/schedule/api/schedule-errors';
+import { findTimeConflict } from '@/features/schedule/api/find-time-conflict';
+import { scheduleError, timeConflictError } from '@/features/schedule/api/schedule-errors';
 import { listEnrolmentHoefe, resolveEnrolmentHof } from '@/features/schedule/api/shift-hof';
 import {
   addShiftWalkIn,
@@ -13,14 +14,13 @@ import {
   getShiftUnenrollmentDeadline,
 } from '@/features/schedule/api/shift-withdrawal-guard';
 import { isOrganiserOf } from '@/features/schedule/utils/organiser-check';
-import { isOverlapping } from '@/features/schedule/utils/time-utils';
 import { isShiftOver } from '@/features/schedule/utils/unenrollment-deadline';
 import { CourseType } from '@/lib/prisma/enums';
 import { createTRPCRouter, publicProcedure, trpcBaseProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
 import { ensureUserExistsMiddleware } from '@/trpc/middleware/ensure-user-exists';
 import { rateLimit } from '@/trpc/middleware/rate-limit';
-import { isCancelled, TAKES_PLACE } from '@/utils/cancelled-entry';
+import { isCancelled } from '@/utils/cancelled-entry';
 import config from '@payload-config';
 import { TRPCError } from '@trpc/server';
 import { getPayload, NotFound } from 'payload';
@@ -272,17 +272,28 @@ export const shiftsRouter = createTRPCRouter({
   enrollInShift: trpcBaseProcedure
     .input(enrollInShiftSchema)
     .use(ensureUserExistsMiddleware)
-    .use(databaseTransactionWrapper)
-    .mutation(async ({ input, ctx }) => {
-      const { user, prisma, locale } = ctx;
-      const { shiftId } = input;
-
+    // before the transaction: everybody who wants a place waits for the lock it takes
+    .use(async ({ ctx, input, next }) => {
       const payload = await getPayload({ config });
       const shift = await payload.findByID({
         collection: 'helper-shifts',
-        id: shiftId,
+        id: input.shiftId,
         depth: 0,
       });
+      const timeConflict = await findTimeConflict({
+        prisma: ctx.prisma,
+        payload,
+        userId: ctx.user.uuid,
+        timeslot: shift.timeslot,
+        ignoredIds: [input.shiftId],
+        locale: ctx.locale,
+      });
+      return next({ ctx: { shift, timeConflict } });
+    })
+    .use(databaseTransactionWrapper)
+    .mutation(async ({ input, ctx }) => {
+      const { user, prisma, shift, timeConflict } = ctx;
+      const { shiftId } = input;
 
       if (shift.enable_enrolment === false) {
         throw scheduleError('BAD_REQUEST', 'shiftEnrolmentClosed');
@@ -323,83 +334,7 @@ export const shiftsRouter = createTRPCRouter({
         throw scheduleError('BAD_REQUEST', 'shiftFull');
       }
 
-      // Cross-collection overlap check: check against BOTH enrolled shifts AND workshops
-      const [userShiftEnrollments, userProgramEnrollments] = await Promise.all([
-        prisma.enrollment.findMany({
-          where: { userId: user.uuid, courseType: CourseType.SHIFT },
-        }),
-        prisma.enrollment.findMany({
-          where: { userId: user.uuid, courseType: CourseType.PROGRAM },
-        }),
-      ]);
-
-      // Check for overlap with other shifts
-      if (userShiftEnrollments.length > 0) {
-        const otherShifts = await payload.find({
-          collection: 'helper-shifts',
-          where: {
-            id: { in: userShiftEnrollments.map((enrollment_) => enrollment_.courseId) },
-            ...TAKES_PLACE,
-          },
-          pagination: false,
-          depth: 0,
-          locale,
-          fallbackLocale: 'de',
-          select: { timeslot: true, title: true },
-        });
-
-        for (const other of otherShifts.docs) {
-          if (
-            isOverlapping(
-              String(shift.timeslot.time),
-              String(shift.timeslot.date),
-              String(other.timeslot.time),
-              String(other.timeslot.date),
-            )
-          ) {
-            throw scheduleError(
-              'CONFLICT',
-              'timeConflict',
-              { kind: 'shift', title: String(other.title), id: String(other.id) },
-              legacyTimeConflict('shift', String(other.title), String(other.id)),
-            );
-          }
-        }
-      }
-
-      // Check for overlap with enrolled workshops/programs
-      if (userProgramEnrollments.length > 0) {
-        const otherPrograms = await payload.find({
-          collection: 'camp-schedule-entry',
-          where: {
-            id: { in: userProgramEnrollments.map((enrollment_) => enrollment_.courseId) },
-            ...TAKES_PLACE,
-          },
-          pagination: false,
-          depth: 0,
-          locale,
-          fallbackLocale: 'de',
-          select: { timeslot: true, title: true },
-        });
-
-        for (const other of otherPrograms.docs) {
-          if (
-            isOverlapping(
-              String(shift.timeslot.time),
-              String(shift.timeslot.date),
-              String(other.timeslot.time),
-              String(other.timeslot.date),
-            )
-          ) {
-            throw scheduleError(
-              'CONFLICT',
-              'timeConflict',
-              { kind: 'workshop', title: String(other.title), id: String(other.id) },
-              legacyTimeConflict('workshop', String(other.title), String(other.id)),
-            );
-          }
-        }
-      }
+      if (timeConflict) throw timeConflictError(timeConflict);
 
       const hofId = await resolveEnrolmentHof(prisma, user.uuid, input.hofId);
 
@@ -438,17 +373,29 @@ export const shiftsRouter = createTRPCRouter({
   switchIntoShift: trpcBaseProcedure
     .input(switchIntoShiftSchema)
     .use(ensureUserExistsMiddleware)
+    // before the transaction: everybody who wants a place waits for the lock it takes
+    .use(async ({ ctx, input, next }) => {
+      const { fromCourseId, toShiftId } = input;
+      const payload = await getPayload({ config });
+      const [toShift, fromShift] = await Promise.all([
+        payload.findByID({ collection: 'helper-shifts', id: toShiftId, depth: 0 }),
+        // undefined as well when the person leaves a workshop
+        findShiftOrUndefined(payload, fromCourseId),
+      ]);
+      const timeConflict = await findTimeConflict({
+        prisma: ctx.prisma,
+        payload,
+        userId: ctx.user.uuid,
+        timeslot: toShift.timeslot,
+        ignoredIds: [fromCourseId, toShiftId],
+        locale: ctx.locale,
+      });
+      return next({ ctx: { toShift, fromShift, timeConflict } });
+    })
     .use(databaseTransactionWrapper)
     .mutation(async ({ input, ctx }) => {
-      const { user, prisma, locale } = ctx;
+      const { user, prisma, toShift, fromShift, timeConflict } = ctx;
       const { fromCourseId, toShiftId } = input;
-
-      const payload = await getPayload({ config });
-      const toShift = await payload.findByID({
-        collection: 'helper-shifts',
-        id: toShiftId,
-        depth: 0,
-      });
 
       if (toShift.enable_enrolment === false) {
         throw scheduleError('BAD_REQUEST', 'shiftEnrolmentClosed');
@@ -480,11 +427,8 @@ export const shiftsRouter = createTRPCRouter({
        * and take the switch the conflict dialog offers. Workshops have no such window, so only a
        * shift on the leaving side is checked.
        */
-      if (existingEnrollment.courseType === CourseType.SHIFT) {
-        const fromShift = await findShiftOrUndefined(payload, fromCourseId);
-        if (fromShift !== undefined) {
-          assertUnenrollmentIsOpen(fromShift);
-        }
+      if (existingEnrollment.courseType === CourseType.SHIFT && fromShift !== undefined) {
+        assertUnenrollmentIsOpen(fromShift);
       }
 
       // Lock new shift constraints
@@ -500,86 +444,7 @@ export const shiftsRouter = createTRPCRouter({
         throw scheduleError('BAD_REQUEST', 'shiftFull');
       }
 
-      const [userShiftEnrollments, userProgramEnrollments] = await Promise.all([
-        prisma.enrollment.findMany({
-          where: { userId: user.uuid, courseType: CourseType.SHIFT },
-        }),
-        prisma.enrollment.findMany({
-          where: { userId: user.uuid, courseType: CourseType.PROGRAM },
-        }),
-      ]);
-
-      // Check overlap for shifts (ignoring fromCourseId)
-      const activeShifts = userShiftEnrollments.filter(
-        (enrollment_) => enrollment_.courseId !== fromCourseId,
-      );
-      if (activeShifts.length > 0) {
-        const otherShifts = await payload.find({
-          collection: 'helper-shifts',
-          where: {
-            id: { in: activeShifts.map((enrollment_) => enrollment_.courseId) },
-            ...TAKES_PLACE,
-          },
-          pagination: false,
-          depth: 0,
-          locale,
-          fallbackLocale: 'de',
-          select: { timeslot: true, title: true },
-        });
-        for (const other of otherShifts.docs) {
-          if (
-            isOverlapping(
-              String(toShift.timeslot.time),
-              String(toShift.timeslot.date),
-              String(other.timeslot.time),
-              String(other.timeslot.date),
-            )
-          ) {
-            throw scheduleError(
-              'CONFLICT',
-              'timeConflict',
-              { kind: 'shift', title: String(other.title), id: String(other.id) },
-              legacyTimeConflict('shift', String(other.title), String(other.id)),
-            );
-          }
-        }
-      }
-
-      // Check overlap for workshops (ignoring fromCourseId)
-      const activePrograms = userProgramEnrollments.filter(
-        (enrollment_) => enrollment_.courseId !== fromCourseId,
-      );
-      if (activePrograms.length > 0) {
-        const otherPrograms = await payload.find({
-          collection: 'camp-schedule-entry',
-          where: {
-            id: { in: activePrograms.map((enrollment_) => enrollment_.courseId) },
-            ...TAKES_PLACE,
-          },
-          pagination: false,
-          depth: 0,
-          locale,
-          fallbackLocale: 'de',
-          select: { timeslot: true, title: true },
-        });
-        for (const other of otherPrograms.docs) {
-          if (
-            isOverlapping(
-              String(toShift.timeslot.time),
-              String(toShift.timeslot.date),
-              String(other.timeslot.time),
-              String(other.timeslot.date),
-            )
-          ) {
-            throw scheduleError(
-              'CONFLICT',
-              'timeConflict',
-              { kind: 'workshop', title: String(other.title), id: String(other.id) },
-              legacyTimeConflict('workshop', String(other.title), String(other.id)),
-            );
-          }
-        }
-      }
+      if (timeConflict) throw timeConflictError(timeConflict);
 
       const hofId = await resolveEnrolmentHof(prisma, user.uuid, input.hofId);
 
