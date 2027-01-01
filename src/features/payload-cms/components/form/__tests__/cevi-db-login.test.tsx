@@ -4,6 +4,7 @@
 
 import { CeviDatabaseLogin } from '@/features/payload-cms/components/form/cevi-db-login';
 import { flushPersonalData } from '@/lib/flush-personal-data';
+import { fetchSessionVerdict } from '@/utils/session-verdict';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { signIn, signOut } from 'next-auth/react';
@@ -23,9 +24,8 @@ jest.mock('next-auth/react', () => ({
   signIn: jest.fn(() => Promise.resolve()),
   signOut: jest.fn(() => Promise.resolve()),
 }));
-const mockReleasePushSubscriptions = (): Promise<void> => Promise.resolve();
-jest.mock('@/hooks/use-release-push-subscriptions', () => ({
-  useReleasePushSubscriptions: (): (() => Promise<void>) => mockReleasePushSubscriptions,
+jest.mock('@/utils/session-verdict', () => ({
+  fetchSessionVerdict: jest.fn(),
 }));
 jest.mock('@/components/ui/typography/subheading-h3', () => ({
   SubheadingH3: 'h3',
@@ -33,6 +33,9 @@ jest.mock('@/components/ui/typography/subheading-h3', () => ({
 jest.mock('@/lib/flush-personal-data', () => ({
   flushPersonalData: jest.fn(),
 }));
+
+/** What the server says about the session while it cannot be reached. */
+const noAnswer = undefined;
 
 const FormWithCache: React.FC<{ children: React.ReactNode; queryClient: QueryClient }> = ({
   children,
@@ -61,6 +64,7 @@ const renderSignedIn = (): QueryClient => {
 describe('switching the Cevi.DB login in a form', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(fetchSessionVerdict).mockResolvedValue('expired');
   });
 
   it("drops the previous user's cached data once they are signed out", async () => {
@@ -81,6 +85,7 @@ describe('switching the Cevi.DB login in a form', () => {
 
   it('keeps the data of a user who could not be signed out, for example offline', async () => {
     jest.mocked(signOut).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    jest.mocked(fetchSessionVerdict).mockResolvedValue(noAnswer);
     const queryClient = renderSignedIn();
 
     fireEvent.click(screen.getByRole('button', { name: 'Benutzer wechseln' }));
