@@ -192,10 +192,8 @@ describe('scheduleRouter and the shift withdrawal deadline', () => {
    */
   it('sees a time conflict with the eleventh shift a helper is enrolled in', async () => {
     const shiftIds = Array.from({ length: 11 }, (_, index) => `shift-${index + 1}`);
-    enrollment.findMany.mockImplementation(({ where }: { where: { courseType: CourseType } }) =>
-      Promise.resolve(
-        where.courseType === CourseType.SHIFT ? shiftIds.map((courseId) => ({ courseId })) : [],
-      ),
+    enrollment.findMany.mockResolvedValue(
+      shiftIds.map((courseId) => ({ courseId, courseType: CourseType.SHIFT })),
     );
     find.mockImplementation(
       ({ where, pagination, limit }: { where: { id: { in: string[] } } } & PaginationArguments) => {

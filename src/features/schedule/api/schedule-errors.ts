@@ -1,3 +1,4 @@
+import type { TimeConflict } from '@/features/schedule/api/find-time-conflict';
 import { scheduleErrorTexts } from '@/features/schedule/error-texts';
 import { createErrorThrower } from '@/trpc/error-formatter';
 
@@ -9,8 +10,12 @@ export const scheduleError = createErrorThrower(scheduleErrorTexts);
  * <kind>: <title>|<id>`, so a browser still running it opens its switch dialog. Remove once
  * no shell from before the reason codes is in use.
  */
-export const legacyTimeConflict = (kind: 'workshop' | 'shift', title: string, id: string): string =>
+const legacyTimeConflict = ({ kind, title, id }: TimeConflict): string =>
   `Time conflict with ${kind}: ${title}|${id}`;
+
+/** The refusal the switch dialog opens on. */
+export const timeConflictError = (conflict: TimeConflict): ReturnType<typeof scheduleError> =>
+  scheduleError('CONFLICT', 'timeConflict', { ...conflict }, legacyTimeConflict(conflict));
 
 /** The message the previous release matched a passed withdrawal deadline on, see above. */
 export const LEGACY_DEADLINE_PASSED = 'UNENROLLMENT_DEADLINE_PASSED';
