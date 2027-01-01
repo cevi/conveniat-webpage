@@ -167,6 +167,7 @@ import { default as default_a79319ae20aa3b9aa7415044aaf68603 } from '@/features/
 import { UploadSizeGuard as UploadSizeGuard_eaeb4abe4034540768dce4d0ae049678 } from '@/features/payload-cms/payload-cms/components/upload-size-guard'
 import { DocumentUploads as DocumentUploads_2d5a23cb5bbbcaee2f83100dfee0a2c7 } from '@/features/payload-cms/payload-cms/components/document-uploads'
 import { FormStateWithoutFiles as FormStateWithoutFiles_38e4b596ceb8f9512b2f7313a2b786d1 } from '@/features/payload-cms/payload-cms/components/form-state-without-files'
+import { RefusedLocaleCopy as RefusedLocaleCopy_3df739b2aae223fc6e0afdd658ef8a3d } from '@/features/payload-cms/payload-cms/components/refused-locale-copy'
 import { ImportExportProvider as ImportExportProvider_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { default as default_ca9d46d7203819844a6cceb9b1f5b1b8 } from '@/features/payload-cms/payload-cms/components/admin-mode/admin-unauthorized-view'
 import { default as default_1e4b7ed358a9b39713ba1bd44bbcc1f1 } from '@/features/payload-cms/payload-cms/views/access-overview-view'
@@ -358,6 +359,7 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard": UploadSizeGuard_eaeb4abe4034540768dce4d0ae049678,
   "@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads": DocumentUploads_2d5a23cb5bbbcaee2f83100dfee0a2c7,
   "@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles": FormStateWithoutFiles_38e4b596ceb8f9512b2f7313a2b786d1,
+  "@/features/payload-cms/payload-cms/components/refused-locale-copy#RefusedLocaleCopy": RefusedLocaleCopy_3df739b2aae223fc6e0afdd658ef8a3d,
   "@payloadcms/plugin-import-export/rsc#ImportExportProvider": ImportExportProvider_cdf7e044479f899a31f804427d568b36,
   "@/features/payload-cms/payload-cms/components/admin-mode/admin-unauthorized-view#default": default_ca9d46d7203819844a6cceb9b1f5b1b8,
   "@/features/payload-cms/payload-cms/views/access-overview-view#default": default_1e4b7ed358a9b39713ba1bd44bbcc1f1,

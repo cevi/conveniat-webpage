@@ -136,6 +136,9 @@ export const storeServerEntries = (
     reportSyncFailure(entryId, error);
   };
 
+  // The collection reads localStorage only once something starts it. On /entrypoint no provider
+  // subscribes, and the copy of the last visit would read as empty.
+  scheduleEntriesCollection.startSyncImmediate();
   const currentItems = [...scheduleEntriesCollection.state.values()];
   const currentById = new Map(currentItems.map((item) => [item.id, item]));
   const serverIds = new Set(serverEntries.map((entry) => entry.id));

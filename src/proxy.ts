@@ -1,6 +1,7 @@
 import { deploymentSkewProxy } from '@/proxy/deployment-skew-proxy';
 import { designRewriteProxy } from '@/proxy/design-rewrite-proxy';
 import { i18nProxy } from '@/proxy/i18n-proxy';
+import { outdatedBuildWriteProxy } from '@/proxy/outdated-build-write-proxy';
 import { pageStatusProxy } from '@/proxy/page-status-proxy';
 import { forwardRequestHeaders, proxyChain } from '@/proxy/proxy-chain';
 
@@ -72,6 +73,8 @@ const pathnameProxy: ProxyModule = (next) => {
 export const proxy = proxyChain([
   { proxy: deploymentSkewProxy, name: 'deploymentSkew' },
   { proxy: rejectUnhandledFormPosts, name: 'rejectUnhandledFormPosts' },
+  // before the session check, which may spend the refresh token the replayed request still carries
+  { proxy: outdatedBuildWriteProxy, name: 'outdatedBuildWrite' },
   { proxy: authSessionProxy, name: 'authSession' },
   { proxy: skipExcludedPaths, name: 'skipExcludedPaths' },
   { proxy: pathnameProxy, name: 'pathname' },

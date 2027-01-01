@@ -22,6 +22,9 @@ export const deploymentId: string = [
   .join('-')
   .replaceAll(/[^\w-]/g, '_');
 
+/** When this build was made, in milliseconds: tells which of two builds is the newer one. */
+export const builtAt: number = Date.parse(build.timestamp);
+
 /**
  * Header on the proxy's 409 for a Flight request of another build, naming the build that turned
  * it away, so the service worker can report both builds to PostHog. See

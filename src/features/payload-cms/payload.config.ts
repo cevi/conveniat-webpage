@@ -140,6 +140,7 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
       '@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads',
       '@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles',
+      '@/features/payload-cms/payload-cms/components/refused-locale-copy#RefusedLocaleCopy',
     ],
     views: {
       // replaces Payload's own page, to offer admin mode to whoever only lacks it
@@ -170,7 +171,9 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       },
       adminSessions: {
         Component: '@/features/payload-cms/payload-cms/views/admin-sessions-view#default',
-        path: '/admin-sessions',
+        // not `/admin-…`: Payload cuts the first `/admin` out of an address to find the title of its
+        // tab, and such a page reads "Nicht gefunden"
+        path: '/sessions',
         exact: true,
       },
       blockedPeople: {

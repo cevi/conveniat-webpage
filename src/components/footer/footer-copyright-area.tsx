@@ -89,6 +89,7 @@ const FooterLayoutCached: React.FC<{ locale: Locale; children?: React.ReactNode 
                     src={getRelativeImageUrl(image.url)}
                     alt={getImageAltInLocale(locale, image)}
                     fill
+                    sizes="(max-width: 639px) 80px, 160px"
                     className="object-contain"
                   />
                 </div>
