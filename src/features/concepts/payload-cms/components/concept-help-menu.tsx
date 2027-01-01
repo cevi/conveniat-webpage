@@ -1,9 +1,10 @@
 'use client';
 
+import { usePopupButton } from '@/features/payload-cms/payload-cms/hooks/use-popup-button';
 import { Button, Popup, PopupList } from '@payloadcms/ui';
 import { ExternalLinkIcon } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 export interface ConceptHelpEntry {
   url: string;
@@ -11,25 +12,8 @@ export interface ConceptHelpEntry {
   title: string;
 }
 
-/** What the button of Payload's Popup leaves out for the keyboard and for screen readers. */
-const usePopupButton = (
-  isOpen: boolean,
-): {
-  labelReference: React.RefObject<HTMLButtonElement | HTMLAnchorElement | null>;
-  focusButton: () => void;
-} => {
-  const labelReference = useRef<HTMLButtonElement | HTMLAnchorElement>(null);
-  useEffect(() => {
-    labelReference.current?.closest('button')?.setAttribute('aria-expanded', String(isOpen));
-  }, [isOpen]);
-  return {
-    labelReference,
-    focusButton: () => labelReference.current?.closest('button')?.focus(),
-  };
-};
-
 /** The button of `ConceptHelpLink` for a user with more than one topic to choose from. */
-export const ConceptHelpMenu: React.FC<{ label: string; entries: ConceptHelpEntry[] }> = ({
+export const ConceptHelpMenu: React.FC<{ label: React.ReactNode; entries: ConceptHelpEntry[] }> = ({
   label,
   entries,
 }) => {

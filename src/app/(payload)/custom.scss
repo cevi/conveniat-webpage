@@ -94,22 +94,29 @@ div#action-unpublish-popup {
 }
 
 /**
- * Room for the button of `ConceptHelpLink` on a phone, where the header also holds the language
- * switch. The breadcrumb gives way: the name of the open page goes, as it is the title right below,
- * and the names before it are cut. Without this the page scrolls sideways.
+ * Room for the buttons of `ConceptHelpLink` and `AdminModeAction`, next to the language switch. The
+ * breadcrumb gives way, or the page scrolls sideways: its names are cut, and on a phone the name of
+ * the open page goes, as it is the title right below.
  */
-@media (width <= 768px) {
-  .app-header:has(.app-header__actions :is(a, button)) {
-    .app-header__step-nav-wrapper,
-    .step-nav,
-    .step-nav > a:not(.step-nav__home) {
-      min-width: 0;
-    }
+.app-header:has(.app-header__actions :is(a, button)) {
+  .app-header__step-nav-wrapper,
+  .step-nav,
+  .step-nav > a:not(.step-nav__home),
+  .step-nav__last {
+    min-width: 0;
+  }
 
-    .step-nav > span {
-      flex-shrink: 0;
-    }
+  .step-nav > span:not(.step-nav__last) {
+    flex-shrink: 0;
+  }
 
+  .step-nav__last {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (width <= 768px) {
     .step-nav__last,
     span:has(+ .step-nav__last) {
       display: none;

@@ -46,6 +46,7 @@ export default async function AdminSessionsView({
   initPageResult,
   params,
   searchParams,
+  viewActions,
 }: AdminViewServerProps): Promise<React.ReactElement> {
   const { req, permissions, visibleEntities, locale: adminLocale } = initPageResult;
   const { payload, i18n, user } = req;
@@ -129,6 +130,7 @@ export default async function AdminSessionsView({
       payload={payload}
       permissions={permissions}
       {...(searchParams === undefined ? {} : { searchParams })}
+      {...(viewActions === undefined ? {} : { viewActions })}
       user={user}
       visibleEntities={visibleEntities}
     >

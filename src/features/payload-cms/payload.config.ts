@@ -131,8 +131,11 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       },
     ],
     Nav: '@/features/payload-cms/payload-cms/components/admin-nav/admin-nav',
-    header: ['@/features/payload-cms/payload-cms/components/admin-mode/admin-mode-header'],
-    actions: ['@/features/concepts/payload-cms/components/concept-help-link'],
+    actions: [
+      // Payload shows them in reverse order
+      '@/features/payload-cms/payload-cms/components/admin-mode/admin-mode-action',
+      '@/features/concepts/payload-cms/components/concept-help-link',
+    ],
     providers: [
       '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
       '@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads',
