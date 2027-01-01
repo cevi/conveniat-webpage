@@ -26,6 +26,7 @@ export const SERVER_VARIABLES: Record<ServerVariable, Visibility> = {
   HITOBITO_BASE_URL: 'hidden',
   HITOBITO_FORWARD_URL: 'hidden',
   API_TOKEN: 'hidden',
+  CEVIDB_TOKEN_LAYER_ID: 'hidden',
   BILLING_ALLOW_REGENERATE_ALL: 'value',
   BREVO_API_KEY: 'hidden',
   GOOGLE_TRANSLATE_API_KEY: 'presence',
