@@ -46,9 +46,9 @@ export const FEATURE_FLAG_GROUPS: {
         name: 'globalMessagingEnabled',
         label: { de: 'Nachrichten senden', en: 'Send messages', fr: 'Envoyer des messages' },
         whenOff: {
-          de: 'Niemand kann im Chat schreiben, auch nicht im Chat eines Notfalls. Neue Beiträge im Forum gehen nicht mehr.',
-          en: 'Nobody can write in a chat, not even in the chat of an emergency. New forum posts are refused.',
-          fr: 'Personne ne peut écrire dans un chat, pas même dans celui d’une urgence. Les nouvelles publications du forum sont refusées.',
+          de: 'Niemand kann im Chat schreiben, ausser im Chat eines Notfalls. Neue Beiträge und Kommentare im Forum gehen nicht mehr.',
+          en: 'Nobody can write in a chat, except in the chat of an emergency. New forum posts and comments are refused.',
+          fr: 'Personne ne peut écrire dans un chat, sauf dans celui d’une urgence. Les nouvelles publications et les commentaires du forum sont refusés.',
         },
         guide: 'chat--nachrichten-senden',
       },
