@@ -833,7 +833,7 @@ export interface CampMapAnnotation {
    */
   isInteractive?: boolean | null;
   /**
-   * If checked, this annotation will not be shown on the main map, but can still be linked to from schedules.
+   * If checked, this annotation will not be shown on the main map, but programme blocks and shifts can still link to it.
    */
   hiddenOnDefaultMap?: boolean | null;
   /**
