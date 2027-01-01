@@ -25,7 +25,6 @@ const OPERATION_LEVELS = {
  * exports and imports are here because their files hold the emails and groups of users, which nothing
  * in their name says to whoever gives the right.
  * The concept pages are written by full admins alone, who also hand out their guest links.
- * The page of the emergency alerts follows the roles alone, because the alerts on it do.
  */
 const NEVER_GRANTED = new Set([
   'collections/concept-images',
@@ -34,7 +33,6 @@ const NEVER_GRANTED = new Set([
   'collections/imports',
   'collections/outgoing-emails',
   'collections/payload-mcp-api-keys',
-  'globals/alert-management',
   'globals/registration-management',
 ]);
 

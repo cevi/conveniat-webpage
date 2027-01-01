@@ -145,6 +145,12 @@ describe('foreground notifications', () => {
       expect(isNotificationTargetVisible('chat-1', '/app/chat/chat-1')).toBe(true);
     });
 
+    it('matches the alert open in the Einsatzzentrale, and no other', () => {
+      globalThis.history.pushState({}, '', '/de/app/einsatzzentrale?selectedChatId=alert-1');
+      expect(isNotificationTargetVisible('alert-1', '/app/chat/alert-1')).toBe(true);
+      expect(isNotificationTargetVisible('alert-2', '/app/chat/alert-2')).toBe(false);
+    });
+
     it('matches non-chat targets by path suffix', () => {
       globalThis.history.pushState({}, '', '/de/app/dashboard');
       expect(isNotificationTargetVisible(undefined, '/app/dashboard')).toBe(true);

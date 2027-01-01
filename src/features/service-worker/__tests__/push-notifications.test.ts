@@ -433,10 +433,10 @@ describe('pushNotificationHandler', () => {
     expect(mockShowNotification).not.toHaveBeenCalled();
   });
 
-  it('suppresses the notification when the chat is open in the admin management view', async () => {
+  it('suppresses the notification when the alert is open in the Einsatzzentrale', async () => {
     const client = makeClient(
-      'https://konekta.ch/admin/globals/alert-management',
-      `https://konekta.ch/admin/globals/alert-management?selectedChatId=${chatId}`,
+      'https://konekta.ch/app/einsatzzentrale',
+      `https://konekta.ch/app/einsatzzentrale?selectedChatId=${chatId}`,
     );
     await dispatchPush(makeScope([client]));
 
@@ -446,10 +446,10 @@ describe('pushNotificationHandler', () => {
     );
   });
 
-  it('shows the notification when the admin management view has a different chat selected', async () => {
+  it('shows the notification when the Einsatzzentrale has a different alert open', async () => {
     const client = makeClient(
-      'https://konekta.ch/admin/globals/alert-management',
-      'https://konekta.ch/admin/globals/alert-management?selectedChatId=00000000-0000-0000-0000-000000000000',
+      'https://konekta.ch/app/einsatzzentrale',
+      'https://konekta.ch/app/einsatzzentrale?selectedChatId=00000000-0000-0000-0000-000000000000',
     );
     await dispatchPush(makeScope([client]));
 

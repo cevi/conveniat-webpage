@@ -47,6 +47,10 @@ export const offlinePages = [
   '/app/emergency',
   '/app/emergency/practice',
 
+  // The alerts for the emergency teams, from the persisted query cache: who may read them, the
+  // list and the open chats. Rendered the same for everybody, who may read is decided on the phone.
+  '/app/einsatzzentrale',
+
   // Map viewer with tile caching
   '/app/map',
 

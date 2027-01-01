@@ -151,7 +151,8 @@ export const getDocumentLocale = (): Locale => {
  * Comparison is suffix based because the visible pathname carries a locale and,
  * depending on the design code, an extra route segment (`/de/app/chat/x`), while
  * notification targets are always stored unprefixed (`/app/chat/x`).
- * A chat counts as open for every sub-route (details, threads, …) of that chat.
+ * A chat counts as open for every sub-route (details, threads, …) of that chat, and where a
+ * page names it as `?selectedChatId=`, like the open alert of the Einsatzzentrale.
  */
 export const isNotificationTargetVisible = (
   chatId: string | undefined,
@@ -165,7 +166,11 @@ export const isNotificationTargetVisible = (
   const currentPathname = currentLocation.pathname;
 
   if (typeof chatId === 'string' && chatId.trim() !== '') {
-    return currentPathname.includes(`/app/chat/${chatId.trim()}`);
+    // the Einsatzzentrale keeps its open alert in `selectedChatId`, as the service worker knows
+    const selectedChatId = new URLSearchParams(currentLocation.search).get('selectedChatId');
+    return (
+      currentPathname.includes(`/app/chat/${chatId.trim()}`) || selectedChatId === chatId.trim()
+    );
   }
 
   const targetPathname = targetPath.split('?')[0] ?? targetPath;

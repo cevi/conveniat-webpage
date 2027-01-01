@@ -19,6 +19,7 @@ import { shiftsRouter } from '@/features/schedule/api/shifts-router';
 import { profilePictureRouter } from '@/features/settings/api/profile-picture-router';
 import { pushSwitchesRouter } from '@/features/settings/api/push-switches-router';
 import { quickAccessRouter } from '@/features/settings/api/quick-access-router';
+import { railPinsRouter } from '@/features/settings/api/rail-pins-router';
 import { storyRouter } from '@/features/story/api/story-router';
 import { visitDayRouter } from '@/features/visit-day/api/visit-day-router';
 import { wristbandRouter } from '@/features/wristbands/api/wristband-router';
@@ -42,6 +43,7 @@ export const appRouter = createTRPCRouter({
   photoContest: photoContestRouter,
   profilePicture: profilePictureRouter,
   quickAccess: quickAccessRouter,
+  railPins: railPinsRouter,
   pushSwitches: pushSwitchesRouter,
   material: materialRouter,
   hofDashboard: hofDashboardRouter,

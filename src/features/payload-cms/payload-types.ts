@@ -233,7 +233,6 @@ export interface Config {
     'app-landing-page': AppLandingPage;
     'image-submission': ImageSubmission;
     'forum-intro': ForumIntro;
-    'alert-management': AlertManagement;
     alert_settings: AlertSetting;
     'all-chats-management': AllChatsManagement;
     'campsite-presence': CampsitePresence;
@@ -255,7 +254,6 @@ export interface Config {
     'app-landing-page': AppLandingPageSelect<false> | AppLandingPageSelect<true>;
     'image-submission': ImageSubmissionSelect<false> | ImageSubmissionSelect<true>;
     'forum-intro': ForumIntroSelect<false> | ForumIntroSelect<true>;
-    'alert-management': AlertManagementSelect<false> | AlertManagementSelect<true>;
     alert_settings: AlertSettingsSelect<false> | AlertSettingsSelect<true>;
     'all-chats-management': AllChatsManagementSelect<false> | AllChatsManagementSelect<true>;
     'campsite-presence': CampsitePresenceSelect<false> | CampsitePresenceSelect<true>;
@@ -11056,16 +11054,6 @@ export interface ForumIntro {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "alert-management".
- */
-export interface AlertManagement {
-  id: string;
-  dummy?: string | null;
-  updatedAt?: string | null;
-  createdAt?: string | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "alert_settings".
  */
 export interface AlertSetting {
@@ -12026,16 +12014,6 @@ export interface ForumIntroSelect<T extends boolean = true> {
         text?: T;
         id?: T;
       };
-  updatedAt?: T;
-  createdAt?: T;
-  globalType?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "alert-management_select".
- */
-export interface AlertManagementSelect<T extends boolean = true> {
-  dummy?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;
