@@ -1,4 +1,5 @@
 import type { PersonAttributesSchema, PersonResourceSchema } from '@/lib/hitobito/schemas';
+import type { Dispatcher } from 'undici';
 import type { z } from 'zod';
 
 export interface Logger {
@@ -20,4 +21,6 @@ export interface HitobitoConfig {
 
 export interface RequestOptions extends RequestInit {
   params?: Record<string, string>;
+  /** Replaces the global undici agent, and with it the limits on how long the request may take. */
+  dispatcher?: Dispatcher;
 }
