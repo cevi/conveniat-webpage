@@ -4,11 +4,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import {
-  attemptMixedBuildRecovery,
-  attemptStaleBundleRecovery,
-} from '@/utils/chunk-error-recovery';
 import { isConnectionLostError } from '@/utils/connection-lost-error';
+import { reportPageError } from '@/utils/report-page-error';
 import { retryButtonTranslation } from '@/utils/shared-translations';
 import { AlertTriangle, RefreshCw, WifiOff } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
@@ -150,26 +147,12 @@ const ErrorPage: React.FC<{
     console.error(error);
     console.error(error.stack);
 
-    // Report to PostHog: this boundary swallows the error, so it never reaches PostHog's
-    // uncaught-exception autocapture and would otherwise be invisible in production.
     if (navigator.onLine) {
-      void import('posthog-js')
-        .then(({ default: posthog }) => {
-          posthog.captureException(error, {
-            context: 'app-pages-error-boundary',
-            pathname: globalThis.location.pathname,
-            digest: error.digest ?? 'N/A',
-          });
-        })
-        .catch((error_: unknown) => console.error('Failed to capture error with PostHog', error_))
-        // A chunk this bundle needs but the current deployment no longer serves makes this
-        // boundary a dead end: `reset()` re-renders the same missing module and the retry
-        // button gets the user nowhere. Reload onto the current build instead - after the
-        // report above, so the skew stays visible in PostHog.
-        .finally(() => {
-          // a chunk of an older build in this page fails with an ordinary-looking error
-          if (!attemptStaleBundleRecovery(error)) void attemptMixedBuildRecovery(error);
-        });
+      reportPageError(error, {
+        context: 'app-pages-error-boundary',
+        pathname: globalThis.location.pathname,
+        digest: error.digest ?? 'N/A',
+      });
     }
 
     const handleOnlineStatus = (): void => {

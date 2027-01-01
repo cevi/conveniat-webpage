@@ -209,6 +209,7 @@ const config = defineConfig([
       'src/lib/chat-sync.ts',
       'src/lib/posthog-client.ts',
       'src/utils/login-handler.ts',
+      'src/utils/report-page-error.ts',
     ],
   },
 
