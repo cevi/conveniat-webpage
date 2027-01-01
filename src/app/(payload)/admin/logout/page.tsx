@@ -18,6 +18,10 @@ const localizedLogoutText: StaticTranslationString = {
   fr: 'Déconnexion...',
 };
 
+/** Whether the link here asks for the login page afterwards, for somebody who changes the account. */
+const continuesToLogin = (): boolean =>
+  new URLSearchParams(globalThis.location.search).get('then') === 'login';
+
 const Page = () => {
   const { code } = useLocale() as { code: Config['locale'] };
 
@@ -38,7 +42,7 @@ const Page = () => {
 
       await signOut({
         redirect: true,
-        callbackUrl: '/',
+        callbackUrl: continuesToLogin() ? '/admin/login' : '/',
       });
     };
 
