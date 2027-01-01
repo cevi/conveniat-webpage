@@ -463,6 +463,15 @@ describe('sendFormEmail', () => {
     expect(mockSendTrackedEmail).not.toHaveBeenCalled();
   });
 
+  it('reports a mail as sent when its set-aside attachments could not be released', async () => {
+    const { payload } = payloadDouble([queuedRow('mail-1', { deliveryStatus: 'pending' })]);
+    jest.spyOn(payload, 'findByID').mockRejectedValue(new Error('database is down'));
+
+    const result = await sendFormEmail(payload, confirmation, 'submission-1', 'mail-1');
+
+    expect(result.success).toBe(true);
+  });
+
   it('deletes the set-aside attachments once the mail of such a row has left', async () => {
     const { payload, rows } = payloadDouble();
     const id = await createFormEmailRecord(payload, confirmation, 'submission-1');

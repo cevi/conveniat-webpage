@@ -163,10 +163,20 @@ export const releaseQueuedAttachments = async (
  * The send reports success as soon as the server took the mail, even when the result could
  * not be written onto the row. Such a row is still `pending`: a person may resend it, and a
  * form mail goes back into the queue, and both need the attachments.
+ *
+ * Never throws: the mail has left, and a caller must not take a failed cleanup for a failed send.
  */
 const releaseAttachmentsOfSentEmail = async (payload: Payload, id: string): Promise<void> => {
-  const row = await payload.findByID({ collection: 'outgoing-emails', id, depth: 0 });
-  if (row.deliveryStatus === 'success') await releaseQueuedAttachments(payload, row);
+  try {
+    const row = await payload.findByID({ collection: 'outgoing-emails', id, depth: 0 });
+    if (row.deliveryStatus === 'success') await releaseQueuedAttachments(payload, row);
+  } catch (error) {
+    payload.logger.warn({
+      'outgoing_email.id': id,
+      err: mailErrorForLog(error),
+      msg: 'Could not release the stored attachments of a sent mail.',
+    });
+  }
 };
 
 /** Copies attachments to the bucket where a queued mail's attachments wait. */
