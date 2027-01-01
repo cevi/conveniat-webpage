@@ -18,8 +18,10 @@ import {
   privateChatReasonLabels,
   auditLogTexts as texts,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
+import { FEATURE_FLAGS_ENTITY } from '@/features/payload-cms/payload-cms/audit-log/record-feature-flags';
 import type { ProtocolEntry } from '@/features/payload-cms/payload-cms/components/protocol/protocol-table';
 import { formatProtocolTime } from '@/features/payload-cms/payload-cms/components/protocol/protocol-texts';
+import { findFeatureFlagSwitch } from '@/features/payload-cms/payload-cms/feature-flags/feature-flag-switches';
 import { ACCESS_LEVELS } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type { AdminEntity } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import {
@@ -163,6 +165,10 @@ export const describeAuditEvent = (
     event.entity === 'collections/users' && event.targetId !== null
       ? userNames.get(event.targetId)
       : undefined;
+  const flagName =
+    event.entity === FEATURE_FLAGS_ENTITY && event.targetId !== null
+      ? findFeatureFlagSwitch(event.targetId)?.label[locale]
+      : undefined;
   const href = hrefOf(event, context);
   return {
     id: event.id,
@@ -179,7 +185,7 @@ export const describeAuditEvent = (
     summary: summarise(event.action, details, context),
     details: listDetails(event.action, details, locale),
     entity: entityLabel(event.entity, context),
-    target: event.targetName ?? userName ?? event.targetId ?? '',
+    target: event.targetName ?? userName ?? flagName ?? event.targetId ?? '',
     ...(href === undefined ? {} : { href }),
   };
 };
