@@ -141,7 +141,7 @@ request, with "Admin-Login beenden", the logout, a report, or when Cevi.DB gives
 admin panel any more. Every request with the id reads the row from Redis, Postgres when Redis does
 not have it, and counts as without admin mode when neither answers. A use from another country than
 the login is an entry and an alert to the full admins, and the session goes on. Ended rows are
-deleted 90 days after they ran out. `/admin/admin-sessions`, linked from the menu in the header, lists the open
+deleted 90 days after they ran out. `/admin/sessions`, linked from the menu in the header, lists the open
 sessions with a button that ends each with the reason `revoked`: somebody in admin mode sees their
 own, a full admin everybody's, and the entry names the full admin who ended somebody else's.
 

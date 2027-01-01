@@ -38,7 +38,7 @@ const isCurrentSession = (session: ListedAdminSession, adminModeUntil: number): 
   Math.floor(session.expires.getTime() / 1000) === adminModeUntil;
 
 /**
- * Admin view at `/admin/admin-sessions`: the open admin sessions, each with a button that ends
+ * Admin view at `/admin/sessions`: the open admin sessions, each with a button that ends
  * it. Somebody in admin mode sees their own, a full admin everybody's. Without admin mode the
  * page sends to the dashboard, which then asks for it.
  */
