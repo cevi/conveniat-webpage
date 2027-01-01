@@ -18,8 +18,15 @@ export const SubpageHeader: React.FC<{
   locale: Locale;
   /** where back leads when the page was opened straight from a link or a push */
   fallbackHref: string;
-}> = ({ title, locale, fallbackHref }) => {
-  const goBack = useGoBack(fallbackHref);
+  /** a smaller line under the title, e.g. whose alert it is */
+  description?: string | undefined;
+  /** the page's 44px icon buttons on the right, as `SetHeaderActions` has them */
+  actions?: React.ReactNode;
+  /** for a step the page keeps in its own address, like the open alert: it goes back itself */
+  onBack?: () => void;
+}> = ({ title, locale, fallbackHref, description, actions, onBack }) => {
+  const goBackInHistory = useGoBack(fallbackHref);
+  const goBack = onBack ?? goBackInHistory;
   return (
     // in the place of the hidden app header, which the page below still leaves room for, and
     // like it from the very top: its white reaches under the status bar, or the page scrolls
@@ -34,9 +41,13 @@ export const SubpageHeader: React.FC<{
       >
         <ArrowLeft className="h-[22px] w-[22px]" aria-hidden="true" />
       </button>
-      <h1 className="font-heading text-heading min-w-0 flex-1 truncate pl-1 text-[17px] font-bold">
-        {title}
-      </h1>
+      <div className="min-w-0 flex-1 pl-1">
+        <h1 className="font-heading text-heading truncate text-[17px] font-bold">{title}</h1>
+        {description !== undefined && (
+          <p className="truncate text-[13px] text-green-700">{description}</p>
+        )}
+      </div>
+      {actions}
     </div>
   );
 };

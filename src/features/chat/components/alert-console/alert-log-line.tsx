@@ -58,7 +58,7 @@ const contentOf = (message: ChatMessage, locale: Locale): React.ReactNode => {
         {answer === '' ? (
           noAnswerText[locale]
         ) : (
-          <strong className="font-semibold text-(--theme-elevation-800)">{answer}</strong>
+          <strong className="font-semibold text-green-900">{answer}</strong>
         )}
       </>
     );
@@ -87,7 +87,7 @@ export const AlertLogLine: React.FC<{ message: ChatMessage; locale: Locale }> = 
 }) => (
   <div
     id={`message-${message.id}`}
-    className="flex gap-[8px] py-[3px] text-[13px] leading-[19px] text-(--theme-elevation-600)"
+    className="flex gap-2 px-2 py-0.5 text-[13px] leading-[19px] text-green-700"
   >
     <span className="shrink-0 tabular-nums">
       {formatMessageTimeOnlyRaw(message.createdAt, locale)}

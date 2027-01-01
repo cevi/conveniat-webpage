@@ -1,13 +1,11 @@
-import {
-  iconButtonClasses,
-  outlineButtonClasses,
-} from '@/features/chat/components/admin/admin-chat-styles';
+import { buttonVariants } from '@/components/ui/buttons/button';
+import { IconTile } from '@/components/ui/icon-tile';
 import { useAlertReporter } from '@/features/chat/hooks/use-alert-reporter';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { formatInternationalPhoneNumber } from '@/utils/international-phone-number';
 import { cn } from '@/utils/tailwindcss-override';
 import type { LucideIcon } from 'lucide-react';
-import { BriefcaseBusiness, Phone, Tent } from 'lucide-react';
+import { BriefcaseBusiness, Phone, Smartphone, Tent } from 'lucide-react';
 import type React from 'react';
 
 const raisedByText: StaticTranslationString = {
@@ -37,6 +35,7 @@ const noHofText: StaticTranslationString = {
   fr: 'Attribué·e à aucun Hof',
 };
 
+const phoneLabel: StaticTranslationString = { de: 'Handy', en: 'Mobile', fr: 'Portable' };
 const noPhoneText: StaticTranslationString = {
   de: 'Keine Handynummer hinterlegt',
   en: 'No mobile number left',
@@ -49,14 +48,18 @@ const phoneHiddenText: StaticTranslationString = {
 };
 
 const Fact: React.FC<{ icon: LucideIcon; label: string; value: string; emptyText: string }> = ({
-  icon: Icon,
+  icon,
   label,
   value,
   emptyText,
 }) => (
-  <div className="flex gap-[8px] py-[2px]">
-    <Icon className="mt-[2px] size-[16px] shrink-0 text-(--theme-elevation-600)" aria-hidden />
-    <span className={cn('min-w-0 wrap-anywhere', { 'text-(--theme-elevation-600)': value === '' })}>
+  <div className="flex items-center gap-3 py-1.5">
+    <IconTile icon={icon} />
+    <span
+      className={cn('min-w-0 text-[15px] wrap-anywhere text-green-900', {
+        'text-green-700': value === '',
+      })}
+    >
       <span className="sr-only">{label}: </span>
       {value === '' ? emptyText : value}
     </span>
@@ -74,9 +77,13 @@ export const AlertReporterCard: React.FC<AlertReporterProperties> = ({ chatId, l
   if (!reporter) return <></>;
 
   const { name, hof, funktion, phoneNumber } = reporter;
+  let phoneText = phoneHiddenText[locale];
+  if (phoneNumber === null) phoneText = noPhoneText[locale];
+  if (typeof phoneNumber === 'string') phoneText = formatInternationalPhoneNumber(phoneNumber);
+
   return (
-    <section className="ph-no-capture mx-[8px] mb-[12px] rounded-[10px] border border-solid border-(--theme-elevation-150) px-[14px] py-[12px] text-[14px] leading-[20px]">
-      <h3 className="m-0 mb-[6px] text-[14px] leading-[20px] font-semibold wrap-anywhere">
+    <section className="ph-no-capture border-line mx-2 mb-3 rounded-[14px] border bg-white px-4 py-3">
+      <h3 className="font-heading text-heading mb-1 text-[15px] font-bold wrap-anywhere">
         {raisedByText[locale].replace('{name}', () => name)}
       </h3>
       <Fact
@@ -86,44 +93,46 @@ export const AlertReporterCard: React.FC<AlertReporterProperties> = ({ chatId, l
         emptyText={noFunktionText[locale]}
       />
       <Fact icon={Tent} label={hofLabel[locale]} value={hof} emptyText={noHofText[locale]} />
-      <div className="mt-[10px] flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[8px] border-0 border-t border-solid border-(--theme-elevation-150) pt-[10px]">
-        {typeof phoneNumber === 'string' ? (
-          <>
-            <span className="font-semibold whitespace-nowrap tabular-nums">
-              {formatInternationalPhoneNumber(phoneNumber)}
-            </span>
-            <a href={`tel:${phoneNumber}`} className={cn(outlineButtonClasses, 'no-underline')}>
-              <Phone className="size-[16px]" aria-hidden />
-              {callText[locale]}
-            </a>
-          </>
-        ) : (
-          <span className="text-(--theme-elevation-600)">
-            {(phoneNumber === null ? noPhoneText : phoneHiddenText)[locale]}
-          </span>
-        )}
-      </div>
+      <Fact
+        icon={Smartphone}
+        label={phoneLabel[locale]}
+        value={typeof phoneNumber === 'string' ? phoneText : ''}
+        emptyText={phoneText}
+      />
     </section>
   );
 };
 
-/** Calls whoever raised the alert, from the header, where it stays while the messages scroll. */
-export const CallReporterButton: React.FC<AlertReporterProperties> = ({ chatId, locale }) => {
+/**
+ * Calls whoever raised the alert: the one primary action of an alert for the Einsatzzentrale. It
+ * keeps its place while the number loads, and is left out for somebody who left no number or who
+ * does not see it.
+ */
+export const CallReporterButton: React.FC<AlertReporterProperties & { className?: string }> = ({
+  chatId,
+  locale,
+  className,
+}) => {
   const reporter = useAlertReporter(chatId);
-  if (typeof reporter?.phoneNumber !== 'string') return <></>;
+  const classes = cn(buttonVariants({ variant: 'primary', size: 'touch' }), className);
+  if (reporter === undefined) {
+    return (
+      <button type="button" disabled className={classes}>
+        <Phone aria-hidden="true" />
+        {callText[locale]}
+      </button>
+    );
+  }
+  if (typeof reporter.phoneNumber !== 'string') return <></>;
 
-  const label = callPersonText[locale].replace('{name}', () => reporter.name);
   return (
     <a
       href={`tel:${reporter.phoneNumber}`}
-      aria-label={label}
-      title={label}
-      className={cn(
-        iconButtonClasses,
-        'ph-no-capture bg-(--theme-elevation-800) text-(--theme-elevation-0) hover:bg-(--theme-elevation-700)',
-      )}
+      aria-label={callPersonText[locale].replace('{name}', () => reporter.name)}
+      className={cn('ph-no-capture', classes)}
     >
-      <Phone className="size-[18px]" aria-hidden />
+      <Phone aria-hidden="true" />
+      {callText[locale]}
     </a>
   );
 };

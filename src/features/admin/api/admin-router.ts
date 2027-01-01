@@ -1,6 +1,7 @@
 import {
   alertHandlerProcedure,
   chatSettingsProcedure,
+  getAlertAccess,
   handleAlertChatProcedure,
   readAlertChatProcedure,
 } from '@/features/admin/api/alert-procedures';
@@ -243,6 +244,7 @@ export const adminRouter = createTRPCRouter({
       return updatedChat;
     }),
 
+  getAlertAccess,
   getAlertReporter,
 
   getChatMessages: readAlertChatProcedure

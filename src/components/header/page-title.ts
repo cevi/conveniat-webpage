@@ -15,6 +15,7 @@ const appPageTitles: Record<string, StaticTranslationString> = {
   // the same words as the tabs that open them
   schedule: { de: 'Programm', en: 'Program', fr: 'Programme' },
   emergency: { de: 'Notfall', en: 'Emergency', fr: 'Urgence' },
+  einsatzzentrale: { de: 'Einsatzzentrale', en: 'Einsatzzentrale', fr: 'Einsatzzentrale' },
   map: { de: 'Lagerplatz', en: 'Campsite', fr: 'Terrain du camp' },
   chat: { de: 'Chats', en: 'Chats', fr: 'Conversations' },
   forum: { de: 'Forum', en: 'Forum', fr: 'Forum' },

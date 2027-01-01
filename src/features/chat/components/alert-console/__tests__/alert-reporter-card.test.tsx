@@ -4,7 +4,7 @@
 import {
   AlertReporterCard,
   CallReporterButton,
-} from '@/features/chat/components/admin/alert-reporter-card';
+} from '@/features/chat/components/alert-console/alert-reporter-card';
 import { render, screen } from '@testing-library/react';
 
 const mockReporter = jest.fn();
@@ -28,7 +28,7 @@ const renderBoth = (): void => {
 };
 
 describe('who raised an alert', () => {
-  it('names the person and calls them from the card and from the header', () => {
+  it('names the person, shows their number and calls them', () => {
     mockReporter.mockReturnValue({ ...person, phoneNumber: '+41795550123' });
     renderBoth();
 
@@ -36,8 +36,18 @@ describe('who raised an alert', () => {
     expect(screen.getByText('Cevi Uster, Quartier 3')).toBeTruthy();
     expect(screen.getByText('Lagerleitung Hof')).toBeTruthy();
     expect(screen.getByText('+41 79 555 01 23')).toBeTruthy();
-    for (const name of ['Anrufen', 'Anna Beispiel v/o Mungo anrufen'])
-      expect(screen.getByRole('link', { name }).getAttribute('href')).toBe('tel:+41795550123');
+    expect(
+      screen.getByRole('link', { name: 'Anna Beispiel v/o Mungo anrufen' }).getAttribute('href'),
+    ).toBe('tel:+41795550123');
+  });
+
+  it('keeps the place of the call while the number loads', () => {
+    // still loading
+    mockReporter.mockImplementation(() => {});
+    renderBoth();
+
+    expect(screen.getByRole('button', { name: 'Anrufen' })).toBeDisabled();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('says that no number was left, and offers no call', () => {

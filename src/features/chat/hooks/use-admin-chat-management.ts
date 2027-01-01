@@ -89,10 +89,10 @@ export const useAdminChatManagement = ({
       },
       {
         placeholderData: (previousData) => previousData,
-        // Every admin view and dashboard widget mounts its own query client and restores this
-        // list from the shared persisted cache. With the default five minutes that restored
-        // list counts as fresh, so the dashboard kept counting an alert that was closed in the
-        // management view a moment ago. An open alert count has to come from the server.
+        // The dashboard widget of the admin panel and the Einsatzzentrale of the app restore this
+        // list from the persisted cache. With the default five minutes that restored list counts
+        // as fresh, so a screen kept counting an alert that was closed elsewhere a moment ago.
+        // An open alert count has to come from the server; offline, the restored list stays.
         staleTime: 0,
       },
     ),
@@ -156,6 +156,9 @@ export const useAdminChatManagement = ({
 
   const sendMessageMutation = useMutation(
     trpc.admin.postAdminMessage.mutationOptions({
+      // An answer to an alert that waits for the network would look sent while nobody gets it, so
+      // without a connection it fails at once and the text goes back into the field.
+      networkMode: 'always',
       async onMutate({ chatId, content, type, image, uuid }) {
         await queryClient.cancelQueries(trpc.admin.getChatMessages.queryFilter({ chatId }));
 

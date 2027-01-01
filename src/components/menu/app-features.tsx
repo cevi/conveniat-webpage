@@ -1,6 +1,7 @@
 import type { AppFeaturesVariant } from '@/components/menu/app-feature-menu-item';
 import { AppFeatureMenuItem } from '@/components/menu/app-feature-menu-item';
 import { appFeaturesTitle } from '@/components/menu/app-features-title';
+import { EinsatzzentraleMenuItem } from '@/components/menu/einsatzzentrale-menu-item';
 import { StoryMenuItems } from '@/components/menu/story-menu-items';
 import { WristbandsMenuItem } from '@/components/menu/wristbands-menu-item';
 import { environmentVariables } from '@/config/environment-variables';
@@ -114,6 +115,7 @@ export const AppFeatures: React.FC<{
         Icon={Siren}
         text={emergencyInfoFeatureTranslation[locale]}
       />
+      <EinsatzzentraleMenuItem variant={variant} locale={locale} />
       <AppFeatureMenuItem
         variant={variant}
         href="/app/map"

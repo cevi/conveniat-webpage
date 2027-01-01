@@ -36,7 +36,7 @@ describe('EmergencyCounter', () => {
     render(<EmergencyCounter />);
 
     const card = screen.getByRole('link', { name: /Notfall Alarme/ });
-    expect(card).toHaveAttribute('href', '/admin/globals/alert-management');
+    expect(card).toHaveAttribute('href', '/app/einsatzzentrale');
     // the figure and the label live inside that one link, and no anchor nests within it
     expect(card).toHaveTextContent('2');
     expect(card).toHaveTextContent('Ansehen');
@@ -47,7 +47,7 @@ describe('EmergencyCounter', () => {
     render(<EmergencyCounter />);
 
     const card = screen.getByRole('link', { name: /Notfall Alarme/ });
-    expect(card).toHaveAttribute('href', '/admin/globals/alert-management');
+    expect(card).toHaveAttribute('href', '/app/einsatzzentrale');
     expect(card).toHaveTextContent('0');
   });
 });
