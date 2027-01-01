@@ -2,19 +2,108 @@ import { HITOBITO_CONFIG } from '@/lib/hitobito';
 import { HitobitoClient } from '@/lib/hitobito/client';
 import { SessionExpiredError } from '@/lib/hitobito/errors';
 import type { Payload } from 'payload';
+import { Agent, Dispatcher1Wrapper } from 'undici';
 
 /** Remembers that the expiry has been reported, so it is reported once and not every run. */
 const EXPIRED_FLAG_KEY = 'hitobito:session-expired-reported';
 const EXPIRED_FLAG_TTL_SECONDS = 24 * 60 * 60;
 
+/**
+ * Set while Cevi.DB has answered recently, whatever the answer was. Shorter than the ten minutes
+ * between two requests, so that the run of the tenth minute finds it gone.
+ */
+const ANSWERED_KEY = 'hitobito:session-keepalive-answered';
+const ANSWERED_TTL_SECONDS = 9 * 60;
+
+/** Counts the attempts since Cevi.DB last answered. In Redis, so a restart does not reset it. */
+const FAILURES_KEY = 'hitobito:session-keepalive-failures';
+
+/** With one attempt a minute, the fifth fails about 15 minutes after the last answer. */
+const FAILURES_UNTIL_WARNING = 5;
+
+/**
+ * Lets Cevi.DB take the 20 seconds `HitobitoClient` allows a request; the global agent gives up
+ * after five. Connecting gets a little less, so that it fails with its own error code before the
+ * client aborts: an `AbortError` then always means that Cevi.DB was reached and did not answer.
+ *
+ * The wrapper is needed because the `fetch` built into Node speaks the dispatcher API of undici 7.
+ */
+const patientDispatcher = new Dispatcher1Wrapper(
+  new Agent({
+    headersTimeout: 20_000,
+    bodyTimeout: 20_000,
+    connect: { timeout: 18_000 },
+    pipelining: 0,
+  }),
+);
+
 /** What the keep-alive needs of Redis. */
 interface FlagStore {
   set: (key: string, value: string, mode: 'EX', seconds: number, nx: 'NX') => Promise<unknown>;
+  setex: (key: string, seconds: number, value: string) => Promise<unknown>;
   del: (key: string) => Promise<number>;
+  exists: (key: string) => Promise<number>;
+  incr: (key: string) => Promise<number>;
 }
 
 /** What one keep-alive run found. */
 export type CeviDatabaseSessionState = 'alive' | 'expired' | 'no-cookie' | 'unreachable';
+
+/**
+ * Whether the session needs no request yet, because Cevi.DB answered the last one within the
+ * past ten minutes. Without Redis the answer is no: one request a minute does no harm.
+ */
+export const wasCeviDatabaseSessionUsedRecently = async (
+  flags: Pick<FlagStore, 'exists'>,
+): Promise<boolean> =>
+  flags
+    .exists(ANSWERED_KEY)
+    .then((found) => found > 0)
+    .catch(() => false);
+
+/**
+ * Notes that Cevi.DB answered, which ends an outage and holds the next request back. If Redis
+ * fails here, the next run asks again a minute later.
+ */
+export const rememberCeviDatabaseAnswer = async (
+  flags: Pick<FlagStore, 'setex' | 'del'>,
+): Promise<void> => {
+  await Promise.allSettled([
+    flags.setex(ANSWERED_KEY, ANSWERED_TTL_SECONDS, '1'),
+    flags.del(FAILURES_KEY),
+  ]);
+};
+
+/** `fetch failed` says nothing; the undici or system error code sits on one of its causes. */
+const errorCodeOf = (error: unknown): string => {
+  if (!(error instanceof Error)) return 'unknown';
+  const { code } = error as { code?: unknown };
+  if (typeof code === 'string') return code;
+  return error.cause instanceof Error ? errorCodeOf(error.cause) : error.name;
+};
+
+/**
+ * Counts and logs an attempt that got no usable answer. Of one outage, the first attempt and the
+ * one that puts the session at risk are visible in production, the rest is debug.
+ */
+const reportUnreachable = async (
+  payload: Payload,
+  flags: FlagStore,
+  reason: Record<string, unknown>,
+): Promise<void> => {
+  const failures = await flags.incr(FAILURES_KEY).catch(() => 0);
+  const fields = { ...reason, 'hitobito.failed_attempts': failures };
+  if (failures === FAILURES_UNTIL_WARNING) {
+    payload.logger.warn(
+      fields,
+      'The Cevi.DB session is at risk: the keep-alive keeps failing, and Cevi.DB ends a session after 30 minutes without a request.',
+    );
+  } else if (failures === 1) {
+    payload.logger.info(fields, 'Cevi.DB session keep-alive failed, trying again every minute');
+  } else {
+    payload.logger.debug(fields, 'Cevi.DB session keep-alive failed again');
+  }
+};
 
 /**
  * Uses the stored Cevi.DB browser session once, so that it does not time out.
@@ -38,7 +127,10 @@ export const keepCeviDatabaseSessionAlive = async (
   flags: FlagStore,
   ping: (browserCookie: string) => Promise<{ response: { ok: boolean; status: number } }> = (
     browserCookie,
-  ) => new HitobitoClient({ ...HITOBITO_CONFIG, browserCookie }).frontendRequest('GET', '/'),
+  ) =>
+    new HitobitoClient({ ...HITOBITO_CONFIG, browserCookie }).frontendRequest('GET', '/', {
+      dispatcher: patientDispatcher,
+    }),
 ): Promise<CeviDatabaseSessionState> => {
   const settings = await payload.findGlobal({
     slug: 'registration-management',
@@ -52,16 +144,13 @@ export const keepCeviDatabaseSessionAlive = async (
     // An error page from Cevi.DB or the proxy in front of it arrives as a normal response.
     // It shows neither that the session works nor that it is gone.
     if (!response.ok) {
-      payload.logger.debug(
-        { 'http.response.status_code': response.status },
-        'Cevi.DB session keep-alive got an error page from Cevi.DB',
-      );
+      await reportUnreachable(payload, flags, { 'http.response.status_code': response.status });
       return 'unreachable';
     }
   } catch (error) {
     if (!(error instanceof SessionExpiredError)) {
       // Cevi.DB being down says nothing about the session, and the next run asks again.
-      payload.logger.debug({ err: error }, 'Cevi.DB session keep-alive could not reach Cevi.DB');
+      await reportUnreachable(payload, flags, { 'error.code': errorCodeOf(error) });
       return 'unreachable';
     }
 
