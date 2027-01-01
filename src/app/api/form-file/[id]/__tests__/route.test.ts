@@ -231,13 +231,19 @@ describe('GET /api/form-file/[id]', () => {
     await expect(download(ANONYMOUS, order)).resolves.toMatchObject({ status: 401 });
   });
 
-  it('publishes any approved submission on a deployment without the Hof dashboard', async () => {
+  it("keeps a Hof's approved plan private while the Hof dashboard is switched off", async () => {
     setHofDashboard(false);
-    const response = await download(
-      ANONYMOUS,
-      fileOn({ approved: true, hof: 'hof-nord', form: 'form-plan' }),
-    );
-    expect(response.status).toBe(200);
+    const plan = fileOn({ approved: true, hof: 'hof-nord', form: 'form-plan' });
+    await expect(download(ANONYMOUS, plan)).resolves.toMatchObject({ status: 401 });
+    await expect(download(PARTICIPANT, plan)).resolves.toMatchObject({ status: 403 });
+    await expect(download(WEB_CORE_TEAM_MEMBER, plan)).resolves.toMatchObject({ status: 200 });
+  });
+
+  it('publishes an approved submission of any other form without the Hof dashboard', async () => {
+    setHofDashboard(false);
+    await expect(download(ANONYMOUS, fileOn({ approved: true }))).resolves.toMatchObject({
+      status: 200,
+    });
   });
 
   it('opens no Hof file on a deployment without the Hof dashboard', async () => {
