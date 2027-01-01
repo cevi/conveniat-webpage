@@ -128,9 +128,9 @@ const reasonWords: Record<AdminAlertReason, StaticTranslationString> = {
     fr: 'signalée comme étrangère',
   },
   'country-changed': {
-    de: 'im Admin-Modus aus einem anderen Land verwendet',
-    en: 'used in admin mode from another country',
-    fr: 'utilisée en mode admin depuis un autre pays',
+    de: 'in einer Admin-Sitzung aus einem anderen Land verwendet',
+    en: 'used in an admin session from another country',
+    fr: 'utilisée dans une session admin depuis un autre pays',
   },
 };
 

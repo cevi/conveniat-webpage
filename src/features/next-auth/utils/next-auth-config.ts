@@ -970,7 +970,7 @@ export const authOptions: NextAuthConfig = {
         trace.getActiveSpan()?.setAttribute('auth.session_id', token.session_id);
       }
 
-      // "Admin-Modus beenden" in the admin panel posts a session update for it
+      // "Admin-Sitzung beenden" in the admin panel posts a session update for it
       if (trigger === 'update' && isEndOfAdminModeAsked(session)) {
         await endAdminModeOfToken(token, 'ended');
         const withoutAdminMode = { ...token };
