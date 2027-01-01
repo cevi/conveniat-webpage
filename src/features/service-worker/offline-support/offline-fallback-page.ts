@@ -1,6 +1,7 @@
 import { enabledLocales, LOCALE } from '@/features/payload-cms/payload-cms/locales';
+import { getCleanAppPath } from '@/features/service-worker/offline-support/rsc-utils';
 import type { Locale, StaticTranslationString } from '@/types/types';
-import { Cookie } from '@/types/types';
+import { Cookie, i18nConfig } from '@/types/types';
 
 declare const self: ServiceWorkerGlobalScope & {
   cookieStore?: { get: (name: string) => Promise<{ value: string } | null> };
@@ -22,6 +23,18 @@ const tryAgain: StaticTranslationString = {
   de: 'Erneut versuchen',
   en: 'Try again',
   fr: 'Réessayer',
+};
+
+const emergencyCall: StaticTranslationString = {
+  de: 'Notruf 112 anrufen',
+  en: 'Call emergency number 112',
+  fr: 'Appeler le numéro d’urgence 112',
+};
+
+const home: StaticTranslationString = {
+  de: 'Zu Home',
+  en: 'Go to Home',
+  fr: 'Aller à l’accueil',
 };
 
 const reconnecting: StaticTranslationString = {
@@ -67,9 +80,21 @@ export const offlinePageLocale = async (url: URL): Promise<Locale> => {
   return LOCALE.DE;
 };
 
-/** The page shown for a page that was never stored for offline use. */
-export const offlinePageHtml = (locale: Locale): string =>
-  `<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | conveniat27</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#090d16;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;padding:16px}h1{font-size:24px;margin-bottom:8px}p{color:#9ca3af;margin-bottom:24px}button{background:#2563eb;color:#fff;border:none;padding:12px 24px;border-radius:8px;font-weight:600;cursor:pointer}</style></head><body><div><h1>${offlineTitle[locale]}</h1><p>${pageNotAvailable[locale]}</p><button onclick="window.location.reload()">${tryAgain[locale]}</button></div><script>addEventListener('online',function(){location.reload()})</script></body></html>`;
+/**
+ * Whether a page belongs to the app. WebKit names no client for a navigation, so the worker cannot
+ * always tell from the page that asks.
+ */
+export const isAppPage = (url: URL): boolean => getCleanAppPath(url.pathname).startsWith('/app/');
+
+/**
+ * The page shown for a page that was never stored for offline use.
+ *
+ * @param isInApp whether "Home" is the one of the app or the homepage of the website
+ */
+export const offlinePageHtml = (locale: Locale, isInApp: boolean): string => {
+  const website = locale === i18nConfig.defaultLocale ? '/' : `/${locale}`;
+  return `<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | conveniat27</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#090d16;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;padding:16px;box-sizing:border-box}h1{font-size:24px;margin-bottom:8px}p{color:#9ca3af;margin-bottom:24px}button,a{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:48px;margin-top:12px;background:none;color:#fff;border:none;padding:12px 24px;border-radius:8px;font:600 16px system-ui,-apple-system,sans-serif;text-decoration:none;cursor:pointer}button{background:#2563eb}.call{background:#dc2626}</style></head><body><div><h1>${offlineTitle[locale]}</h1><p>${pageNotAvailable[locale]}</p><a class="call" href="tel:112">${emergencyCall[locale]}</a><button onclick="window.location.reload()">${tryAgain[locale]}</button><a href="${isInApp ? '/app/dashboard' : website}">${home[locale]}</a></div><script>addEventListener('online',function(){location.reload()})</script></body></html>`;
+};
 
 /** The page shown while a page request that bypasses the worker's caches cannot get through. */
 export const reconnectingPageHtml = (locale: Locale): string =>

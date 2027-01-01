@@ -7,6 +7,7 @@ import {
   NATIVE_APP_USER_AGENT,
   scheduleEntry,
   waitForPersisted,
+  waitForSavedPages,
   waitForServiceWorker,
 } from './fixtures/offline-app-data';
 import { signIn } from './fixtures/sign-in';
@@ -15,21 +16,6 @@ test.use({ userAgent: NATIVE_APP_USER_AGENT });
 
 const programmeTab = (page: Page): ReturnType<Page['locator']> =>
   page.locator('a[href$="/app/schedule"]').first();
-
-/**
- * Gives the app the time to keep the programme by itself. Whether it did is not checked here: the
- * offline start that follows shows it.
- */
-const waitForSavedProgramme = async (page: Page): Promise<void> => {
-  const isSaved = (): Promise<boolean> =>
-    page.evaluate(async () => {
-      const status = await caches.open('offline-status-cache-v1');
-      return (await status.match('/programme-saved')) !== undefined;
-    });
-  for (let attempt = 0; attempt < 20 && !(await isSaved()); attempt++) {
-    await page.waitForTimeout(500);
-  }
-};
 
 const isDownloadDone = (page: Page): Promise<boolean> =>
   page.evaluate(async () => {
@@ -54,7 +40,7 @@ const useAppOnline = async (
     await programmeTab(page).click();
     await expect(page.getByRole('link', { name: scheduleEntry.title })).toBeVisible();
   }
-  await waitForSavedProgramme(page);
+  await waitForSavedPages(page);
   // or the app would no longer offer the download, which also brings the map
   expect(await isDownloadDone(page)).toBe(false);
   await page.close();

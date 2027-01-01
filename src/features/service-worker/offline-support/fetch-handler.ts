@@ -19,6 +19,7 @@ import {
   markNetworkUnreachable,
 } from '@/features/service-worker/offline-support/network-reachability';
 import {
+  isAppPage,
   offlinePageHtml,
   offlinePageLocale,
   reconnectingPageHtml,
@@ -31,7 +32,7 @@ import {
   matchCachedRsc,
   sanitizeRscResponse,
 } from '@/features/service-worker/offline-support/rsc-utils';
-import { forgetSavedProgramme } from '@/features/service-worker/offline-support/saved-programme';
+import { forgetSavedPages } from '@/features/service-worker/offline-support/saved-pages';
 import {
   distrustSavedStart,
   isStartDocument,
@@ -354,10 +355,13 @@ async function offlineFallback(
     if (offlinePage) return offlinePage;
 
     console.warn(`[SW] Returning inline HTML offline fallback for document: ${url.toString()}`);
-    return new Response(offlinePageHtml(await offlinePageLocale(url)), {
-      status: 200,
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
-    });
+    return new Response(
+      offlinePageHtml(await offlinePageLocale(url), isAppMode || isAppPage(url)),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      },
+    );
   }
 
   // Strategy C: Manifest & Assets (Non-Document Only)
@@ -845,7 +849,7 @@ export async function forgetCachedSession(): Promise<void> {
   await Promise.all([
     caches.delete(CACHE_NAMES.AUTH_SESSION),
     distrustSavedStart(),
-    forgetSavedProgramme(),
+    forgetSavedPages(),
   ]);
 }
 

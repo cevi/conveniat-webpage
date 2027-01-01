@@ -113,6 +113,18 @@ describe('the offline page the worker writes itself', () => {
     expect(page).toContain('Vous êtes hors ligne');
   });
 
+  it('calls 112 and leads back to Home in the app', async () => {
+    const page = await openOffline('/fr/app/material');
+
+    expect(page).toContain('href="tel:112">Appeler le numéro d’urgence 112</a>');
+    expect(page).toContain('href="/app/dashboard">Aller à l’accueil</a>');
+  });
+
+  it('leads back to the homepage in the language of the reader on the website', async () => {
+    expect(await openOffline('/programm')).toContain('href="/">Zu Home</a>');
+    expect(await openOffline('/fr/programme')).toContain('href="/fr">Aller à l’accueil</a>');
+  });
+
   it('names the deployment in the tab title', async () => {
     const page = await openOffline('/app/material');
 
