@@ -1,5 +1,6 @@
 import { FooterAppNavBar } from '@/components/footer/footer-app-nav-bar';
 import { resolveAppNavBarEntries } from '@/components/footer/footer-nav-bar-menu-entries';
+import { environmentVariables } from '@/config/environment-variables';
 import { getFooterCached } from '@/features/payload-cms/api/cached-globals';
 import type { Locale } from '@/types/types';
 import { ForceDynamicOnBuild } from '@/utils/is-pre-rendering';
@@ -20,7 +21,17 @@ const AppNavBarCached: React.FC<AppNavBarProperties> = async ({ locale, railOnDe
   const footerData = await getFooterCached(locale);
   const appNavBarItems = resolveAppNavBarEntries(footerData.appNavBarMenu, locale);
 
-  return <FooterAppNavBar locale={locale} items={appNavBarItems} railOnDesktop={railOnDesktop} />;
+  return (
+    <FooterAppNavBar
+      locale={locale}
+      items={appNavBarItems}
+      railOnDesktop={railOnDesktop}
+      railPinFlags={{
+        materialEnabled: environmentVariables.FEATURE_ENABLE_MATERIAL_MANAGEMENT,
+        wristbandsEnabled: environmentVariables.FEATURE_ENABLE_NFC_WRISTBANDS,
+      }}
+    />
+  );
 };
 
 export const AppNavBarServer: React.FC<AppNavBarProperties> = ({ locale, railOnDesktop }) => {
