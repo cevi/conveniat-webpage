@@ -92,6 +92,7 @@ describe('a time conflict and its title', () => {
     create: jest.fn(),
     delete: jest.fn(),
     findFirst: jest.fn(),
+    findUnique: jest.fn(),
     findMany: jest.fn(),
     count: jest.fn(),
   };
@@ -197,6 +198,40 @@ describe('a time conflict and its title', () => {
           params: { kind, title: 'Seilbrücke', id: 'other' },
         });
       });
+    });
+  });
+
+  describe.each<[string, CourseType, (caller: Caller) => Promise<unknown>]>([
+    [
+      'block',
+      CourseType.PROGRAM,
+      (caller): Promise<unknown> => caller.schedule.enrollInCourse({ courseId: 'same' }),
+    ],
+    [
+      'shift',
+      CourseType.SHIFT,
+      (caller): Promise<unknown> => caller.shifts.enrollInShift({ shiftId: 'same' }),
+    ],
+  ])('when enrolling again in the same %s', (_name, courseType, enrol) => {
+    it('succeeds without a second enrolment, also when the last place is taken', async () => {
+      const own = { courseId: 'same', courseType, userId: 'helper-1' };
+      (getPayload as unknown as jest.Mock).mockResolvedValue({
+        findByID: jest.fn().mockResolvedValue({
+          enable_enrolment: true,
+          participants_max: 1,
+          timeslot,
+        }),
+        find: jest.fn().mockResolvedValue({ docs: [{ id: 'same', title: 'Abwasch', timeslot }] }),
+      });
+      enrollment.count.mockResolvedValue(1);
+      enrollment.findMany.mockResolvedValue([own]);
+      enrollment.findUnique.mockResolvedValueOnce(own);
+
+      await expect(enrol(callerIn('de'))).resolves.toEqual({ success: true });
+      expect(enrollment.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { courseId_courseType_userId: own } }),
+      );
+      expect(enrollment.create).not.toHaveBeenCalled();
     });
   });
 });

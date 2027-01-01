@@ -299,6 +299,20 @@ export const shiftsRouter = createTRPCRouter({
       // Acquire advisory lock to prevent race conditions on capacity
       await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${shiftId}))`;
 
+      // A phone that lost the answer sends the request again. A shift the person is enrolled in
+      // already must not count as full or as a conflict with itself.
+      const ownEnrollment = await prisma.enrollment.findUnique({
+        where: {
+          courseId_courseType_userId: {
+            courseId: shiftId,
+            courseType: CourseType.SHIFT,
+            userId: user.uuid,
+          },
+        },
+        select: { id: true },
+      });
+      if (ownEnrollment) return { success: true };
+
       // Check capacity
       const currentCount = await prisma.enrollment.count({
         where: { courseId: shiftId, courseType: CourseType.SHIFT },
