@@ -23,6 +23,9 @@ const label: StaticTranslationString = {
   fr: 'Guide et infos',
 };
 
+/** On a phone, where the button shares the header with the one of the admin login. */
+const shortLabel: StaticTranslationString = { de: 'Info', en: 'Info', fr: 'Infos' };
+
 /** The topics that are on their page right now and that the user may read. */
 const findReadableTopics = async (
   topics: readonly ConceptHelpTopic[],
@@ -66,7 +69,15 @@ const ConceptHelpLink = async ({
   if (topic === undefined) return undefined;
 
   const text = label[locale];
-  if (entries.length > 1) return <ConceptHelpMenu label={text} entries={entries} />;
+  const visibleText = (
+    <>
+      <span className="max-md:sr-only">{text}</span>
+      <span className="md:hidden" aria-hidden>
+        {shortLabel[locale]}
+      </span>
+    </>
+  );
+  if (entries.length > 1) return <ConceptHelpMenu label={visibleText} entries={entries} />;
   return (
     <Button
       el="anchor"
@@ -78,7 +89,7 @@ const ConceptHelpLink = async ({
       icon={<ExternalLinkIcon aria-hidden />}
       aria-label={`${text}: ${topic.title}`}
     >
-      {text}
+      {visibleText}
     </Button>
   );
 };

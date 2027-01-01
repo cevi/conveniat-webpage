@@ -34,11 +34,18 @@ export const adminModeNeededText: StaticTranslationString = {
   fr: 'Le panneau d’administration ne s’ouvre qu’avec une connexion admin.',
 };
 
-/** The banner above every page of the admin panel. */
-export const adminModeUntilText = (time: string): StaticTranslationString => ({
-  de: `Als Admin angemeldet bis ${time}`,
-  en: `Logged in as admin until ${time}`,
-  fr: `Connecté·e comme admin jusqu’à ${time}`,
+/** The button in the header of every page of the admin panel, which opens the menu below. */
+export const loggedInAsAdminText: StaticTranslationString = {
+  de: 'Als Admin angemeldet',
+  en: 'Logged in as admin',
+  fr: 'Connecté·e comme admin',
+};
+
+/** In the menu of the button in the header. */
+export const adminModeEndsText = (time: string, idleMinutes: number): StaticTranslationString => ({
+  de: `Du wirst spätestens um ${time} Uhr abgemeldet, oder schon früher, wenn du das Adminpanel ${idleMinutes} Minuten nicht verwendest. In der App bleibst du angemeldet.`,
+  en: `You are logged out at ${time} at the latest, or earlier when you do not use the admin panel for ${idleMinutes} minutes. You stay logged in to the app.`,
+  fr: `Tu seras déconnecté·e au plus tard à ${time}, ou plus tôt si tu n’utilises pas le panneau d’administration pendant ${idleMinutes} minutes. Tu restes connecté·e à l’app.`,
 });
 
 export const couldNotEndAdminModeText: StaticTranslationString = {

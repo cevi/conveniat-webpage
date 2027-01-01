@@ -93,7 +93,7 @@ describe('the button to the topic that explains an admin page', () => {
       const header = await showHeader(path);
       expect(header).toContain('href="/konzepte/sicherheit#thema-anleitung"');
       expect(header).toContain('target="_blank"');
-      expect(header).toContain('>Anleitung und Info</a>');
+      expect(header).toContain('>Anleitung und Info</span>');
       expect(header).toContain('aria-label="Anleitung und Info: Karten schreiben"');
     },
   );
@@ -107,7 +107,7 @@ describe('the button to the topic that explains an admin page', () => {
   it('speaks the language of the admin panel', async () => {
     addPage('sicherheit', [CARDS]);
     const header = await showHeader('collections/emergency-cards', { language: 'fr' });
-    expect(header).toContain('>Guide et infos</a>');
+    expect(header).toContain('>Guide et infos</span>');
   });
 
   it('opens the one topic left when the first is on a page the user may not read', async () => {
@@ -121,7 +121,9 @@ describe('the button to the topic that explains an admin page', () => {
     addPage('lvz', [LVZ_PIKET], { audience: [Roles.LVZ, Roles.EmergencyCenter] });
     addPage('sicherheit', [SAFETY_PIKET], { audience: [Roles.EmergencyCenter] });
     const header = await showHeader('collections/piket-schedules', { group: EMERGENCY_CENTER });
-    expect(header).toContain('Anleitung und Info</a></button>');
+    expect(header).toContain(
+      '<button type="button"><a><span class="max-md:sr-only">Anleitung und Info</span>',
+    );
     const entries = header.slice(header.indexOf('<menu>')).split('<a ').slice(1);
     expect(entries).toEqual([
       expect.stringMatching(
