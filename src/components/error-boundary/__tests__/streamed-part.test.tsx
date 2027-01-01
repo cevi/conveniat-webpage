@@ -27,6 +27,32 @@ describe('a streamed part of the layout', () => {
     expect(screen.getByText('page')).toBeInTheDocument();
   });
 
+  it('leaves the part out, and not the page, when the shell version fails as well', () => {
+    render(
+      <main>
+        <StreamedPart fallback={<DroppedStream />}>
+          <DroppedStream />
+        </StreamedPart>
+        <p>page</p>
+      </main>,
+    );
+    expect(screen.getByText('page')).toBeInTheDocument();
+  });
+
+  it('comes back with the next data of the page', () => {
+    const { rerender } = render(
+      <StreamedPart fallback={<DroppedStream />}>
+        <DroppedStream />
+      </StreamedPart>,
+    );
+    rerender(
+      <StreamedPart fallback={<p>published menu</p>}>
+        <p>draft menu</p>
+      </StreamedPart>,
+    );
+    expect(screen.getByText('draft menu')).toBeInTheDocument();
+  });
+
   it('shows the streamed version once it arrived', () => {
     render(
       <StreamedPart fallback={<p>published menu</p>}>

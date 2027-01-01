@@ -1,5 +1,6 @@
 import { AppShell } from '@/app/app-shell';
 import { ChunkErrorHandler } from '@/components/chunk-error-handler';
+import { StreamedPart } from '@/components/error-boundary/streamed-part';
 import { AppNavBarServer } from '@/components/footer/app-nav-bar-server';
 import { FooterCopyrightArea } from '@/components/footer/footer-copyright-area';
 import { GlobalAppFooterClientWrapper } from '@/components/footer/global-app-footer-client-wrapper';
@@ -108,13 +109,14 @@ const RootLayout: React.FC<LayoutProperties> = async ({ children, params }) => {
                   </Suspense>
                 }
                 footer={
-                  <Suspense fallback={undefined}>
+                  // without the database the footer and the tab bar fail, and not the whole page
+                  <StreamedPart fallback={<></>}>
                     <GlobalAppFooterWrapper
                       locale={locale}
                       design={design}
                       navigationMode={navigationMode}
                     />
-                  </Suspense>
+                  </StreamedPart>
                 }
                 inAppDesign={isInAppDesign}
                 locale={locale}
