@@ -107,6 +107,8 @@ export interface NativeNfcBridge {
   submitCredentials: (requestId: string, credentials: { password: string; pack: string }) => string;
   abort: (requestId: string, reason: NfcAbortReason) => string;
   cancel: () => string;
+  /** opens the phone's NFC settings; an app that predates it, and the iPhone, lack it */
+  openSettings?: () => string;
 }
 
 declare global {
@@ -145,6 +147,15 @@ export class NativeNfcError extends Error {
 /** Whether the page runs inside a native app that can read and write NFC tags. */
 export const isNativeNfcAvailable = (): boolean =>
   typeof globalThis.AppWebViewNativeNfc?.provision === 'function';
+
+/** Whether the app can open the phone's NFC settings. */
+export const canOpenNfcSettings = (): boolean =>
+  typeof globalThis.AppWebViewNativeNfc?.openSettings === 'function';
+
+/** Opens the phone's NFC settings, where the app can. */
+export const openNfcSettings = (): void => {
+  globalThis.AppWebViewNativeNfc?.openSettings?.();
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -376,6 +387,31 @@ const runSession = async <T>(
     for (const event of early) {
       if (event.detail['requestId'] === requestId) handle(event.type, event.detail);
     }
+  });
+};
+
+/** Longest the page waits for the app to say whether NFC is on, which takes it milliseconds. */
+const STATUS_TIMEOUT_MS = 2000;
+
+/** Whether the phone's NFC is switched on, or undefined when the app does not say. */
+export const isNfcSwitchedOn = async (): Promise<boolean | undefined> => {
+  const bridge = globalThis.AppWebViewNativeNfc;
+  if (bridge === undefined) return;
+  return await new Promise((resolve) => {
+    const requestId = bridge.getStatus();
+    const settle = (enabled?: boolean): void => {
+      globalThis.removeEventListener(`${EVENT_PREFIX}status`, onStatus);
+      clearTimeout(timer);
+      resolve(enabled);
+    };
+    function onStatus(event: Event): void {
+      const detail: unknown = (event as CustomEvent<unknown>).detail;
+      if (!isRecord(detail) || detail['requestId'] !== requestId) return;
+      settle(typeof detail['enabled'] === 'boolean' ? detail['enabled'] : undefined);
+    }
+    // the app answers through a script of its own, never before `getStatus` returned
+    globalThis.addEventListener(`${EVENT_PREFIX}status`, onStatus);
+    const timer = setTimeout(() => settle(), STATUS_TIMEOUT_MS);
   });
 };
 
