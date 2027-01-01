@@ -140,6 +140,7 @@ const payloadConfigAdminSettings: RoutableConfig['admin'] = {
       '@/features/payload-cms/payload-cms/components/upload-size-guard#UploadSizeGuard',
       '@/features/payload-cms/payload-cms/components/document-uploads#DocumentUploads',
       '@/features/payload-cms/payload-cms/components/form-state-without-files#FormStateWithoutFiles',
+      '@/features/payload-cms/payload-cms/components/refused-locale-copy#RefusedLocaleCopy',
     ],
     views: {
       // replaces Payload's own page, to offer admin mode to whoever only lacks it

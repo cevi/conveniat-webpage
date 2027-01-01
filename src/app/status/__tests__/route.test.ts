@@ -5,6 +5,8 @@ jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: { $queryRaw: (...arguments_: unknown[]): unknown => queryRaw(...arguments_) },
 }));
+const announceBuild = jest.fn();
+jest.mock('@/lib/newest-build', () => ({ announceBuild: (): unknown => announceBuild() }));
 jest.mock('next/server', () => ({ connection: jest.fn().mockResolvedValue(void 0) }));
 
 // a fresh module per test, so the latch of one test does not carry into the next
@@ -17,6 +19,7 @@ describe('GET /status', () => {
   beforeEach(() => {
     jest.resetModules();
     queryRaw.mockReset();
+    announceBuild.mockReset();
     (globalThis as { __payloadInitFailed__?: boolean }).__payloadInitFailed__ = false;
   });
 
@@ -43,6 +46,8 @@ describe('GET /status', () => {
     const response = await probe();
 
     expect(response.status).toBe(503);
+    // a release that never gets healthy must not take the saves of the one still running
+    expect(announceBuild).not.toHaveBeenCalled();
   });
 
   it('keeps answering ok after a Postgres blip once it was reached', async () => {
