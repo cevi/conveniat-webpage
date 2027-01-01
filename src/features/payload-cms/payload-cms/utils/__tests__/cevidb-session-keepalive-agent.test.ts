@@ -29,6 +29,7 @@ it('sends the request through its own agent', async () => {
     set: jest.fn().mockResolvedValue('OK'),
     setex: jest.fn().mockResolvedValue('OK'),
     del: jest.fn().mockResolvedValue(0),
+    get: jest.fn().mockResolvedValue(null),
     exists: jest.fn().mockResolvedValue(0),
     incr: jest.fn().mockResolvedValue(1),
   };

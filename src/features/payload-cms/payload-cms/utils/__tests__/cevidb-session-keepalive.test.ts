@@ -16,7 +16,14 @@ const setup = (
   payload: Payload;
   warn: jest.Mock;
   info: jest.Mock;
-  flags: { set: jest.Mock; setex: jest.Mock; del: jest.Mock; exists: jest.Mock; incr: jest.Mock };
+  flags: {
+    set: jest.Mock;
+    setex: jest.Mock;
+    del: jest.Mock;
+    exists: jest.Mock;
+    get: jest.Mock;
+    incr: jest.Mock;
+  };
 } => {
   let failures = 0;
   const warn = jest.fn();
@@ -34,6 +41,7 @@ const setup = (
       setex: jest.fn().mockResolvedValue('OK'),
       del: jest.fn().mockResolvedValue(0),
       exists: jest.fn().mockResolvedValue(0),
+      get: jest.fn().mockResolvedValue(null),
       // Redis starts a counter it does not hold at 1
       incr: jest.fn().mockImplementation(() => Promise.resolve((failures += 1))),
     },

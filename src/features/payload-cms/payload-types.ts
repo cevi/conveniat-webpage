@@ -11596,9 +11596,6 @@ export interface VisitDaySetting {
  */
 export interface RegistrationManagement {
   id: string;
-  /**
-   * Session cookie of a signed-in Cevi.DB browser. Highly sensitive, write-only: the value is never shown after saving. Sign in with "Remember me" ticked and paste the whole Cookie header, including remember_person_token. The app uses the session every ten minutes to keep it alive, but signing out of Cevi.DB in that browser ends it for good. Leave empty to keep the current value. Type "CLEAR" to delete the cookie.
-   */
   browserCookie?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;

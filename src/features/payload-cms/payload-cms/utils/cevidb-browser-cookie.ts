@@ -3,20 +3,14 @@ import type { StaticTranslationString } from '@/types/types';
 /** What is wrong with a pasted Cevi.DB cookie header, if anything. */
 export type BrowserCookieProblem = 'no-session' | 'no-remember-token';
 
-/** Typed into the field to delete the stored cookie. */
-export const CLEAR_COOKIE_KEYWORD = 'CLEAR';
-
-/** The names of the cookies in a header that carry a value. `_session_id=` signs nobody in. */
-const cookieNames = (header: string): Set<string> =>
-  new Set(
-    header
-      .split(';')
-      .map((part) => {
-        const separator = part.indexOf('=');
-        if (separator === -1 || part.slice(separator + 1).trim() === '') return '';
-        return part.slice(0, separator).trim();
-      })
-      .filter((name) => name !== ''),
+/** The cookies of a header that carry a value. `_session_id=` signs nobody in. */
+const parseCookies = (header: string): Map<string, string> =>
+  new Map(
+    header.split(';').flatMap((part): [string, string][] => {
+      const separator = part.indexOf('=');
+      const value = part.slice(separator + 1).trim();
+      return separator === -1 || value === '' ? [] : [[part.slice(0, separator).trim(), value]];
+    }),
   );
 
 /**
@@ -27,19 +21,31 @@ const cookieNames = (header: string): Set<string> =>
  * Signing in without "Angemeldet bleiben" leaves out `remember_person_token`, and the
  * session then ends for good the first time it goes thirty minutes without a request —
  * one restart of this app at the wrong moment.
- *
- * Empty means "keep what is stored" and the clear keyword deletes it, so neither is a
- * cookie to check.
  */
 export const findBrowserCookieProblem = (value: unknown): BrowserCookieProblem | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const header = value.trim();
-  if (header === '' || header === CLEAR_COOKIE_KEYWORD) return undefined;
-
-  const names = cookieNames(header);
-  if (!names.has('_session_id')) return 'no-session';
-  if (!names.has('remember_person_token')) return 'no-remember-token';
+  const cookies = parseCookies(typeof value === 'string' ? value : '');
+  if (!cookies.has('_session_id')) return 'no-session';
+  if (!cookies.has('remember_person_token')) return 'no-remember-token';
   return undefined;
+};
+
+/**
+ * When the "Angemeldet bleiben" of a stored cookie ends at the latest, as Rails wrote it into the
+ * signed cookie. It can end earlier, when somebody signs out of the account, and nothing in the
+ * cookie tells. `undefined` when the cookie is written in another way.
+ */
+export const readRememberedUntil = (header: string): Date | undefined => {
+  try {
+    const token = decodeURIComponent(parseCookies(header).get('remember_person_token') ?? '');
+    const [data = ''] = token.split('--');
+    const content = JSON.parse(atob(data)) as {
+      _rails?: { exp?: unknown };
+    };
+    const until = new Date(String(content._rails?.exp));
+    return Number.isNaN(until.getTime()) ? undefined : until;
+  } catch {
+    return undefined;
+  }
 };
 
 export const browserCookieProblemMessages: Record<BrowserCookieProblem, StaticTranslationString> = {
