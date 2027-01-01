@@ -211,7 +211,7 @@ export const ChatHeaderBar: React.FC<ChatHeaderBarProperties> = ({
           {chat.caseNumber != undefined && chat.caseNumber !== '' && (
             <span
               className={cn(
-                'shrink-0 rounded-md px-1.5 py-0.5 font-mono text-xs font-bold',
+                'shrink-0 rounded-md px-1.5 py-0.5 text-xs font-bold',
                 chat.chatType === ChatType.EMERGENCY
                   ? 'bg-red-50 text-red-700'
                   : 'bg-chip text-green-900',

@@ -9,8 +9,8 @@ import {
   invalidSelectionText,
 } from '@/features/payload-cms/components/form/static-form-texts';
 import type { ExtendedFormType, FormSection } from '@/features/payload-cms/components/form/types';
-import { getFormStorageKey } from '@/features/payload-cms/components/form/utils/get-form-storage-key';
 import { formErrorTexts } from '@/features/payload-cms/form-error-texts';
+import { clearFormDraft } from '@/lib/form-draft-storage';
 import { usePostHog } from '@/providers/posthog-context';
 import { type Locale, type StaticTranslationString } from '@/types/types';
 import { noConnectionTranslation } from '@/utils/shared-translations';
@@ -254,11 +254,8 @@ export const useFormSubmission = ({
       // the stored submission's body is not needed, and a proxy's unparsable 200 still saved it
       setStatus('success');
 
-      // Clear session storage on success
-      if (typeof formId === 'string' && formId !== '') {
-        sessionStorage.removeItem(getFormStorageKey(formId, 'state'));
-        sessionStorage.removeItem(getFormStorageKey(formId, 'step'));
-      }
+      // here rather than in an effect: the form can be gone by the time the answer arrives
+      clearFormDraft(formId);
 
       if (onSubmitted !== undefined) {
         onSubmitted();
@@ -307,11 +304,7 @@ export const useFormSubmission = ({
     setStatus('idle');
     setErrorMessage(undefined);
     setPreviewData(undefined);
-    // Clear session storage on reset
-    if (typeof formId === 'string' && formId !== '') {
-      sessionStorage.removeItem(getFormStorageKey(formId, 'state'));
-      sessionStorage.removeItem(getFormStorageKey(formId, 'step'));
-    }
+    clearFormDraft(formId);
   };
 
   return { status, errorMessage, previewData, submit, reset };

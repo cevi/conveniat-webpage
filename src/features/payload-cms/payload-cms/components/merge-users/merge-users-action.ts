@@ -1,14 +1,17 @@
 'use server';
 
+import { createUserBlock, findUserBlock } from '@/features/next-auth/user-blocks/user-blocks';
 import { isFullAdmin } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import {
   auditActorOf,
   withAuditEvent,
 } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
+import { toDisplayName } from '@/features/payload-cms/payload-cms/utils/user-display-name';
 import { mergeUsers } from '@/features/payload-cms/payload-cms/views/merge-users-data';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
 import { headers } from 'next/headers';
+import type { PayloadRequest } from 'payload';
 import { createLocalReq, getPayload } from 'payload';
 import { z } from 'zod';
 
@@ -19,9 +22,59 @@ import { z } from 'zod';
 
 const logger = createLogger('merge-users');
 
-const mergeSchema = z.object({ sourceId: z.string().min(1), targetId: z.string().min(1) });
+// MongoDB finds a user by an id in capitals too, and the checks below compare ids as text
+const userIdSchema = z.string().min(1).toLowerCase();
+const mergeSchema = z.object({ sourceId: userIdSchema, targetId: userIdSchema });
 
 export type MergeUsersResult = { ok: true } | { ok: false; reason: 'forbidden' | 'failed' };
+
+/**
+ * Blocks both Cevi.DB ids of a person when one of them is blocked. The user that stays keeps its
+ * own id and gets the MCP keys and devices of the other, and either id can still log in.
+ */
+const shareBlock = async (
+  request: PayloadRequest,
+  sourceId: string,
+  targetId: string,
+): Promise<void> => {
+  const [source, target] = await Promise.all(
+    [sourceId, targetId].map((id) =>
+      request.payload.findByID({ collection: 'users', id, depth: 0 }),
+    ),
+  );
+  const sourceCeviId = source?.cevi_db_uuid;
+  const targetCeviId = target?.cevi_db_uuid;
+  if (!source || !target) return;
+  // a target without an id takes over the one of the source, and its block with it
+  if (typeof sourceCeviId !== 'number' || typeof targetCeviId !== 'number') return;
+
+  const [sourceBlock, targetBlock] = await Promise.all([
+    findUserBlock(sourceCeviId),
+    findUserBlock(targetCeviId),
+  ]);
+  const block = sourceBlock ?? targetBlock;
+  if (block === null || (sourceBlock !== null && targetBlock !== null)) return;
+  if (targetId === String(request.user?.id)) throw new Error('Nobody can block themselves');
+
+  const [other, otherCeviId] =
+    sourceBlock === null ? [source, sourceCeviId] : [target, targetCeviId];
+  await withAuditEvent(
+    {
+      ...auditActorOf(request),
+      area: 'access',
+      action: 'user-blocked',
+      entity: 'collections/users',
+      targetId: other.id,
+    },
+    () =>
+      createUserBlock({
+        ceviDbUuid: otherCeviId,
+        userName: toDisplayName(other),
+        reason: block.reason,
+        blockedByName: block.blockedByName,
+      }),
+  );
+};
 
 /**
  * Merges one user into another and deletes the first. A server action is a public endpoint, so
@@ -50,6 +103,7 @@ export const mergeUsersAction = async (
     'auth.user_uuid': String(user.id),
   };
   try {
+    await shareBlock(request, sourceId, targetId);
     await withAuditEvent(
       {
         ...auditActorOf(request),

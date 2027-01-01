@@ -89,6 +89,12 @@ const ADMIN_VIEW_LINKS: AdminViewLink[] = [
     requiredRoles: [Roles.FullAdmin],
   },
   {
+    path: '/blocked-people',
+    label: { de: 'Gesperrte Personen', en: 'Blocked people', fr: 'Personnes bloquées' },
+    group: 'BackofficePeople',
+    requiredRoles: [Roles.FullAdmin],
+  },
+  {
     path: '/merge-users',
     label: {
       de: 'Benutzer zusammenführen',

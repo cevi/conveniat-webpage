@@ -40,7 +40,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProperties> = ({
             <span className="sr-only">{changeLanguageText[currentLocale]}</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="border-gray-200 bg-white">
+        <DropdownMenuContent align="end">
           {languageOptions.map((option) => (
             <DropdownMenuItem
               key={option.value}

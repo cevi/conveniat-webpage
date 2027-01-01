@@ -228,10 +228,18 @@ describe('checkHofDashboardSubmission', () => {
     });
   });
 
-  it('checks nothing while the dashboard is switched off', async () => {
+  it('checks the same while the dashboard is switched off', async () => {
     environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD = false;
-    await expect(run({})).resolves.toMatchObject({ submittedBy: 'someone-else' });
-    expect(findByID).not.toHaveBeenCalled();
+    await expect(run({})).rejects.toMatchObject({ status: 401 });
+    await expect(run({ user: PARTICIPANT })).rejects.toMatchObject({ status: 403 });
+    await expect(run({ user: HOF_NORD_ADMIN, newest: { hofFinal: true } })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(run({ user: HOF_NORD_ADMIN })).resolves.toMatchObject({
+      submittedBy: 'user-nord',
+    });
+    // a deployment without the dashboard has no form on it
+    await expect(run({ settings: null })).resolves.toMatchObject({ submittedBy: 'someone-else' });
   });
 
   it('checks nothing when a submission is edited', async () => {

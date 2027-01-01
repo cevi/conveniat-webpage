@@ -1,6 +1,9 @@
 import type { GenericPage } from '@/features/payload-cms/payload-types';
+import {
+  PUBLISHED_SLUG_FIELDS,
+  publishedSlugsByLocale,
+} from '@/features/payload-cms/utils/published-slugs';
 import type { Locale } from '@/types/types';
-import { i18nConfig } from '@/types/types';
 import { withSpan } from '@/utils/tracing-helpers';
 import config from '@payload-config';
 import { cacheLife, cacheTag } from 'next/cache';
@@ -426,47 +429,34 @@ export const getGenericPageMetadataBySlugCached = async (
 };
 
 /**
- * Fetches all published locale variants of a page by internalPageName.
+ * The URL slug of every published language version of a page.
  *
+ * All versions of a page are one document, so its id finds them. A name or a slug does not: two
+ * pages may share one. `locale: 'all'` keys every localized field by locale, which is why this
+ * is a read of its own and not part of the reads that render the page.
+ *
+ * @param id - the id of the page
  * @returns the URL slug of the page by locale, for the locales it is published in
  */
 export const getGenericPageAlternativesCached = async (
-  internalPageName: string,
+  id: string,
 ): Promise<Partial<Record<Locale, string>>> => {
   'use cache';
   cacheLife('hours');
+  tagPages([{ id }]);
 
-  const alternatives = await withSpan('getGenericPageAlternativesCached', async () => {
+  return await withSpan('getGenericPageAlternativesCached', async () => {
     const payload = await getPayload({ config });
-    return await Promise.all(
-      (i18nConfig.locales as Locale[]).map(async (loc) => {
-        const result = await payload.find({
-          depth: 0,
-          collection: 'generic-page',
-          pagination: false,
-          locale: loc,
-          fallbackLocale: false,
-          draft: false,
-          where: {
-            and: [
-              { internalPageName: { equals: internalPageName } },
-              { _localized_status: { equals: { published: true } } },
-            ],
-          },
-          select: {
-            seo: true,
-          },
-        });
-        // The locale comes from the query: the selected fields do not carry it.
-        return { locale: loc, pages: result.docs as unknown as GenericPage[] };
-      }),
-    );
+    const page = await payload.findByID({
+      collection: 'generic-page',
+      id,
+      depth: 0,
+      locale: 'all',
+      draft: false,
+      // the page may have been deleted since the metadata read found it
+      disableErrors: true,
+      select: PUBLISHED_SLUG_FIELDS,
+    });
+    return page === null ? {} : publishedSlugsByLocale(page);
   });
-  tagPages(alternatives.flatMap(({ pages }) => pages));
-
-  return Object.fromEntries(
-    alternatives.flatMap(({ locale, pages }) =>
-      pages[0] === undefined ? [] : [[locale, pages[0].seo.urlSlug]],
-    ),
-  );
 };

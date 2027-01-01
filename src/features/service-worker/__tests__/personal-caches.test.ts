@@ -34,6 +34,7 @@ const inMemoryCaches = (): { storage: CacheStorage; entries: Map<string, Map<str
   };
   const storage = {
     open,
+    keys: () => Promise.resolve([...entries.keys()]),
     delete: (name: string) => Promise.resolve(entries.delete(name)),
   } as unknown as CacheStorage;
   return { storage, entries };
@@ -89,6 +90,15 @@ describe('clearing personal caches on logout', () => {
     expect(entries.has(CACHE_NAMES.OFFLINE_FILES)).toBe(false);
     // nothing personal in these, and the map tiles are expensive to download again
     expect(pathsIn(entries, CACHE_NAMES.MAP_TILES)).toEqual(['/tile.pbf']);
+  });
+
+  it('removes the pages a worker of the next build has loaded so far', async () => {
+    const pages = await caches.open('pages-cache-of-next-build');
+    await pages.put(`${ORIGIN}/app/settings`, new Response('settings'));
+
+    await clearPersonalCaches();
+
+    expect(entries.has('pages-cache-of-next-build')).toBe(false);
   });
 
   it('no longer reports the offline download as done', async () => {

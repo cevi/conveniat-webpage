@@ -111,21 +111,37 @@ the requests that checked it, with `user.id` on the tRPC spans of the same perso
 admin panel carry the person, not the session, so two sessions of one person at once are told
 apart by time and by Tempo only.
 
+## Blocked people
+
+A full admin blocks a person on their page under `/admin/collections/users`, and
+`/admin/blocked-people` lists everybody who is blocked. A block is a row of `UserBlock` in Postgres
+(`src/features/next-auth/user-blocks`), keyed by the Cevi.DB id, so it outlives a merge of two
+users, and a merge blocks both ids when one of them is. It has no end date and ends when a full
+admin takes it back. Nobody can block themselves. The `signIn` callback refuses the login and the
+`jwt` callback ends running sessions; the chat stream, the push queue and the MCP keys ask for
+themselves, because none of them goes through the session callbacks again. Whatever else you let run
+on a stored user has to ask `isUserBlocked` too. Every replica keeps the list in memory and reads it
+again after ten seconds. While Postgres is down the last list counts, so an outage logs nobody out.
+A replica that never read the list refuses new logins until it has. The reason is in the row alone,
+for the full admins: the blocked person reads a fixed text with the support address, and the entries
+`user-blocked` and `user-unblocked` leave the reason out. What the person wrote, booked and signed
+up for stays.
+
 ## Admin mode
 
 The Auth.js session lasts for days and serves the app; admin mode is a second session on the
 server for the office work (`src/features/next-auth/admin-mode`). Only a Cevi.DB login that the
-admin panel asked for starts it: "Admin-Modus starten" posts to `/api/auth/admin-mode`, which keeps
+admin panel asked for starts it: "Admin-Login starten" posts to `/api/auth/admin-mode`, which keeps
 a one-time request in Redis and a cookie for five minutes, and sends the login with
 `prompt=login`, so Cevi.DB asks for the password. The callback opens a row of `AdminSession` in
 Postgres and puts its id into the new token (`admin_session_id`); a fresh browser needs that one
 login only. Cevi.DB sends no `auth_time`, so the fresh password cannot be proven, only asked for.
 Admin mode lasts `ADMIN_MODE_HOURS` (8) and ends after `ADMIN_MODE_IDLE_MINUTES` (60) without a
-request, with "Admin-Modus beenden", the logout, a report, or when Cevi.DB gives no role of the
+request, with "Admin-Login beenden", the logout, a report, or when Cevi.DB gives no role of the
 admin panel any more. Every request with the id reads the row from Redis, Postgres when Redis does
 not have it, and counts as without admin mode when neither answers. A use from another country than
 the login is an entry and an alert to the full admins, and the session goes on. Ended rows are
-deleted 90 days after they ran out. `/admin/admin-sessions`, linked from the banner, lists the open
+deleted 90 days after they ran out. `/admin/admin-sessions`, linked from the menu in the header, lists the open
 sessions with a button that ends each with the reason `revoked`: somebody in admin mode sees their
 own, a full admin everybody's, and the entry names the full admin who ended somebody else's.
 

@@ -3,6 +3,7 @@
  */
 
 import { CeviDatabaseLogin } from '@/features/payload-cms/components/form/cevi-db-login';
+import { SaveFormDraftContext } from '@/features/payload-cms/components/form/hooks/use-form-draft';
 import { flushPersonalData } from '@/lib/flush-personal-data';
 import { fetchSessionVerdict } from '@/utils/session-verdict';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -55,10 +56,29 @@ const renderSignedIn = (): QueryClient => {
   queryClient.setQueryData(['chat', 'chats'], ['a chat of the previous user']);
   render(
     <FormWithCache queryClient={queryClient}>
-      <CeviDatabaseLogin name="participant" formId="registration" />
+      <CeviDatabaseLogin name="participant" />
     </FormWithCache>,
   );
   return queryClient;
+};
+
+const savedDraft = jest.fn();
+const FormWithDraft: React.FC = () => {
+  const methods = useForm({
+    defaultValues: { participant: '', vorname: '', notiz: 'vegetarisch' },
+  });
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <SaveFormDraftContext.Provider value={() => void savedDraft(methods.getValues())}>
+        <FormProvider {...methods}>
+          <CeviDatabaseLogin
+            name="participant"
+            fieldMapping={[{ jwtField: 'name', formField: 'vorname' }]}
+          />
+        </FormProvider>
+      </SaveFormDraftContext.Provider>
+    </QueryClientProvider>
+  );
 };
 
 describe('switching the Cevi.DB login in a form', () => {
@@ -95,5 +115,22 @@ describe('switching the Cevi.DB login in a form', () => {
     });
     expect(flushPersonalData).not.toHaveBeenCalled();
     expect(queryClient.getQueryData(['chat', 'chats'])).toEqual(['a chat of the previous user']);
+  });
+
+  it('keeps the answers, but not what the login of the previous person filled in', async () => {
+    render(<FormWithDraft />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Benutzer wechseln' }));
+
+    await waitFor(() => expect(signIn).toHaveBeenCalled(), { timeout: 3000 });
+    expect(savedDraft).toHaveBeenCalledWith({
+      participant: '',
+      vorname: '',
+      notiz: 'vegetarisch',
+    });
+    // signing out drops every draft, so it has to be saved after that
+    expect(savedDraft.mock.invocationCallOrder[0]).toBeGreaterThan(
+      jest.mocked(flushPersonalData).mock.invocationCallOrder[0] ?? Infinity,
+    );
   });
 });

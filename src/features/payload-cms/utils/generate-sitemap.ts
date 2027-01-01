@@ -1,5 +1,4 @@
 import { environmentVariables } from '@/config/environment-variables';
-import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
 import type { GenericPage } from '@/features/payload-cms/payload-types';
 import {
   specialPagePathsByLocale,
@@ -9,6 +8,10 @@ import {
   buildLanguageAlternates,
   localizedPagePath,
 } from '@/features/payload-cms/utils/metadata-helper';
+import {
+  PUBLISHED_SLUG_FIELDS,
+  publishedSlugsByLocale,
+} from '@/features/payload-cms/utils/published-slugs';
 import type { Locale } from '@/types/types';
 
 import config from '@payload-config';
@@ -50,9 +53,8 @@ const addLocalizedEntries = (
  * and `_localized_status` holds it.
  */
 const SITEMAP_PAGE_FIELDS = {
-  seo: { urlSlug: true },
+  ...PUBLISHED_SLUG_FIELDS,
   content: { permissions: true },
-  _localized_status: true,
   updatedAt: true,
 } as const;
 
@@ -62,34 +64,22 @@ type SitemapPage = Pick<GenericPage, 'id' | 'updatedAt' | '_localized_status'> &
 };
 
 /**
- * Retrieves all published localized URLs for a given generic page.
- * It checks the publishing status and slug for each locale.
+ * The absolute URL of every published version of a page.
  *
- * @param page - The generic page from Payload CMS, read with `locale: 'all'`.
- * @param appHostUrl - The base URL of the application.
- * @returns A partial record mapping each locale to its corresponding published URL, if available.
+ * @param page - the page, read with `locale: 'all'`
+ * @param appHostUrl - the base URL of the application
+ * @returns the URL by locale, for the locales the page is published in
  */
 const getPublishedLocalizedPageUrls = (
   page: SitemapPage,
   appHostUrl: string,
-): Partial<Record<Locale, string>> => {
-  const localizedUrls: Partial<Record<Locale, string>> = {};
-
-  // read in every locale, both fields are keyed by locale; one never saved has no entry
-  const localizedStatus = page._localized_status as unknown as
-    Partial<Record<Locale, { published?: boolean }>> | null | undefined;
-  const multiLangSlug = page.seo.urlSlug as unknown as Record<Locale, string>;
-
-  for (const locale of enabledLocales) {
-    if (localizedStatus?.[locale]?.published !== true) {
-      continue;
-    }
-
-    localizedUrls[locale] = appHostUrl + localizedPagePath(locale, multiLangSlug[locale]);
-  }
-
-  return localizedUrls;
-};
+): Partial<Record<Locale, string>> =>
+  Object.fromEntries(
+    Object.entries(publishedSlugsByLocale(page)).map(([locale, slug]) => [
+      locale,
+      appHostUrl + localizedPagePath(locale as Locale, slug),
+    ]),
+  );
 
 function processDocumentsForSitemap(
   documents: SitemapPage[],

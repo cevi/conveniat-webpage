@@ -26,6 +26,8 @@ describe('resolveLoginReturnPath', () => {
   it('never leaves the site', () => {
     expect(resolveLoginReturnPath(['https://evil.example/hof-dashboard'])).toBe('/hof-dashboard');
     expect(resolveLoginReturnPath(['https://conveniat27.ch//evil.example'])).toBeUndefined();
+    expect(resolveLoginReturnPath(['x:javascript:alert(1)'])).toBeUndefined();
+    expect(resolveLoginReturnPath(['x:https://evil.example/'])).toBeUndefined();
     // A browser reads `/\host` as another site; here only its path, `/`, survives.
     expect(resolveLoginReturnPath([String.raw`/\evil.example/`])).toBe('/');
   });

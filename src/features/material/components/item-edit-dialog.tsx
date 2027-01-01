@@ -201,7 +201,7 @@ export const ItemEditDialog: React.FC<{
         </Field>
         <Field label={text.code[locale]} hint={text.codeHint[locale]} error={codeProblem}>
           <input
-            className={cn(inputClass, 'font-mono uppercase')}
+            className={cn(inputClass, 'uppercase')}
             value={form.code}
             onChange={(event) => set('code', event.target.value)}
           />

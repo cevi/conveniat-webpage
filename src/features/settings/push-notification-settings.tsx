@@ -255,7 +255,7 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
           >
             {isDevelopmentDebugMode && (
               <div
-                className="mt-4 rounded-xl border border-gray-200 bg-gray-900 p-4 font-mono text-xs text-gray-100 shadow-lg dark:border-gray-800"
+                className="mt-4 rounded-xl border border-gray-200 bg-gray-900 p-4 text-xs text-gray-100 shadow-lg dark:border-gray-800"
                 onClick={(event) => event.stopPropagation()}
               >
                 <div className="mb-3 flex items-center justify-between border-b border-gray-800 pb-2">
@@ -393,7 +393,7 @@ export const PushNotificationSettings: React.FC<{ locale: Locale }> = ({ locale 
                     onClick={() => {
                       void handleShareDebugData();
                     }}
-                    className="flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-black hover:bg-amber-500"
+                    className="flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-gray-950 hover:bg-amber-500"
                   >
                     {isCopied ? (
                       <>

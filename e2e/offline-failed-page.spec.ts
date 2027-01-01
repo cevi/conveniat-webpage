@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { NATIVE_APP_USER_AGENT, waitForServiceWorker } from './fixtures/offline-app-data';
+import {
+  nameOfPageCache,
+  NATIVE_APP_USER_AGENT,
+  waitForServiceWorker,
+} from './fixtures/offline-app-data';
 import { startSlowServer } from './fixtures/slow-server';
 
 /**
@@ -22,12 +26,15 @@ for (const { name, path, userAgent } of [
     }) => {
       const server = await startSlowServer(baseURL ?? '');
       const failed = page.locator('body[data-failed]');
-      const savedPages = (): Promise<string[]> =>
-        page.evaluate(async (pathname) => {
-          const cache = await caches.open('pages-cache-v1');
-          const saved = await cache.match(pathname, { ignoreSearch: true, ignoreVary: true });
-          return saved === undefined ? [] : [await saved.text()];
-        }, path);
+      const savedPages = async (): Promise<string[]> =>
+        page.evaluate(
+          async ({ name: cacheName, pathname }) => {
+            const cache = await caches.open(cacheName);
+            const saved = await cache.match(pathname, { ignoreSearch: true, ignoreVary: true });
+            return saved === undefined ? [] : [await saved.text()];
+          },
+          { name: await nameOfPageCache(page), pathname: path },
+        );
       try {
         await page.goto(`${server.url}${path}`);
         await waitForServiceWorker(page);

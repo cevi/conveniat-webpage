@@ -18,13 +18,14 @@ describe('deleting the offline content', () => {
 
   // The cache names the service worker uses, spelled out: src/hooks may not import from the
   // service worker feature.
-  const PAGES = 'pages-cache-v1';
+  const PAGES = ['pages-cache-1_64_0-aaaaaaaa', 'pages-cache-1_65_0-bbbbbbbb'];
   const OFFLINE_STATUS = 'offline-status-cache-v1';
   const OFFLINE_FILES = 'offline-files-cache-v1';
 
   it('no longer reports the content as downloaded', async () => {
-    const existing = new Set<string>([PAGES, OFFLINE_STATUS, OFFLINE_FILES]);
+    const existing = new Set<string>([...PAGES, OFFLINE_STATUS, OFFLINE_FILES]);
     globalThis.caches = {
+      keys: () => Promise.resolve([...existing]),
       delete: (name: string) => Promise.resolve(existing.delete(name)),
     } as unknown as CacheStorage;
     const { result } = renderHook(() => useOfflineDownload());
@@ -33,7 +34,8 @@ describe('deleting the offline content', () => {
 
     // the service worker reads the "download done" flag from this cache
     expect(existing.has(OFFLINE_STATUS)).toBe(false);
-    expect(existing.has(PAGES)).toBe(false);
+    // those of a worker that is still installing included
+    for (const pages of PAGES) expect(existing.has(pages)).toBe(false);
     expect(existing.has(OFFLINE_FILES)).toBe(false);
   });
 });
@@ -78,7 +80,7 @@ describe('the downloaded status on the settings page', () => {
         Promise.resolve({
           keys: () =>
             Promise.resolve(
-              name === 'pages-cache-v1'
+              name.startsWith('pages-cache-')
                 ? Array.from({ length: pages }, (_, index) => ({ url: `/page-${index}` }))
                 : [],
             ),
@@ -138,6 +140,7 @@ describe('a download that did not work', () => {
     // jsdom has none, and the flag is one
     globalThis.Response = class {} as unknown as typeof Response;
     globalThis.caches = {
+      keys: () => Promise.resolve([]),
       open: (name: string) =>
         Promise.resolve({
           match: (key: string) =>

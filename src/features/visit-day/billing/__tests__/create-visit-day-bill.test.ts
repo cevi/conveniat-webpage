@@ -1,5 +1,7 @@
 // the bill history's access rules read the group settings; no group matters to a new bill
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
+// the mail of the bill reaches the Redis client, which would keep the test process alive
+jest.mock('@/lib/db/redis', () => ({ __esModule: true, default: {} }));
 
 import { createVisitDayBill } from '@/features/visit-day/billing/create-visit-day-bill';
 import type { Payload, PayloadRequest } from 'payload';

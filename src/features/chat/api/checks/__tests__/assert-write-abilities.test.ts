@@ -1,6 +1,6 @@
 import { assertWriteAbilities } from '@/features/chat/api/checks/assert-can-write-in-chat';
 import type { CapabilityChat } from '@/lib/capabilities/types';
-import { ChatCapability, ChatStatus } from '@/lib/prisma/enums';
+import { ChatCapability, ChatStatus, ChatType } from '@/lib/prisma/enums';
 
 import type { PrismaClientOrTransaction } from '@/types/types';
 
@@ -14,6 +14,7 @@ jest.mock('@/lib/read-feature-flags', () => ({
 const CHAT_ID = 'chat-1';
 
 const openChat = (capabilities: ChatCapability[]): CapabilityChat => ({
+  type: ChatType.GROUP,
   capabilities,
   status: ChatStatus.OPEN,
   archivedAt: null,

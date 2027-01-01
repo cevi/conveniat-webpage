@@ -106,6 +106,12 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     en: 'Users merged',
     fr: 'Utilisateurs fusionnés',
   },
+  'user-blocked': { de: 'Person gesperrt', en: 'Person blocked', fr: 'Personne bloquée' },
+  'user-unblocked': {
+    de: 'Sperre einer Person aufgehoben',
+    en: 'Person unblocked',
+    fr: 'Personne débloquée',
+  },
   opened: { de: 'Geöffnet', en: 'Opened', fr: 'Ouvert' },
   listed: { de: 'Liste geöffnet', en: 'List opened', fr: 'Liste ouverte' },
   exported: { de: 'Exportiert', en: 'Exported', fr: 'Exporté' },
@@ -175,19 +181,19 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     fr: 'Session révoquée',
   },
   'admin-mode-started': {
-    de: 'Admin-Modus gestartet',
-    en: 'Admin mode started',
-    fr: 'Mode admin démarré',
+    de: 'Admin-Login gestartet',
+    en: 'Admin login started',
+    fr: 'Connexion admin démarrée',
   },
   'admin-mode-ended': {
-    de: 'Admin-Modus beendet',
-    en: 'Admin mode ended',
-    fr: 'Mode admin terminé',
+    de: 'Admin-Login beendet',
+    en: 'Admin login ended',
+    fr: 'Connexion admin terminée',
   },
   'admin-mode-country-changed': {
-    de: 'Admin-Modus aus einem anderen Land verwendet',
-    en: 'Admin mode used from another country',
-    fr: 'Mode admin utilisé depuis un autre pays',
+    de: 'Admin-Login aus einem anderen Land verwendet',
+    en: 'Admin login used from another country',
+    fr: 'Connexion admin utilisée depuis un autre pays',
   },
 };
 

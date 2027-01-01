@@ -4,6 +4,7 @@ import { formatChf, toRappen } from '@/features/billing-core/money';
 import { allocatedTo, totalAllocatedTo } from '@/features/billing-core/payment-allocation';
 import {
   findPaymentsForVisitDayBills,
+  findVisitDayBillIdsToRefund,
   reconcileVisitDayBills,
   VISIT_DAY_BILL_COLLECTION,
 } from '@/features/visit-day/billing/visit-day-bill-booking';
@@ -50,12 +51,10 @@ export const visitDayBillKind: BillKind = {
   reconcileAfterPaymentChange: async ({ payload, user, doc, billIds }) => {
     const result = await reconcileVisitDayBills(
       payload,
-      billIds,
+      [...billIds, ...(await findVisitDayBillIdsToRefund(payload))],
       { actor: describeActor(user), verb: 'zugeordnet' },
       [doc],
     );
-    for (const error of result.errors) {
-      payload.logger.warn(`Payment ${doc.transactionReference}: ${error}`);
-    }
+    return result.failedInvoices;
   },
 };

@@ -14,7 +14,7 @@ import {
   CapabilitySubject,
 } from '@/lib/capabilities/types';
 import { isChatArchived } from '@/lib/chat-shared';
-import { ChatCapability, ChatStatus } from '@/lib/prisma/enums';
+import { ChatCapability, ChatStatus, ChatType } from '@/lib/prisma/enums';
 import { readFeatureFlag } from '@/lib/read-feature-flags';
 
 /**
@@ -30,7 +30,7 @@ const loadChat = async ({
   if (chatId === undefined) return undefined;
   const row = await prisma.chat.findUnique({
     where: { uuid: chatId },
-    select: { capabilities: true, status: true, archivedAt: true },
+    select: { type: true, capabilities: true, status: true, archivedAt: true },
   });
   return row ?? undefined;
 };
@@ -50,23 +50,20 @@ export class MessageCapabilities implements Capability {
   }
 
   private async canSend(context: CapabilityContext): Promise<boolean> {
-    const isGlobalEnabled = await readFeatureFlag('globalMessagingEnabled');
+    const chat = context.chatId === undefined ? undefined : await loadChat(context);
 
-    if (!isGlobalEnabled) {
+    // An alarm still goes out while messaging is off, so whoever raised it can still answer.
+    if (chat?.type !== ChatType.EMERGENCY && !(await readFeatureFlag('globalMessagingEnabled'))) {
       return false;
     }
 
-    if (context.chatId) {
-      const chat = await loadChat(context);
-
-      if (chat) {
-        // Archiving only sets `archivedAt` and leaves the status alone, so both are checked.
-        if (chat.status === ChatStatus.CLOSED || isChatArchived(chat)) {
-          return false;
-        }
-        if (!chat.capabilities.includes(ChatCapability.CAN_SEND_MESSAGES)) {
-          return false;
-        }
+    if (chat) {
+      // Archiving only sets `archivedAt` and leaves the status alone, so both are checked.
+      if (chat.status === ChatStatus.CLOSED || isChatArchived(chat)) {
+        return false;
+      }
+      if (!chat.capabilities.includes(ChatCapability.CAN_SEND_MESSAGES)) {
+        return false;
       }
     }
 

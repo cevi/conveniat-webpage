@@ -1,3 +1,4 @@
+import { deploymentId } from '@/config/deployment-id';
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG } from '@/features/service-worker/constants';
 
 const ORIGIN = 'https://conveniat27.ch';
@@ -6,9 +7,12 @@ const MAP = `${ORIGIN}/app/map`;
 const TILE = 'https://vectortiles0.geo.admin.ch/tiles/1/1/1.pbf';
 
 const page = (lang: string): Response =>
-  new Response(`<!DOCTYPE html><html class="font" lang="${lang}"><body>${lang}</body></html>`, {
-    headers: { 'content-type': 'text/html' },
-  });
+  new Response(
+    `<!DOCTYPE html><html data-dpl-id="${deploymentId}" class="font" lang="${lang}"><body>${lang}</body></html>`,
+    {
+      headers: { 'content-type': 'text/html' },
+    },
+  );
 
 let keepSavedPagesInLanguage: typeof import('@/features/service-worker/offline-support/saved-language').keepSavedPagesInLanguage;
 let cancelRunningDownload: typeof import('@/features/service-worker/offline-support/prefetch').cancelRunningDownload;

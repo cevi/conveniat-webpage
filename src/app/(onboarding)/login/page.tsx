@@ -1,8 +1,12 @@
+import { LoginBlockedScreen } from '@/app/(onboarding)/login/login-blocked-screen';
 import { LoginScreen } from '@/app/(onboarding)/login/login-screen';
+import { environmentVariables } from '@/config/environment-variables';
+import { USER_BLOCKED_ERROR } from '@/features/next-auth/user-blocks/user-blocks';
 import {
   resolveLoginReturnPath,
   returnsToAdminPanel,
 } from '@/features/payload-cms/payload-cms/components/login-page/login-return-path';
+import { supportMailLink } from '@/features/settings/utils/support-mail';
 import { getLocaleFromCookies } from '@/utils/get-locale-from-cookies';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -49,6 +53,15 @@ const LoginPage: React.FC<{
   }
 
   const locale = await getLocaleFromCookies();
+  if (error === USER_BLOCKED_ERROR) {
+    return (
+      <LoginBlockedScreen
+        locale={locale}
+        returnPath={returnPath}
+        contactHref={supportMailLink(environmentVariables.APP_SUPPORT_EMAIL, locale)}
+      />
+    );
+  }
   return <LoginScreen locale={locale} returnPath={returnPath} hasFailed={hasFailed} />;
 };
 

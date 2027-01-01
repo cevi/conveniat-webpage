@@ -44,8 +44,8 @@ type QueuedHeaders = {
 
 const HEADER_NAMES = ['from', 'cc', 'bcc', 'replyTo'] as const;
 
-/** The column is `json`, so it holds whatever was written, including nothing. */
-const readQueuedHeaders = (value: unknown): QueuedHeaders => {
+/** The envelope a mail was written with. The column is `json`, so it may hold anything. */
+export const readQueuedHeaders = (value: unknown): QueuedHeaders => {
   if (typeof value !== 'object' || value === null) return {};
   const stored = value as Record<string, unknown>;
   return Object.fromEntries(
@@ -163,10 +163,20 @@ export const releaseQueuedAttachments = async (
  * The send reports success as soon as the server took the mail, even when the result could
  * not be written onto the row. Such a row is still `pending`: a person may resend it, and a
  * form mail goes back into the queue, and both need the attachments.
+ *
+ * Never throws: the mail has left, and a caller must not take a failed cleanup for a failed send.
  */
 const releaseAttachmentsOfSentEmail = async (payload: Payload, id: string): Promise<void> => {
-  const row = await payload.findByID({ collection: 'outgoing-emails', id, depth: 0 });
-  if (row.deliveryStatus === 'success') await releaseQueuedAttachments(payload, row);
+  try {
+    const row = await payload.findByID({ collection: 'outgoing-emails', id, depth: 0 });
+    if (row.deliveryStatus === 'success') await releaseQueuedAttachments(payload, row);
+  } catch (error) {
+    payload.logger.warn({
+      'outgoing_email.id': id,
+      err: mailErrorForLog(error),
+      msg: 'Could not release the stored attachments of a sent mail.',
+    });
+  }
 };
 
 /** Copies attachments to the bucket where a queued mail's attachments wait. */
@@ -461,11 +471,9 @@ export const sendEmailByHand = async (
   payload: Payload,
   email: SendEmailOptions,
   {
-    formSubmissionId,
     billParticipantId,
     beforeQueued,
   }: {
-    formSubmissionId?: string;
     /** one participation for a bill, several for a reminder to a Hof */
     billParticipantId?: string | string[];
     /** Runs before the mail can leave the queue. When it throws, the mail fails instead. */
@@ -475,7 +483,7 @@ export const sendEmailByHand = async (
   const result = await sendTrackedEmail(
     payload,
     email,
-    formSubmissionId,
+    undefined,
     billParticipantId,
     undefined,
     async () => {

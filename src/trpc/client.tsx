@@ -14,6 +14,7 @@ import {
   shouldPersistQuery,
 } from '@/trpc/query-persistence';
 import type { AppRouter } from '@/trpc/routers/_app';
+import { isSigningOut } from '@/utils/sign-out-on-server';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import type { QueryClient } from '@tanstack/react-query';
 import { QueryClientContext } from '@tanstack/react-query';
@@ -48,7 +49,10 @@ const fetchWithAuthRedirect: typeof fetch = async (input, init) => {
 
   if (response.status === 401 && !isHandlingUnauthenticated) {
     isHandlingUnauthenticated = true;
-    flushPersonalData({ keepUnsentChatMessages: true });
+    // During a logout this 401 can come before the logout's own cleanup, which the redirect
+    // below cuts off, so it has to drop everything a logout drops.
+    const isLogout = isSigningOut();
+    flushPersonalData({ keepUnsentChatMessages: !isLogout, clearCachedPages: isLogout });
     try {
       await signOut({ redirect: false });
     } catch (error) {

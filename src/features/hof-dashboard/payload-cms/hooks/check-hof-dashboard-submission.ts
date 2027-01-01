@@ -1,4 +1,3 @@
-import { environmentVariables } from '@/config/environment-variables';
 import { daysUntil } from '@/features/hof-dashboard/utils/submission-progress';
 import {
   canReviewHofDashboard,
@@ -43,14 +42,15 @@ const texts = {
  * who handed it in.
  *
  * Anyone may create a form submission over REST, so the Hof picked in the form is checked
- * here, not trusted: otherwise anyone could hand in a plan for any Hof.
+ * here, not trusted: otherwise anyone could hand in a plan for any Hof. The form stays
+ * reachable while the dashboard is switched off, so the checks hold then as well.
  */
 export const checkHofDashboardSubmission: CollectionBeforeChangeHook<FormSubmission> = async ({
   data,
   req,
   operation,
 }) => {
-  if (operation !== 'create' || !environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD) return data;
+  if (operation !== 'create') return data;
   if (data.form === undefined) return data;
 
   const formId = typeof data.form === 'object' ? data.form.id : data.form;

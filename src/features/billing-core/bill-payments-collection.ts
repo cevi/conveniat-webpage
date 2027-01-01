@@ -16,9 +16,11 @@ import {
   hasAccessToThisUser,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
+import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
 import type { BillPayment } from '@/features/payload-cms/payload-types';
 import type {
   CollectionAfterChangeHook,
+  CollectionAfterOperationHook,
   CollectionBeforeChangeHook,
   CollectionBeforeValidateHook,
   CollectionConfig,
@@ -72,6 +74,31 @@ export const syncLegacyBillFields: CollectionBeforeValidateHook<BillPayment> = (
   return data;
 };
 
+/** The `req.context` key with the invoice numbers of the bills a saved payment did not reach. */
+const FAILED_INVOICES = 'paymentFailedInvoices';
+
+/**
+ * Tells finance that a payment is saved but not all of its bills follow it. Saving it again brings
+ * them in line, which the `keep-save-enabled` component leaves possible. Thrown in `afterChange`,
+ * the error would keep the audit log from recording the save.
+ */
+const reportFailedInvoices: CollectionAfterOperationHook = ({ req, result }) => {
+  const failed = req.context[FAILED_INVOICES] as string[] | undefined;
+  if (failed === undefined) return result;
+  delete req.context[FAILED_INVOICES];
+  const invoices = failed.length === 0 ? '' : ` (${[...new Set(failed)].join(', ')})`;
+  throw new APIError(
+    getValidationMessage(req.i18n.language, {
+      en: `The payment is saved, but not all of its bills could be updated${invoices}. Please save the payment again.`,
+      de: `Die Zahlung ist gespeichert, aber nicht alle Rechnungen konnten angepasst werden${invoices}. Bitte speichere die Zahlung noch einmal.`,
+      fr: `Le paiement est enregistré, mais toutes les factures n’ont pas pu être mises à jour${invoices}. Enregistre le paiement encore une fois.`,
+    }),
+    500,
+    undefined,
+    true,
+  );
+};
+
 /**
  * One incoming payment from a bank file, and the bills it pays.
  *
@@ -122,6 +149,7 @@ export const createBillPaymentsCollection = (kinds: BillKind[]): CollectionConfi
     req,
   }) => {
     if (req.context['paymentImport'] === true) return doc;
+    let failed = req.context[FAILED_INVOICES] as string[] | undefined;
     for (const kind of kinds) {
       const billIds = [
         ...new Set([
@@ -129,14 +157,24 @@ export const createBillPaymentsCollection = (kinds: BillKind[]): CollectionConfi
           ...allocatedBillIds(doc, kind.collection),
         ]),
       ];
-      if (billIds.length === 0) continue;
-      await kind.reconcileAfterPaymentChange({
-        payload: req.payload,
-        user: req.user,
-        doc,
-        billIds,
-      });
+      try {
+        const invoices = await kind.reconcileAfterPaymentChange({
+          payload: req.payload,
+          user: req.user,
+          doc,
+          billIds,
+        });
+        if (invoices.length > 0) failed = [...(failed ?? []), ...invoices];
+      } catch (error) {
+        // the other kinds still get their bills updated
+        failed ??= [];
+        req.payload.logger.error(
+          { err: error, 'payment.id': doc.id, 'bill.collection': kind.collection },
+          'Could not bring the bills of a payment in line',
+        );
+      }
     }
+    if (failed !== undefined) req.context[FAILED_INVOICES] = failed;
     return doc;
   };
 
@@ -157,6 +195,9 @@ export const createBillPaymentsCollection = (kinds: BillKind[]): CollectionConfi
       useAsTitle: 'transactionReference',
       components: {
         beforeListTable: ['@/features/billing-core/components/bill-payments-toolbar'],
+        edit: {
+          beforeDocumentControls: ['@/features/billing-core/components/keep-save-enabled'],
+        },
       },
       listSearchableFields: ['transactionReference', 'reference', 'payer'],
       defaultColumns: [
@@ -187,6 +228,7 @@ export const createBillPaymentsCollection = (kinds: BillKind[]): CollectionConfi
       beforeValidate: [syncLegacyBillFields],
       beforeChange: [validatePaymentChange],
       afterChange: [reconcileAfterPaymentChange],
+      afterOperation: [reportFailedInvoices],
     },
     fields: [
       {

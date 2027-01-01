@@ -1,6 +1,7 @@
 import {
   endAdminSession,
   endAdminSessionsOfAppSession,
+  endAdminSessionsOfUser,
   findOpenAdminSession,
   startAdminSession,
 } from '@/features/next-auth/admin-mode/admin-sessions';
@@ -57,10 +58,13 @@ jest.mock('@/lib/db/prisma', () => ({
         return Promise.resolve(row);
       },
       findUnique: (input: { where: { id: string } }): unknown => mockFindUnique(input),
-      findMany: ({ where }: { where: { appSessionId: string } }): unknown =>
+      findMany: ({ where }: { where: { appSessionId?: string; userId?: string } }): unknown =>
         Promise.resolve(
           [...mockRows.values()].filter(
-            (row) => row.appSessionId === where.appSessionId && row.endedAt === null,
+            (row) =>
+              row.appSessionId === (where.appSessionId ?? row.appSessionId) &&
+              row.userId === (where.userId ?? row.userId) &&
+              row.endedAt === null,
           ),
         ),
       update: ({ where, data }: { where: { id: string }; data: Partial<Row> }): unknown => {
@@ -207,5 +211,19 @@ describe('admin sessions', () => {
 
     expect(mockRows.get(id)).toMatchObject({ endReason: 'reported' });
     expect(mockEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the admin sessions of a blocked person, and the entry names who blocked them', async () => {
+    const id = await startAdminSession(owner);
+    const admin = { userId: 'other', userName: 'Ada Admin', roles: [] };
+    await endAdminSessionsOfUser(owner.userId, admin);
+
+    expect(mockRows.get(id)).toMatchObject({ endReason: 'revoked' });
+    expect(mockEvent).toHaveBeenCalledWith(
+      'admin-mode-ended',
+      expect.anything(),
+      { adminModeEnd: 'revoked' },
+      admin,
+    );
   });
 });

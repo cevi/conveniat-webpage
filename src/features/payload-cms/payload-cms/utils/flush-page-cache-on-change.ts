@@ -27,9 +27,9 @@ interface LinkTargetBeforeSave {
 /**
  * Everything of a page that reaches a cache entry other than its own.
  *
- * Documents linking to it embed {@link linkTargetPopulate}. The lookups by slug, by slug history
- * and by `internalPageName` only match published, untrashed documents, so a read that found
- * nothing turns stale when one of these changes.
+ * Documents linking to it embed {@link linkTargetPopulate}. The lookups by slug and by slug
+ * history only match published, untrashed documents, so a read that found nothing turns stale
+ * when one of these changes.
  */
 const linkTargetSelect: SelectType = {
   ...linkTargetPopulate,
@@ -37,7 +37,6 @@ const linkTargetSelect: SelectType = {
   _localized_status: true,
   _status: true,
   deletedAt: true,
-  internalPageName: true,
 };
 
 const hasDrafts = (config: { versions?: unknown }): boolean =>

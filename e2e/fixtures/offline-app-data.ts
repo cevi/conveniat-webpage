@@ -125,6 +125,17 @@ const chatDetails = {
 
 /** Answers of every procedure the pages under test ask for; an empty list for the rest. */
 const answers: Record<string, unknown> = {
+  'appContent.getDashboardConfig': {
+    showActionCards: false,
+    defaultQuickAccess: [],
+    featureFlags: {
+      helperShiftsEnabled: true,
+      imageUploadEnabled: true,
+      photoContestEnabled: true,
+      reservationsEnabled: true,
+      forumEnabled: true,
+    },
+  } satisfies RouterOutputs['appContent']['getDashboardConfig'],
   'chat.user': USER_ID,
   'chat.chats': [chatPreview],
   'chat.chatDetails': chatDetails,
@@ -250,6 +261,18 @@ export const waitForSavedPages = async (page: Page): Promise<void> => {
       { message: 'the worker should have saved the pages', timeout: 30_000 },
     )
     .toBe(true);
+};
+
+/**
+ * The name of the cache the running worker keeps its pages in, or their RSC payloads. It carries the
+ * build, so it is looked up.
+ */
+export const nameOfPageCache = async (
+  page: Page,
+  kind: 'pages-cache-' | 'next-rsc-cache-' = 'pages-cache-',
+): Promise<string> => {
+  const names = await page.evaluate(() => caches.keys());
+  return names.find((name) => name.startsWith(kind)) ?? `${kind}not-there-yet`;
 };
 
 /** The query cache as the app keeps it in IndexedDB, or an empty text when there is none. */

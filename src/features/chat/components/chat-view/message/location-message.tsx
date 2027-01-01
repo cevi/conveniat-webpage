@@ -40,7 +40,7 @@ export const LocationFallback: React.FC<{ latitude: number; longitude: number }>
 
   return (
     <MapUnavailableFallback>
-      <p className="font-mono text-sm text-gray-800">
+      <p className="text-sm text-gray-800">
         {latitude.toFixed(5)}, {longitude.toFixed(5)}
       </p>
       <a

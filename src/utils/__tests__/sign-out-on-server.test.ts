@@ -3,7 +3,7 @@
  */
 
 import { fetchSessionVerdict } from '@/utils/session-verdict';
-import { signOutOnServer } from '@/utils/sign-out-on-server';
+import { isSigningOut, signOutOnServer } from '@/utils/sign-out-on-server';
 import Cookies from 'js-cookie';
 import { signOut } from 'next-auth/react';
 
@@ -64,5 +64,17 @@ describe('signOutOnServer', () => {
     jest.mocked(fetchSessionVerdict).mockResolvedValue(noAnswer);
 
     await expect(signOutOnServer()).resolves.toBeUndefined();
+  });
+
+  it('tells a request answered with a 401 meanwhile that it is a logout, unless it failed', async () => {
+    jest.mocked(fetchSessionVerdict).mockResolvedValueOnce('valid');
+    await expect(signOutOnServer()).rejects.toThrow();
+    expect(isSigningOut()).toBe(false);
+
+    const signingOut = signOutOnServer();
+    expect(isSigningOut()).toBe(true);
+    await signingOut;
+    // the page is on its way out, and a late answer can still arrive
+    expect(isSigningOut()).toBe(true);
   });
 });

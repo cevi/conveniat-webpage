@@ -95,7 +95,7 @@ export const formatMessageContent = (
       >
         {alertMessageText[locale]} {userNameString === '' ? userNicknameString : userNameString}
         {caseNumberString !== '' && (
-          <span className="ml-2 font-mono text-xs opacity-90">({caseNumberString})</span>
+          <span className="ml-2 text-xs opacity-90">({caseNumberString})</span>
         )}
       </div>,
     ];

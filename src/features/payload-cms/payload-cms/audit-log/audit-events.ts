@@ -7,6 +7,8 @@ export const AUDIT_ACTIONS = [
   'right-removed',
   'groups-changed',
   'users-merged',
+  'user-blocked',
+  'user-unblocked',
   'opened',
   'listed',
   'exported',

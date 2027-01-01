@@ -203,7 +203,7 @@ export const ForumLocationPicker: React.FC<{
         />
       </div>
       <div
-        className="pointer-events-none absolute left-1/2 z-30 h-1.5 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/30"
+        className="pointer-events-none absolute left-1/2 z-30 h-1.5 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-green-950/30"
         style={{ top: pinTop }}
       />
 

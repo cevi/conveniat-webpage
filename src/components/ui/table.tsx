@@ -20,7 +20,7 @@ const TableHeader = forwardRef<HTMLTableSectionElement, HTMLAttributes<HTMLTable
     <thead
       ref={reference}
       className={cn(
-        'text-muted-foreground border-b border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900/50',
+        'border-b border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900/50',
         className,
       )}
       {...props}
@@ -44,7 +44,7 @@ const TableFooter = forwardRef<HTMLTableSectionElement, HTMLAttributes<HTMLTable
   ({ className, ...props }, reference) => (
     <tfoot
       ref={reference}
-      className={cn('bg-muted/50 border-t font-medium [&>tr]:last:border-b-0', className)}
+      className={cn('border-t font-medium [&>tr]:last:border-b-0', className)}
       {...props}
     />
   ),
@@ -55,10 +55,7 @@ const TableRow = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTableRowElem
   ({ className, ...props }, reference) => (
     <tr
       ref={reference}
-      className={cn(
-        'data-[state=selected]:bg-muted transition-colors hover:bg-gray-50 dark:hover:bg-gray-900/50',
-        className,
-      )}
+      className={cn('transition-colors hover:bg-gray-50 dark:hover:bg-gray-900/50', className)}
       {...props}
     />
   ),
@@ -92,11 +89,7 @@ TableCell.displayName = 'TableCell';
 
 const TableCaption = forwardRef<HTMLTableCaptionElement, HTMLAttributes<HTMLTableCaptionElement>>(
   ({ className, ...props }, reference) => (
-    <caption
-      ref={reference}
-      className={cn('text-muted-foreground mt-4 text-sm', className)}
-      {...props}
-    />
+    <caption ref={reference} className={cn('mt-4 text-sm', className)} {...props} />
   ),
 );
 TableCaption.displayName = 'TableCaption';

@@ -45,14 +45,13 @@ const submissionOf = async (
  * Whether an approved submission makes its files public. Approval publishes a submission, e.g.
  * a Stadtleben stand on the website, but it is also how the Ressort accepts a Hof's plan or
  * order, which stays the Hof's: a form on the Hof dashboard publishes its files only when its
- * settings say so.
+ * settings say so, also while the dashboard is switched off.
  */
 const isPublishedFile = async (
   payload: Payload,
   submission: Pick<FormSubmission, 'approved' | 'form' | 'hof'> | undefined,
 ): Promise<boolean> => {
   if (submission?.approved !== true) return false;
-  if (!environmentVariables.FEATURE_ENABLE_HOF_DASHBOARD) return true;
   const formId = typeof submission.form === 'object' ? submission.form.id : submission.form;
   const form = await payload.findByID({
     collection: 'forms',

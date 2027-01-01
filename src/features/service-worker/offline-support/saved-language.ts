@@ -13,7 +13,7 @@ const localeOfHtml = (html: string): string | undefined =>
   /<html[^>]*\slang="([^"]*)"/.exec(html)?.[1];
 
 /** Reads a saved page only as far as its `<html>` tag: all of them together are megabytes. */
-const localeOfSavedPage = async (page: Response): Promise<string | undefined> => {
+export const localeOfSavedPage = async (page: Response): Promise<string | undefined> => {
   const reader = page.body?.getReader();
   if (reader === undefined) return undefined;
   const decoder = new TextDecoder();

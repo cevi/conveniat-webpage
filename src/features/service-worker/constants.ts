@@ -1,7 +1,17 @@
+import { deploymentId } from '@/config/deployment-id';
+
+/** Start of the names of the caches with the pages and their payloads, one of each per build. */
+const PAGES_CACHE_PREFIX = 'pages-cache-';
+const RSC_CACHE_PREFIX = 'next-rsc-cache-';
+
 export const CACHE_NAMES = {
-  // Runtime
-  PAGES: 'pages-cache-v1',
-  RSC: 'next-rsc-cache-v1',
+  // One build each. A page works only with the scripts of the build that rendered it, so a new
+  // worker fills its own caches while it installs, see `release-pages.ts`, and the previous worker
+  // goes on with its own until then. The ones of other builds go when the new worker takes over.
+  PAGES: `${PAGES_CACHE_PREFIX}${deploymentId}`,
+  RSC: `${RSC_CACHE_PREFIX}${deploymentId}`,
+  // The scripts and styles of the build before, for its pages that are still open.
+  PREVIOUS_BUILD_FILES: `previous-build-files-${deploymentId}`,
 
   // Assets
   CSS: 'next-css-cache-v1',
@@ -24,7 +34,8 @@ export const CACHE_NAMES = {
 } as const;
 
 /**
- * Key in the `OFFLINE_STATUS` cache that records a completed offline download.
+ * Key in the `OFFLINE_STATUS` cache that records a completed offline download, and the build it was
+ * completed in.
  *
  * Absolute, because the Cache API resolves a relative key against the URL of whoever asks: the
  * worker wrote `/offline-enabled` (relative to `/sw.js`) and the settings page looked for
@@ -38,8 +49,17 @@ export const OFFLINE_ENABLED_FLAG = '/offline-enabled';
  */
 export const SAVED_PAGE_FLAG = '/saved-page';
 
-/** Key in the `OFFLINE_STATUS` cache with the build that last pruned the static files. */
-export const STATIC_FILES_PRUNED_FLAG = '/static-files-pruned';
+/**
+ * Key in the `OFFLINE_STATUS` cache that gets a new value whenever somebody logs in or out. Pages
+ * fetched under an earlier value may be rendered for somebody else.
+ */
+export const USER_CHANGE_FLAG = '/user-change';
+
+/**
+ * Key in the `OFFLINE_STATUS` cache with the value of `USER_CHANGE_FLAG` the pages of a worker that
+ * is still installing were fetched under, and its build.
+ */
+export const RELEASE_PAGES_USER_FLAG = '/release-pages-user';
 
 /** Key in the `OFFLINE_STATUS` cache that names the language of the saved RSC payloads. */
 export const PAYLOAD_LANGUAGE_FLAG = '/payload-language';
@@ -72,4 +92,17 @@ export const TIMEOUTS = {
   PROGRESS_STALL: 65_000,
   MAX_RETRIES: 3, // Retry failed fetches up to 3 times
   BACKOFF_BASE: 500, // Start with 500ms delay
+  // How long a worker that installs goes on asking for the pages it can do without. The browser
+  // ends an installation that takes minutes.
+  INSTALL_OTHER_PAGES: 60_000,
 } as const;
+
+/**
+ * The names of the caches with pages, or with RSC payloads, of every build on this phone: the
+ * worker in charge can be of another build than the page or the worker that asks.
+ */
+export const cacheNamesOfAllBuilds = async (kind: 'PAGES' | 'RSC'): Promise<string[]> => {
+  const prefix = kind === 'PAGES' ? PAGES_CACHE_PREFIX : RSC_CACHE_PREFIX;
+  const names = await caches.keys();
+  return names.filter((name) => name.startsWith(prefix));
+};

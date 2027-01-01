@@ -322,7 +322,7 @@ export const ChatPreview: React.FC<{
             {chat.caseNumber != undefined && chat.caseNumber !== '' && (
               <span
                 className={cn(
-                  'shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold',
+                  'shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold',
                   isEmergency ? 'bg-white text-red-700' : 'bg-chip text-green-900',
                 )}
               >

@@ -2,12 +2,12 @@
 
 import { LoginButtonContent } from '@/components/ui/buttons/login-button-content';
 import { SubheadingH3 } from '@/components/ui/typography/subheading-h3';
+import { SaveFormDraftContext } from '@/features/payload-cms/components/form/hooks/use-form-draft';
 import {
   changeUserText,
   loggedInAsText,
   loginWithCeviDatabaseText,
 } from '@/features/payload-cms/components/form/static-form-texts';
-import { getFormStorageKey } from '@/features/payload-cms/components/form/utils/get-form-storage-key';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useLogin } from '@/hooks/use-login';
 import { useSignOut } from '@/hooks/use-sign-out';
@@ -16,7 +16,7 @@ import { i18nConfig, type Locale } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { useSession } from 'next-auth/react';
 import type React from 'react';
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
 import type { FieldError, FieldErrorsImpl, FieldValues, Merge } from 'react-hook-form';
 import { useFormContext } from 'react-hook-form';
 
@@ -25,9 +25,7 @@ interface CeviDatabaseLoginProperties {
   label?: string;
   saveField?: 'name' | 'uuid' | 'email' | 'nickname';
   fieldMapping?: { jwtField: string; formField: string }[];
-  formId?: string;
   required?: boolean;
-  currentStepIndex?: number;
   error?: FieldError | Merge<FieldError, FieldErrorsImpl<FieldValues>>;
 }
 
@@ -43,11 +41,10 @@ export const CeviDatabaseLogin: React.FC<CeviDatabaseLoginProperties> = ({
   required,
   saveField,
   fieldMapping,
-  formId,
-  currentStepIndex,
   error,
 }) => {
   const { register, setValue, getValues } = useFormContext();
+  const saveDraft = useContext(SaveFormDraftContext);
   const { data: session } = useSession();
   const currentLocale = useCurrentLocale(i18nConfig);
   const locale = (currentLocale ?? 'en') as Locale;
@@ -55,13 +52,7 @@ export const CeviDatabaseLogin: React.FC<CeviDatabaseLoginProperties> = ({
   const { login, isConnecting } = useLogin();
 
   const handleLoginClick = (): void => {
-    const values = getValues();
-    if (typeof formId === 'string' && formId !== '') {
-      sessionStorage.setItem(getFormStorageKey(formId, 'state'), JSON.stringify(values));
-      if (currentStepIndex !== undefined) {
-        sessionStorage.setItem(getFormStorageKey(formId, 'step'), String(currentStepIndex));
-      }
-    }
+    saveDraft();
     // Inform browser to replace the current history entry so the back button skips the login trigger
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition, @typescript-eslint/strict-boolean-expressions
     if (typeof globalThis !== 'undefined' && globalThis.history) {
@@ -71,18 +62,19 @@ export const CeviDatabaseLogin: React.FC<CeviDatabaseLoginProperties> = ({
   };
 
   const handleChangeUser = (): void => {
-    const values = getValues();
-    if (typeof formId === 'string' && formId !== '') {
-      sessionStorage.setItem(getFormStorageKey(formId, 'state'), JSON.stringify(values));
-      if (currentStepIndex !== undefined) {
-        sessionStorage.setItem(getFormStorageKey(formId, 'step'), String(currentStepIndex));
-      }
-    }
     // Switching to another person has to drop what was cached for this one, like a logout does:
     // without it the next account saw the previous user's chats, emergency cards and shifts,
     // and the pages the service worker cached for them.
     void signOutAndForget()
-      .then(() => login())
+      .then(() => {
+        // What the login filled in is about the person who left, and the next login only fills
+        // in empty fields. The other answers stay; signing out dropped their draft as well.
+        for (const field of [name, ...(fieldMapping ?? []).map(({ formField }) => formField)]) {
+          setValue(field, '');
+        }
+        saveDraft();
+        login();
+      })
       .catch((switchError: unknown) => {
         console.warn('Switching the Cevi.DB login failed', switchError);
       });
@@ -118,7 +110,6 @@ export const CeviDatabaseLogin: React.FC<CeviDatabaseLoginProperties> = ({
         : undefined;
 
       if (parsedFieldMapping && parsedFieldMapping.length > 0) {
-        let didPrefill = false;
         for (const { jwtField, formField } of parsedFieldMapping) {
           let jwtValue: string | number | null | undefined;
           switch (jwtField) {
@@ -168,20 +159,12 @@ export const CeviDatabaseLogin: React.FC<CeviDatabaseLoginProperties> = ({
 
             if (currentValueString.length === 0) {
               setValue(formField, String(jwtValue), { shouldValidate: true });
-              didPrefill = true;
             }
           }
         }
-
-        if (didPrefill && typeof formId === 'string' && currentStepIndex !== undefined) {
-          sessionStorage.setItem(
-            getFormStorageKey(formId, 'prefill'),
-            String(currentStepIndex + 1),
-          );
-        }
       }
     }
-  }, [session, saveField, setValue, name, fieldMappingString, getValues, formId, currentStepIndex]);
+  }, [session, saveField, setValue, name, fieldMappingString, getValues]);
 
   const errorMessage = error ? (error as FieldError).message : undefined;
 

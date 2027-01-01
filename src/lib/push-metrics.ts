@@ -42,7 +42,9 @@ export type PushDropReason =
   /** Its subscription was deleted while it waited. */
   | 'subscription_gone'
   /** The chat message it is about was deleted by its sender while it waited. */
-  | 'message_deleted';
+  | 'message_deleted'
+  /** A full admin blocked the person while it waited. */
+  | 'user_blocked';
 
 const sendCounter = defineCounter<{
   channel: PushNotificationChannel;
