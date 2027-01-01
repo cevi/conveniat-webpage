@@ -55,7 +55,7 @@ const appPort = (): number => {
  * and a Node that ever drops it yields no handles: the shutdown then continues
  * without the listener close, which is what it did before this file existed.
  */
-const findAppServer = (): Server | undefined => {
+export const findAppServer = (): Server | undefined => {
   const getHandles = (process as { _getActiveHandles?: () => unknown[] })._getActiveHandles;
   if (getHandles === undefined) return undefined;
   return getHandles.call(process).find((handle): handle is Server => {
