@@ -60,10 +60,10 @@ export const AppErrorFallback: React.FC<FallbackProps> = ({ error, resetErrorBou
             {/* eslint-disable-next-line n/no-process-env */}
             {process.env.NODE_ENV === 'development' && error instanceof Error && (
               <div className="bg-quiet max-h-60 w-full overflow-auto rounded-[14px] p-3.5 text-left">
-                <p className="font-mono text-xs font-bold break-words text-green-900">
+                <p className="text-xs font-bold break-words text-green-900">
                   Error: {error.message}
                 </p>
-                <pre className="mt-2 font-mono text-[11px] leading-snug break-all whitespace-pre-wrap text-green-700">
+                <pre className="mt-2 text-[11px] leading-snug break-all whitespace-pre-wrap text-green-700">
                   {error.stack}
                 </pre>
               </div>

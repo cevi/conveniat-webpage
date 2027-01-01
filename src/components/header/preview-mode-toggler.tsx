@@ -41,10 +41,10 @@ export const PreviewModeToggle: React.FC = () => {
         <SelectValue />
       </SelectTrigger>
       <SelectContent className="z-[250] bg-gray-900 p-2 text-gray-100">
-        <SelectItem className="text-xs" value="enabled">
+        <SelectItem className="text-xs focus:bg-gray-700" value="enabled">
           {enableString[locale]}
         </SelectItem>
-        <SelectItem className="text-xs" value="disabled">
+        <SelectItem className="text-xs focus:bg-gray-700" value="disabled">
           {disabledString[locale]}
         </SelectItem>
       </SelectContent>

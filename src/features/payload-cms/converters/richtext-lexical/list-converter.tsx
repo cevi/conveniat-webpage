@@ -16,7 +16,7 @@ export const ListItemJSXConverter: JSXConverters<SerializedListItemNode> = {
           <Icon
             className={cn(
               'mt-0.5 h-5 w-5 shrink-0',
-              node.checked ? 'text-primary' : 'text-gray-400',
+              node.checked ? 'text-conveniat-green' : 'text-gray-400',
             )}
             aria-hidden="true"
           />

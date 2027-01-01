@@ -131,7 +131,7 @@ export const CategoriesSheet: React.FC<{ onClose: () => void }> = ({ onClose }) 
         <Card as="ul" divided>
           {categoryList.map((category) => (
             <li key={category.id} className="flex items-center gap-2 py-0.5 pr-1 pl-3 text-[15px]">
-              <span className="w-8 font-mono text-xs text-green-500">{category.sortOrder}</span>
+              <span className="w-8 text-xs text-green-500">{category.sortOrder}</span>
               <span className="min-w-0 flex-1 truncate font-semibold text-green-900">
                 {category.name}
               </span>

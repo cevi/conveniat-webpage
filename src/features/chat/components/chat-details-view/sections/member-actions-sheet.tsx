@@ -1,6 +1,5 @@
 'use client';
 
-import { destructiveButtonClassName } from '@/components/ui/alert-dialog';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/buttons/button';
 import { PersonAvatar } from '@/components/ui/person-avatar';
@@ -8,7 +7,6 @@ import type { DetailsParticipant } from '@/features/chat/components/chat-details
 import { SheetActionRow } from '@/features/chat/components/ui/sheet-action-row';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
 import type { Locale, StaticTranslationString } from '@/types/types';
-import { cn } from '@/utils/tailwindcss-override';
 import { Loader2, MessageCircle, UserMinus } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
@@ -97,7 +95,9 @@ export const MemberActionsSheet: React.FC<{
           )}
           <div className="flex flex-col gap-2">
             <Button
-              className={cn(destructiveButtonClassName, 'w-full')}
+              variant="danger"
+              size="touch"
+              className="w-full"
               disabled={isRemoving}
               onClick={() =>
                 onRemove(() => {

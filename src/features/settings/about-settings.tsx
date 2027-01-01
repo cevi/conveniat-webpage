@@ -317,7 +317,7 @@ export const AboutSettings: React.FC<AboutSettingsProperties> = ({ locale, webBu
                     icon={Laptop}
                     title={webBuildLabel[locale]}
                     subtitle={`v${webBuild.version} (${webBuild.git.hash})`}
-                    subtitleClassName="font-mono text-xs"
+                    subtitleClassName="text-xs"
                   />
                 )}
 
@@ -326,7 +326,7 @@ export const AboutSettings: React.FC<AboutSettingsProperties> = ({ locale, webBu
                     icon={Smartphone}
                     title={`${nativeBuildLabel[locale]} (${platformName})`}
                     subtitle={`v${nativeApp.version} (${nativeApp.buildNumber})`}
-                    subtitleClassName="font-mono text-xs"
+                    subtitleClassName="text-xs"
                   />
                 )}
 
