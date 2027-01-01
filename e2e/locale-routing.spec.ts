@@ -118,6 +118,17 @@ test.describe('the address decides the language', () => {
     await expect.poll(() => pageLanguage(page)).toBe('de');
   });
 
+  test('a German address with the slug of the other languages leads to the German page', async ({
+    page,
+  }) => {
+    // the language switch keeps the slug, and English and French share this one
+    await load(page, '/en/contact');
+    await load(page, '/contact');
+
+    await expect(page).toHaveURL('/kontakt');
+    expect(await pageLanguage(page)).toBe('de');
+  });
+
   test('a link with the German prefix leads to the address without it', async ({ page }) => {
     await load(page, '/en/about-us');
     await softNavigate(page, '/de/kontakt');
