@@ -39,6 +39,7 @@ import { ChatActionsProvider } from '@/features/chat/context/chat-actions-contex
 import { ChatIdProvider } from '@/features/chat/context/chat-id-context';
 import { useChatSSE } from '@/features/chat/hooks/use-chat-sse';
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
+import { isMessageDeleted } from '@/features/chat/utils/message-deletion';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useToggleForumLike } from '@/hooks/use-toggle-forum-like';
 import { forumErrorTexts } from '@/lib/forum-error-texts';
@@ -252,11 +253,11 @@ const ReportedBanner: React.FC<{ topicName: string; locale: Locale }> = ({ topic
   </div>
 );
 
-/** The answer the Kernteam marked, above the other comments. */
+/** The answer the Kernteam marked, above the other comments; nothing once that comment is gone. */
 const MarkedAnswer: React.FC<{ commentId: string; locale: Locale }> = ({ commentId, locale }) => {
   const trpc = useTRPC();
   const { data } = useQuery(trpc.chat.getMessage.queryOptions({ messageId: commentId }));
-  if (data === undefined) return <></>;
+  if (data === undefined || isMessageDeleted(data)) return <></>;
   const payload = data.messagePayload as { text?: unknown } | undefined;
   const text = typeof payload?.text === 'string' ? payload.text : '';
   return (

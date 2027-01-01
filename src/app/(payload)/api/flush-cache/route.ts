@@ -1,15 +1,24 @@
 import { hasAccessToThisUser, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { auth } from '@/utils/auth';
-import { isValidNextAuthUser } from '@/utils/auth-helpers';
+import { isFromThisSite, isValidNextAuthUser } from '@/utils/auth-helpers';
 import { createLogger } from '@/utils/server-logger';
 import { revalidateTag } from 'next/cache';
 
 const logger = createLogger('api:flush-cache');
 
 /**
- * Flushes all cached data from Next.js flush-cache.
+ * Flushes all cached data from Next.js flush-cache. A POST, so that a link cannot trigger it, and
+ * only from a page of this site, because it reads the login cookie through Auth.js and not through
+ * Payload's auth strategy, which checks that for the REST API.
  */
-const GET = async (): Promise<Response> => {
+const POST = async (request: Request): Promise<Response> => {
+  if (!isFromThisSite(request.headers, request.method)) {
+    logger.warn('Refused to flush the cache for a page of another site', {
+      'http.request.header.origin': request.headers.get('origin'),
+    });
+    return new Response('Forbidden', { status: 403 });
+  }
+
   // get user session
   const session = await auth();
   if (!session) return new Response('No valid session found!', { status: 401 });
@@ -38,4 +47,4 @@ const GET = async (): Promise<Response> => {
   return new Response('Cache flushed successfully', { status: 200 });
 };
 
-export { GET };
+export { POST };

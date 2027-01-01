@@ -9,6 +9,11 @@ export interface NativeAppInfo {
    * before calls, which must not offer one: the system refuses them the microphone.
    */
   voiceCalls?: boolean;
+  /**
+   * The iPhone build shows a contact file the page navigates to. Missing in builds that cannot,
+   * where such a navigation does nothing, and on Android, which downloads the file in every build.
+   */
+  contactFiles?: boolean;
 }
 
 declare global {

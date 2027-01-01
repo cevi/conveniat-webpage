@@ -1,3 +1,4 @@
+import { isDraftOnlySave } from '@/features/payload-cms/payload-cms/utils/flush-page-cache-on-change';
 import type { Permission } from '@/features/payload-cms/payload-types';
 import { isPermissionPublic } from '@/utils/has-permissions';
 import type { SearchPluginConfig } from '@payloadcms/plugin-search/types';
@@ -5,6 +6,7 @@ import type { PayloadRequest } from 'payload';
 
 interface DocumentWithPermission {
   id: string;
+  _status?: 'draft' | 'published' | null;
   /** where pages keep their permission */
   content?: { permissions?: Permission | string | null };
   /** where documents keep theirs */
@@ -52,16 +54,21 @@ const isPubliclyReadable = async (
  * of one that stopped being public. News entries have no permission of their own: they are found
  * only through the public pages that show them.
  *
+ * A save that only writes a draft leaves the index alone: it holds the published document, and the
+ * permission of a draft says nothing about who may read that one. Unpublishing and trashing are
+ * not such a save and still sync.
+ *
  * The plugin treats an error thrown here as "do not skip" and indexes the document, so every
  * failure is caught and answered with a skip instead.
  */
-export const skipSyncOfRestrictedDocuments: NonNullable<SearchPluginConfig['skipSync']> = async ({
-  collectionSlug,
-  doc,
-  locale,
-  req,
-}) => {
+export const skipSyncOfDraftsAndRestrictedDocuments: NonNullable<
+  SearchPluginConfig['skipSync']
+> = async ({ collectionSlug, doc, locale, req }) => {
   const document = doc as DocumentWithPermission;
+  // The flag belongs to the request, so a draft saved by a hook of this save sets it as well. The
+  // status is that of the document being synced.
+  if (isDraftOnlySave(req) && document._status === 'draft') return true;
+
   req.context[SYNC_LOCALE_CONTEXT_KEY] = locale;
 
   try {

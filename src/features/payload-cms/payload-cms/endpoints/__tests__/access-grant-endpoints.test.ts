@@ -98,19 +98,11 @@ const payload = {
   }),
 };
 
-/** What a browser sends along from a page of this site. */
-const OWN_PAGE: Record<string, string> = { origin: 'https://example.org' };
-
-const requestFrom = (
-  groupId: number,
-  body?: unknown,
-  id?: string,
-  headers = OWN_PAGE,
-): PayloadRequest =>
+const requestFrom = (groupId: number, body?: unknown, id?: string): PayloadRequest =>
   ({
     payload,
     context: {},
-    headers: new Headers(headers),
+    headers: new Headers(),
     i18n: { language: 'de' },
     user: { id: 'u1', collection: 'users', fullName: 'Admin', groups: [{ id: groupId }] },
     json: () => Promise.resolve(body),
@@ -236,21 +228,6 @@ describe('taking a right away', () => {
     );
     expect(entries().at(-1)).toMatchObject({ action: 'right-removed', outcome: 'failed' });
   });
-});
-
-describe('a request of another site', () => {
-  it.each([[{ origin: 'https://other.example.org' }], [{ origin: 'null' }], [{}]])(
-    'changes nothing with %j, also with the login of a full admin',
-    async (headers: Record<string, string>) => {
-      const give = await giveAccessGrantsHandler(
-        requestFrom(541, mapRight('manage'), undefined, headers),
-      );
-      const remove = await removeAccessGrantHandler(requestFrom(541, undefined, '1', headers));
-      expect([give.status, remove.status]).toEqual([403, 403]);
-      expect(payload.create.mock.calls).toEqual([]);
-      expect(payload.delete.mock.calls).toEqual([]);
-    },
-  );
 });
 
 describe('the chats of a group', () => {

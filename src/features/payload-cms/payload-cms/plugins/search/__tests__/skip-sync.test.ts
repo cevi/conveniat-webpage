@@ -1,4 +1,5 @@
-import { skipSyncOfRestrictedDocuments } from '@/features/payload-cms/payload-cms/plugins/search/skip-sync';
+import { skipSyncOfDraftsAndRestrictedDocuments } from '@/features/payload-cms/payload-cms/plugins/search/skip-sync';
+import { rememberDraftSave } from '@/features/payload-cms/payload-cms/utils/flush-page-cache-on-change';
 import type { PayloadRequest } from 'payload';
 
 interface PermissionFixture {
@@ -28,14 +29,35 @@ const buildRequest = (
 };
 
 const skip = async (permissions: unknown, request: PayloadRequest): Promise<boolean> =>
-  await skipSyncOfRestrictedDocuments({
+  await skipSyncOfDraftsAndRestrictedDocuments({
     collectionSlug: 'generic-page',
     doc: { id: 'page-1', content: { permissions } },
     locale: 'de',
     req: request,
   });
 
-describe('skipSyncOfRestrictedDocuments', () => {
+const skipWithStatus = async (
+  status: 'draft' | 'published',
+  permissions: string,
+  { isDraftSave }: { isDraftSave: boolean },
+): Promise<{ skipped: boolean; findByID: jest.Mock; deleteFromIndex: jest.Mock }> => {
+  const findByID = jest.fn(({ id }: { id: string }) => Promise.resolve(PERMISSIONS[id]));
+  const { request, deleteFromIndex } = buildRequest(findByID);
+  await rememberDraftSave({
+    args: { draft: isDraftSave, data: { _status: 'draft' } },
+    operation: 'update',
+    req: request,
+  } as unknown as Parameters<typeof rememberDraftSave>[0]);
+  const skipped = await skipSyncOfDraftsAndRestrictedDocuments({
+    collectionSlug: 'generic-page',
+    doc: { id: 'page-1', _status: status, content: { permissions } },
+    locale: 'de',
+    req: request,
+  });
+  return { skipped, findByID, deleteFromIndex };
+};
+
+describe('skipSyncOfDraftsAndRestrictedDocuments', () => {
   it.each([
     ['without a permission', undefined],
     ['with a public permission id', 'public'],
@@ -81,7 +103,7 @@ describe('skipSyncOfRestrictedDocuments', () => {
   it('reads the permission a document keeps beside its file, not in a content group', async () => {
     const { request } = buildRequest();
     const skipDocument = async (permissions: string): Promise<boolean> =>
-      await skipSyncOfRestrictedDocuments({
+      await skipSyncOfDraftsAndRestrictedDocuments({
         collectionSlug: 'documents',
         doc: { id: 'document-1', permissions },
         locale: 'de',
@@ -90,5 +112,30 @@ describe('skipSyncOfRestrictedDocuments', () => {
 
     expect(await skipDocument('public')).toBe(false);
     expect(await skipDocument('group')).toBe(true);
+  });
+
+  describe('with a draft', () => {
+    it.each(['public', 'group'])(
+      'leaves the entry of the published page alone when the draft is %s',
+      async (permissions) => {
+        const { skipped, findByID, deleteFromIndex } = await skipWithStatus('draft', permissions, {
+          isDraftSave: true,
+        });
+
+        expect(skipped).toBe(true);
+        expect(findByID).not.toHaveBeenCalled();
+        expect(deleteFromIndex).not.toHaveBeenCalled();
+      },
+    );
+
+    it('syncs a page that is unpublished, so the plugin removes its entry', async () => {
+      const { skipped } = await skipWithStatus('draft', 'public', { isDraftSave: false });
+      expect(skipped).toBe(false);
+    });
+
+    it('syncs a published page although its save stored a draft of another document', async () => {
+      const { skipped } = await skipWithStatus('published', 'public', { isDraftSave: true });
+      expect(skipped).toBe(false);
+    });
   });
 });

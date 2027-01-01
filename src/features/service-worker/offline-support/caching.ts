@@ -1,5 +1,6 @@
 import { CACHE_NAMES } from '@/features/service-worker/constants';
 import { staleBuildPagePlugin } from '@/features/service-worker/offline-support/build-skew-reporting';
+import { failedRenderPlugin } from '@/features/service-worker/offline-support/failed-render';
 import { offlineRegistry } from '@/features/service-worker/offline-support/offline-registry';
 import { defaultCache } from '@serwist/next/worker';
 import type { PrecacheEntry, RuntimeCaching, SerwistGlobalConfig, SerwistPlugin } from 'serwist';
@@ -147,6 +148,7 @@ const pageCaching: RuntimeCaching = {
       new CacheableResponsePlugin({
         statuses: [200],
       }) as SerwistPlugin,
+      failedRenderPlugin,
       new ExpirationPlugin({
         maxEntries: 50,
         maxAgeSeconds: 14 * 24 * 60 * 60,

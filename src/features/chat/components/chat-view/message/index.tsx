@@ -44,7 +44,7 @@ import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
 import { userErrorMessage } from '@/utils/user-error-message';
 import { AlertCircle, Check, Clock, Ellipsis } from 'lucide-react';
-import React, { useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 
@@ -77,6 +77,12 @@ const messageActionsText: StaticTranslationString = {
   de: 'Aktionen zur Nachricht',
   en: 'Message actions',
   fr: 'Actions du message',
+};
+
+const actionsShortcutText: StaticTranslationString = {
+  de: 'Umschalt+F10 öffnet die Aktionen zur Nachricht',
+  en: 'Shift+F10 opens the message actions',
+  fr: 'Maj+F10 ouvre les actions du message',
 };
 
 /** How far a finger swipes a bubble to the right before letting go quotes it. */
@@ -165,7 +171,11 @@ export const MessageComponent: React.FC<MessageProperties> = ({
   const [showReactors, setShowReactors] = useState(false);
   // touch has no hover: a tap reveals the time of a bubble that does not show it
   const [isTimeRevealed, setIsTimeRevealed] = useState(false);
-  const isTimeRevealedOrHovered = isHovered || isTimeRevealed;
+  // a tap focuses the bubble as well, but only a key shows the focus
+  const [hasKeyboardFocus, setHasKeyboardFocus] = useState(false);
+  const showsActionsButton = isHovered || hasKeyboardFocus;
+  const showsTimeBeside = showsActionsButton || isTimeRevealed;
+  const actionsHintId = useId();
 
   const chatId = useChatId();
   const { data: chatDetails } = useQuery(trpc.chat.chatDetails.queryOptions({ chatId }));
@@ -508,7 +518,7 @@ export const MessageComponent: React.FC<MessageProperties> = ({
                 hidden={!isLastInGroup}
               />
               {/* the empty avatar slot is the one place a wide bubble leaves room for its time */}
-              {!showMeta && isTimeRevealedOrHovered && (
+              {!showMeta && showsTimeBeside && (
                 <span className="pointer-events-none absolute inset-y-0 right-0 left-2 flex items-center justify-center text-[11px] text-green-700">
                   {formatMessageTimeOnlyRaw(message.createdAt, activeLocale)}
                 </span>
@@ -528,6 +538,10 @@ export const MessageComponent: React.FC<MessageProperties> = ({
           onContextMenu={longPress.onContextMenu}
           onKeyDown={longPress.onKeyDown}
           onClickCapture={longPress.onClickCapture}
+          onFocus={(event) => setHasKeyboardFocus(event.target.matches(':focus-visible'))}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setHasKeyboardFocus(false);
+          }}
           style={{
             touchAction: 'pan-y', // Allow vertical scrolling
             transform: `translateX(${swipeX}px)`,
@@ -539,10 +553,14 @@ export const MessageComponent: React.FC<MessageProperties> = ({
           className="relative cursor-pointer select-none"
           onClick={() => setIsTimeRevealed((revealed) => !revealed)}
         >
+          <span id={actionsHintId} hidden>
+            {actionsShortcutText[activeLocale]}
+          </span>
           <MessageBubble
             ref={bubbleReference}
             // reachable by keyboard for the context-menu key, and where focus returns from the sheet
             tabIndex={0}
+            aria-describedby={actionsHintId}
             message={message}
             isCurrentUser={isCurrentUser}
             locale={activeLocale}
@@ -554,12 +572,16 @@ export const MessageComponent: React.FC<MessageProperties> = ({
             isPressed={isPressing}
             aside={
               /* beside the bubble, towards the middle: the time where the bubble does not show
-                 it, and under a mouse the way to the actions a finger reaches by holding it */
-              isTimeRevealedOrHovered && (
+                 it, and for a mouse or the keyboard the way to the actions a finger reaches by
+                 holding it */
+              showsTimeBeside && (
                 <div
                   className={cn(
                     'absolute top-1/2 flex -translate-y-1/2 items-center gap-1',
                     isCurrentUser ? 'right-full mr-2 flex-row-reverse' : 'left-full ml-2',
+                    // a narrow column has no room beside a wide bubble, so they sit on its edge
+                    showsActionsButton &&
+                      'border-line @max-[640px]:top-0 @max-[640px]:right-2 @max-[640px]:left-auto @max-[640px]:z-10 @max-[640px]:mx-0 @max-[640px]:rounded-full @max-[640px]:border @max-[640px]:bg-white @max-[640px]:has-[>span]:px-2',
                   )}
                 >
                   {!showMeta && !hasAvatarSlot && (
@@ -567,7 +589,7 @@ export const MessageComponent: React.FC<MessageProperties> = ({
                       {formatMessageTimeOnlyRaw(message.createdAt, activeLocale)}
                     </span>
                   )}
-                  {isHovered && (
+                  {showsActionsButton && (
                     <button
                       type="button"
                       onClick={(event) => {

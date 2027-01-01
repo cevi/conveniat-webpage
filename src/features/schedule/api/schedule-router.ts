@@ -283,6 +283,20 @@ export const scheduleRouter = createTRPCRouter({
       // This ensures only one enrollment can be processed at a time for this course
       await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${courseId}))`;
 
+      // A phone that lost the answer sends the request again. A workshop the person is enrolled in
+      // already must not count as full or as a conflict with itself.
+      const ownEnrollment = await prisma.enrollment.findUnique({
+        where: {
+          courseId_courseType_userId: {
+            courseId,
+            courseType: CourseType.PROGRAM,
+            userId: user.uuid,
+          },
+        },
+        select: { id: true },
+      });
+      if (ownEnrollment) return { success: true };
+
       // Check capacity
       const currentCount = await prisma.enrollment.count({ where: { courseId } });
       if (

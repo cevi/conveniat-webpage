@@ -31,6 +31,12 @@ jest.mock('@/lib/db/prisma', () => ({
       return mockEnrollment;
     },
     user: { upsert: jest.fn() },
+    $transaction: (run: (tx: unknown) => unknown): unknown =>
+      run({
+        enrollment: mockEnrollment,
+        user: { findUnique: jest.fn().mockResolvedValue({ hofIds: [] }) },
+        $executeRaw: jest.fn(),
+      }),
   },
 }));
 
@@ -169,6 +175,47 @@ const readEnrolled = async (format: string): Promise<string> => {
   return response.text();
 };
 
+const FIRST_SLOT = { date: '2027-07-20T10:00:00.000Z', time: '09:00 - 11:00' };
+
+/**
+ * Enrols u2 by hand in the Schichteinsatz c1, which has two places.
+ *
+ * @param otherEnrolment another entry u2 is enrolled in
+ */
+const enrolByHand = async ({
+  taken = 0,
+  cancelledAt,
+  otherEnrolment,
+}: {
+  taken?: number;
+  cancelledAt?: string;
+  otherEnrolment?: { courseType: 'SHIFT' | 'PROGRAM'; time: string };
+}): Promise<Response> => {
+  const { request, find, findByID } = createRequest({
+    groupId: FULL_ADMIN,
+    url: 'http://localhost/api/helper-shifts/c1/participants',
+    method: 'POST',
+    id: 'c1',
+  });
+  findByID.mockImplementation(({ collection }: { collection: string }) =>
+    collection === 'users'
+      ? { id: 'u2', fullName: 'Anna Muster' }
+      : { id: 'c1', participants_max: 2, cancelledAt, timeslot: FIRST_SLOT },
+  );
+  mockEnrollment.count.mockResolvedValue(taken);
+  if (otherEnrolment !== undefined) {
+    mockEnrollment.findMany.mockResolvedValue([
+      { courseId: 'c2', courseType: otherEnrolment.courseType },
+    ]);
+    find.mockResolvedValue({
+      docs: [{ title: 'Abwasch', timeslot: { ...FIRST_SLOT, time: otherEnrolment.time } }],
+    });
+  }
+  return handleParticipantMutation(
+    Object.assign(request, { json: () => Promise.resolve({ userId: 'u2' }) }),
+  );
+};
+
 describe('the endpoints that hand out participant data', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -239,6 +286,37 @@ describe('the endpoints that hand out participant data', () => {
     expect(mockEnrollment.deleteMany).toHaveBeenCalledWith({
       where: { courseId: 'c1', userId: 'u2', courseType: 'SHIFT' },
     });
+  });
+
+  it.each([
+    ['full', { taken: 2 }, { reason: 'full' }],
+    ['cancelled', { cancelledAt: '2027-07-01T10:00:00.000Z' }, { reason: 'cancelled' }],
+    [
+      'at the time of another Schichteinsatz of the person',
+      { otherEnrolment: { courseType: 'SHIFT' as const, time: '10:00 - 12:00' } },
+      { reason: 'shift_conflict', conflict: 'Abwasch' },
+    ],
+    [
+      'at the time of a Programmblock of the person',
+      { otherEnrolment: { courseType: 'PROGRAM' as const, time: '10:00 - 12:00' } },
+      { reason: 'programme_conflict', conflict: 'Abwasch' },
+    ],
+  ])('says why nobody is enrolled by hand in an entry that is %s', async (_, entry, answer) => {
+    const response = await enrolByHand(entry);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(answer);
+    expect(mockEnrollment.upsert).not.toHaveBeenCalled();
+  });
+
+  it('enrols a person by hand next to an entry at another time', async () => {
+    const response = await enrolByHand({
+      taken: 1,
+      otherEnrolment: { courseType: 'SHIFT', time: '14:00 - 16:00' },
+    });
+
+    expect(response.status).toBe(200);
+    expect(mockEnrollment.upsert).toHaveBeenCalled();
   });
 
   it.each([

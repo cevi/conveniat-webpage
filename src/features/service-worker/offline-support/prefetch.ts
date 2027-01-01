@@ -1,4 +1,5 @@
 import { CACHE_NAMES, OFFLINE_ENABLED_FLAG, TIMEOUTS } from '@/features/service-worker/constants';
+import { isFailedRender } from '@/features/service-worker/offline-support/failed-render';
 import {
   asEnabledLocale,
   offlinePageLocale,
@@ -416,7 +417,8 @@ export interface FetchedPage {
  *
  * @param onFetched gets the page instead of the caches, for a caller that replaces several pages
  *   at once. It is not called for a page that is incomplete or that the server does not have.
- * @returns whether both are there, or the server has no such page for this reader
+ * @returns whether both are there, or the server has no such page for this reader. A page that failed
+ *   to render is not there, and an earlier copy of it stays.
  */
 async function cacheSinglePageAndScrape(
   pageUrl: string,
@@ -449,6 +451,10 @@ async function cacheSinglePageAndScrape(
     if (response?.ok !== true) {
       console.warn(`[SW] Skipping page prefetch for failed URL: ${pageUrl}`);
       return response !== undefined;
+    }
+    if (await isFailedRender(response)) {
+      console.warn(`[SW] Not saving ${pageUrl}, it failed to render on the server`);
+      return false;
     }
 
     const htmlText = await response.text();
@@ -504,7 +510,7 @@ async function cacheSinglePageAndScrape(
           );
         }
 
-        if (rscResponse?.ok === true) {
+        if (rscResponse?.ok === true && !(await isFailedRender(rscResponse))) {
           const finalContentType = rscResponse.headers.get('content-type');
           if (finalContentType?.includes('text/x-component') === true) {
             const safeRscHeaders = cleanHeaders(rscResponse.headers);

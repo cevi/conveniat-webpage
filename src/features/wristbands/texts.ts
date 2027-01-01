@@ -79,7 +79,7 @@ export const wristbandTexts = {
   holdBandShort: {
     de: 'An die Rückseite, bis es vibriert.',
     en: 'To the back, until the phone vibrates.',
-    fr: 'Contre le dos, jusqu’à ce que le téléphone vibre.',
+    fr: 'Contre le dos, jusqu’à la vibration.',
   },
   oldBandBlocked: {
     de: 'Das alte Band wird gesperrt und nennt danach niemanden mehr. Nur die Admins geben es wieder frei.',
@@ -180,6 +180,18 @@ export const wristbandTexts = {
     en: 'Nobody is registered with this Hof yet.',
     fr: 'Personne n’est encore inscrit dans ce Hof.',
   },
+  nfcOffTurnOn: {
+    de: 'Ohne NFC liest das Handy keine Bänder. Schalte es ein, dann geht es hier weiter.',
+    en: 'Without NFC the phone reads no bands. Turn it on and the scanner goes on here.',
+    fr: 'Sans NFC, le téléphone ne lit aucun bracelet. Active-le et le scanner reprend ici.',
+  },
+  nfcOffInSettings: {
+    de: 'Schalte NFC in den Einstellungen des Handys ein, dann geht es hier weiter.',
+    en: 'Turn on NFC in the phone’s settings and the scanner goes on here.',
+    fr: 'Active le NFC dans les réglages du téléphone et le scanner reprend ici.',
+  },
+  turnOnNfc: { de: 'NFC einschalten', en: 'Turn on NFC', fr: 'Activer le NFC' },
+  checkAgain: { de: 'Nochmals prüfen', en: 'Check again', fr: 'Vérifier encore' },
   cancel: { de: 'Abbrechen', en: 'Cancel', fr: 'Annuler' },
 } satisfies Record<string, StaticTranslationString>;
 
@@ -303,9 +315,9 @@ const failureTexts: Partial<Record<NfcFailureCode, NfcFailureText>> = {
   disabled: {
     title: { de: 'NFC ist aus', en: 'NFC is off', fr: 'Le NFC est désactivé' },
     description: {
-      de: 'Schalte NFC in den Einstellungen des Handys ein und tippe auf «Weiter scannen».',
-      en: 'Turn on NFC in the phone’s settings and tap “Scan on”.',
-      fr: 'Active le NFC dans les réglages du téléphone et touche « Continuer à scanner ».',
+      de: 'Schalte NFC in den Einstellungen des Handys ein.',
+      en: 'Turn on NFC in the phone’s settings.',
+      fr: 'Active le NFC dans les réglages du téléphone.',
     },
   },
   unsupported: {
