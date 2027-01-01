@@ -2,11 +2,11 @@ import { environmentVariables } from '@/config/environment-variables';
 import {
   isFirstEndOfRevokedSession,
   isSessionRevoked,
+  revokeSession,
 } from '@/features/next-auth/login-audit/revoked-sessions';
 import {
   auditLogin,
   auditSessionEnd,
-  noteAdminPanelVisit,
   noteCallbackError,
 } from '@/features/next-auth/login-audit/session-audit';
 import type { HitobitoProfile } from '@/features/next-auth/types/hitobito-profile';
@@ -455,6 +455,42 @@ const sessionAgeAttributes = (token: JWT): Record<string, string | number> => ({
     : { 'auth.refresh_token_age_seconds': Math.floor(Date.now() / 1000) - token.refreshed_at }),
 });
 
+/** Spare time for clocks and slow refreshes before a refresh token counts as run out. */
+const REFRESH_TOKEN_EXPIRY_MARGIN_SECONDS = 60 * 60;
+
+/**
+ * Whether a refresh token Cevi.DB refused was used up elsewhere: it is younger than its lifetime,
+ * so it did not run out. Cevi.DB hands out a new refresh token at every refresh and refuses the
+ * old one, so another copy of this session cookie refreshed first (OAuth 2.0 Security BCP,
+ * RFC 9700 section 4.14.2). A session from before `refreshed_at` existed cannot tell.
+ */
+const isUsedUpElsewhere = (token: JWT): boolean =>
+  token.refreshed_at !== undefined &&
+  Math.floor(Date.now() / 1000) - token.refreshed_at <
+    CEVI_DB_REFRESH_TOKEN_LIFETIME - REFRESH_TOKEN_EXPIRY_MARGIN_SECONDS;
+
+/**
+ * Ends every copy of a session whose refresh token was used up elsewhere, at their next request.
+ * The copy that was refused ends anyway, so for a cookie that only lost a response this changes
+ * nothing; a copy somebody took keeps the newer refresh token and would otherwise go on for the
+ * whole lifetime of the session.
+ */
+const endCopiesOfSession = async (token: JWT): Promise<void> => {
+  if (token.session_id === undefined) return;
+  logger.warn('A refresh token was used up by another copy of its session', {
+    'auth.user_uuid': token.uuid,
+    ...sessionAgeAttributes(token),
+  });
+  try {
+    await revokeSession(token.session_id);
+  } catch (error: unknown) {
+    logger.error('Could not end the other copies of a session', {
+      error,
+      'auth.session_id': token.session_id,
+    });
+  }
+};
+
 /**
  * Refreshes in flight, by refresh token. Requests that carry the same session share one call to
  * Cevi.DB, because the second use of a refresh token is refused. This covers one process, and
@@ -630,8 +666,11 @@ async function doRefreshAccessToken(
     // A session that can no longer be refreshed would otherwise keep the groups it was issued
     // with for as long as its cookie lives. Cevi.DB staying unreachable is not a reason to sign
     // anybody out, so only the terminal case ends it.
-    if (isTerminal) auditSessionEnd('session-ended', token, 'refused');
-    return isTerminal ? SESSION_ENDED : undefined;
+    if (!isTerminal) return undefined;
+    const isReused = isUsedUpElsewhere(token);
+    if (isReused) await endCopiesOfSession(token);
+    auditSessionEnd('session-ended', token, isReused ? 'reused' : 'refused');
+    return SESSION_ENDED;
   }
 }
 
@@ -829,7 +868,6 @@ export const authOptions: NextAuthConfig = {
       if (token.session_id !== undefined) {
         trace.getActiveSpan()?.setAttribute('auth.session_id', token.session_id);
       }
-      noteAdminPanelVisit(token);
 
       // Return previous token if the access token has not expired yet
       // buffer time of 10s

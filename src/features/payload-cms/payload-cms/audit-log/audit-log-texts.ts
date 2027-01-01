@@ -75,6 +75,11 @@ export const auditLogTexts = {
     en: 'Ended after a report',
     fr: 'Terminée après un signalement',
   },
+  endedByReuse: {
+    de: 'Beendet, weil die Sitzung auch anderswo verwendet wurde',
+    en: 'Ended because the session was also used elsewhere',
+    fr: 'Terminée, car la session a aussi été utilisée ailleurs',
+  },
 } as const satisfies Record<string, StaticTranslationString>;
 
 export const areaLabels: Record<AuditArea, StaticTranslationString> = {
@@ -151,11 +156,6 @@ export const actionLabels: Record<AuditAction, StaticTranslationString> = {
     fr: 'Requêtes MCP refusées',
   },
   login: { de: 'Angemeldet', en: 'Logged in', fr: 'Connecté' },
-  'admin-panel-opened': {
-    de: 'Adminpanel geöffnet',
-    en: 'Admin panel opened',
-    fr: 'Panneau admin ouvert',
-  },
   'login-failed': {
     de: 'Anmeldung fehlgeschlagen',
     en: 'Login failed',

@@ -135,7 +135,11 @@ const summarise = (action: string, details: AuditDetails, context: DescriptionCo
   return details.count === undefined ? '' : `${details.count} ${texts.entries[locale]}`;
 };
 
-const endedLabels = { refused: texts.endedByCeviDb, revoked: texts.endedByReport };
+const endedLabels = {
+  refused: texts.endedByCeviDb,
+  revoked: texts.endedByReport,
+  reused: texts.endedByReuse,
+};
 
 const listDetails = (
   action: string,

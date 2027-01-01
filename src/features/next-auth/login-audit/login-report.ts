@@ -20,6 +20,11 @@ const REPORTED_KEY_PREFIX = 'login-report:';
 /** A report outlives the link it came through. */
 const REPORTED_SECONDS = 30 * 24 * 60 * 60;
 
+const REPORT_LOCK_KEY_PREFIX = 'login-report-lock:';
+
+/** Longer than a report takes, short enough that a retry after a failure works. */
+const REPORT_LOCK_SECONDS = 60;
+
 /** A login a notification was about, as its entry in the audit log has it. */
 interface ReportableLogin extends SessionOwner {
   eventId: string;
@@ -31,7 +36,7 @@ const findLogin = async (token: string | undefined): Promise<ReportableLogin | u
   const eventId = readLoginReportToken(token);
   if (eventId === undefined) return undefined;
   const event = await prisma.auditEvent.findFirst({
-    where: { id: eventId, area: 'login', action: { in: ['login', 'admin-panel-opened'] } },
+    where: { id: eventId, area: 'login', action: 'login' },
   });
   if (event === null || event.actorId === null || event.targetId === null) return undefined;
   const { login = {} } = event.details as { login?: LoginDetails };
@@ -72,6 +77,33 @@ export const getLoginReport = async (
   return { facts: loginFactsOf(login, locale), isReported };
 };
 
+/** Ends the session of a reported login, records the report and alerts the full admins. */
+const reportOnce = async (payload: Payload, login: ReportableLogin): Promise<void> => {
+  const reportedKey = `${REPORTED_KEY_PREFIX}${login.eventId}`;
+  if ((await redis.exists(reportedKey)) === 1) return;
+
+  logger.warn('A login was reported as not their own by its owner', {
+    'user.id': login.userId,
+    'auth.session_id': login.sessionId,
+    'audit.event_id': login.eventId,
+  });
+  // the flag comes last, so a report that stopped halfway counts as none and the owner's retry
+  // does it all again
+  await revokeSession(login.sessionId);
+  await recordSessionEvent('login-reported', login, {});
+  await recordSessionEvent('session-revoked', login, { reason: 'revoked' });
+  await redis.set(reportedKey, '1', 'EX', REPORTED_SECONDS);
+  try {
+    await alertFullAdmins(payload, login, ['reported']);
+  } catch (error: unknown) {
+    // the session is ended and the report recorded: a retry would only write both twice
+    logger.error('Could not alert the full admins of a reported login', {
+      error,
+      'audit.event_id': login.eventId,
+    });
+  }
+};
+
 /**
  * Reports a login as not the person's own: writes the report to the audit log, ends the session
  * the login started on every replica, and alerts the full admins. A second report of the same
@@ -85,38 +117,14 @@ export const reportLogin = async (
 ): Promise<boolean> => {
   const login = await findLogin(token);
   if (login === undefined) return false;
-  const isFirst =
-    (await redis.set(
-      `${REPORTED_KEY_PREFIX}${login.eventId}`,
-      '1',
-      'EX',
-      REPORTED_SECONDS,
-      'NX',
-    )) === 'OK';
-  if (!isFirst) return true;
-
-  logger.warn('A login was reported as not their own by its owner', {
-    'user.id': login.userId,
-    'auth.session_id': login.sessionId,
-    'audit.event_id': login.eventId,
-  });
+  // a short lock against a double click; it runs out by itself if this server stops halfway
+  const lockKey = `${REPORT_LOCK_KEY_PREFIX}${login.eventId}`;
+  const isLocked = (await redis.set(lockKey, '1', 'EX', REPORT_LOCK_SECONDS, 'NX')) === 'OK';
+  if (!isLocked) return true;
   try {
-    await revokeSession(login.sessionId);
-  } catch (error: unknown) {
-    // nothing is written yet, so the retry the owner is asked for does the whole report
-    await redis.del(`${REPORTED_KEY_PREFIX}${login.eventId}`);
-    throw error;
-  }
-  await recordSessionEvent('login-reported', login, {});
-  await recordSessionEvent('session-revoked', login, { reason: 'revoked' });
-  try {
-    await alertFullAdmins(payload, login, ['reported']);
-  } catch (error: unknown) {
-    // the session is ended and the report recorded: a retry would only write both twice
-    logger.error('Could not alert the full admins of a reported login', {
-      error,
-      'audit.event_id': login.eventId,
-    });
+    await reportOnce(payload, login);
+  } finally {
+    await redis.del(lockKey);
   }
   return true;
 };

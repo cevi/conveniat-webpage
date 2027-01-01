@@ -32,10 +32,15 @@ jest.mock('@/config/environment-variables', () => ({
 }));
 
 jest.mock('@/features/next-auth/login-audit/session-audit', () => ({
-  auditLogin: (token: unknown): unknown => Promise.resolve(token),
+  auditLogin: (token: unknown): unknown => token,
   auditSessionEnd: jest.fn(),
-  noteAdminPanelVisit: jest.fn(),
   noteCallbackError: jest.fn(),
+}));
+
+jest.mock('@/features/next-auth/login-audit/revoked-sessions', () => ({
+  isSessionRevoked: (): Promise<boolean> => Promise.resolve(false),
+  isFirstEndOfRevokedSession: (): Promise<boolean> => Promise.resolve(true),
+  revokeSession: jest.fn(() => Promise.resolve()),
 }));
 
 import { authOptions } from '@/features/next-auth/utils/next-auth-config';
@@ -43,6 +48,9 @@ import { authOptions } from '@/features/next-auth/utils/next-auth-config';
 const { counted } = jest.requireMock<{ counted: jest.Mock }>('@/lib/telemetry/metrics');
 const { auditSessionEnd } = jest.requireMock<{ auditSessionEnd: jest.Mock }>(
   '@/features/next-auth/login-audit/session-audit',
+);
+const { revokeSession } = jest.requireMock<{ revokeSession: jest.Mock }>(
+  '@/features/next-auth/login-audit/revoked-sessions',
 );
 const { logger: mockLogger } = jest.requireMock<{ logger: { error: jest.Mock } }>(
   '@/utils/server-logger',
@@ -140,6 +148,39 @@ describe('a session whose access token has expired', () => {
         'auth.refresh_token_age_seconds': 2 * 24 * 3600,
       }),
     );
+  });
+
+  it('ends every copy of the session when its young refresh token was used up elsewhere', async () => {
+    fetchMock.mockResolvedValue(answer(400, { error: 'invalid_grant' }));
+    auditSessionEnd.mockClear();
+    revokeSession.mockClear();
+    const token = expiredToken({
+      refresh_token: 'used-up-by-a-copy',
+      session_id: 'copied-session',
+      refreshed_at: oneHourAgo,
+    });
+
+    await expect(jwt({ token })).resolves.toBeNull();
+
+    expect(revokeSession).toHaveBeenCalledWith('copied-session');
+    expect(auditSessionEnd).toHaveBeenCalledWith('session-ended', token, 'reused');
+  });
+
+  it('ends only itself when its refresh token was about to run out', async () => {
+    fetchMock.mockResolvedValue(answer(400, { error: 'invalid_grant' }));
+    auditSessionEnd.mockClear();
+    revokeSession.mockClear();
+    const almostThreeWeeksAgo = Math.floor(Date.now() / 1000) - 21 * 24 * 3600 + 30 * 60;
+    const token = expiredToken({
+      refresh_token: 'ran-out',
+      session_id: 'old-session',
+      refreshed_at: almostThreeWeeksAgo,
+    });
+
+    await expect(jwt({ token })).resolves.toBeNull();
+
+    expect(revokeSession).not.toHaveBeenCalled();
+    expect(auditSessionEnd).toHaveBeenCalledWith('session-ended', token, 'refused');
   });
 
   it('ends when it has no refresh token left to learn its groups with', async () => {

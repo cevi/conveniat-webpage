@@ -1,5 +1,5 @@
 import type { WatchedLogin } from '@/features/next-auth/login-audit/login-watch';
-import { recordAdminPanelVisit, recordLogin } from '@/features/next-auth/login-audit/login-watch';
+import { recordLogin } from '@/features/next-auth/login-audit/login-watch';
 import type { Payload } from 'payload';
 
 const FULL_ADMIN_GROUP = 541;
@@ -10,7 +10,6 @@ const GIVEN_ENTRY_GROUP = 377;
 
 const mockEnvironment = {
   APP_HOST_URL: 'https://conveniat27.example',
-  CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS: 21,
   PAYLOAD_SECRET: 'a-secret-for-tests',
   CEVIDB_GROUP_FULL_ADMIN: [FULL_ADMIN_GROUP],
   CEVIDB_GROUP_WEB_CORE_TEAM: [WEB_CORE_GROUP],
@@ -82,21 +81,16 @@ jest.mock('@/lib/db/prisma', () => ({
     auditEvent: {
       create: (input: never): unknown => mockAuditCreate(input),
       findMany: (query: never): unknown => mockAuditFind(query),
+      findFirst: (query: AuditQuery): unknown => Promise.resolve(matching(query)[0] ?? null),
     },
     loginAddress: { create: (input: never): unknown => mockAddress(input) },
   },
 }));
 
 const mockCounters = new Map<string, number>();
-const mockFlags = new Set<string>();
 let mockRedisFails = false;
 jest.mock('@/lib/db/redis', () => ({
   redis: {
-    set: (key: string): Promise<string | null> => {
-      if (mockFlags.has(key)) return Promise.resolve(null);
-      mockFlags.add(key);
-      return Promise.resolve('OK');
-    },
     multi: (): unknown => {
       const keys: string[] = [];
       const chain = {
@@ -144,6 +138,8 @@ jest.mock('@/features/payload-cms/payload-cms/utils/send-tracked-email', () => (
 }));
 
 const FULL_ADMINS = ['admin-1', 'admin-2'];
+let mockStoredMail: { html?: string; text?: string } = {};
+const mockUpdate = jest.fn<Promise<unknown>, unknown[]>(() => Promise.resolve({}));
 
 const payload = {
   find: jest.fn(({ where }: { where: { id: { not_equals: string } } }) =>
@@ -151,7 +147,12 @@ const payload = {
       docs: FULL_ADMINS.filter((id) => id !== where.id.not_equals).map((id) => ({ id })),
     }),
   ),
-  findByID: jest.fn(({ id }: { id: string }) => Promise.resolve({ id, email: `${id}@example.ch` })),
+  findByID: jest.fn(({ collection, id }: { collection: string; id: string }) =>
+    Promise.resolve(
+      collection === 'outgoing-emails' ? mockStoredMail : { id, email: `${id}@example.ch` },
+    ),
+  ),
+  update: (...input: unknown[]): unknown => mockUpdate(...input),
 } as unknown as Payload;
 
 const FIREFOX_WINDOWS = { browser: 'Firefox', os: 'Windows', country: 'CH', ip: '195.176.1.1' };
@@ -189,7 +190,6 @@ const mailedTo = (): unknown[] =>
 beforeEach(() => {
   mockEvents.length = 0;
   mockCounters.clear();
-  mockFlags.clear();
   mockWithDevice.clear();
   mockRedisFails = false;
   jest.clearAllMocks();
@@ -305,6 +305,30 @@ describe('recordLogin', () => {
     expect(JSON.stringify(mockAuditCreate.mock.calls)).not.toContain('85.214.132.117');
     expect(mockAddress).toHaveBeenLastCalledWith({
       data: { auditEventId: expect.any(String) as unknown, ip: '85.214.132.117' },
+    });
+  });
+
+  it('keeps only the network in the stored copy of the mail', async () => {
+    mockStoredMail = {
+      text: 'IP-Adresse: 85.214.132.117',
+      html: '<p>IP-Adresse: 85.214.132.117</p>',
+    };
+    await recordLogin(payload, loginOf());
+    await recordLogin(
+      payload,
+      loginOf({
+        sessionId: 'session-2',
+        origin: { ...FIREFOX_WINDOWS, ip: '85.214.132.117', os: 'Linux' },
+      }),
+    );
+
+    expect(mockUpdate).toHaveBeenCalledWith({
+      collection: 'outgoing-emails',
+      id: 'mail',
+      data: {
+        text: 'IP-Adresse: 85.214.132.0/24',
+        html: '<p>IP-Adresse: 85.214.132.0/24</p>',
+      },
     });
   });
 
@@ -431,29 +455,6 @@ describe('recordLogin', () => {
 
     expect(loginEvents()[2]?.details).toMatchObject({ login: { isNew: true } });
     expect(mailedTo()).toEqual(['editor-1@example.ch']);
-  });
-
-  it('watches a session from the app when it first opens the admin panel, once', async () => {
-    mockWithDevice.add('editor-1');
-    await recordLogin(payload, loginOf());
-    await recordLogin(
-      payload,
-      loginOf({
-        isAdminPanelLogin: false,
-        sessionId: 'session-2',
-        origin: { ...FIREFOX_WINDOWS, country: 'DE' },
-      }),
-    );
-    const visit = {
-      ...loginOf({ sessionId: 'session-2', origin: { ...FIREFOX_WINDOWS, country: 'DE' } }),
-    };
-    await recordAdminPanelVisit(payload, visit);
-    await recordAdminPanelVisit(payload, visit);
-
-    const visits = mockEvents.filter((event) => event.action === 'admin-panel-opened');
-    expect(visits).toHaveLength(1);
-    expect(visits[0]?.details).toMatchObject({ login: { country: 'DE', isNew: true } });
-    expect(pushedTo()).toEqual(['editor-1', 'admin-1', 'admin-2']);
   });
 
   it('records the logins of somebody who may not open the admin panel and never tells anybody', async () => {

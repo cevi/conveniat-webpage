@@ -15,6 +15,7 @@ import {
   unknownPlaceText,
 } from '@/features/next-auth/login-audit/login-notification-texts';
 import type { LoginOrigin } from '@/features/next-auth/login-audit/login-origin';
+import { networkOf } from '@/features/next-auth/login-audit/login-origin';
 import {
   LOGIN_REPORT_PATH,
   createLoginReportToken,
@@ -71,20 +72,16 @@ export interface WatchedLogin extends SessionOwner {
   locale: Locale;
 }
 
-/** Whether somebody may open the admin panel, by a role or by a single entry given their group. */
-export const mayOpenAdminPanel = (groupIds: readonly number[]): boolean =>
-  getAdminPanelGroupIds().some((groupId) => groupIds.includes(groupId));
-
 /**
  * Whether a login is watched for new devices and places: a login into the admin panel by somebody
- * who may open it. A session that started in the app or on the website is watched when it first
- * opens the admin panel, see `recordAdminPanelVisit`.
+ * who may open it, by a role or by a single entry a full admin gave their group. Logins in the app
+ * and on the website are only recorded.
  */
 export const isWatched = ({
   groupIds,
   isAdminPanelLogin,
 }: Pick<WatchedLogin, 'groupIds' | 'isAdminPanelLogin'>): boolean =>
-  isAdminPanelLogin && mayOpenAdminPanel(groupIds);
+  isAdminPanelLogin && getAdminPanelGroupIds().some((groupId) => groupIds.includes(groupId));
 
 /**
  * The country counts only when both logins have one: an image without the GeoIP database must not
@@ -95,20 +92,17 @@ const isSameDevice = (seen: LoginDetails, origin: LoginOrigin): boolean =>
   seen.os === origin.os &&
   (seen.country === undefined || origin.country === undefined || seen.country === origin.country);
 
-/** The entries that start watching a session: a login into the admin panel, or its first visit. */
-const WATCHED_ACTIONS = ['login', 'admin-panel-opened'] as const;
-
 /**
- * Whether the person came into the admin panel with the same browser and system from the same
- * country within `SEEN_DAYS`. Only watched entries count, and none of a reported session: a login in the app says nothing about
- * who opens the admin panel. Somebody without any watched entry is not new: that is the baseline,
+ * Whether the person logged into the admin panel with the same browser and system from the same
+ * country within `SEEN_DAYS`. Only watched logins count, and none of a reported session: a login
+ * in the app says nothing about who opens the admin panel. Somebody without any watched entry is not new: that is the baseline,
  * and otherwise every admin would be told about their first login after the release. Somebody
  * whose last one is older than `SEEN_DAYS` hears of the next one.
  */
 export const isNewDeviceOrPlace = async (userId: string, origin: LoginOrigin): Promise<boolean> => {
   const [earlier, reports] = await Promise.all([
     prisma.auditEvent.findMany({
-      where: { actorId: userId, area: 'login', action: { in: [...WATCHED_ACTIONS] } },
+      where: { actorId: userId, area: 'login', action: 'login' },
       select: { details: true, createdAt: true, targetId: true },
       orderBy: { createdAt: 'desc' },
       take: 500,
@@ -197,6 +191,8 @@ interface Message {
   mail: string;
   /** a path of this site */
   path: string;
+  /** the full address the mail names, which its stored copy replaces with the network */
+  address?: string;
 }
 
 /**
@@ -225,12 +221,50 @@ const deliver = async (
     select: { email: true },
   });
   if (user.email === '') return 'none';
-  const { success } = await sendTrackedEmail(payload, {
+  const { success, outgoingEmailId } = await sendTrackedEmail(payload, {
     to: user.email,
     subject: message.title,
     text: `${message.mail}\n${environmentVariables.APP_HOST_URL}${message.path}\n`,
   });
+  if (message.address !== undefined) {
+    await forgetAddressInStoredMail(payload, outgoingEmailId, message.address).catch(
+      (error: unknown) => {
+        // the mail went out; only its stored copy still names the full address
+        logger.error('Could not remove the address from a sent login mail', {
+          error,
+          'outgoing_email.id': outgoingEmailId,
+        });
+      },
+    );
+  }
   return success ? 'mail' : 'failed';
+};
+
+/**
+ * Replaces the full address in the stored copy of a sent mail with its network. The mail itself
+ * names the address; the list of sent mails keeps what the audit log keeps for two years, because
+ * the full address is deleted after 90 days and the copy would otherwise outlive it.
+ */
+const forgetAddressInStoredMail = async (
+  payload: Payload,
+  outgoingEmailId: string,
+  address: string,
+): Promise<void> => {
+  const stored = await payload.findByID({
+    collection: 'outgoing-emails',
+    id: outgoingEmailId,
+    depth: 0,
+    select: { html: true, text: true },
+  });
+  const network = networkOf(address);
+  await payload.update({
+    collection: 'outgoing-emails',
+    id: outgoingEmailId,
+    data: {
+      ...(typeof stored.html === 'string' && { html: stored.html.replaceAll(address, network) }),
+      ...(typeof stored.text === 'string' && { text: stored.text.replaceAll(address, network) }),
+    },
+  });
 };
 
 const deliverCounted = async (
@@ -286,56 +320,9 @@ export const alertFullAdmins = async (
     body,
     mail: `${body}\n\n${adminAlertFooter[locale]}\n`,
     path: sessionAuditPath(login.sessionId),
+    ...(facts.address === undefined ? {} : { address: facts.address }),
   };
   for (const admin of docs) await deliverCounted(payload, 'admin', admin.id, message);
-};
-
-/**
- * Writes the entry that starts watching a session, and when the device or the place is new tells
- * the person, and the full admins as well when it is at night or from abroad.
- */
-const recordWatched = async (
-  payload: Payload,
-  action: (typeof WATCHED_ACTIONS)[number],
-  login: WatchedLogin,
-  watched: boolean,
-): Promise<void> => {
-  const isNew = watched && (await isNewDeviceOrPlace(login.userId, login.origin));
-  const eventId = await recordSessionEvent(
-    action,
-    login,
-    {
-      ...loginDetailsOf(login.origin),
-      ...(watched ? { isNew } : {}),
-    },
-    login.origin.ip,
-  );
-  if (!isNew || eventId === undefined) return;
-
-  logger.info('A login of somebody watched came from a new device or place', {
-    'user.id': login.userId,
-    'auth.session_id': login.sessionId,
-    'audit.event_id': eventId,
-    'audit.action': action,
-  });
-  const path = `${LOGIN_REPORT_PATH}?t=${createLoginReportToken(eventId, login.at)}`;
-  if (
-    await claimDailySend(`login-watch:notified:${login.userId}`, NOTIFICATIONS_PER_PERSON_AND_DAY)
-  ) {
-    const facts = loginFactsOf(login, login.locale);
-    const texts = newLoginTexts[login.locale];
-    await deliverCounted(payload, 'owner', login.userId, {
-      title: texts.title(facts),
-      body: texts.body(facts),
-      mail: texts.mail(facts),
-      path,
-    });
-  } else {
-    deliveries.add(1, { recipient: 'owner', delivery: 'capped' });
-  }
-
-  const reasons = adminAlertReasons(login);
-  if (reasons.length > 0) await alertFullAdmins(payload, login, reasons);
 };
 
 /**
@@ -345,45 +332,48 @@ const recordWatched = async (
  */
 export const recordLogin = async (payload: Payload, login: WatchedLogin): Promise<void> => {
   try {
-    await recordWatched(payload, 'login', login, isWatched(login));
+    const watched = isWatched(login);
+    const isNew = watched && (await isNewDeviceOrPlace(login.userId, login.origin));
+    const eventId = await recordSessionEvent(
+      'login',
+      login,
+      {
+        ...loginDetailsOf(login.origin),
+        ...(watched ? { isNew } : {}),
+      },
+      login.origin.ip,
+    );
+    if (!isNew || eventId === undefined) return;
+
+    logger.info('A login of somebody watched came from a new device or place', {
+      'user.id': login.userId,
+      'auth.session_id': login.sessionId,
+      'audit.event_id': eventId,
+    });
+    const path = `${LOGIN_REPORT_PATH}?t=${createLoginReportToken(eventId, login.at)}`;
+    if (
+      await claimDailySend(`login-watch:notified:${login.userId}`, NOTIFICATIONS_PER_PERSON_AND_DAY)
+    ) {
+      const facts = loginFactsOf(login, login.locale);
+      const texts = newLoginTexts[login.locale];
+      await deliverCounted(payload, 'owner', login.userId, {
+        title: texts.title(facts),
+        body: texts.body(facts),
+        mail: texts.mail(facts),
+        ...(facts.address === undefined ? {} : { address: facts.address }),
+        path,
+      });
+    } else {
+      deliveries.add(1, { recipient: 'owner', delivery: 'capped' });
+    }
+
+    const reasons = adminAlertReasons(login);
+    if (reasons.length > 0) await alertFullAdmins(payload, login, reasons);
   } catch (error: unknown) {
     logger.error('Could not record or announce a login', {
       error,
       'user.id': login.userId,
       'auth.session_id': login.sessionId,
-    });
-  }
-};
-
-const VISITED_KEY_PREFIX = 'login-watch:admin-panel-visit:';
-
-/**
- * Watches a session that started in the app or on the website, at its first request to the admin
- * panel: the same check and the same notifications as a login into the admin panel, under an
- * entry of its own. Once per session across the replicas; a Redis that cannot answer skips it, so
- * a visit never waits for it. Runs after the request was answered; nothing in here may throw.
- */
-export const recordAdminPanelVisit = async (
-  payload: Payload,
-  visit: Omit<WatchedLogin, 'isAdminPanelLogin'>,
-): Promise<void> => {
-  try {
-    const isFirst =
-      (await redis.set(
-        `${VISITED_KEY_PREFIX}${visit.sessionId}`,
-        '1',
-        'EX',
-        // a session cookie lives this long after its last refresh, so the mark needs no longer
-        environmentVariables.CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS * 24 * 60 * 60,
-        'NX',
-      )) === 'OK';
-    if (!isFirst) return;
-    await recordWatched(payload, 'admin-panel-opened', { ...visit, isAdminPanelLogin: true }, true);
-  } catch (error: unknown) {
-    logger.error('Could not record or announce a visit of the admin panel', {
-      error,
-      'user.id': visit.userId,
-      'auth.session_id': visit.sessionId,
     });
   }
 };

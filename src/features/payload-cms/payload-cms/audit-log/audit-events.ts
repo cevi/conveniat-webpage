@@ -26,7 +26,6 @@ export const AUDIT_ACTIONS = [
   'mcp-request',
   'mcp-refused',
   'login',
-  'admin-panel-opened',
   'login-failed',
   'logout',
   'session-ended',
@@ -102,8 +101,11 @@ export type LoginDetails = {
   /** a failed login: what Auth.js called the error, and Cevi.DB's OAuth error code */
   failure?: string;
   oauthError?: string;
-  /** a session that ended or was ended: `refused` by Cevi.DB, or `revoked` after a report */
-  reason?: 'refused' | 'revoked';
+  /**
+   * a session that ended or was ended: `refused` by Cevi.DB, `revoked` after a report, or
+   * `reused` when Cevi.DB refused a refresh token that was used up elsewhere
+   */
+  reason?: 'refused' | 'revoked' | 'reused';
   /** a login of somebody watched for logins: whether it came from a device or place not seen */
   isNew?: boolean;
 };

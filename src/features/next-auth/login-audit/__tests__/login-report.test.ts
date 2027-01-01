@@ -47,6 +47,7 @@ jest.mock('@/lib/db/redis', () => ({
       return Promise.resolve('OK');
     },
     del: (key: string): Promise<number> => Promise.resolve(mockStore.delete(key) ? 1 : 0),
+    exists: (key: string): Promise<number> => Promise.resolve(mockStore.has(key) ? 1 : 0),
   },
 }));
 
@@ -71,6 +72,15 @@ describe('reportLogin', () => {
     mockRevoke.mockRejectedValueOnce(new Error('Redis is away'));
     await expect(reportLogin(payload, 'good')).rejects.toThrow('Redis is away');
     expect(mockAlert).not.toHaveBeenCalled();
+
+    expect(await reportLogin(payload, 'good')).toBe(true);
+    expect(mockRevoke).toHaveBeenCalledTimes(2);
+    expect(mockAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it('does the report again when it stopped while writing the audit log', async () => {
+    mockRecord.mockRejectedValueOnce(new Error('Postgres is away'));
+    await expect(reportLogin(payload, 'good')).rejects.toThrow('Postgres is away');
 
     expect(await reportLogin(payload, 'good')).toBe(true);
     expect(mockRevoke).toHaveBeenCalledTimes(2);

@@ -32,8 +32,6 @@ declare module 'next-auth/jwt' {
     expires_at?: number | undefined;
     /** Random id of this sign-in, kept across refreshes, so logs tell one device from another. */
     session_id?: string | undefined;
-    /** Whether the sign-in returned to the admin panel, and so was checked for a new device. */
-    admin_panel_login?: boolean | undefined;
     /** Unix seconds of the sign-in or refresh that issued the current refresh token. */
     refreshed_at?: number | undefined;
     uuid?: string | undefined;
