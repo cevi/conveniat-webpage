@@ -7,6 +7,8 @@ const mockSendFormEmail = jest.fn();
 const mockLoadQueuedAttachments = jest.fn();
 jest.mock('@/features/payload-cms/payload-cms/utils/email-outbox', () => ({
   createFormEmailRecord: (...args: unknown[]): unknown => mockCreateFormEmailRecord(...args),
+  isFormEmailUnderway: (email: { deliveryStatus?: string }): boolean =>
+    email.deliveryStatus === 'pending',
   loadQueuedAttachments: (...args: unknown[]): unknown => mockLoadQueuedAttachments(...args),
   readQueuedHeaders: (value: unknown): unknown => value ?? {},
   sendFormEmail: (...args: unknown[]): unknown => mockSendFormEmail(...args),
@@ -98,5 +100,22 @@ describe('resending the mails of a form submission', () => {
       'submission-1',
       'new-row',
     );
+  });
+
+  it('sends a mail that still waits in the queue from its own row, not as a second one', async () => {
+    mockSendFormEmail.mockResolvedValue({ success: true });
+
+    await resend(['a'], { deliveryStatus: 'queued' });
+
+    expect(mockCreateFormEmailRecord).not.toHaveBeenCalled();
+    expect((mockSendFormEmail.mock.calls[0] as unknown[])[3]).toBe('a');
+  });
+
+  it('does not send a mail again that is being sent', async () => {
+    await expect(resend(['a'], { deliveryStatus: 'pending' })).resolves.toMatchObject({
+      status: 409,
+      body: { failedCount: 1 },
+    });
+    expect(mockSendFormEmail).not.toHaveBeenCalled();
   });
 });

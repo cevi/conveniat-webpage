@@ -1,8 +1,9 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { hasAccessToThis, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { appendSubmissionResults } from '@/features/payload-cms/payload-cms/utils/append-submission-results';
 import { composeEmailBody } from '@/features/payload-cms/payload-cms/utils/email-body';
 import {
-  claimQueuedEmail,
+  claimEmailForResend,
   holdQueue,
   loadQueuedAttachments,
   readQueuedHeaders,
@@ -131,7 +132,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
         : {}),
     };
 
-    if (emailDocument.deliveryStatus === 'queued' && !(await claimQueuedEmail(payload, id))) {
+    if (!(await claimEmailForResend(payload, id))) {
       return Response.json({ error: 'Diese E-Mail wird gerade versendet.' }, { status: 409 });
     }
 
@@ -156,7 +157,8 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
     }
 
     let deliveryStatus: 'success' | 'queued' | 'error' = success ? 'success' : 'error';
-    if (!success && isRateLimitRejection(responseOrError)) {
+    const isRateLimited = !success && isRateLimitRejection(responseOrError);
+    if (isRateLimited) {
       try {
         await markBillQueued(payload, emailDocument);
         deliveryStatus = 'queued';
@@ -167,7 +169,6 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
           msg: 'Could not queue a resent mail after the server refused it for its limit.',
         });
       }
-      await holdQueue(payload, id);
     }
 
     const smtpResult: Record<string, unknown> = {
@@ -211,6 +212,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
       },
     });
     if (success) await releaseQueuedAttachments(payload, emailDocument);
+    if (isRateLimited) await holdQueue(payload, id);
 
     // Sync with Form Submission if it exists
     const formSubmissionRelated = emailDocument.formSubmission;
@@ -221,21 +223,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
 
     if (typeof formSubmissionId === 'string' && formSubmissionId.length > 0) {
       try {
-        const submission = (await payload.findByID({
-          collection: 'form-submissions',
-          id: formSubmissionId,
-        })) as { smtpResults?: unknown[] };
-
-        const subResults = Array.isArray(submission.smtpResults) ? [...submission.smtpResults] : [];
-        subResults.push(...newResults);
-
-        await payload.update({
-          collection: 'form-submissions',
-          id: formSubmissionId,
-          data: {
-            smtpResults: subResults,
-          },
-        });
+        await appendSubmissionResults(payload, formSubmissionId, newResults);
       } catch (error) {
         payload.logger.error({
           'outgoing_email.id': id,

@@ -18,13 +18,13 @@ jest.mock('@/features/payload-cms/payload-cms/utils/email-suppression', () => ({
   suppressedReason: (): string => '',
 }));
 const mockLoadQueuedAttachments = jest.fn();
-const mockClaimQueuedEmail = jest.fn();
+const mockClaimEmailForResend = jest.fn();
 const mockHoldQueue = jest.fn();
 jest.mock('@/features/payload-cms/payload-cms/utils/email-outbox', () => ({
   readQueuedHeaders: (value: unknown): unknown => value ?? {},
   loadQueuedAttachments: (...args: unknown[]): unknown => mockLoadQueuedAttachments(...args),
   releaseQueuedAttachments: jest.fn(),
-  claimQueuedEmail: (...args: unknown[]): unknown => mockClaimQueuedEmail(...args),
+  claimEmailForResend: (...args: unknown[]): unknown => mockClaimEmailForResend(...args),
   holdQueue: (...args: unknown[]): unknown => mockHoldQueue(...args),
 }));
 const mockMarkBillMailQueuedByHand = jest.fn();
@@ -73,6 +73,7 @@ describe('resending an outgoing email from its row', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     mockLoadQueuedAttachments.mockResolvedValue([]);
+    mockClaimEmailForResend.mockResolvedValue(true);
   });
 
   it('refuses a bill mail that no longer has its PDF', async () => {
@@ -172,12 +173,15 @@ describe('resending an outgoing email from its row', () => {
     });
   });
 
-  it('does not send a queued mail the queue is sending at that moment', async () => {
-    mockClaimQueuedEmail.mockResolvedValue(false);
+  it.each(['queued', 'pending', 'error'])(
+    'does not send a mail (%s) somebody else is sending',
+    async (deliveryStatus) => {
+      mockClaimEmailForResend.mockResolvedValue(false);
 
-    const { status, sendEmail } = await resend({ deliveryStatus: 'queued' });
+      const { status, sendEmail } = await resend({ deliveryStatus });
 
-    expect(status).toBe(409);
-    expect(sendEmail).not.toHaveBeenCalled();
-  });
+      expect(status).toBe(409);
+      expect(sendEmail).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -13,7 +13,7 @@ interface ResendableEmailOption {
   id: string;
   to: string;
   subject: string;
-  deliveryStatus: 'pending' | 'success' | 'error' | null;
+  deliveryStatus: 'queued' | 'pending' | 'success' | 'error' | null;
   createdAt: string;
   smtpReceivedAt?: string | null;
   dsnReceivedAt?: string | null;
@@ -95,6 +95,11 @@ const translations = {
     fr: 'Échec du renvoi de l’e-mail.',
   } satisfies StaticTranslationString,
   deliveryStatus: {
+    queued: {
+      en: 'Queued',
+      de: 'In Warteschlange',
+      fr: "En file d'attente",
+    } satisfies StaticTranslationString,
     pending: {
       en: 'Pending',
       de: 'Ausstehend',

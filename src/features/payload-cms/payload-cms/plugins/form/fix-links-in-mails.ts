@@ -10,15 +10,11 @@ import { getFormFieldNames } from '@/features/payload-cms/payload-cms/plugins/fo
 import { isUploadedBySender } from '@/features/payload-cms/payload-cms/plugins/form/form-file-uploader';
 import { findEmailReferencedIds } from '@/features/payload-cms/payload-cms/plugins/form/hooks/extract-email-links';
 import { getMailDisplayValues } from '@/features/payload-cms/payload-cms/plugins/form/mail-display-values';
-import {
-  createFormEmailRecord,
-  sendFormEmail,
-} from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import { deliverFormEmails } from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import {
   type CustomAutoLinkNode,
   escapeHTML,
 } from '@/features/payload-cms/payload-cms/utils/html-utils';
-import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { phoneLinkHTMLConverters } from '@/features/payload-cms/payload-cms/utils/phone-link-html-converter';
 import type { GenericPage } from '@/features/payload-cms/payload-types';
 import { getVisitDayMailAnswers } from '@/features/visit-day/payload-cms/visit-day-mail-answers';
@@ -574,40 +570,7 @@ export const beforeEmailChangeHook: BeforeEmail = async (
     throw new Error('formSubmissionId is required to send emails but was not provided.');
   }
 
-  // 1. Write the outgoing-emails records before answering, so a send that is cut off later
-  // leaves a row the mail queue can send from.
-  const emailsWithIds: { email: FormattedEmail; outgoingEmailId: string | undefined }[] = [];
-  for (const email of finalEmails) {
-    try {
-      const outgoingEmailId = await createFormEmailRecord(payload, email, formSubmissionId);
-      emailsWithIds.push({ email, outgoingEmailId });
-    } catch (error: unknown) {
-      payload.logger.error({
-        'form_submission.id': formSubmissionId,
-        err: mailErrorForLog(error),
-        msg: 'Failed to create outgoing-email record synchronously',
-      });
-      // Queue the email for delivery anyway to avoid silent drop!
-      emailsWithIds.push({ email, outgoingEmailId: undefined });
-    }
-  }
-
-  // 2. Process the actual email sending and tracking updates in a sequential background task
-  // to prevent race conditions while instantly returning the confirmation response.
-  void (async (): Promise<void> => {
-    for (const item of emailsWithIds) {
-      try {
-        await sendFormEmail(payload, item.email, formSubmissionId, item.outgoingEmailId);
-      } catch (error: unknown) {
-        payload.logger.error({
-          'outgoing_email.id': item.outgoingEmailId,
-          'form_submission.id': formSubmissionId,
-          err: mailErrorForLog(error),
-          msg: 'Asynchronous sendFormEmail failed',
-        });
-      }
-    }
-  })();
+  await deliverFormEmails(payload, finalEmails, formSubmissionId);
 
   // Return empty array so the plugin doesn't send duplicate emails
   return [];
