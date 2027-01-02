@@ -212,9 +212,6 @@ const StoryOverviewScreen: React.FC<{ tab: Tab; locale: Locale }> = ({ tab, loca
 
   return (
     <div className="space-y-5">
-      <h1 className="font-heading text-heading text-[28px] leading-[1.15] font-extrabold">
-        {storyTexts.story[locale]}
-      </h1>
       <nav className={segmentedTrackClassName} aria-label={storyTexts.story[locale]}>
         {(['events', 'figures'] as const).map((value) => (
           <Link

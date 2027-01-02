@@ -11,7 +11,6 @@ import { photoContestErrorTexts } from '@/features/photo-contest/error-texts';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useImageLoad } from '@/hooks/use-image-load';
 import { useLogin } from '@/hooks/use-login';
-import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { isUnavailable, queryAvailability } from '@/utils/query-availability';
@@ -44,7 +43,6 @@ type ContestStatus = 'HIDDEN' | 'ACTIVE' | 'CLOSED_HIDDEN' | 'CLOSED';
 const AUTOSAVE_DELAY_MS = 600;
 
 const translations = {
-  eyebrow: APP_SCREEN_NAMES['photo-contest'],
   pointsLeftLabel: {
     de: 'Noch zu vergeben',
     en: 'Still to give',
@@ -347,7 +345,7 @@ interface PhotoContestViewProperties {
 export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initialContestSlug }) => {
   const trpc = useTRPC();
   const { locale: localeParameter } = useParams<{ locale: Locale }>();
-  const locale: Locale = localeParameter in translations.eyebrow ? localeParameter : 'de';
+  const locale: Locale = localeParameter in translations.pointsLeftLabel ? localeParameter : 'de';
   const t = useCallback(
     (key: TranslationKey, values?: Record<string, number | string>): string =>
       values === undefined
@@ -578,10 +576,7 @@ export const PhotoContestView: React.FC<PhotoContestViewProperties> = ({ initial
       {/* ---- Intro ---- */}
       {contest !== undefined && (
         <div className="border-line rounded-[14px] border bg-white p-4">
-          <span className="text-xs font-bold tracking-[0.08em] text-green-700 uppercase">
-            {t('eyebrow')}
-          </span>
-          <h1 className="font-heading text-heading mt-1 text-[28px] leading-[1.15] font-extrabold text-balance">
+          <h1 className="font-heading text-heading text-[28px] leading-[1.15] font-extrabold text-balance">
             {contest.title}
           </h1>
 
