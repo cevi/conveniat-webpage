@@ -1,3 +1,4 @@
+import { CACHE_NAMES, cacheNamesOfAllBuilds } from '@/features/service-worker/constants';
 import {
   PERSONAL_QUERY_CACHE_KEY,
   PUBLIC_QUERY_CACHE_PREFIX,
@@ -32,6 +33,20 @@ const removeUnusedProgramme = (): void => {
   }
 };
 
+/**
+ * Whether the service worker may still answer with saved pages of another build. Without a
+ * connection it does so after a release, until the worker of this build has taken over.
+ */
+const hasPagesOfAnotherBuild = async (): Promise<boolean> => {
+  try {
+    const names = await cacheNamesOfAllBuilds('PAGES');
+    return names.some((name) => name !== CACHE_NAMES.PAGES);
+  } catch {
+    // no Cache API, so no saved pages either
+    return false;
+  }
+};
+
 /** The stored texts: the personal record, and the public ones, one per query. */
 const readRecords = async (): Promise<{ personal: string | undefined; shared: string[] }> => {
   let personal: string | undefined;
@@ -55,6 +70,9 @@ const readRecords = async (): Promise<{ personal: string | undefined; shared: st
  * Keeps the query cache in IndexedDB. Each public query, see {@link isPublicQuery}, has a record
  * of its own that outlives a logout, an expired session and the age limit, and is written only when
  * it changed. Everything else shares the personal record, which `flushPersonalData` deletes.
+ *
+ * The pages of another build may know only the personal record, so it holds the public queries as
+ * well for as long as such pages are on the phone, see {@link hasPagesOfAnotherBuild}.
  */
 export const createQueryPersister = (): Persister => {
   /** What each public record holds, by the hash of its query. */
@@ -93,13 +111,16 @@ export const createQueryPersister = (): Persister => {
 
   const save = async (client: PersistedClient): Promise<void> => {
     const { queries } = client.clientState;
+    const isReadByAnotherBuild = await hasPagesOfAnotherBuild();
     await write(
       queries.filter((query) => isPublicQuery(query.queryKey) && hasChanged(query)),
       {
         ...client,
         clientState: {
           ...client.clientState,
-          queries: queries.filter((query) => !isPublicQuery(query.queryKey)),
+          queries: isReadByAnotherBuild
+            ? queries
+            : queries.filter((query) => !isPublicQuery(query.queryKey)),
         },
       },
     );
@@ -135,16 +156,18 @@ export const createQueryPersister = (): Persister => {
       const personal =
         records.personal === undefined ? undefined : deserializePersistedClient(records.personal);
       const personalQueries = personal?.clientState.queries ?? [];
-      // A personal record written by an older version also holds the public queries. They move
-      // now: an expired session may delete that record before anything is saved.
+      // A personal record written by another build may hold public queries, or newer answers to
+      // them. They move now: an expired session may delete that record before anything is saved.
       const moved = personalQueries.filter(
-        ({ queryKey, queryHash }) => isPublicQuery(queryKey) && !saved.has(queryHash),
+        ({ queryKey, queryHash, state }) =>
+          isPublicQuery(queryKey) &&
+          state.dataUpdatedAt > (saved.get(queryHash)?.dataUpdatedAt ?? -1),
       );
       if (moved.length > 0) await write(moved);
 
       const isExpired = Date.now() - (personal?.timestamp ?? 0) > PERSISTED_QUERY_CACHE_MAX_AGE;
       return toPersistedClient([
-        ...shared,
+        ...shared.filter(({ queryHash }) => !moved.some((query) => query.queryHash === queryHash)),
         ...moved,
         ...(isExpired ? [] : personalQueries.filter(({ queryKey }) => !isPublicQuery(queryKey))),
       ]);

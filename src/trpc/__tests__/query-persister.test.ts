@@ -1,6 +1,7 @@
 /**
  * @jest-environment jsdom
  */
+import { CACHE_NAMES } from '@/features/service-worker/constants';
 import { makeQueryClient } from '@/trpc/query-client';
 import {
   PERSISTER_THROTTLE_MS,
@@ -250,6 +251,52 @@ describe('the query cache on the phone', () => {
     it('keeps the programme of a record too old for the personal data', async () => {
       saveAsOneRecord(Date.now() - 8 * DAY);
       expect(await shown()).toEqual({ programme: blocks, chats: undefined });
+    });
+  });
+
+  describe('while pages of another build are on the phone', () => {
+    let cacheNames: string[];
+
+    beforeEach(() => {
+      cacheNames = ['pages-cache-another-build', CACHE_NAMES.PAGES];
+      Object.defineProperty(globalThis, 'caches', {
+        configurable: true,
+        value: { keys: () => Promise.resolve(cacheNames) },
+      });
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(globalThis, 'caches');
+    });
+
+    it('leaves the programme where those pages look for it, until they are gone', async () => {
+      saveAsOneRecord();
+      const { client, save } = await startApp();
+      await save();
+      expect(mockRecords.get(PERSONAL)).toContain('block-1');
+      expect(mockRecords.get(PROGRAMME)).toContain('block-1');
+
+      cacheNames = [CACHE_NAMES.PAGES];
+      client.setQueryData(CHATS_KEY, ['another chat']);
+      await save();
+      expect(mockRecords.get(PERSONAL)).not.toContain('block-1');
+      expect(await shown()).toEqual({ programme: blocks, chats: ['another chat'] });
+    });
+
+    it('takes over a newer programme such a page has loaded', async () => {
+      await usePhoneOnce();
+      jest.setSystemTime(Date.now() + DAY);
+      const client = makeQueryClient();
+      clients.push(client);
+      client.setQueryData(PROGRAMME_KEY, [{ id: 'block-3' }]);
+      const clientState = dehydrate(client, dehydrateOptions);
+      mockRecords.set(
+        PERSONAL,
+        serializePersistedClient({ timestamp: Date.now(), buster: '', clientState }),
+      );
+
+      expect(await shown()).toMatchObject({ programme: [{ id: 'block-3' }] });
+      expect(mockRecords.get(PROGRAMME)).toContain('block-3');
     });
   });
 
