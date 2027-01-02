@@ -7,7 +7,8 @@ import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, RefreshCw, WifiOff } from 'lucide-react';
 import type React from 'react';
 
-const offlineText: StaticTranslationString = {
+/** Why nobody can enrol without signal, in a workshop and in the enrol sheet of a shift. */
+export const enrolmentOfflineText: StaticTranslationString = {
   de: 'Du bist offline. Anmeldung nicht möglich.',
   en: 'You are offline. Enrollment unavailable.',
   fr: 'Vous êtes hors ligne. Inscription impossible.',
@@ -49,7 +50,7 @@ export const EnrolmentUnavailable: React.FC<{ isOffline: boolean; locale: Locale
     >
       <span className="flex items-center gap-2 text-[15px]">
         <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-        {isOffline ? offlineText[locale] : enrolmentStatusUnavailableText[locale]}
+        {isOffline ? enrolmentOfflineText[locale] : enrolmentStatusUnavailableText[locale]}
       </span>
       {!isOffline && (
         <Button variant="outlined" size="touch" onClick={retry} disabled={isRetrying}>
