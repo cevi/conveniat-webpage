@@ -421,6 +421,7 @@ const MapPolygonField: FieldClientComponent = ({ path }) => {
     const draw = drawReference.current;
 
     // Initial polygon load or recovery
+    // Without a saved area there is nothing to do: a new draw tool is ready to draw the first one.
     if (!initialSyncReference.current) {
       if (value && value.length >= 3) {
         // Ensure ring closure for valid GeoJSON Polygon
@@ -469,12 +470,6 @@ const MapPolygonField: FieldClientComponent = ({ path }) => {
           ],
           { padding: 40, duration: 0 },
         );
-      } else {
-        // If empty, ensure we are in draw mode
-        draw.deleteAll();
-        if (draw.getMode() !== 'draw_polygon') {
-          draw.changeMode('draw_polygon');
-        }
       }
       initialSyncReference.current = true;
     }
