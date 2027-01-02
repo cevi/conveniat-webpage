@@ -4452,6 +4452,7 @@ export interface AnnouncementChannel {
         | 'forum-zentrale'
         | 'helper-pool'
         | 'international-team'
+        | 'logistics-team'
       )[]
     | null;
   /**
@@ -4524,6 +4525,7 @@ export interface ForumTopic {
         | 'forum-zentrale'
         | 'helper-pool'
         | 'international-team'
+        | 'logistics-team'
       )[]
     | null;
   /**
@@ -5790,6 +5792,7 @@ export interface ConceptPage {
         | 'forum-zentrale'
         | 'helper-pool'
         | 'international-team'
+        | 'logistics-team'
       )[]
     | null;
   /**

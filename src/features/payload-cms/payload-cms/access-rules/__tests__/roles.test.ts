@@ -13,6 +13,7 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_EMERGENCY_CENTER: [113],
     CEVIDB_GROUP_HELPER_POOL: [112],
     CEVIDB_GROUP_INTERNATIONAL_TEAM: [114],
+    CEVIDB_GROUP_LOGISTICS_TEAM: [115],
     CEVIDB_GROUP_REGION_MANAGERS: [],
   },
 }));
@@ -59,6 +60,7 @@ const LVZ = 111;
 const HELPER_POOL = 112;
 const EMERGENCY_CENTER = 113;
 const INTERNATIONAL_TEAM = 114;
+const LOGISTICS_TEAM = 115;
 /** A camp participant: logged in through Cevi.DB, in no group that reaches the admin panel. */
 const PARTICIPANT = 4242;
 
@@ -113,6 +115,7 @@ describe('the roles of a Cevi.DB group', () => {
       { groupId: LVZ, roles: [Roles.LVZ] },
       { groupId: HELPER_POOL, roles: [Roles.HelperPool] },
       { groupId: INTERNATIONAL_TEAM, roles: [Roles.InternationalTeam] },
+      { groupId: LOGISTICS_TEAM, roles: [Roles.LogisticsTeam] },
     ]);
   });
 
@@ -152,6 +155,7 @@ describe('opening the admin panel', () => {
 
   it('stays closed to the Hof dashboard reviewers, the Ressort International, participants and anonymous requests', () => {
     expect(canOpenAdminPanel({ req: requestFor(INTERNATIONAL_TEAM) })).toBe(false);
+    expect(canOpenAdminPanel({ req: requestFor(LOGISTICS_TEAM) })).toBe(false);
     expect(canOpenAdminPanel({ req: requestFor(HOF_DASHBOARD_REVIEWER) })).toBe(false);
     expect(canOpenAdminPanel({ req: requestFor(PARTICIPANT) })).toBe(false);
     expect(canOpenAdminPanel({ req: anonymous })).toBe(false);
@@ -172,6 +176,7 @@ describe('isEditor', () => {
       LVZ,
       SAFETY_TEAM,
       INTERNATIONAL_TEAM,
+      LOGISTICS_TEAM,
       PARTICIPANT,
     ]) {
       expect(isEditor({ req: requestFor(groupId) })).toBe(false);

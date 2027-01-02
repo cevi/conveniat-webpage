@@ -4,12 +4,11 @@ import { SetHideHeader } from '@/components/header/hide-header-context';
 import { OfflineBanner } from '@/components/offline-banner';
 import { Button } from '@/components/ui/buttons/button';
 import { floatingButtonClassName } from '@/components/ui/buttons/floating-button';
-import { ShareLinkButton } from '@/components/ui/buttons/share-link-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
-import { environmentVariables } from '@/config/environment-variables';
 import { useScheduleEntries } from '@/context/schedule-entries-context';
 import type { CampScheduleEntry } from '@/features/payload-cms/payload-types';
+import { BlockShareButton } from '@/features/schedule/components/block-share-button';
 import { RelocationSheet } from '@/features/schedule/components/relocation-sheet';
 import { ScheduleDetailContent } from '@/features/schedule/components/schedule-detail-content';
 import { ScheduleDetailSkeleton } from '@/features/schedule/components/schedule-detail-skeleton';
@@ -398,13 +397,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
             onSave={handleSave}
             buttonClassName={floatingButtonClassName}
             before={
-              <ShareLinkButton
-                url={`${environmentVariables.NEXT_PUBLIC_APP_HOST_URL}/app/schedule?id=${entry.id}`}
-                title={entry.title}
-                locale={locale}
-                compact
-                className={floatingButtonClassName}
-              />
+              <BlockShareButton entry={entry} locale={locale} className={floatingButtonClassName} />
             }
           />
         </div>

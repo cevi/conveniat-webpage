@@ -28,6 +28,8 @@ group may hold several roles.
   the helpers who signed up for a Helfende Job or by availability
 - international team: the Ressort International, which reads and answers the concept pages shared
   with it at /konzepte and nothing more; it does not open the admin panel
+- logistics team: the Ressort Logistik, with the same rights as the international team on the
+  concept pages shared with it
 
 The office roles need admin mode, a fresh Cevi.DB login, for what they open in the app, and every
 role of the admin panel needs it for the admin panel, see `admin-mode-groups.ts`. The duties, the
@@ -62,6 +64,7 @@ export enum Roles {
   LVZ = 'forum-zentrale',
   HelperPool = 'helper-pool',
   InternationalTeam = 'international-team',
+  LogisticsTeam = 'logistics-team',
 }
 
 /** The setting that names the Cevi.DB groups of a role, so the access overview can point at it. */
@@ -79,6 +82,7 @@ export const ROLE_ENVIRONMENT_VARIABLES = {
   [Roles.LVZ]: 'CEVIDB_GROUP_LVZ',
   [Roles.HelperPool]: 'CEVIDB_GROUP_HELPER_POOL',
   [Roles.InternationalTeam]: 'CEVIDB_GROUP_INTERNATIONAL_TEAM',
+  [Roles.LogisticsTeam]: 'CEVIDB_GROUP_LOGISTICS_TEAM',
 } as const satisfies Record<Roles, keyof typeof environmentVariables>;
 
 /**

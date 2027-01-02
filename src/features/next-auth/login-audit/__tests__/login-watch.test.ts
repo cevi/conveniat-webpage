@@ -24,6 +24,7 @@ const mockEnvironment = {
   CEVIDB_GROUP_LVZ: [],
   CEVIDB_GROUP_HELPER_POOL: [],
   CEVIDB_GROUP_INTERNATIONAL_TEAM: [],
+  CEVIDB_GROUP_LOGISTICS_TEAM: [],
 };
 
 jest.mock('@/config/environment-variables', () => ({
