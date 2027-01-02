@@ -3222,7 +3222,7 @@ export interface TimelineCategory {
   createdAt: string;
 }
 /**
- * Represents a timeline that can be published on the website.
+ * A dated entry that the timeline of its categories shows on the website.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "timeline".

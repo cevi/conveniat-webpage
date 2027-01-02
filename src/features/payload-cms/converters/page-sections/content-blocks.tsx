@@ -195,9 +195,9 @@ export const RenderTimelineEntries: SectionRenderer<TimelineEntries> = async ({
       sectionOverrides={sectionOverrides}
       errorFallbackMessage={errorMessageForType(
         {
-          de: 'der Zeitstrahl-Eintrag',
-          en: 'timeline entry',
-          fr: "l'entrée de la chronologie",
+          de: 'der Zeitstrahl',
+          en: 'the timeline',
+          fr: 'la chronologie',
         },
         locale,
       )}
