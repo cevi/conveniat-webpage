@@ -1,7 +1,6 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { startRefreshingAccessGrants } from '@/features/payload-cms/payload-cms/access-rules/refresh-access-grants';
 import { deleteDatabase } from '@/features/payload-cms/payload-cms/initialization/deleting';
-import { ensureIndexes } from '@/features/payload-cms/payload-cms/initialization/ensure-indexes';
 import {
   isPayloadInitCompleted,
   markPayloadInitFailed,
@@ -209,13 +208,6 @@ export const onPayloadInit = async (payload: Payload): Promise<void> => {
         payload.logger.error({ err: error }, 'Refreshing the display names of the users failed');
       });
 
-      // Run in the background so index generation doesn't block the first request
-      void withSpan('payload.init.ensureIndexes', async () => {
-        await ensureIndexes(payload);
-      }).catch((error: unknown) => {
-        payload.logger.error({ err: error }, '[Index Manager] Index verification failed');
-      });
-
       setPayloadInitCompleted(true);
       return;
     }
@@ -274,13 +266,6 @@ export const onPayloadInit = async (payload: Payload): Promise<void> => {
       }).catch((error: unknown) => {
         payload.logger.error({ err: error }, '[Lock Manager] Seeding failed');
         return false;
-      });
-
-      // Run in the background so index generation doesn't block the first request
-      void withSpan('payload.init.ensureIndexes', async () => {
-        await ensureIndexes(payload);
-      }).catch((error: unknown) => {
-        payload.logger.error({ err: error }, '[Index Manager] Index verification failed');
       });
 
       // Done after a failed seed as well: the app runs on what is there, and no start seeds again

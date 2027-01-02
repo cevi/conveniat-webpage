@@ -1,3 +1,4 @@
+import { PUBLISHED_IN_LOCALE } from '@/features/payload-cms/payload-cms/utils/published-in-locale';
 import type {
   RawStoryChallenge,
   RawStoryEvent,
@@ -8,10 +9,7 @@ import type { Payload, Where } from 'payload';
 
 /** Published in the language of the query. Both, since a document in the making has only one. */
 export const PUBLISHED: Where = {
-  and: [
-    { _status: { equals: 'published' } },
-    { _localized_status: { equals: { published: true } } },
-  ],
+  and: [{ _status: { equals: 'published' } }, PUBLISHED_IN_LOCALE],
 };
 
 export interface RawStory {

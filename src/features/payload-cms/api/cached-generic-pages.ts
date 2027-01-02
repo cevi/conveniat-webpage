@@ -1,3 +1,4 @@
+import { PUBLISHED_IN_LOCALE } from '@/features/payload-cms/payload-cms/utils/published-in-locale';
 import type { GenericPage } from '@/features/payload-cms/payload-types';
 import {
   PUBLISHED_SLUG_FIELDS,
@@ -37,7 +38,7 @@ const fetchGenericPageBySlug = async (
         and: [
           { 'seo.urlSlug': { equals: slug } },
           // we only resolve published pages unless in preview mode
-          ...(draft ? [] : [{ _localized_status: { equals: { published: true } } }]),
+          ...(draft ? [] : [PUBLISHED_IN_LOCALE]),
         ],
       },
       // Select only fields needed for frontend rendering.
@@ -124,10 +125,7 @@ const fetchGenericPageExistsBySlug = async (
       fallbackLocale: false,
       draft: draft,
       where: {
-        and: [
-          { 'seo.urlSlug': { equals: slug } },
-          ...(draft ? [] : [{ _localized_status: { equals: { published: true } } }]),
-        ],
+        and: [{ 'seo.urlSlug': { equals: slug } }, ...(draft ? [] : [PUBLISHED_IN_LOCALE])],
       },
       select: {
         content: {
@@ -307,7 +305,7 @@ const findPublishedPageIdsBySlug = async (
             { 'seo.urlSlugHistory.slug': { equals: slug } },
           ],
         },
-        { _localized_status: { equals: { published: true } } },
+        PUBLISHED_IN_LOCALE,
       ],
     },
     select: { internalPageName: true },
@@ -343,10 +341,7 @@ const fetchGenericPageBySlugHistory = async (
       where: draft
         ? { id: { in: publishedIds } }
         : {
-            and: [
-              { 'seo.urlSlugHistory.slug': { equals: slug } },
-              { _localized_status: { equals: { published: true } } },
-            ],
+            and: [{ 'seo.urlSlugHistory.slug': { equals: slug } }, PUBLISHED_IN_LOCALE],
           },
       select: {
         _localized_status: true,
@@ -412,10 +407,7 @@ export const getGenericPageMetadataBySlugCached = async (
       fallbackLocale: false,
       draft: false,
       where: {
-        and: [
-          { 'seo.urlSlug': { equals: slug } },
-          { _localized_status: { equals: { published: true } } },
-        ],
+        and: [{ 'seo.urlSlug': { equals: slug } }, PUBLISHED_IN_LOCALE],
       },
       select: {
         seo: true,

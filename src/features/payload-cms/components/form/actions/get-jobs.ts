@@ -1,4 +1,5 @@
 'use server';
+import { PUBLISHED_IN_LOCALE } from '@/features/payload-cms/payload-cms/utils/published-in-locale';
 import type { HelperJob } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
 import config from '@payload-config';
@@ -34,7 +35,7 @@ export const getJobs = async (
     dateRangeCategory: {
       equals: dateRangeCategory,
     },
-    _localized_status: { equals: { published: true } },
+    ...PUBLISHED_IN_LOCALE,
   };
 
   if (typeof category === 'string' && category !== 'all') {
