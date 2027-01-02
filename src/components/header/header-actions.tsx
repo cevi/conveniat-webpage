@@ -72,6 +72,10 @@ export const AppHeaderTitle: React.FC<{
         'pointer-events-none absolute top-0 right-2 left-[60px] z-[105] flex h-[60px] items-center gap-2',
         !inAppDesign && 'right-[56px] left-[112px] xl:right-2',
         hiddenOnDesktop && 'xl:hidden',
+        // In the app the row holds the menu button next to this title, see `TopNavHeader`: below
+        // xl the title joins that row instead of floating over it, so the space to the icon is a
+        // gap in the row and not a fixed offset that the icon's rem padding outgrows.
+        inlineOnDesktop && 'max-xl:static max-xl:min-w-0 max-xl:flex-1',
         inlineOnDesktop && 'xl:pointer-events-auto xl:static xl:ml-3 xl:h-10 xl:shrink-0 xl:gap-1',
       )}
     >
