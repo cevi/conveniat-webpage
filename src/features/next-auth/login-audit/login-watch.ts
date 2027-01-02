@@ -15,7 +15,6 @@ import {
   unknownPlaceText,
 } from '@/features/next-auth/login-audit/login-notification-texts';
 import type { LoginOrigin } from '@/features/next-auth/login-audit/login-origin';
-import { networkOf } from '@/features/next-auth/login-audit/login-origin';
 import {
   LOGIN_REPORT_PATH,
   createLoginReportToken,
@@ -26,6 +25,7 @@ import {
   getRoleGroupIds,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { LoginDetails } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { networkOf } from '@/features/payload-cms/payload-cms/audit-log/request-origin';
 import { sendTrackedEmail } from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
 import prisma from '@/lib/db/prisma';
 import { redis } from '@/lib/db/redis';

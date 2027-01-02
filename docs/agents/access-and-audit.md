@@ -43,7 +43,12 @@ as one that must not get in.
 ## Audit log
 
 Who changed a right, opened or exported billing data, opened a private chat, or saved something in
-the admin panel is in the audit log, `payload-cms/audit-log`, read at `/admin/audit-log`.
+the admin panel is in the audit log, `payload-cms/audit-log`, read at `/admin/audit-log`. Every
+entry holds the time in UTC, the person and the roles they had then, the way in (`admin`, `mcp`,
+`login`), the trace id of the request, and the outcome, `done` or `failed`. Where the request came
+from is kept like for a login, see "Logins and sessions": the entry holds the network of the
+address and the browser in `details.origin`, and the full address goes to `AuditAddress` for 90
+days. Pass the request's headers to `auditActorOf`, or an `origin` of your own.
 `auditLogPlugin` covers every collection and global, so a new one needs nothing. What goes around
 Payload's own operations does: an endpoint that hands out billing data goes through
 `auditedBillingEndpoints`, and a change of rights through `withAuditEvent`, which writes the entry
@@ -57,8 +62,26 @@ with the messages: nothing else, the live stream included, may hand a private ch
 entry holds ids and the names of fields, never a value, an address or a search text; the
 explanation typed for a private chat is the one free text. A feature flag gets an entry each time it is
 switched, `switched-on` or `switched-off` as its page shows it; a switch works while the log does not,
-because it is there for emergencies. The table refuses updates, and deletes
-before two years; a new kind of entry is a new literal in `audit-events.ts`, not a migration.
+because it is there for emergencies. A new kind of entry is a new literal in `audit-events.ts`, not
+a migration.
+
+Every entry also goes to Loki as a log line of `audit-log.event` at `info`, whatever `LOG_LEVEL`
+says, with the same ids and the full address but without the typed explanation; it carries the
+trace id like every log line. Loki keeps it for less than 90 days. After a breach, find the
+attacker's entries by person or time on the page, or in Loki: datasource `loki-conveniat27-prod`,
+filter `| logger_name="audit-log.event"`, the address is `client_address`. A trace id leads to the
+request in Tempo, which keeps a quarter of them for seven days, and the time and address to the
+access log of Traefik.
+
+### Protecting the audit log
+
+The table refuses updates, and deletes before two years, by a trigger. It belongs to the role
+`audit_log_owner`, which nobody logs in as; the app writes through the role `audit_log_writer`,
+which may insert and select and call `audit_event_delete_expired`, the one way to delete. Only the
+owner of a table may turn off or drop its trigger. A superuser may do anything, so the app must
+connect as a role of its own that is no superuser and no member of `audit_log_owner`, and a
+migration that changes `AuditEvent` has to run as a superuser. `AuditAddress` stays the app's,
+because its rows go after 90 days.
 
 ## Logins and sessions
 
@@ -74,8 +97,8 @@ counts the rest. Entries about a login are the one place the log keeps something
 beyond ids: the network of the IP address (`networkOf`: IPv4 `/24`, IPv6 `/48`), its country and
 the city when the GeoIP file has one, the `User-Agent` header (cut to 512 characters) and the
 families of browser and system read from it, never a token or a cookie. They are personal data
-and go with the log after two years. The full address sits in its own table, `LoginAddress`, for
-90 days (`LOGIN_ADDRESS_DAYS`, as long as GitHub's security log shows it), and the nightly cleanup
+and go with the log after two years. The full address sits in its own table, `AuditAddress`, for
+90 days (`AUDIT_ADDRESS_DAYS`, as long as GitHub's security log shows it), and the nightly cleanup
 of the audit log deletes it: the audit log refuses updates, so it cannot hold a value that has to
 go earlier. The admin panel shows the full address while it is there, the network after. Whether a
 device is new is decided on the families and the country, so a browser update or a new address

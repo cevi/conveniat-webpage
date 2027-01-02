@@ -10,7 +10,7 @@ jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {
     auditEvent: { create: (input: unknown): unknown => mockCreate(input) },
-    loginAddress: { create: (input: unknown): unknown => mockAddress(input) },
+    auditAddress: { createMany: (input: unknown): unknown => mockAddress(input) },
   },
 }));
 jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
@@ -81,8 +81,9 @@ describe('recordFailedLogin', () => {
         },
       }) as unknown,
     });
+    const written = mockCreate.mock.lastCall?.[0] as { data: { id: string } };
     expect(mockAddress).toHaveBeenLastCalledWith({
-      data: { auditEventId: 'id', ip: '198.51.100.7' },
+      data: [{ auditEventId: written.data.id, ip: '198.51.100.7' }],
     });
   });
 

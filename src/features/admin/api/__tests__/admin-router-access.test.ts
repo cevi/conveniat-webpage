@@ -715,6 +715,8 @@ describe('opening a private chat', () => {
     expect(mockAuditCreate).toHaveBeenCalledTimes(1);
     expect(mockAuditCreate).toHaveBeenCalledWith({
       data: {
+        id: expect.any(String) as string,
+        createdAt: expect.any(Date) as Date,
         actorId: 'admin-1',
         actorName: 'Carla Admin',
         actorRoles: ['full-admin'],

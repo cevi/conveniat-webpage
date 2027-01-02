@@ -21,6 +21,7 @@ jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {
     auditEvent: { create: (...input: unknown[]): unknown => create(...input) as unknown },
+    auditAddress: { createMany: (): Promise<{ count: number }> => Promise.resolve({ count: 1 }) },
   },
 }));
 const setInRedis = jest.fn();
@@ -28,7 +29,7 @@ jest.mock('@/lib/db/redis', () => ({
   redis: { set: (...input: unknown[]): unknown => setInRedis(...input) as unknown },
 }));
 jest.mock('@/utils/server-logger', () => ({
-  createLogger: (): object => ({ error: jest.fn() }),
+  createLogger: (): object => ({ error: jest.fn(), info: jest.fn() }),
 }));
 
 import { auditLogPlugin } from '@/features/payload-cms/payload-cms/audit-log/audit-log-plugin';
@@ -116,8 +117,15 @@ const switchFlags = (saved: object, previous: object): Promise<void> =>
     req: editor,
   });
 
+/** What the audit log was given, without the id and the time. */
 const entries = (): Record<string, unknown>[] =>
-  create.mock.calls.map(([{ data }]: [{ data: Record<string, unknown> }]) => data);
+  create.mock.calls
+    .map(([{ data }]: [{ data: Record<string, unknown> }]) => data)
+    .map((entry) =>
+      Object.fromEntries(
+        Object.entries(entry).filter(([key]) => !['id', 'createdAt'].includes(key)),
+      ),
+    );
 
 beforeAll(async () => {
   await auditLogPlugin({
