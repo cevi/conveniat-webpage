@@ -64,6 +64,20 @@ describe('/go/[[...slugs]] route', () => {
     expect(mockPayload.find).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['schedule', '?id=6650f1'],
+    ['helper-portal', '?id=6650f1'],
+    ['story', '?event=6650f1'],
+    ['map', '?locationId=6650f1&locate=1'],
+    ['map', '?position=47.1%2C8.5'],
+  ])('opens in /app/%s what %s names', async (screen, query) => {
+    const response = await GET(new Request(`https://con27.ch/go/app/${screen}${query}`), {
+      params: Promise.resolve({ slugs: ['app', screen] }),
+    });
+
+    expect(response.headers.get('Location')).toBe(`https://conveniat27.ch/app/${screen}${query}`);
+  });
+
   it('resolves a custom target to the address the editor entered', async () => {
     mockPayload.find.mockResolvedValue({
       docs: [{ urlSlug: 'agbs', to: { type: 'custom', url: 'https://example.org/agbs' } }],
