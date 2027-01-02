@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.88.0](https://github.com/cevi/conveniat-webpage/compare/v1.87.0...v1.88.0) (2027-01-02)
+
+
+### Features
+
+* **onboarding:** Home reminds people to turn on push until it is on ([7a4cec7](https://github.com/cevi/conveniat-webpage/commit/7a4cec77c74a0c597ac71817d4007e1a9edf41e2))
+
+
+### Bug Fixes
+
+* **admin:** the timeline block is no longer called "Timeline Entry" ([82b730b](https://github.com/cevi/conveniat-webpage/commit/82b730b4053919eb344eea0b188af1385d1692fd)), refs [#630](https://github.com/cevi/conveniat-webpage/issues/630)
+* **admin:** the timeline element of an accordion is called Zeitstrahl-Element ([8d36672](https://github.com/cevi/conveniat-webpage/commit/8d36672cb0e558e422dd1bf8fdb87e7970459a6f))
+* **app:** a refused request shows its message at once ([03fcb56](https://github.com/cevi/conveniat-webpage/commit/03fcb560f02b2cf1f92267c2e39c26e0744c1a4d)), refs [#2183](https://github.com/cevi/conveniat-webpage/issues/2183)
+* **app:** an expired session is noticed on the first refused call ([7e4d58e](https://github.com/cevi/conveniat-webpage/commit/7e4d58effc667ebf351a28fd9ba41341dd20cab6))
+* **cache:** a flush still counts when the clock of its process runs behind ([8fe122e](https://github.com/cevi/conveniat-webpage/commit/8fe122e87143a1f0f12d18c951510d0b003a3a05))
+* **chat:** a failed request no longer keeps the changes it made before the error ([5fd5706](https://github.com/cevi/conveniat-webpage/commit/5fd570668bdc686a1581b5545d6034eb9284ee3d)), refs [#3457](https://github.com/cevi/conveniat-webpage/issues/3457)
+* **cms:** the published filter no longer compares the whole status object ([9112728](https://github.com/cevi/conveniat-webpage/commit/9112728dd839f27629958881ec40837faa219ef7)), refs [#2149](https://github.com/cevi/conveniat-webpage/issues/2149)
+* **cms:** the server starts again when MongoDB keeps a profile of its queries ([893bf18](https://github.com/cevi/conveniat-webpage/commit/893bf18da27ee9617981ece63edca9795f960e21))
+* **redis:** the page cache can no longer fill the Redis of sessions and locks ([53929bb](https://github.com/cevi/conveniat-webpage/commit/53929bb7bfd8fd5385ff73328fcbaefc1c122cee))
+* **website:** call-to-action buttons are plain links ([ddb3ebe](https://github.com/cevi/conveniat-webpage/commit/ddb3ebe1844ad0d7c67c8cb6705a83ebb94cdeec)), refs [#2203](https://github.com/cevi/conveniat-webpage/issues/2203)
+
 ## [1.87.0](https://github.com/cevi/conveniat-webpage/compare/v1.86.0...v1.87.0) (2027-01-02)
 
 
