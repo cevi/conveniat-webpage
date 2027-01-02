@@ -1,4 +1,5 @@
 import { BaseCacheHandler } from '@/cache-handlers/handlers/base';
+import { now } from '@/cache-handlers/telemetry';
 import type { CacheEntry } from '@/cache-handlers/types';
 import { defineCounter } from '@/lib/telemetry/metrics';
 import { createLogger } from '@/utils/server-logger';
@@ -26,6 +27,24 @@ const FLUSHED_AT_PREFIX = 'flushed-at:';
  * the id of the build, so after a release nothing reads the entries of the one before.
  */
 const MAX_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+/**
+ * How long after a flush a render may still come out with the old content. Its own start does not
+ * tell: it can join the render of a nested entry that another request started before the flush, a
+ * page shell is stamped when it is stored and not when its render started, and the clocks of two
+ * replicas differ by some milliseconds. So whatever was rendered this soon after a flush is rendered
+ * once more when the time is over. It has to be longer than a render takes.
+ */
+export const SETTLE_MS = 10_000;
+
+/**
+ * The time up to which a render counts as stale, in milliseconds.
+ *
+ * @param flushedAt When the tag was flushed.
+ * @param at The current time.
+ */
+export const staleUntil = (flushedAt: number, at: number): number =>
+  at >= flushedAt + SETTLE_MS ? flushedAt + SETTLE_MS : flushedAt;
 
 /**
  * How long a command may take before ioredis rejects it. `connectTimeout` and
@@ -69,12 +88,12 @@ const createClient = (url: string, lazyConnect: boolean): Redis => {
 
   redis.on('error', (error: { code: string }) => {
     if (error.code === 'EAI_AGAIN') return;
-    const now = Math.round(performance.timeOrigin + performance.now());
-    if (now - lastErrorLoggedAt < ERROR_LOG_INTERVAL_MS) {
+    const at = Math.round(now());
+    if (at - lastErrorLoggedAt < ERROR_LOG_INTERVAL_MS) {
       logger.debug('Connection error', { error });
       return;
     }
-    lastErrorLoggedAt = now;
+    lastErrorLoggedAt = at;
     logger.error('Connection error', { error });
   });
   return redis;
@@ -114,8 +133,19 @@ export class RedisCache extends BaseCacheHandler {
     if (!data) return;
 
     const entry = this.deserialize(data);
-    if (!entry || (await this.wasFlushedAfterRender(entry.metadata))) return;
-    return entry;
+    if (!entry) return;
+    const flushedAt = await this.lastFlushOf(entry.metadata);
+    if (flushedAt === undefined || entry.metadata.timestamp > staleUntil(flushedAt, now())) {
+      return entry;
+    }
+    if (entry.metadata.timestamp > flushedAt) {
+      // Next.js serves it and renders it again in the background.
+      return { ...entry, metadata: { ...entry.metadata, revalidate: -1 } };
+    }
+    logger.debug('Discarding an entry rendered before a flush of its tags', {
+      'cache.tags': entry.metadata.tags.join(', '),
+    });
+    return;
   }
 
   async set(key: string, value: Buffer, metadata: CacheEntry): Promise<void> {
@@ -142,7 +172,8 @@ export class RedisCache extends BaseCacheHandler {
   async invalidateTags(tags: string[]): Promise<void> {
     if (tags.length === 0) return;
     logger.info('Invalidating tags', { 'cache.tags': tags.join(', ') });
-    const flushedAt = Date.now();
+    // The clock Next.js stamps the entries with.
+    const flushedAt = Math.ceil(now());
     try {
       await this.flushTimes.mset(
         Object.fromEntries(tags.map((tag) => [`${FLUSHED_AT_PREFIX}${tag}`, flushedAt])),
@@ -154,23 +185,17 @@ export class RedisCache extends BaseCacheHandler {
   }
 
   /**
-   * Whether one of the entry's tags was flushed after its render started.
-   *
-   * Next.js stamps every entry with the time its render started. So an entry is also refused when
-   * its render read the old data before the flush and finished after it.
+   * When one of the entry's tags was last flushed. Next.js stamps every entry with the time its
+   * render started, so an entry older than that may hold the old content, even one whose render
+   * finished after the flush.
    */
-  private async wasFlushedAfterRender(metadata: CacheEntry): Promise<boolean> {
+  private async lastFlushOf(metadata: CacheEntry): Promise<number | undefined> {
     // `deserialize` does not validate the metadata.
     const tags = Array.isArray(metadata.tags) ? metadata.tags : [];
-    if (tags.length === 0 || typeof metadata.timestamp !== 'number') return false;
+    if (tags.length === 0 || typeof metadata.timestamp !== 'number') return undefined;
 
-    const flushedAt = await readFlushedAt(this.flushTimes, tags);
-    const isStale = flushedAt.some((value) => value !== undefined && value >= metadata.timestamp);
-    if (isStale) {
-      logger.debug('Discarding an entry rendered before a flush of its tags', {
-        'cache.tags': tags.join(', '),
-      });
-    }
-    return isStale;
+    const flushTimes = await readFlushedAt(this.flushTimes, tags);
+    const flushedAt = flushTimes.filter((value) => value !== undefined);
+    return flushedAt.length === 0 ? undefined : Math.max(...flushedAt);
   }
 }

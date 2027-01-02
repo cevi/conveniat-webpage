@@ -1,4 +1,6 @@
+import { SETTLE_MS } from '@/cache-handlers/handlers/redis';
 import { Orchestrator } from '@/cache-handlers/orchestrator';
+import { now } from '@/cache-handlers/telemetry';
 import type { CacheEntry } from '@/cache-handlers/types';
 import { metrics, trace } from '@opentelemetry/api';
 import { PrometheusExporter, PrometheusSerializer } from '@opentelemetry/exporter-prometheus';
@@ -102,7 +104,7 @@ describe('Orchestrator', () => {
     const cache = new Orchestrator();
     await cache.updateTags([TAG]);
 
-    const render = startRender(Date.now() + 1);
+    const render = startRender(now() + 1);
     const written = cache.set(KEY, render.entry);
     render.finish('after the edit');
     await written;
@@ -118,6 +120,32 @@ describe('Orchestrator', () => {
     await written;
 
     expect(await readBody(await cache.get(KEY))).toBe('untouched');
+  });
+
+  it('renders an entry from right after a flush once more when the time is over', async () => {
+    const clock = jest.spyOn(performance, 'now');
+    const setTime = (at: number): void => void clock.mockReturnValue(at - performance.timeOrigin);
+    try {
+      const flushedAt = Date.now();
+      setTime(flushedAt);
+      const cache = new Orchestrator();
+      await cache.updateTags([TAG]);
+      await writeEntry(cache, KEY, flushedAt + 100);
+
+      setTime(flushedAt + SETTLE_MS - 1);
+      expect(await cache.get(KEY)).toMatchObject({ revalidate: 3600 });
+
+      // Next.js serves an entry past `revalidate` and renders it again in the background.
+      setTime(flushedAt + SETTLE_MS);
+      const settled = await cache.get(KEY);
+      expect(settled?.revalidate).toBe(-1);
+      expect(await readBody(settled)).toBe('body');
+
+      await writeEntry(cache, KEY, flushedAt + SETTLE_MS + 1);
+      expect(await cache.get(KEY)).toMatchObject({ revalidate: 3600 });
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
 
