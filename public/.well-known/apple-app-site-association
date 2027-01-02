@@ -7,9 +7,9 @@
         ],
         "components": [
           {
-            "/": "/api/auth/*",
+            "/": "/api/*",
             "exclude": true,
-            "comment": "Logins complete in the browser that started them"
+            "comment": "Logins complete in the browser that started them, and files open there"
           },
           {
             "/": "/*"
@@ -22,9 +22,9 @@
         ],
         "components": [
           {
-            "/": "/api/auth/*",
+            "/": "/api/*",
             "exclude": true,
-            "comment": "Logins complete in the browser that started them"
+            "comment": "Logins complete in the browser that started them, and files open there"
           },
           {
             "/": "/*"
