@@ -41,6 +41,29 @@ const quartier = {
   polygonCoordinates: [{ longitude: 8.3, latitude: 46.5 }],
 };
 
+interface PlaceQuery {
+  collection: string;
+  where?: { annotationType?: { equals: string }; hiddenOnDefaultMap?: { not_equals: boolean } };
+  limit?: number;
+}
+
+/** Answers with the places the query asks for, as the database does. */
+const answerWith =
+  (
+    places: { title?: string | undefined; annotationType: string; hiddenOnDefaultMap?: boolean }[],
+  ) =>
+  ({ collection, where, limit }: PlaceQuery): Promise<{ docs: unknown[] }> => {
+    if (collection !== 'camp-map-annotations') return Promise.resolve({ docs: [] });
+    const type = where?.annotationType?.equals;
+    const hidden = where?.hiddenOnDefaultMap?.not_equals;
+    const matching = places.filter(
+      (place) =>
+        (type === undefined || place.annotationType === type) &&
+        (hidden === undefined || (place.hiddenOnDefaultMap ?? false) !== hidden),
+    );
+    return Promise.resolve({ docs: matching.slice(0, limit) });
+  };
+
 const guest = createCallerFactory(mapRouter)({
   user: undefined,
   prisma: {},
@@ -49,9 +72,7 @@ const guest = createCallerFactory(mapRouter)({
 
 describe('the camp map for a guest who skipped the login', () => {
   beforeEach(() => {
-    const find = jest.fn(({ collection }: { collection: string }) =>
-      Promise.resolve({ docs: collection === 'camp-map-annotations' ? [kiosk, quartier] : [] }),
-    );
+    const find = jest.fn(answerWith([kiosk, quartier]));
     jest
       .mocked(getPayload)
       .mockResolvedValue({ find } as unknown as Awaited<ReturnType<typeof getPayload>>);
@@ -71,18 +92,33 @@ describe('the camp map for a guest who skipped the login', () => {
   });
 });
 
+describe("the areas around a schedule entry's place", () => {
+  it('holds every visible area, however many markers and hidden areas the camp has', async () => {
+    const markers = Array.from({ length: 150 }, (_, index) => ({
+      ...kiosk,
+      id: `marker-${index}`,
+    }));
+    const hidden = { ...quartier, id: 'hidden', title: 'Versteckt', hiddenOnDefaultMap: true };
+    const find = jest.fn(answerWith([...markers, hidden, quartier]));
+    jest
+      .mocked(getPayload)
+      .mockResolvedValue({ find } as unknown as Awaited<ReturnType<typeof getPayload>>);
+
+    const { polygons } = await guest.getAnnotations({ locale: 'de' });
+
+    expect(polygons.map((polygon) => polygon.title)).toEqual(['Quartier 1']);
+  });
+});
+
 describe('the camp map in French', () => {
   beforeEach(() => {
     // Payload answers in German unless it is asked for another locale
-    const find = jest.fn(({ collection, locale }: { collection: string; locale?: string }) => {
-      if (collection !== 'camp-map-annotations') return Promise.resolve({ docs: [] });
-      const french = locale === 'fr';
-      return Promise.resolve({
-        docs: [
-          { ...kiosk, title: french ? 'Kiosque' : 'Kiosk' },
-          { ...quartier, title: french ? 'Quartier des tentes' : 'Zeltquartier' },
-        ],
-      });
+    const find = jest.fn((query: PlaceQuery & { locale?: string }) => {
+      const french = query.locale === 'fr';
+      return answerWith([
+        { ...kiosk, title: french ? 'Kiosque' : 'Kiosk' },
+        { ...quartier, title: french ? 'Quartier des tentes' : 'Zeltquartier' },
+      ])(query);
     });
     jest
       .mocked(getPayload)
@@ -109,26 +145,13 @@ describe('the camp map in French, where nobody has translated a place yet', () =
   beforeEach(() => {
     // what Payload does with `localization.fallback` off: a missing translation stays empty
     // unless the call names a fallback locale
-    const find = jest.fn(
-      ({
-        collection,
-        locale,
-        fallbackLocale,
-      }: {
-        collection: string;
-        locale?: string;
-        fallbackLocale?: string;
-      }) => {
-        if (collection !== 'camp-map-annotations') return Promise.resolve({ docs: [] });
-        const untranslated = locale === 'fr' && fallbackLocale !== 'de';
-        return Promise.resolve({
-          docs: [
-            { ...kiosk, title: untranslated ? undefined : 'Kiosk' },
-            { ...quartier, title: untranslated ? undefined : 'Zeltquartier' },
-          ],
-        });
-      },
-    );
+    const find = jest.fn((query: PlaceQuery & { locale?: string; fallbackLocale?: string }) => {
+      const untranslated = query.locale === 'fr' && query.fallbackLocale !== 'de';
+      return answerWith([
+        { ...kiosk, title: untranslated ? undefined : 'Kiosk' },
+        { ...quartier, title: untranslated ? undefined : 'Zeltquartier' },
+      ])(query);
+    });
     jest
       .mocked(getPayload)
       .mockResolvedValue({ find } as unknown as Awaited<ReturnType<typeof getPayload>>);
