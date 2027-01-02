@@ -13,8 +13,12 @@ import Cookies from 'js-cookie';
 let isOnline = true;
 let authStatus = 'authenticated';
 let isFailing = false;
+let userId = 'anna';
 
 jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => authStatus }));
+jest.mock('next-auth/react', () => ({
+  useSession: (): unknown => ({ data: { user: { uuid: userId } } }),
+}));
 jest.mock('@/hooks/use-online-status', () => ({ useOnlineStatus: (): boolean => isOnline }));
 jest.mock(
   '@/trpc/client',
@@ -53,6 +57,7 @@ describe('useAccountLanguage', () => {
     isOnline = true;
     authStatus = 'authenticated';
     isFailing = false;
+    userId = 'anna';
     Cookies.remove(Cookie.LOCALE_COOKIE);
     clearPersonalPreferences({ isLogout: true });
     server = createTestTrpc({
@@ -125,6 +130,20 @@ describe('useAccountLanguage', () => {
     await openApp();
 
     expect(sent()).toEqual([{ locale: 'fr', isChosen: false }]);
+  });
+
+  it('offers the language to the next person after an expired session as well', async () => {
+    rememberLanguageChoice('fr');
+    await openAndCloseApp();
+    clearPersonalPreferences({ isLogout: false });
+    userId = 'ben';
+    await openAndCloseApp();
+    await openApp();
+
+    expect(sent()).toEqual([
+      { locale: 'fr', isChosen: true },
+      { locale: 'fr', isChosen: false },
+    ]);
   });
 
   it('sends nothing while the device has no language, or one the app does not serve', async () => {

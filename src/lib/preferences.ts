@@ -121,6 +121,15 @@ const preferences = {
     scope: 'account',
   }),
   /**
+   * The id of the person `saved` is about, '' while nobody. Somebody else can log in after an
+   * expired session, which keeps the answers, and their account may still have no language.
+   */
+  'account-language-saved-for': definePreference({
+    schema: z.string(),
+    fallback: '',
+    scope: 'account',
+  }),
+  /**
    * When the server sent the programme kept in `scheduleEntriesCollection`, in milliseconds
    * since the epoch, 0 while that is not known. Stays on logout, as the copy does.
    */
