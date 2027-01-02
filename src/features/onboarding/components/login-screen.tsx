@@ -8,9 +8,9 @@ import type React from 'react';
 import { useState } from 'react';
 
 const loginText: StaticTranslationString = {
-  en: 'Some app functionality require authentication, please log in.',
-  de: 'Einige Funktionen der App erfordern eine Authentifizierung, bitte melde dich an.',
-  fr: 'Certaines fonctions de l’app demandent une authentification, connecte-toi s’il te plaît.',
+  en: 'In an emergency the app only warns you if you are logged in. Some other features need a login too.',
+  de: 'Im Notfall warnt dich die App nur, wenn du angemeldet bist. Auch einige andere Funktionen brauchen eine Anmeldung.',
+  fr: 'En cas d’urgence, l’app ne t’alerte que si tu es connecté·e. D’autres fonctions demandent aussi une connexion.',
 };
 
 const loginButtonText: StaticTranslationString = {
