@@ -9,6 +9,7 @@ export const CONCEPT_PAGE_NAMES = {
   programm: { de: 'Programm', en: 'Programme', fr: 'Programme' },
   sicherheit: { de: 'Sicherheit', en: 'Safety', fr: 'Sécurité' },
   story: { de: 'Story', en: 'Story', fr: 'Histoire' },
+  zugriffsrechte: { de: 'Zugriffsrechte', en: 'Access rights', fr: 'Droits d’accès' },
 } satisfies Record<string, StaticTranslationString>;
 
 export type ConceptPageSlug = keyof typeof CONCEPT_PAGE_NAMES;
