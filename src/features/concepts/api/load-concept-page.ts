@@ -6,7 +6,8 @@ import { loadEntriesAt, loadPageAt } from '@/features/concepts/api/concept-histo
 import { loadPictureDimensions } from '@/features/concepts/api/concept-pictures';
 import { isUndoable, mayChangeText } from '@/features/concepts/api/concept-text';
 import { isSameOutline, outlineOf, topicText } from '@/features/concepts/api/concept-text-changes';
-import type { ConceptAccess } from '@/features/concepts/api/concept-viewer';
+import { loadConceptVariants } from '@/features/concepts/api/concept-variants';
+import type { ConceptAccess, ConceptUser } from '@/features/concepts/api/concept-viewer';
 import type {
   ConceptPageData,
   ConceptText,
@@ -63,12 +64,16 @@ export const loadConceptText = async (
 export const loadConceptPage = async (
   payload: BasePayload,
   access: ConceptAccess,
-  { isPreview }: { isPreview: boolean },
+  { user, isPreview }: { user: ConceptUser | undefined; isPreview: boolean },
 ): Promise<ConceptPageData> => {
   const { page, viewer } = access;
-  const feedback = await loadConceptFeedback(payload, page, viewer);
+  const [feedback, variants] = await Promise.all([
+    loadConceptFeedback(payload, page, viewer),
+    loadConceptVariants(payload, page, { user, isPreview }),
+  ]);
   return {
     slug: page.slug,
+    variants,
     isReadOnly: isPreview,
     locale: CONCEPT_LOCALE,
     viewer: toPageViewer(viewer),

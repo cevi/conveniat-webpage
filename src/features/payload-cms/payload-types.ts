@@ -5798,6 +5798,14 @@ export interface ConceptPage {
       )[]
     | null;
   /**
+   * Both pages get a switch at the top. Each keeps its own text, questions and answers, and only those who may see both see the switch.
+   */
+  variantOf?: (string | null) | ConceptPage;
+  /**
+   * A few words, like “Deliveries only”. Without it the switch shows the title.
+   */
+  variantLabel?: string | null;
+  /**
    * Whoever sees the page can change its text there, guests included. With this tick only full admins can. Answers and comments stay open.
    */
   textLocked?: boolean | null;
@@ -9064,6 +9072,8 @@ export interface ConceptPagesSelect<T extends boolean = true> {
       };
   slug?: T;
   audience?: T;
+  variantOf?: T;
+  variantLabel?: T;
   textLocked?: T;
   publishedAt?: T;
   updatedAt?: T;

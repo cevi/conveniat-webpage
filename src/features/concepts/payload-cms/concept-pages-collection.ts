@@ -361,6 +361,38 @@ export const ConceptPagesCollection: CollectionConfig = {
       },
     },
     {
+      name: 'variantOf',
+      type: 'relationship',
+      relationTo: 'concept-pages',
+      label: { en: 'Variant of', de: 'Variante von', fr: 'Variante de' },
+      // all variants belong to one page, so a variant has none of its own
+      filterOptions: ({ id }) => ({
+        and: [{ variantOf: { exists: false } }, { id: { not_equals: id } }],
+      }),
+      admin: {
+        position: 'sidebar',
+        description: {
+          en: 'Both pages get a switch at the top. Each keeps its own text, questions and answers, and only those who may see both see the switch.',
+          de: 'Beide Seiten erhalten oben einen Umschalter. Jede behält ihren eigenen Text, ihre Fragen und Antworten. Den Umschalter sieht nur, wer beide Seiten sehen darf.',
+          fr: 'Les deux pages reçoivent un sélecteur en haut. Chacune garde son texte, ses questions et ses réponses. Seules les personnes qui ont accès aux deux pages voient le sélecteur.',
+        },
+      },
+    },
+    {
+      name: 'variantLabel',
+      type: 'text',
+      maxLength: 30,
+      label: { en: 'Name in the switch', de: 'Name im Umschalter', fr: 'Nom dans le sélecteur' },
+      admin: {
+        position: 'sidebar',
+        description: {
+          en: 'A few words, like “Deliveries only”. Without it the switch shows the title.',
+          de: 'Wenige Wörter, z.B. «Nur Lieferungen». Ohne Namen zeigt der Umschalter den Titel.',
+          fr: 'Quelques mots, p. ex. « Livraisons seulement ». Sans nom, le sélecteur affiche le titre.',
+        },
+      },
+    },
+    {
       name: 'textLocked',
       type: 'checkbox',
       label: { en: 'Text is final', de: 'Text ist abgeschlossen', fr: 'Le texte est définitif' },

@@ -44,6 +44,10 @@ picture, the one thing drawn into it.
 A page that names another concept page links to the topic it means, not to the top of the page, and as
 a source: `[Quelle: Konzept Ressort Sicherheit, Warnstufen](https://conveniat27.ch/konzepte/sicherheit#thema-warnstufen)`.
 
+A second version of a concept, like a wider one the Ressort has not agreed to yet, is a page of its own
+with "Variante von" set in the admin panel. Both pages then show a switch at the top, and the answers
+to one never mix with those to the other. Publish it when I say so, as until then only I see the switch.
+
 Pictures for a concept page or a guide follow one rule, which `CONCEPT_FORMAT` in
 `src/features/concepts/mcp/concept-format.ts` spells out for whoever writes through MCP: a blue
 square is a step the page explains, a pink bubble is a comment a reader wrote. Take the screenshot
