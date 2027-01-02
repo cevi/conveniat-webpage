@@ -138,3 +138,41 @@ test('Home is there offline when the first start showed it before the worker ran
     server.close();
   }
 });
+
+test('Notfall offers the alarm the whole time on a network that takes 4 s per answer', async ({
+  context,
+  baseURL,
+}) => {
+  test.slow();
+  const server = await startSlowServer(baseURL ?? '');
+  try {
+    await context.addCookies([{ name: 'next-locale', value: 'de', url: server.url }]);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/app/emergency`);
+    await waitForServiceWorker(page);
+    await waitForSavedPages(page);
+
+    server.delayMs = 4000;
+    await page.goto(`${server.url}/app/emergency`);
+    await expect(page.getByRole('slider', { name: 'Alarmieren' })).toBeVisible();
+    const offlineTexts = await page.evaluate(async () => {
+      const seen = new Set<string>();
+      const look = (): void => {
+        for (const status of document.querySelectorAll('[role="status"]')) {
+          if (/offline|Kein Netz/.test(status.textContent)) seen.add(status.textContent);
+        }
+      };
+      look();
+      const observer = new MutationObserver(look);
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      await new Promise((resolve) => setTimeout(resolve, 20_000));
+      observer.disconnect();
+      return [...seen];
+    });
+
+    expect(offlineTexts).toEqual([]);
+    await expect(page.getByRole('slider', { name: 'Alarmieren' })).toBeVisible();
+  } finally {
+    server.close();
+  }
+});

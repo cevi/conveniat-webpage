@@ -34,8 +34,7 @@ import { i18nConfig } from '@/types/types';
 import { queryAvailability } from '@/utils/query-availability';
 import { cn } from '@/utils/tailwindcss-override';
 import { TRPCClientError } from '@trpc/client';
-import { AnimatePresence, motion } from 'framer-motion';
-import { BriefcaseMedical, ChevronRight, CirclePlay } from 'lucide-react';
+import { BriefcaseMedical, ChevronRight, CirclePlay, Phone } from 'lucide-react';
 import { getSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import type React from 'react';
@@ -281,6 +280,8 @@ export const EmergencyComponent: React.FC = () => {
   };
 
   const raiseAlarm = async (position: Promise<GeolocationPosition | undefined>): Promise<void> => {
+    // the last one may have failed
+    setShowFallback(false);
     const online = typeof navigator === 'undefined' ? true : navigator.onLine;
     if (!online || !(await isLoggedInOnceKnown())) {
       setShowFallback(true);
@@ -404,18 +405,14 @@ export const EmergencyComponent: React.FC = () => {
     return alarm;
   };
 
-  // while the session is still loading the slider shows: it falls back to the call button itself
+  // while the session is still loading there is no call button yet: the slider brings it up itself
   // if the user turns out not to be logged in
   const isLoggedOut = status === 'unauthenticated';
   const isFallbackActive = showFallback || !isOnline || isLoggedOut;
 
-  // Determine fallback texts
   let fallbackMessage = offlineStatusText[locale];
-  if (isOnline && isLoggedOut) {
-    fallbackMessage = unauthenticatedStatusText[locale];
-  } else if (isOnline && showFallback) {
-    // Allows distinction for API errors if showFallback is true but online+authed
-    fallbackMessage = errorStatusText[locale];
+  if (isOnline) {
+    fallbackMessage = (isLoggedOut ? unauthenticatedStatusText : errorStatusText)[locale];
   }
 
   const renderCards = (): React.ReactNode => {
@@ -464,7 +461,9 @@ export const EmergencyComponent: React.FC = () => {
 
   return (
     // the room at the end is for what stands fixed at the bottom
-    <article className="mx-auto w-full max-w-2xl px-4 pt-4 pb-36">
+    <article
+      className={cn('mx-auto w-full max-w-2xl px-4 pt-4', isFallbackActive ? 'pb-56' : 'pb-36')}
+    >
       <SectionLabel className="relative z-21">
         {EMERGENCY_CARD_SECTIONS[0].label[locale]}
       </SectionLabel>
@@ -494,48 +493,32 @@ export const EmergencyComponent: React.FC = () => {
       {/* the list scrolls under this bar, whatever it shows: without a ground of its own the rows
           show through beside the slider and the heading behind it sticks out at the top */}
       <div className="border-line bg-page fixed bottom-(--app-tab-bar-height) left-0 z-20 w-full border-t select-none xl:left-(--app-content-left) xl:w-[calc(100%-var(--app-content-left))]">
-        <AnimatePresence mode="popLayout">
-          {isFallbackActive ? (
-            <motion.div
-              key="fallback"
-              layout
-              layoutId="emergency-toggle"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-              className="mx-auto w-full max-w-md space-y-2 p-4"
+        {/* The call button comes in above the slider, which keeps its place and its state: a thumb
+            on the slider never lands on the button, and an alarm on its way stays visible. With
+            signal the button is not there, because a call alone brings neither name nor location. */}
+        <div className={cn('mx-auto w-full max-w-md px-4', isFallbackActive && 'pt-3')}>
+          {/* stays mounted, or a screen reader would not announce the text that comes into it */}
+          <p role="status" className="text-center text-[15px] font-semibold text-green-900">
+            {isFallbackActive && fallbackMessage}
+          </p>
+          {isFallbackActive && (
+            <a
+              href={emergencyPhoneHref}
+              className="mt-2 flex h-16 w-full items-center justify-center gap-2 rounded-full bg-red-600 text-lg font-bold text-white hover:bg-red-700"
             >
-              <p className="text-center text-[15px] font-semibold text-green-900">
-                {fallbackMessage}
-              </p>
-              <a
-                href={emergencyPhoneHref}
-                className="flex h-16 w-full items-center justify-center rounded-full bg-red-600 text-lg font-bold text-white hover:bg-red-700"
-              >
-                {/* the number itself stands at the top, whatever the scroll position */}
-                {offlineCallText[locale]}
-              </a>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="slider"
-              layout
-              layoutId="emergency-toggle"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-            >
-              <ConfirmationSlider
-                onConfirm={handleAlarmTrigger}
-                text={alarmText[locale]}
-                confirmedText={alarmConfirmedText[locale]}
-                pendingText={alarmPendingText[locale]}
-              />
-            </motion.div>
+              <Phone className="h-5 w-5" aria-hidden="true" />
+              {/* the number itself stands at the top, whatever the scroll position */}
+              {offlineCallText[locale]}
+            </a>
           )}
-        </AnimatePresence>
+        </div>
+        <ConfirmationSlider
+          onConfirm={handleAlarmTrigger}
+          text={alarmText[locale]}
+          confirmedText={alarmConfirmedText[locale]}
+          pendingText={alarmPendingText[locale]}
+          isSecondary={isFallbackActive}
+        />
       </div>
     </article>
   );
