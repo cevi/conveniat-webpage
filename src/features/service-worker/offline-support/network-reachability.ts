@@ -1,54 +1,65 @@
-import { CACHE_NAMES } from '@/features/service-worker/constants';
+import { CACHE_NAMES, TIMEOUTS } from '@/features/service-worker/constants';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 
 declare const self: ServiceWorkerGlobalScope;
 
 /**
- * Key in the `OFFLINE_STATUS` cache that is present while the network does not answer.
- * Absolute for the reason given at `OFFLINE_ENABLED_FLAG`.
+ * Key in the `OFFLINE_STATUS` cache that holds the state while the network does not answer as it
+ * should. Absolute for the reason given at `OFFLINE_ENABLED_FLAG`.
  */
-const UNREACHABLE_FLAG = '/network-unreachable';
+const NETWORK_STATE_FLAG = '/network-unreachable';
 
 /**
- * Whether the last request that went to the network got no answer.
+ * How the network answered last.
  *
  * Wifi without a working uplink, the usual case at camp, leaves `navigator.onLine` true and every
- * request open until it times out. Each request used to find that out on its own, so a cold start
- * paid the full wait once per document, session and RSC request, 12 s in all. Once one request has
- * gone unanswered, the following ones wait only briefly before the cache answers; their network
- * requests keep running, and the first answer from the network ends this state.
+ * request open until it times out. If each request found that out on its own, a cold start would
+ * pay the full wait once per document, session and RSC request, 12 s in all.
+ *
+ * - `slow`: a request waited for its full time. The following ones wait only briefly before the
+ *   cache answers; their network requests keep running, and the next answer ends this state. The
+ *   pages do not hear of it: a line that takes 4 s per answer works, and calling it offline would
+ *   have every screen change back and forth with each answer.
+ * - `unreachable`: a request got no answer at all within `TIMEOUTS.NO_ANSWER`. The pages are told,
+ *   show the offline banner and hold their queries.
  *
  * Kept in the cache as well, since the browser stops an idle worker: a cold start on the same
  * dead wifi then waits briefly for its first document too, not the full timeout.
  */
-let unreachable: boolean | undefined;
-let loading: Promise<boolean> | undefined;
+type NetworkState = 'answering' | 'slow' | 'unreachable';
 
-async function readPersisted(): Promise<boolean> {
+let state: NetworkState | undefined;
+let loading: Promise<NetworkState> | undefined;
+
+async function readPersisted(): Promise<NetworkState> {
   try {
     const cache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
-    return (await cache.match(UNREACHABLE_FLAG)) !== undefined;
+    const persisted = await cache.match(NETWORK_STATE_FLAG);
+    if (persisted === undefined) return 'answering';
+    return (await persisted.text()) === 'unreachable' ? 'unreachable' : 'slow';
   } catch {
-    return false;
+    return 'answering';
   }
 }
 
-async function persist(value: boolean): Promise<void> {
+async function persist(value: NetworkState): Promise<void> {
   try {
     const cache = await caches.open(CACHE_NAMES.OFFLINE_STATUS);
-    await (value ? cache.put(UNREACHABLE_FLAG, new Response('')) : cache.delete(UNREACHABLE_FLAG));
+    await (value === 'answering'
+      ? cache.delete(NETWORK_STATE_FLAG)
+      : cache.put(NETWORK_STATE_FLAG, new Response(value)));
   } catch (error) {
     console.warn('[SW] Could not store the network state:', error);
   }
 }
 
-async function broadcast(value: boolean): Promise<void> {
+async function broadcast(reachable: boolean): Promise<void> {
   try {
     const clients = await self.clients.matchAll({ type: 'window' });
     for (const client of clients) {
       client.postMessage({
         type: ServiceWorkerMessages.NETWORK_STATUS,
-        payload: { reachable: !value },
+        payload: { reachable },
       });
     }
   } catch (error) {
@@ -56,45 +67,91 @@ async function broadcast(value: boolean): Promise<void> {
   }
 }
 
-/** Whether the network has stopped answering, see {@link unreachable}. */
-export async function isNetworkUnreachable(): Promise<boolean> {
-  if (unreachable !== undefined) return unreachable;
+async function currentState(): Promise<NetworkState> {
+  if (state !== undefined) return state;
   loading ??= readPersisted();
   const persisted = await loading;
   // a request may have settled the state while the cache was read
-  unreachable ??= persisted;
-  return unreachable;
+  state ??= persisted;
+  return state;
 }
 
-async function setUnreachable(value: boolean): Promise<void> {
-  const previous = await isNetworkUnreachable();
-  unreachable = value;
-  if (previous === value) return;
-  console.log(`[SW] Network ${value ? 'stopped answering' : 'answers again'}`);
-  await Promise.all([persist(value), broadcast(value)]);
+/** Whether a request should wait only briefly before the cache answers, see {@link NetworkState}. */
+export async function isNetworkSlow(): Promise<boolean> {
+  return (await currentState()) !== 'answering';
 }
 
-/** When the network last answered; see `markNetworkUnreachable`. */
+async function setState(next: NetworkState): Promise<void> {
+  const previous = await currentState();
+  state = next;
+  if (previous === next) return;
+  console.log(`[SW] Network state: ${next}`);
+  const wasReachable = previous !== 'unreachable';
+  const isReachable = next !== 'unreachable';
+  await Promise.all([
+    persist(next),
+    wasReachable === isReachable ? undefined : broadcast(isReachable),
+  ]);
+}
+
+/** When the network last answered in time; see `hasAnsweredSince`. */
 let lastAnswerAt = 0;
 
 /**
- * Records that a request got no answer in time, or failed without one. A request that went out
- * before the network's last answer does not count: it failed on a connection from the outage,
- * which a phone resets when its wifi comes back, after the network has already answered again.
+ * Whether the network has answered since a request went out. Such a request says nothing about the
+ * network any more: it failed on a connection from the outage, which a phone resets when its wifi
+ * comes back, after the network has already answered again.
  */
-export function markNetworkUnreachable(requestStartedAt: number = Date.now()): Promise<void> {
-  if (requestStartedAt < lastAnswerAt) return Promise.resolve();
-  return setUnreachable(true);
+const hasAnsweredSince = (requestStartedAt: number): boolean => requestStartedAt < lastAnswerAt;
+
+/** Ends the waits of `markRequestUnanswered`, so that they do not keep the worker alive. */
+const waiting = new Set<() => void>();
+
+/** Waits until the network answers in time, for at most this long. */
+function waitForAnswer(limitMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = (): void => {
+      clearTimeout(timeoutId);
+      waiting.delete(stop);
+      resolve();
+    };
+    const timeoutId = setTimeout(stop, limitMs);
+    waiting.add(stop);
+  });
 }
 
-/** Records that the network answered, whatever the status. */
-export function markNetworkReachable(): Promise<void> {
+/** Records that the network does not answer at all. */
+export async function markNetworkUnreachable(requestStartedAt: number = Date.now()): Promise<void> {
+  if (hasAnsweredSince(requestStartedAt)) return;
+  await setState('unreachable');
+}
+
+/**
+ * Records that a request waited for its full time without an answer: the network is slow, and
+ * unreachable once nothing has answered for `TIMEOUTS.NO_ANSWER` since the request went out.
+ * Settles only then or with the next answer, so it goes into `waitUntil`.
+ */
+export async function markRequestUnanswered(requestStartedAt: number): Promise<void> {
+  if (hasAnsweredSince(requestStartedAt)) return;
+  if ((await currentState()) === 'answering') await setState('slow');
+  // it may have answered while the state was read and stored
+  if (hasAnsweredSince(requestStartedAt)) return;
+  await waitForAnswer(requestStartedAt + TIMEOUTS.NO_ANSWER - Date.now());
+  await markNetworkUnreachable(requestStartedAt);
+}
+
+/**
+ * Records that the network answered a request, whatever the status. An answer that took longer
+ * than `TIMEOUTS.NO_ANSWER` does not count: a tRPC request has given up by then, so the app cannot
+ * work on such a line, and each of those answers would end the state the next request starts again.
+ */
+export async function markNetworkAnswered(requestStartedAt: number): Promise<void> {
+  if (Date.now() - requestStartedAt > TIMEOUTS.NO_ANSWER) return;
   lastAnswerAt = Date.now();
-  return setUnreachable(false);
+  for (const stop of waiting) stop();
+  await setState('answering');
 }
 
-/** How long the probe below waits for `/status`. */
-const PROBE_TIMEOUT_MS = 3000;
 let probing: Promise<boolean> | undefined;
 
 /**
@@ -104,10 +161,11 @@ let probing: Promise<boolean> | undefined;
 function probeNetwork(): Promise<boolean> {
   probing ??= (async (): Promise<boolean> => {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+    const startedAt = Date.now();
+    const timeoutId = setTimeout(() => controller.abort(), TIMEOUTS.NO_ANSWER);
     try {
       await fetch('/status', { cache: 'no-store', signal: controller.signal });
-      await markNetworkReachable();
+      await markNetworkAnswered(startedAt);
       return true;
     } catch {
       return false;
@@ -122,8 +180,8 @@ function probeNetwork(): Promise<boolean> {
 /**
  * Records a request that failed without an answer, once the probe confirms it. One failed fetch
  * says little about the network: a single reset connection on a working one fails the same way,
- * and the shortened timeouts and the offline banner then reach every page. Only a request that
- * hangs is evidence without a second opinion, see `markNetworkUnreachable`.
+ * and the offline banner then reaches every page. Only a request that hangs is evidence without a
+ * second opinion, see `markRequestUnanswered`.
  */
 export async function confirmNetworkFailure(requestStartedAt: number): Promise<void> {
   if (await probeNetwork()) return;
@@ -137,7 +195,7 @@ export async function confirmNetworkFailure(requestStartedAt: number): Promise<v
  * network is tried, and if it answers, every page hears so through the broadcast.
  */
 export async function reportNetworkStatus(client: Client): Promise<void> {
-  const isUnreachable = await isNetworkUnreachable();
+  const isUnreachable = (await currentState()) === 'unreachable';
   client.postMessage({
     type: ServiceWorkerMessages.NETWORK_STATUS,
     payload: { reachable: !isUnreachable },

@@ -73,7 +73,10 @@ export const TIMEOUTS = {
   // How long a document, RSC or session request waits for the network before the cache answers,
   // once an earlier request went unanswered (see network-reachability.ts). Long enough for a
   // server that answers again, short enough not to be felt on wifi without an uplink.
-  UNREACHABLE_NETWORK: 500,
+  SLOW_NETWORK: 500,
+  // How long a network may take for an answer before the app counts as offline. A tRPC request
+  // gives up after the same time, so a line is either one the app works on or reported as none.
+  NO_ANSWER: 10_000,
   PREFETCH_CONCURRENCY: 20, // High concurrency to utilize HTTP/2 streams for map tiles
   // Pages of the offline download run in a pool of their own: a page waits for its chunks, so
   // sharing the asset pool deadlocks as soon as the pages fill it.

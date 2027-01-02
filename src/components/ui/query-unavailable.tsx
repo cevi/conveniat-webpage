@@ -29,7 +29,7 @@ const tryAgainText: StaticTranslationString = {
   fr: 'Réessaie.',
 };
 
-/** How long the retry shows as under way offline: as long as the worker waits for an answer. */
+/** How long the retry shows as under way offline, so that the tap is seen to do something. */
 const NETWORK_CHECK_MS = 3000;
 
 /** A TanStack query, as far as {@link QueryUnavailable} reads it. */

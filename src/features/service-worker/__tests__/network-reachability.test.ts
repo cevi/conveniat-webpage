@@ -80,6 +80,14 @@ const rsc = { headers: { RSC: '1' } };
 const DASHBOARD_RSC = '/app/dashboard?_rsc=a&app-mode=true';
 const SCHEDULE_RSC = '/app/schedule?_rsc=b&app-mode=true';
 
+/** Loads pages with pauses between them, in which nothing is under way. */
+const loadPages = async (worker: Awaited<ReturnType<typeof startWorker>>): Promise<void> => {
+  for (let page = 0; page < 4; page++) {
+    request(worker, DASHBOARD_RSC, rsc);
+    await jest.advanceTimersByTimeAsync(15_000);
+  }
+};
+
 describe('a network that stops answering', () => {
   const originalFetch = globalThis.fetch;
   const originalCaches = globalThis.caches;
@@ -165,10 +173,10 @@ describe('a network that stops answering', () => {
 
   it('tells the open pages when the network stops answering and when it answers again', async () => {
     const worker = await startWorker();
-    const first = request(worker, DASHBOARD_RSC, rsc);
-    await jest.advanceTimersByTimeAsync(3000);
-    await first.answeredAfter;
-    await jest.advanceTimersByTimeAsync(0);
+    request(worker, DASHBOARD_RSC, rsc);
+    await jest.advanceTimersByTimeAsync(9999);
+    expect(messages).toEqual([]);
+    await jest.advanceTimersByTimeAsync(1);
 
     fetchMode = 'answer';
     const second = request(worker, SCHEDULE_RSC, rsc);
@@ -179,6 +187,55 @@ describe('a network that stops answering', () => {
       { type: ServiceWorkerMessages.NETWORK_STATUS, payload: { reachable: false } },
       { type: ServiceWorkerMessages.NETWORK_STATUS, payload: { reachable: true } },
     ]);
+  });
+
+  /** A network that answers every request, each after `latency`. */
+  const answerAfter = (latency: number): void => {
+    globalThis.fetch = jest.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          setTimeout(
+            () =>
+              resolve(new Response('fresh', { headers: { 'Content-Type': 'text/x-component' } })),
+            latency,
+          );
+        }),
+    );
+  };
+
+  it('does not call a network that answers slowly offline', async () => {
+    answerAfter(4000);
+    const worker = await startWorker();
+    await loadPages(worker);
+
+    expect(messages).toEqual([]);
+  });
+
+  it('calls a network offline once, not with every answer, when each comes too late', async () => {
+    answerAfter(12_000);
+    const worker = await startWorker();
+    await loadPages(worker);
+
+    expect(messages).toEqual([
+      { type: ServiceWorkerMessages.NETWORK_STATUS, payload: { reachable: false } },
+    ]);
+  });
+
+  it('notices that a slow network answers again', async () => {
+    const worker = await startWorker();
+    request(worker, DASHBOARD_RSC, rsc);
+    await jest.advanceTimersByTimeAsync(10_000);
+
+    answerAfter(4000);
+    const { reportNetworkStatus } =
+      await import('@/features/service-worker/offline-support/network-reachability');
+    void reportNetworkStatus({ postMessage: jest.fn() } as unknown as Client);
+    await jest.advanceTimersByTimeAsync(4000);
+
+    expect(messages.at(-1)).toEqual({
+      type: ServiceWorkerMessages.NETWORK_STATUS,
+      payload: { reachable: true },
+    });
   });
 
   it('remembers a dead network across a restart of the worker', async () => {
@@ -256,7 +313,7 @@ describe('a network that stops answering', () => {
     );
     const worker = await startWorker();
     const failed = request(worker, DASHBOARD_RSC, rsc);
-    await jest.advanceTimersByTimeAsync(2999);
+    await jest.advanceTimersByTimeAsync(9999);
     expect(messages).toEqual([]);
 
     await jest.advanceTimersByTimeAsync(1);
@@ -269,7 +326,7 @@ describe('a network that stops answering', () => {
   it('tries the network when a page showing the offline banner asks again', async () => {
     const worker = await startWorker();
     const first = request(worker, DASHBOARD_RSC, rsc);
-    await jest.advanceTimersByTimeAsync(3000);
+    await jest.advanceTimersByTimeAsync(10_000);
     await first.answeredAfter;
     await jest.advanceTimersByTimeAsync(0);
 
@@ -296,7 +353,7 @@ describe('a network that stops answering', () => {
   it('answers a page starting on a dead network at once, without waiting for the probe', async () => {
     const worker = await startWorker();
     const first = request(worker, DASHBOARD_RSC, rsc);
-    await jest.advanceTimersByTimeAsync(3000);
+    await jest.advanceTimersByTimeAsync(10_000);
     await first.answeredAfter;
 
     const { reportNetworkStatus } =
@@ -323,7 +380,7 @@ describe('a network that stops answering', () => {
     );
     const worker = await startWorker();
     const stale = request(worker, DASHBOARD_RSC, rsc);
-    await jest.advanceTimersByTimeAsync(3000);
+    await jest.advanceTimersByTimeAsync(10_000);
     await stale.answeredAfter;
 
     fetchMode = 'answer';
