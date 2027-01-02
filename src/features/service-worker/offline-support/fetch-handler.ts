@@ -7,6 +7,7 @@ import {
 import { CACHE_NAMES, TIMEOUTS } from '@/features/service-worker/constants';
 import {
   isOfOwnBuild,
+  pathOf,
   reportSkewRefusal,
   reportStaleBuildPage,
   servedPage,
@@ -906,7 +907,7 @@ async function cachedSessionFor(request: Request): Promise<Response | undefined>
  * The admin panel, and the concept pages: what stands there is for one person or guest and ends
  * when their access does.
  */
-const isPageWithoutWorker = (path: string): boolean =>
+const isPageWithoutWorker = (path = ''): boolean =>
   path.startsWith('/admin') || /^\/konzepte(?:\/|$)/.test(path);
 
 /**
@@ -914,9 +915,7 @@ const isPageWithoutWorker = (path: string): boolean =>
  * `online-only-files.ts`, and the caches the router would put them in never let go of them.
  */
 const isFileOfPageWithoutWorker = (request: Request, path: string): boolean =>
-  path.startsWith('/_next/static/') &&
-  URL.canParse(request.referrer) &&
-  isPageWithoutWorker(new URL(request.referrer).pathname);
+  path.startsWith('/_next/static/') && isPageWithoutWorker(pathOf(request.referrer));
 
 export const handleFetchEvent =
   (serwist: Serwist): ((event: FetchEvent) => void) =>

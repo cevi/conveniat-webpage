@@ -87,6 +87,25 @@ describe('service worker API routing', () => {
     expect(script.respondWith).toHaveBeenCalledTimes(1);
   });
 
+  test('still answers scripts in Safari before 17, which has no URL.canParse', () => {
+    const canParse = Object.getOwnPropertyDescriptor(URL, 'canParse');
+    if (canParse === undefined) throw new Error('This Node has no URL.canParse');
+    Reflect.deleteProperty(URL, 'canParse');
+    try {
+      const script = dispatch('/_next/static/chunks/0abc.js', {
+        referrer: `${ORIGIN}/app/dashboard`,
+      });
+      expect(script.respondWith).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(URL, 'canParse', canParse);
+    }
+  });
+
+  test('still answers a script that names no page', () => {
+    const script = dispatch('/_next/static/chunks/0abc.js', { referrer: '' });
+    expect(script.respondWith).toHaveBeenCalledTimes(1);
+  });
+
   test.each([
     ['tRPC, which falls back to the persisted query cache', '/api/trpc/getChatList'],
     ['auth, which keeps a session offline', '/api/auth/providers'],
