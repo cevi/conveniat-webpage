@@ -351,7 +351,13 @@ const AlertConsoleContent: React.FC<{
                   currentUserId={currentUserId}
                   loading={loadingMessages}
                   locale={locale}
-                  opening={<AlertReporterCard chatId={selectedChat.id} locale={locale} />}
+                  opening={
+                    <AlertReporterCard
+                      chatId={selectedChat.id}
+                      canAddMembers={canHandle && !isClosed}
+                      locale={locale}
+                    />
+                  }
                 />
 
                 <div className="border-line bg-page shrink-0 border-t px-3 pt-2 pb-3">

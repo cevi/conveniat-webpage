@@ -52,6 +52,11 @@ export const chatErrorTexts = {
     en: 'This alert is closed. Reopen it to write.',
     fr: 'Cette alerte est close. Rouvre-la pour écrire.',
   },
+  alertClosedForNewMembers: {
+    de: 'Dieser Alarm ist abgeschlossen. Öffne ihn wieder, um jemanden hinzuzufügen.',
+    en: 'This alert is closed. Reopen it to add somebody.',
+    fr: 'Cette alerte est close. Rouvre-la pour ajouter quelqu’un.',
+  },
   cannotHideAnnouncement: {
     de: 'Ankündigungen können nicht ausgeblendet werden. Du kannst sie stummschalten.',
     en: 'Announcements cannot be hidden. You can mute them instead.',
