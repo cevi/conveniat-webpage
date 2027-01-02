@@ -69,7 +69,6 @@ export const extractPdfPagesTask: TaskConfig<{
         collection: 'documents',
         id: documentId,
         req,
-        context: { skipPdfThumbnail: true },
         data: { pdfPages: texts.map((text) => ({ text })), pdfPagesSource: source },
       });
 
