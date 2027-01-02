@@ -25,6 +25,22 @@ the text. Save it as a draft: it goes live when I say so, once the release is on
 into the description of the release pull request which pages you checked and which wait as a draft,
 or that no page is affected. A release without that line is not ready to merge.
 
+No deployment migrates its Postgres database, which holds the chats, the forum and the enrolments. Before
+the release-please pull request is merged, because that merge builds production, do this for
+conveniat27 and for konekta, each with its own database:
+
+1. Check for open migrations from the code of the release, with `pnpm exec prisma migrate status`. How
+   to reach each database is in the README under "Migrate Production Database".
+2. Apply them with `pnpm exec prisma migrate deploy`. This writes to production, so an agent does it
+   only when I asked for it.
+3. Write into the description of the pull request that merges `dev` into `main` which migrations each of
+   the two got, or that none was open. A release without that line is not ready to merge.
+
+The old version runs on the migrated database until the new one has replaced it, so a migration has to
+work with both. Add a column as optional or with a default. Remove one in two releases: the first takes it
+out of the code and marks it `@ignore` in `prisma/schema`, because Prisma otherwise still reads it in every
+query, and the second drops it. A rename is a new column and the removal of the old one.
+
 ## Concept pages
 
 A concept page describes the app and nothing else: what it does today, which features are missing, and
