@@ -114,6 +114,14 @@ describe('the map fields while the map loads tiles', () => {
     expect(mockSetValue).not.toHaveBeenCalled();
   });
 
+  it('keeps the shape the draw tool has ready for the first area', async () => {
+    const readyShape = polygonOf([]);
+    mockDrawn = [readyShape];
+    await openField(MapPolygonField, 'polygonCoordinates');
+
+    expect(mockDrawn).toEqual([readyShape]);
+  });
+
   it.each(['draw.create', 'draw.update'])(
     'puts the area of %s into the form',
     async (eventName) => {
