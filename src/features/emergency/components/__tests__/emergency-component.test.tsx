@@ -1,6 +1,7 @@
 /**
  * @jest-environment jsdom
  */
+import { OfflineBanner, OfflineNoteProvider } from '@/components/offline-banner';
 import { EmergencyComponent } from '@/features/emergency/components/emergency-component';
 import type { ProcedureHandler } from '@/trpc/test-trpc';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
@@ -50,6 +51,7 @@ const card = {
   documents: [],
   images: [],
 };
+const noAnswer: ProcedureHandler = () => new Promise(() => {});
 const fail: ProcedureHandler = () => {
   throw testTrpcError('INTERNAL_SERVER_ERROR');
 };
@@ -336,6 +338,67 @@ describe('EmergencyComponent', () => {
     expect(screen.getByText('Infos und Lagerregeln')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Hitzschlag/ }));
     expect(screen.getByRole('dialog', { name: 'Hitzschlag' })).toBeInTheDocument();
+  });
+
+  describe('how old the number is, offline', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+
+    const showOffline = (settingsAge?: number, cardsAge?: number): void => {
+      isOnline = false;
+      onlineManager.setOnline(false);
+      const {
+        trpc,
+        queryClient,
+        wrapper: Wrapper,
+      } = createTestTrpc({
+        'emergency.getAlertSettings': noAnswer,
+        'emergency.getEmergencyCards': noAnswer,
+      });
+      const save = (key: readonly unknown[], data: unknown, age: number | undefined): void => {
+        if (age !== undefined) queryClient.setQueryData(key, data, { updatedAt: Date.now() - age });
+      };
+      save(
+        trpc.emergency.getAlertSettings.queryKey(),
+        { emergencyPhoneNumber: '+41 44 000 00 00' },
+        settingsAge,
+      );
+      save(trpc.emergency.getEmergencyCards.queryKey(), [card], cardsAge);
+      render(
+        <Wrapper>
+          <OfflineNoteProvider>
+            <OfflineBanner locale="de" />
+            <EmergencyComponent />
+          </OfflineNoteProvider>
+        </Wrapper>,
+      );
+    };
+
+    beforeEach(() => {
+      globalThis.ResizeObserver = class {
+        observe(): void {}
+        disconnect(): void {}
+        unobserve(): void {}
+      };
+    });
+
+    it('stands in the banner, also without the cards', () => {
+      showOffline(DAY);
+      expect(screen.getByText(/^Stand: gestern, /)).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: /Einsatzzentrale, \+41 44 000 00 00/ }),
+      ).toBeVisible();
+    });
+
+    it('is that of the cards when they are older', () => {
+      showOffline(0, DAY);
+      expect(screen.getByText(/^Stand: gestern, /)).toBeInTheDocument();
+    });
+
+    it('is not there for the number of the build', () => {
+      showOffline();
+      expect(screen.getByRole('link', { name: /^Notruf, 112/ })).toBeVisible();
+      expect(screen.queryByText(/^Stand: /)).toBeNull();
+    });
   });
 
   describe('the slider', () => {

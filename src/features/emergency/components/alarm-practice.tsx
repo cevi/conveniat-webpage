@@ -1,5 +1,6 @@
 'use client';
 
+import { SetOfflineDataAge } from '@/components/offline-banner';
 import { Button } from '@/components/ui/buttons/button';
 import { Card } from '@/components/ui/card';
 import { listRowClassName } from '@/components/ui/list-row';
@@ -239,7 +240,7 @@ export const AlarmPractice: React.FC<{ locale: Locale }> = ({ locale }) => {
   /** undefined until the person has slid */
   const [locationCheck, setLocationCheck] = useState<LocationCheck>();
 
-  const { data: alertSettings } = useQuery(
+  const { data: alertSettings, dataUpdatedAt } = useQuery(
     trpc.emergency.getAlertSettings.queryOptions(undefined, {
       refetchOnWindowFocus: false,
       staleTime: 1000 * 60, // 1 minute
@@ -280,6 +281,7 @@ export const AlarmPractice: React.FC<{ locale: Locale }> = ({ locale }) => {
 
   return (
     <>
+      <SetOfflineDataAge fetchedAt={[dataUpdatedAt]} locale={locale} />
       {locationCheck === undefined ? (
         <div className="space-y-4 text-[15px] leading-[22px] text-green-900">
           <div className="space-y-2">

@@ -7,9 +7,16 @@ import superjson from 'superjson';
  * The procedures whose answers outlive the session on the phone, each in a record of its own, see
  * `createQueryPersister`. Only for an answer that is the same for everybody, also for somebody who
  * is not logged in: on a shared phone the next person reads it. Nothing drops it for its age, so a
- * screen that shows it offline says how old it is.
+ * screen that shows it offline says how old it is, see `SetOfflineDataAge`. The emergency cards are
+ * personal: who may read one of their documents depends on the groups.
  */
-const PUBLIC_PROCEDURES = ['schedule.getScheduleEntries'];
+const PUBLIC_PROCEDURES = [
+  'schedule.getScheduleEntries',
+  'emergency.getAlertSettings',
+  'map.getMapAnnotations',
+  // how Home is set up, without which it only shows that it is loading
+  'appContent.getDashboardConfig',
+];
 
 /** The start of the query key of each public procedure, as tRPC builds it. */
 export const PUBLIC_QUERY_KEYS = PUBLIC_PROCEDURES.map((procedure) => [procedure.split('.')]);

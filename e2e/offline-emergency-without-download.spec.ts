@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import {
   cutTrpc,
+  deletePersonalQueries,
   emergencyCard,
   mockAppBackend,
   nameOfPageCache,
@@ -76,6 +77,20 @@ test.describe('Notfall offline without the offline download', () => {
     // straight from the address as well
     await page.goto('/app/emergency');
     await expect(number).toBeVisible();
+  });
+
+  test('the number and Home stay when the personal data is gone', async ({ context }) => {
+    const page = await context.newPage();
+    await deletePersonalQueries(page);
+
+    await page.goto('/app/emergency');
+    const number = page.getByRole('link', { name: `Einsatzzentrale, ${OPERATIONS_CENTRE}` });
+    await expect(number).toHaveAttribute('href', 'tel:+41441234567');
+    await expect(page.getByText(/^Stand: (heute|gestern), \d\d:\d\d$/)).toBeVisible();
+    await expect(page.getByText(emergencyCard.title)).toHaveCount(0);
+
+    await page.goto('/app/dashboard');
+    await expect(page.getByRole('heading', { name: 'Jetzt' })).toBeVisible();
   });
 
   test('a page that is not on the phone offers the same number and the way to Home', async ({

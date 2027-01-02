@@ -155,6 +155,31 @@ describe('the query cache on the phone', () => {
     expect(await shown()).toEqual({ programme: blocks, chats: undefined });
   });
 
+  it.each([
+    [['emergency', 'getAlertSettings'], { type: 'query' }],
+    [['map', 'getMapAnnotations'], { input: { locale: 'fr' }, type: 'query' }],
+    [['appContent', 'getDashboardConfig'], { input: { locale: 'fr' }, type: 'query' }],
+  ])('keeps what is the same for everybody: %s', async (...queryKey) => {
+    const { client, save } = await startApp();
+    client.setQueryData(queryKey, 'public');
+    await save();
+    mockRecords.delete(PERSONAL);
+
+    const { client: next } = await startApp();
+    expect(next.getQueryData(queryKey)).toBe('public');
+  });
+
+  it('does not keep the emergency cards, whose documents depend on the groups', async () => {
+    const cardsKey = [['emergency', 'getEmergencyCards'], { type: 'query' }];
+    const { client, save } = await startApp();
+    client.setQueryData(cardsKey, ['a card']);
+    await save();
+    mockRecords.delete(PERSONAL);
+
+    const { client: next } = await startApp();
+    expect(next.getQueryData(cardsKey)).toBeUndefined();
+  });
+
   it('keeps the programme on a phone left unopened for longer than the personal data lasts', async () => {
     await usePhoneOnce();
     jest.setSystemTime(Date.now() + 8 * DAY);
