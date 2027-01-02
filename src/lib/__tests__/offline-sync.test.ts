@@ -309,6 +309,24 @@ describe('whether the data counts as downloaded', () => {
     await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
   });
 
+  test('asks again for the rest when a single request fails', async () => {
+    const { server, handlers } = createServer();
+    const { trpc, queryClient } = server;
+    const shifts = [{ id: 'shift-1' }];
+    handlers['schedule.getHelperShifts']?.mockRejectedValueOnce(noAnswer());
+    handlers['schedule.getHelperShifts']?.mockResolvedValue(shifts);
+    handlers['shifts.getShiftStatus'] = jest.fn().mockResolvedValue({});
+    handlers['chat.chatDetails']?.mockRejectedValueOnce(noAnswer());
+    handlers['chat.chatDetails']?.mockResolvedValue({ id: 'chat-1' });
+
+    await syncAllOfflineData(server);
+
+    expect(queryClient.getQueryData(trpc.schedule.getHelperShifts.queryKey())).toEqual(shifts);
+    expect(queryClient.getQueryData(trpc.chat.chatDetails.queryKey({ chatId: 'chat-1' }))).toEqual({
+      id: 'chat-1',
+    });
+  });
+
   test('does without the rest', async () => {
     const { server, handlers } = createServer();
     handlers['chat.chatDetails']?.mockRejectedValue(noAnswer());
