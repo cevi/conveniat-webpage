@@ -1,3 +1,4 @@
+import { PUBLISHED_IN_LOCALE } from '@/features/payload-cms/payload-cms/utils/published-in-locale';
 import type { CollectionSlug, FilterOptionsProps, PayloadRequest, Where } from 'payload';
 
 /** Collections without a per-locale publishing status: every document may be linked. */
@@ -38,7 +39,7 @@ const publishedIds = (
       depth: 0,
       pagination: false,
       select: {},
-      where: { _localized_status: { equals: { published: true } } },
+      where: PUBLISHED_IN_LOCALE,
     })
     .then((result) => result.docs.map((document) => document.id));
   request.context[key] = ids;

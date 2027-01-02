@@ -1,6 +1,7 @@
 import type { EmergencyCardDto } from '@/features/emergency/api/emergency-card-dto';
 import { toEmergencyCardDto } from '@/features/emergency/api/emergency-card-dto';
 import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
+import { PUBLISHED_IN_LOCALE } from '@/features/payload-cms/payload-cms/utils/published-in-locale';
 import type { EmergencyCard } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
 import config from '@payload-config';
@@ -22,11 +23,7 @@ export const findEmergencyCards = async (locale: Locale): Promise<EmergencyCardD
       // Documents carry their own permissions. Without this the local API populates every
       // linked document, and a restricted one would show up on the card for everybody.
       overrideAccess: false,
-      where: {
-        _localized_status: {
-          equals: { published: true },
-        },
-      },
+      where: PUBLISHED_IN_LOCALE,
     });
     return docs;
   };

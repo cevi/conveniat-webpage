@@ -1,6 +1,7 @@
 import { LOCALE } from '@/features/payload-cms/payload-cms/locales';
 import type { LinkFieldDataType } from '@/features/payload-cms/payload-cms/shared-fields/link-field';
 import { getURLForLinkField } from '@/features/payload-cms/payload-cms/utils/link-field-logic';
+import { PUBLISHED_IN_LOCALE } from '@/features/payload-cms/payload-cms/utils/published-in-locale';
 import type { Locale } from '@/types/types';
 import { withSpan } from '@/utils/tracing-helpers';
 import config from '@payload-config';
@@ -20,7 +21,7 @@ const readLinkTarget = async (
     // a draft keeps its slug to itself
     where:
       relationTo === 'generic-page'
-        ? { and: [{ id: { equals: id } }, { _localized_status: { equals: { published: true } } }] }
+        ? { and: [{ id: { equals: id } }, PUBLISHED_IN_LOCALE] }
         : { id: { equals: id } },
     locale,
     fallbackLocale: false,

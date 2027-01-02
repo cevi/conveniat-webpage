@@ -59,7 +59,7 @@ describe('resolveRichTextLinks', () => {
         }
         // a page is only ever asked for in its published state
         const [byId, published] = (where as { and: [{ id: { equals: string } }, object] }).and;
-        expect(published).toEqual({ _localized_status: { equals: { published: true } } });
+        expect(published).toEqual({ '_localized_status.published': { equals: true } });
         const page = PUBLISHED[byId.id.equals]?.[locale];
         return Promise.resolve({ docs: page === undefined ? [] : [page] });
       },

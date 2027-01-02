@@ -1,4 +1,5 @@
 import { withLocaleParameter } from '@/features/payload-cms/payload-cms/utils/document-download-name';
+import { PUBLISHED_IN_LOCALE } from '@/features/payload-cms/payload-cms/utils/published-in-locale';
 import type { Permission } from '@/features/payload-cms/payload-types';
 import {
   buildSnippet,
@@ -174,7 +175,7 @@ const findEligiblePages = async (
       and: [
         { id: { in: pageIds } },
         { 'content.releaseDate': { less_than_equal: new Date().toISOString() } },
-        { _localized_status: { equals: { published: true } } },
+        PUBLISHED_IN_LOCALE,
       ],
     },
   });
@@ -313,10 +314,7 @@ const findNewsResults = async (
     pagination: false,
     select: { title: true },
     where: {
-      and: [
-        { id: { in: hits.map((hit) => hit.id) } },
-        { _localized_status: { equals: { published: true } } },
-      ],
+      and: [{ id: { in: hits.map((hit) => hit.id) } }, PUBLISHED_IN_LOCALE],
     },
   });
   const published = new Set(docs.map((entry) => entry.id));

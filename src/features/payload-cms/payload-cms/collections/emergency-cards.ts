@@ -8,6 +8,7 @@ import { EMERGENCY_CARD_SECTIONS } from '@/features/payload-cms/payload-cms/coll
 import { minimalEditorFeatures } from '@/features/payload-cms/payload-cms/plugins/lexical-editor';
 import { LastEditedByUserField } from '@/features/payload-cms/payload-cms/shared-fields/last-edited-by-user-field';
 import { asLocalizedCollection } from '@/features/payload-cms/payload-cms/utils/localized-collection';
+import { PUBLISHED_IN_LOCALE } from '@/features/payload-cms/payload-cms/utils/published-in-locale';
 import { getValidationMessage } from '@/features/payload-cms/payload-cms/utils/validation-messages';
 import { AlignFeature, lexicalEditor, UnorderedListFeature } from '@payloadcms/richtext-lexical';
 import type { CollectionConfig, TextFieldSingleValidation } from 'payload';
@@ -53,8 +54,7 @@ export const EmergencyCardsCollection: CollectionConfig = asLocalizedCollection(
   access: {
     // Anyone may read the emergency procedures, but only once they are published in the locale
     // read. A card that was never published is still a document, and the REST API would list it.
-    read: ({ req }) =>
-      canEditEmergencyInfo({ req }) || { _localized_status: { equals: { published: true } } },
+    read: ({ req }) => canEditEmergencyInfo({ req }) || PUBLISHED_IN_LOCALE,
     create: canEditEmergencyInfo,
     update: canEditEmergencyInfo,
     delete: canEditEmergencyInfo,
