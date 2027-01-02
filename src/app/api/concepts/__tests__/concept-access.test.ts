@@ -42,6 +42,7 @@ const mockEnvironment = {
   CEVIDB_GROUP_EMERGENCY_CENTER: [],
   CEVIDB_GROUP_SAFETY_TEAM: [],
   CEVIDB_GROUP_INTERNATIONAL_TEAM: [5],
+  CEVIDB_GROUP_LOGISTICS_TEAM: [6],
   CEVIDB_GROUP_LVZ: [],
   CEVIDB_GROUP_HELPER_POOL: [],
 };
@@ -261,6 +262,15 @@ describe('who sees a concept page', () => {
     await addPage('international', { audience: ['international-team'] });
     mockUser = { uuid: 'international', name: 'Finn Beispiel', group_ids: [5] };
     await expect(hasAccess('international')).resolves.toBe(true);
+    await expect(hasAccess('material')).resolves.toBe(false);
+  });
+
+  it('opens the pages shared with the Ressort Logistik to it, and no other', async () => {
+    await addPage('logistik', { audience: ['logistics-team'] });
+    await addPage('international', { audience: ['international-team'] });
+    mockUser = { uuid: 'logistics', name: 'Lena Beispiel', group_ids: [6] };
+    await expect(hasAccess('logistik')).resolves.toBe(true);
+    await expect(hasAccess('international')).resolves.toBe(false);
     await expect(hasAccess('material')).resolves.toBe(false);
   });
 

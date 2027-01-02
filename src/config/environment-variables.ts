@@ -151,6 +151,12 @@ export const environmentVariables = createEnv({
      */
     CEVIDB_GROUP_INTERNATIONAL_TEAM: optionalGroupIds,
 
+    /**
+     * optional: Cevi.DB groups of the Ressort Logistik, who read and answer the concept pages
+     * shared with them.
+     */
+    CEVIDB_GROUP_LOGISTICS_TEAM: optionalGroupIds,
+
     CEVI_DB_CLIENT_ID: z.string().min(1),
     CEVI_DB_CLIENT_SECRET: z.string().min(1),
     /**
