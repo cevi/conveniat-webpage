@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.87.0](https://github.com/cevi/conveniat-webpage/compare/v1.86.0...v1.87.0) (2027-01-02)
+
+
+### Features
+
+* **admin:** the access overview links to its guide ([03ab12c](https://github.com/cevi/conveniat-webpage/commit/03ab12c8313547a2c49155cb09c764da9cb0ecca))
+* **app:** Home says when the programme starts, and the section can be hidden ([3c4b2c6](https://github.com/cevi/conveniat-webpage/commit/3c4b2c6a1c79a146c4abcf2047e8d4119d61dfce))
+* **app:** the app menu has groups that editors arrange, with language and search on top ([23c376a](https://github.com/cevi/conveniat-webpage/commit/23c376af3c2e6180ef41e4c4f5515de0ceb2c68d)), refs [#3475](https://github.com/cevi/conveniat-webpage/issues/3475)
+* **onboarding:** the login step says that only logged-in people get warnings ([0430e16](https://github.com/cevi/conveniat-webpage/commit/0430e161e66afa95ff9491a070dcaed16d51f49b))
+
+
+### Bug Fixes
+
+* **app:** an unknown address in the app shows the app's 404 page ([81d2d9b](https://github.com/cevi/conveniat-webpage/commit/81d2d9b1950cde8923102ed61edba887871b1554))
+* **app:** every screen has one name in the menu, the title and the tab ([9110b90](https://github.com/cevi/conveniat-webpage/commit/9110b900f127e3011aeea0db87ba06ea2a55160f))
+* **auth:** the Hof dashboard and the depot open without the admin login again ([104b235](https://github.com/cevi/conveniat-webpage/commit/104b235a92ebe90b270c1b5e877bd2cd2759277a))
+* **auth:** the Hof dashboard says when only the admin login is missing ([7eb9e60](https://github.com/cevi/conveniat-webpage/commit/7eb9e60b7f29fe0d5d52b121a094b1ac04fb19cf))
+* **forum:** keep an unsent post when the app closes or reloads ([7c2df60](https://github.com/cevi/conveniat-webpage/commit/7c2df60dbffbd2c4746d88afcec213428cb41c28)), refs [#3466](https://github.com/cevi/conveniat-webpage/issues/3466)
+* **onboarding:** name the step dots and make them easy to tap ([9a95f54](https://github.com/cevi/conveniat-webpage/commit/9a95f5462efc2a4f8f2a59c5090da941a6231049)), refs [#3473](https://github.com/cevi/conveniat-webpage/issues/3473)
+* **tracing:** traces, logs and metrics name the release under the standard keys ([6e129f3](https://github.com/cevi/conveniat-webpage/commit/6e129f3f654eded2a52e7b95b6b6b9a013744e6a))
+
 ## [1.86.0](https://github.com/cevi/conveniat-webpage/compare/v1.85.1...v1.86.0) (2027-01-02)
 
 
