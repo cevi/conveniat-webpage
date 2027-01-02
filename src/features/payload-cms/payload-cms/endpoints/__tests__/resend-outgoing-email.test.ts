@@ -150,7 +150,10 @@ describe('resending an outgoing email from its row', () => {
   it('queues a mail while the server cannot be reached', async () => {
     const unreachable = Object.assign(new Error('connect ECONNREFUSED'), { syscall: 'connect' });
 
-    const { body } = await resend({}, jest.fn().mockRejectedValue(unreachable));
+    const { body, update } = await resend({}, jest.fn().mockRejectedValue(unreachable));
+
+    const [{ data }] = update.mock.calls[0] as [{ data: { smtpResults: unknown[] } }];
+    expect(data.smtpResults).toEqual([expect.objectContaining({ temporary: true })]);
 
     expect(body).toMatchObject({ success: false, queued: true });
     expect(mockHoldQueue).toHaveBeenCalledTimes(1);

@@ -20,7 +20,7 @@ const resendingLabel: StaticTranslationString = {
 };
 
 const queuedMessage: StaticTranslationString = {
-  en: 'The mail server takes no mail right now. The email is queued and will be sent automatically.',
+  en: 'The mail server is not accepting mail right now. The email is queued and will be sent automatically.',
   de: 'Der Mailserver nimmt gerade keine E-Mails an. Die E-Mail ist in der Warteschlange und wird automatisch versendet.',
   fr: "Le serveur de messagerie n'accepte pas d'e-mails pour le moment. L'e-mail est en file d'attente et sera envoyé automatiquement.",
 };

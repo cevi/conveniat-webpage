@@ -696,6 +696,7 @@ describe('refusals because the mail server limit is reached', () => {
     expect(mails[0]?.['deliveryStatus']).toBe('queued');
     // the refusal stays visible on the mail
     expect(JSON.stringify(mails[0]?.['smtpResults'])).toContain('limit on the number');
+    expect(JSON.stringify(mails[0]?.['smtpResults'])).not.toContain('temporary');
   });
 
   it('fails a mail whose sender did not ask for it to wait', async () => {
@@ -808,6 +809,8 @@ describe('a mail server that does not take the mail for now', () => {
 
     expect(result).toMatchObject({ success: false, serverUnavailable: true, queued: true });
     expect(mail?.['deliveryStatus']).toBe('queued');
+    // what the count of the day and the history of the mail go by
+    expect(mail?.['smtpResults']).toEqual([expect.objectContaining({ temporary: true })]);
   });
 
   it('keeps a mail in the queue the server put off, without calling the server unavailable', async () => {
@@ -860,6 +863,18 @@ describe('a mail server that does not take the mail for now', () => {
 
     expect(afterADay.mail?.['deliveryStatus']).toBe('error');
     expect(before.mail?.['deliveryStatus']).toBe('queued');
+  });
+
+  it('counts the day past the entries that are no attempt', async () => {
+    const attempts = [25, 12, 1].flatMap((hours) => [
+      { success: false, to: 'gone@example.com', error: 'Not sent' },
+      { success: false, temporary: true, sentAt: hoursAgo(hours) },
+      { success: false, bounceReport: true, receivedAt: hoursAgo(hours), error: 'delayed' },
+    ]);
+
+    const { mail } = await sendQueued(unreachableError(), attempts);
+
+    expect(mail?.['deliveryStatus']).toBe('error');
   });
 
   it('starts the day again when a person resends the mail', async () => {

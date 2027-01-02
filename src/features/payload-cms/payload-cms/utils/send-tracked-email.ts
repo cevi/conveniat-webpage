@@ -6,7 +6,10 @@ import {
   splitSuppressedRecipients,
   suppressedReason,
 } from '@/features/payload-cms/payload-cms/utils/email-suppression';
-import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
+import {
+  mailErrorForLog,
+  mailErrorText,
+} from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import {
   isTimeToGiveUp,
   temporaryFailureOf,
@@ -183,7 +186,7 @@ export const sendTrackedEmail = async (
     }
   } catch (error: unknown) {
     success = false;
-    responseOrError = error instanceof Error ? error.message : String(error);
+    responseOrError = mailErrorText(error);
     temporaryFailure = temporaryFailureOf(error);
     const loggedError = mailErrorForLog(error);
     payload.logger.error({

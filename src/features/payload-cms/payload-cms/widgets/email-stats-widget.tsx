@@ -44,7 +44,7 @@ const budgetText = (sent: number, limit: number, locale: Locale): string =>
 const heldText = (until: string, locale: Locale): string =>
   ({
     de: `Warteschlange pausiert bis ${until}: Der Mailserver nimmt gerade keine Mails an.`,
-    en: `Queue paused until ${until}: the mail server takes no mail right now.`,
+    en: `Queue paused until ${until}: the mail server is not accepting mail right now.`,
     fr: `File d'attente en pause jusqu'à ${until} : le serveur de messagerie n'accepte pas d'e-mails pour le moment.`,
   })[locale];
 

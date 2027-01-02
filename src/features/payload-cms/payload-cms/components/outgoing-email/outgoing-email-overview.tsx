@@ -53,7 +53,7 @@ const t = {
     fr: "en pause jusqu'à {time}",
   },
   heldExplanation: {
-    en: 'The mail server takes no mail right now: it cannot be reached, or its hourly limit for every mail of the domain is reached. The queue tries again after the pause.',
+    en: 'The mail server is not accepting mail right now: it cannot be reached, or its hourly limit for every mail of the domain is reached. The queue tries again after the pause.',
     de: 'Der Mailserver nimmt gerade keine Mails an: Er ist nicht erreichbar, oder sein Stundenlimit für alle Mails der Domain ist erreicht. Die Warteschlange versucht es nach der Pause wieder.',
     fr: "Le serveur n'accepte pas d'e-mails pour le moment : il est injoignable, ou sa limite horaire pour tous les e-mails du domaine est atteinte. La file d'attente réessaie après la pause.",
   },

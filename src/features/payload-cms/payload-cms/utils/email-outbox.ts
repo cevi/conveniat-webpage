@@ -600,8 +600,8 @@ export const isFormEmailUnderway = (
  * A form mail is sent after the form has answered, so a replica that stops at that moment
  * leaves its row `pending`. Unlike a bill, a form mail is better sent twice than never:
  * the rare one that did leave before the replica stopped arrives again. Only rows written
- * with their envelope are taken, which `createFormEmailRecord` and a refusal for the
- * server's limit both store; anything older stays for a person to resend.
+ * with their envelope are taken, which `createFormEmailRecord` and a temporary failure
+ * both store; anything older stays for a person to resend.
  */
 const requeueAbandonedFormEmails = async (payload: Payload): Promise<number> => {
   const now = Date.now();
