@@ -53,7 +53,7 @@ describe('startJobRunner', () => {
 
     await jest.advanceTimersByTimeAsync(10_000);
 
-    expect(handleSchedules.mock.calls).toEqual([[{ queue: 'default' }], [{ queue: 'mail' }]]);
+    expect(handleSchedules.mock.calls).toEqual([[{ allQueues: true }]]);
     expect(ranQueues(run)).toEqual(['default', 'mail']);
   });
 
@@ -83,6 +83,44 @@ describe('startJobRunner', () => {
 
     expect(handleSchedules).toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('never schedules twice at the same time', async () => {
+    const firstPass = Promise.withResolvers<object>();
+    const run = jest.fn().mockResolvedValue({});
+    const { payload, handleSchedules } = payloadWith(run);
+    handleSchedules.mockReturnValueOnce(firstPass.promise);
+    stop = startJobRunner(payload);
+
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(handleSchedules).toHaveBeenCalledTimes(1);
+
+    firstPass.resolve({});
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(handleSchedules).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps scheduling while a queue is still running', async () => {
+    const run = jest.fn().mockReturnValue(new Promise(() => {}));
+    const { payload, handleSchedules } = payloadWith(run);
+    stop = startJobRunner(payload);
+
+    await jest.advanceTimersByTimeAsync(30_000);
+
+    expect(handleSchedules).toHaveBeenCalledTimes(3);
+    expect(ranQueues(run)).toEqual(['default', 'mail']);
+  });
+
+  it('keeps ticking after scheduling fails', async () => {
+    const run = jest.fn().mockResolvedValue({});
+    const { payload, handleSchedules } = payloadWith(run);
+    handleSchedules.mockRejectedValueOnce(new Error('mongo timeout'));
+    stop = startJobRunner(payload);
+
+    await jest.advanceTimersByTimeAsync(20_000);
+
+    expect(handleSchedules).toHaveBeenCalledTimes(2);
+    expect(ranQueues(run)).toEqual(['default', 'mail']);
   });
 
   it('skips the ticks of a queue whose previous run is still going, and only that queue', async () => {
