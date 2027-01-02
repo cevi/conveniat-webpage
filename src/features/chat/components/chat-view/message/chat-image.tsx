@@ -3,9 +3,9 @@
 import { ImageLoadFailed } from '@/components/ui/image-load-failed';
 import { ImageViewer } from '@/features/chat/components/chat-view/message/image-viewer';
 import { useChatImageUrl } from '@/features/chat/hooks/use-chat-image-url';
-import { useImageViewerHistory } from '@/features/chat/hooks/use-image-viewer-history';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useImageLoad } from '@/hooks/use-image-load';
+import { useImageViewerHistory } from '@/hooks/use-image-viewer-history';
 import type { ChatImageDetails } from '@/lib/chat-images';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';

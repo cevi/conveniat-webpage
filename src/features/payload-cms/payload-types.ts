@@ -443,6 +443,7 @@ export interface GenericPage {
           blockName?: string | null;
           blockType: 'photoCarousel';
         }
+      | PhotoGalleryBlock
       | PhotoContestBlock
       | HofDashboardBlock
       | {
@@ -2823,6 +2824,19 @@ export interface ApprovedFormSubmissionsBlock {
   id?: string | null;
   blockName?: string | null;
   blockType: 'approvedFormSubmissionsBlock';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "PhotoGalleryBlock".
+ */
+export interface PhotoGalleryBlock {
+  /**
+   * The gallery shows all images one below the other. With many images, put it at the end of the page, or the content below it is hard to reach.
+   */
+  images: (string | Image)[];
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'photoGallery';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -6900,6 +6914,7 @@ export interface GenericPageSelect<T extends boolean = true> {
                     id?: T;
                     blockName?: T;
                   };
+              photoGallery?: T | PhotoGalleryBlockSelect<T>;
               photoContestBlock?: T | PhotoContestBlockSelect<T>;
               hofDashboardBlock?: T | HofDashboardBlockSelect<T>;
               singlePicture?:
@@ -7144,6 +7159,15 @@ export interface ApprovedFormSubmissionsBlockSelect<T extends boolean = true> {
         label?: T;
         id?: T;
       };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "PhotoGalleryBlock_select".
+ */
+export interface PhotoGalleryBlockSelect<T extends boolean = true> {
+  images?: T;
   id?: T;
   blockName?: T;
 }
@@ -10747,6 +10771,7 @@ export interface AppLandingPage {
             blockName?: string | null;
             blockType: 'photoCarousel';
           }
+        | PhotoGalleryBlock
         | PhotoContestBlock
         | HofDashboardBlock
         | {
@@ -11989,6 +12014,7 @@ export interface AppLandingPageSelect<T extends boolean = true> {
               id?: T;
               blockName?: T;
             };
+        photoGallery?: T | PhotoGalleryBlockSelect<T>;
         photoContestBlock?: T | PhotoContestBlockSelect<T>;
         hofDashboardBlock?: T | HofDashboardBlockSelect<T>;
         singlePicture?:

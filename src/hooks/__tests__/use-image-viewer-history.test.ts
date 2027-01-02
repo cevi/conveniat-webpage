@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { useImageViewerHistory } from '@/features/chat/hooks/use-image-viewer-history';
+import { useImageViewerHistory } from '@/hooks/use-image-viewer-history';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 const IMAGE = 'chat-images/a.jpg';
@@ -54,6 +54,25 @@ describe('useImageViewerHistory', () => {
     await waitFor(() => expect(result.current.isOpen).toBe(false));
     expect(back).toHaveBeenCalledTimes(1);
     back.mockRestore();
+  });
+
+  it('asks the browser to leave the scroll position alone on the way back to the page only', () => {
+    // jsdom has no scroll restoration, so this records the mode each entry would get
+    const modes: unknown[] = [];
+    Object.defineProperty(globalThis.history, 'scrollRestoration', {
+      configurable: true,
+      set: (mode) => modes.push(mode),
+    });
+    const push = jest
+      .spyOn(globalThis.history, 'pushState')
+      .mockImplementation(() => void modes.push('pushState'));
+    const { result } = renderHook(() => useImageViewerHistory(IMAGE));
+    modes.length = 0;
+
+    act(() => result.current.open());
+    expect(modes).toEqual(['manual', 'pushState', 'auto']);
+    push.mockRestore();
+    Reflect.deleteProperty(globalThis.history, 'scrollRestoration');
   });
 
   it('shows a chat that comes back with the image closed', () => {
