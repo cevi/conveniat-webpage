@@ -13,14 +13,14 @@ export const TimelineEntryCategory: CollectionConfig = {
 
   labels: {
     singular: {
-      en: 'Timeline Entry Category',
-      de: 'Timeline Kategorie',
-      fr: "Catégorie d'entrée de chronologie",
+      en: 'Timeline Category',
+      de: 'Zeitstrahl-Kategorie',
+      fr: 'Catégorie de la chronologie',
     },
     plural: {
-      en: 'Timeline Entry Categories',
-      de: 'Timeline Kategorien',
-      fr: "Catégories d'entrées de chronologie",
+      en: 'Timeline Categories',
+      de: 'Zeitstrahl-Kategorien',
+      fr: 'Catégories de la chronologie',
     },
   },
 
@@ -49,6 +49,11 @@ export const TimelineEntryCategory: CollectionConfig = {
     },
     {
       name: 'relatedTimelineEntries',
+      label: {
+        de: 'Zeitstrahl-Einträge',
+        en: 'Timeline Entries',
+        fr: 'Entrées de la chronologie',
+      },
       type: 'join',
       collection: 'timeline',
       on: 'categories',

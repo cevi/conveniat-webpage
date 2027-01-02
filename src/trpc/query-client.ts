@@ -1,6 +1,7 @@
 import type {
   DefaultedQueryObserverOptions,
   DefaultError,
+  QueryExecuteOptions,
   QueryKey,
   QueryObserverOptions,
 } from '@tanstack/react-query';
@@ -9,6 +10,7 @@ import {
   environmentManager,
   QueryClient,
 } from '@tanstack/react-query';
+import { isTRPCClientError } from '@trpc/client';
 
 /** How often a screen showing the programme or the camp map asks for edits, see below. */
 export const CAMP_CONTENT_REFRESH_INTERVAL = 2 * 60 * 1000;
@@ -49,8 +51,51 @@ class ServerQueryClient extends QueryClient {
   }
 }
 
+/**
+ * The query client of the browser, where code that asks for a query itself gets the first failure
+ * and decides what to do: the offline download skips, the chat asks for everything again. TanStack
+ * does that only as long as there is no default `retry`, and ours is for the screens.
+ * `infiniteQuery` goes through `query` as well.
+ */
+class BrowserQueryClient extends QueryClient {
+  override query<
+    TQueryFunctionData,
+    TError = DefaultError,
+    TData = TQueryFunctionData,
+    TQueryData = TQueryFunctionData,
+    TQueryKey extends QueryKey = QueryKey,
+    TPageParameter = never,
+  >(
+    options: QueryExecuteOptions<
+      TQueryFunctionData,
+      TError,
+      TData,
+      TQueryData,
+      TQueryKey,
+      TPageParameter
+    >,
+  ): Promise<TData> {
+    return super.query({ ...options, retry: options.retry ?? false });
+  }
+}
+
+const MAX_RETRIES = 3;
+
+/**
+ * Retries only what can get better on its own, like a lost connection or a server fault. A 4xx,
+ * like a missing right or a chat the user has left, is the same on the next try: asking again
+ * keeps the user waiting seven seconds for the message, and costs three requests on camp wifi.
+ */
+const shouldRetryQuery = (failureCount: number, error: unknown): boolean => {
+  const { httpStatus } = (isTRPCClientError(error) ? (error.data ?? {}) : {}) as {
+    httpStatus?: number;
+  };
+  const isRefused = httpStatus !== undefined && httpStatus < 500;
+  return !isRefused && failureCount < MAX_RETRIES;
+};
+
 export const makeQueryClient = (): QueryClient => {
-  const queryClient = new (environmentManager.isServer() ? ServerQueryClient : QueryClient)({
+  const queryClient = new (environmentManager.isServer() ? ServerQueryClient : BrowserQueryClient)({
     defaultOptions: {
       queries: {
         staleTime: 5 * 60 * 1000, // 5 minutes
@@ -62,6 +107,9 @@ export const makeQueryClient = (): QueryClient => {
         refetchOnMount: true,
         refetchOnWindowFocus: false,
         refetchOnReconnect: true,
+        // TanStack tries once on the server, where every retry would hold back the page, and a
+        // default of ours would end that.
+        retry: environmentManager.isServer() ? false : shouldRetryQuery,
       },
       mutations: {
         // A mutation is something the user just did and waits for. Held while offline, it showed

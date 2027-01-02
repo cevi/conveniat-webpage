@@ -10,11 +10,7 @@ import { MaterialQueryPlaceholder } from '@/features/material/components/materia
 import { EmptyState, MaterialButton, Panel } from '@/features/material/components/material-ui';
 import { RoleGate } from '@/features/material/components/role-gate';
 import { usePagination } from '@/features/material/hooks/use-list-state';
-import {
-  materialQueryOptions,
-  useMaterialLocale,
-  type MaterialItem,
-} from '@/features/material/hooks/use-material';
+import { useMaterialLocale, type MaterialItem } from '@/features/material/hooks/use-material';
 import { catalogItemPath, itemPath, loanPath, parseScan } from '@/features/material/utils/scan';
 import { useKeptScrollPosition } from '@/hooks/use-kept-scroll-position';
 import { useTRPC } from '@/trpc/client';
@@ -54,10 +50,8 @@ const InventoryList: React.FC = () => {
   const trpc = useTRPC();
   const locale = useMaterialLocale();
   const router = useRouter();
-  const items = useQuery(trpc.material.getInventory.queryOptions(undefined, materialQueryOptions));
-  const categories = useQuery(
-    trpc.material.getCategoryList.queryOptions(undefined, materialQueryOptions),
-  );
+  const items = useQuery(trpc.material.getInventory.queryOptions());
+  const categories = useQuery(trpc.material.getCategoryList.queryOptions());
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [onlyLow, setOnlyLow] = useState(false);

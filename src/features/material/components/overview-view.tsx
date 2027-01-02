@@ -18,7 +18,6 @@ import { EmptyState, MaterialButton, Panel } from '@/features/material/component
 import { MyLoansView } from '@/features/material/components/my-loans-view';
 import {
   MATERIAL_POLL_INTERVAL_MS,
-  materialQueryOptions,
   useDayEnd,
   useInvalidateMaterial,
   useMaterialLocale,
@@ -338,7 +337,6 @@ const TeamOverview: React.FC = () => {
     trpc.material.getDashboard.queryOptions(
       { dayEnd },
       {
-        ...materialQueryOptions,
         refetchInterval: MATERIAL_POLL_INTERVAL_MS,
         // the incident photo links expire after an hour, a restored copy would show broken images
         meta: { persist: false },
@@ -425,7 +423,7 @@ const TeamOverview: React.FC = () => {
 /** The depot's start page: the counter's day for the material team, their own overview for others. */
 export const OverviewView: React.FC = () => {
   const trpc = useTRPC();
-  const me = useQuery(trpc.material.getMe.queryOptions(undefined, materialQueryOptions));
+  const me = useQuery(trpc.material.getMe.queryOptions());
   if (!me.data) return <MaterialQueryPlaceholder query={me} />;
   return me.data.isMaterialTeam ? <TeamOverview /> : <MyLoansView />;
 };

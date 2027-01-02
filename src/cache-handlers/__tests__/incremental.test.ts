@@ -1,3 +1,4 @@
+import { SETTLE_MS } from '@/cache-handlers/handlers/redis';
 import IncrementalCache from '@/cache-handlers/incremental';
 import type { CacheHandlerValue } from 'next/dist/server/lib/incremental-cache';
 import {
@@ -103,6 +104,25 @@ describe('IncrementalCache', () => {
     await storeShell(handler);
 
     expect(isStale(await readShell(handler))).toBe(false);
+  });
+
+  it('marks a shell from right after a flush stale when the time is over', async () => {
+    const handler = createHandler();
+    await storeShell(handler);
+    const shell = await readShell(handler);
+    const flushedAt = shell.lastModified - 1000;
+    sharedRedis.values.set('flushed-at:global:footer', String(flushedAt));
+
+    const clock = jest.spyOn(performance, 'now');
+    const setTime = (at: number): void => void clock.mockReturnValue(at - performance.timeOrigin);
+    try {
+      setTime(flushedAt + SETTLE_MS - 1);
+      expect(isStale(await readShell(handler))).toBe(false);
+      setTime(flushedAt + SETTLE_MS);
+      expect(isStale(await readShell(handler))).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('does not look up the path tags of Next.js, which nothing flushes', async () => {

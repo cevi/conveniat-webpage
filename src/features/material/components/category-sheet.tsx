@@ -12,11 +12,7 @@ import {
   MaterialSheet,
   SheetFooter,
 } from '@/features/material/components/material-ui';
-import {
-  materialQueryOptions,
-  useInvalidateMaterial,
-  useMaterialLocale,
-} from '@/features/material/hooks/use-material';
+import { useInvalidateMaterial, useMaterialLocale } from '@/features/material/hooks/use-material';
 import { useTRPC, type RouterOutputs } from '@/trpc/client';
 import type { StaticTranslationString } from '@/types/types';
 import { Pencil, Plus } from 'lucide-react';
@@ -111,9 +107,7 @@ const CategoryDialog: React.FC<{
 export const CategoriesSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const trpc = useTRPC();
   const locale = useMaterialLocale();
-  const categories = useQuery(
-    trpc.material.getCategoryList.queryOptions(undefined, materialQueryOptions),
-  );
+  const categories = useQuery(trpc.material.getCategoryList.queryOptions());
   const [editing, setEditing] = useState<{ category?: MaterialCategory } | undefined>();
   const categoryList = categories.data ?? [];
 

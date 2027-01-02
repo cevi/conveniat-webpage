@@ -12,8 +12,7 @@ const replies: Record<string, string> = {
   get: '$-1\r\n',
   info: '$0\r\n\r\n',
   set: '+OK\r\n',
-  sadd: ':1\r\n',
-  expire: ':1\r\n',
+  mset: '+OK\r\n',
 };
 
 /** Answers each command of a request. Refusing `HELLO` makes ioredis speak the older protocol. */
@@ -64,9 +63,13 @@ describe('cache handler inside a prerender', () => {
 
   afterAll(async () => {
     metrics.disable();
-    (
-      cache as unknown as { redisCache: { redis: { disconnect: () => void } } }
-    ).redisCache.redis.disconnect();
+    const { entries, flushTimes } = (
+      cache as unknown as {
+        redisCache: Record<'entries' | 'flushTimes', { disconnect: () => void }>;
+      }
+    ).redisCache;
+    entries.disconnect();
+    flushTimes.disconnect();
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });

@@ -24,7 +24,6 @@ import {
 } from '@/features/material/components/material-ui';
 import {
   MATERIAL_POLL_INTERVAL_MS,
-  materialQueryOptions,
   useInvalidateMaterial,
   useMaterialLocale,
   useNow,
@@ -149,7 +148,7 @@ const EditRequestSheet: React.FC<{ loan: MyLoan; onClose: () => void }> = ({ loa
         endDate: endDate ?? loan.endDate,
         excludeLoanIds: [loan.id],
       },
-      { ...materialQueryOptions, enabled: periodValid },
+      { enabled: periodValid },
     ),
   );
   const cap = basketLineCap({
@@ -449,7 +448,7 @@ const ScannedLoanSheet: React.FC<{ number: number; onClose: () => void }> = ({
   const locale = useMaterialLocale();
   const now = useNow();
   const invalidate = useInvalidateMaterial();
-  const loan = useQuery(trpc.material.getLoan.queryOptions({ number }, materialQueryOptions));
+  const loan = useQuery(trpc.material.getLoan.queryOptions({ number }));
   const announce = useMutation(trpc.material.announceReturn.mutationOptions());
   const data = loan.data;
   const canAnnounce = data?.status === 'ISSUED' && announcedAt(data) === undefined;
@@ -534,7 +533,6 @@ export const MyLoansView: React.FC = () => {
     Number.isSafeInteger(loanParameter) && loanParameter > 0 ? loanParameter : undefined;
   const loans = useQuery(
     trpc.material.getMyHofLoans.queryOptions(undefined, {
-      ...materialQueryOptions,
       refetchInterval: MATERIAL_POLL_INTERVAL_MS,
     }),
   );

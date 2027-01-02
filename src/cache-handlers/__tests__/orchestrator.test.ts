@@ -1,4 +1,6 @@
+import { SETTLE_MS } from '@/cache-handlers/handlers/redis';
 import { Orchestrator } from '@/cache-handlers/orchestrator';
+import { now } from '@/cache-handlers/telemetry';
 import type { CacheEntry } from '@/cache-handlers/types';
 import { metrics, trace } from '@opentelemetry/api';
 import { PrometheusExporter, PrometheusSerializer } from '@opentelemetry/exporter-prometheus';
@@ -12,30 +14,22 @@ import {
 /** A key whose read fails as if Redis had stopped answering. Hoisted into the mock below. */
 const UNREACHABLE_KEY = 'unreachable';
 
-interface FakePipeline {
-  set: (key: string, value: Buffer) => FakePipeline;
-  sadd: (key: string, member: string) => FakePipeline;
-  expire: () => FakePipeline;
-  exec: () => Promise<[]>;
-}
-
 /** Just enough of ioredis for the cache handler, held in memory. */
 jest.mock('ioredis', () => {
   class FakeRedis {
     private readonly strings = new Map<string, Buffer>();
-    private readonly sets = new Map<string, Set<string>>();
 
     on(): this {
       return this;
     }
 
     getBuffer(key: string): Promise<Buffer | null> {
-      if (key === UNREACHABLE_KEY) return Promise.reject(new Error('Command timed out'));
+      if (key.endsWith(UNREACHABLE_KEY)) return Promise.reject(new Error('Command timed out'));
       return Promise.resolve(this.strings.get(key) ?? null);
     }
 
-    set(key: string, value: Buffer | string | number): Promise<'OK'> {
-      this.strings.set(key, Buffer.isBuffer(value) ? value : Buffer.from(String(value)));
+    set(key: string, value: Buffer): Promise<'OK'> {
+      this.strings.set(key, value);
       return Promise.resolve('OK');
     }
 
@@ -43,38 +37,11 @@ jest.mock('ioredis', () => {
       return Promise.resolve(keys.map((key) => this.strings.get(key)?.toString() ?? null));
     }
 
-    smembers(key: string): Promise<string[]> {
-      return Promise.resolve([...(this.sets.get(key) ?? [])]);
-    }
-
-    unlink(...keys: string[]): Promise<number> {
-      for (const key of keys) this.strings.delete(key);
-      return Promise.resolve(keys.length);
-    }
-
-    del(key: string): Promise<number> {
-      this.sets.delete(key);
-      return Promise.resolve(1);
-    }
-
-    pipeline(): FakePipeline {
-      const commands: (() => void)[] = [];
-      const pipeline: FakePipeline = {
-        set: (key: string, value: Buffer): FakePipeline => {
-          commands.push(() => this.strings.set(key, value));
-          return pipeline;
-        },
-        sadd: (key: string, member: string): FakePipeline => {
-          commands.push(() => this.sets.set(key, (this.sets.get(key) ?? new Set()).add(member)));
-          return pipeline;
-        },
-        expire: (): FakePipeline => pipeline,
-        exec: (): Promise<[]> => {
-          for (const command of commands) command();
-          return Promise.resolve([]);
-        },
-      };
-      return pipeline;
+    mset(values: Record<string, number>): Promise<'OK'> {
+      for (const [key, value] of Object.entries(values)) {
+        this.strings.set(key, Buffer.from(String(value)));
+      }
+      return Promise.resolve('OK');
     }
   }
   return { __esModule: true, default: FakeRedis };
@@ -137,7 +104,7 @@ describe('Orchestrator', () => {
     const cache = new Orchestrator();
     await cache.updateTags([TAG]);
 
-    const render = startRender(Date.now() + 1);
+    const render = startRender(now() + 10);
     const written = cache.set(KEY, render.entry);
     render.finish('after the edit');
     await written;
@@ -153,6 +120,49 @@ describe('Orchestrator', () => {
     await written;
 
     expect(await readBody(await cache.get(KEY))).toBe('untouched');
+  });
+
+  it('refuses an older entry when the clock of the flushing process runs behind', async () => {
+    const cache = new Orchestrator();
+    await writeEntry(cache, KEY, Date.now() - 1000);
+
+    const behind = performance.now() - 60_000;
+    const clock = jest.spyOn(performance, 'now').mockReturnValue(behind);
+    try {
+      await cache.updateTags([TAG]);
+    } finally {
+      clock.mockRestore();
+    }
+
+    expect(await cache.get(KEY)).toBeUndefined();
+  });
+
+  it('renders an entry from right after a flush once more when the time is over', async () => {
+    const clock = jest.spyOn(performance, 'now');
+    const setTime = (at: number): void => void clock.mockReturnValue(at - performance.timeOrigin);
+    const flushedAt = Date.now();
+    const systemClock = jest.spyOn(Date, 'now').mockReturnValue(flushedAt);
+    try {
+      setTime(flushedAt);
+      const cache = new Orchestrator();
+      await cache.updateTags([TAG]);
+      await writeEntry(cache, KEY, flushedAt + 100);
+
+      setTime(flushedAt + SETTLE_MS - 1);
+      expect(await cache.get(KEY)).toMatchObject({ revalidate: 3600 });
+
+      // Next.js serves an entry past `revalidate` and renders it again in the background.
+      setTime(flushedAt + SETTLE_MS);
+      const settled = await cache.get(KEY);
+      expect(settled?.revalidate).toBe(-1);
+      expect(await readBody(settled)).toBe('body');
+
+      await writeEntry(cache, KEY, flushedAt + SETTLE_MS + 1);
+      expect(await cache.get(KEY)).toMatchObject({ revalidate: 3600 });
+    } finally {
+      clock.mockRestore();
+      systemClock.mockRestore();
+    }
   });
 });
 

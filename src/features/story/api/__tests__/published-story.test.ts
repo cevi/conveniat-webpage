@@ -28,15 +28,15 @@ const figure = (figure_: Partial<StoredFigure>): StoredFigure => ({
 interface Condition {
   and?: Condition[];
   _status?: { equals: string };
-  _localized_status?: { equals: { published: boolean } };
+  '_localized_status.published'?: { equals: boolean };
 }
 
 /** Whether the database returns a figure for a query in one language. */
 const matches = (stored: StoredFigure, locale: Locale, where: Condition): boolean =>
   (where.and ?? []).every((condition) => matches(stored, locale, condition)) &&
   (where._status === undefined || where._status.equals === stored._status) &&
-  (where._localized_status === undefined ||
-    where._localized_status.equals.published === stored.published.includes(locale));
+  (where['_localized_status.published'] === undefined ||
+    where['_localized_status.published'].equals === stored.published.includes(locale));
 
 /** The names of the figures a Leitende/r sees in the app. */
 const namesInApp = async (stored: StoredFigure[], locale: Locale): Promise<unknown[]> => {

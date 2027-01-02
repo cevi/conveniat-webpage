@@ -31,14 +31,14 @@ export const TimelineCollection: CollectionConfig = asLocalizedCollection({
 
   labels: {
     singular: {
-      en: 'Timeline Item',
-      de: 'Timeline Eintrag',
-      fr: 'Élément de Chronologie',
+      en: 'Timeline Entry',
+      de: 'Zeitstrahl-Eintrag',
+      fr: 'Entrée de la chronologie',
     },
     plural: {
-      en: 'Timeline Items',
-      de: 'Timeline Einträge',
-      fr: 'Éléments de Chronologie',
+      en: 'Timeline Entries',
+      de: 'Zeitstrahl-Einträge',
+      fr: 'Entrées de la chronologie',
     },
   },
 
@@ -48,9 +48,9 @@ export const TimelineCollection: CollectionConfig = asLocalizedCollection({
     /** this is broken with our localized versions */
     disableCopyToLocale: true,
     description: {
-      en: 'Represents a timeline that can be published on the website.',
-      de: 'Stellt eine Timeline dar, die auf der Website veröffentlicht werden kann.',
-      fr: 'Représente une chronologie qui peut être publiée sur le site Web.',
+      en: 'A dated entry that the timeline of its categories shows on the website.',
+      de: 'Ein Eintrag mit Datum, den der Zeitstrahl seiner Kategorien auf der Website zeigt.',
+      fr: 'Une entrée datée que la chronologie de ses catégories affiche sur le site Web.',
     },
     defaultColumns: [
       'internalPageName',
@@ -159,9 +159,9 @@ export const TimelineCollection: CollectionConfig = asLocalizedCollection({
       name: 'categories',
       relationTo: 'timelineCategory',
       label: {
-        de: 'News Kategorien',
-        en: 'News Category',
-        fr: 'Catégorie de Nouvelles',
+        de: 'Zeitstrahl-Kategorien',
+        en: 'Timeline Categories',
+        fr: 'Catégories de la chronologie',
       },
       admin: {
         appearance: 'select',

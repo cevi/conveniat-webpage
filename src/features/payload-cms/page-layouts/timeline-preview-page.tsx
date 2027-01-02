@@ -59,9 +59,9 @@ export const TimelinePreviewPage: React.FC<LocalizedCollectionPage> = async ({
             };
 
             const errorTitle: StaticTranslationString = {
-              de: 'Timeline Eintrag: Inhalt unvollständig',
+              de: 'Zeitstrahl-Eintrag: Inhalt unvollständig',
               en: 'Timeline Entry: Content Incomplete',
-              fr: 'Entrée chronologique : Contenu incomplet',
+              fr: 'Entrée de la chronologie : Contenu incomplet',
             };
 
             return (

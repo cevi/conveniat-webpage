@@ -25,9 +25,9 @@ describe('cache Redis client against a Redis that stopped answering', () => {
   });
 
   it('rejects a read of the flush times instead of waiting forever', async () => {
-    const { COMMAND_TIMEOUT_MS, createCacheRedisClient, readFlushedAt } =
+    const { COMMAND_TIMEOUT_MS, createFlushTimesRedisClient, readFlushedAt } =
       await import('@/cache-handlers/handlers/redis');
-    const redis = createCacheRedisClient();
+    const redis = createFlushTimesRedisClient();
     const started = Date.now();
     try {
       await expect(readFlushedAt(redis, ['header'])).rejects.toThrow('Command timed out');
@@ -46,9 +46,13 @@ describe('cache Redis client against a Redis that stopped answering', () => {
       await expect(cache.get('page')).resolves.toBeUndefined();
       expect(Date.now() - started).toBeLessThan(COMMAND_TIMEOUT_MS + 1000);
     } finally {
-      (
-        cache as unknown as { redisCache: { redis: { disconnect: () => void } } }
-      ).redisCache.redis.disconnect();
+      const { entries, flushTimes } = (
+        cache as unknown as {
+          redisCache: Record<'entries' | 'flushTimes', { disconnect: () => void }>;
+        }
+      ).redisCache;
+      entries.disconnect();
+      flushTimes.disconnect();
     }
   });
 });

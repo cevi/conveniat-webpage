@@ -38,9 +38,8 @@ export class Orchestrator implements CacheOrchestrator {
   }
 
   /**
-   * Note: We ignore 'softTags' mostly because we rely on hard eviction (deleting keys)
-   * in updateTags. A key written back by a render that overlapped the eviction is refused by
-   * `RedisCache.get`.
+   * Note: We ignore 'softTags', the path tags only `revalidatePath` flushes, which nothing here
+   * calls. `RedisCache.get` checks the entry's own tags against their flush times.
    *
    * Next.js calls `get` and `set` inside the prerender, and both read the clock: ioredis to time
    * a command out, OpenTelemetry to record a metric, the logger to stamp a line.
@@ -67,7 +66,7 @@ export class Orchestrator implements CacheOrchestrator {
       let entry: CacheEntry | undefined;
       try {
         const redisResult = await this.redisCache.get(cacheKey);
-        // At runtime with Redis, a missing key means it was revalidated/evicted.
+        // At runtime with Redis, a missing key means it ran out or was evicted or flushed.
         // Do not fall back to stale build-time fsCache!
         entry = redisResult && this.hydrateEntry(redisResult.value, redisResult.metadata);
       } catch (error) {
@@ -156,15 +155,13 @@ export class Orchestrator implements CacheOrchestrator {
   async getExpiration(): Promise<Timestamp> {
     // Next.js asks this only for the implicit path tags, which nothing here revalidates, since
     // there is no `revalidatePath`. The tags passed to `revalidateTag` are checked in
-    // `RedisCache.get`, which also refuses an entry written back by a render that overlapped
-    // the flush.
+    // `RedisCache.get`.
     // eslint-disable-next-line unicorn/no-useless-promise-resolve-reject
     return Promise.resolve(0);
   }
 
   async updateTags(tags: string[]): Promise<void> {
     // This is called when revalidation happens.
-    // We strictly invalidate the keys associated with these tags.
     if (!this.redisCache) {
       logger.warn('RedisCache not initialized for tag update');
       return;

@@ -1,5 +1,6 @@
 import type { LocaleCode } from '@/features/payload-cms/payload-cms/locales';
 import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
+import { PUBLISHED_IN_LOCALE } from '@/features/payload-cms/payload-cms/utils/published-in-locale';
 import type { Permission } from '@/features/payload-cms/payload-types';
 import { isPermissionPublic } from '@/utils/has-permissions';
 import { withSpan } from '@/utils/tracing-helpers';
@@ -51,7 +52,7 @@ export const fetchPublishedPageSlugs = async (): Promise<PublishedPageSlugs> => 
         fallbackLocale: false,
         depth: 1,
         pagination: false,
-        where: { _localized_status: { equals: { published: true } } },
+        where: PUBLISHED_IN_LOCALE,
         select: { seo: { urlSlug: true, urlSlugHistory: true }, content: { permissions: true } },
       });
       return result.docs;

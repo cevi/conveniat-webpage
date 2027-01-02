@@ -28,12 +28,12 @@ const read = (user?: PayloadRequest['user']): unknown =>
 
 describe('EmergencyCardsCollection read access', () => {
   it('shows a visitor only the cards published in the locale read', () => {
-    expect(read()).toEqual({ _localized_status: { equals: { published: true } } });
+    expect(read()).toEqual({ '_localized_status.published': { equals: true } });
   });
 
   it('shows a participant only the published cards', () => {
     const participant = { id: 'u1', groups: [{ id: 4242 }] } as unknown as PayloadRequest['user'];
-    expect(read(participant)).toEqual({ _localized_status: { equals: { published: true } } });
+    expect(read(participant)).toEqual({ '_localized_status.published': { equals: true } });
   });
 
   it('shows the Ressort Sicherheit every card, the unpublished ones included', () => {
@@ -43,7 +43,7 @@ describe('EmergencyCardsCollection read access', () => {
 
   it('shows the web core team only the published cards', () => {
     const webCoreTeam = { id: 'u3', groups: [{ id: 105 }] } as unknown as PayloadRequest['user'];
-    expect(read(webCoreTeam)).toEqual({ _localized_status: { equals: { published: true } } });
+    expect(read(webCoreTeam)).toEqual({ '_localized_status.published': { equals: true } });
   });
 });
 

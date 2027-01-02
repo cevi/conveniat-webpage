@@ -37,4 +37,18 @@ describe('query client of a server render', () => {
 
     expect(jest.getTimerCount()).toBe(0);
   });
+
+  // a retry would hold back the page for seconds
+  test('asks once for a query that fails', async () => {
+    const request = jest.fn().mockRejectedValue(new Error('no database'));
+    const observer = new QueryObserver(makeQueryClient(), {
+      queryKey: ['search', 'getSearchResultList'],
+      queryFn: request,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    await jest.advanceTimersByTimeAsync(60_000);
+    unsubscribe();
+
+    expect(request).toHaveBeenCalledTimes(1);
+  });
 });

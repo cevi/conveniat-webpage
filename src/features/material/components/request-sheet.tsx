@@ -16,7 +16,6 @@ import {
   SheetFooter,
 } from '@/features/material/components/material-ui';
 import {
-  materialQueryOptions,
   useInvalidateMaterial,
   useMaterialLocale,
   useNow,
@@ -105,7 +104,7 @@ export const RequestSheet: React.FC<{
   const now = useNow();
   const router = useRouter();
   const invalidate = useInvalidateMaterial();
-  const me = useQuery(trpc.material.getMe.queryOptions(undefined, materialQueryOptions));
+  const me = useQuery(trpc.material.getMe.queryOptions());
   const send = useMutation(trpc.material.createLoanRequest.mutationOptions());
   const hoefe = me.data?.hoefe ?? [];
 
@@ -125,7 +124,6 @@ export const RequestSheet: React.FC<{
   const periodValid = startDate !== undefined && endDate !== undefined && endDate >= startDate;
   const period = useQuery(
     trpc.material.getCatalog.queryOptions(periodValid ? { startDate, endDate } : undefined, {
-      ...materialQueryOptions,
       enabled: periodValid,
     }),
   );

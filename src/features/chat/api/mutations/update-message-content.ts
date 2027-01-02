@@ -167,15 +167,8 @@ export const updateMessageContent = trpcBaseProcedure
       // 3. Fallback: match by option index if option text was edited in CMS
       selectedOption ??= currentQuestion?.options[answeredIndex];
 
-      if (selectedOption === undefined) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Selected option is no longer valid for this question',
-        });
-      }
-
       const nextQuestionKeyFromOption = extractStringKey(
-        (selectedOption as Record<string, unknown>)['nextQuestionKey'],
+        (selectedOption as Record<string, unknown> | undefined)?.['nextQuestionKey'],
         ctx.locale,
       );
 
@@ -186,9 +179,19 @@ export const updateMessageContent = trpcBaseProcedure
           const questionKey = extractStringKey(q.key, ctx.locale);
           return questionKey?.toLowerCase() === nextQuestionKeyFromOption.toLowerCase();
         });
-        if (!nextQuestion) {
-          throw new Error(`Referenced next question key "${nextQuestionKeyFromOption}" not found`);
-        }
+      }
+
+      // Editors can change the questions while an alarm is open. An answer that leads nowhere any
+      // more is kept, and the person gets the number to call instead of an error.
+      if (
+        selectedOption === undefined ||
+        (nextQuestionKeyFromOption !== undefined && nextQuestion === undefined)
+      ) {
+        logger.error('An alert answer leads to no question, the final response is sent', {
+          'chat.id': message.chatId,
+          'message.id': message.uuid,
+          'alert.question.id': currentQuestion?.id,
+        });
       }
 
       // Send next question OR final response
@@ -284,7 +287,7 @@ export const updateMessageContent = trpcBaseProcedure
           message: {
             id: message.uuid,
             createdAt: message.createdAt,
-            messagePayload: content,
+            messagePayload: {},
             senderId: message.senderId ?? undefined,
             status: 'STORED',
             type: message.type,

@@ -366,8 +366,6 @@ const useForumPostTarget = (postId: string | undefined, locale: Locale): KnownTa
       { postId: postId ?? '' },
       {
         enabled: postId !== undefined,
-        retry: (failureCount, reason) =>
-          errorReasonOf(reason)?.reason !== 'postGone' && failureCount < 3,
       },
     ),
   );

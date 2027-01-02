@@ -31,6 +31,8 @@ export const environmentVariables = createEnv({
     DATABASE_URI: z.url(),
     CHAT_DATABASE_URL: z.url(),
     REDIS_URL: z.url(),
+    // Read by `src/cache-handlers`, which Next.js loads outside this module.
+    CACHE_REDIS_URL: z.url().optional(),
     PAYLOAD_SECRET: z.string().min(5),
     APP_HOST_URL: z.url(),
     NODE_ENV: z.string().default('development'),

@@ -1,3 +1,4 @@
+import { PUBLISHED_IN_LOCALE } from '@/features/payload-cms/payload-cms/utils/published-in-locale';
 import type { Timeline } from '@/features/payload-cms/payload-types';
 import type { Locale } from '@/types/types';
 import { withSpan } from '@/utils/tracing-helpers';
@@ -34,10 +35,7 @@ export const getTimelineEntriesCached = cache(
         draft: draft,
         pagination: false,
         where: {
-          and: [
-            { categories: { in: categoryIds } },
-            draft ? {} : { _localized_status: { equals: { published: true } } },
-          ],
+          and: [{ categories: { in: categoryIds } }, draft ? {} : PUBLISHED_IN_LOCALE],
         },
       });
 

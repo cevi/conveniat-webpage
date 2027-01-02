@@ -139,12 +139,12 @@ const accordionTimelineElement: Block = {
   interfaceName: 'AccordionTimelineElementBlock',
   labels: {
     singular: {
-      de: 'Timeline Element',
+      de: 'Zeitstrahl-Element',
       en: 'Timeline Element',
       fr: 'Élément de la chronologie',
     },
     plural: {
-      de: 'Timeline Elemente',
+      de: 'Zeitstrahl-Elemente',
       en: 'Timeline Elements',
       fr: 'Éléments de la chronologie',
     },

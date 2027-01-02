@@ -12,12 +12,15 @@ const logger = createLogger('trpc:transaction');
  * could refetch before the commit and cache the stale state. Register such
  * effects via `ctx.afterTransactionCommit`; they run once the transaction has
  * committed and are discarded when the procedure fails.
+ *
+ * A procedure that fails leaves nothing behind: whatever it wrote through `ctx.prisma`
+ * is rolled back, and the caller gets its error unchanged.
  */
 export const databaseTransactionWrapper = middleware(async ({ ctx, next }) => {
   const afterCommitCallbacks: Array<() => void> = [];
 
   const result = await ctx.prisma.$transaction(async (tx) => {
-    return await next({
+    const outcome = await next({
       ctx: {
         prisma: tx,
         afterTransactionCommit: (callback: () => void): void => {
@@ -25,15 +28,16 @@ export const databaseTransactionWrapper = middleware(async ({ ctx, next }) => {
         },
       },
     });
+    // `next()` reports a failure in its result and never throws; Prisma rolls back only on a throw
+    if (!outcome.ok) throw outcome.error;
+    return outcome;
   });
 
-  if (result.ok) {
-    for (const callback of afterCommitCallbacks) {
-      try {
-        callback();
-      } catch (error) {
-        logger.error('An after-commit callback failed', { error });
-      }
+  for (const callback of afterCommitCallbacks) {
+    try {
+      callback();
+    } catch (error) {
+      logger.error('An after-commit callback failed', { error });
     }
   }
 

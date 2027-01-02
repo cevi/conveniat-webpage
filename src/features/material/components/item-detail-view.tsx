@@ -28,7 +28,6 @@ import {
 } from '@/features/material/components/material-ui';
 import { useIncidentPhotoUpload } from '@/features/material/hooks/use-incident-photo-upload';
 import {
-  materialQueryOptions,
   useInvalidateMaterial,
   useMaterialLocale,
   useNow,
@@ -343,7 +342,7 @@ const WhereIsIt: React.FC<{ item: MaterialItemDetail }> = ({ item }) => {
 export const ItemDetailView: React.FC<{ code: string }> = ({ code }) => {
   const trpc = useTRPC();
   const locale = useMaterialLocale();
-  const item = useQuery(trpc.material.getItem.queryOptions({ code }, materialQueryOptions));
+  const item = useQuery(trpc.material.getItem.queryOptions({ code }));
   const invalidate = useInvalidateMaterial();
   const [editing, setEditing] = useState(false);
   const [reporting, setReporting] = useState(false);
