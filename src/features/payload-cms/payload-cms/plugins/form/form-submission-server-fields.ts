@@ -1,3 +1,4 @@
+import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { parseSmtpResultsHook } from '@/features/payload-cms/payload-cms/hooks/parse-smtp-results';
 import {
   EMAIL_SENDER_ADDRESS,
@@ -7,10 +8,11 @@ import type { Field, FieldAccess } from 'payload';
 
 /**
  * Anyone may create a submission, so a value sent along with it is not taken at its word: the
- * mail results, the workflow results and the job links are the server's to write, through the
- * local API. Payload applies field access in its beforeValidate step, before the collection's
- * beforeChange hooks run, so `linkJobSubmission` still links the job picked in the form. On
- * update a denied field keeps its stored value, so an editor's save cannot overwrite them either.
+ * mail results, the workflow results, the job links and the approval token are the server's to
+ * write, through the local API. Payload applies field access in its beforeValidate step, before
+ * the collection's beforeChange hooks run, so `linkJobSubmission` still links the job picked in
+ * the form. On update a denied field keeps its stored value, so an editor's save cannot overwrite
+ * them either.
  */
 const serverWrittenAccess: { create: FieldAccess; update: FieldAccess } = {
   create: (): boolean => false,
@@ -78,5 +80,26 @@ export const helperJobsField: Field = {
   admin: {
     readOnly: true,
     position: 'sidebar',
+  },
+};
+
+/**
+ * The token of the approval link. It approves the submission, so it is the server's to set, see
+ * `ensureApprovalToken`, and only the reviewers read it: whoever could choose it or read it could
+ * approve the submission.
+ */
+export const approvalTokenField: Field = {
+  name: 'approvalToken',
+  type: 'text',
+  index: true,
+  access: { ...serverWrittenAccess, read: hasAdminOrWebAccess },
+  admin: {
+    position: 'sidebar',
+    readOnly: true,
+    description: {
+      en: 'Pre-signed token for approving this submission',
+      de: 'Pre-Signed Token zur Freigabe dieser Formular-Antwort',
+      fr: 'Jeton pré-signé pour approuver cette soumission',
+    },
   },
 };
