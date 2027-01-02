@@ -5,6 +5,7 @@ import { writePreference } from '@/lib/preferences';
 import type { TrpcQueries } from '@/trpc/client';
 import { asOfflineFile } from '@/utils/offline-file';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
+import { fetchSessionVerdict } from '@/utils/session-verdict';
 import { onlineManager } from '@tanstack/react-query';
 import { isTRPCClientError } from '@trpc/client';
 
@@ -192,10 +193,13 @@ const isRefusal = (error: unknown): boolean => {
 /**
  * Loads what a participant must have at camp without signal: the programme, with its notes for
  * Leitende where the user may read them, the emergency cards and numbers, the places on the map
- * and the list of their chats. Rejects when one of them could not be had; a refusal is an answer,
- * there is nothing to save for this person.
+ * and the list of their chats, which a guest has not. Rejects when one of them could not be had; a
+ * refusal is an answer, there is nothing to save for this person.
  */
-const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<void> => {
+const syncEssentialData = async (
+  { trpc, queryClient }: TrpcQueries,
+  isGuest: boolean,
+): Promise<void> => {
   // `always`: a query otherwise waits for the connection to return, and the download with it
   const essential = {
     networkMode: 'always',
@@ -207,7 +211,7 @@ const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<vo
       queryClient.query(trpc.schedule.getLeaderNotesList.queryOptions(undefined, essential)),
       queryClient.query(trpc.emergency.getAlertSettings.queryOptions(undefined, essential)),
       queryClient.query(trpc.emergency.getEmergencyCards.queryOptions(undefined, essential)),
-      queryClient.query(trpc.chat.chats.queryOptions({}, essential)),
+      ...(isGuest ? [] : [queryClient.query(trpc.chat.chats.queryOptions({}, essential))]),
       ...(['de', 'en', 'fr'] as const).map((locale) =>
         queryClient.query(trpc.map.getMapAnnotations.queryOptions({ locale }, essential)),
       ),
@@ -234,6 +238,23 @@ const syncEssentialData = async ({ trpc, queryClient }: TrpcQueries): Promise<vo
 };
 
 /**
+ * Downloads what only somebody logged in has: the chats, the reminders with their settings and
+ * whether they are on at all, and the presence.
+ */
+const syncPersonalData = async ({ trpc, queryClient }: TrpcQueries): Promise<void> => {
+  await Promise.all([
+    safePrefetch(syncChatsOffline({ trpc, queryClient })),
+    safePrefetch(queryClient.query(trpc.schedule.reminders.getReminders.queryOptions())),
+    safePrefetch(queryClient.query(trpc.schedule.reminders.getReminderSettings.queryOptions())),
+    safePrefetch(queryClient.query(trpc.pushSwitches.getPushSwitches.queryOptions())),
+    // eslint-disable-next-line unicorn/no-useless-undefined
+    safePrefetch(queryClient.query(trpc.presence.getPresence.queryOptions(undefined))),
+    // eslint-disable-next-line unicorn/no-useless-undefined
+    safePrefetch(queryClient.query(trpc.chat.getFeatureFlags.queryOptions(undefined))),
+  ]);
+};
+
+/**
  * Syncs all offline application data (chats, emergency cards, schedule, map, presence, photo contest).
  * Always ends, and rejects when the data of {@link syncEssentialData} could not be loaded. The rest
  * may be missing: the messages of a single chat or the seats left in a course are no reason to
@@ -248,10 +269,15 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
   // instead of also refetching whatever happens to be mounted.
   await queryClient.invalidateQueries({ ...trpc.pathFilter(), refetchType: 'none' });
 
+  // A refused call would send a guest to the login in the middle of the download, see
+  // `expiredSessionLink`. Without a clear answer everything is asked for, so that a bad
+  // connection never leaves the chats out.
+  const isGuest = (await fetchSessionVerdict()) === 'expired';
+
   // First, so what asks for the same data below shares these requests and their retries.
-  const essentialData = syncEssentialData({ trpc, queryClient });
+  const essentialData = syncEssentialData({ trpc, queryClient }, isGuest);
   const otherData = Promise.all([
-    safePrefetch(syncChatsOffline({ trpc, queryClient })),
+    ...(isGuest ? [] : [syncPersonalData({ trpc, queryClient })]),
     safePrefetch(syncEmergencyOffline({ trpc, queryClient })),
     (async (): Promise<void> => {
       const scheduleEntries = await safePrefetch(
@@ -295,17 +321,12 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
     // eslint-disable-next-line unicorn/no-useless-undefined
     safePrefetch(queryClient.query(trpc.schedule.getMyEnrollments.queryOptions(undefined))),
     // what the Programm and a block need to look the same offline: the own Quartier for the
-    // view, whether "Für Leitende" is offered, the reminders with their settings, and whether they
-    // are on at all
+    // view, and whether "Für Leitende" is offered
     // eslint-disable-next-line unicorn/no-useless-undefined
     safePrefetch(queryClient.query(trpc.schedule.getMyQuartiere.queryOptions(undefined))),
     // eslint-disable-next-line unicorn/no-useless-undefined
     safePrefetch(queryClient.query(trpc.schedule.getLeaderAccess.queryOptions(undefined))),
 
-    safePrefetch(queryClient.query(trpc.schedule.reminders.getReminders.queryOptions())),
-
-    safePrefetch(queryClient.query(trpc.schedule.reminders.getReminderSettings.queryOptions())),
-    safePrefetch(queryClient.query(trpc.pushSwitches.getPushSwitches.queryOptions())),
     // eslint-disable-next-line unicorn/no-useless-undefined
     safePrefetch(queryClient.query(trpc.shifts.getMyShiftEnrollments.queryOptions(undefined))),
     // eslint-disable-next-line unicorn/no-useless-undefined
@@ -344,11 +365,7 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
     safePrefetch(queryClient.query(trpc.map.getAnnotations.queryOptions({ locale: 'en' }))),
     safePrefetch(queryClient.query(trpc.map.getAnnotations.queryOptions({ locale: 'fr' }))),
     // eslint-disable-next-line unicorn/no-useless-undefined
-    safePrefetch(queryClient.query(trpc.presence.getPresence.queryOptions(undefined))),
-    // eslint-disable-next-line unicorn/no-useless-undefined
     safePrefetch(queryClient.query(trpc.photoContest.getContests.queryOptions(undefined))),
-    // eslint-disable-next-line unicorn/no-useless-undefined
-    safePrefetch(queryClient.query(trpc.chat.getFeatureFlags.queryOptions(undefined))),
   ]);
   await essentialData;
   // Offline, these queries are held until the connection returns.

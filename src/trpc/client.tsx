@@ -1,8 +1,8 @@
 'use client';
 
 import { environmentVariables } from '@/config/environment-variables';
-import { flushPersonalData } from '@/lib/flush-personal-data';
 import { withKeyvalStore } from '@/lib/idb-keyval-store';
+import { expiredSessionLink } from '@/trpc/expired-session-link';
 import { followOnlineStatus } from '@/trpc/follow-online-status';
 import { makeQueryClient } from '@/trpc/query-client';
 import {
@@ -14,7 +14,6 @@ import {
   shouldPersistQuery,
 } from '@/trpc/query-persistence';
 import type { AppRouter } from '@/trpc/routers/_app';
-import { isSigningOut } from '@/utils/sign-out-on-server';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import type { QueryClient } from '@tanstack/react-query';
 import { QueryClientContext } from '@tanstack/react-query';
@@ -25,52 +24,8 @@ import { createTRPCClient, httpBatchLink, routerType } from '@trpc/client';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import type { TRPCOptionsProxy } from '@trpc/tanstack-react-query';
 import { createTRPCContext } from '@trpc/tanstack-react-query';
-import { signOut } from 'next-auth/react';
 import React, { useState } from 'react';
 import superjson from 'superjson';
-
-/** `/entrypoint` is excluded from the i18n rewrites, so it never carries a locale prefix. */
-const ENTRYPOINT_PATH = '/entrypoint';
-
-/**
- * Guards against running the sign out more than once: a batched request can
- * produce several concurrent 401s, and `/entrypoint` itself talks to tRPC while
- * syncing offline content - without this, an unauthenticated call from there
- * would reload the page in a loop.
- */
-let isHandlingUnauthenticated = false;
-
-/**
- * Custom fetch function that handles 401 Unauthorized responses.
- * When a 401 is received, it clears auth cookies via signOut and redirects to /entrypoint.
- */
-const fetchWithAuthRedirect: typeof fetch = async (input, init) => {
-  const response = await fetch(input, init);
-
-  if (response.status === 401 && !isHandlingUnauthenticated) {
-    isHandlingUnauthenticated = true;
-    // During a logout this 401 can come before the logout's own cleanup, which the redirect
-    // below cuts off, so it has to drop everything a logout drops.
-    const isLogout = isSigningOut();
-    flushPersonalData({ keepUnsentChatMessages: !isLogout, clearCachedPages: isLogout });
-    try {
-      await signOut({ redirect: false });
-    } catch (error) {
-      console.error('[TRPC] Sign out failed during 401 handling:', error);
-    } finally {
-      if (globalThis.location.pathname === ENTRYPOINT_PATH) {
-        // already there - allow a later 401 to retry the cleanup
-        isHandlingUnauthenticated = false;
-      } else {
-        globalThis.location.href = ENTRYPOINT_PATH;
-      }
-    }
-    // Return the response anyway to prevent further processing
-    return response;
-  }
-
-  return response;
-};
 
 const {
   TRPCProvider: TRPCContextProvider,
@@ -121,9 +76,6 @@ const createHttpBatchLink = (): ReturnType<typeof httpBatchLink> => {
     url: getUrl(),
     transformer: superjson,
     maxURLLength: MAX_BATCH_URL_LENGTH,
-    fetch: fetchWithAuthRedirect as unknown as NonNullable<
-      Parameters<typeof httpBatchLink>[0]['fetch']
-    >,
   });
 };
 
@@ -192,7 +144,7 @@ export const TRPCProvider: React.FC<{
   const [trpcClient] = useState(() =>
     createTRPCClient({
       router: routerType<AppRouter>(),
-      links: [createHttpBatchLink()],
+      links: [expiredSessionLink, createHttpBatchLink()],
     }),
   );
 

@@ -52,7 +52,7 @@ describe('onlinePing', () => {
     await expect(ping()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
   });
 
-  // a 401 would sign the person out, see `fetchWithAuthRedirect`
+  // a 401 would sign the person out, see `expiredSessionLink`
   it.each([
     ['a full connection pool', new Error('timeout exceeded when trying to connect')],
     ['an unreachable database', new KnownRequestError("Can't reach database server", 'P1001')],

@@ -3,7 +3,14 @@ import { readPreference } from '@/lib/preferences';
 import { scheduleEntriesCollection } from '@/lib/tanstack-db';
 import type { TestTrpc } from '@/trpc/test-trpc';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
+import { fetchSessionVerdict } from '@/utils/session-verdict';
 import { onlineManager } from '@tanstack/react-query';
+
+jest.mock('@/utils/session-verdict', () => ({ fetchSessionVerdict: jest.fn() }));
+
+beforeEach(() => {
+  jest.mocked(fetchSessionVerdict).mockResolvedValue('valid');
+});
 
 /**
  * Stands in for the server: answers every procedure the offline download asks for, and the map
@@ -310,12 +317,58 @@ describe('whether the data counts as downloaded', () => {
     await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
   });
 
-  test('takes a refusal for an answer: a guest has no chats to download', async () => {
+  test('takes a refusal for an answer: there is nothing to download for this person', async () => {
     const { server, handlers } = createServer();
-    handlers['chat.user']?.mockRejectedValue(testTrpcError('UNAUTHORIZED'));
-    handlers['chat.chats']?.mockRejectedValue(testTrpcError('UNAUTHORIZED'));
+    handlers['chat.chats']?.mockRejectedValue(testTrpcError('FORBIDDEN'));
     handlers['emergency.getEmergencyCards']?.mockRejectedValue(testTrpcError('FORBIDDEN'));
 
     await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
+  });
+});
+
+describe('who the download is for', () => {
+  /** what the server answers only to somebody logged in */
+  const personal = [
+    'chat.user',
+    'chat.chats',
+    'chat.hiddenChats',
+    'chat.getFeatureFlags',
+    'schedule.reminders.getReminders',
+    'schedule.reminders.getReminderSettings',
+    'pushSwitches.getPushSwitches',
+    'presence.getPresence',
+  ];
+
+  beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  // a refused call signs the client out and leaves the page
+  test('a guest gets the public content, and nothing is asked that needs a login', async () => {
+    jest.mocked(fetchSessionVerdict).mockResolvedValue('expired');
+    const { server } = createServer();
+
+    await syncAllOfflineData(server);
+
+    const asked = new Set(server.calls.map(({ path }) => path));
+    expect(personal.filter((path) => asked.has(path))).toEqual([]);
+    expect(asked).toContain('schedule.getScheduleEntries');
+    expect(asked).toContain('emergency.getEmergencyCards');
+    expect(asked).toContain('map.getMapAnnotations');
+  });
+
+  test('without an answer about the session, the chats are downloaded as well', async () => {
+    // eslint-disable-next-line unicorn/no-useless-undefined
+    jest.mocked(fetchSessionVerdict).mockResolvedValue(undefined);
+    const { server } = createServer();
+
+    await syncAllOfflineData(server);
+
+    const asked = new Set(server.calls.map(({ path }) => path));
+    expect(personal.filter((path) => !asked.has(path))).toEqual([]);
   });
 });
