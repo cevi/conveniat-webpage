@@ -35,6 +35,8 @@ export const SERVER_VARIABLES: Record<ServerVariable, Visibility> = {
   FIREBASE_SERVICE_ACCOUNT_KEY_PATH: 'hidden',
   CALL_TURN_URLS: 'presence',
   CALL_TURN_SECRET: 'presence',
+  ELS_WEBHOOK_URL: 'hidden',
+  ELS_WEBHOOK_TOKEN: 'hidden',
   CEVIDB_GROUP_FULL_ADMIN: 'hidden',
   CEVIDB_GROUP_WEB_CORE_TEAM: 'hidden',
   CEVIDB_GROUP_TRANSLATION_TEAM: 'hidden',

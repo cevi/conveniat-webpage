@@ -94,6 +94,7 @@ model Chat {
   chatMemberships ChatMembership[]
   capabilities    ChatCapability[]
   forumPosts      ForumPost[]
+  elsWebhook      EmergencyWebhook?
 
   @@unique([courseId, courseType])
   @@index([forumTopicId])
@@ -354,4 +355,28 @@ model MessageReaction {
   @@unique([messageId, userId, emoji])
   @@index([messageId])
   @@index([userId])
+}
+
+/// What the Einsatzleitsystem (ELS) still has to learn about an emergency alert, one row per alert
+/// chat, see `src/lib/els-webhook`. It holds no personal data: what is sent is read from the chat
+/// at the moment of sending, so a retry always carries the latest known state.
+model EmergencyWebhook {
+  chatId String @id
+  chat   Chat   @relation(fields: [chatId], references: [uuid], onDelete: Cascade)
+
+  /// goes up with every change of the alert: raised, location added, question answered
+  revision     Int @default(1)
+  /// the latest revision the ELS accepted, or gave up on; the alert is due while it is lower
+  sentRevision Int @default(0)
+
+  /// failed attempts at the current revision, back to 0 when it changes or is accepted
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  /// until when a replica sends it, so two replicas do not send the same alert at once
+  leaseUntil    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([nextAttemptAt])
 }

@@ -1,6 +1,7 @@
 import { assertChatNotArchived } from '@/features/chat/api/checks/assert-can-write-in-chat';
 import { extractStringKey } from '@/features/payload-cms/payload-cms/utils/extract-string-key';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
+import { queueAlertForEls } from '@/lib/els-webhook/els-webhook';
 import { MessageType } from '@/lib/prisma/enums';
 import { trpcBaseProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
@@ -144,6 +145,9 @@ export const updateMessageContent = trpcBaseProcedure
       where: { uuid: message.chatId },
       data: { lastUpdate: new Date(), contentChangeSeq: { increment: 1 } },
     });
+
+    // the Einsatzleitsystem gets the alert again, now with this answer
+    await queueAlertForEls(prisma, message.chatId, ctx.afterTransactionCommit);
 
     const questions = alertSettings.questions ?? [];
     const currentQuestionIndex = questions.findIndex(

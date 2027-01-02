@@ -42,6 +42,7 @@ import { publishScheduledAnnouncementsTask } from '@/features/payload-cms/payloa
 import { refreshUserHoefeTask } from '@/features/payload-cms/payload-cms/tasks/refresh-user-hoefe';
 import { runDailyBillingTask } from '@/features/payload-cms/payload-cms/tasks/run-daily-billing';
 import { sendBillsTask } from '@/features/payload-cms/payload-cms/tasks/send-bills';
+import { sendElsWebhooksTask } from '@/features/payload-cms/payload-cms/tasks/send-els-webhooks';
 import { sendPflichtangabenRemindersTask } from '@/features/payload-cms/payload-cms/tasks/send-pflichtangaben-reminders';
 import { sendVisitDayBillTask } from '@/features/payload-cms/payload-cms/tasks/send-visit-day-bill';
 import { sendWeeklyReportTask } from '@/features/payload-cms/payload-cms/tasks/send-weekly-report';
@@ -330,6 +331,7 @@ const jobsConfig: JobsConfig = {
       extractPdfPagesTask,
       publishScheduledAnnouncementsTask,
       drainPushQueueTask,
+      sendElsWebhooksTask,
       drainEmailOutboxTask,
       keepCeviDatabaseSessionAliveTask,
       syncActivePiketMembersTask,

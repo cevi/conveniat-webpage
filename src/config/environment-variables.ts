@@ -71,6 +71,16 @@ export const environmentVariables = createEnv({
      */
     CALL_TURN_URLS: z.string().optional(),
     CALL_TURN_SECRET: z.string().min(16).optional(),
+    /**
+     * The Einsatzleitsystem (ELS) the emergency alerts go to, e.g. `https://zentrale.example.ch`,
+     * without `/api/v1`. HTTPS only, plain HTTP is taken for `localhost` alone. Checked where
+     * it is used rather than here, so that a wrong value switches the sending off instead of
+     * stopping the server. The sending itself is switched on in the admin panel, see
+     * `elsWebhookEnabled` in `@/lib/feature-flags`.
+     */
+    ELS_WEBHOOK_URL: z.string().optional(),
+    /** The bearer token the ELS handed over. A secret: never stored in Payload or logged. */
+    ELS_WEBHOOK_TOKEN: z.string().optional(),
 
     // Access control: the Cevi.DB groups that hold each role, see `access-rules/roles.ts`
     CEVIDB_GROUP_FULL_ADMIN: groupIds,

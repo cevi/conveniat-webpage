@@ -6,6 +6,7 @@ import { getEmergencyContacts } from '@/features/emergency/api/emergency-contact
 import { getAlertSettingsCached } from '@/features/payload-cms/api/cached-globals';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT } from '@/lib/chat-shared';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
+import { queueAlertForEls } from '@/lib/els-webhook/els-webhook';
 import type { Prisma } from '@/lib/prisma/client';
 import {
   ChatCapability,
@@ -34,6 +35,8 @@ const logger = createLogger('emergency:router');
 const GeolocationCoordinatesSchema = z.object({
   latitude: z.number(),
   longitude: z.number(),
+  /** in metres; the search differs a lot between ±10 m and ±2 km. Older apps leave it out. */
+  accuracy: z.number().nonnegative().nullish(),
 });
 
 const EpochTimeStampSchema = z.number();
@@ -61,7 +64,11 @@ const alertLocationSchema = z.object({
 const locationPayload = ({
   coords,
 }: z.infer<typeof GeolocationPositionSchema>): Prisma.InputJsonObject => ({
-  location: { latitude: coords.latitude, longitude: coords.longitude },
+  location: {
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    ...(typeof coords.accuracy === 'number' && { accuracy: coords.accuracy }),
+  },
 });
 
 /**
@@ -512,6 +519,9 @@ export const emergencyRouter = createTRPCRouter({
         }
       });
 
+      // the Einsatzleitsystem learns of it as well, once the alert is committed
+      await queueAlertForEls(prisma, chatUuid, ctx.afterTransactionCommit);
+
       return alertAnswer(chat.uuid);
     }),
 
@@ -574,6 +584,7 @@ export const emergencyRouter = createTRPCRouter({
           messageEvents: { create: [{ type: MessageEventType.STORED }] },
         },
       });
+      await queueAlertForEls(prisma, chatId, ctx.afterTransactionCommit);
 
       ctx.afterTransactionCommit(() => {
         chatPubSub
