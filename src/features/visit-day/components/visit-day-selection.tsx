@@ -6,6 +6,7 @@ import type { VisitDaySelectionBlock } from '@/features/payload-cms/components/f
 import type { VisitDayChoice } from '@/features/visit-day/components/visit-day-choice-list';
 import { VisitDayChoiceList } from '@/features/visit-day/components/visit-day-choice-list';
 import { formatVisitDay } from '@/features/visit-day/format-visit-day';
+import { useVisitDayList } from '@/features/visit-day/hooks/use-visit-day-list';
 import {
   childrenOf,
   EXTERNAL_VISIT,
@@ -39,9 +40,6 @@ import { useQuery } from '@tanstack/react-query';
 
 /** The answer of a person without the SBB day pass who has not yet said why; never sent. */
 const WITHOUT_RAIL_TICKET = 'ohne';
-
-/** The free places are read again this often while the form is open. */
-const PLACES_REFRESH_MS = 60_000;
 
 // relatives know the Abteilung of the child they visit, not its Hof: a Hof is named after its
 // Abteilungen, so the list of Höfe reads as a list of Abteilungen
@@ -397,15 +395,8 @@ export const VisitDaySelection: React.FC<
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const { setValue, getValues, formState } = useFormContext();
-  const hoefe = useQuery(
-    trpc.visitDay.getVisitDayHofList.queryOptions(undefined, { refetchOnMount: true }),
-  );
-  const days = useQuery(
-    trpc.visitDay.getVisitDayList.queryOptions(undefined, {
-      refetchOnMount: true,
-      refetchInterval: PLACES_REFRESH_MS,
-    }),
-  );
+  const hoefe = useQuery(trpc.visitDay.getVisitDayHofList.queryOptions());
+  const days = useVisitDayList();
   const formAsksVisitorType = isFieldName(visitorTypeField);
   const asksLunch = isFieldName(lunchField);
   // everybody has lunch where the form does not ask
@@ -427,7 +418,7 @@ export const VisitDaySelection: React.FC<
 
   // a client restoring a cache from before the places without lunch or the Kontingent for
   // visitors without a Hof has none of the former and no limit of the latter
-  const dayPlaces: DayPlaces[] = (days.data ?? []).map((day) => ({
+  const dayPlaces: DayPlaces[] = (days ?? []).map((day) => ({
     date: day.date,
     free: day.free,
     freeWithoutLunch: (day.freeWithoutLunch as number | undefined) ?? 0,
@@ -435,7 +426,7 @@ export const VisitDaySelection: React.FC<
   }));
   const externalDays = dayPlaces.filter((day) => day.freeExternal !== -1);
   // until the days are known, the form asks as it always did
-  const takesExternals = days.data === undefined || externalDays.length > 0;
+  const takesExternals = days === undefined || externalDays.length > 0;
   const asksVisitorType = formAsksVisitorType && takesExternals;
 
   const isExternal =
@@ -470,7 +461,7 @@ export const VisitDaySelection: React.FC<
   };
   // greyed out once no day has a place left for them, like a full day
   const externalFull =
-    days.data !== undefined &&
+    days !== undefined &&
     externalDays.every((day) => externalLimit(day, freeOfBestKindOf(day)) < personCount);
 
   const hofOptions = (hoefe.data ?? []).map((hof) => ({ value: hof.id, label: hof.name }));

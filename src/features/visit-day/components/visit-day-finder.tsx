@@ -64,9 +64,7 @@ export const VisitDayFinder: React.FC<{ title?: string | null | undefined }> = (
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const [search, setSearch] = useState('');
-  const hoefe = useQuery(
-    trpc.visitDay.getVisitDayHofList.queryOptions(undefined, { refetchOnMount: true }),
-  );
+  const hoefe = useQuery(trpc.visitDay.getVisitDayHofList.queryOptions());
   const matches = findVisitDayHoefe(hoefe.data ?? [], search);
   // without signal the query waits paused instead of failing
   const unavailable = hoefe.data === undefined && (hoefe.isError || hoefe.fetchStatus === 'paused');
