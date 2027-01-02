@@ -1,5 +1,6 @@
 import { buttonVariants } from '@/components/ui/buttons/button';
 import { IconTile } from '@/components/ui/icon-tile';
+import { AlertHofRow } from '@/features/chat/components/alert-console/alert-hof-row';
 import { useAlertReporter } from '@/features/chat/hooks/use-alert-reporter';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { formatInternationalPhoneNumber } from '@/utils/international-phone-number';
@@ -71,12 +72,21 @@ interface AlertReporterProperties {
   locale: Locale;
 }
 
-/** Who raised the alert, with the number they left to be called back on. */
-export const AlertReporterCard: React.FC<AlertReporterProperties> = ({ chatId, locale }) => {
+/**
+ * Who raised the alert, with the AVPs of their Hof and the number they left to be called back on.
+ * `canAddMembers` is for an open alert and somebody who handles it.
+ */
+export const AlertReporterCard: React.FC<AlertReporterProperties & { canAddMembers: boolean }> = ({
+  chatId,
+  canAddMembers,
+  locale,
+}) => {
   const reporter = useAlertReporter(chatId);
   if (!reporter) return <></>;
 
   const { name, hof, funktion, phoneNumber } = reporter;
+  // missing in the answer of a server that is not updated yet, which has the Hof as one line alone
+  const hoefe = (reporter.hoefe as typeof reporter.hoefe | undefined) ?? [];
   let phoneText = phoneHiddenText[locale];
   if (phoneNumber === null) phoneText = noPhoneText[locale];
   if (typeof phoneNumber === 'string') phoneText = formatInternationalPhoneNumber(phoneNumber);
@@ -92,7 +102,19 @@ export const AlertReporterCard: React.FC<AlertReporterProperties> = ({ chatId, l
         value={funktion}
         emptyText={noFunktionText[locale]}
       />
-      <Fact icon={Tent} label={hofLabel[locale]} value={hof} emptyText={noHofText[locale]} />
+      {hoefe.length === 0 && (
+        <Fact icon={Tent} label={hofLabel[locale]} value={hof} emptyText={noHofText[locale]} />
+      )}
+      {hoefe.map((each) => (
+        <AlertHofRow
+          key={each.id}
+          chatId={chatId}
+          hof={each}
+          reporterName={name}
+          canAdd={canAddMembers}
+          locale={locale}
+        />
+      ))}
       <Fact
         icon={Smartphone}
         label={phoneLabel[locale]}

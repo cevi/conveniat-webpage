@@ -2,21 +2,21 @@
 
 import { AppSearchBar } from '@/components/ui/app-search-bar';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/buttons/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { formFieldClassName } from '@/components/ui/field';
-import { toast } from '@/components/ui/toast';
-import { chatErrorTexts } from '@/lib/chat-error-texts';
+import {
+  AddToAlertButton,
+  useAddToAlert,
+} from '@/features/chat/components/alert-console/add-to-alert';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { userErrorMessage } from '@/utils/user-error-message';
 import { UserRoundSearch } from 'lucide-react';
 import type React from 'react';
 import type { RefObject } from 'react';
 import { useEffect, useState } from 'react';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 
 const texts = {
   title: { de: 'Person hinzufügen', en: 'Add a person', fr: 'Ajouter une personne' },
@@ -32,18 +32,6 @@ const texts = {
     en: 'Nobody found',
     fr: 'Personne trouvée',
   },
-  added: {
-    de: '{name} ist jetzt im Chat des Alarms.',
-    en: '{name} is now in the chat of the alert.',
-    fr: '{name} est maintenant dans le chat de l’alerte.',
-  },
-  addFailed: {
-    de: 'Die Person konnte nicht hinzugefügt werden.',
-    en: 'The person could not be added.',
-    fr: "La personne n'a pas pu être ajoutée.",
-  },
-  add: { de: 'Hinzufügen', en: 'Add', fr: 'Ajouter' },
-  addPerson: { de: '{name} hinzufügen', en: 'Add {name}', fr: 'Ajouter {name}' },
 } satisfies Record<string, StaticTranslationString>;
 
 /** A filter on the search, the device's own picker, in the frame of a form field. */
@@ -72,7 +60,6 @@ const Filter: React.FC<{
 
 const SearchResults: React.FC<{ chatId: string; locale: Locale }> = ({ chatId, locale }) => {
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [hofId, setHofId] = useState<string>();
@@ -102,17 +89,10 @@ const SearchResults: React.FC<{ chatId: string; locale: Locale }> = ({ chatId, l
     ),
   );
 
-  const addMutation = useMutation(
-    trpc.admin.addMemberToChat.mutationOptions({
-      onSuccess: async (_result, { userId }): Promise<void> => {
-        const name = users.find((user) => user.id === userId)?.fullName ?? '';
-        toast.success(texts.added[locale].replace('{name}', () => name));
-        await queryClient.invalidateQueries(trpc.admin.getChatMessages.queryFilter({ chatId }));
-      },
-      onError: (error) => {
-        toast.error(userErrorMessage(error, locale, chatErrorTexts, texts.addFailed));
-      },
-    }),
+  const addToAlert = useAddToAlert(
+    chatId,
+    locale,
+    (userId) => users.find((user) => user.id === userId)?.fullName ?? '',
   );
 
   return (
@@ -155,7 +135,6 @@ const SearchResults: React.FC<{ chatId: string; locale: Locale }> = ({ chatId, l
               ...((user.hoefe as string[] | undefined) ?? []),
               ...((user.quartiere as string[] | undefined) ?? []),
             ].join(' · ');
-            const isAdding = addMutation.isPending && addMutation.variables.userId === user.id;
             return (
               <li key={user.id} className="flex items-center gap-3 px-5 py-2.5">
                 <span className="min-w-0 flex-1">
@@ -166,16 +145,12 @@ const SearchResults: React.FC<{ chatId: string; locale: Locale }> = ({ chatId, l
                     <span className="block truncate text-[13px] text-green-700">{place}</span>
                   )}
                 </span>
-                <Button
-                  variant="outlined"
-                  size="touch"
-                  disabled={addMutation.isPending}
-                  aria-label={texts.addPerson[locale].replace('{name}', () => user.fullName)}
-                  onClick={() => addMutation.mutate({ chatId, userId: user.id })}
-                  className={cn({ 'animate-pulse': isAdding })}
-                >
-                  {texts.add[locale]}
-                </Button>
+                <AddToAlertButton
+                  userId={user.id}
+                  name={user.fullName}
+                  addToAlert={addToAlert}
+                  locale={locale}
+                />
               </li>
             );
           })}

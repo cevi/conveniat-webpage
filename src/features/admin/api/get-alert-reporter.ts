@@ -8,10 +8,11 @@ import {
   formatHofRoles,
   getHofDirectory,
 } from '@/features/payload-cms/payload-cms/utils/hof-directory';
+import { findHofAdministrators } from '@/features/payload-cms/payload-cms/utils/wristband-people';
 import { canHandleAlerts } from '@/lib/chat-admin-access';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT } from '@/lib/chat-shared';
 import { MessageType } from '@/lib/prisma/enums';
-import type { Locale } from '@/types/types';
+import type { Locale, PrismaClientOrTransaction } from '@/types/types';
 import { getContactDisplayName } from '@/utils/format-user-name';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
@@ -20,11 +21,31 @@ import { z } from 'zod';
 
 const logger = createLogger('admin:alert-reporter');
 
+/** An AVP of the Hof of whoever raised an alert. */
+export interface AlertHofAvp {
+  userId: string;
+  fullName: string;
+  nickname: string | null;
+  /** whether they read the chat of the alert already */
+  isInChat: boolean;
+}
+
+/** A Hof of whoever raised an alert, with the people to reach there. */
+export interface AlertHof {
+  id: string;
+  name: string;
+  /** with its Quartier, and "AVP" in front for somebody who is its AVP */
+  label: string;
+  /** its AVPs the app knows, without whoever raised the alert */
+  avps: AlertHofAvp[];
+}
+
 /** Who raised an alert, as far as it helps whoever handles it. */
 export interface AlertReporter {
   name: string;
-  /** e.g. "AVP, Cevi Uster, Quartier 3", empty for somebody at no Hof */
+  /** all `hoefe` in one line, which pages opened before the last release show; empty at no Hof */
   hof: string;
+  hoefe: AlertHof[];
   /** e.g. "Ressortleitung Infrastruktur", empty for somebody without a function */
   funktion: string;
   /**
@@ -41,31 +62,73 @@ const alertMessageSchema = z.object({
   userNickname: z.string().nullish(),
 });
 
+interface Reporter {
+  userUuid: string;
+  hofIds: string[];
+  avpHofIds: string[];
+  funktionIds: string[];
+}
+
 const describePlace = async (
-  user: { hofIds: string[]; avpHofIds: string[]; funktionIds: string[] },
-  locale: Locale,
-): Promise<Pick<AlertReporter, 'hof' | 'funktion'>> => {
+  reporter: Reporter,
+  chatId: string,
+  { prisma, locale }: { prisma: PrismaClientOrTransaction; locale: Locale },
+): Promise<Pick<AlertReporter, 'hof' | 'hoefe' | 'funktion'>> => {
   try {
     const payload = await getPayload({ config });
-    const [hofDirectory, funktionDirectory] = await Promise.all([
+    const [hofDirectory, funktionDirectory, administrators] = await Promise.all([
       getHofDirectory(payload),
       getFunktionDirectory(payload, locale),
+      Promise.all(
+        reporter.hofIds.map(
+          async (hofId) => [hofId, await findHofAdministrators(payload, hofId)] as const,
+        ),
+      ),
     ]);
+    const memberships = await prisma.chatMembership.findMany({
+      where: {
+        chatId,
+        userId: { in: administrators.flatMap(([, avps]) => avps.map((avp) => avp.userId)) },
+      },
+      select: { userId: true },
+    });
+    const memberIds = new Set(memberships.map(({ userId }) => userId));
+
+    const avpHofIds = [
+      ...reporter.avpHofIds,
+      ...administrators
+        .filter(([, avps]) => avps.some((avp) => avp.userId === reporter.userUuid))
+        .map(([hofId]) => hofId),
+    ];
     return {
-      hof: formatHofRoles(describeHofRoles(user.hofIds, user.avpHofIds, hofDirectory)),
-      funktion: describeFunktionen(user.funktionIds, funktionDirectory).join(', '),
+      hof: formatHofRoles(describeHofRoles(reporter.hofIds, avpHofIds, hofDirectory)),
+      hoefe: administrators.flatMap(([id, avps]) => {
+        const hof = hofDirectory.get(id);
+        if (hof === undefined) return [];
+        return [
+          {
+            id,
+            name: hof.name,
+            label: formatHofRoles(describeHofRoles([id], avpHofIds, hofDirectory)),
+            avps: avps
+              .filter((avp) => avp.userId !== reporter.userUuid)
+              .map((avp) => ({ ...avp, isInChat: memberIds.has(avp.userId) })),
+          },
+        ];
+      }),
+      funktion: describeFunktionen(reporter.funktionIds, funktionDirectory).join(', '),
     };
   } catch (error) {
     // the number to call back on is worth more than the Hof, and comes from another database
     logger.warn('Could not read the Hof and the function of the person who raised an alert', {
       error,
     });
-    return { hof: '', funktion: '' };
+    return { hof: '', hoefe: [], funktion: '' };
   }
 };
 
 /**
- * Who raised an alert: their name, Hof and function for everybody who reads the alerts, and the
+ * Who raised an alert: their name, Hof with its AVPs and function for everybody who reads the alerts, and the
  * number they left for emergencies for those alone who handle them, see `EMERGENCY_HANDLER_ROLES`.
  */
 export const getAlertReporter = readAlertChatProcedure.query(
@@ -105,7 +168,9 @@ export const getAlertReporter = readAlertChatProcedure.query(
 
     return {
       name: getContactDisplayName({ name: userName, nickname: userNickname }),
-      ...(user === null ? { hof: '', funktion: '' } : await describePlace(user, ctx.locale)),
+      ...(user === null
+        ? { hof: '', hoefe: [], funktion: '' }
+        : await describePlace({ ...user, userUuid }, input.chatId, ctx)),
       ...(mayCallBack && { phoneNumber: stored?.phoneNumber ?? null }),
     };
   },

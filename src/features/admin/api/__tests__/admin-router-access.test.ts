@@ -280,9 +280,27 @@ describe('who raised an alert', () => {
   const reporter = {
     name: 'Anna Muster v/o Mungo',
     hof: 'AVP, Cevi Uster',
+    hoefe: [
+      {
+        id: 'hof-1',
+        name: 'Cevi Uster',
+        label: 'AVP, Cevi Uster',
+        avps: [
+          { userId: 'avp-1', fullName: 'Anna Keller', nickname: 'Fuchs', isInChat: true },
+          { userId: 'avp-2', fullName: 'Beat Huber', nickname: null, isInChat: false },
+        ],
+      },
+    ],
     funktion: 'Lagerleitung',
   };
+  const avpOfHof = { avpHoefe: ['hof-1'], groups: [] };
   const directories: Record<string, unknown[]> = {
+    users: [
+      { id: 'avp-1', fullName: 'Anna Keller', nickname: 'Fuchs', ...avpOfHof },
+      { id: 'avp-2', fullName: 'Beat Huber', ...avpOfHof },
+      // whoever raised the alert is no one to add
+      { id: 'participant-1', fullName: 'Anna Muster', nickname: 'Mungo', ...avpOfHof },
+    ],
     hoefe: [{ id: 'hof-1', name: 'Cevi Uster' }],
     funktionen: [{ id: 'funktion-1', label: { de: 'Lagerleitung' }, groupName: '', order: 1 }],
   };
@@ -292,7 +310,9 @@ describe('who raised an alert', () => {
     jest.mocked(getPayload).mockResolvedValue({
       find: ({ collection }: { collection: string }) =>
         Promise.resolve({ docs: directories[collection] ?? [] }),
+      findByID: () => Promise.resolve({ groupId: '990001' }),
     } as never);
+    members = [{ userId: 'avp-1', hasDeleted: false, mutedAt: null }];
     mockPhoneNumberFindUnique.mockResolvedValue({ phoneNumber: '+41795550123' });
     mockMessageFindFirst.mockResolvedValue({
       contentVersions: [
@@ -306,6 +326,9 @@ describe('who raised an alert', () => {
         },
       ],
     });
+  });
+  afterEach(() => {
+    members = [];
   });
 
   it.each([['the Einsatzzentrale', emergencyCenter]])(
@@ -347,7 +370,13 @@ describe('who raised an alert', () => {
     jest.mocked(getPayload).mockRejectedValue(new Error('no connection'));
     await expect(
       callerAs(emergencyCenter).getAlertReporter({ chatId: ALERT_CHAT_ID }),
-    ).resolves.toEqual({ ...reporter, hof: '', funktion: '', phoneNumber: '+41795550123' });
+    ).resolves.toEqual({
+      ...reporter,
+      hof: '',
+      hoefe: [],
+      funktion: '',
+      phoneNumber: '+41795550123',
+    });
   });
 });
 
@@ -469,6 +498,24 @@ describe('handling an emergency alert', () => {
     expect(mockMessageCreate).not.toHaveBeenCalled();
     expect(mockChatUpdate).not.toHaveBeenCalled();
     expect(mockChatUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('adds nobody to a closed alert, and says to reopen it', async () => {
+    jest.mocked(getPayload).mockResolvedValue({
+      findByID: () => Promise.resolve({ fullName: 'Beat Beispiel' }),
+    } as never);
+    alertStatus = 'CLOSED';
+    try {
+      await expect(
+        callerAs(emergencyCenter).addMemberToChat({
+          chatId: ALERT_CHAT_ID,
+          userId: 'participant-2',
+        }),
+      ).rejects.toMatchObject({ reason: 'alertClosedForNewMembers' });
+    } finally {
+      alertStatus = 'OPEN';
+    }
+    expect(members).toEqual([]);
   });
 
   it('gives the Einsatzzentrale no list of every chat and its members', async () => {

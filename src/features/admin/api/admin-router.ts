@@ -878,6 +878,14 @@ export const adminRouter = createTRPCRouter({
       const { prisma, formattedName } = ctx;
       const { chatId, userId } = input;
 
+      const chat = await prisma.chat.findUniqueOrThrow({
+        where: { uuid: chatId },
+        select: { status: true, archivedAt: true },
+      });
+      if (chat.status === ChatStatus.CLOSED || isChatArchived(chat)) {
+        throw chatError('FORBIDDEN', 'alertClosedForNewMembers');
+      }
+
       // Ensure the user exists in PostgreSQL to satisfy foreign key constraints
       await prisma.user.upsert({
         where: { uuid: userId },
