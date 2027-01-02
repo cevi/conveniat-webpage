@@ -1,4 +1,5 @@
 import { isFullAdmin } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { findAuditAddresses } from '@/features/payload-cms/payload-cms/audit-log/audit-addresses';
 import {
   AUDIT_ACTIONS,
   AUDIT_AREAS,
@@ -20,7 +21,6 @@ import {
   toProtocolEntry,
 } from '@/features/payload-cms/payload-cms/audit-log/describe-audit-event';
 import { isFirstRead } from '@/features/payload-cms/payload-cms/audit-log/first-read';
-import { findLoginAddresses } from '@/features/payload-cms/payload-cms/audit-log/login-addresses';
 import {
   auditActorOf,
   recordAuditEventIfPossible,
@@ -78,7 +78,7 @@ export default async function AuditLogView(
   const context = {
     entities: listAdminEntities(payload.config, i18n),
     userNames: await findTargetUserNames(shown),
-    loginAddresses: await findLoginAddresses(shown.map((event) => event.id)),
+    auditAddresses: await findAuditAddresses(shown.map((event) => event.id)),
     adminRoute,
     locale,
   };

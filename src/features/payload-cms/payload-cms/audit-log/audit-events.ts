@@ -45,6 +45,9 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
  */
 export type AuditChannel = 'admin' | 'mcp' | 'login';
 
+/** `done` for what happened, `failed` for what was announced and then failed. */
+export type AuditOutcome = 'done' | 'failed';
+
 /**
  * Why admin mode ended: its own button, the logout of the app session, its time or an hour
  * without use, a report of its login, a full admin in the list of admin sessions, or Cevi.DB no
@@ -98,7 +101,21 @@ export interface AuditDetails {
   refused?: { missing: number; wrong: number };
   /** a login, a logout or the end of a session: where it came from, see `login-origin.ts` */
   login?: LoginDetails;
+  /** any other request: where it came from, see `RequestOrigin` */
+  origin?: OriginDetails;
 }
+
+/**
+ * Where a request other than a login came from: the network of its IP address and the user agent.
+ * The full address is kept apart, like that of a login.
+ */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- Prisma takes it as JSON only with the index signature a type has
+export type OriginDetails = {
+  /** see `networkOf`; the full address is in `AuditAddress` for `AUDIT_ADDRESS_DAYS` */
+  network?: string;
+  /** the `User-Agent` header as the browser sent it, cut to `USER_AGENT_LENGTH` */
+  userAgent?: string;
+};
 
 /**
  * Where a login came from: the network of the IP address, its country and city, the browser's user
@@ -113,8 +130,8 @@ export type LoginDetails = {
   country?: string;
   city?: string;
   /**
-   * the network of the IP address, see `networkOf`; the full address is in `LoginAddress` for
-   * `LOGIN_ADDRESS_DAYS`
+   * the network of the IP address, see `networkOf`; the full address is in `AuditAddress` for
+   * `AUDIT_ADDRESS_DAYS`
    */
   network?: string;
   /** the `User-Agent` header as the browser sent it, cut to `USER_AGENT_LENGTH` */
@@ -140,6 +157,15 @@ export interface AuditActor {
   channel: AuditChannel;
 }
 
+/**
+ * Where a request came from, as it arrives: the full IP address, see `clientAddressOf`, and the user
+ * agent. The entry keeps the network in `details.origin`, the full address goes to `AuditAddress`.
+ */
+export interface RequestOrigin {
+  ip?: string;
+  userAgent?: string;
+}
+
 export interface NewAuditEvent extends AuditActor {
   area: AuditArea;
   action: AuditAction;
@@ -148,6 +174,7 @@ export interface NewAuditEvent extends AuditActor {
   targetId?: string;
   targetName?: string;
   details?: AuditDetails;
+  origin?: RequestOrigin;
 }
 
 /** The entity of an opened chat; the chats are in Postgres and no collection of Payload. */

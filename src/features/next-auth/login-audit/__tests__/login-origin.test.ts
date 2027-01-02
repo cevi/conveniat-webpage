@@ -1,9 +1,8 @@
+import { describeOrigin, deviceOf } from '@/features/next-auth/login-audit/login-origin';
 import {
   clientAddressOf,
-  describeOrigin,
-  deviceOf,
   networkOf,
-} from '@/features/next-auth/login-audit/login-origin';
+} from '@/features/payload-cms/payload-cms/audit-log/request-origin';
 
 const mockEnvironment = {
   PAYLOAD_SECRET: 'a-secret-for-tests',

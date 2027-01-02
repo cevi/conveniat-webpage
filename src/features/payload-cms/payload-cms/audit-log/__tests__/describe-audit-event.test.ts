@@ -10,7 +10,7 @@ const context = {
     { type: 'globals' as const, slug: 'app-feature-flags', label: 'Feature-Flags' },
   ],
   userNames: new Map([['u2', 'Kim Beispiel']]),
-  loginAddresses: new Map([['login-1', '85.214.132.117']]),
+  auditAddresses: new Map([['login-1', '85.214.132.117']]),
   adminRoute: '/admin',
   locale: 'de' as const,
 };
@@ -25,6 +25,7 @@ const event = (more: Partial<AuditEvent>): AuditEvent => ({
   actorName: 'Lea Muster',
   actorRoles: ['full-admin'],
   channel: 'admin',
+  traceId: null,
   entity: 'collections/access-grants',
   targetId: '4087',
   targetName: 'Infrastruktur',
@@ -159,6 +160,24 @@ describe('an entry in words', () => {
     expect(describeAuditEvent(loginEvent('login-2'), context).details).toContain(
       'Netz der IP-Adresse: 85.214.132.0/24',
     );
+  });
+
+  it('says where the request came from and names its trace', () => {
+    const opened = event({
+      area: 'billing',
+      action: 'opened',
+      entity: 'collections/bill-participants',
+      targetId: 'p1',
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      details: { origin: { network: '203.0.113.0/24', userAgent: 'curl/8.0' } },
+    });
+    expect(describeAuditEvent(opened, context)).toMatchObject({
+      details: [
+        'Netz der IP-Adresse: 203.0.113.0/24',
+        'Browserkennung: curl/8.0',
+        'Trace: 4bf92f3577b34da6a3ce929d0e0e4736',
+      ],
+    });
   });
 
   it('shows what it does not know as it is stored', () => {

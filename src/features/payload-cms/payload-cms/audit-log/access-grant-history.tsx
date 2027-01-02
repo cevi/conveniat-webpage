@@ -32,7 +32,7 @@ export const AccessGrantHistory = async ({
   const context = {
     entities,
     userNames: new Map<string, string>(),
-    loginAddresses: new Map<string, string>(),
+    auditAddresses: new Map<string, string>(),
     adminRoute,
     locale,
   };

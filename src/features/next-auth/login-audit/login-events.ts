@@ -1,12 +1,11 @@
 import type { LoginOrigin } from '@/features/next-auth/login-audit/login-origin';
-import { networkOf } from '@/features/next-auth/login-audit/login-origin';
 import type {
   AuditAction,
   LoginDetails,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import { SESSION_ENTITY } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
-import { recordLoginAddress } from '@/features/payload-cms/payload-cms/audit-log/login-addresses';
 import { recordAuditEventIfPossible } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
+import { networkOf } from '@/features/payload-cms/payload-cms/audit-log/request-origin';
 import { redis } from '@/lib/db/redis';
 import { defineCounter } from '@/lib/telemetry/metrics';
 import { createLogger } from '@/utils/server-logger';
@@ -22,19 +21,8 @@ export interface SessionOwner {
   sessionId: string;
 }
 
-/** Keeps the full address of an entry apart, see `LoginAddress`; a failure is only logged. */
-const keepAddress = async (eventId: string | undefined, ip: string | undefined): Promise<void> => {
-  if (eventId === undefined || ip === undefined) return;
-  await recordLoginAddress(eventId, ip).catch((error: unknown) => {
-    logger.warn('Could not keep the address of a login entry', {
-      error,
-      'audit.event_id': eventId,
-    });
-  });
-};
-
 /**
- * Writes an entry about a session, and keeps the full address apart when there is one. A login
+ * Writes an entry about a session; the full address goes apart, see `AuditAddress`. A login
  * must never fail because of its entry, so a failure is only logged, by
  * `recordAuditEventIfPossible`.
  */
@@ -47,7 +35,7 @@ export const recordSessionEvent = async (
   login: LoginDetails,
   ip?: string,
 ): Promise<string | undefined> => {
-  const eventId = await recordAuditEventIfPossible({
+  return recordAuditEventIfPossible({
     actorId: owner.userId,
     actorName: owner.userName,
     actorRoles: owner.roles,
@@ -57,9 +45,8 @@ export const recordSessionEvent = async (
     entity: SESSION_ENTITY,
     targetId: owner.sessionId,
     details: { login },
+    ...(ip === undefined ? {} : { origin: { ip } }),
   });
-  await keepAddress(eventId, ip);
-  return eventId;
 };
 
 /** The details of an entry from where its request came from. */
@@ -140,7 +127,7 @@ export const recordFailedLogin = async ({
   oauthError,
 }: FailedLogin): Promise<void> => {
   if (!(await isWithinFailureLimit(origin.ip))) return;
-  const eventId = await recordAuditEventIfPossible({
+  await recordAuditEventIfPossible({
     actorId: null,
     actorName: '',
     actorRoles: [],
@@ -155,6 +142,6 @@ export const recordFailedLogin = async ({
         ...(oauthError === undefined ? {} : { oauthError }),
       },
     },
+    ...(origin.ip === undefined ? {} : { origin: { ip: origin.ip } }),
   });
-  await keepAddress(eventId, origin.ip);
 };

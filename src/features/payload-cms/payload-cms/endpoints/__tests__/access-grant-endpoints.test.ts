@@ -31,7 +31,7 @@ jest.mock('@/lib/db/prisma', () => ({
   },
 }));
 jest.mock('@/utils/server-logger', () => ({
-  createLogger: (): object => ({ error: jest.fn() }),
+  createLogger: (): object => ({ error: jest.fn(), info: jest.fn() }),
 }));
 const findCeviDatabaseGroup = jest.fn();
 jest.mock('@/features/payload-cms/payload-cms/utils/cevidb-group', () => ({

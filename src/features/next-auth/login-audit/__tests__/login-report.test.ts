@@ -23,8 +23,8 @@ jest.mock('@/features/next-auth/admin-mode/admin-sessions', () => ({
   endAdminSessionsOfAppSession: (sessionId: string, reason: string): unknown =>
     mockEndAdminMode(sessionId, reason),
 }));
-jest.mock('@/features/payload-cms/payload-cms/audit-log/login-addresses', () => ({
-  findLoginAddresses: (): unknown => Promise.resolve(new Map()),
+jest.mock('@/features/payload-cms/payload-cms/audit-log/audit-addresses', () => ({
+  findAuditAddresses: (): unknown => Promise.resolve(new Map()),
 }));
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,

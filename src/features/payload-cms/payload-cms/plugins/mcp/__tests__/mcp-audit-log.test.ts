@@ -187,6 +187,8 @@ describe('the audit log of the MCP server', () => {
     await send({ body: callOf('findCampMapAnnotations', { id: PLACE }) });
     expect(entries()).toEqual([
       {
+        id: expect.any(String) as string,
+        createdAt: expect.any(Date) as Date,
         actorId: 'u1',
         actorName: 'Lea Muster v/o Funke',
         actorRoles: ['full-admin'],
