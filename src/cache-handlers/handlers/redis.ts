@@ -172,8 +172,9 @@ export class RedisCache extends BaseCacheHandler {
   async invalidateTags(tags: string[]): Promise<void> {
     if (tags.length === 0) return;
     logger.info('Invalidating tags', { 'cache.tags': tags.join(', ') });
-    // The clock Next.js stamps the entries with.
-    const flushedAt = Math.ceil(now());
+    // Next.js stamps the entries with the clock of the process, which falls behind the system clock
+    // when the machine was paused. The later of the two never lets an old entry pass as new.
+    const flushedAt = Math.max(Math.ceil(now()), Date.now());
     try {
       await this.flushTimes.mset(
         Object.fromEntries(tags.map((tag) => [`${FLUSHED_AT_PREFIX}${tag}`, flushedAt])),

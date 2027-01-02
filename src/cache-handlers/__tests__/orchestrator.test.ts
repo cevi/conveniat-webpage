@@ -122,6 +122,21 @@ describe('Orchestrator', () => {
     expect(await readBody(await cache.get(KEY))).toBe('untouched');
   });
 
+  it('refuses an older entry when the clock of the flushing process runs behind', async () => {
+    const cache = new Orchestrator();
+    await writeEntry(cache, KEY, Date.now() - 1000);
+
+    const behind = performance.now() - 60_000;
+    const clock = jest.spyOn(performance, 'now').mockReturnValue(behind);
+    try {
+      await cache.updateTags([TAG]);
+    } finally {
+      clock.mockRestore();
+    }
+
+    expect(await cache.get(KEY)).toBeUndefined();
+  });
+
   it('renders an entry from right after a flush once more when the time is over', async () => {
     const clock = jest.spyOn(performance, 'now');
     const setTime = (at: number): void => void clock.mockReturnValue(at - performance.timeOrigin);
