@@ -22,7 +22,7 @@ services:
       - ./firebase-service-account.json:/app/firebase-service-account.json:ro
     working_dir: /home/node/app/
     command: >
-      sh -c "corepack enable pnpm && pnpm i --frozen-lockfile && npx prisma generate --no-hints && (npx prisma migrate deploy || { echo 'prisma migrate deploy failed. P3005 means this Postgres volume was created by the old db push setup: run docker compose down, then docker volume rm <project>_postgress-data, see README.md.'; exit 1; }) && (npx prisma studio --browser none &) && sh /home/node/app/create_build_info.sh && pnpm dev-next"
+      sh -c "corepack enable pnpm && pnpm i --frozen-lockfile && npx prisma generate --no-hints && (npx prisma migrate deploy || { echo 'prisma migrate deploy failed. P3005 means this Postgres volume was created by the old db push setup: run docker compose down, then docker volume rm <project>_postgres-18-data, see README.md.'; exit 1; }) && (npx prisma studio --browser none &) && sh /home/node/app/create_build_info.sh && pnpm dev-next"
     dns:
       - 8.8.8.8
       - 1.1.1.1
@@ -67,7 +67,7 @@ services:
       - ./firebase-service-account.json:/app/firebase-service-account.json:ro
     working_dir: /home/node/app/
     command: >
-      sh -c "corepack enable pnpm && pnpm i --frozen-lockfile && npx prisma generate --no-hints && (npx prisma migrate deploy || { echo 'prisma migrate deploy failed. P3005 means this Postgres volume was created by the old db push setup: run docker compose down, then docker volume rm <project>_postgress-data, see README.md.'; exit 1; }) && (npx prisma studio --browser none &) && sh /home/node/app/create_build_info.sh && pnpm build && mkdir -p .next/standalone/.next/cache && cp -r .next/cache/fs-fallback .next/standalone/.next/cache/ && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/ || true && node .next/standalone/server.js"
+      sh -c "corepack enable pnpm && pnpm i --frozen-lockfile && npx prisma generate --no-hints && (npx prisma migrate deploy || { echo 'prisma migrate deploy failed. P3005 means this Postgres volume was created by the old db push setup: run docker compose down, then docker volume rm <project>_postgres-18-data, see README.md.'; exit 1; }) && (npx prisma studio --browser none &) && sh /home/node/app/create_build_info.sh && pnpm build && mkdir -p .next/standalone/.next/cache && cp -r .next/cache/fs-fallback .next/standalone/.next/cache/ && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/ || true && node .next/standalone/server.js"
     dns:
       - 8.8.8.8
       - 1.1.1.1
@@ -187,7 +187,7 @@ services:
     restart: 'no'
 
   postgres:
-    image: postgres:17
+    image: postgres:18
 
     command: >
       postgres
@@ -217,7 +217,7 @@ services:
       - .env
 
     volumes:
-      - postgress-data:/var/lib/postgresql/data
+      - postgres-18-data:/var/lib/postgresql
     healthcheck:
       # over TCP: while the image initializes a new volume, a temporary server answers on the
       # socket only, and the services waiting for this would start against it
@@ -329,7 +329,7 @@ volumes:
   next-cache:
   seaweedfs-data:
   node-cache:
-  postgress-data:
+  postgres-18-data:
 
   # Volumes for observability components
   logging-prometheus-storage:

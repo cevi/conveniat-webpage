@@ -41,7 +41,7 @@ if [ -z "$POSTGRES_ID" ]; then
   exit 1
 fi
 read -s -p "Enter Remote Postgres Password: " PGPASSWORD_REMOTE; echo
-docker run -i --rm --network host -e PGPASSWORD=$PGPASSWORD_REMOTE postgres:17 \
+docker run -i --rm --network host -e PGPASSWORD=$PGPASSWORD_REMOTE postgres:18 \
   pg_dump -h localhost -p 5433 -U conveniat27 --clean --if-exists --no-owner --no-privileges conveniat27 | \
 docker exec -i $POSTGRES_ID psql -U $POSTGRES_USER -d $POSTGRES_DB
 
