@@ -51,6 +51,8 @@ let messages: StoredMessage[];
 let reactions: { messageId: string; userId: string; emoji: string }[];
 let contentChanges: number;
 let forumPosts: { messageId: string; answerMessageId: string | null }[];
+let flags: { messageId: string; resolvedAt: Date | null }[];
+let removals: { messageId: string; kind: string; reviewRequestedAt: Date | null }[];
 
 const seed = (
   senderId: string | null,
@@ -120,6 +122,28 @@ const prisma = {
       return Promise.resolve({ count: matching.length });
     },
   },
+  forumFlag: {
+    updateMany: ({
+      where,
+      data,
+    }: {
+      where: { messageId: string };
+      data: { resolvedAt: Date };
+    }): Promise<void> => {
+      for (const flag of flags) {
+        if (flag.messageId === where.messageId) flag.resolvedAt ??= data.resolvedAt;
+      }
+      return Promise.resolve();
+    },
+  },
+  forumRemoval: {
+    updateMany: ({ where }: { where: { messageId: string } }): Promise<void> => {
+      for (const removal of removals) {
+        if (removal.messageId === where.messageId) removal.reviewRequestedAt = null;
+      }
+      return Promise.resolve();
+    },
+  },
   messageReaction: {
     deleteMany: ({ where }: { where: { messageId: string } }): Promise<{ count: number }> => {
       const before = reactions.length;
@@ -152,6 +176,8 @@ beforeEach(() => {
   reactions = [];
   contentChanges = 0;
   forumPosts = [];
+  flags = [];
+  removals = [];
   mockPublish.mockClear();
 });
 
@@ -248,5 +274,28 @@ describe('deleteMessage', () => {
     await as(ANNA).deleteMessage({ messageId: deletesAnswer ? answerId : otherId });
 
     expect(forumPosts[0]?.answerMessageId).toBe(deletesAnswer ? null : answerId);
+  });
+
+  it('settles the flags and the request for review of a deleted comment, and no others', async () => {
+    const postId = seed(BEN, 'TEXT_MSG', { reactedAt: null });
+    const [commentId, otherId] = [seed(ANNA), seed(ANNA)];
+    for (const message of messages.slice(1)) {
+      message.parentId = postId;
+      message.chat.type = 'FORUM';
+    }
+    const requestedAt = new Date(2027, 6, 25, 12);
+    for (const messageId of [commentId, otherId]) {
+      flags.push({ messageId, resolvedAt: null }, { messageId, resolvedAt: null });
+      removals.push({ messageId, kind: 'HIDDEN', reviewRequestedAt: requestedAt });
+    }
+
+    await as(ANNA).deleteMessage({ messageId: commentId });
+
+    const open = flags.filter((flag) => flag.resolvedAt === null);
+    expect(open.map((flag) => flag.messageId)).toEqual([otherId, otherId]);
+    expect(removals).toEqual([
+      { messageId: commentId, kind: 'HIDDEN', reviewRequestedAt: null },
+      { messageId: otherId, kind: 'HIDDEN', reviewRequestedAt: requestedAt },
+    ]);
   });
 });

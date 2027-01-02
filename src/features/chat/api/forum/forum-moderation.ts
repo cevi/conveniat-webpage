@@ -150,6 +150,20 @@ const loadMessage = async (
 };
 
 /**
+ * Locks a message until the transaction ends and refuses one that is deleted, also when its
+ * author deleted it a moment ago. What is opened on it after this, a flag or a request for
+ * review, is settled by a deletion that waits for the lock.
+ */
+const lockUndeletedMessage = async (
+  prisma: PrismaClientOrTransaction,
+  messageId: string,
+): Promise<void> => {
+  const rows = await prisma.$queryRaw<{ deletedAt: Date | null }[]>`
+    SELECT "deletedAt" FROM "Message" WHERE uuid = ${messageId} FOR UPDATE`;
+  if (rows[0]?.deletedAt !== null) throw forumError('NOT_FOUND', 'postGone');
+};
+
+/**
  * Tells open pages that a message changed, on the channel that may know about it. A post just
  * hidden is told to the readers it had before, so their pages drop it; the event carries no
  * content, and what they fetch then is what they may still see.
@@ -361,7 +375,7 @@ export const createForumFlag = trpcBaseProcedure
 
     // flags on one message one after the other, so two that cross both count the other one
     // and the one that reaches the threshold hides the message
-    await prisma.$executeRaw`SELECT 1 FROM "Message" WHERE uuid = ${message.uuid} FOR UPDATE`;
+    await lockUndeletedMessage(prisma, message.uuid);
     const existing = await prisma.forumFlag.findUnique({
       where: { messageId_userId: { messageId: message.uuid, userId: user.uuid } },
       select: { resolvedAt: true },
@@ -627,6 +641,7 @@ export const requestForumReview = trpcBaseProcedure
     const { prisma, user } = ctx;
     const message = await loadMessage(prisma, input.messageId);
     if (message.senderId !== user.uuid) throw forumError('FORBIDDEN', 'notAllowed');
+    await lockUndeletedMessage(prisma, message.uuid);
     const { count } = await prisma.forumRemoval.updateMany({
       where: { messageId: message.uuid, kind: 'HIDDEN', reviewRequestedAt: null },
       data: { reviewRequestedAt: new Date() },
