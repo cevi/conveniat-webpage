@@ -95,7 +95,7 @@ export const SubmissionValueField: React.FC<{
         rows={1}
         className={cn(
           'w-full rounded border border-gray-300 p-2 font-mono text-sm focus:border-blue-500 focus:outline-none',
-          // Payload's read-only look, with the text left dark: the answer is there to be read
+          // Payload's read-only look, with the text at full contrast: the answer is there to be read
           readOnly && 'border-(--theme-elevation-150) bg-(--theme-elevation-100)',
         )}
       />

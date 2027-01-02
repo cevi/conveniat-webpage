@@ -8,10 +8,11 @@ import type { Field, FieldAccess } from 'payload';
 
 /**
  * Anyone may create a submission, so a value sent along with it is not taken at its word: the
- * mail results, the workflow results and the job links are the server's to write, through the
- * local API. Payload applies field access in its beforeValidate step, before the collection's
- * beforeChange hooks run, so `linkJobSubmission` still links the job picked in the form. On
- * update a denied field keeps its stored value, so an editor's save cannot overwrite them either.
+ * mail results, the workflow results, the job links and the approval token are the server's to
+ * write, through the local API. Payload applies field access in its beforeValidate step, before
+ * the collection's beforeChange hooks run, so `linkJobSubmission` still links the job picked in
+ * the form. On update a denied field keeps its stored value, so an editor's save cannot overwrite
+ * them either.
  */
 const serverWrittenAccess: { create: FieldAccess; update: FieldAccess } = {
   create: (): boolean => false,
