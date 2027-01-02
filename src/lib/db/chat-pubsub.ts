@@ -67,6 +67,18 @@ export interface ChatRealtimeEvent {
     /** Set on `message_deleted`: when the sender deleted it; the payload is then empty. */
     deletedAt?: Date | undefined;
   };
+  /**
+   * Set on `message_updated` when all that changed is this one reaction, so clients patch it in
+   * instead of asking for their messages again. One reaction and not the whole list, which would
+   * outgrow a notification and, arriving out of order, undo the reaction of somebody else.
+   */
+  reaction?: {
+    emoji: string;
+    userId: string;
+    userName: string;
+    /** false when the person took the reaction back */
+    added: boolean;
+  };
   chat?: {
     status: string;
     capabilities: string[];
