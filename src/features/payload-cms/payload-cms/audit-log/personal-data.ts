@@ -92,3 +92,68 @@ export const COLLECTION_PERSONAL_DATA = {
 /** Whether reading this collection is reading personal data; one nobody decided on is. */
 export const holdsPersonalData = (slug: string): boolean =>
   (COLLECTION_PERSONAL_DATA as Record<string, 'personal' | 'none' | undefined>)[slug] !== 'none';
+
+/**
+ * What each model of Postgres holds about people, and how a read of it is accounted for:
+ * - `none`: nothing about a person, or counts alone
+ * - `owner-only`: only ever shown to the person it is about, so a read reveals nobody else
+ * - `internal`: only our own server code reads it, nothing hands it to anybody
+ * - `published`: deliberately shown to everybody in the app
+ * - `admin-page`: shown in a page of the admin panel outside Payload's collections, which records
+ *   whom it showed with `recordPeopleShown`
+ * - `audited`: shown to others; the procedures that do it are in `PERSONAL_DATA_PROCEDURES` of
+ *   `src/trpc/middleware/audit-personal-data.ts`, which names the model, and the test
+ *   `personal-data-coverage.test.ts` checks that one does
+ */
+export const PRISMA_MODEL_PERSONAL_DATA = {
+  // read at `/admin/audit-log`, whose opening and export are entries themselves
+  AuditEvent: 'internal',
+  AuditAddress: 'internal',
+  // `/admin/sessions`
+  AdminSession: 'admin-page',
+  // `/admin/blocked-people`
+  UserBlock: 'admin-page',
+  Chat: 'audited',
+  AddressBookEntry: 'audited',
+  // the code behind a QR code; redeeming it is the read
+  ChatInvite: 'owner-only',
+  ChatMembership: 'audited',
+  Message: 'audited',
+  MessageContent: 'audited',
+  MessageEvent: 'audited',
+  MessageReaction: 'audited',
+  // counted per document in the admin panel, never listed
+  DocumentDownload: 'internal',
+  ForumPost: 'audited',
+  ForumPostAssignment: 'audited',
+  ThreadSubscription: 'owner-only',
+  ForumAuditEvent: 'audited',
+  ForumFlag: 'audited',
+  ForumRemoval: 'audited',
+  MaterialCategory: 'none',
+  MaterialItem: 'none',
+  MaterialLoan: 'audited',
+  MaterialIncident: 'audited',
+  PhotoContest: 'none',
+  // the entries of a contest, shown to everybody with the id of who sent them
+  PhotoContestImage: 'published',
+  PhotoContestVote: 'owner-only',
+  PushNotificationLog: 'audited',
+  // the queue of pushes not sent yet
+  PushNotification: 'internal',
+  Enrollment: 'audited',
+  Star: 'owner-only',
+  ScheduleReminder: 'owner-only',
+  ScheduleReminderDelivery: 'internal',
+  HofShiftQuota: 'none',
+  HofShiftQuotaSettings: 'none',
+  User: 'audited',
+  EmergencyPhoneNumber: 'audited',
+  PresenceLog: 'audited',
+  // read by the export of the Besuchstag, an entry of `auditedBillingEndpoints`
+  VisitDayRegistration: 'internal',
+  VisitDayVisitor: 'internal',
+} as const satisfies Record<
+  string,
+  'none' | 'owner-only' | 'internal' | 'published' | 'admin-page' | 'audited'
+>;
