@@ -6,9 +6,11 @@ import type {
   LoginDetails,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
+  ADMIN_SESSIONS_ENTITY,
   AUDIT_ACTIONS,
   AUDIT_AREAS,
   AUDIT_LOG_ENTITY,
+  BLOCKED_PEOPLE_ENTITY,
   CHAT_ENTITY,
   MCP_ENTITY,
   PRIVATE_CHAT_REASONS,
@@ -24,8 +26,10 @@ import {
   auditLogTexts as texts,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
 import { FEATURE_FLAGS_ENTITY } from '@/features/payload-cms/payload-cms/audit-log/record-feature-flags';
+import { adminSessionsTitle } from '@/features/payload-cms/payload-cms/components/admin-mode/admin-mode-texts';
 import type { ProtocolEntry } from '@/features/payload-cms/payload-cms/components/protocol/protocol-table';
 import { formatProtocolTime } from '@/features/payload-cms/payload-cms/components/protocol/protocol-texts';
+import { blockedPeopleTitle } from '@/features/payload-cms/payload-cms/components/user-block/user-block-texts';
 import { findFeatureFlagSwitch } from '@/features/payload-cms/payload-cms/feature-flags/feature-flag-switches';
 import { ACCESS_LEVELS } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type { AdminEntity } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
@@ -61,7 +65,7 @@ export interface DescriptionContext {
   entities: readonly Pick<AdminEntity, 'type' | 'slug' | 'label'>[];
   /** see `findTargetUserNames` */
   userNames: ReadonlyMap<string, string>;
-  /** the full IP addresses of entries that still have one, see `findAuditAddresses` */
+  /** the full IP addresses of login entries that still have one, see `findAuditAddresses` */
   auditAddresses: ReadonlyMap<string, string>;
   adminRoute: string;
   locale: Locale;
@@ -82,6 +86,8 @@ const entityLabel = (entity: string, { entities, locale }: DescriptionContext): 
   if (entity === CHAT_ENTITY) return texts.chat[locale];
   if (entity === MCP_ENTITY) return texts.mcpServer[locale];
   if (entity === SESSION_ENTITY) return texts.session[locale];
+  if (entity === ADMIN_SESSIONS_ENTITY) return adminSessionsTitle[locale];
+  if (entity === BLOCKED_PEOPLE_ENTITY) return blockedPeopleTitle[locale];
   return (
     entities.find((candidate) => `${candidate.type}/${candidate.slug}` === entity)?.label ?? entity
   );
@@ -136,7 +142,8 @@ const summarise = (action: string, details: AuditDetails, context: DescriptionCo
   if (details.refused !== undefined) {
     return `${details.refused.missing + details.refused.wrong} ${texts.requests[locale]}`;
   }
-  return details.count === undefined ? '' : `${details.count} ${texts.entries[locale]}`;
+  if (details.count === undefined) return '';
+  return `${details.count} ${(details.count === 1 ? texts.entry : texts.entries)[locale]}`;
 };
 
 const endedLabels = {
@@ -177,6 +184,16 @@ const listDetails = (
       details.refused === undefined ? undefined : [details.refused.missing],
     ],
     [texts.mcpRequest[locale], details.mcpRequest === undefined ? undefined : [details.mcpRequest]],
+    [texts.total[locale], details.total === undefined ? undefined : [details.total]],
+    [
+      texts.filter[locale],
+      details.filter === undefined ? undefined : [JSON.stringify(details.filter)],
+    ],
+    [texts.page[locale], details.page === undefined ? undefined : [details.page]],
+    [texts.limit[locale], details.limit === undefined ? undefined : [details.limit]],
+    [texts.sort[locale], details.sort === undefined ? undefined : [details.sort]],
+    [texts.error[locale], details.error === undefined ? undefined : [details.error]],
+    [texts.attempts[locale], details.attempts === undefined ? undefined : [details.attempts]],
     [texts.failure[locale], login.failure === undefined ? undefined : [login.failure]],
     [texts.cevidbError[locale], login.oauthError === undefined ? undefined : [login.oauthError]],
     ip === undefined
@@ -209,6 +226,7 @@ const hrefOf = (
     : `${adminRoute}/${entity}/${targetId}`;
 };
 
+/** Where the request of an entry came from, a line each. */
 /** Puts an entry into words. Values it does not know, from another version, are shown as stored. */
 export const describeAuditEvent = (
   event: AuditEvent,
@@ -241,7 +259,9 @@ export const describeAuditEvent = (
     // the way in belongs to the person, and some entries have none
     channel: event.actorName === '' ? '' : (channel ?? ''),
     area: area === undefined ? event.area : areaLabels[area][locale],
-    action: action === undefined ? event.action : actionLabels[action][locale],
+    action: `${action === undefined ? event.action : actionLabels[action][locale]}${
+      event.outcome === 'denied' ? ` (${texts.denied[locale]})` : ''
+    }`,
     hasFailed: event.outcome === 'failed',
     summary: summarise(event.action, details, context),
     details: listDetails(event, details, locale, context.auditAddresses.get(event.id)),

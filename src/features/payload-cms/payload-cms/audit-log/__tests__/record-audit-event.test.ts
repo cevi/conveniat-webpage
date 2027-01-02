@@ -1,10 +1,10 @@
 jest.mock('@/config/environment-variables', () => ({ environmentVariables: {} }));
-const create = jest.fn();
+const createMany = jest.fn();
 const createAddresses = jest.fn();
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {
-    auditEvent: { create: (...input: unknown[]): unknown => create(...input) as unknown },
+    auditEvent: { createMany: (...input: unknown[]): unknown => createMany(...input) as unknown },
     auditAddress: {
       createMany: (...input: unknown[]): unknown => createAddresses(...input) as unknown,
     },
@@ -29,58 +29,74 @@ jest.mock('@/lib/telemetry/metrics', () => ({
 
 import type { NewAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
-  recordAuditEvent,
-  recordAuditEventIfPossible,
+  flushAuditEvents,
+  queueAuditEvent,
+  recordFailOpen,
   requestOriginOf,
   uuidv7,
 } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
 
-const opened = (targetId: string): NewAuditEvent => ({
+const read = (targetId: string): NewAuditEvent => ({
   actorId: 'u1',
   actorName: 'Lea Muster',
   actorRoles: [],
   channel: 'admin',
-  area: 'billing',
+  area: 'access',
   action: 'opened',
-  entity: 'collections/bill-participants',
+  entity: 'collections/users',
   targetId,
-  details: { note: 'typed by somebody', ids: ['p2', 'p3'] },
+  details: { note: 'typed by somebody', ids: ['u2', 'u3'] },
 });
-
-const writtenRow = (): Record<string, unknown> => {
-  const [[{ data }]] = create.mock.calls as [[{ data: Record<string, unknown> }]];
-  return data;
-};
 
 beforeEach(() => {
   jest.clearAllMocks();
-  create.mockResolvedValue({});
+  createMany.mockResolvedValue({ count: 1 });
   createAddresses.mockResolvedValue({ count: 1 });
 });
 
-describe('the copy in Loki', () => {
-  it('goes out with the id of the row and without the typed explanation', async () => {
-    const id = await recordAuditEvent(opened('p2'));
+describe('the entries of reads', () => {
+  it('are written together, a moment later', async () => {
+    queueAuditEvent(read('u2'));
+    queueAuditEvent(read('u3'));
+    expect(createMany).not.toHaveBeenCalled();
+    await flushAuditEvents();
+    expect(createMany).toHaveBeenCalledTimes(1);
+    const [[batch]] = createMany.mock.calls as [[unknown]];
+    expect(batch).toMatchObject({
+      data: [{ targetId: 'u2' }, { targetId: 'u3' }],
+    });
+  });
+
+  it('go to Loki at once, with their id and without the typed explanation', () => {
+    queueAuditEvent(read('u2'));
     const [[message, attributes]] = copies.mock.calls as [[string, Record<string, unknown>]];
     expect(message).toBe('Audit event');
     expect(attributes).toMatchObject({
-      'audit.id': id,
       'audit.action': 'opened',
-      'audit.target_id': 'p2',
-      'audit.ids': 'p2,p3',
+      'audit.target_id': 'u2',
+      'audit.ids': 'u2,u3',
       'user.id': 'u1',
     });
-    expect(writtenRow()['id']).toBe(id);
     expect(JSON.stringify(attributes)).not.toContain('typed by somebody');
   });
 
-  it('goes out even when the table does not answer, which is counted and logged', async () => {
-    create.mockRejectedValue(new Error('no database'));
-    await expect(recordAuditEventIfPossible(opened('p2'))).resolves.toBeUndefined();
-    expect(copies).toHaveBeenCalledTimes(1);
-    expect(failures).toHaveBeenCalledWith(1, { area: 'billing' });
+  it('are counted and logged when they cannot be written, and never thrown', async () => {
+    createMany.mockRejectedValue(new Error('no database'));
+    queueAuditEvent(read('u2'));
+    await expect(flushAuditEvents()).resolves.toBeUndefined();
+    expect(failures).toHaveBeenCalledWith(1, { area: 'access' });
     expect(loggedErrors).toHaveBeenCalledTimes(1);
   });
+});
+
+it('counts and logs an entry that could not be made, and lets the request go on', async () => {
+  await expect(
+    recordFailOpen('access', 'collections/users', () => {
+      throw new Error('no roles configured');
+    }),
+  ).resolves.toBeUndefined();
+  expect(failures).toHaveBeenCalledWith(1, { area: 'access' });
+  expect(loggedErrors).toHaveBeenCalledTimes(1);
 });
 
 describe('where a request came from', () => {
@@ -94,17 +110,16 @@ describe('where a request came from', () => {
   });
 
   it('keeps the network in the entry and the full address apart, under the id of the entry', async () => {
-    await recordAuditEvent({
-      ...opened('p2'),
-      origin: { ip: '203.0.113.7', userAgent: 'Firefox' },
-    });
-    const entry = writtenRow();
-    expect(entry['details']).toMatchObject({
+    queueAuditEvent({ ...read('u2'), origin: { ip: '203.0.113.7', userAgent: 'Firefox' } });
+    await flushAuditEvents();
+    const [[batch]] = createMany.mock.calls as [[{ data: Record<string, unknown>[] }]];
+    const [entry] = batch.data;
+    expect(entry?.['details']).toMatchObject({
       origin: { network: '203.0.113.0/24', userAgent: 'Firefox' },
     });
     expect(JSON.stringify(entry)).not.toContain('203.0.113.7');
     expect(createAddresses).toHaveBeenCalledWith({
-      data: [{ auditEventId: entry['id'], ip: '203.0.113.7' }],
+      data: [{ auditEventId: entry?.['id'], ip: '203.0.113.7' }],
     });
     const [[, attributes]] = copies.mock.calls as [[string, Record<string, unknown>]];
     expect(attributes['client.address']).toBe('203.0.113.7');
@@ -112,9 +127,9 @@ describe('where a request came from', () => {
 
   it('loses only the address when it cannot be kept', async () => {
     createAddresses.mockRejectedValue(new Error('no table'));
-    await expect(
-      recordAuditEvent({ ...opened('p2'), origin: { ip: '203.0.113.7' } }),
-    ).resolves.toEqual(expect.any(String));
+    queueAuditEvent({ ...read('u2'), origin: { ip: '203.0.113.7' } });
+    await flushAuditEvents();
+    expect(createMany).toHaveBeenCalledTimes(1);
     expect(failures).not.toHaveBeenCalled();
   });
 });

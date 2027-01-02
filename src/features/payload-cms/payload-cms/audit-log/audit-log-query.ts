@@ -67,7 +67,10 @@ export const toAuditEventWhere = ({
   ...(area === undefined ? {} : { area }),
   ...(action === undefined ? {} : { action }),
   ...(person === undefined ? {} : { actorName: { contains: person, mode: 'insensitive' } }),
-  ...(target === undefined ? {} : { targetId: target }),
+  // a person is the target of an entry, or one of the people a list or a page showed
+  ...(target === undefined
+    ? {}
+    : { OR: [{ targetId: target }, { details: { path: ['ids'], array_contains: [target] } }] }),
   ...(from === undefined && until === undefined
     ? {}
     : {

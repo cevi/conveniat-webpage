@@ -12,3 +12,14 @@ export const isFirstRead = async (actorId: string | null, what: string): Promise
     return true;
   }
 };
+
+/** How often this happened within the hour from the first time, this time included; 1 without Redis. */
+export const countWithinHour = async (key: string): Promise<number> => {
+  try {
+    const count = await redis.incr(key);
+    if (count === 1) await redis.expire(key, REPEATED_READ_SECONDS);
+    return count;
+  } catch {
+    return 1;
+  }
+};

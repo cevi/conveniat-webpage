@@ -1,6 +1,8 @@
 import type { UserBlock } from '@/features/next-auth/user-blocks/user-blocks';
 import { listUserBlocks } from '@/features/next-auth/user-blocks/user-blocks';
 import { isFullAdmin } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { BLOCKED_PEOPLE_ENTITY } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { recordPeopleShown } from '@/features/payload-cms/payload-cms/audit-log/record-people-shown';
 import { UnblockUserButton } from '@/features/payload-cms/payload-cms/components/user-block/unblock-user-button';
 import {
   blockedPeopleColumns,
@@ -21,7 +23,8 @@ const DATE_LOCALES: Record<Locale, string> = { de: 'de-CH', en: 'en-GB', fr: 'fr
 
 /**
  * Admin view at `/admin/blocked-people`: everybody a full admin blocked from the app, with a button
- * that unblocks them. It also reaches a block whose user was merged away.
+ * that unblocks them. It also reaches a block whose user was merged away. Whom it showed is an
+ * entry of the audit log.
  */
 export default async function BlockedPeopleView({
   initPageResult,
@@ -36,6 +39,11 @@ export default async function BlockedPeopleView({
 
   const locale = getAdminLocale(i18n);
   const blocks = await listUserBlocks();
+  await recordPeopleShown(req, {
+    area: 'access',
+    entity: BLOCKED_PEOPLE_ENTITY,
+    ids: blocks.map(({ ceviDbUuid }) => String(ceviDbUuid)),
+  });
   const { docs: people } = await payload.find({
     collection: 'users',
     where: { cevi_db_uuid: { in: blocks.map(({ ceviDbUuid }) => ceviDbUuid) } },

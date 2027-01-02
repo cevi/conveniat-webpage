@@ -162,21 +162,73 @@ describe('an entry in words', () => {
     );
   });
 
-  it('says where the request came from and names its trace', () => {
-    const opened = event({
-      area: 'billing',
-      action: 'opened',
-      entity: 'collections/bill-participants',
-      targetId: 'p1',
+  it('says that the rules refused, how often, and where the request came from', () => {
+    const refused = event({
+      area: 'access',
+      action: 'listed',
+      outcome: 'denied',
+      entity: 'collections/users',
+      targetId: null,
       traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
-      details: { origin: { network: '203.0.113.0/24', userAgent: 'curl/8.0' } },
+      details: {
+        error: 'FORBIDDEN',
+        attempts: 10,
+        origin: { network: '203.0.113.0/24', userAgent: 'curl/8.0' },
+      },
     });
-    expect(describeAuditEvent(opened, context)).toMatchObject({
+    expect(describeAuditEvent(refused, context)).toMatchObject({
+      action: 'Liste geöffnet (abgelehnt)',
+      hasFailed: false,
       details: [
+        'Fehler: FORBIDDEN',
+        'Versuche in der Stunde: 10',
         'Netz der IP-Adresse: 203.0.113.0/24',
         'Browserkennung: curl/8.0',
         'Trace: 4bf92f3577b34da6a3ce929d0e0e4736',
       ],
+    });
+  });
+
+  it('says how many people a list showed, of how many, and how it was filtered', () => {
+    const listed = event({
+      area: 'access',
+      action: 'listed',
+      entity: 'collections/users',
+      targetId: null,
+      details: {
+        count: 2,
+        total: 4000,
+        ids: ['u2', 'u3'],
+        fields: ['fullName'],
+        filter: { fullName: { like: '#0123456789abcdef' } },
+        page: 1,
+        limit: 2,
+      },
+    });
+    expect(describeAuditEvent(listed, context)).toMatchObject({
+      summary: '2 Einträge',
+      details: [
+        'Gefiltert nach: fullName',
+        'IDs: u2, u3',
+        'Treffer insgesamt: 4000',
+        'Filter: {"fullName":{"like":"#0123456789abcdef"}}',
+        'Seite: 1',
+        'Pro Seite: 2',
+      ],
+    });
+  });
+
+  it('names an admin page and counts one person in the singular', () => {
+    const shown = event({
+      area: 'login',
+      action: 'listed',
+      entity: 'admin/sessions',
+      targetId: null,
+      details: { count: 1, ids: ['u2'] },
+    });
+    expect(describeAuditEvent(shown, context)).toMatchObject({
+      entity: 'Offene Admin-Logins',
+      summary: '1 Eintrag',
     });
   });
 

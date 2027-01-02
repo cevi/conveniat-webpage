@@ -32,6 +32,12 @@ describe('the filters of the audit log', () => {
     });
   });
 
+  it('finds a person as the target of an entry and among the people of a list', () => {
+    expect(whereOf('target=u2')).toEqual({
+      OR: [{ targetId: 'u2' }, { details: { path: ['ids'], array_contains: ['u2'] } }],
+    });
+  });
+
   it('ignores what is not a filter', () => {
     expect(whereOf('area=secret&action=&from=2027-02-31x&until=gestern&person=%20')).toEqual({});
   });
