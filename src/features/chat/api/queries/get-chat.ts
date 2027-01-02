@@ -18,6 +18,7 @@ import {
 import { ONLINE_WINDOW_MS } from '@/features/chat/constants';
 import { ChatMembershipPermission, ChatType, MessageEventType } from '@/lib/prisma/enums';
 import { trpcBaseProcedure } from '@/trpc/init';
+import { accountLanguageOf } from '@/utils/account-language';
 import { profilePictureUrlOrUndefined } from '@/utils/profile-picture-url';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
@@ -132,6 +133,7 @@ export const getChat = trpcBaseProcedure
                     name: true,
                     lastSeen: true,
                     profilePictureVersion: true,
+                    locale: true,
                   },
                 },
               },
@@ -150,6 +152,7 @@ export const getChat = trpcBaseProcedure
             partnerRow.user.uuid,
             partnerRow.user.profilePictureVersion,
           ),
+          language: accountLanguageOf(partnerRow.user.locale),
         };
       }
     }
