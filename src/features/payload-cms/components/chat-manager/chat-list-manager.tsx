@@ -19,6 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { cn } from '@/utils/tailwindcss-override';
 
 import { OpenPrivateChatDialog } from '@/features/payload-cms/components/chat-manager/open-private-chat-dialog';
 import type {
@@ -460,7 +461,7 @@ export const ChatListManager: React.FC = () => {
           disabled={isRefetching}
           className="gap-2"
         >
-          <RefreshCw className={`h-4 w-4 ${isRefetching ? 'animate-spin' : ''}`} />
+          <RefreshCw className={cn('h-4 w-4', isRefetching && 'animate-spin')} />
           {t.refresh}
         </Button>
       </div>

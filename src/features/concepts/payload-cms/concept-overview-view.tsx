@@ -9,6 +9,7 @@ import { loadConceptOverview } from '@/features/concepts/payload-cms/concept-ove
 import { conceptText, formatConceptTime } from '@/features/concepts/texts';
 import { getAdminLocale } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
 import type { Locale } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
 import { formatErrorText } from '@/utils/user-error-message';
 import { DefaultTemplate } from '@payloadcms/next/templates';
 import { Button, ExternalLinkIcon, Gutter, Pill, SetStepNav } from '@payloadcms/ui';
@@ -42,7 +43,7 @@ const Panel: React.FC<{
           <thead>
             <tr className="border-0 border-b border-solid border-(--theme-elevation-100) text-(--theme-elevation-600)">
               {columns.map((column) => (
-                <th key={column} className={`${CELL} font-normal`}>
+                <th key={column} className={cn(CELL, 'font-normal')}>
                   {column}
                 </th>
               ))}
@@ -97,7 +98,7 @@ const PageRow: React.FC<{ page: ConceptOverviewPage; adminRoute: string; locale:
     <td className={CELL}>
       <Count count={page.questions} locale={locale} />
     </td>
-    <td className={`${CELL} whitespace-nowrap`}>
+    <td className={cn(CELL, 'whitespace-nowrap')}>
       {page.lastEntryAt === undefined ? <Nothing /> : formatConceptTime(page.lastEntryAt, locale)}
     </td>
   </tr>
@@ -105,7 +106,7 @@ const PageRow: React.FC<{ page: ConceptOverviewPage; adminRoute: string; locale:
 
 const EntryRow: React.FC<{ entry: ConceptOverviewEntry; locale: Locale }> = ({ entry, locale }) => (
   <tr className={ROW}>
-    <td className={`${CELL} whitespace-nowrap`}>{formatConceptTime(entry.at, locale)}</td>
+    <td className={cn(CELL, 'whitespace-nowrap')}>{formatConceptTime(entry.at, locale)}</td>
     <td className={CELL}>
       {entry.by}{' '}
       {entry.isGuest && (

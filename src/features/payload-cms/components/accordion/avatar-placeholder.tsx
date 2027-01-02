@@ -1,3 +1,4 @@
+import { cn } from '@/utils/tailwindcss-override';
 import { User } from 'lucide-react';
 import type React from 'react';
 
@@ -10,7 +11,10 @@ export const AvatarPlaceholder: React.FC<{
 }> = ({ className = 'h-full w-full' }: AvatarPlaceholderProperties) => {
   return (
     <div
-      className={`${className} relative flex items-center justify-center overflow-hidden rounded-full bg-green-200 font-medium text-white`}
+      className={cn(
+        'relative flex items-center justify-center overflow-hidden rounded-full bg-green-200 font-medium text-white',
+        className,
+      )}
     >
       <User className="h-6 w-6" />
     </div>

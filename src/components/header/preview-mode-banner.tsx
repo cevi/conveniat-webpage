@@ -4,6 +4,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { PREVIEW_SESSION_COOKIE } from '@/utils/preview-session-cookie';
+import { cn } from '@/utils/tailwindcss-override';
 import Cookies from 'js-cookie';
 import { RefreshCw, X } from 'lucide-react';
 import type { User } from 'next-auth';
@@ -113,7 +114,7 @@ export const PreviewModeBanner: React.FC<PreviewModeBannerProperties> = ({
 
       <div className="flex flex-row gap-x-4">
         <RefreshCw
-          className={`h-4 w-4 cursor-pointer text-gray-300 ${isReloading ? 'animate-spin' : ''}`}
+          className={cn('h-4 w-4 cursor-pointer text-gray-300', isReloading && 'animate-spin')}
           onClick={handleReload}
         />
         <button

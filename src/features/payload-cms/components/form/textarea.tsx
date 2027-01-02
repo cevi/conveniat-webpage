@@ -1,4 +1,5 @@
 import { useFieldId } from '@/features/payload-cms/components/form/hooks/use-field-id';
+import { cn } from '@/utils/tailwindcss-override';
 import type { TextAreaField } from '@payloadcms/plugin-form-builder/types';
 import type {
   FieldError,
@@ -36,7 +37,11 @@ export const TextArea: React.FC<
       </label>
       <textarea
         id={fieldId}
-        className={`font-body min-h-[100px] w-full rounded-md border-0 bg-green-100 px-4 py-2 text-base text-gray-600 shadow-sm ring-1 ring-inset ${hasError ? 'bg-red-50 ring-red-500' : 'ring-transparent'} focus:ring-conveniat-green transition-all duration-200 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:outline-none focus:ring-inset`}
+        className={cn(
+          'font-body min-h-[100px] w-full rounded-md border-0 bg-green-100 px-4 py-2 text-base text-gray-600 shadow-sm ring-1 ring-inset',
+          hasError ? 'bg-red-50 ring-red-500' : 'ring-transparent',
+          'focus:ring-conveniat-green transition-all duration-200 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:outline-none focus:ring-inset',
+        )}
         rows={4}
         placeholder={placeholder}
         {...registerAction(name, {

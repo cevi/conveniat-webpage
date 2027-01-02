@@ -1,3 +1,4 @@
+import { cn } from '@/utils/tailwindcss-override';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import type React from 'react';
@@ -77,14 +78,16 @@ export const JobsSummaryBanner: React.FC = async () => {
           <div className="flex items-center gap-2">
             <span className="relative flex h-3 w-3">
               <span
-                className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${
-                  activeWorkers.length > 0 ? 'bg-green-400' : 'bg-amber-400'
-                }`}
+                className={cn(
+                  'absolute inline-flex h-full w-full animate-ping rounded-full opacity-75',
+                  activeWorkers.length > 0 ? 'bg-green-400' : 'bg-amber-400',
+                )}
               />
               <span
-                className={`relative inline-flex h-3 w-3 rounded-full ${
-                  activeWorkers.length > 0 ? 'bg-green-500' : 'bg-amber-500'
-                }`}
+                className={cn(
+                  'relative inline-flex h-3 w-3 rounded-full',
+                  activeWorkers.length > 0 ? 'bg-green-500' : 'bg-amber-500',
+                )}
               />
             </span>
             <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">

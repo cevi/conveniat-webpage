@@ -252,7 +252,10 @@ export const BillingPipelineStep: React.FC<BillingPipelineStepProperties> = ({
           its own line when the two no longer fit side by side. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <span
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium ${markerClasses}`}
+          className={cn(
+            'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium',
+            markerClasses,
+          )}
         >
           {succeeded && <Check className="h-3 w-3" />}
           {(hasFailed || finishedWithErrors) && <AlertTriangle className="h-3 w-3" />}
