@@ -92,7 +92,7 @@ describe('sendScheduleReminders', () => {
     ]);
     mockDatabase.enrollment.findMany.mockResolvedValue([]);
     mockDatabase.user.findMany.mockResolvedValue([
-      { uuid: 'anna', reminderLeadMinutes: 15, reminderAtStart: true, reminderLocale: 'de' },
+      { uuid: 'anna', reminderLeadMinutes: 15, reminderAtStart: true, locale: 'de' },
     ]);
   });
 
@@ -142,7 +142,7 @@ describe('sendScheduleReminders', () => {
 
   it('pushes at the start in the language the user chose', async () => {
     mockDatabase.user.findMany.mockResolvedValue([
-      { uuid: 'anna', reminderLeadMinutes: 15, reminderAtStart: true, reminderLocale: 'fr' },
+      { uuid: 'anna', reminderLeadMinutes: 15, reminderAtStart: true, locale: 'fr' },
     ]);
     await sendScheduleReminders(new Date('2027-07-24T15:00:30.000Z'));
 

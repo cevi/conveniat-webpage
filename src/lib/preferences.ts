@@ -110,6 +110,26 @@ const preferences = {
     scope: 'session',
   }),
   /**
+   * What the server still has to hear about the language of the app, see `useAccountLanguage`:
+   * - `unknown`: nothing was sent from here; the language counts only if the account has none.
+   * - `chosen`: the user picked it, which replaces the one of the account.
+   * - `saved`: nothing.
+   */
+  'account-language': definePreference({
+    schema: z.enum(['unknown', 'chosen', 'saved']),
+    fallback: 'unknown',
+    scope: 'account',
+  }),
+  /**
+   * The id of the person `saved` is about, '' while nobody. Somebody else can log in after an
+   * expired session, which keeps the answers, and their account may still have no language.
+   */
+  'account-language-saved-for': definePreference({
+    schema: z.string(),
+    fallback: '',
+    scope: 'account',
+  }),
+  /**
    * When the server sent the programme kept in `scheduleEntriesCollection`, in milliseconds
    * since the epoch, 0 while that is not known. Stays on logout, as the copy does.
    */

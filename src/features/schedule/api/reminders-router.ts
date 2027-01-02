@@ -99,7 +99,7 @@ export const remindersRouter = createTRPCRouter({
     .input(z.object({ entryId: entryIdSchema, entryKind: entryKindSchema, enabled: z.boolean() }))
     .use(ensureUserExistsMiddleware)
     .mutation(async ({ ctx, input }): Promise<ReminderState> => {
-      const { prisma, user, locale } = ctx;
+      const { prisma, user } = ctx;
       const courseType = COURSE_TYPE_OF[input.entryKind];
 
       await prisma.$transaction(async (transaction) => {
@@ -119,11 +119,6 @@ export const remindersRouter = createTRPCRouter({
             skipDuplicates: true,
           });
         }
-        // the pushes are written in the language the user last chose a reminder in
-        await transaction.user.update({
-          where: { uuid: user.uuid },
-          data: { reminderLocale: locale },
-        });
       });
 
       const enrollment = await prisma.enrollment.findFirst({
@@ -163,13 +158,12 @@ export const remindersRouter = createTRPCRouter({
     .input(z.object({ leadMinutes: leadMinutesSchema, atStart: z.boolean() }))
     .use(ensureUserExistsMiddleware)
     .mutation(async ({ ctx, input }): Promise<Omit<ReminderSettings, 'hasPushDevice'>> => {
-      const { prisma, user, locale } = ctx;
+      const { prisma, user } = ctx;
       const updated = await prisma.user.update({
         where: { uuid: user.uuid },
         data: {
           reminderLeadMinutes: input.leadMinutes,
           reminderAtStart: input.atStart,
-          reminderLocale: locale,
         },
         select: { reminderLeadMinutes: true, reminderAtStart: true },
       });

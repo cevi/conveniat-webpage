@@ -2,8 +2,8 @@ import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
 import type { Locale, PrismaClientOrTransaction } from '@/types/types';
 
 /**
- * The language a person's pushes are written in: the one they last chose a reminder in, as
- * long as this deployment serves it, otherwise German. konekta serves no English, so a stored
+ * The language a person's pushes are written in: the one stored for them, as long as this
+ * deployment serves it, otherwise German. konekta serves no English, so a stored
  * `en` gets German there.
  */
 export const pushLocaleOf = (stored: string | null | undefined): Locale =>
@@ -19,9 +19,9 @@ export const groupRecipientsByPushLocale = async (
 ): Promise<Map<Locale, string[]>> => {
   const users = await prisma.user.findMany({
     where: { uuid: { in: [...recipientIds] } },
-    select: { uuid: true, reminderLocale: true },
+    select: { uuid: true, locale: true },
   });
-  const stored = new Map(users.map((user) => [user.uuid, user.reminderLocale]));
+  const stored = new Map(users.map((user) => [user.uuid, user.locale]));
 
   const groups = new Map<Locale, string[]>();
   for (const recipientId of recipientIds) {

@@ -25,9 +25,11 @@ model User {
   reminderLeadMinutes Int?    @default(15)
   /// whether a second push goes out when the block or shift starts
   reminderAtStart     Boolean @default(true)
-  /// the language of the app when the user last set a reminder or its timing, which the
-  /// reminder pushes are written in; null falls back to German
-  reminderLocale      String?
+
+  /// the language the user last chose for the app, on any device, or the one their app was in when
+  /// none was stored yet. Pushes are written in it; null is not known and falls back to German.
+  /// It says nothing about what the person speaks. Postgres only, Payload never sees it
+  locale String? @map("reminderLocale")
 
   /// which pushes the user wants, one switch each in Einstellungen, see `src/lib/push-switches.ts`.
   /// They hold for every device; whether a device gets any push is its own switch. Postgres
