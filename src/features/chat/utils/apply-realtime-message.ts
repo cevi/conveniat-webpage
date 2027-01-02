@@ -14,6 +14,23 @@ type Caches = Pick<TrpcQueries, 'trpc' | 'queryClient'>;
 const isUnconfirmed = (message: ChatMessage): boolean =>
   message.isPendingOffline === true || message.status === 'CREATED';
 
+/** The replies each cache has counted, by id, see {@link countsAsNewReply}. */
+const countedReplies = new WeakMap<Caches['queryClient'], Set<string>>();
+
+/**
+ * Whether a reply still has to be counted in its thread; true once per reply. The same one
+ * arrives several times, because every mounted chat screen hears the event, and because the
+ * catch-up after a gap starts at the last read of the chat list and brings what came live since.
+ * Its parent holds only a number, which does not say whether the reply is in it.
+ */
+const countsAsNewReply = (queryClient: Caches['queryClient'], replyId: string): boolean => {
+  const counted = countedReplies.get(queryClient) ?? new Set<string>();
+  countedReplies.set(queryClient, counted);
+  if (counted.has(replyId)) return false;
+  counted.add(replyId);
+  return true;
+};
+
 /**
  * Puts one message into the caches of its chat — the message list pages, the thread summaries
  * and the details of an open chat — without asking the server for anything.
@@ -65,7 +82,11 @@ const injectIntoChatCaches = ({
     },
   );
 
-  if (message.parentId !== undefined && message.parentId !== '') {
+  if (
+    message.parentId !== undefined &&
+    message.parentId !== '' &&
+    countsAsNewReply(queryClient, message.id)
+  ) {
     // Update the getMessage query cache for the parent message
     queryClient.setQueryData(
       trpc.chat.getMessage.queryKey({ messageId: message.parentId }),
