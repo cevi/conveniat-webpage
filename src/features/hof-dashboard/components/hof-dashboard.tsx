@@ -4,6 +4,7 @@ import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segme
 import { REGION_NAMES } from '@/config/regions';
 import type { HofDashboardData } from '@/features/hof-dashboard/api/hof-dashboard-data';
 import type { HofOverviewForm, HofOverviewRow } from '@/features/hof-dashboard/api/hof-overview';
+import { AdminModeNeeded } from '@/features/hof-dashboard/components/admin-mode-needed';
 import { AuditLogView } from '@/features/hof-dashboard/components/audit-log-view';
 import {
   AccountButton,
@@ -668,12 +669,20 @@ const DashboardForUser: React.FC<{ account: React.ReactNode; locale: Locale }> =
   }
   const managed = regions.data ?? [];
   if (hoefe.data.length === 0 && managed.length === 0) {
+    // it alone knows whether the admin login is all that is missing
+    if (overview.data === undefined) {
+      return <RetryMessage locale={locale} onRetry={() => void overview.refetch()} />;
+    }
     return (
       <div className="space-y-6">
         <DashboardHeader crumbs={[]} account={account} locale={locale} />
-        <Message>
-          <p>{translate('noAccess', locale)}</p>
-        </Message>
+        {overview.data.needsAdminMode === true ? (
+          <AdminModeNeeded locale={locale} />
+        ) : (
+          <Message>
+            <p>{translate('noAccess', locale)}</p>
+          </Message>
+        )}
       </div>
     );
   }

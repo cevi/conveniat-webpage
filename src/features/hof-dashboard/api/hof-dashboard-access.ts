@@ -5,7 +5,11 @@ import {
   listAdministeredHoefe,
 } from '@/features/payload-cms/payload-cms/access-rules/accessible-hoefe';
 import type { HofName } from '@/features/payload-cms/payload-cms/access-rules/can-access-hof-dashboard';
-import { getManagedRegions } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import {
+  getManagedRegions,
+  HOF_DASHBOARD_REVIEWER_ROLES,
+  lacksOnlyAdminMode,
+} from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { middleware, trpcBaseProcedure } from '@/trpc/init';
 import config from '@payload-config';
 import { TRPCError } from '@trpc/server';
@@ -28,7 +32,7 @@ const assertOneOf = (hoefe: HofName[], hofId: string): HofName => {
  * Every signed-in user. `ctx.accessibleHoefe()` lists the Höfe they may open;
  * `ctx.assertHofAccess(hofId)` throws unless the Hof is one of them. `administeredHoefe` and
  * `assertHofAdministrator` are the same for the Höfe the user is AVP of, which a reviewer may be
- * of a Hof as well.
+ * of a Hof as well. `needsAdminMode` says that the user would be a reviewer with the admin login.
  */
 export const hofDashboardProcedure = trpcBaseProcedure
   .use(hofDashboardEnabled)
@@ -48,6 +52,10 @@ export const hofDashboardProcedure = trpcBaseProcedure
         assertHofAccess,
         assertHofAdministrator,
         isReviewer: isHofDashboardReviewer(ctx.user),
+        needsAdminMode: lacksOnlyAdminMode({
+          user: ctx.user,
+          requiredRoles: HOF_DASHBOARD_REVIEWER_ROLES,
+        }),
         managedRegions: getManagedRegions(ctx.user.member_group_ids ?? ctx.user.group_ids),
       },
     });

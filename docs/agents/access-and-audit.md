@@ -150,7 +150,9 @@ them (`admin-mode-groups.ts`): `session.user.group_ids` lacks `OFFICE_ROLES` and
 entries, and Payload's `req.user.groups` lacks every group of the admin panel, so `/admin`, the REST
 and GraphQL API and Payload's endpoints need admin mode for every role. A group is left out with the
 single entries given to it, but a role that needs no admin mode stays, because the checks in
-`roles.ts` read it from `member_group_ids`: ask a role there, never a group id. The duties, Einsatzzentrale,
+`roles.ts` read it from every group of the person: ask a role there, never a group id. What a role needs admin
+mode for is one table, `ADMIN_MODE_NEEDED_FOR`, and a new role fails the type check until it says so. A page that
+refuses somebody who only lacks admin mode says that, see `lacksOnlyAdminMode` and the Hof dashboard. The duties, Einsatzzentrale,
 Sicherheit, LVZ, material team and Helferpool, come from their own groups and work in the app
 without it; the duty lists in `roles.ts` leave the full admins out, and a full admin with a duty is
 in its group. Read the acting person's roles from the session or `req.user`, never from a user you

@@ -75,7 +75,7 @@ export const isFromThisSite = (headers: Headers, method: string | undefined): bo
  * something from a page of another site gets no user, see {@link isFromThisSite}.
  *
  * Without admin mode the user lacks every group that opens the admin panel, see
- * `admin-mode-groups.ts`; `member_group_ids` names them all. The stored user keeps its groups.
+ * `admin-mode-groups.ts`; `member_groups` has them all. The stored user keeps its groups.
  */
 export const getAuthenticateUsingCeviDB: AuthStrategyFunction = async ({
   payload,
@@ -116,7 +116,7 @@ export const getAuthenticateUsingCeviDB: AuthStrategyFunction = async ({
         ? {}
         : {
             groups: getActingPayloadGroups(user.groups, isAdminMode),
-            member_group_ids: user.groups.map((group) => group.id),
+            member_groups: user.groups,
           }),
       collection: 'users',
     },

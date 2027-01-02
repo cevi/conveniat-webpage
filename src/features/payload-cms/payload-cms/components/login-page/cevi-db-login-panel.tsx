@@ -9,6 +9,7 @@ import {
 import { AdminPanelBackgroundFaker } from '@/features/payload-cms/payload-cms/components/login-page/admin-panel-background-faker';
 import { supportMailLink } from '@/features/settings/utils/support-mail';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { useIsNativeApp } from '@/hooks/use-is-native-app';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { handleLogin } from '@/utils/login-handler';
@@ -17,10 +18,9 @@ import {
   loginBlockedTranslation,
   loginFailedTranslation,
 } from '@/utils/shared-translations';
-import { isNativeAppWebView } from '@/utils/standalone-check';
 import { ExternalLink, LogIn } from 'lucide-react';
 import type React from 'react';
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 
 const helpLinkText: StaticTranslationString = {
   en: 'What is Cevi.DB?',
@@ -39,16 +39,6 @@ interface CeviDatabaseLoginPanelProperties {
   adminModeHours: number;
   adminModeIdleMinutes: number;
 }
-
-const unsubscribe = (): void => {};
-const subscribeToNothing = (): (() => void) => unsubscribe;
-
-/**
- * Whether the page runs in the WebView of a native app, which opens the admin panel in the
- * system browser instead. False while the server renders.
- */
-const useIsNativeApp = (): boolean =>
-  useSyncExternalStore(subscribeToNothing, isNativeAppWebView, () => false);
 
 /**
  * The Cevi.DB login button on the login view of the Payload admin panel, which starts admin mode.

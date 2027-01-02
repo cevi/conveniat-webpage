@@ -1,5 +1,6 @@
 import { HOF_ADMINISTRATOR_ROLE_CLASS } from '@/features/payload-cms/payload-cms/access-rules/hof-administrator-role';
 import {
+  getMemberGroups,
   hasAccessToThis,
   HOF_DASHBOARD_REVIEWER_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
@@ -72,10 +73,9 @@ export const canReviewHofDashboard = ({ req }: { req: PayloadRequest }): boolean
  */
 export const mayOpenHof = async (request: PayloadRequest, hofId: string): Promise<boolean> => {
   if (canReviewHofDashboard({ req: request })) return true;
-  const user = request.user;
-  if (!user || !('groups' in user) || !Array.isArray(user.groups)) return false;
 
-  const groupIds = getAdministeredGroupIds(user.groups);
+  // who is AVP follows from the group itself, whatever rights it holds on top
+  const groupIds = getAdministeredGroupIds(getMemberGroups(request.user));
   if (groupIds.length === 0) return false;
   const hoefe = await findHoefe(request.payload, groupIds);
   return hoefe.some((hof) => hof.id === hofId);

@@ -103,7 +103,7 @@ describe('getAuthenticateUsingCeviDB', () => {
       (getCachedSession as jest.Mock).mockResolvedValue(sessionOf());
       const find = jest.fn().mockResolvedValue({ docs: [{ id: 'u1', groups: storedGroups }] });
       await expect(authenticate({ find })).resolves.toMatchObject({
-        member_group_ids: [541, 113, 4412, 109],
+        member_groups: storedGroups,
       });
     });
 
