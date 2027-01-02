@@ -21,7 +21,7 @@ import {
 import { RequestSheet } from '@/features/material/components/request-sheet';
 import { RoleGate } from '@/features/material/components/role-gate';
 import { usePagination } from '@/features/material/hooks/use-list-state';
-import { materialQueryOptions, useMaterialLocale } from '@/features/material/hooks/use-material';
+import { useMaterialLocale } from '@/features/material/hooks/use-material';
 import { useSearchHistory } from '@/features/material/hooks/use-search-history';
 import { basketTotals, orderStepOf } from '@/features/material/utils/basket';
 import { catalogItemPath, itemPath, parseScan } from '@/features/material/utils/scan';
@@ -170,9 +170,7 @@ const CatalogList: React.FC<{
 }> = ({ items, quantityOf, onChange, onOpen }) => {
   const trpc = useTRPC();
   const locale = useMaterialLocale();
-  const categories = useQuery(
-    trpc.material.getCategoryList.queryOptions(undefined, materialQueryOptions),
-  );
+  const categories = useQuery(trpc.material.getCategoryList.queryOptions());
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [sort, setSort] = useState<Sort>('name');
@@ -301,7 +299,7 @@ const CatalogItemView: React.FC<{
 }> = ({ code, lines, onChange, onBack, onRequest }) => {
   const trpc = useTRPC();
   const locale = useMaterialLocale();
-  const item = useQuery(trpc.material.getCatalogItem.queryOptions({ code }, materialQueryOptions));
+  const item = useQuery(trpc.material.getCatalogItem.queryOptions({ code }));
   if (!item.data) return <MaterialQueryPlaceholder query={item} />;
   const data = item.data;
   const step = orderStepOf(data.orderStep);
@@ -375,7 +373,7 @@ const CatalogScreen: React.FC = () => {
   const locale = useMaterialLocale();
   const code = useSearchParams().get('item');
   const history = useSearchHistory();
-  const catalog = useQuery(trpc.material.getCatalog.queryOptions(undefined, materialQueryOptions));
+  const catalog = useQuery(trpc.material.getCatalog.queryOptions());
   const [lines, setLines] = useState<RequestLine[]>([]);
   const [requesting, setRequesting] = useState(false);
 

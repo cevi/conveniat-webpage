@@ -1,9 +1,6 @@
 import { getItemFormProblems } from '@/features/material/utils/item-form';
 import { parseNumberDraft } from '@/features/material/utils/number-input';
-import {
-  getMaterialErrorKind,
-  shouldRetryMaterialQuery,
-} from '@/features/material/utils/query-errors';
+import { getMaterialErrorKind } from '@/features/material/utils/query-errors';
 import {
   completeReturn,
   isReturnValid,
@@ -138,17 +135,6 @@ describe('isReturnValid', () => {
 });
 
 describe('query errors', () => {
-  it('does not retry answers that will not change', () => {
-    expect(shouldRetryMaterialQuery(0, { data: { httpStatus: 403 } })).toBe(false);
-    expect(shouldRetryMaterialQuery(0, { data: { httpStatus: 401 } })).toBe(false);
-  });
-
-  it('retries server and network failures a few times', () => {
-    expect(shouldRetryMaterialQuery(0, { data: { httpStatus: 502 } })).toBe(true);
-    expect(shouldRetryMaterialQuery(1, {})).toBe(true);
-    expect(shouldRetryMaterialQuery(3, {})).toBe(false);
-  });
-
   it('maps codes to the message kind', () => {
     expect(getMaterialErrorKind({ data: { code: 'UNAUTHORIZED' } })).toBe('signedOut');
     expect(getMaterialErrorKind({ data: { code: 'FORBIDDEN' } })).toBe('forbidden');

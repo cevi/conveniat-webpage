@@ -1,6 +1,5 @@
 'use client';
 import { endOfDay } from '@/features/material/utils/holders';
-import { shouldRetryMaterialQuery } from '@/features/material/utils/query-errors';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { RouterOutputs } from '@/trpc/client';
 import { useTRPC } from '@/trpc/client';
@@ -14,13 +13,6 @@ export type MaterialItem = RouterOutputs['material']['getInventory'][number];
 export type MaterialItemDetail = RouterOutputs['material']['getItem'];
 export type MaterialLoan = MaterialItemDetail['openLoans'][number];
 export type MaterialHolderGroup = RouterOutputs['material']['getCounterQueue']['pickups'][number];
-
-/**
- * Options every material query shares. A 4xx is not retried, so "not signed in" shows at once.
- */
-export const materialQueryOptions = {
-  retry: shouldRetryMaterialQuery,
-} as const;
 
 /** For the lists the depot keeps open on a desk: they follow the counter on their own. */
 export const MATERIAL_POLL_INTERVAL_MS = 30_000;

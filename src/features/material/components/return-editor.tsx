@@ -22,7 +22,6 @@ import {
 } from '@/features/material/components/material-ui';
 import { useIncidentPhotoUpload } from '@/features/material/hooks/use-incident-photo-upload';
 import {
-  materialQueryOptions,
   useInvalidateMaterial,
   useMaterialLocale,
   useNow,
@@ -276,7 +275,6 @@ export const ReturnEditor: React.FC<{
   const open = useQuery(
     trpc.material.getOpenLoansForHolder.queryOptions(
       holder.kind === 'HOF' ? { hofId: holder.id } : { personId: holder.id },
-      materialQueryOptions,
     ),
   );
   const giveBack = useMutation(trpc.material.returnLoanBasket.mutationOptions());

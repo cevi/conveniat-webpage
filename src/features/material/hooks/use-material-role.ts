@@ -1,5 +1,4 @@
 'use client';
-import { materialQueryOptions } from '@/features/material/hooks/use-material';
 import type { RouterOutputs } from '@/trpc/client';
 import { useTRPC } from '@/trpc/client';
 import type { AppRouter } from '@/trpc/routers/_app';
@@ -24,7 +23,7 @@ type MaterialRoleQuery = UseQueryResult<
  */
 export const useMaterialRole = (): MaterialRole | undefined => {
   const trpc = useTRPC();
-  const me = useQuery(trpc.material.getMe.queryOptions(undefined, materialQueryOptions));
+  const me = useQuery(trpc.material.getMe.queryOptions());
   return roleOf(me.data);
 };
 
@@ -44,7 +43,7 @@ export const useRoleRoute = (
   elsewhere: string,
 ): { allowed: boolean; me: MaterialRoleQuery } => {
   const trpc = useTRPC();
-  const me = useQuery(trpc.material.getMe.queryOptions(undefined, materialQueryOptions));
+  const me = useQuery(trpc.material.getMe.queryOptions());
   const current = roleOf(me.data);
   const router = useRouter();
   const mismatch = current !== undefined && current !== role;

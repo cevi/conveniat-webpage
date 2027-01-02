@@ -13,7 +13,6 @@ import {
   SheetFooter,
 } from '@/features/material/components/material-ui';
 import {
-  materialQueryOptions,
   useInvalidateMaterial,
   useMaterialLocale,
   type MaterialItemDetail,
@@ -131,9 +130,7 @@ export const ItemEditDialog: React.FC<{
   const locale = useMaterialLocale();
   const router = useRouter();
   const invalidate = useInvalidateMaterial();
-  const categories = useQuery(
-    trpc.material.getCategoryList.queryOptions(undefined, materialQueryOptions),
-  );
+  const categories = useQuery(trpc.material.getCategoryList.queryOptions());
   const [form, setForm] = useState<FormState>(() => fromItem(item));
   const create = useMutation(trpc.material.createItem.mutationOptions());
   const update = useMutation(trpc.material.updateItem.mutationOptions());
