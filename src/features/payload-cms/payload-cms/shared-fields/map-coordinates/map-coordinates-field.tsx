@@ -97,16 +97,6 @@ const MapCoordinatesField: PointFieldClientComponent = ({ path }) => {
   const contextMarkersReference = useRef<maplibregl.Marker[]>([]);
 
   const renderContext = useCallback((map: maplibregl.Map, items: CampMapAnnotation[]): void => {
-    const isStyleReady = (): boolean => {
-      try {
-        return map.isStyleLoaded() === true;
-      } catch {
-        return false;
-      }
-    };
-
-    if (!isStyleReady()) return;
-
     // Clear existing markers
     for (const marker of contextMarkersReference.current) {
       marker.remove();

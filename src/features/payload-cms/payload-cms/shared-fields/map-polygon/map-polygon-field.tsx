@@ -275,16 +275,6 @@ const MapPolygonField: FieldClientComponent = ({ path }) => {
   const contextMarkersReference = useRef<maplibregl.Marker[]>([]);
 
   const renderContext = useCallback((map: maplibregl.Map, items: CampMapAnnotation[]): void => {
-    const isStyleReady = (): boolean => {
-      try {
-        return map.isStyleLoaded() === true;
-      } catch {
-        return false;
-      }
-    };
-
-    if (!isStyleReady()) return;
-
     for (const marker of contextMarkersReference.current) {
       marker.remove();
     }
@@ -531,12 +521,6 @@ const MapPolygonField: FieldClientComponent = ({ path }) => {
       map.addControl(draw as unknown as maplibregl.IControl);
 
       const syncValue = (): void => {
-        // Prevent syncing if the map isn't ready or hasn't had a chance to load initial data
-        if (!map.isStyleLoaded()) {
-          console.log('[MapPolygonField] Sync blocked: Style not loaded');
-          return;
-        }
-
         const data = draw.getAll();
         console.log('[MapPolygonField] Sync Triggered. Features:', data.features.length);
         if (data.features.length > 0) {
