@@ -491,13 +491,9 @@ export const EmergencyComponent: React.FC = () => {
         </Card>
       </section>
 
-      <div
-        className={cn(
-          'fixed bottom-(--app-tab-bar-height) left-0 z-20 w-full select-none xl:left-(--app-content-left) xl:w-[calc(100%-var(--app-content-left))]',
-          // the slider stands on the page, a line of text needs a ground of its own
-          isFallbackActive && 'bg-page border-line border-t',
-        )}
-      >
+      {/* the list scrolls under this bar, whatever it shows: without a ground of its own the rows
+          show through beside the slider and the heading behind it sticks out at the top */}
+      <div className="border-line bg-page fixed bottom-(--app-tab-bar-height) left-0 z-20 w-full border-t select-none xl:left-(--app-content-left) xl:w-[calc(100%-var(--app-content-left))]">
         <AnimatePresence mode="popLayout">
           {isFallbackActive ? (
             <motion.div
