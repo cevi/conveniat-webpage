@@ -44,7 +44,8 @@ export const useMessageTranslation = (
       },
       {
         enabled: isEnabled,
-        staleTime: Number.POSITIVE_INFINITY,
+        // the translation of a text stays the same, but an admin can switch it on later
+        staleTime: ({ state }) => (state.data?.isOff === true ? 0 : Number.POSITIVE_INFINITY),
         trpc: { context: SLOW_QUERY_CONTEXT },
       },
     ),

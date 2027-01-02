@@ -269,6 +269,26 @@ describe('reading the emergency alerts', () => {
     }
   });
 
+  it('says when a message was edited, so what depends on its text is read again', async () => {
+    const editedAt = new Date('2027-07-27T10:05:00Z');
+    mockMessageFindMany.mockResolvedValue([
+      {
+        uuid: 'message-1',
+        type: 'TEXT_MSG',
+        senderId: 'lea',
+        createdAt: new Date('2027-07-27T10:00:00Z'),
+        editedAt,
+        deletedAt: null,
+        contentVersions: [{ payload: { text: 'Zwei Kinder sind gestürzt.' } }],
+        messageEvents: [],
+      },
+    ]);
+
+    await expect(
+      callerAs(emergencyCenter).getChatMessages({ chatId: ALERT_CHAT_ID }),
+    ).resolves.toMatchObject({ messages: [{ id: 'message-1', editedAt }] });
+  });
+
   it('still answers a page that was opened before the last release', async () => {
     await expect(
       callerAs(emergencyCenter).listSupportChats({ type: 'EMERGENCY' } as object),

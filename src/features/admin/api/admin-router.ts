@@ -320,6 +320,7 @@ export const adminRouter = createTRPCRouter({
           // the admin sees that a message was deleted, never what it said
           messagePayload: m.deletedAt === null ? (m.contentVersions[0]?.payload ?? {}) : {},
           ...(m.deletedAt instanceof Date ? { deletedAt: m.deletedAt } : {}),
+          ...(m.editedAt instanceof Date ? { editedAt: m.editedAt } : {}),
           senderId,
           senderName: m.sender?.name,
           type: m.type,
