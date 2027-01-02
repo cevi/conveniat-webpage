@@ -4,7 +4,7 @@ import type { Locale } from '@/types/types';
 /**
  * The native name of each language, as shown in the language switchers.
  */
-export const languageNames: Record<Locale, string> = {
+const languageNames: Record<Locale, string> = {
   de: 'Deutsch',
   fr: 'Français',
   en: 'English',

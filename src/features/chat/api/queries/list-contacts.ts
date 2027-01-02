@@ -14,6 +14,8 @@ import {
 } from '@/features/payload-cms/payload-cms/utils/hof-directory';
 import { readFeatureFlag } from '@/lib/read-feature-flags';
 import { trpcBaseProcedure } from '@/trpc/init';
+import type { Locale } from '@/types/types';
+import { accountLanguageOf } from '@/utils/account-language';
 import { formatUserFullName } from '@/utils/format-user-name';
 import { profilePictureUrlOrUndefined } from '@/utils/profile-picture-url';
 import { createLogger } from '@/utils/server-logger';
@@ -36,6 +38,8 @@ export interface Contact {
   funktionen?: string[] | undefined;
   /** The profile picture from Cevi.DB; missing without one, and in caches from before. */
   pictureUrl?: string | undefined;
+  /** The language of their account; missing when not known, and in caches from before. */
+  language?: Locale | undefined;
 }
 
 /**
@@ -60,6 +64,7 @@ export const listContacts = trpcBaseProcedure
         avpHofIds: true,
         funktionIds: true,
         profilePictureVersion: true,
+        locale: true,
       },
     });
 
@@ -111,6 +116,7 @@ export const listContacts = trpcBaseProcedure
             }),
         funktionen: describeFunktionen(contact.funktionIds, funktionDirectory),
         pictureUrl: profilePictureUrlOrUndefined(contact.uuid, contact.profilePictureVersion),
+        language: accountLanguageOf(contact.locale),
       };
     });
   });

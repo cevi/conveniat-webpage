@@ -1,4 +1,4 @@
-import type { ChatDetails } from '@/features/chat/api/types';
+import type { ChatDetails, ChatPartner } from '@/features/chat/api/types';
 import { ChatMembershipPermission } from '@/lib/prisma/enums';
 
 /**
@@ -58,5 +58,5 @@ export const otherMemberCountOf = (details: ChatDetails | undefined): number | u
 export const partnerOf = (
   details: ChatDetails | undefined,
   userId: string | undefined,
-): { id: string; name: string; isOnline: boolean; pictureUrl?: string | undefined } | undefined =>
+): ChatPartner | undefined =>
   details?.partner ?? details?.participants?.find((participant) => participant.id !== userId);

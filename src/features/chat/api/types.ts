@@ -1,6 +1,7 @@
 import type { ForumOpenFlags, ForumRemovalInfo } from '@/lib/forum-shared';
 import type { ChatMembershipPermission, MessageEventType } from '@/lib/prisma/enums';
 import { type ChatStatus } from '@/lib/prisma/enums';
+import type { Locale } from '@/types/types';
 import type { JsonArray, JsonObject } from '@prisma/client/runtime/client';
 
 /** Who replied in a thread and when last, for the chip under its message. */
@@ -93,6 +94,18 @@ export interface ChatMember {
   description?: string | null;
   /** The profile picture from Cevi.DB; missing without one. */
   pictureUrl?: string | undefined;
+  /** The language of their account; missing when not known, and in caches from before. */
+  language?: Locale | undefined;
+}
+
+/** The other member of a one-to-one chat. */
+export interface ChatPartner {
+  id: string;
+  name: string;
+  isOnline: boolean;
+  pictureUrl?: string | undefined;
+  /** The language of their account; missing when not known, and in caches from before. */
+  language?: Locale | undefined;
 }
 
 export interface ChatDetails {
@@ -138,8 +151,7 @@ export interface ChatDetails {
    * The other member of a one-to-one chat, with their online state as the details were built.
    * Missing elsewhere, and in caches persisted before the summary.
    */
-  partner?:
-    { id: string; name: string; isOnline: boolean; pictureUrl?: string | undefined } | undefined;
+  partner?: ChatPartner | undefined;
   /**
    * Every member of the chat with their row, as older releases sent it for every chat but an
    * announcement or a forum topic. Superseded by the summary above and `getChatMemberList`;

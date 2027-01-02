@@ -5,6 +5,7 @@ import {
 } from '@/features/chat/api/utils/visible-members';
 import { CHAT_MEMBER_PAGE_SIZE } from '@/features/chat/constants';
 import { trpcBaseProcedure } from '@/trpc/init';
+import { accountLanguageOf } from '@/utils/account-language';
 import { profilePictureUrlOrUndefined } from '@/utils/profile-picture-url';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
@@ -62,6 +63,7 @@ export const getChatMemberList = trpcBaseProcedure
               name: true,
               description: true,
               profilePictureVersion: true,
+              locale: true,
             },
           },
         },
@@ -83,6 +85,7 @@ export const getChatMemberList = trpcBaseProcedure
             member.user.uuid,
             member.user.profilePictureVersion,
           ),
+          language: accountLanguageOf(member.user.locale),
         })),
         nextCursor,
       };

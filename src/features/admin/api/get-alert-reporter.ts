@@ -13,6 +13,7 @@ import { canHandleAlerts } from '@/lib/chat-admin-access';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT } from '@/lib/chat-shared';
 import { MessageType } from '@/lib/prisma/enums';
 import type { Locale, PrismaClientOrTransaction } from '@/types/types';
+import { accountLanguageOf } from '@/utils/account-language';
 import { getContactDisplayName } from '@/utils/format-user-name';
 import { createLogger } from '@/utils/server-logger';
 import config from '@payload-config';
@@ -48,6 +49,8 @@ export interface AlertReporter {
   hoefe: AlertHof[];
   /** e.g. "Ressortleitung Infrastruktur", empty for somebody without a function */
   funktion: string;
+  /** the language of their account, missing when not known */
+  language?: Locale | undefined;
   /**
    * The mobile number they left for emergencies, null when they left none. Missing for somebody
    * who reads the alerts without handling them.
@@ -156,7 +159,7 @@ export const getAlertReporter = readAlertChatProcedure.query(
     const [user, stored] = await Promise.all([
       ctx.prisma.user.findUnique({
         where: { uuid: userUuid },
-        select: { hofIds: true, avpHofIds: true, funktionIds: true },
+        select: { hofIds: true, avpHofIds: true, funktionIds: true, locale: true },
       }),
       mayCallBack
         ? ctx.prisma.emergencyPhoneNumber.findUnique({
@@ -171,6 +174,7 @@ export const getAlertReporter = readAlertChatProcedure.query(
       ...(user === null
         ? { hof: '', hoefe: [], funktion: '' }
         : await describePlace({ ...user, userUuid }, input.chatId, ctx)),
+      language: accountLanguageOf(user?.locale),
       ...(mayCallBack && { phoneNumber: stored?.phoneNumber ?? null }),
     };
   },

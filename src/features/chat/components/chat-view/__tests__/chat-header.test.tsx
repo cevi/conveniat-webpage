@@ -116,6 +116,27 @@ describe('ChatHeader', () => {
     expect(container.querySelector('img')).toHaveAttribute('src', '/pictures/anna.webp');
   });
 
+  it.each([
+    { language: 'fr', isOnline: true, line: 'Online·Französisch' },
+    { language: 'fr', isOnline: false, line: 'Französisch' },
+    { language: 'de', isOnline: true, line: 'Online' },
+  ] as const)(
+    'says under the name "$line" for a partner with $language, online: $isOnline',
+    async ({ language, isOnline, line }) => {
+      renderHeader([listEntry({ name: 'Léa Rochat v/o Colibri' })]);
+      await detailsArrive({
+        id: CHAT_ID,
+        name: 'Léa Rochat v/o Colibri',
+        type: 'ONE_TO_ONE',
+        capabilities: [] as string[],
+        partner: { id: 'user-lea', name: 'Léa Rochat v/o Colibri', isOnline, language },
+      } as ChatDetails);
+
+      expect(detailsLink()).toHaveTextContent(`Léa Rochat v/o Colibri${line}`);
+      expect(detailsLink()).toHaveAccessibleDescription(line.replace('·', ' '));
+    },
+  );
+
   it('names a group from the chat list and adds its members once the details are there', async () => {
     renderHeader([listEntry({ name: 'Hofleitung Züri 11', chatType: 'GROUP' })]);
 

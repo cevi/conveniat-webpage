@@ -134,4 +134,15 @@ describe('who raised an alert', () => {
 
     expect(screen.getByText('Cevi Uster, Quartier 3')).toBeTruthy();
   });
+
+  it('says which language they use, also when it is the reader’s, and nothing when not known', () => {
+    mockReporter.mockReturnValue({ ...person, language: 'de' });
+    const { unmount } = render(<AlertReporterCard chatId="chat" canAddMembers locale="de" />);
+    expect(screen.getByText('Deutsch')).toBeTruthy();
+    unmount();
+
+    mockReporter.mockReturnValue(person);
+    render(<AlertReporterCard chatId="chat" canAddMembers locale="de" />);
+    expect(screen.queryByText('Sprache:')).toBeNull();
+  });
 });

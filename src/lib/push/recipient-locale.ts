@@ -1,5 +1,5 @@
-import { enabledLocales } from '@/features/payload-cms/payload-cms/locales';
 import type { Locale, PrismaClientOrTransaction } from '@/types/types';
+import { accountLanguageOf } from '@/utils/account-language';
 
 /**
  * The language a person's pushes are written in: the one stored for them, as long as this
@@ -7,7 +7,7 @@ import type { Locale, PrismaClientOrTransaction } from '@/types/types';
  * `en` gets German there.
  */
 export const pushLocaleOf = (stored: string | null | undefined): Locale =>
-  enabledLocales.find((locale) => locale === stored) ?? 'de';
+  accountLanguageOf(stored) ?? 'de';
 
 /**
  * Sorts the recipients of a push by `pushLocaleOf`, so each language gets one push with one
