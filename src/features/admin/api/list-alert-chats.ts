@@ -4,25 +4,31 @@ import { formatCaseNumber } from '@/features/chat/api/utils/case-number-utils';
 // eslint-disable-next-line import/no-restricted-paths
 import { describeAlert } from '@/features/chat/api/utils/describe-alert';
 // eslint-disable-next-line import/no-restricted-paths
+import { findLastMessages } from '@/features/chat/api/utils/find-last-messages';
+// eslint-disable-next-line import/no-restricted-paths
 import { getMessagePreviewText } from '@/features/chat/api/utils/get-message-preview-text';
 // eslint-disable-next-line import/no-restricted-paths
-import { resolveChatName } from '@/features/chat/api/utils/resolve-chat-name';
-// eslint-disable-next-line import/no-restricted-paths
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
-import {
-  getStatusFromMessageEvents,
-  isChatArchived,
-  SYSTEM_SENDER_ID,
-  USER_RELEVANT_MESSAGE_EVENTS,
-} from '@/lib/chat-shared';
+import { getStatusFromMessageEvents, isChatArchived, SYSTEM_SENDER_ID } from '@/lib/chat-shared';
 import type { Prisma } from '@/lib/prisma/client';
 import {
   ChatMembershipPermission,
   ChatStatus,
   ChatType,
   MessageEventType,
+  MessageType,
 } from '@/lib/prisma/enums';
 import { z } from 'zod';
+
+/**
+ * The messages `describeAlert` reads. What people write in the chat is not among them, so their
+ * number does not grow with the conversation.
+ */
+const DESCRIBING_MESSAGE_TYPES: MessageType[] = [
+  MessageType.SYSTEM_MSG,
+  MessageType.LOCATION_MSG,
+  MessageType.ALERT_QUESTION,
+];
 
 /** The emergency alerts with their last message and where they were raised, latest first. */
 export const listAlertChats = alertReaderProcedure
@@ -101,103 +107,86 @@ export const listAlertChats = alertReaderProcedure
 
     const chats = await prisma.chat.findMany({
       where: whereClause,
-      include: {
-        chatMemberships: {
-          include: {
-            user: { select: { name: true, uuid: true } },
-          },
-        },
-        messages: {
-          orderBy: { seq: 'asc' },
-          include: {
-            messageEvents: {
-              where: { type: { in: USER_RELEVANT_MESSAGE_EVENTS } },
-              orderBy: { uuid: 'desc' },
-            },
-            contentVersions: {
-              take: 1, // include only the latest content version
-              orderBy: { revision: 'desc' },
-            },
-          },
-        },
-      },
       orderBy: { lastUpdate: 'desc' },
     });
+    if (chats.length === 0) return [];
+
+    // Everybody who watches the alerts refetches this list on every event of one, so it must not
+    // read the whole conversations.
+    const chatIds = chats.map((chat) => chat.uuid);
+    const [lastMessages, messageCounts, unreadCounts, describingMessages] = await Promise.all([
+      findLastMessages(prisma, chats),
+      prisma.message.groupBy({
+        by: ['chatId'],
+        where: { chatId: { in: chatIds } },
+        _count: { _all: true },
+      }),
+      prisma.message.groupBy({
+        by: ['chatId'],
+        where: {
+          AND: [
+            {
+              OR: chats.map((chat) => ({
+                chatId: chat.uuid,
+                ...(chat.adminReadAt !== null && { createdAt: { gt: chat.adminReadAt } }),
+              })),
+            },
+            // a system message has no sender, which `not` alone would leave out
+            { OR: [{ senderId: null }, { senderId: { not: user.uuid } }] },
+          ],
+          messageEvents: { none: { type: MessageEventType.READ } },
+        },
+        _count: { _all: true },
+      }),
+      prisma.message.findMany({
+        where: { chatId: { in: chatIds }, type: { in: DESCRIBING_MESSAGE_TYPES } },
+        orderBy: { seq: 'asc' },
+        select: {
+          chatId: true,
+          type: true,
+          deletedAt: true,
+          contentVersions: { take: 1, orderBy: { revision: 'desc' }, select: { payload: true } },
+        },
+      }),
+    ]);
+    const messageCountByChat = new Map(messageCounts.map((row) => [row.chatId, row._count._all]));
+    const unreadCountByChat = new Map(unreadCounts.map((row) => [row.chatId, row._count._all]));
+    const describingMessagesByChat = Map.groupBy(describingMessages, (message) => message.chatId);
 
     return chats.map((chat): ChatWithMessagePreview => {
-      const messages = chat.messages.sort(
-        (m1, m2) => m1.createdAt.getTime() - m2.createdAt.getTime(),
-      );
-      const lastMessage = messages.at(-1);
-
-      if (lastMessage === undefined) {
-        return {
-          id: chat.uuid,
-          name: resolveChatName(
-            chat.name,
-            chat.chatMemberships.map((membership) => ({
-              name: membership.user.name,
-              uuid: membership.userId,
-            })),
-            user,
-            chat.type,
-          ),
-          description: chat.description,
-          status: chat.status,
-          isArchived: isChatArchived(chat),
-          chatType: chat.type,
-          caseNumber: formatCaseNumber(chat.caseNumber),
-          lastUpdate: chat.lastUpdate,
-          unreadCount: 0,
-          messageCount: chat.messages.length,
-          lastMessage: {
-            id: 'unknown',
-            createdAt: chat.lastUpdate,
-            messagePreview: 'No messages',
-            senderId: SYSTEM_SENDER_ID,
-            status: MessageEventType.CREATED,
-          },
-          userChatPermission: ChatMembershipPermission.ADMIN,
-        };
-      }
+      const lastMessage = lastMessages.get(chat.uuid);
 
       return {
-        unreadCount: messages
-          .filter((message) => message.senderId !== user.uuid)
-          .filter((message) => {
-            const lastRead = chat.adminReadAt ? chat.adminReadAt.getTime() : 0;
-            return message.createdAt.getTime() > lastRead;
-          })
-          .filter(
-            (message) =>
-              !message.messageEvents.some((event) => event.type === MessageEventType.READ),
-          ).length,
-        lastUpdate: chat.lastUpdate,
-        name: resolveChatName(
-          chat.name,
-          chat.chatMemberships.map((membership) => ({
-            name: membership.user.name,
-            uuid: membership.userId,
-          })),
-          user,
-          chat.type,
-        ),
+        id: chat.uuid,
+        name: chat.name,
         description: chat.description,
         status: chat.status,
         isArchived: isChatArchived(chat),
         chatType: chat.type,
         caseNumber: formatCaseNumber(chat.caseNumber),
-        id: chat.uuid,
-        messageCount: chat.messages.length,
-        lastMessage: {
-          id: lastMessage.uuid,
-          createdAt: lastMessage.createdAt,
-          messagePreview: getMessagePreviewText(lastMessage),
-          senderId: lastMessage.senderId ?? SYSTEM_SENDER_ID,
-          status: getStatusFromMessageEvents(lastMessage.messageEvents),
-        },
+        lastUpdate: chat.lastUpdate,
+        unreadCount: unreadCountByChat.get(chat.uuid) ?? 0,
+        messageCount: messageCountByChat.get(chat.uuid) ?? 0,
+        lastMessage:
+          lastMessage === undefined
+            ? {
+                id: 'unknown',
+                createdAt: chat.lastUpdate,
+                messagePreview: 'No messages',
+                senderId: SYSTEM_SENDER_ID,
+                status: MessageEventType.CREATED,
+              }
+            : {
+                id: lastMessage.uuid,
+                createdAt: lastMessage.createdAt,
+                messagePreview: getMessagePreviewText(lastMessage),
+                senderId: lastMessage.senderId ?? SYSTEM_SENDER_ID,
+                status: getStatusFromMessageEvents(lastMessage.messageEvents),
+              },
         userChatPermission: ChatMembershipPermission.ADMIN,
-        alert: describeAlert(chat.createdAt, messages),
+        ...(lastMessage !== undefined && {
+          alert: describeAlert(chat.createdAt, describingMessagesByChat.get(chat.uuid) ?? []),
+        }),
       };
     });
   });

@@ -1,41 +1,26 @@
 import { formatCaseNumber } from '@/features/chat/api/utils/case-number-utils';
 import { findCmsUserNames } from '@/features/chat/api/utils/find-cms-user-names';
+import {
+  findLastMessages,
+  type LastMessageRow,
+} from '@/features/chat/api/utils/find-last-messages';
 import { describeMessagePreview } from '@/features/chat/api/utils/get-message-preview-text';
 import { resolveChatName } from '@/features/chat/api/utils/resolve-chat-name';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
 import {
   LARGE_CHAT_THRESHOLD,
   SYSTEM_SENDER_ID,
-  USER_RELEVANT_MESSAGE_EVENTS,
   getStatusFromMessageEvents,
   isChatArchived,
 } from '@/lib/chat-shared';
 import type { Prisma } from '@/lib/prisma/client';
 import { ChatType, MessageEventType, MessageType } from '@/lib/prisma/enums';
-import { type Context, trpcBaseProcedure } from '@/trpc/init';
+import { trpcBaseProcedure, type Context } from '@/trpc/init';
 import type { HitobitoNextAuthUser } from '@/types/hitobito-next-auth-user';
 import type { StaticTranslationString } from '@/types/types';
 import { profilePictureUrlOrUndefined } from '@/utils/profile-picture-url';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
-
-/**
- * What {@link fetchChatListForUser} reads of a chat's last message: the sender's name for the
- * preview, the events its ticks read and the newest content version's payload.
- */
-const lastMessageInclude = {
-  sender: { select: { name: true } },
-  messageEvents: {
-    where: { type: { in: USER_RELEVANT_MESSAGE_EVENTS } },
-    orderBy: { uuid: 'desc' },
-  },
-  contentVersions: {
-    take: 1, // include only the latest content version
-    orderBy: { revision: 'desc' },
-  },
-} satisfies Prisma.MessageInclude;
-
-type LastMessageRow = Prisma.MessageGetPayload<{ include: typeof lastMessageInclude }>;
 
 /**
  * Puts the chats pinned for everyone first, then the ones the caller pinned, the latest pin
@@ -130,7 +115,7 @@ const fetchChatListForUser = async (
   const unreadCountMap = new Map<string, number>();
   const messageCountMap = new Map<string, number>();
   const memberCountMap = new Map<string, number>();
-  const lastMessageMap = new Map<string, LastMessageRow>();
+  let lastMessageMap = new Map<string, LastMessageRow>();
 
   if (_chats.length > 0) {
     const unreadQueries = _chats
@@ -195,16 +180,7 @@ const fetchChatListForUser = async (
         where: { chatId: { in: chatIds } },
         _count: { _all: true },
       }),
-      // The message whose `seq` the chat's `lastMessageSeq` names, one per chat: `(chatId, seq)`
-      // is unique, so this reads exactly that row. A nested `take: 1` include would read every
-      // message of every chat and keep one per chat in memory instead, see #2791. A chat without
-      // a message (`lastMessageSeq = 0`) matches nothing, as its empty relation did.
-      prisma.message.findMany({
-        where: {
-          OR: _chats.map((chat) => ({ chatId: chat.uuid, seq: chat.lastMessageSeq })),
-        },
-        include: lastMessageInclude,
-      }),
+      findLastMessages(prisma, _chats),
     ]);
 
     for (const item of unreadCounts) {
@@ -212,26 +188,7 @@ const fetchChatListForUser = async (
     }
     for (const item of messageCounts) messageCountMap.set(item.chatId, item._count._all);
     for (const item of memberCounts) memberCountMap.set(item.chatId, item._count._all);
-    for (const message of lastMessages) lastMessageMap.set(message.chatId, message);
-
-    // `lastMessageSeq` only goes up, so it names no row once the newest message is removed from
-    // the database, as unpublishing an announcement does. Such a chat ends in the newest message
-    // it still holds, read one row per chat.
-    const endingInRemovedMessage = _chats.filter(
-      (chat) => !lastMessageMap.has(chat.uuid) && messageCountMap.has(chat.uuid),
-    );
-    const remainingMessages = await Promise.all(
-      endingInRemovedMessage.map((chat) =>
-        prisma.message.findFirst({
-          where: { chatId: chat.uuid },
-          orderBy: { seq: 'desc' },
-          include: lastMessageInclude,
-        }),
-      ),
-    );
-    for (const message of remainingMessages) {
-      if (message !== null) lastMessageMap.set(message.chatId, message);
-    }
+    lastMessageMap = lastMessages;
   }
 
   // One-to-one chats are named after, and show the picture of, the other person.
