@@ -133,6 +133,7 @@ describe('ChatHeader', () => {
       } as ChatDetails);
 
       expect(detailsLink()).toHaveTextContent(`Léa Rochat v/o Colibri${line}`);
+      expect(detailsLink()).toHaveAccessibleDescription(line.replace('·', ' '));
     },
   );
 

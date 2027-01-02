@@ -8,6 +8,7 @@ import { languageNameOf, otherLanguageOf } from '@/utils/account-language';
 import { cn } from '@/utils/tailwindcss-override';
 import { MoreHorizontal, UserPlus } from 'lucide-react';
 import type React from 'react';
+import { useId } from 'react';
 
 export interface DetailsParticipant {
   id: string;
@@ -96,8 +97,10 @@ const chipClassName = 'shrink-0 rounded-md px-1.5 py-0.5 text-[11px] leading-4 f
 const ParticipantBody: React.FC<{
   participant: DetailsParticipant;
   isYou: boolean;
+  /** Of the line under the name, for the button that acts on the person. */
+  subtitleId: string;
   locale: Locale;
-}> = ({ participant, isYou, locale }) => {
+}> = ({ participant, isYou, subtitleId, locale }) => {
   const { primary, secondary } = splitDisplayName(participant.name);
   const permission = permissionText[participant.chatPermission]?.[locale];
   const language = isYou ? undefined : otherLanguageOf(participant.language, locale);
@@ -123,7 +126,9 @@ const ParticipantBody: React.FC<{
           {secondary !== undefined && <span className="text-green-700"> {secondary}</span>}
         </span>
         {subtitle !== '' && (
-          <span className="mt-0.5 block truncate text-[13px] text-green-700">{subtitle}</span>
+          <span id={subtitleId} className="mt-0.5 block truncate text-[13px] text-green-700">
+            {subtitle}
+          </span>
         )}
         {(isYou || permission !== undefined) && (
           <span className="mt-1 flex gap-1">
@@ -156,6 +161,7 @@ export const ParticipantsList: React.FC<ParticipantsListProperties> = ({
   sentinelReference,
   locale,
 }) => {
+  const listId = useId();
   const rowClassName = 'min-h-[64px]';
   return (
     <section>
@@ -176,7 +182,15 @@ export const ParticipantsList: React.FC<ParticipantsListProperties> = ({
         {participants.map((participant) => {
           const isYou = participant.id === currentUser;
           const action = isYou ? undefined : actionFor(participant);
-          const body = <ParticipantBody participant={participant} isYou={isYou} locale={locale} />;
+          const subtitleId = `${listId}-${participant.id}`;
+          const body = (
+            <ParticipantBody
+              participant={participant}
+              isYou={isYou}
+              subtitleId={subtitleId}
+              locale={locale}
+            />
+          );
           const displayName = splitDisplayName(participant.name).primary;
 
           if (action?.kind === 'message') {
@@ -186,6 +200,7 @@ export const ParticipantsList: React.FC<ParticipantsListProperties> = ({
                 <ListRow
                   onClick={action.run}
                   aria-label={messageToText[locale].replace('{name}', displayName)}
+                  aria-describedby={subtitleId}
                   className={rowClassName}
                 >
                   {body}

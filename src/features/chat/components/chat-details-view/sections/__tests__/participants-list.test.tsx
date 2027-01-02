@@ -29,3 +29,19 @@ it('names the language of the members who do not share the reader’s, and not t
   expect(screen.getByText('Hof nils')).toBeTruthy();
   expect(screen.getByText('Hof me')).toBeTruthy();
 });
+
+it('reads the language after the name of somebody a tap writes to', () => {
+  render(
+    <ParticipantsList
+      participants={[person('lea', 'fr')]}
+      currentUser="me"
+      onAdd={undefined}
+      actionFor={() => ({ kind: 'message', run: jest.fn() })}
+      locale="de"
+    />,
+  );
+
+  expect(screen.getByRole('button', { name: 'Nachricht an lea' })).toHaveAccessibleDescription(
+    'Hof lea · Französisch',
+  );
+});

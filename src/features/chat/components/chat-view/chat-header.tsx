@@ -23,6 +23,7 @@ import { cn } from '@/utils/tailwindcss-override';
 import { ArrowLeft, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useId } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
@@ -197,6 +198,7 @@ export const ChatHeaderBar: React.FC<ChatHeaderBarProperties> = ({
   actions,
 }) => {
   const hasSubtitle = subtitle !== undefined;
+  const subtitleId = useId();
   const identity = (
     <>
       <ChatAvatar chat={chat} size="header" />
@@ -225,7 +227,9 @@ export const ChatHeaderBar: React.FC<ChatHeaderBarProperties> = ({
         {(hasSubtitle || hasMemberLine) && (
           <span className="mt-0.5 h-[18px] truncate text-[13px] leading-[18px] text-green-700">
             {hasSubtitle && (
-              <span className="transition-opacity duration-300 starting:opacity-0">{subtitle}</span>
+              <span id={subtitleId} className="transition-opacity duration-300 starting:opacity-0">
+                {subtitle}
+              </span>
             )}
           </span>
         )}
@@ -243,6 +247,8 @@ export const ChatHeaderBar: React.FC<ChatHeaderBarProperties> = ({
         <Link
           href={details.href}
           aria-label={details.label}
+          // the label stands in for what is in the link, so the line under the name is read after it
+          aria-describedby={hasSubtitle ? subtitleId : undefined}
           className={cn(
             identityClassName,
             'focus-visible:focus-surface hover:bg-quiet rounded-[12px]',
