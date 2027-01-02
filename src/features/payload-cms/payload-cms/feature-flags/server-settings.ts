@@ -220,9 +220,9 @@ export const listServerSettings = (locale: keyof StaticTranslationString): Serve
             fr: 'Traduction automatique',
           },
           description: {
-            de: 'Im Admin-Bereich',
-            en: 'In the admin panel',
-            fr: 'Dans l’administration',
+            de: 'Im Admin-Bereich und in Chats mit automatischer Übersetzung, wie den Notfall-Chats',
+            en: 'In the admin panel and in chats with automatic translation, like the emergency chats',
+            fr: 'Dans l’administration et dans les chats avec traduction automatique, comme ceux d’urgence',
           },
           variables: ['GOOGLE_TRANSLATE_API_KEY'],
           value: isSet(environmentVariables.GOOGLE_TRANSLATE_API_KEY),

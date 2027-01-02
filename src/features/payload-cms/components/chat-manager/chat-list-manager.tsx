@@ -27,6 +27,7 @@ import type {
   OpenedPrivateChat,
 } from '@/features/payload-cms/components/chat-manager/private-chat-view';
 import { PrivateChatView } from '@/features/payload-cms/components/chat-manager/private-chat-view';
+import { TRANSLATABLE_CHAT_TYPES } from '@/lib/chat-shared';
 import { ChatCapability, ChatType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
@@ -98,6 +99,7 @@ const translations: Record<Locale, Translation> = {
       [ChatCapability.THREAD_REPLIES]: 'Thread Replies',
       [ChatCapability.EMOJI_REACTIONS]: 'Emoji Reactions',
       [ChatCapability.VOICE_CALLS]: 'Voice Calls',
+      [ChatCapability.LIVE_TRANSLATION]: 'Automatic Translation',
     },
     one_to_one: 'One-To-One',
   },
@@ -132,6 +134,7 @@ const translations: Record<Locale, Translation> = {
       [ChatCapability.THREAD_REPLIES]: 'Antworten in Threads',
       [ChatCapability.EMOJI_REACTIONS]: 'Emoji-Reaktionen',
       [ChatCapability.VOICE_CALLS]: 'Anrufe',
+      [ChatCapability.LIVE_TRANSLATION]: 'Automatische Übersetzung',
     },
     one_to_one: 'Eins-zu-Eins',
   },
@@ -166,6 +169,7 @@ const translations: Record<Locale, Translation> = {
       [ChatCapability.THREAD_REPLIES]: 'Réponses dans les fils',
       [ChatCapability.EMOJI_REACTIONS]: 'Réactions emoji',
       [ChatCapability.VOICE_CALLS]: 'Appels',
+      [ChatCapability.LIVE_TRANSLATION]: 'Traduction automatique',
     },
     one_to_one: 'Un-à-un',
   },
@@ -355,6 +359,11 @@ export const ChatListManager: React.FC = () => {
               // calls only exist between the two members of a one-to-one chat
               .filter(
                 (cap) => cap !== ChatCapability.VOICE_CALLS || chat.type === ChatType.ONE_TO_ONE,
+              )
+              .filter(
+                (cap) =>
+                  cap !== ChatCapability.LIVE_TRANSLATION ||
+                  TRANSLATABLE_CHAT_TYPES.includes(chat.type),
               )
               .map((cap) => (
                 <div key={cap} className="flex items-center justify-between gap-4">

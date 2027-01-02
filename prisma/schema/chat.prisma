@@ -38,6 +38,9 @@ enum ChatCapability {
   /// voice calls between the two members of a one-to-one chat; no chat gets it by default, an
   /// admin switches it on per chat
   VOICE_CALLS
+  /// each reader sees the messages of others in the language of their app as well, translated by
+  /// Google; on in an emergency chat, and in no other unless an admin switches it on
+  LIVE_TRANSLATION
 }
 
 model Chat {

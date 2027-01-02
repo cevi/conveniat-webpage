@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "ChatCapability" ADD VALUE 'LIVE_TRANSLATION';

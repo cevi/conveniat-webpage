@@ -157,4 +157,9 @@ export const chatErrorTexts = {
     en: 'You created too many QR codes in a short time. Try again in a few minutes.',
     fr: 'Tu as créé trop de codes QR en peu de temps. Réessaie dans quelques minutes.',
   },
+  tooManyTranslations: {
+    de: 'Es wurden zu viele Nachrichten übersetzt. Versuche es in einer Minute wieder.',
+    en: 'Too many messages were translated. Try again in a minute.',
+    fr: 'Trop de messages ont été traduits. Réessaie dans une minute.',
+  },
 } satisfies Record<string, StaticTranslationString>;

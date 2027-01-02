@@ -20,7 +20,7 @@ import { QueryClientContext } from '@tanstack/react-query';
 import type { Persister } from '@tanstack/react-query-persist-client';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import type { TRPCClientErrorLike } from '@trpc/client';
-import { createTRPCClient, httpBatchLink, routerType } from '@trpc/client';
+import { createTRPCClient, httpBatchLink, routerType, splitLink } from '@trpc/client';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import type { TRPCOptionsProxy } from '@trpc/tanstack-react-query';
 import { createTRPCContext } from '@trpc/tanstack-react-query';
@@ -78,6 +78,12 @@ const createHttpBatchLink = (): ReturnType<typeof httpBatchLink> => {
     maxURLLength: MAX_BATCH_URL_LENGTH,
   });
 };
+
+/**
+ * The context of a query that waits for another service, like a translation. A batch answers when
+ * its slowest query does, so these travel in batches of their own and hold nothing else back.
+ */
+export const SLOW_QUERY_CONTEXT = { isSlow: true };
 
 /**
  * Setup static persister which falls back to no-op on Server Side Rendering.
@@ -144,7 +150,14 @@ export const TRPCProvider: React.FC<{
   const [trpcClient] = useState(() =>
     createTRPCClient({
       router: routerType<AppRouter>(),
-      links: [expiredSessionLink, createHttpBatchLink()],
+      links: [
+        expiredSessionLink,
+        splitLink({
+          condition: ({ context }) => context['isSlow'] === true,
+          true: createHttpBatchLink(),
+          false: createHttpBatchLink(),
+        }),
+      ],
     }),
   );
 

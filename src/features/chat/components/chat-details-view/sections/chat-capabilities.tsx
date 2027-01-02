@@ -45,6 +45,14 @@ const capabilityLabels: Record<
     on: { de: 'Anrufe', en: 'Calls', fr: 'Appels' },
     off: { de: 'Keine Anrufe', en: 'No calls', fr: 'Pas d’appels' },
   },
+  LIVE_TRANSLATION: {
+    on: {
+      de: 'Automatische Übersetzung',
+      en: 'Automatic translation',
+      fr: 'Traduction automatique',
+    },
+    off: { de: 'Keine Übersetzung', en: 'No translation', fr: 'Pas de traduction' },
+  },
 };
 
 /**
@@ -54,6 +62,12 @@ const capabilityLabels: Record<
 const allPossibleCapabilities = Object.values(ChatCapability).filter(
   (capability) => capability !== ChatCapability.THREAD_REPLIES,
 );
+
+/** The exception, not the rule: a chip only where they are switched on. */
+const rareCapabilities = new Set<ChatCapability>([
+  ChatCapability.VOICE_CALLS,
+  ChatCapability.LIVE_TRANSLATION,
+]);
 
 const fixedForTypeText: StaticTranslationString = {
   de: 'Für diesen Chat-Typ festgelegt',
@@ -104,8 +118,7 @@ export const ChatCapabilities: React.FC<ChatCapabilitiesProperties> = ({
       key,
       isEnabled: isCapabilityEnabled(key, capabilities, chatPermission, isAnnouncement),
     }))
-    // calls are the exception, not the rule: a chip only where they are switched on
-    .filter(({ key, isEnabled }) => key !== ChatCapability.VOICE_CALLS || isEnabled)
+    .filter(({ key, isEnabled }) => isEnabled || !rareCapabilities.has(key))
     // what is on first, as the design reads
     .sort((a, b) => Number(b.isEnabled) - Number(a.isEnabled));
 
