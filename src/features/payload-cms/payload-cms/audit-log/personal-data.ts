@@ -99,8 +99,8 @@ export const holdsPersonalData = (slug: string): boolean =>
  * - `owner-only`: only ever shown to the person it is about, so a read reveals nobody else
  * - `internal`: only our own server code reads it, nothing hands it to anybody
  * - `published`: deliberately shown to everybody in the app
- * - `admin-only`: shown to the full admins alone, in a view of the admin panel and not through a
- *   procedure; whoever holds such a login may read everything else as well
+ * - `admin-page`: shown in a page of the admin panel outside Payload's collections, which records
+ *   whom it showed with `recordPeopleShown`
  * - `audited`: shown to others; the procedures that do it are in `PERSONAL_DATA_PROCEDURES` of
  *   `src/trpc/middleware/audit-personal-data.ts`, which names the model, and the test
  *   `personal-data-coverage.test.ts` checks that one does
@@ -109,10 +109,10 @@ export const PRISMA_MODEL_PERSONAL_DATA = {
   // read at `/admin/audit-log`, whose opening and export are entries themselves
   AuditEvent: 'internal',
   AuditAddress: 'internal',
-  // the list of admin sessions
-  AdminSession: 'admin-only',
-  // the list of blocked people
-  UserBlock: 'admin-only',
+  // `/admin/sessions`
+  AdminSession: 'admin-page',
+  // `/admin/blocked-people`
+  UserBlock: 'admin-page',
   Chat: 'audited',
   AddressBookEntry: 'audited',
   // the code behind a QR code; redeeming it is the read
@@ -155,5 +155,5 @@ export const PRISMA_MODEL_PERSONAL_DATA = {
   VisitDayVisitor: 'internal',
 } as const satisfies Record<
   string,
-  'none' | 'owner-only' | 'internal' | 'published' | 'admin-only' | 'audited'
+  'none' | 'owner-only' | 'internal' | 'published' | 'admin-page' | 'audited'
 >;

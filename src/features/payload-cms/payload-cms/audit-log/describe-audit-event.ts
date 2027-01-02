@@ -6,9 +6,11 @@ import type {
   LoginDetails,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import {
+  ADMIN_SESSIONS_ENTITY,
   AUDIT_ACTIONS,
   AUDIT_AREAS,
   AUDIT_LOG_ENTITY,
+  BLOCKED_PEOPLE_ENTITY,
   CHAT_ENTITY,
   MCP_ENTITY,
   PRIVATE_CHAT_REASONS,
@@ -24,8 +26,10 @@ import {
   auditLogTexts as texts,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
 import { FEATURE_FLAGS_ENTITY } from '@/features/payload-cms/payload-cms/audit-log/record-feature-flags';
+import { adminSessionsTitle } from '@/features/payload-cms/payload-cms/components/admin-mode/admin-mode-texts';
 import type { ProtocolEntry } from '@/features/payload-cms/payload-cms/components/protocol/protocol-table';
 import { formatProtocolTime } from '@/features/payload-cms/payload-cms/components/protocol/protocol-texts';
+import { blockedPeopleTitle } from '@/features/payload-cms/payload-cms/components/user-block/user-block-texts';
 import { findFeatureFlagSwitch } from '@/features/payload-cms/payload-cms/feature-flags/feature-flag-switches';
 import { ACCESS_LEVELS } from '@/features/payload-cms/payload-cms/utils/access-levels';
 import type { AdminEntity } from '@/features/payload-cms/payload-cms/utils/admin-entity-access';
@@ -82,6 +86,8 @@ const entityLabel = (entity: string, { entities, locale }: DescriptionContext): 
   if (entity === CHAT_ENTITY) return texts.chat[locale];
   if (entity === MCP_ENTITY) return texts.mcpServer[locale];
   if (entity === SESSION_ENTITY) return texts.session[locale];
+  if (entity === ADMIN_SESSIONS_ENTITY) return adminSessionsTitle[locale];
+  if (entity === BLOCKED_PEOPLE_ENTITY) return blockedPeopleTitle[locale];
   return (
     entities.find((candidate) => `${candidate.type}/${candidate.slug}` === entity)?.label ?? entity
   );

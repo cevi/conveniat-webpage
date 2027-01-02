@@ -214,6 +214,12 @@ export const SESSION_ENTITY = 'sessions';
 /** The entity the audit log's own entries are about. */
 export const AUDIT_LOG_ENTITY = 'audit-log';
 
+/** The page of the open admin sessions; its ids are users. */
+export const ADMIN_SESSIONS_ENTITY = 'admin/sessions';
+
+/** The page of the blocked people; its ids are Cevi.DB ids, a block outlives its user. */
+export const BLOCKED_PEOPLE_ENTITY = 'admin/blocked-people';
+
 /** Entries are deleted after this time; the trigger on the table refuses anything earlier. */
 export const AUDIT_RETENTION_YEARS = 2;
 
