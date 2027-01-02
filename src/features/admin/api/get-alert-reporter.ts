@@ -1,4 +1,9 @@
 import { readAlertChatProcedure } from '@/features/admin/api/alert-procedures';
+import { isFirstRead } from '@/features/payload-cms/payload-cms/audit-log/first-read';
+import {
+  queueAuditEvent,
+  recordFailOpen,
+} from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
 import {
   describeFunktionen,
   getFunktionDirectory,
@@ -11,6 +16,7 @@ import {
 import { canHandleAlerts } from '@/lib/chat-admin-access';
 import { SYSTEM_MSG_TYPE_EMERGENCY_ALERT } from '@/lib/chat-shared';
 import { MessageType } from '@/lib/prisma/enums';
+import { appAuditActorOf } from '@/trpc/middleware/audit-personal-data';
 import type { Locale } from '@/types/types';
 import { getContactDisplayName } from '@/utils/format-user-name';
 import { createLogger } from '@/utils/server-logger';
@@ -64,9 +70,29 @@ const describePlace = async (
   }
 };
 
+/** The entry of the audit log that says whose details, and whether their number, were shown. */
+const recordReporterShown = async (
+  reader: Parameters<typeof appAuditActorOf>[0],
+  reporterId: string,
+  withNumber: boolean,
+): Promise<void> => {
+  const actor = await appAuditActorOf(reader);
+  const shown = `app/admin.getAlertReporter:${reporterId}:${String(withNumber)}`;
+  if (!(await isFirstRead(actor.actorId, shown))) return;
+  queueAuditEvent({
+    ...actor,
+    area: 'people',
+    action: 'opened',
+    entity: 'app/admin.getAlertReporter',
+    targetId: reporterId,
+    details: { fields: ['name', 'hof', 'funktion', ...(withNumber ? ['phoneNumber'] : [])] },
+  });
+};
+
 /**
  * Who raised an alert: their name, Hof and function for everybody who reads the alerts, and the
  * number they left for emergencies for those alone who handle them, see `EMERGENCY_HANDLER_ROLES`.
+ * Each is an entry of the audit log, once an hour per reader.
  */
 export const getAlertReporter = readAlertChatProcedure.query(
   async ({ ctx, input }): Promise<AlertReporter | null> => {
@@ -103,6 +129,9 @@ export const getAlertReporter = readAlertChatProcedure.query(
         : undefined,
     ]);
 
+    await recordFailOpen('people', 'app/admin.getAlertReporter', () =>
+      recordReporterShown(ctx.user, userUuid, mayCallBack),
+    );
     return {
       name: getContactDisplayName({ name: userName, nickname: userNickname }),
       ...(user === null ? { hof: '', funktion: '' } : await describePlace(user, ctx.locale)),

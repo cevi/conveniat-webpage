@@ -1,5 +1,14 @@
 /** What an entry is about, the first filter of the page. */
-export const AUDIT_AREAS = ['access', 'billing', 'content', 'chat', 'mcp', 'log', 'login'] as const;
+export const AUDIT_AREAS = [
+  'access',
+  'billing',
+  'content',
+  'chat',
+  'people',
+  'mcp',
+  'log',
+  'login',
+] as const;
 export type AuditArea = (typeof AUDIT_AREAS)[number];
 
 export const AUDIT_ACTIONS = [
@@ -40,10 +49,17 @@ export const AUDIT_ACTIONS = [
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /**
- * How the person came in; `login` is a login itself, or Cevi.DB changing somebody's groups at
- * their login.
+ * How the person came in: `admin` is Payload, the admin panel and its REST API, `app` a procedure
+ * of the app or one of our own routes, `login` a login itself, or Cevi.DB changing somebody's
+ * groups at their login.
  */
-export type AuditChannel = 'admin' | 'mcp' | 'login';
+export type AuditChannel = 'admin' | 'app' | 'mcp' | 'login';
+
+/**
+ * `done` for what happened, `failed` for what was announced and then failed, `denied` for what the
+ * rules refused.
+ */
+export type AuditOutcome = 'done' | 'failed' | 'denied';
 
 /**
  * Why admin mode ended: its own button, the logout of the app session, its time or an hour
@@ -73,10 +89,22 @@ export interface AuditDetails {
   to?: string;
   /** a save: the names of the changed fields; a list: the fields it was filtered by */
   fields?: string[];
-  /** how many documents a list or an export held */
+  /** how many documents a list or an export held, or how many people a procedure showed */
   count?: number;
-  /** the documents of a list or of a bulk deletion */
+  /** the documents of a list or of a bulk deletion, the people a procedure showed; at most 1000 */
   ids?: string[];
+  /** how many documents matched the filter of a list, beyond the page it showed */
+  total?: number;
+  /** the filter of a list as it was sent, with every value replaced by a hash of it */
+  filter?: unknown;
+  /** the page of a list, how many it asked for, and the field it was sorted by */
+  page?: number;
+  limit?: number;
+  sort?: string;
+  /** a refused request: how often this person or address was refused here within the hour */
+  attempts?: number;
+  /** a refused request: the code of the error, such as `FORBIDDEN` */
+  error?: string;
   /**
    * an export or a billing action: the last part of its address, such as `export-csv`; an MCP
    * request: its tool, or its method where it calls none
@@ -98,7 +126,21 @@ export interface AuditDetails {
   refused?: { missing: number; wrong: number };
   /** a login, a logout or the end of a session: where it came from, see `login-origin.ts` */
   login?: LoginDetails;
+  /** any other request: where it came from, see `RequestOrigin` */
+  origin?: OriginDetails;
 }
+
+/**
+ * Where a request other than a login came from: the network of its IP address and the user agent.
+ * The full address is kept apart, like that of a login.
+ */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- Prisma takes it as JSON only with the index signature a type has
+export type OriginDetails = {
+  /** see `networkOf`; the full address is in `AuditAddress` for `AUDIT_ADDRESS_DAYS` */
+  network?: string;
+  /** the `User-Agent` header as the browser sent it, cut to `USER_AGENT_LENGTH` */
+  userAgent?: string;
+};
 
 /**
  * Where a login came from: the network of the IP address, its country and city, the browser's user
@@ -113,8 +155,8 @@ export type LoginDetails = {
   country?: string;
   city?: string;
   /**
-   * the network of the IP address, see `networkOf`; the full address is in `LoginAddress` for
-   * `LOGIN_ADDRESS_DAYS`
+   * the network of the IP address, see `networkOf`; the full address is in `AuditAddress` for
+   * `AUDIT_ADDRESS_DAYS`
    */
   network?: string;
   /** the `User-Agent` header as the browser sent it, cut to `USER_AGENT_LENGTH` */
@@ -140,6 +182,15 @@ export interface AuditActor {
   channel: AuditChannel;
 }
 
+/**
+ * Where a request came from, as it arrives: the full IP address, see `clientAddressOf`, and the user
+ * agent. The entry keeps the network in `details.origin`, the full address goes to `AuditAddress`.
+ */
+export interface RequestOrigin {
+  ip?: string;
+  userAgent?: string;
+}
+
 export interface NewAuditEvent extends AuditActor {
   area: AuditArea;
   action: AuditAction;
@@ -148,6 +199,7 @@ export interface NewAuditEvent extends AuditActor {
   targetId?: string;
   targetName?: string;
   details?: AuditDetails;
+  origin?: RequestOrigin;
 }
 
 /** The entity of an opened chat; the chats are in Postgres and no collection of Payload. */

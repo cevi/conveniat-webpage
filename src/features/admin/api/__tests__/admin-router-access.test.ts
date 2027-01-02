@@ -9,7 +9,22 @@ const mockAuditCreate = jest.fn();
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {
-    auditEvent: { create: (...parameters: unknown[]): unknown => mockAuditCreate(...parameters) },
+    auditEvent: {
+      create: (...parameters: unknown[]): unknown => mockAuditCreate(...parameters),
+      createMany: (batch: { data: Record<string, unknown>[] }): unknown =>
+        mockAuditCreateMany(batch),
+    },
+  },
+}));
+const mockAuditCreateMany = jest.fn<
+  Promise<{ count: number }>,
+  [{ data: Record<string, unknown>[] }]
+>(() => Promise.resolve({ count: 1 }));
+jest.mock('@/lib/db/redis', () => ({
+  redis: {
+    set: (): Promise<string> => Promise.resolve('OK'),
+    incr: (): Promise<number> => Promise.resolve(1),
+    expire: (): Promise<number> => Promise.resolve(1),
   },
 }));
 jest.mock('@/lib/presigned-urls', () => ({
@@ -62,6 +77,7 @@ jest.mock('superjson', () => ({
 }));
 
 import { adminRouter } from '@/features/admin/api/admin-router';
+import { flushAuditEvents } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
 import { getPayload } from 'payload';
 
 const ALERT_CHAT_ID = '0190a5b2-0000-7000-8000-000000000002';
@@ -341,6 +357,26 @@ describe('who raised an alert', () => {
       callerAs(emergencyCenter).getAlertReporter({ chatId: PRIVATE_CHAT_ID }),
     ).rejects.toMatchObject(forbidden);
     expect(mockPhoneNumberFindUnique).not.toHaveBeenCalled();
+  });
+
+  it('is an entry of the audit log that says whose number was shown', async () => {
+    await flushAuditEvents();
+    mockAuditCreateMany.mockClear();
+    await callerAs(emergencyCenter).getAlertReporter({ chatId: ALERT_CHAT_ID });
+    await callerAs(lvz).getAlertReporter({ chatId: ALERT_CHAT_ID });
+    await flushAuditEvents();
+    const written = mockAuditCreateMany.mock.calls.flatMap(
+      ([{ data }]: [{ data: Record<string, unknown>[] }]) => data,
+    );
+    expect(written).toEqual([
+      expect.objectContaining({
+        entity: 'app/admin.getAlertReporter',
+        action: 'opened',
+        targetId: 'participant-1',
+        details: { fields: ['name', 'hof', 'funktion', 'phoneNumber'] },
+      }),
+      expect.objectContaining({ details: { fields: ['name', 'hof', 'funktion'] } }),
+    ]);
   });
 
   it('still has the number when the Höfe cannot be read', async () => {
@@ -715,6 +751,8 @@ describe('opening a private chat', () => {
     expect(mockAuditCreate).toHaveBeenCalledTimes(1);
     expect(mockAuditCreate).toHaveBeenCalledWith({
       data: {
+        id: expect.any(String) as string,
+        createdAt: expect.any(Date) as Date,
         actorId: 'admin-1',
         actorName: 'Carla Admin',
         actorRoles: ['full-admin'],

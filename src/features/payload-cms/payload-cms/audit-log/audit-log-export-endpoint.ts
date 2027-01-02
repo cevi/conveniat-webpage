@@ -1,4 +1,5 @@
 import { isFullAdmin } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { findAuditAddresses } from '@/features/payload-cms/payload-cms/audit-log/audit-addresses';
 import { AUDIT_LOG_ENTITY } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import { toCsvCell } from '@/features/payload-cms/payload-cms/audit-log/audit-log-csv';
 import {
@@ -10,7 +11,6 @@ import {
 import { auditLogTexts as texts } from '@/features/payload-cms/payload-cms/audit-log/audit-log-texts';
 import type { DescribedAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/describe-audit-event';
 import { describeAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/describe-audit-event';
-import { findLoginAddresses } from '@/features/payload-cms/payload-cms/audit-log/login-addresses';
 import {
   auditActorOf,
   recordAuditEvent,
@@ -90,7 +90,7 @@ export const auditLogExportHandler: PayloadHandler = async (request) => {
       const context = {
         entities,
         userNames: await findTargetUserNames(events),
-        loginAddresses: await findLoginAddresses(events.map((event) => event.id)),
+        auditAddresses: await findAuditAddresses(events.map((event) => event.id)),
         adminRoute: payload.config.routes.admin,
         locale,
       };

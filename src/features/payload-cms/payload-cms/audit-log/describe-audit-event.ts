@@ -61,8 +61,8 @@ export interface DescriptionContext {
   entities: readonly Pick<AdminEntity, 'type' | 'slug' | 'label'>[];
   /** see `findTargetUserNames` */
   userNames: ReadonlyMap<string, string>;
-  /** the full IP addresses of login entries that still have one, see `findLoginAddresses` */
-  loginAddresses: ReadonlyMap<string, string>;
+  /** the full IP addresses of login entries that still have one, see `findAuditAddresses` */
+  auditAddresses: ReadonlyMap<string, string>;
   adminRoute: string;
   locale: Locale;
 }
@@ -146,12 +146,14 @@ const endedLabels = {
 };
 
 const listDetails = (
-  action: string,
+  { action, traceId }: Pick<AuditEvent, 'action' | 'traceId'>,
   details: AuditDetails,
   locale: Locale,
   ip: string | undefined,
 ): string[] => {
-  const { login = {} } = details;
+  const { login = {}, origin = {} } = details;
+  const network = login.network ?? origin.network;
+  const userAgent = login.userAgent ?? origin.userAgent;
   const flags = [
     ...(login.isNew === true ? [texts.newDevice[locale]] : []),
     ...(login.reason === undefined ? [] : [endedLabels[login.reason][locale]]),
@@ -175,12 +177,23 @@ const listDetails = (
       details.refused === undefined ? undefined : [details.refused.missing],
     ],
     [texts.mcpRequest[locale], details.mcpRequest === undefined ? undefined : [details.mcpRequest]],
+    [texts.total[locale], details.total === undefined ? undefined : [details.total]],
+    [
+      texts.filter[locale],
+      details.filter === undefined ? undefined : [JSON.stringify(details.filter)],
+    ],
+    [texts.page[locale], details.page === undefined ? undefined : [details.page]],
+    [texts.limit[locale], details.limit === undefined ? undefined : [details.limit]],
+    [texts.sort[locale], details.sort === undefined ? undefined : [details.sort]],
+    [texts.error[locale], details.error === undefined ? undefined : [details.error]],
+    [texts.attempts[locale], details.attempts === undefined ? undefined : [details.attempts]],
     [texts.failure[locale], login.failure === undefined ? undefined : [login.failure]],
     [texts.cevidbError[locale], login.oauthError === undefined ? undefined : [login.oauthError]],
     ip === undefined
-      ? [texts.network[locale], login.network === undefined ? undefined : [login.network]]
+      ? [texts.network[locale], network === undefined ? undefined : [network]]
       : [texts.address[locale], [ip]],
-    [texts.userAgent[locale], login.userAgent === undefined ? undefined : [login.userAgent]],
+    [texts.userAgent[locale], userAgent === undefined ? undefined : [userAgent]],
+    [texts.traceId[locale], traceId === null ? undefined : [traceId]],
   ];
   return [
     ...flags,
@@ -206,6 +219,7 @@ const hrefOf = (
     : `${adminRoute}/${entity}/${targetId}`;
 };
 
+/** Where the request of an entry came from, a line each. */
 /** Puts an entry into words. Values it does not know, from another version, are shown as stored. */
 export const describeAuditEvent = (
   event: AuditEvent,
@@ -238,10 +252,12 @@ export const describeAuditEvent = (
     // the way in belongs to the person, and some entries have none
     channel: event.actorName === '' ? '' : (channel ?? ''),
     area: area === undefined ? event.area : areaLabels[area][locale],
-    action: action === undefined ? event.action : actionLabels[action][locale],
+    action: `${action === undefined ? event.action : actionLabels[action][locale]}${
+      event.outcome === 'denied' ? ` (${texts.denied[locale]})` : ''
+    }`,
     hasFailed: event.outcome === 'failed',
     summary: summarise(event.action, details, context),
-    details: listDetails(event.action, details, locale, context.loginAddresses.get(event.id)),
+    details: listDetails(event, details, locale, context.auditAddresses.get(event.id)),
     entity: entityLabel(event.entity, context),
     target: event.targetName ?? userName ?? flagName ?? event.targetId ?? '',
     ...(href === undefined ? {} : { href }),

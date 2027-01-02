@@ -12,9 +12,9 @@ export const auditLogTexts = {
   ...protocolTexts,
   title: { de: 'Protokoll', en: 'Audit log', fr: 'Journal d’audit' },
   intro: {
-    de: 'Wer sich wann und von wo angemeldet und abgemeldet hat, wer Rechte geändert, Rechnungsdaten geöffnet oder exportiert, private Chats geöffnet und im Adminpanel etwas gespeichert oder gelöscht hat, dazu jede Anfrage mit einem MCP-Schlüssel und höchstens einmal pro Stunde die Zahl der Anfragen ohne gültigen Schlüssel. Einträge lassen sich nicht ändern und verschwinden nach zwei Jahren; auch das Öffnen dieser Seite wird festgehalten.',
-    en: 'Who logged in and out, when and from where, who changed rights, opened or exported billing data, opened private chats, and saved or deleted something in the admin panel, and every request made with an MCP key and, at most once an hour, the number of requests without a valid one. Entries cannot be changed and disappear after two years; opening this page is recorded as well.',
-    fr: 'Qui s’est connecté et déconnecté, quand et d’où, qui a modifié des droits, ouvert ou exporté des données de facturation, ouvert des chats privés, et enregistré ou supprimé quelque chose dans le panneau d’administration, ainsi que chaque requête faite avec une clé MCP et, au plus une fois par heure, le nombre de requêtes sans clé valable. Les entrées ne peuvent pas être modifiées et disparaissent après deux ans ; l’ouverture de cette page est elle aussi enregistrée.',
+    de: 'Wer sich wann und von wo angemeldet und abgemeldet hat, wer Rechte geändert, Personendaten geöffnet, aufgelistet oder exportiert, private Chats geöffnet und im Adminpanel etwas gespeichert oder gelöscht hat, wem ein Zugriff verweigert wurde, dazu jede Anfrage mit einem MCP-Schlüssel und höchstens einmal pro Stunde die Zahl der Anfragen ohne gültigen Schlüssel. Jeder Eintrag nennt das Netz der IP-Adresse und den Browser, die volle Adresse bleibt 90 Tage. Einträge lassen sich nicht ändern und verschwinden nach zwei Jahren; auch das Öffnen dieser Seite wird festgehalten.',
+    en: 'Who logged in and out, when and from where, who changed rights, opened, listed or exported personal data, opened private chats, and saved or deleted something in the admin panel, whom an access was refused, and every request made with an MCP key and, at most once an hour, the number of requests without a valid one. Every entry names the network of the IP address and the browser; the full address stays for 90 days. Entries cannot be changed and disappear after two years; opening this page is recorded as well.',
+    fr: 'Qui s’est connecté et déconnecté, quand et d’où, qui a modifié des droits, ouvert, listé ou exporté des données personnelles, ouvert des chats privés, et enregistré ou supprimé quelque chose dans le panneau d’administration, à qui un accès a été refusé, ainsi que chaque requête faite avec une clé MCP et, au plus une fois par heure, le nombre de requêtes sans clé valable. Chaque entrée indique le réseau de l’adresse IP et le navigateur ; l’adresse complète reste 90 jours. Les entrées ne peuvent pas être modifiées et disparaissent après deux ans ; l’ouverture de cette page est elle aussi enregistrée.',
   },
   targetId: { de: 'ID oder Gruppennummer', en: 'ID or group number', fr: 'ID ou numéro de groupe' },
   exportCsv: { de: 'Als CSV exportieren', en: 'Export as CSV', fr: 'Exporter en CSV' },
@@ -47,6 +47,19 @@ export const auditLogTexts = {
   },
   missingKey: { de: 'Ohne Schlüssel', en: 'Without a key', fr: 'Sans clé' },
   mcpServer: { de: 'MCP-Server', en: 'MCP server', fr: 'Serveur MCP' },
+  denied: { de: 'abgelehnt', en: 'refused', fr: 'refusé' },
+  attempts: {
+    de: 'Versuche in der Stunde',
+    en: 'Attempts within the hour',
+    fr: 'Tentatives dans l’heure',
+  },
+  error: { de: 'Fehler', en: 'Error', fr: 'Erreur' },
+  total: { de: 'Treffer insgesamt', en: 'Matches in all', fr: 'Résultats au total' },
+  filter: { de: 'Filter', en: 'Filter', fr: 'Filtre' },
+  page: { de: 'Seite', en: 'Page', fr: 'Page' },
+  limit: { de: 'Pro Seite', en: 'Per page', fr: 'Par page' },
+  sort: { de: 'Sortiert nach', en: 'Sorted by', fr: 'Trié par' },
+  traceId: { de: 'Trace', en: 'Trace', fr: 'Trace' },
   history: { de: 'Verlauf der Rechte', en: 'History of the rights', fr: 'Historique des droits' },
   wholeHistory: { de: 'Ganzer Verlauf', en: 'Whole history', fr: 'Tout l’historique' },
   session: { de: 'Sitzung', en: 'Session', fr: 'Session' },
@@ -88,6 +101,7 @@ export const areaLabels: Record<AuditArea, StaticTranslationString> = {
   billing: { de: 'Rechnungen', en: 'Billing', fr: 'Facturation' },
   content: { de: 'Inhalte', en: 'Content', fr: 'Contenus' },
   chat: { de: 'Chats', en: 'Chats', fr: 'Chats' },
+  people: { de: 'Personen in der App', en: 'People in the app', fr: 'Personnes dans l’app' },
   mcp: { de: 'MCP', en: 'MCP', fr: 'MCP' },
   log: { de: 'Protokoll', en: 'Audit log', fr: 'Journal' },
   login: { de: 'Anmeldungen', en: 'Logins', fr: 'Connexions' },
@@ -237,6 +251,7 @@ export const privateChatReasonLabels: Record<PrivateChatReason, StaticTranslatio
 /** How the person came in. The admin panel is the usual way, so it is not named. */
 export const channelLabels: Record<AuditChannel, StaticTranslationString | undefined> = {
   admin: undefined,
+  app: { de: 'in der App', en: 'in the app', fr: 'dans l’app' },
   mcp: { de: 'über MCP-Schlüssel', en: 'through an MCP key', fr: 'par une clé MCP' },
   login: { de: 'bei der Anmeldung', en: 'at login', fr: 'à la connexion' },
 };
@@ -337,4 +352,10 @@ export const operationLabels: Record<string, StaticTranslationString> = {
     fr: 'Connexion permanente demandée',
   },
   unknown: { de: 'Unbekannte Anfrage', en: 'Unknown request', fr: 'Requête inconnue' },
+  distinct: {
+    de: 'Verschiedene Werte eines Felds',
+    en: 'Distinct values of a field',
+    fr: 'Valeurs distinctes d’un champ',
+  },
+  versions: { de: 'Ältere Versionen', en: 'Older versions', fr: 'Anciennes versions' },
 };

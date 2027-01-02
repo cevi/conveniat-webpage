@@ -1,6 +1,14 @@
 import { environmentVariables } from '@/config/environment-variables';
 import { mayOpenHof } from '@/features/payload-cms/payload-cms/access-rules/can-access-hof-dashboard';
 import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import type { NewAuditEvent } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { isFirstRead } from '@/features/payload-cms/payload-cms/audit-log/first-read';
+import {
+  auditActorOf,
+  queueAuditEvent,
+  recordFailOpen,
+} from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
+import { recordDeniedAccess } from '@/features/payload-cms/payload-cms/audit-log/record-denied-access';
 import type { FormCollection, FormSubmission } from '@/features/payload-cms/payload-types';
 import { FORM_FILE_BUCKET_NAME, s3Client } from '@/lib/s3';
 import { createLogger } from '@/utils/server-logger';
@@ -117,12 +125,33 @@ export async function GET(
     // nothing. Only the rule behind the collection's REST `read` reaches files that are not public.
     const accessRequest = await createLocalReq(user === null ? {} : { user }, payload);
     const submission = await submissionOf(payload, fileDocument);
+    const isPublished = await isPublishedFile(payload, submission);
     const mayRead =
       hasAdminOrWebAccess({ req: accessRequest }) ||
-      (await isPublishedFile(payload, submission)) ||
+      isPublished ||
       (await isOwnHofFile(accessRequest, submission));
 
+    const entity = 'collections/form_collection';
+    const eventOf = (): NewAuditEvent => ({
+      ...auditActorOf({
+        user: accessRequest.user,
+        payloadAPI: 'local',
+        context: {},
+        headers: request.headers,
+      }),
+      channel: 'app',
+      area: 'content',
+      action: 'opened',
+      entity,
+      targetId: id,
+    });
     if (!mayRead) {
+      await recordFailOpen('content', entity, () =>
+        recordDeniedAccess({
+          ...eventOf(),
+          details: { error: user === null ? 'UNAUTHORIZED' : 'FORBIDDEN' },
+        }),
+      );
       if (user === null) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
@@ -131,6 +160,14 @@ export async function GET(
         userId: user.id,
       });
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    // a file everybody may read tells nothing about who opened it
+    if (!isPublished) {
+      await recordFailOpen('content', entity, async () => {
+        const event = eventOf();
+        if (await isFirstRead(event.actorId, `${entity}:file:${id}`)) queueAuditEvent(event);
+      });
     }
 
     if (typeof fileDocument.filename !== 'string' || fileDocument.filename.length === 0) {

@@ -10,7 +10,7 @@ const context = {
     { type: 'globals' as const, slug: 'app-feature-flags', label: 'Feature-Flags' },
   ],
   userNames: new Map([['u2', 'Kim Beispiel']]),
-  loginAddresses: new Map([['login-1', '85.214.132.117']]),
+  auditAddresses: new Map([['login-1', '85.214.132.117']]),
   adminRoute: '/admin',
   locale: 'de' as const,
 };
@@ -25,6 +25,7 @@ const event = (more: Partial<AuditEvent>): AuditEvent => ({
   actorName: 'Lea Muster',
   actorRoles: ['full-admin'],
   channel: 'admin',
+  traceId: null,
   entity: 'collections/access-grants',
   targetId: '4087',
   targetName: 'Infrastruktur',
@@ -159,6 +160,62 @@ describe('an entry in words', () => {
     expect(describeAuditEvent(loginEvent('login-2'), context).details).toContain(
       'Netz der IP-Adresse: 85.214.132.0/24',
     );
+  });
+
+  it('says that the rules refused, how often, and where the request came from', () => {
+    const refused = event({
+      area: 'access',
+      action: 'listed',
+      outcome: 'denied',
+      entity: 'collections/users',
+      targetId: null,
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      details: {
+        error: 'FORBIDDEN',
+        attempts: 10,
+        origin: { network: '203.0.113.0/24', userAgent: 'curl/8.0' },
+      },
+    });
+    expect(describeAuditEvent(refused, context)).toMatchObject({
+      action: 'Liste geöffnet (abgelehnt)',
+      hasFailed: false,
+      details: [
+        'Fehler: FORBIDDEN',
+        'Versuche in der Stunde: 10',
+        'Netz der IP-Adresse: 203.0.113.0/24',
+        'Browserkennung: curl/8.0',
+        'Trace: 4bf92f3577b34da6a3ce929d0e0e4736',
+      ],
+    });
+  });
+
+  it('says how many people a list showed, of how many, and how it was filtered', () => {
+    const listed = event({
+      area: 'access',
+      action: 'listed',
+      entity: 'collections/users',
+      targetId: null,
+      details: {
+        count: 2,
+        total: 4000,
+        ids: ['u2', 'u3'],
+        fields: ['fullName'],
+        filter: { fullName: { like: '#0123456789abcdef' } },
+        page: 1,
+        limit: 2,
+      },
+    });
+    expect(describeAuditEvent(listed, context)).toMatchObject({
+      summary: '2 Einträge',
+      details: [
+        'Gefiltert nach: fullName',
+        'IDs: u2, u3',
+        'Treffer insgesamt: 4000',
+        'Filter: {"fullName":{"like":"#0123456789abcdef"}}',
+        'Seite: 1',
+        'Pro Seite: 2',
+      ],
+    });
   });
 
   it('shows what it does not know as it is stored', () => {

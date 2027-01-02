@@ -1,6 +1,7 @@
 import { hasAccessToThisUser, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import prisma from '@/lib/db/prisma';
 import { formatTRPCError } from '@/trpc/error-formatter';
+import { auditProcedure } from '@/trpc/middleware/audit-personal-data';
 import { traceProcedure } from '@/trpc/middleware/tracing';
 import {
   type HitobitoNextAuthUser,
@@ -60,7 +61,16 @@ const tracing = t.middleware(
     await traceProcedure({ path, type, next, userId: ctx.user?.uuid }),
 );
 
-export const publicProcedure = t.procedure.use(tracing);
+/**
+ * Records who was shown other people's data, and whom the rules refused it, for the procedures in
+ * `PERSONAL_DATA_PROCEDURES`. Before the auth middlewares, so that it sees their refusals.
+ */
+const auditing = t.middleware(
+  async ({ ctx, path, getRawInput, next }) =>
+    await auditProcedure({ path, user: ctx.user, getRawInput, next }),
+);
+
+export const publicProcedure = t.procedure.use(tracing).use(auditing);
 
 /**
  * `UNAUTHORIZED` (401), not `FORBIDDEN` (403): the request carries no valid

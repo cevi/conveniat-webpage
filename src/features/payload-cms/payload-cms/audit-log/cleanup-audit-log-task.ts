@@ -1,6 +1,6 @@
 import { deleteOldAdminSessions } from '@/features/next-auth/admin-mode/admin-sessions';
+import { deleteOldAuditAddresses } from '@/features/payload-cms/payload-cms/audit-log/audit-addresses';
 import { AUDIT_RETENTION_YEARS } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
-import { deleteOldLoginAddresses } from '@/features/payload-cms/payload-cms/audit-log/login-addresses';
 import {
   cleanupCompletedScheduledJobs,
   cleanupStaleScheduledJobs,
@@ -28,8 +28,21 @@ export const auditLogCutoff = (now: Date): Date => {
 };
 
 /**
+ * Deletes the entries older than the retention and returns how many. The app may not delete from
+ * the table, the function owned by `audit_log_owner` may; `createdAt` holds UTC without a time
+ * zone.
+ */
+const deleteExpiredEntries = async (now: Date): Promise<number> => {
+  const cutoff = auditLogCutoff(now).toISOString();
+  const [{ deleted } = { deleted: 0 }] = await prisma.$queryRaw<{ deleted: number }[]>`
+    SELECT audit_event_delete_expired((${cutoff}::timestamptz AT TIME ZONE 'UTC')::timestamp(3))
+      AS deleted`;
+  return deleted;
+};
+
+/**
  * Deletes the entries of the audit log that are older than its retention, once a night, the full
- * addresses of logins after theirs and the admin sessions after theirs.
+ * addresses of entries after theirs and the admin sessions after theirs.
  */
 export const cleanupAuditLogTask: TaskConfig<'cleanupAuditLog'> = {
   slug: SLUG,
@@ -58,20 +71,20 @@ export const cleanupAuditLogTask: TaskConfig<'cleanupAuditLog'> = {
     const now = new Date();
     // independent of each other, so that one failing does not keep the other's data
     const [entries, addresses, adminSessions] = await Promise.allSettled([
-      prisma.auditEvent.deleteMany({ where: { createdAt: { lt: auditLogCutoff(now) } } }),
-      deleteOldLoginAddresses(now),
+      deleteExpiredEntries(now),
+      deleteOldAuditAddresses(now),
       deleteOldAdminSessions(now),
     ]);
-    if (entries.status === 'fulfilled' && entries.value.count > 0) {
+    if (entries.status === 'fulfilled' && entries.value > 0) {
       req.payload.logger.info(
-        { 'audit.deleted': entries.value.count },
+        { 'audit.deleted': entries.value },
         'Deleted old entries of the audit log',
       );
     }
     if (addresses.status === 'fulfilled' && addresses.value > 0) {
       req.payload.logger.info(
         { 'audit.deleted_addresses': addresses.value },
-        'Deleted old IP addresses of login entries',
+        'Deleted old IP addresses of entries',
       );
     }
     if (adminSessions.status === 'fulfilled' && adminSessions.value > 0) {
@@ -85,7 +98,7 @@ export const cleanupAuditLogTask: TaskConfig<'cleanupAuditLog'> = {
     if (adminSessions.status === 'rejected') throw adminSessions.reason;
     return {
       output: {
-        deleted: entries.value.count,
+        deleted: entries.value,
         deletedAddresses: addresses.value,
         deletedAdminSessions: adminSessions.value,
       },

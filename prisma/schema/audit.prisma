@@ -1,7 +1,9 @@
-/// Who changed a right, opened or exported billing data, saved something in the admin panel, or
-/// used an MCP key, see `src/features/payload-cms/payload-cms/audit-log`. A trigger refuses every
-/// update, and a delete of anything younger than two years. No foreign keys and copies of the
-/// names, so an entry outlives the person, the group and the document it is about.
+/// Who changed a right, read personal data, was refused it, saved something in the admin panel,
+/// logged in or used an MCP key, see `src/features/payload-cms/payload-cms/audit-log`. A trigger
+/// refuses every update, and a delete of anything younger than two years. The table, its trigger
+/// and `audit_event_delete_expired` belong to the role `audit_log_owner`; the app only inserts,
+/// reads and calls that function, as `audit_log_writer`. No foreign keys and copies of the names,
+/// so an entry outlives the person, the group and the document it is about.
 model AuditEvent {
   id        String   @id @default(uuid(7))
   createdAt DateTime @default(now())
@@ -9,7 +11,8 @@ model AuditEvent {
   /// `AUDIT_AREAS` and `AUDIT_ACTIONS`; text, so a new kind of entry needs no migration
   area   String
   action String
-  /// `done`, or `failed` for the second entry of a change that was announced and then failed
+  /// `done`, `failed` for the second entry of a change that was announced and then failed,
+  /// `denied` for a request the rules refused
   outcome String @default("done")
 
   /// none when the system acted, such as Cevi.DB at a login
@@ -17,7 +20,7 @@ model AuditEvent {
   actorName  String
   /// the roles the person held at that moment
   actorRoles String[]
-  /// `admin`, `mcp` or `login`
+  /// `admin`, `app`, `mcp` or `login`
   channel    String
 
   /// `collections/<slug>`, `globals/<slug>`, `chats`, `mcp` or `audit-log`
@@ -27,17 +30,20 @@ model AuditEvent {
   /// names of changed fields, levels of a right, counts, why a private chat was opened; never the
   /// values of personal data
   details    Json     @default("{}")
+  /// the trace of the request, to find its spans and log lines
+  traceId    String?
 
   @@index([createdAt, id])
   @@index([area, createdAt])
   @@index([actorId, createdAt])
   @@index([entity, targetId, createdAt])
+  @@index([traceId])
 }
 
-/// The full IP address of a login entry, kept for `LOGIN_ADDRESS_DAYS` and then deleted by the
+/// The full IP address of an entry, kept for `AUDIT_ADDRESS_DAYS` and then deleted by the
 /// cleanup of the audit log. The entry itself keeps only the network, see `networkOf`. Its own
 /// table, because the audit log refuses every update.
-model LoginAddress {
+model AuditAddress {
   /// the `AuditEvent` it belongs to; no foreign key, like the audit log itself
   auditEventId String   @id
   createdAt    DateTime @default(now())

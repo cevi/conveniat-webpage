@@ -84,7 +84,7 @@ jest.mock('@/lib/db/prisma', () => ({
       findMany: (query: never): unknown => mockAuditFind(query),
       findFirst: (query: AuditQuery): unknown => Promise.resolve(matching(query)[0] ?? null),
     },
-    loginAddress: { create: (input: never): unknown => mockAddress(input) },
+    auditAddress: { createMany: (input: never): unknown => mockAddress(input) },
   },
 }));
 
@@ -310,7 +310,7 @@ describe('recordLogin', () => {
     });
     expect(JSON.stringify(mockAuditCreate.mock.calls)).not.toContain('85.214.132.117');
     expect(mockAddress).toHaveBeenLastCalledWith({
-      data: { auditEventId: expect.any(String) as unknown, ip: '85.214.132.117' },
+      data: [{ auditEventId: expect.any(String) as unknown, ip: '85.214.132.117' }],
     });
   });
 

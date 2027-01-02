@@ -42,23 +42,80 @@ as one that must not get in.
 
 ## Audit log
 
-Who changed a right, opened or exported billing data, opened a private chat, or saved something in
-the admin panel is in the audit log, `payload-cms/audit-log`, read at `/admin/audit-log`.
-`auditLogPlugin` covers every collection and global, so a new one needs nothing. What goes around
-Payload's own operations does: an endpoint that hands out billing data goes through
-`auditedBillingEndpoints`, and a change of rights through `withAuditEvent`, which writes the entry
-first and refuses the change when it cannot. Every request with a valid MCP key is an entry as
-well, reads and refused ones included, written by `mcp-audit-log.ts` before anything runs; a new
-tool of ours goes into the list there. The requests without a valid key are only counted, by
-`mcp-refused-requests.ts`, and get one entry an hour together: anybody can send them, and nobody
-can delete the entries. A private chat reaches somebody who is not a member of
-it through `openPrivateChat` alone, which takes a reason, writes the entry and only then answers
-with the messages: nothing else, the live stream included, may hand a private chat to an admin. An
-entry holds ids and the names of fields, never a value, an address or a search text; the
-explanation typed for a private chat is the one free text. A feature flag gets an entry each time it is
-switched, `switched-on` or `switched-off` as its page shows it; a switch works while the log does not,
-because it is there for emergencies. The table refuses updates, and deletes
-before two years; a new kind of entry is a new literal in `audit-events.ts`, not a migration.
+Who changed a right, read personal data, was refused it, opened a private chat, logged in, or
+saved something in the admin panel is in the audit log, `payload-cms/audit-log`, read at
+`/admin/audit-log`. Every entry holds the time in UTC, the person and the roles they had then, the
+way in (`admin`, `app`, `mcp`, `login`), the trace id of the request, and the outcome: `done`,
+`failed`, or `denied`. Where the request came from is kept like for a login, see "Logins and
+sessions": the entry holds the network of the address and the browser in `details.origin`, and the
+full address goes to `AuditAddress` for 90 days.
+
+`auditLogPlugin` covers every collection and global, so a new one needs nothing for its saves. Its
+reads need a decision: `COLLECTION_PERSONAL_DATA` in `personal-data.ts` says of every collection
+whether it holds personal data, and one that is missing counts as if it did. For those, every read
+under somebody's rules is an entry (`overrideAccess` is our own code and is left out): a document
+once an hour per person, a list on every request with how many it showed, how many matched, up to
+1000 of their ids, the page, the limit, the sort and the filter with each value replaced by a hash,
+and the pages of an export of the import-export plugin as `exported`. Their files are recorded
+when they are served, and a 401 or 403 of Payload on them is an entry with the outcome `denied`.
+
+The procedures of the app that show people other than the caller are in
+`PERSONAL_DATA_PROCEDURES` of `src/trpc/middleware/audit-personal-data.ts`, with the paths of the
+answer where the ids of the people are. Each answer is an entry with those ids, except the same
+answer to the same person within the hour, which shows nobody new; a `FORBIDDEN` or `UNAUTHORIZED`
+of one of them is a refusal. A new procedure that shows people goes in there, and names the
+Postgres models it reads them from. `PRISMA_MODEL_PERSONAL_DATA` says of every model whether it
+holds personal data and how its reads are accounted for, and `personal-data-coverage.test.ts`
+fails for a collection or a model nobody decided on, and for an `audited` model no procedure
+names. `admin.getAlertReporter` writes its own entry, which says whether the emergency number was
+shown. Form files served by `/api/form-file` are recorded there. Refusals are counted per person
+or address and place in Redis, and within an hour only the first, the tenth, the hundredth and so
+on are written, each with the count, so a scanner cannot fill the table.
+
+What goes around Payload's own operations needs its own entry: an endpoint that hands out billing
+data goes through `auditedBillingEndpoints`, and a change of rights through `withAuditEvent`,
+which writes the entry first and refuses the change when it cannot. Those two, a bill file and the
+export of the log fail closed; every other entry fails open: reads and refusals are queued and
+written in batches a moment later by `queueAuditEvent`, and an entry that cannot be made or
+written is logged and counted in `audit_log_write_failures_total`, never thrown at the request.
+Every request with a valid MCP key is an entry as well, reads and refused ones included, written
+by `mcp-audit-log.ts` before anything runs; a new tool of ours goes into the list there. The
+requests without a valid key are only counted, by `mcp-refused-requests.ts`, and get one entry an
+hour together. A private chat reaches somebody who is not a member of it through `openPrivateChat`
+alone, which takes a reason, writes the entry and only then answers with the messages: nothing
+else, the live stream included, may hand a private chat to an admin. A feature flag gets an entry
+each time it is switched, `switched-on` or `switched-off` as its page shows it; a switch works
+while the log does not, because it is there for emergencies.
+
+An entry holds ids, counts and the names of fields, never a value or a search text; where a
+request came from is the one thing it keeps about a person beyond ids, and the explanation typed
+for a private chat the one free text. A new kind of entry is a new literal in `audit-events.ts`,
+not a migration. Every entry also goes to Loki as a log line of `audit-log.event` at `info`,
+whatever `LOG_LEVEL` says, with the same ids and the full address but without the typed
+explanation; it carries the trace id like every log line. Loki keeps it for less than 90 days. An
+entry still queued when a replica stops is in Loki only.
+
+### Reading it after a breach
+
+Find the attacker's entries by person or time on the page, or in Loki: datasource
+`loki-conveniat27-prod`, filter `| logger_name="audit-log.event"`, the address is
+`client_address`. The filter "ID" finds a person both as the target of an entry and among the ids
+of a list. The export as CSV holds the ids of every entry; the people an attacker saw are the union
+of the target ids and the `ids` of their `opened`, `listed` and `exported` entries, and `count`
+says when a list held more than the 1000 ids it names. An id of `app/wristband.getHofWristbandList`
+is a bill participant, an id of `collections/<slug>` a document of that collection, every other id
+a user. A trace id leads to the request in Tempo, which keeps a quarter of them for seven days, and
+the time and address to the access log of Traefik.
+
+### Protecting the audit log
+
+The table refuses updates, and deletes before two years, by a trigger. It belongs to the role
+`audit_log_owner`, which nobody logs in as; the app writes through the role `audit_log_writer`,
+which may insert and select and call `audit_event_delete_expired`, the one way to delete. Only the
+owner of a table may turn off or drop its trigger. A superuser may do anything, so the app must
+connect as a role of its own that is no superuser and no member of `audit_log_owner`, and
+migrations run as the superuser. A migration that changes `AuditEvent` has to run as a superuser.
+`AuditAddress` stays the app's, because its rows go after 90 days.
 
 ## Logins and sessions
 
@@ -74,8 +131,8 @@ counts the rest. Entries about a login are the one place the log keeps something
 beyond ids: the network of the IP address (`networkOf`: IPv4 `/24`, IPv6 `/48`), its country and
 the city when the GeoIP file has one, the `User-Agent` header (cut to 512 characters) and the
 families of browser and system read from it, never a token or a cookie. They are personal data
-and go with the log after two years. The full address sits in its own table, `LoginAddress`, for
-90 days (`LOGIN_ADDRESS_DAYS`, as long as GitHub's security log shows it), and the nightly cleanup
+and go with the log after two years. The full address sits in its own table, `AuditAddress`, for
+90 days (`AUDIT_ADDRESS_DAYS`, as long as GitHub's security log shows it), and the nightly cleanup
 of the audit log deletes it: the audit log refuses updates, so it cannot hold a value that has to
 go earlier. The admin panel shows the full address while it is there, the network after. Whether a
 device is new is decided on the families and the country, so a browser update or a new address

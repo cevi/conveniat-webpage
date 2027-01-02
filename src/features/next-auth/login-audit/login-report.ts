@@ -6,8 +6,8 @@ import type { LoginOrigin } from '@/features/next-auth/login-audit/login-origin'
 import { readLoginReportToken } from '@/features/next-auth/login-audit/login-report-token';
 import { alertFullAdmins, loginFactsOf } from '@/features/next-auth/login-audit/login-watch';
 import { revokeSession } from '@/features/next-auth/login-audit/revoked-sessions';
+import { findAuditAddresses } from '@/features/payload-cms/payload-cms/audit-log/audit-addresses';
 import type { LoginDetails } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
-import { findLoginAddresses } from '@/features/payload-cms/payload-cms/audit-log/login-addresses';
 import prisma from '@/lib/db/prisma';
 import { redis } from '@/lib/db/redis';
 import type { Locale } from '@/types/types';
@@ -42,7 +42,7 @@ const findLogin = async (token: string | undefined): Promise<ReportableLogin | u
   if (event === null || event.actorId === null || event.targetId === null) return undefined;
   const { login = {} } = event.details as { login?: LoginDetails };
   // the link works for 14 days, the address stays for 90
-  const addresses = await findLoginAddresses([eventId]);
+  const addresses = await findAuditAddresses([eventId]);
   const ip = addresses.get(eventId);
   return {
     eventId,

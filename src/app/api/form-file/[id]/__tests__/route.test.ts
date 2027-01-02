@@ -11,6 +11,9 @@ jest.mock('@/config/environment-variables', () => ({
     CEVIDB_GROUP_HELPER_POOL: [],
     CEVIDB_GROUP_REGION_MANAGERS: [],
     CEVIDB_GROUP_MATERIAL_TEAM: [108],
+    CEVIDB_GROUP_INTERNATIONAL_TEAM: [],
+    CEVIDB_GROUP_LOGISTICS_TEAM: [],
+    BILLING_ADMIN_GROUP_ID: [],
     FEATURE_ENABLE_HOF_DASHBOARD: true,
   },
 }));
@@ -44,9 +47,25 @@ jest.mock('@/utils/server-logger', () => ({
   }),
 }));
 
+const mockCreateMany = jest.fn();
+jest.mock('@/lib/db/prisma', () => ({
+  __esModule: true,
+  default: {
+    auditEvent: { createMany: (...input: unknown[]): unknown => mockCreateMany(...input) },
+  },
+}));
+jest.mock('@/lib/db/redis', () => ({
+  redis: {
+    set: (): Promise<string> => Promise.resolve('OK'),
+    incr: (): Promise<number> => Promise.resolve(1),
+    expire: (): Promise<number> => Promise.resolve(1),
+  },
+}));
+
 import { GET } from '@/app/api/form-file/[id]/route';
 import { environmentVariables } from '@/config/environment-variables';
 import { HOF_ADMINISTRATOR_ROLE_CLASS } from '@/features/payload-cms/payload-cms/access-rules/hof-administrator-role';
+import { flushAuditEvents } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
 import { s3Client } from '@/lib/s3';
 import { getPayload } from 'payload';
 
@@ -104,6 +123,14 @@ const fileOn = (
       : { id: 'submission', form: 'form-contact', ...submission },
 });
 
+/** What the audit log was given, once its waiting entries are written. */
+const auditEntries = async (): Promise<Record<string, unknown>[]> => {
+  await flushAuditEvents();
+  return mockCreateMany.mock.calls.flatMap(
+    ([{ data }]: [{ data: Record<string, unknown>[] }]) => data,
+  );
+};
+
 describe('GET /api/form-file/[id]', () => {
   const mockPayload = {
     auth: jest.fn(),
@@ -128,6 +155,37 @@ describe('GET /api/form-file/[id]', () => {
     jest.clearAllMocks();
     (getPayload as jest.Mock).mockResolvedValue(mockPayload);
     setHofDashboard(true);
+  });
+
+  describe('the audit log', () => {
+    it('records who opened a file that is not public', async () => {
+      await download(WEB_CORE_TEAM_MEMBER, fileOn({ approved: false }));
+      expect(await auditEntries()).toEqual([
+        expect.objectContaining({
+          actorId: 'editor',
+          action: 'opened',
+          outcome: 'done',
+          entity: 'collections/form_collection',
+          targetId: FILE_ID,
+        }),
+      ]);
+    });
+
+    it('records a refusal', async () => {
+      await download(PARTICIPANT, fileOn({ approved: false }));
+      expect(await auditEntries()).toEqual([
+        expect.objectContaining({
+          actorId: 'participant',
+          outcome: 'denied',
+          details: { error: 'FORBIDDEN', attempts: 1 },
+        }),
+      ]);
+    });
+
+    it('leaves out a file everybody may read', async () => {
+      await download(ANONYMOUS, fileOn({ approved: true }));
+      expect(await auditEntries()).toEqual([]);
+    });
   });
 
   it('refuses an anonymous request for a file on an unapproved submission', async () => {
