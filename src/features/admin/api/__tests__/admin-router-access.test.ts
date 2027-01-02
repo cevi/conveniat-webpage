@@ -159,7 +159,7 @@ const prisma = {
   },
   messageEvent: { createMany: jest.fn().mockResolvedValue({}) },
   user: {
-    upsert: jest.fn().mockResolvedValue({}),
+    upsert: (): Promise<unknown> => Promise.resolve({ reminderLocale: 'fr' }),
     findUnique: jest
       .fn()
       .mockResolvedValue({ hofIds: ['hof-1'], avpHofIds: ['hof-1'], funktionIds: ['funktion-1'] }),
@@ -430,6 +430,7 @@ describe('handling an emergency alert', () => {
     }
 
     expect(mockPublish).not.toHaveBeenCalled();
+    expect(mockSendNotification).not.toHaveBeenCalled();
   });
 
   it('says that somebody joined only when they did, and brings a hidden alert back', async () => {
@@ -446,6 +447,30 @@ describe('handling an emergency alert', () => {
     expect(mockMessageCreate).toHaveBeenCalledTimes(1);
     expect(members).toEqual([{ userId: 'participant-2', hasDeleted: false, mutedAt: null }]);
     members = [];
+  });
+
+  it('pushes to whoever is added, once, in their language and without the siren', async () => {
+    jest.mocked(getPayload).mockResolvedValue({
+      findByID: () => Promise.resolve({ fullName: 'Beat Beispiel' }),
+    } as never);
+    const add = { chatId: ALERT_CHAT_ID, userId: 'participant-2' };
+    try {
+      await callerAs(emergencyCenter).addMemberToChat(add);
+      await callerAs(emergencyCenter).addMemberToChat(add);
+      await callerAs(emergencyCenter).addMemberToChat({ ...add, userId: emergencyCenter.uuid });
+    } finally {
+      members = [];
+    }
+
+    expect(mockSendNotification.mock.calls).toEqual([
+      [
+        'La centrale d’intervention t’a ajouté·e à une alerte.',
+        ['participant-2'],
+        ALERT_CHAT_ID,
+        undefined,
+        { kind: 'EMERGENCY', offSwitch: 'none', title: 'Alerte' },
+      ],
+    ]);
   });
 
   it('reopens an alert that was archived, so its members can write again', async () => {

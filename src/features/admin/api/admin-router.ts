@@ -46,11 +46,13 @@ import {
   MessageType,
   PushNotificationKind,
 } from '@/lib/prisma/enums';
+import { pushLocaleOf } from '@/lib/push/recipient-locale';
 import { sendNotification } from '@/lib/push/send-notification';
 import { createErrorThrower } from '@/trpc/error-formatter';
 import { createTRPCRouter, trpcFullAdminProcedure } from '@/trpc/init';
 import { databaseTransactionWrapper } from '@/trpc/middleware/database-transaction-wrapper';
 import { rateLimit } from '@/trpc/middleware/rate-limit';
+import type { StaticTranslationString } from '@/types/types';
 import { formatUserFullName } from '@/utils/format-user-name';
 import { profilePictureUrlOrUndefined } from '@/utils/profile-picture-url';
 import { createLogger } from '@/utils/server-logger';
@@ -61,6 +63,17 @@ const logger = createLogger('admin:router');
 
 /** A refusal the Einsatzzentrale reads, see `chatErrorTexts`. */
 const chatError = createErrorThrower(chatErrorTexts);
+
+/**
+ * The push to somebody who was added to an alert. It stands on a lock screen, so it does not say
+ * whose alert it is.
+ */
+const addedToAlertTitle: StaticTranslationString = { de: 'Alarm', en: 'Alert', fr: 'Alerte' };
+const addedToAlertBody: StaticTranslationString = {
+  de: 'Die Einsatzzentrale hat dich zu einem Alarm hinzugefügt.',
+  en: 'The operations centre added you to an alert.',
+  fr: 'La centrale d’intervention t’a ajouté·e à une alerte.',
+};
 
 export const adminRouter = createTRPCRouter({
   // Generic Chat Management: every chat with its members, so for the chat oversight alone
@@ -875,11 +888,11 @@ export const adminRouter = createTRPCRouter({
     })
     .use(databaseTransactionWrapper)
     .mutation(async ({ ctx, input }) => {
-      const { prisma, formattedName } = ctx;
+      const { prisma, formattedName, user } = ctx;
       const { chatId, userId } = input;
 
       // Ensure the user exists in PostgreSQL to satisfy foreign key constraints
-      await prisma.user.upsert({
+      const { reminderLocale } = await prisma.user.upsert({
         where: { uuid: userId },
         create: {
           uuid: userId,
@@ -889,6 +902,7 @@ export const adminRouter = createTRPCRouter({
         update: {
           name: formattedName,
         },
+        select: { reminderLocale: true },
       });
 
       const { count } = await prisma.chatMembership.createMany({
@@ -975,6 +989,21 @@ export const adminRouter = createTRPCRouter({
               'user.id': userId,
             });
           });
+
+        if (userId === user.uuid) return;
+        // on the regular channel: the siren is for the alert itself
+        const locale = pushLocaleOf(reminderLocale);
+        sendNotification(addedToAlertBody[locale], [userId], chatId, undefined, {
+          kind: PushNotificationKind.EMERGENCY,
+          offSwitch: 'none',
+          title: addedToAlertTitle[locale],
+        }).catch((error: unknown) => {
+          logger.error('Failed to push to somebody who was added to an alert', {
+            error,
+            'chat.id': chatId,
+            'user.id': userId,
+          });
+        });
       });
 
       return { success: true };
