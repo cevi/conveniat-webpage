@@ -902,6 +902,22 @@ async function cachedSessionFor(request: Request): Promise<Response | undefined>
   }
 }
 
+/**
+ * The admin panel, and the concept pages: what stands there is for one person or guest and ends
+ * when their access does.
+ */
+const isPageWithoutWorker = (path: string): boolean =>
+  path.startsWith('/admin') || /^\/konzepte(?:\/|$)/.test(path);
+
+/**
+ * A script or style one of those pages asks for. The precache lacks the ones only they load, see
+ * `online-only-files.ts`, and the caches the router would put them in never let go of them.
+ */
+const isFileOfPageWithoutWorker = (request: Request, path: string): boolean =>
+  path.startsWith('/_next/static/') &&
+  URL.canParse(request.referrer) &&
+  isPageWithoutWorker(new URL(request.referrer).pathname);
+
 export const handleFetchEvent =
   (serwist: Serwist): ((event: FetchEvent) => void) =>
   (event: FetchEvent): void => {
@@ -914,9 +930,6 @@ export const handleFetchEvent =
     // Match on the path Next.js routes: it answers `//api/users` with a 308 to `/api/users`,
     // so the raw path would slip past the API bypass and into the runtime caches.
     const routedPath = url.pathname.replaceAll(/\/{2,}/g, '/');
-    const isAdminPanel = routedPath.startsWith('/admin');
-    // what stands there is for one person or guest and ends when their access does
-    const isConceptPage = /^\/konzepte(?:\/|$)/.test(routedPath);
     const isAuthRequest = routedPath.startsWith('/api/auth/');
     // The callback of a login in the native app redirects to the app's own URL scheme. Brave refuses
     // that to a worker's fetch (ERR_UNSAFE_REDIRECT) and follows it only for the page itself.
@@ -944,11 +957,11 @@ export const handleFetchEvent =
       return;
     }
 
-    // avoid the service worker for admin panel, concept pages, ingest, login callbacks and plain
-    // API requests
+    // avoid the service worker for admin panel and concept pages with their files, ingest, login
+    // callbacks and plain API requests
     if (
-      isAdminPanel ||
-      isConceptPage ||
+      isPageWithoutWorker(routedPath) ||
+      isFileOfPageWithoutWorker(event.request, routedPath) ||
       isIngestRequest ||
       isLoginCallback ||
       isApiWithoutOfflineStrategy
