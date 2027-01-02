@@ -124,9 +124,6 @@ const ChallengeList: React.FC<{ locale: Locale; day: string | null }> = ({ local
 
   return (
     <div className="space-y-4">
-      <h1 className="font-heading text-heading text-[28px] leading-[1.15] font-extrabold">
-        {storyTexts.challenges[locale]}
-      </h1>
       {dayKeys.length === 0 ? (
         <EmptyState
           icon={Trophy}
