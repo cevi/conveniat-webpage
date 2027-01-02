@@ -42,11 +42,14 @@ export const hofDashboardRouter = createTRPCRouter({
    * The dashboard's tabs, and where every Hof stands, for the reviewers. Asked by everyone who
    * opens the dashboard, before a Hof's dashboard, so the tab the address names is known; a
    * Hof's own people get an empty list of Höfe rather than an error, and nothing of them is read.
+   * `needsAdminMode` tells an admin that the admin login is all they lack to be a reviewer.
    * `ownHoefe` are those a reviewer is AVP of, whose dashboard they also open as its own people.
    */
   getHofOverview: hofDashboardProcedure.query(async ({ ctx }) => {
     const areas = await getHofDashboardAreas(await getPayload({ config }));
-    if (!ctx.isReviewer) return { isReviewer: false, areas, hoefe: [] };
+    if (!ctx.isReviewer) {
+      return { isReviewer: false, needsAdminMode: ctx.needsAdminMode, areas, hoefe: [] };
+    }
     const { forms, hoefe } = await getHofOverview(await ctx.accessibleHoefe(), ctx.locale);
     return { isReviewer: true, areas, forms, hoefe, ownHoefe: await ctx.administeredHoefe() };
   }),

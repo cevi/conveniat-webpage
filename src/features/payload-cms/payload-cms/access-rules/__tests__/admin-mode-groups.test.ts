@@ -34,6 +34,7 @@ import {
   hasAccessToThis,
   hasAccessToThisUser,
   HOF_DASHBOARD_REVIEWER_ROLES,
+  lacksOnlyAdminMode,
   MATERIAL_DEPOT_ROLES,
   Roles,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
@@ -86,7 +87,7 @@ const requestOf = (groupIds: number[]): PayloadRequest =>
         groupIds.map((id) => ({ id })),
         false,
       ),
-      member_group_ids: groupIds,
+      member_groups: groupIds.map((id) => ({ id })),
     },
   }) as unknown as PayloadRequest;
 
@@ -134,5 +135,21 @@ describe('a group that holds a duty or reviews the Hof dashboard, and more on to
     const requiredRoles = Object.values(Roles);
     expect(hasAccessToThisUser({ user: sessionUser([groupId]), requiredRoles })).toBe(false);
     expect(hasAccessToThis({ req: requestOf([groupId]), requiredRoles })).toBe(false);
+  });
+});
+
+const lacksIt = (user: { group_ids: number[]; member_group_ids: number[] }): boolean =>
+  lacksOnlyAdminMode({ user, requiredRoles: HOF_DASHBOARD_REVIEWER_ROLES });
+
+describe('who is told to start admin mode', () => {
+  it('tells a full admin without it, and not one who has it', () => {
+    expect(lacksIt(sessionUser([541]))).toBe(true);
+    expect(lacksIt({ group_ids: [541], member_group_ids: [541] })).toBe(false);
+  });
+
+  it('tells nobody whom admin mode would not help, or who needs none', () => {
+    expect(lacksIt(sessionUser([HOF_GROUP]))).toBe(false);
+    expect(lacksIt(sessionUser([106]))).toBe(false);
+    expect(lacksIt(sessionUser([109]))).toBe(false);
   });
 });
