@@ -1,5 +1,4 @@
 'use client';
-import { SESSION_EXPIRED_ENTRYPOINT } from '@/features/onboarding/onboarding-constants';
 import { resumeOfflineDownload } from '@/hooks/use-offline-download';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { syncAllOfflineData } from '@/lib/chat-sync';
@@ -11,6 +10,7 @@ import type { Locale } from '@/types/types';
 import { Cookie } from '@/types/types';
 import { replaceLocation } from '@/utils/assign-location';
 import { isCookieTrue } from '@/utils/cookie-utils';
+import { expiredSessionEntrypoint } from '@/utils/expired-session-entrypoint';
 import { getPushSubscription } from '@/utils/push-notifications/push-manager-utils';
 import {
   restoreLostPushSubscription,
@@ -86,7 +86,7 @@ export const useOnboardingRecheck = (locale: Locale): void => {
       }
       // the same way out as a 401 from tRPC; it also forgets that the onboarding is done
       flushPersonalData({ keepUnsentChatMessages: true });
-      replaceLocation(SESSION_EXPIRED_ENTRYPOINT);
+      replaceLocation(expiredSessionEntrypoint());
     });
     return (): void => {
       isCancelled = true;

@@ -1,3 +1,4 @@
+import { LoginGate } from '@/components/login/login-gate';
 import { environmentVariables } from '@/config/environment-variables';
 import { MaterialNav } from '@/features/material/components/material-nav';
 import type { Locale } from '@/types/types';
@@ -26,16 +27,18 @@ const MaterialLayout: React.FC<{
   const { design } = await params;
 
   return (
-    <div className="bg-page min-h-app-content">
-      <div className="mx-auto max-w-6xl px-4">
-        <Suspense>
-          <MaterialFeatureGate>
-            <MaterialNav inAppDesign={design === DesignCodes.APP_DESIGN} />
-            <div className="pt-4 pb-6">{children}</div>
-          </MaterialFeatureGate>
-        </Suspense>
-      </div>
-    </div>
+    <Suspense>
+      <MaterialFeatureGate>
+        <LoginGate page="material">
+          <div className="bg-page min-h-app-content">
+            <div className="mx-auto max-w-6xl px-4">
+              <MaterialNav inAppDesign={design === DesignCodes.APP_DESIGN} />
+              <div className="pt-4 pb-6">{children}</div>
+            </div>
+          </div>
+        </LoginGate>
+      </MaterialFeatureGate>
+    </Suspense>
   );
 };
 

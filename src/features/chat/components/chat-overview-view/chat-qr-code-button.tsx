@@ -3,7 +3,6 @@ import { auth } from '@/utils/auth';
 import { isValidNextAuthUser } from '@/utils/auth-helpers';
 import { QrCode } from 'lucide-react';
 import { io } from 'next/cache';
-import { redirect } from 'next/navigation';
 import type React from 'react';
 
 /** Holds the place of the "Mein Code" button while the session is read. */
@@ -32,9 +31,8 @@ export const ChatQrCodeButton: React.FC = async () => {
   const session = await auth();
   const user = isValidNextAuthUser(session?.user) ? session.user : undefined;
 
-  if (user?.uuid === undefined) {
-    redirect('/entrypoint?clearSkip=true');
-  }
+  // a guest sees the login in place of the chats, see `LoginGate`
+  if (user?.uuid === undefined) return <></>;
 
   return <QRCodeClientComponent />;
 };

@@ -8,8 +8,10 @@ const mockSignOut = jest.fn();
 const mockFlushPersonalData = jest.fn();
 const mockAssignLocation = jest.fn();
 const mockIsSigningOut = jest.fn();
+const mockReadPreference = jest.fn();
 jest.mock('next-auth/react', () => ({ signOut: mockSignOut }));
 jest.mock('@/lib/flush-personal-data', () => ({ flushPersonalData: mockFlushPersonalData }));
+jest.mock('@/lib/preferences', () => ({ readPreference: mockReadPreference }));
 jest.mock('@/utils/assign-location', () => ({ assignLocation: mockAssignLocation }));
 jest.mock('@/utils/sign-out-on-server', () => ({ isSigningOut: mockIsSigningOut }));
 
@@ -35,7 +37,10 @@ const openPage = async (
   client: ReturnType<typeof createTRPCClient<typeof router>>;
   statuses: number[];
 }> => {
-  Object.defineProperty(globalThis, 'location', { value: { pathname }, configurable: true });
+  Object.defineProperty(globalThis, 'location', {
+    value: { pathname, search: '?tab=mine' },
+    configurable: true,
+  });
   jest.resetModules();
   const { expiredSessionLink } = await import('@/trpc/expired-session-link');
   const statuses: number[] = [];
@@ -66,6 +71,9 @@ describe('an expired session', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsSigningOut.mockReturnValue(false);
+    // logged in until the cleanup forgets it
+    mockReadPreference.mockReturnValue(true);
+    mockFlushPersonalData.mockImplementation(() => mockReadPreference.mockReturnValue(false));
     mockSignOut.mockResolvedValue({});
   });
 
@@ -85,7 +93,9 @@ describe('an expired session', () => {
     expect(programme).toEqual({ status: 'fulfilled', value: 'programme' });
     expect(chats.status).toBe('rejected');
     expect(mockSignOut).toHaveBeenCalledTimes(1);
-    expect(mockAssignLocation).toHaveBeenCalledWith('/entrypoint');
+    expect(mockAssignLocation).toHaveBeenCalledWith(
+      '/entrypoint?session=expired&redirectTo=%2Fapp%2Fdashboard%3Ftab%3Dmine',
+    );
   });
 
   test('signs out once, however many calls are refused', async () => {
@@ -107,6 +117,7 @@ describe('an expired session', () => {
     });
 
     mockIsSigningOut.mockReturnValue(true);
+    mockReadPreference.mockReturnValue(true);
     const loggingOut = await openPage('/app/chat');
     await Promise.allSettled([loggingOut.client.chats.query()]);
     expect(mockFlushPersonalData).toHaveBeenLastCalledWith({
@@ -122,17 +133,31 @@ describe('an expired session', () => {
 
     await expect(client.chats.query()).rejects.toThrow('UNAUTHORIZED');
 
-    expect(mockAssignLocation).toHaveBeenCalledWith('/entrypoint');
+    expect(mockAssignLocation).toHaveBeenCalledWith(
+      '/entrypoint?session=expired&redirectTo=%2Fapp%2Fchat%3Ftab%3Dmine',
+    );
   });
 
-  test('does not reload the entrypoint, and cleans up again on the next refusal', async () => {
+  test('does not reload the entrypoint, and cleans up again once somebody logged in', async () => {
     const { client } = await openPage('/entrypoint');
 
     await Promise.allSettled([client.chats.query()]);
+    mockReadPreference.mockReturnValue(true);
     await Promise.allSettled([client.chats.query()]);
 
     expect(mockAssignLocation).not.toHaveBeenCalled();
     expect(mockSignOut).toHaveBeenCalledTimes(2);
+  });
+
+  test('is not what a guest has, who stays on the page', async () => {
+    mockReadPreference.mockReturnValue(false);
+    const { client } = await openPage('/app/chat');
+
+    await expect(client.chats.query()).rejects.toThrow('UNAUTHORIZED');
+
+    expect(mockFlushPersonalData).not.toHaveBeenCalled();
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(mockAssignLocation).not.toHaveBeenCalled();
   });
 
   test('is not what a missing right means', async () => {

@@ -114,7 +114,9 @@ describe('the background session check of an app started past the onboarding', (
     globalThis.fetch = jest.fn(() => Promise.resolve(sessionAnswer(NOBODY)));
     renderRecheck('fr');
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/entrypoint?session=expired'));
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith('/entrypoint?session=expired&redirectTo=%2F'),
+    );
     // the next start runs the onboarding instead of skipping it
     expect(localStorage.getItem(ONBOARDING_COMPLETE_KEY)).toBeNull();
   });
