@@ -16,7 +16,7 @@ import { z } from 'zod';
  */
 export const appContentRouter = createTRPCRouter({
   /**
-   * Configuration of the app dashboard: whether the action cards are shown, which
+   * Configuration of the app dashboard: whether "Jetzt" and the action cards are shown, which
    * of them in what order for a user without a choice of their own, and the
    * feature flags deciding which cards exist. The landing page title is read
    * by the header on the server, see `PageTitle`.
@@ -39,6 +39,8 @@ export const appContentRouter = createTRPCRouter({
       ]);
 
       return {
+        // a landing page saved before the switch existed shows the section
+        showNow: landingPage.showNow !== false,
         showActionCards: landingPage.showActionCards ?? false,
         defaultQuickAccess: [...defaultQuickAccessOf(landingPage.defaultQuickAccessTiles)],
         // a flag that has never been set explicitly counts as enabled

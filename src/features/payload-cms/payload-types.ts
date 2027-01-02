@@ -10668,7 +10668,7 @@ export interface DonationBarometer {
   createdAt?: string | null;
 }
 /**
- * Configure the app dashboard landing page: title, welcome content, and the action cards with their default selection.
+ * Configure the app dashboard landing page: title, welcome content, the section "Now", and the action cards with their default selection.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "app-landing-page".
@@ -10877,6 +10877,10 @@ export interface AppLandingPage {
         | TabsBlock
       )[]
     | null;
+  /**
+   * When enabled, Home shows what is running now and what comes next. Before the first day of the programme it shows when the programme starts.
+   */
+  showNow?: boolean | null;
   /**
    * When enabled, the action cards (quick links to app features) are shown on the dashboard.
    */
@@ -11943,6 +11947,7 @@ export interface AppLandingPageSelect<T extends boolean = true> {
         featuredSection?: T | FeaturedSectionBlockSelect<T>;
         tabsBlock?: T | TabsBlockSelect<T>;
       };
+  showNow?: T;
   showActionCards?: T;
   defaultQuickAccessTiles?: T;
   _status?: T;

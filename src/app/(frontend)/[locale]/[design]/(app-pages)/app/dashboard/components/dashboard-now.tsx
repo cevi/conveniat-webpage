@@ -1,5 +1,10 @@
 'use client';
-import { JetztSkeleton } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/components/dashboard-skeleton';
+import {
+  JetztSkeleton,
+  LabelSkeleton,
+} from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/components/dashboard-skeleton';
+import type { ProgrammePhase } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/utils/programme-phase';
+import { programmePhaseOf } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/utils/programme-phase';
 import { selectJetzt } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/utils/select-jetzt';
 import { Card } from '@/components/ui/card';
 import { ListRow } from '@/components/ui/list-row';
@@ -11,11 +16,12 @@ import { getCategoryAccent } from '@/features/schedule/utils/category-utils';
 import { resolveLocation } from '@/features/schedule/utils/location-utils';
 import { slotOf } from '@/features/schedule/utils/programme-utils';
 import { formatDuration, formatMinutesAsTime } from '@/features/schedule/utils/time-utils';
+import { formatStoryDay } from '@/features/story/utils/story-time';
 import { useNow } from '@/hooks/use-now';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
-import { CalendarCheck, ChevronRight, MapPin } from 'lucide-react';
+import { Calendar, CalendarCheck, ChevronRight, MapPin } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
 import { useMemo } from 'react';
@@ -26,6 +32,42 @@ const wholeProgramme: StaticTranslationString = {
   de: 'Ganzes Programm',
   en: 'Full programme',
   fr: 'Tout le programme',
+};
+
+const comingUp: StaticTranslationString = {
+  de: 'Demnächst',
+  en: 'Coming up',
+  fr: 'Prochainement',
+};
+
+const startsOn: StaticTranslationString = {
+  de: 'Das Programm beginnt am {{day}}.',
+  en: 'The programme starts on {{day}}.',
+  fr: 'Le programme commence le {{day}}.',
+};
+
+const daysToGo: StaticTranslationString = {
+  de: 'Noch {{count}} Tage',
+  en: '{{count}} days to go',
+  fr: 'Encore {{count}} jours',
+};
+
+const startsTomorrow: StaticTranslationString = {
+  de: 'Morgen geht es los.',
+  en: 'It starts tomorrow.',
+  fr: "C'est parti demain.",
+};
+
+const programmeOver: StaticTranslationString = {
+  de: 'Das Programm ist zu Ende.',
+  en: 'The programme is over.',
+  fr: 'Le programme est terminé.',
+};
+
+const programmeMissing: StaticTranslationString = {
+  de: 'Das Programm ist noch nicht da.',
+  en: 'The programme is not here yet.',
+  fr: "Le programme n'est pas encore là.",
 };
 
 const nothingMoreToday: StaticTranslationString = {
@@ -106,7 +148,79 @@ const LeadCard: React.FC<{
   );
 };
 
-/** What runs now and what comes next, computed against the camp's clock. */
+const noticeOf = (phase: ProgrammePhase, locale: Locale): { text: string; detail?: string } => {
+  switch (phase.kind) {
+    case 'missing': {
+      return { text: programmeMissing[locale] };
+    }
+    case 'before': {
+      return {
+        text: startsOn[locale].replace('{{day}}', formatStoryDay(phase.firstDay, locale)),
+        detail:
+          phase.daysLeft === 1
+            ? startsTomorrow[locale]
+            : daysToGo[locale].replace('{{count}}', String(phase.daysLeft)),
+      };
+    }
+    case 'during': {
+      return { text: nothingMoreToday[locale] };
+    }
+    case 'after': {
+      return { text: programmeOver[locale] };
+    }
+  }
+};
+
+/**
+ * What stands in for the blocks when none is left today. Only good to know, so neutral, with its
+ * sign like every notice. The hidden skeleton gives it the height of the loading state, so the
+ * Schnellzugriff below stays where it is when the programme arrives.
+ */
+const JetztNotice: React.FC<{ phase: ProgrammePhase; locale: Locale }> = ({ phase, locale }) => {
+  const { text, detail } = noticeOf(phase, locale);
+  const Icon = phase.kind === 'before' || phase.kind === 'missing' ? Calendar : CalendarCheck;
+  return (
+    <div className="grid">
+      <div className="invisible col-start-1 row-start-1">
+        <JetztSkeleton />
+      </div>
+      <div className="bg-quiet col-start-1 row-start-1 flex flex-col items-center justify-center gap-3 rounded-[14px] px-4 py-3.5 text-center text-green-700">
+        <Icon className="h-6 w-6 shrink-0" aria-hidden="true" />
+        <div>
+          <p className="text-[15px] text-balance">{text}</p>
+          {detail !== undefined && <p className="mt-0.5 text-[13px] tabular-nums">{detail}</p>}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** The heading of the section, with the way to the whole programme. */
+const JetztHeader: React.FC<{ label: React.ReactNode; locale: Locale }> = ({ label, locale }) => (
+  <div className="flex items-center justify-between gap-3">
+    {label}
+    <Link
+      href="/app/schedule"
+      // the target is 44px high, the focus marks only the words
+      className="text-conveniat-green group -my-3 flex min-h-11 items-center text-[13px] font-semibold underline-offset-2 hover:underline focus-visible:outline-none"
+    >
+      <span className="group-focus-visible:focus-text">{wholeProgramme[locale]}</span>
+    </Link>
+  </div>
+);
+
+/** The section while the programme, or whether the CMS shows the section, is not known yet. */
+const JetztLoading: React.FC<{ locale: Locale }> = ({ locale }) => (
+  <>
+    <JetztHeader label={<LabelSkeleton width="w-12" />} locale={locale} />
+    <JetztSkeleton />
+  </>
+);
+
+/**
+ * What runs now and what comes next, or how far the programme is, computed against the camp's
+ * clock. Rendered only once the programme is loaded, so prerendering never reads the clock.
+ */
 const JetztContent: React.FC<{
   entries: CampScheduleEntryFrontendType[];
   myQuartierIds: ReadonlySet<string>;
@@ -114,47 +228,50 @@ const JetztContent: React.FC<{
 }> = ({ entries, myQuartierIds, locale }) => {
   const now = useNow();
   const { lead, isRunning, minutes, later } = selectJetzt(entries, myQuartierIds, now, LATER_COUNT);
-
-  if (lead === undefined) {
-    return (
-      // only good to know, so neutral, with its sign like every notice
-      <p className="bg-quiet flex items-center gap-3 rounded-[14px] px-4 py-3.5 text-[15px] text-green-700">
-        <CalendarCheck className="h-5 w-5 shrink-0 text-green-700" aria-hidden="true" />
-        {nothingMoreToday[locale]}
-      </p>
-    );
-  }
+  const phase = programmePhaseOf(entries, now);
+  const heading = phase.kind === 'before' ? comingUp : programmeLabels.now;
 
   return (
-    <div className="space-y-3">
-      <LeadCard entry={lead} isRunning={isRunning} minutes={minutes} locale={locale} />
-      {later.length > 0 && (
-        <Card as="ul" divided>
-          {later.map((entry) => {
-            const slot = slotOf(entry);
-            return (
-              <li key={entry.id}>
-                <ListRow href={hrefOf(entry)} className="min-h-[52px]">
-                  <time className="w-12 shrink-0 text-[15px] font-bold text-green-900 tabular-nums">
-                    {slot === undefined ? entry.timeslot.time : formatMinutesAsTime(slot.start)}
-                  </time>
-                  <span className="min-w-0 flex-1 truncate text-[15px] text-green-900">
-                    {entry.title}
-                  </span>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-green-500" aria-hidden="true" />
-                </ListRow>
-              </li>
-            );
-          })}
-        </Card>
+    <>
+      <JetztHeader label={<SectionLabel>{heading[locale]}</SectionLabel>} locale={locale} />
+      {lead === undefined ? (
+        <JetztNotice phase={phase} locale={locale} />
+      ) : (
+        <div className="space-y-3">
+          <LeadCard entry={lead} isRunning={isRunning} minutes={minutes} locale={locale} />
+          {later.length > 0 && (
+            <Card as="ul" divided>
+              {later.map((entry) => {
+                const slot = slotOf(entry);
+                return (
+                  <li key={entry.id}>
+                    <ListRow href={hrefOf(entry)} className="min-h-[52px]">
+                      <time className="w-12 shrink-0 text-[15px] font-bold text-green-900 tabular-nums">
+                        {slot === undefined ? entry.timeslot.time : formatMinutesAsTime(slot.start)}
+                      </time>
+                      <span className="min-w-0 flex-1 truncate text-[15px] text-green-900">
+                        {entry.title}
+                      </span>
+                      <ChevronRight
+                        className="h-5 w-5 shrink-0 text-green-500"
+                        aria-hidden="true"
+                      />
+                    </ListRow>
+                  </li>
+                );
+              })}
+            </Card>
+          )}
+        </div>
       )}
-    </div>
+    </>
   );
 };
 
 /**
  * "Jetzt" on Home: the block running now for the user's Quartier, or the next one, and what
- * follows it today, with the way to the whole programme.
+ * follows it today, with the way to the whole programme. Before the camp it says when the
+ * programme begins, and after it that it is over.
  *
  * It reads the same entries as Programm, from the persisted query cache and, offline, from the
  * downloaded copy, so it renders at once and without a connection.
@@ -189,21 +306,35 @@ export const DashboardNow: React.FC<{ locale: Locale }> = ({ locale }) => {
 
   return (
     <section className="space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <SectionLabel>{programmeLabels.now[locale]}</SectionLabel>
-        <Link
-          href="/app/schedule"
-          // the target is 44px high, the focus marks only the words
-          className="text-conveniat-green group -my-3 flex min-h-11 items-center text-[13px] font-semibold underline-offset-2 hover:underline focus-visible:outline-none"
-        >
-          <span className="group-focus-visible:focus-text">{wholeProgramme[locale]}</span>
-        </Link>
-      </div>
       {scheduleEntries === undefined && localEntries.length === 0 ? (
-        <JetztSkeleton />
+        <JetztLoading locale={locale} />
       ) : (
         <JetztContent entries={entries} myQuartierIds={myQuartierIds} locale={locale} />
       )}
     </section>
   );
+};
+
+/**
+ * "Jetzt" as the CMS configures it: the switch "«Jetzt» anzeigen" of the App Landing Page takes
+ * the section off Home. Until the switch is known it only loads, so a section that is switched
+ * off never shows its blocks for a moment. A failure without a cached configuration is thrown by
+ * `DashboardLandingSection`, which reads the same query.
+ */
+export const DashboardNowSection: React.FC<{ locale: Locale }> = ({ locale }) => {
+  const trpc = useTRPC();
+  const { data: dashboardConfig } = useQuery(
+    trpc.appContent.getDashboardConfig.queryOptions({ locale }, { staleTime: 60 * 1000 }),
+  );
+
+  if (dashboardConfig === undefined) {
+    return (
+      <section className="space-y-2">
+        <JetztLoading locale={locale} />
+      </section>
+    );
+  }
+  // read defensively: a configuration cached before the switch existed has none
+  const { showNow } = dashboardConfig as { showNow?: boolean };
+  return showNow === false ? <></> : <DashboardNow locale={locale} />;
 };
