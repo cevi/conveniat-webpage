@@ -9,6 +9,8 @@ interface ConfirmationSliderProperties {
   confirmedText?: string;
   /** looks unlike the real one: nobody may take the one for the other */
   isPractice?: boolean;
+  /** steps back behind another action, and still works */
+  isSecondary?: boolean;
 }
 
 export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
@@ -17,6 +19,7 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
   pendingText = 'Processing...',
   confirmedText = 'Confirmed!',
   isPractice = false,
+  isSecondary = false,
 }) => {
   const trackReference = useRef<HTMLDivElement>(null);
   const handleReference = useRef<HTMLDivElement>(null);
@@ -244,7 +247,8 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
           'relative flex h-16 cursor-grab items-center rounded-full transition-all duration-500',
           {
             'bg-conveniat-green': isConfirmed,
-            'bg-red-600 hover:bg-red-700': !isConfirmed && !isPractice,
+            'bg-red-600 hover:bg-red-700': !isConfirmed && !isPractice && !isSecondary,
+            'bg-danger-soft border-danger-line border-2': !isConfirmed && isSecondary,
             'border-conveniat-green border-2 border-dashed bg-white': !isConfirmed && isPractice,
             'cursor-not-allowed': isProcessing,
           },
@@ -317,6 +321,7 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProperties> = ({
             {
               'opacity-100': isConfirmed,
               'text-conveniat-green': !isConfirmed && isPractice,
+              'text-danger': !isConfirmed && isSecondary,
             },
           )}
         >

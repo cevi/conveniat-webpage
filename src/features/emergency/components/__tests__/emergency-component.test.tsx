@@ -383,6 +383,44 @@ describe('EmergencyComponent', () => {
 
     const number = { emergencyPhoneNumber: '+41 44 000 00 00' };
 
+    it('keeps an alarm on its way when the signal drops and returns', async () => {
+      const newAlert = jest.fn(slowAlarm().newAlert);
+      const { again } = await show(() => number, newAlert);
+      const slider = screen.getByRole('slider');
+      slideToTheEnd();
+      await wait(1500);
+
+      isOnline = false;
+      again();
+      expect(screen.getByRole('status')).toHaveTextContent('Kein Netz – bitte anrufen');
+      expect(screen.getByRole('link', { name: 'Notfall anrufen' })).toBeInTheDocument();
+      expect(screen.getByRole('slider')).toBe(slider);
+      expect(slider).toHaveAttribute('aria-disabled', 'true');
+
+      isOnline = true;
+      again();
+      expect(screen.queryByRole('link', { name: 'Notfall anrufen' })).toBeNull();
+      expect(slider).toHaveAttribute('aria-valuetext', 'Alarm wird ausgelöst...');
+      slideToTheEnd();
+      await wait(1500);
+      expect(newAlert).toHaveBeenCalledTimes(1);
+    });
+
+    it('can send the alarm again after it failed', async () => {
+      const newAlert = jest.fn<object, []>(() => {
+        throw testTrpcError('FORBIDDEN');
+      });
+      await show(() => ({ ...number, openChatAfterAlert: false }), newAlert);
+      slideToTheEnd();
+      expect(await screen.findByText('Alarm fehlgeschlagen – bitte anrufen')).toBeInTheDocument();
+      await wait(500);
+
+      newAlert.mockImplementation(() => raised);
+      slideToTheEnd();
+      expect(await screen.findByText('Alarm wurde ausgelöst')).toBeInTheDocument();
+      expect(screen.queryByText('Alarm fehlgeschlagen – bitte anrufen')).toBeNull();
+    });
+
     it('raises the alarm, calls the Einsatzzentrale and opens the chat', async () => {
       await slide(() => number);
 
