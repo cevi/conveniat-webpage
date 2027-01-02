@@ -55,7 +55,7 @@ readers comment on every box, label and arrow of it, change its texts in place, 
 A picture of a feature the app does not have yet carries the word ENTWURF across it, in red `#c8102e`
 at 13% opacity, Montserrat 800, tilted by 27 degrees: twice on a phone screen, once on an admin screen.
 No other colour, no small repeated pattern, and no sentence that says it is a draft. It is part of the
-picture, the one thing drawn into it.
+picture, the one thing drawn into it besides the pointer of a GIF.
 
 A page that names another concept page links to the topic it means, not to the top of the page, and as
 a source: `[Quelle: Konzept Ressort Sicherheit, Warnstufen](https://conveniat27.ch/konzepte/sicherheit#thema-warnstufen)`.
@@ -71,7 +71,15 @@ bare and let `:::schritte` draw the numbers, never the picture itself. A GIF car
 one action in at most ten seconds, and starts on a frame that makes sense alone. When something set in
 the admin panel shows in the app, the GIF has both side by side, the admin panel on the left and the
 app on the right, so the reader sees what the change does. Make one per task, with the few steps in
-words below it, instead of a long text or two separate screenshots. Pink stands for
+words below it, instead of a long text or two separate screenshots.
+
+Every GIF of a click flow shows the pointer, a mouse on the admin panel and a finger on the phone.
+Playwright records neither, so draw it in: visible from the first frame, moving to its target, with a
+ring on the click. When both screens are side by side, both have their own pointer, and the app
+changes because the finger taps, never by itself. After the tap the finger moves off the text it
+covers. Look at a few frames of the finished GIF before you upload it.
+
+Pink stands for
 what readers wrote, their comments, answers and ticks, and for nothing else, on the page and in the
 PDF: the white sheet is the concept, the pink notes beside it are not. What a reader wrote never goes
 into the sheet as a quote; the decision it led to does, as text of the concept. Readers change the text
