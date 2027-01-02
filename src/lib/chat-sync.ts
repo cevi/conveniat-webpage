@@ -3,11 +3,17 @@ import { CHAT_PAGE_SIZE } from '@/lib/chat-shared';
 import { chunkCourseIds } from '@/lib/course-status-chunks';
 import { writePreference } from '@/lib/preferences';
 import type { TrpcQueries } from '@/trpc/client';
+import { shouldRetryQuery } from '@/trpc/query-client';
 import { asOfflineFile } from '@/utils/offline-file';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 import { fetchSessionVerdict } from '@/utils/session-verdict';
-import { onlineManager } from '@tanstack/react-query';
 import { isTRPCClientError } from '@trpc/client';
+
+/**
+ * For every query of the download: a bad connection drops single requests, and a query fetched
+ * through the client is not tried again by itself. What it would have loaded is then missing at camp.
+ */
+const retrying = { retry: shouldRetryQuery } as const;
 
 /**
  * Prefetches all chats, chat details, and recent messages (first page) for the current user.
@@ -18,23 +24,26 @@ export const syncChatsOffline = async ({ trpc, queryClient }: TrpcQueries): Prom
     console.log('[Offline Sync] Starting offline chat sync...');
 
     // 1. Ensure the user details, contacts, and capabilities are cached
-    await queryClient.query(trpc.chat.user.queryOptions({}));
-    await queryClient.query(trpc.chat.contacts.queryOptions({})).catch(console.warn);
+    await queryClient.query(trpc.chat.user.queryOptions({}, retrying));
+    await queryClient.query(trpc.chat.contacts.queryOptions({}, retrying)).catch(console.warn);
     await queryClient
       .query(
-        trpc.chat.checkCapability.queryOptions({
-          action: CapabilityAction.Create,
-          subject: CapabilitySubject.Chat,
-        }),
+        trpc.chat.checkCapability.queryOptions(
+          {
+            action: CapabilityAction.Create,
+            subject: CapabilitySubject.Chat,
+          },
+          retrying,
+        ),
       )
       .catch(console.warn);
 
     // 2. Fetch the list of chats and cache it
-    const chats = await queryClient.query(trpc.chat.chats.queryOptions({}));
+    const chats = await queryClient.query(trpc.chat.chats.queryOptions({}, retrying));
     console.log(`[Offline Sync] Found ${chats.length} chats to sync.`);
 
     // the list leads to them, and the search finds them; their messages stay online only
-    await queryClient.query(trpc.chat.hiddenChats.queryOptions({})).catch(console.warn);
+    await queryClient.query(trpc.chat.hiddenChats.queryOptions({}, retrying)).catch(console.warn);
 
     // 3. Concurrently prefetch details and infinite message history for each chat
     const chatUrlsToCache: string[] = [];
@@ -42,14 +51,16 @@ export const syncChatsOffline = async ({ trpc, queryClient }: TrpcQueries): Prom
       chats.map(async (chat) => {
         try {
           // Prefetch individual chat details
-          await queryClient.query(trpc.chat.chatDetails.queryOptions({ chatId: chat.id }));
+          await queryClient.query(
+            trpc.chat.chatDetails.queryOptions({ chatId: chat.id }, retrying),
+          );
 
           // Prefetch first page of infinite messages matching exact hook query key signature
           await queryClient
             .infiniteQuery(
               trpc.chat.infiniteMessages.infiniteQueryOptions(
                 { chatId: chat.id, limit: CHAT_PAGE_SIZE, parentId: undefined },
-                { getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined },
+                { ...retrying, getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined },
               ),
             )
             .catch(() => {});
@@ -93,19 +104,20 @@ export const syncEmergencyOffline = async ({ trpc, queryClient }: TrpcQueries): 
     console.log('[Offline Sync] Starting offline emergency cards sync...');
 
     // 1. Fetch and cache emergency alert settings
-    // eslint-disable-next-line unicorn/no-useless-undefined
-    await queryClient.query(trpc.emergency.getAlertSettings.queryOptions(undefined));
+    await queryClient.query(trpc.emergency.getAlertSettings.queryOptions(undefined, retrying));
 
     // the numbers for the address book, which the settings show; the locale is part of their key
     await Promise.all(
       (['de', 'en', 'fr'] as const).map((locale) =>
-        queryClient.query(trpc.emergency.getEmergencyContacts.queryOptions({ locale })),
+        queryClient.query(trpc.emergency.getEmergencyContacts.queryOptions({ locale }, retrying)),
       ),
     );
 
     // 2. Fetch and cache emergency cards
 
-    const emergencyCards = await queryClient.query(trpc.emergency.getEmergencyCards.queryOptions());
+    const emergencyCards = await queryClient.query(
+      trpc.emergency.getEmergencyCards.queryOptions(undefined, retrying),
+    );
     console.log(`[Offline Sync] Found ${emergencyCards.length} emergency cards to sync.`);
 
     // 3. Pre-fetch linked images and documents for offline viewing
@@ -201,10 +213,7 @@ const syncEssentialData = async (
   isGuest: boolean,
 ): Promise<void> => {
   // `always`: a query otherwise waits for the connection to return, and the download with it
-  const essential = {
-    networkMode: 'always',
-    retry: (failures: number, error: unknown): boolean => failures < 2 && !isRefusal(error),
-  } as const;
+  const essential = { ...retrying, networkMode: 'always' } as const;
   const loaded = Promise.all(
     [
       queryClient.query(trpc.schedule.getScheduleEntries.queryOptions(undefined, essential)),
@@ -244,13 +253,19 @@ const syncEssentialData = async (
 const syncPersonalData = async ({ trpc, queryClient }: TrpcQueries): Promise<void> => {
   await Promise.all([
     safePrefetch(syncChatsOffline({ trpc, queryClient })),
-    safePrefetch(queryClient.query(trpc.schedule.reminders.getReminders.queryOptions())),
-    safePrefetch(queryClient.query(trpc.schedule.reminders.getReminderSettings.queryOptions())),
-    safePrefetch(queryClient.query(trpc.pushSwitches.getPushSwitches.queryOptions())),
-    // eslint-disable-next-line unicorn/no-useless-undefined
-    safePrefetch(queryClient.query(trpc.presence.getPresence.queryOptions(undefined))),
-    // eslint-disable-next-line unicorn/no-useless-undefined
-    safePrefetch(queryClient.query(trpc.chat.getFeatureFlags.queryOptions(undefined))),
+    safePrefetch(
+      queryClient.query(trpc.schedule.reminders.getReminders.queryOptions(undefined, retrying)),
+    ),
+    safePrefetch(
+      queryClient.query(
+        trpc.schedule.reminders.getReminderSettings.queryOptions(undefined, retrying),
+      ),
+    ),
+    safePrefetch(
+      queryClient.query(trpc.pushSwitches.getPushSwitches.queryOptions(undefined, retrying)),
+    ),
+    safePrefetch(queryClient.query(trpc.presence.getPresence.queryOptions(undefined, retrying))),
+    safePrefetch(queryClient.query(trpc.chat.getFeatureFlags.queryOptions(undefined, retrying))),
   ]);
 };
 
@@ -281,8 +296,7 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
     safePrefetch(syncEmergencyOffline({ trpc, queryClient })),
     (async (): Promise<void> => {
       const scheduleEntries = await safePrefetch(
-        // eslint-disable-next-line unicorn/no-useless-undefined
-        queryClient.query(trpc.schedule.getScheduleEntries.queryOptions(undefined)),
+        queryClient.query(trpc.schedule.getScheduleEntries.queryOptions(undefined, retrying)),
       );
       if (Array.isArray(scheduleEntries) && scheduleEntries.length > 0) {
         // when the server sent them: the blocks and the copy below are as old as the list
@@ -312,28 +326,33 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
           // the same chunks the Programm asks for, so the prefetch lands on their query keys
           for (const chunk of chunkCourseIds(courseIds)) {
             await safePrefetch(
-              queryClient.query(trpc.schedule.getCourseStatuses.queryOptions({ courseIds: chunk })),
+              queryClient.query(
+                trpc.schedule.getCourseStatuses.queryOptions({ courseIds: chunk }, retrying),
+              ),
             );
           }
         }
       }
     })(),
-    // eslint-disable-next-line unicorn/no-useless-undefined
-    safePrefetch(queryClient.query(trpc.schedule.getMyEnrollments.queryOptions(undefined))),
+    safePrefetch(
+      queryClient.query(trpc.schedule.getMyEnrollments.queryOptions(undefined, retrying)),
+    ),
     // what the Programm and a block need to look the same offline: the own Quartier for the
     // view, and whether "Für Leitende" is offered
-    // eslint-disable-next-line unicorn/no-useless-undefined
-    safePrefetch(queryClient.query(trpc.schedule.getMyQuartiere.queryOptions(undefined))),
-    // eslint-disable-next-line unicorn/no-useless-undefined
-    safePrefetch(queryClient.query(trpc.schedule.getLeaderAccess.queryOptions(undefined))),
+    safePrefetch(queryClient.query(trpc.schedule.getMyQuartiere.queryOptions(undefined, retrying))),
+    safePrefetch(
+      queryClient.query(trpc.schedule.getLeaderAccess.queryOptions(undefined, retrying)),
+    ),
 
-    // eslint-disable-next-line unicorn/no-useless-undefined
-    safePrefetch(queryClient.query(trpc.shifts.getMyShiftEnrollments.queryOptions(undefined))),
-    // eslint-disable-next-line unicorn/no-useless-undefined
-    safePrefetch(queryClient.query(trpc.shifts.getMyOrganisedShifts.queryOptions(undefined))),
+    safePrefetch(
+      queryClient.query(trpc.shifts.getMyShiftEnrollments.queryOptions(undefined, retrying)),
+    ),
+    safePrefetch(
+      queryClient.query(trpc.shifts.getMyOrganisedShifts.queryOptions(undefined, retrying)),
+    ),
     (async (): Promise<void> => {
       const shifts = await safePrefetch(
-        queryClient.query(trpc.schedule.getHelperShifts.queryOptions()),
+        queryClient.query(trpc.schedule.getHelperShifts.queryOptions(undefined, retrying)),
       );
       const shiftIds = Array.isArray(shifts)
         ? shifts.map((shift) => shift.id).filter((id) => typeof id === 'string' && id.length > 0)
@@ -352,22 +371,38 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
         for (const chunk of chunks) {
           await Promise.all(
             chunk.map((shiftId) =>
-              safePrefetch(queryClient.query(trpc.shifts.getShiftStatus.queryOptions({ shiftId }))),
+              safePrefetch(
+                queryClient.query(trpc.shifts.getShiftStatus.queryOptions({ shiftId }, retrying)),
+              ),
             ),
           );
         }
       }
     })(),
-    safePrefetch(queryClient.query(trpc.map.getMapAnnotations.queryOptions({ locale: 'de' }))),
-    safePrefetch(queryClient.query(trpc.map.getMapAnnotations.queryOptions({ locale: 'en' }))),
-    safePrefetch(queryClient.query(trpc.map.getMapAnnotations.queryOptions({ locale: 'fr' }))),
-    safePrefetch(queryClient.query(trpc.map.getAnnotations.queryOptions({ locale: 'de' }))),
-    safePrefetch(queryClient.query(trpc.map.getAnnotations.queryOptions({ locale: 'en' }))),
-    safePrefetch(queryClient.query(trpc.map.getAnnotations.queryOptions({ locale: 'fr' }))),
-    // eslint-disable-next-line unicorn/no-useless-undefined
-    safePrefetch(queryClient.query(trpc.photoContest.getContests.queryOptions(undefined))),
+    safePrefetch(
+      queryClient.query(trpc.map.getMapAnnotations.queryOptions({ locale: 'de' }, retrying)),
+    ),
+    safePrefetch(
+      queryClient.query(trpc.map.getMapAnnotations.queryOptions({ locale: 'en' }, retrying)),
+    ),
+    safePrefetch(
+      queryClient.query(trpc.map.getMapAnnotations.queryOptions({ locale: 'fr' }, retrying)),
+    ),
+    safePrefetch(
+      queryClient.query(trpc.map.getAnnotations.queryOptions({ locale: 'de' }, retrying)),
+    ),
+    safePrefetch(
+      queryClient.query(trpc.map.getAnnotations.queryOptions({ locale: 'en' }, retrying)),
+    ),
+    safePrefetch(
+      queryClient.query(trpc.map.getAnnotations.queryOptions({ locale: 'fr' }, retrying)),
+    ),
+    safePrefetch(
+      queryClient.query(trpc.photoContest.getContests.queryOptions(undefined, retrying)),
+    ),
   ]);
   await essentialData;
-  // Offline, these queries are held until the connection returns.
-  if (onlineManager.isOnline()) await isSettledWithin(otherData, OTHER_DATA_WAIT_MS);
+  // While the network does not answer, these queries are held, and they go on once it does. So the
+  // wait applies then too: a short gap must not leave data out.
+  await isSettledWithin(otherData, OTHER_DATA_WAIT_MS);
 };
