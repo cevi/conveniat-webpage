@@ -1,4 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
+import type { Document } from '@/features/payload-cms/payload-types';
 import { exec } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -8,7 +9,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import { promisify } from 'node:util';
-import type { Payload, PayloadRequest, TaskConfig } from 'payload';
+import type { Payload, TaskConfig } from 'payload';
 
 const execAsync = promisify(exec);
 
@@ -49,6 +50,10 @@ const extractFirstPage = async (
   return { buffer, size: stat.size };
 };
 
+/** How the file name of every preview of a document starts, which is what ties the two together. */
+export const previewFilenamePrefix = (documentId: string | number): string =>
+  `${documentId}-thumb-`;
+
 const uploadThumbnailToPayload = async (
   payload: Payload,
   documentId: string | number,
@@ -65,7 +70,7 @@ const uploadThumbnailToPayload = async (
     },
     file: {
       data: imageBuffer,
-      name: `${documentId}-thumb-${Math.random().toString(36).slice(2, 8)}.png`,
+      name: `${previewFilenamePrefix(documentId)}${Math.random().toString(36).slice(2, 8)}.png`,
       mimetype: 'image/png',
       size,
     },
@@ -76,23 +81,36 @@ const uploadThumbnailToPayload = async (
   }>;
 };
 
-const updateDocumentThumbnailUrl = async (
+/**
+ * Sets the preview of a document, unless its file was replaced or another run was faster since the
+ * job read it. One conditional write, so nothing can change in between, and it leaves every other
+ * field alone.
+ *
+ * @returns whether the preview was set
+ */
+const claimPreview = async (
   payload: Payload,
-  request: PayloadRequest,
-  documentId: string,
+  { id, filename }: Pick<Document, 'id' | 'filename'>,
   imageUrl: string,
-): Promise<void> => {
-  await payload.update({
+): Promise<boolean> => {
+  const updated: unknown = await payload.db.updateOne({
     collection: 'documents',
-    id: documentId,
-    req: request,
-    context: {
-      skipPdfThumbnail: true,
+    where: {
+      and: [
+        { id: { equals: id } },
+        { filename: { equals: filename } },
+        {
+          or: [
+            { pdfThumbnailUrl: { exists: false } },
+            { pdfThumbnailUrl: { equals: null } },
+            { pdfThumbnailUrl: { equals: '' } },
+          ],
+        },
+      ],
     },
-    data: {
-      pdfThumbnailUrl: imageUrl,
-    },
+    data: { pdfThumbnailUrl: imageUrl },
   });
+  return updated !== null;
 };
 
 export const generatePdfThumbnailTask: TaskConfig<{
@@ -118,8 +136,7 @@ export const generatePdfThumbnailTask: TaskConfig<{
       type: 'text',
     },
   ],
-  handler: async ({ input, req }) => {
-    const { payload } = req;
+  handler: async ({ input, req: { payload } }) => {
     const { documentId } = input;
 
     payload.logger.info(`Starting PDF thumbnail generation for document ${documentId}`);
@@ -163,7 +180,19 @@ export const generatePdfThumbnailTask: TaskConfig<{
 
         const imageUrl: string = imageDocument.sizes?.tiny?.url || imageDocument.url || '';
 
-        await updateDocumentThumbnailUrl(payload, req, documentId, imageUrl);
+        let isSet = false;
+        try {
+          isSet = await claimPreview(payload, document_, imageUrl);
+        } finally {
+          if (!isSet) await payload.delete({ collection: 'images', id: imageDocument.id });
+        }
+        if (!isSet) {
+          payload.logger.info({
+            'document.id': documentId,
+            msg: 'Discarded a PDF preview, the document changed while it was made',
+          });
+          return { output: { success: false } };
+        }
 
         payload.logger.info(`Successfully generated thumbnail for document ${documentId}`);
 

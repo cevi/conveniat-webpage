@@ -11,6 +11,11 @@ import {
   startDocumentUploadHandler,
 } from '@/features/payload-cms/payload-cms/endpoints/document-upload-endpoints';
 import {
+  deletePreviewsOfDocument,
+  dropOutdatedPreview,
+  refreshPreview,
+} from '@/features/payload-cms/payload-cms/hooks/document-preview-hooks';
+import {
   cleanUpRefusedUpload,
   explainMissingUpload,
   prepareDirectUpload,
@@ -26,26 +31,10 @@ import {
   flushPageCacheOnChange,
   flushPageCacheOnDelete,
 } from '@/features/payload-cms/payload-cms/utils/flush-page-cache-on-change';
-import type { Document } from '@/features/payload-cms/payload-types';
 import prisma from '@/lib/db/prisma';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
-import type {
-  BaseFilter,
-  CollectionAfterChangeHook,
-  CollectionConfig,
-  UploadConfig,
-} from 'payload';
-
-const schedulePdfThumbnail: CollectionAfterChangeHook<Document> = async ({ doc, req }) => {
-  if (doc.mimeType === 'application/pdf' && req.context['skipPdfThumbnail'] !== true) {
-    await req.payload.jobs.queue({
-      task: 'generatePdfThumbnail',
-      input: { documentId: String(doc.id) },
-    });
-  }
-  return doc;
-};
+import type { BaseFilter, CollectionConfig, UploadConfig } from 'payload';
 
 const isEnabledLocale = (locale: string | undefined): locale is Locale =>
   locale !== undefined && i18nConfig.locales.includes(locale);
@@ -128,10 +117,10 @@ export const DocumentsCollection: CollectionConfig = {
   ],
   hooks: {
     beforeOperation: [refuseDuplicatingLargeFile, prepareDirectUpload],
-    beforeChange: [refuseTakenFilename],
+    beforeChange: [refuseTakenFilename, dropOutdatedPreview],
     afterError: [cleanUpRefusedUpload, explainMissingUpload],
-    afterChange: [flushPageCacheOnChange, schedulePdfThumbnail],
-    afterDelete: [flushPageCacheOnDelete],
+    afterChange: [flushPageCacheOnChange, refreshPreview],
+    afterDelete: [flushPageCacheOnDelete, deletePreviewsOfDocument],
   },
 
   labels: {
@@ -200,8 +189,11 @@ export const DocumentsCollection: CollectionConfig = {
       },
     },
     {
+      // written by the generatePdfThumbnail task alone: the edit form sends hidden fields along, and
+      // one that was open while the preview changed would bring the old one back
       name: 'pdfThumbnailUrl',
       type: 'text',
+      access: { create: () => false, update: () => false },
       admin: {
         hidden: true,
       },
