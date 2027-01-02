@@ -52,6 +52,7 @@ export interface ChatRealtimeEvent {
   message?: {
     id: string;
     createdAt: Date;
+    /** Empty on `message_updated`, on which clients ask for the message again. */
     messagePayload: unknown;
     senderId: string | undefined;
     senderName?: string;
@@ -81,6 +82,27 @@ export interface ChatRealtimeEvent {
   call?: CallSignal;
 }
 
+/**
+ * What travels through `pg_notify`. An event whose message does not fit carries the message as
+ * `storedMessage`, without its payload, and every replica reads the payload from the database
+ * before it hands the event on.
+ */
+type ChatNotification = ChatRealtimeEvent & {
+  storedMessage?: Omit<NonNullable<ChatRealtimeEvent['message']>, 'messagePayload'> & {
+    messagePayload?: undefined;
+  };
+};
+
+/** The largest notification sent. Postgres refuses a payload of 8000 bytes or more. */
+const MAX_NOTIFICATION_BYTES = 7900;
+
+/** The notification of an event too large to send whole; undefined when it has no message. */
+const withoutMessagePayload = (event: ChatRealtimeEvent): ChatNotification | undefined => {
+  if (event.message === undefined) return undefined;
+  const { message, ...rest } = event;
+  return { ...rest, storedMessage: { ...message, messagePayload: undefined } };
+};
+
 /** How often the LISTEN connection is probed with a round-trip query. */
 const HEALTH_PROBE_INTERVAL_MS = 30_000;
 /** A probe that does not answer within this window counts as a dead connection. */
@@ -106,8 +128,8 @@ class ChatPubSub {
 
   /**
    * Registers a callback that fires once the LISTEN connection has been
-   * re-established after an outage. Notifications published during the outage are
-   * lost, so subscribers have to treat this as "your view may be stale".
+   * re-established after an outage, and when the message of an event could not be read.
+   * Those events are lost, so subscribers have to treat this as "your view may be stale".
    *
    * @returns an unsubscribe function
    */
@@ -125,6 +147,54 @@ class ChatPubSub {
       } catch (error) {
         logger.error('Connection-restored listener failed', { error });
       }
+    }
+  }
+
+  /** Hands an event to everybody on this replica who subscribed to its channel. */
+  private deliver(event: ChatRealtimeEvent): void {
+    const channel = event.channel ?? event.chatId;
+    recordPubSubNotification('delivered');
+    logger.debug('Notification received', {
+      'chat.event.type': event.type,
+      'chat.channel': channel,
+    });
+    this.emitter.emit(`chat:${channel}`, event);
+    this.emitter.emit('chat:all', event);
+  }
+
+  /**
+   * Delivers an event whose message payload did not fit into the notification, with the newest
+   * payload from the database: one read per replica, however many streams are open.
+   */
+  private async deliverStoredMessage({
+    storedMessage,
+    ...event
+  }: ChatNotification & Required<Pick<ChatNotification, 'storedMessage'>>): Promise<void> {
+    const attributes = { 'chat.id': event.chatId, 'message.id': storedMessage.id };
+    try {
+      const content = await prisma.messageContent.findFirst({
+        where: { messageId: storedMessage.id, message: { deletedAt: null } },
+        orderBy: { revision: 'desc' },
+        select: { payload: true },
+      });
+      if (content === null) {
+        logger.debug('Message was deleted before its event was delivered', attributes);
+        return;
+      }
+      this.deliver({
+        ...event,
+        message: {
+          ...storedMessage,
+          createdAt: new Date(storedMessage.createdAt),
+          messagePayload: content.payload,
+        },
+      });
+    } catch (error) {
+      logger.error('Failed to read the message of a notification, clients refetch instead', {
+        error,
+        ...attributes,
+      });
+      this.notifyConnectionRestored();
     }
   }
 
@@ -250,19 +320,14 @@ class ChatPubSub {
         client.on('notification', (message) => {
           if (message.channel === 'chat_events' && typeof message.payload === 'string') {
             try {
-              const event = JSON.parse(message.payload) as ChatRealtimeEvent;
+              const event = JSON.parse(message.payload) as ChatNotification;
               // Parse date correctly if present
               if (event.message && typeof event.message.createdAt === 'string') {
                 event.message.createdAt = new Date(event.message.createdAt);
               }
-              const channel = event.channel ?? event.chatId;
-              recordPubSubNotification('delivered');
-              logger.debug('Notification received', {
-                'chat.event.type': event.type,
-                'chat.channel': channel,
-              });
-              this.emitter.emit(`chat:${channel}`, event);
-              this.emitter.emit('chat:all', event);
+              const { storedMessage } = event;
+              if (storedMessage === undefined) this.deliver(event);
+              else void this.deliverStoredMessage({ ...event, storedMessage });
             } catch (error) {
               recordPubSubNotification('parse_error');
               logger.error('Failed to parse PG notification payload', { error });
@@ -344,12 +409,18 @@ class ChatPubSub {
     }
 
     const publishedEvent: ChatRealtimeEvent = { ...event, publishedAt: Date.now() };
-    const payload = JSON.stringify(publishedEvent);
-    const payloadBytes = Buffer.byteLength(payload, 'utf8');
+    let payload = JSON.stringify(publishedEvent);
+    let payloadBytes = Buffer.byteLength(payload, 'utf8');
     const channel = publishedEvent.channel ?? publishedEvent.chatId;
 
-    // Safety check for pg_notify payload size (Postgres limit is 8000 bytes)
-    if (payloadBytes > 7900) {
+    if (payloadBytes > MAX_NOTIFICATION_BYTES) {
+      const notification = withoutMessagePayload(publishedEvent);
+      if (notification !== undefined) {
+        payload = JSON.stringify(notification);
+        payloadBytes = Buffer.byteLength(payload, 'utf8');
+      }
+    }
+    if (payloadBytes > MAX_NOTIFICATION_BYTES) {
       recordPubSubPublish('oversized');
       logger.warn('Notification payload exceeds the pg_notify limit, event not published', {
         'chat.event.type': publishedEvent.type,

@@ -228,7 +228,7 @@ const reviseAnnouncementMessage = async (
       message: {
         id: chatMessage.uuid,
         createdAt: new Date(),
-        messagePayload: localizedPayload,
+        messagePayload: {},
         senderId: senderUuid,
         status: MessageEventType.STORED,
         type: MessageType.TEXT_MSG,
