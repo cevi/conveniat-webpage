@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.88.1](https://github.com/cevi/conveniat-webpage/compare/v1.88.0...v1.88.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **chat:** a live reply counts once in its thread ([2c60fea](https://github.com/cevi/conveniat-webpage/commit/2c60feafd8a0cd41935ba93d5040ac727738001d))
+* **chat:** closing an alert twice leaves one line, and a failed change leaves none ([bc5959a](https://github.com/cevi/conveniat-webpage/commit/bc5959a5c5eedc04ed9b75c92e9178a5aec4b0e7))
+* **chat:** scrolling back no longer skips messages ([ce65dc7](https://github.com/cevi/conveniat-webpage/commit/ce65dc749e0d4e41a937536b0f4ce24f038ea091))
+* **concepts:** comments on earlier pictures stay inside the page ([4cea3d0](https://github.com/cevi/conveniat-webpage/commit/4cea3d0f88c9e705580317e63f94ebac005ef6e5))
+* **emergency:** the alarm slider stands on an opaque bar ([7a8c7b1](https://github.com/cevi/conveniat-webpage/commit/7a8c7b1f8c0bfb92ba9f345c981695da2ae35797))
+* **footer:** tab labels stay on one line on the phone ([148dc51](https://github.com/cevi/conveniat-webpage/commit/148dc51e0ce98700db8940fe4ea0221cc0ecbec0))
+* **header:** stop the menu icon touching the page title ([b80f3aa](https://github.com/cevi/conveniat-webpage/commit/b80f3aa60a551f86b855a384ed988ebafe4ad922))
+
+
+### Performance
+
+* **chat:** a reaction no longer reloads every open chat ([561b0b2](https://github.com/cevi/conveniat-webpage/commit/561b0b266706f98414e20dfb20cef604fd89c8dc))
+
 ## [1.88.0](https://github.com/cevi/conveniat-webpage/compare/v1.87.0...v1.88.0) (2027-01-02)
 
 
