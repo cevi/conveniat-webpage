@@ -46,6 +46,10 @@ export const listAlertChats = alertReaderProcedure
 
     if (input?.search) {
       const search = input.search;
+      // What somebody typed, the answer to an alert question, and a system message in each language.
+      // The questions and the final response read the same in every alert, so a word of theirs
+      // would find all of them.
+      const searchedFields = ['text', 'selectedOption', 'de', 'en', 'fr'];
       filters.push({
         OR: [
           { name: { contains: search, mode: 'insensitive' } },
@@ -62,26 +66,12 @@ export const listAlertChats = alertReaderProcedure
           {
             messages: {
               some: {
+                deletedAt: null,
                 contentVersions: {
                   some: {
-                    payload: {
-                      path: ['en'],
-                      string_contains: search,
-                    },
-                  },
-                },
-              },
-            },
-          },
-          {
-            messages: {
-              some: {
-                contentVersions: {
-                  some: {
-                    payload: {
-                      path: ['de'],
-                      string_contains: search,
-                    },
+                    OR: searchedFields.map((field) => ({
+                      payload: { path: [field], string_contains: search, mode: 'insensitive' },
+                    })),
                   },
                 },
               },
