@@ -315,7 +315,10 @@ export const FormBlock: React.FC<
       >
         {/* ... existing error and preview logic ... */}
         {status === 'error' && (
-          <div className="mb-4 rounded border border-red-400 bg-red-100 p-4 text-red-700">
+          <div
+            role="alert"
+            className="mb-4 rounded border border-red-400 bg-red-100 p-4 text-red-700"
+          >
             {errorMessage}
           </div>
         )}
