@@ -51,8 +51,13 @@ const NavLinkContent: React.FC<{
       <span
         className={cn(
           'mt-1 max-w-full px-1 text-center text-xs font-semibold hyphens-auto text-gray-400',
+          // on the phone the label stays on one line, so the icon of a tab with a long name does
+          // not jump out of the row: a long name from the CMS truncates instead of running over
+          // its neighbour. The rail (xl up) breaks it with hyphens as before. The selected tab
+          // keeps the same weight, the colour and the background mark it.
+          'max-xl:truncate',
           {
-            'text-conveniat-green font-bold': isHighlighted,
+            'text-conveniat-green': isHighlighted,
             'text-cevi-red': color === 'red',
           },
         )}
