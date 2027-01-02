@@ -1,5 +1,14 @@
 /** What an entry is about, the first filter of the page. */
-export const AUDIT_AREAS = ['access', 'billing', 'content', 'chat', 'mcp', 'log', 'login'] as const;
+export const AUDIT_AREAS = [
+  'access',
+  'billing',
+  'content',
+  'chat',
+  'people',
+  'mcp',
+  'log',
+  'login',
+] as const;
 export type AuditArea = (typeof AUDIT_AREAS)[number];
 
 export const AUDIT_ACTIONS = [
@@ -40,8 +49,8 @@ export const AUDIT_ACTIONS = [
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /**
- * How the person came in: `admin` is Payload, the admin panel and its REST API, `app` one of our own
- * routes, `login` a login itself, or Cevi.DB changing somebody's
+ * How the person came in: `admin` is Payload, the admin panel and its REST API, `app` a procedure
+ * of the app or one of our own routes, `login` a login itself, or Cevi.DB changing somebody's
  * groups at their login.
  */
 export type AuditChannel = 'admin' | 'app' | 'mcp' | 'login';
@@ -80,9 +89,9 @@ export interface AuditDetails {
   to?: string;
   /** a save: the names of the changed fields; a list: the fields it was filtered by */
   fields?: string[];
-  /** how many documents a list or an export held, or how many people a page showed */
+  /** how many documents a list or an export held, or how many people a page or a procedure showed */
   count?: number;
-  /** the documents of a list or of a bulk deletion, the people a page showed; at most 1000 */
+  /** the documents of a list or of a bulk deletion, the people a page or a procedure showed; at most 1000 */
   ids?: string[];
   /** how many documents matched the filter of a list, beyond the page it showed */
   total?: number;

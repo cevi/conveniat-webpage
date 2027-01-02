@@ -59,10 +59,18 @@ once an hour per person, a list on every request with how many it showed, how ma
 and the pages of an export of the import-export plugin as `exported`. Their files are recorded
 when they are served, and a 401 or 403 of Payload on them is an entry with the outcome `denied`.
 
-`collection-personal-data.test.ts` fails for a collection nobody decided on. Form files served by
-`/api/form-file` are recorded there. A page of the admin panel that shows people outside Payload's
-collections, like `/admin/sessions` and `/admin/blocked-people`, calls `recordPeopleShown` with
-their ids. Refusals are counted per person
+The procedures of the app that show people other than the caller are in
+`PERSONAL_DATA_PROCEDURES` of `src/trpc/middleware/audit-personal-data.ts`, with the paths of the
+answer where the ids of the people are. Each answer is an entry with those ids, except the same
+answer to the same person within the hour, which shows nobody new; a `FORBIDDEN` or `UNAUTHORIZED`
+of one of them is a refusal. A new procedure that shows people goes in there, and names the
+Postgres models it reads them from. `PRISMA_MODEL_PERSONAL_DATA` says of every model whether it
+holds personal data and how its reads are accounted for, and `personal-data-coverage.test.ts`
+fails for a model nobody decided on, and for an `audited` model no procedure names, like
+`collection-personal-data.test.ts` for a collection. `admin.getAlertReporter` writes its own entry, which says whether the emergency number was
+shown. Form files served by `/api/form-file` are recorded there. A page of the admin panel that
+shows people outside Payload's collections, like `/admin/sessions` and `/admin/blocked-people`,
+calls `recordPeopleShown` with their ids, and its model is `admin-page`. Refusals are counted per person
 or address and place in Redis, and within an hour only the first, the tenth, the hundredth and so
 on are written, each with the count, so a scanner cannot fill the table.
 
@@ -96,8 +104,9 @@ Find the attacker's entries by person or time on the page, or in Loki: datasourc
 `client_address`. The filter "ID" finds a person both as the target of an entry and among the ids
 of a list. The export as CSV holds the ids of every entry; the people an attacker saw are the union
 of the target ids and the `ids` of their `opened`, `listed` and `exported` entries, and `count`
-says when a list held more than the 1000 ids it names. An id of `admin/blocked-people` is a Cevi.DB
-id, an id of `collections/<slug>` a document of that collection, every other id a user. A trace id leads to the request in Tempo, which keeps a quarter of them for seven days, and
+says when a list held more than the 1000 ids it names. An id of `app/wristband.getHofWristbandList`
+is a bill participant, an id of `admin/blocked-people` a Cevi.DB id, an id of `collections/<slug>`
+a document of that collection, every other id a user. A trace id leads to the request in Tempo, which keeps a quarter of them for seven days, and
 the time and address to the access log of Traefik.
 
 ### Protecting the audit log

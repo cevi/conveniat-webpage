@@ -102,6 +102,7 @@ export const areaLabels: Record<AuditArea, StaticTranslationString> = {
   billing: { de: 'Rechnungen', en: 'Billing', fr: 'Facturation' },
   content: { de: 'Inhalte', en: 'Content', fr: 'Contenus' },
   chat: { de: 'Chats', en: 'Chats', fr: 'Chats' },
+  people: { de: 'Personen in der App', en: 'People in the app', fr: 'Personnes dans l’app' },
   mcp: { de: 'MCP', en: 'MCP', fr: 'MCP' },
   log: { de: 'Protokoll', en: 'Audit log', fr: 'Journal' },
   login: { de: 'Anmeldungen', en: 'Logins', fr: 'Connexions' },
