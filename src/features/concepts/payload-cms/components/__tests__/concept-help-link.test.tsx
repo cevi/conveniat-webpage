@@ -104,6 +104,12 @@ describe('the button to the topic that explains an admin page', () => {
     expect(header).toContain('href="/konzepte/story#thema-schreiben"');
   });
 
+  it('explains the access overview to a full admin', async () => {
+    addPage('zugriffsrechte', [{ key: 'uebersicht', markdown: '## Zugriff\n\nSo geht es.' }]);
+    const header = await showHeader('access-overview');
+    expect(header).toContain('href="/konzepte/zugriffsrechte#thema-uebersicht"');
+  });
+
   it('speaks the language of the admin panel', async () => {
     addPage('sicherheit', [CARDS]);
     const header = await showHeader('collections/emergency-cards', { language: 'fr' });
