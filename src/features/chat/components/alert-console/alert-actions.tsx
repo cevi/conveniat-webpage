@@ -11,7 +11,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { buttonVariants } from '@/components/ui/buttons/button';
+import { Button, buttonVariants } from '@/components/ui/buttons/button';
 import { ListRow } from '@/components/ui/list-row';
 import { toast } from '@/components/ui/toast';
 import { AddMemberSheet } from '@/features/chat/components/alert-console/add-member-sheet';
@@ -291,9 +291,32 @@ export const AlertMoreActions: React.FC<AlertActionProperties & { className?: st
   );
 };
 
+/** Reopens a closed alert after the question, from the notice that stands for its composer. */
+export const ReopenAlertButton: React.FC<AlertActionProperties> = (properties) => {
+  const { name, isClosed, locale } = properties;
+  const status = useStatusChange(properties);
+  return (
+    <>
+      <Button variant="outlined" size="touch" className="w-full" onClick={status.ask}>
+        <LockOpen aria-hidden="true" />
+        {texts.reopen[locale]}
+      </Button>
+      <StatusDialog
+        open={status.isAsking}
+        onOpenChange={status.setAsking}
+        isClosed={isClosed}
+        name={name}
+        onConfirm={status.confirm}
+        locale={locale}
+      />
+    </>
+  );
+};
+
 /**
  * The row under the map strip: calling as the one primary action for the Einsatzzentrale, the way
- * there on a phone, and closing on a desktop. Readers get the way there alone.
+ * there on a phone, and closing on a desktop; a closed alert is reopened where its composer was.
+ * Readers get the way there alone.
  */
 export const AlertActionBar: React.FC<AlertActionProperties> = (properties) => {
   const { chatId, name, location, isClosed, canHandle, locale } = properties;
@@ -304,13 +327,16 @@ export const AlertActionBar: React.FC<AlertActionProperties> = (properties) => {
   // nothing to show here, as closing sits in the ⋯
   const hasCall = canHandle && (reporter === undefined || typeof reporter.phoneNumber === 'string');
   const showsOnPhone = hasCall || location !== undefined;
+  const showsOnDesktop = !canHandle || hasCall || !isClosed;
 
   const buttonClassName = 'min-w-0 flex-1';
   return (
     <div
       className={cn('border-line gap-2 border-b bg-white px-4 py-3', {
         flex: showsOnPhone,
-        'hidden xl:flex': !showsOnPhone,
+        hidden: !showsOnPhone,
+        'xl:flex': showsOnDesktop,
+        'xl:hidden': !showsOnDesktop,
       })}
     >
       {canHandle && (
@@ -327,7 +353,7 @@ export const AlertActionBar: React.FC<AlertActionProperties> = (properties) => {
           {texts.navigate[locale]}
         </Link>
       )}
-      {canHandle && (
+      {canHandle && !isClosed && (
         <button
           type="button"
           onClick={status.ask}
@@ -337,8 +363,8 @@ export const AlertActionBar: React.FC<AlertActionProperties> = (properties) => {
             'hidden xl:inline-flex',
           )}
         >
-          {isClosed ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}
-          {(isClosed ? texts.reopen : texts.close)[locale]}
+          <Lock aria-hidden="true" />
+          {texts.close[locale]}
         </button>
       )}
       <StatusDialog

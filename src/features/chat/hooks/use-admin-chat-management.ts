@@ -188,7 +188,11 @@ export const useAdminChatManagement = ({
           }
           return {
             ...old,
-            messages: [...old.messages, optimisticMessage],
+            // a resent message may be listed already, when only its response got lost
+            messages: [
+              ...old.messages.filter((message) => message.id !== optimisticMessage.id),
+              optimisticMessage,
+            ],
           };
         });
 
@@ -201,6 +205,9 @@ export const useAdminChatManagement = ({
             context.previousMessages,
           );
         }
+        // It may be stored although its response got lost, or the alert was closed meanwhile.
+        void queryClient.invalidateQueries(trpc.admin.getChatMessages.queryFilter({ chatId }));
+        void queryClient.invalidateQueries(trpc.admin.listAlertChats.pathFilter());
       },
       onSuccess: (createdMessage, { chatId, content, type, image }, context) => {
         queryClient.setQueryData(trpc.admin.getChatMessages.queryKey({ chatId }), (old) => {
@@ -269,6 +276,10 @@ export const useAdminChatManagement = ({
   // tell the admin's own sends (no tone) apart from messages the same user
   // account sent elsewhere, e.g. from the app on another device (tone).
   const recentLocalMessageIdsReference = useRef<Set<string>>(new Set());
+
+  // The last message of each chat that came back as failed. Its text returns to the field, and
+  // sent again it keeps its id, so the server recognises one it stored already.
+  const failedSendsReference = useRef(new Map<string, { content: string; messageId: string }>());
 
   const handleRealtimeMessage = useCallback(
     (event: MessageEvent): void => {
@@ -382,18 +393,26 @@ export const useAdminChatManagement = ({
       image?: ChatImageDetails,
     ): Promise<void> => {
       if (!selectedChatId) return;
-      const messageId = generateMessageId();
+      const failedSend = failedSendsReference.current.get(selectedChatId);
+      const messageId =
+        failedSend?.content === content ? failedSend.messageId : generateMessageId();
+      failedSendsReference.current.delete(selectedChatId);
       if (recentLocalMessageIdsReference.current.size > 100) {
         recentLocalMessageIdsReference.current.clear();
       }
       recentLocalMessageIdsReference.current.add(messageId);
-      await sendMessageMutation.mutateAsync({
-        chatId: selectedChatId,
-        content,
-        type,
-        image,
-        uuid: messageId,
-      });
+      try {
+        await sendMessageMutation.mutateAsync({
+          chatId: selectedChatId,
+          content,
+          type: type === MessageType.IMAGE_MSG ? type : MessageType.TEXT_MSG,
+          image,
+          uuid: messageId,
+        });
+      } catch (error) {
+        failedSendsReference.current.set(selectedChatId, { content, messageId });
+        throw error;
+      }
     },
     closeChat: async (): Promise<void> => {
       if (!selectedChatId) return;

@@ -4,10 +4,10 @@ import { Button } from '@/components/ui/buttons/button';
 import { formFieldClassName } from '@/components/ui/field';
 import { useAutoResizeTextarea } from '@/features/chat/components/chat-view/chat-text-area-input/hooks/use-auto-resize-textarea';
 import { useImageUpload } from '@/features/chat/hooks/use-image-upload';
-import { CHAT_MESSAGE_MAX_LENGTH } from '@/features/chat/limits';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { chatErrorTexts } from '@/lib/chat-error-texts';
 import type { ChatImageDetails } from '@/lib/chat-images';
+import { CHAT_MESSAGE_MAX_LENGTH } from '@/lib/chat-message-limits';
 import type { MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -70,14 +70,21 @@ const readOnlyText: StaticTranslationString = {
   fr: 'Tu lis. Seule l’Einsatzzentrale répond, appelle et clôt.',
 };
 
-/** Why nobody writes here: a neutral notice with an icon, in the place of the composer. */
-export const AlertComposerNotice: React.FC<{ icon: LucideIcon; text: string }> = ({
-  icon: Icon,
-  text,
-}) => (
-  <div className="bg-quiet flex items-center gap-3 rounded-[14px] px-4 py-3 text-sm text-balance text-green-700">
-    <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-    <span className="min-w-0 flex-1">{text}</span>
+/**
+ * Why nobody writes here: a neutral notice with an icon, in the place of the composer. `action` is
+ * the way out of it, under the text.
+ */
+export const AlertComposerNotice: React.FC<{
+  icon: LucideIcon;
+  text: string;
+  action?: React.ReactNode;
+}> = ({ icon: Icon, text, action }) => (
+  <div className="bg-quiet flex flex-col gap-3 rounded-[14px] p-3">
+    <div className="flex items-center gap-3 px-1 text-sm text-balance text-green-700">
+      <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">{text}</span>
+    </div>
+    {action}
   </div>
 );
 
@@ -117,6 +124,8 @@ interface AlertInputProperties {
   sending: boolean;
   /** the alert is closed, so nobody writes in it until it is reopened */
   locked: boolean;
+  /** the button that reopens it, for the notice in the place of the field */
+  reopenAction: React.ReactNode;
   locale: Locale;
 }
 
@@ -131,6 +140,7 @@ export const AlertInput: React.FC<AlertInputProperties> = ({
   onSendMessage,
   sending,
   locked,
+  reopenAction,
   locale,
 }) => {
   const trpc = useTRPC();
@@ -154,7 +164,11 @@ export const AlertInput: React.FC<AlertInputProperties> = ({
     },
   });
 
-  if (locked) return <AlertComposerNotice icon={Lock} text={lockedText[locale]} />;
+  if (locked) {
+    // what failed before the alert was closed says nothing once it is open again
+    if (error !== undefined) setError(undefined);
+    return <AlertComposerNotice icon={Lock} text={lockedText[locale]} action={reopenAction} />;
+  }
 
   const isTooLong = text.length > CHAT_MESSAGE_MAX_LENGTH;
   const canSend = isOnline && !sending && !isUploading && text.trim() !== '';
