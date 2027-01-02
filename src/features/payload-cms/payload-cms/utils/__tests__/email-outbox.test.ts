@@ -37,12 +37,14 @@ jest.mock('@/features/payload-cms/payload-cms/utils/send-tracked-email', () => (
 import {
   countQueuedAhead,
   createFormEmailRecord,
+  deliverFormEmails,
   discardQueuedEmailsFor,
   drainEmailOutbox,
   queueBackgroundEmail,
   sendEmailByHand,
   sendFormEmail,
 } from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import { backgroundWorkDone } from '@/lib/background-work';
 import type { Payload } from 'payload';
 
 type Row = Record<string, unknown> & { id: string };
@@ -55,16 +57,21 @@ interface Rule {
   greater_than?: string;
 }
 
-const matches = (row: Row, where: { and: Record<string, Rule>[] }): boolean =>
-  where.and.every((condition) =>
-    Object.entries(condition).every(([field, rule]) => {
+type Condition = Record<string, Rule> | { or: Condition[] };
+
+const matches = (row: Row, where: { and: Condition[] }): boolean =>
+  where.and.every((condition) => {
+    if (Array.isArray(condition['or'])) {
+      return condition['or'].some((either) => matches(row, { and: [either] }));
+    }
+    return Object.entries(condition as Record<string, Rule>).every(([field, rule]) => {
       if (rule.less_than !== undefined) return String(row[field]) < rule.less_than;
       if (rule.greater_than !== undefined) return String(row[field]) > rule.greater_than;
       if (rule.exists !== undefined) return (row[field] !== undefined) === rule.exists;
       if (rule.not_equals !== undefined) return row[field] !== rule.not_equals;
       return row[field] === rule.equals;
-    }),
-  );
+    });
+  });
 
 /** The `outgoing-emails` collection, reduced to the queries the outbox makes. */
 const payloadDouble = (rows: Row[] = []): { payload: Payload; rows: Row[] } => {
@@ -75,29 +82,29 @@ const payloadDouble = (rows: Row[] = []): { payload: Payload; rows: Row[] } => {
       rows.push(row);
       return Promise.resolve(row);
     },
-    update: ({
-      id,
-      where,
-      data,
-    }: {
-      id?: string;
-      where?: { and: Record<string, Rule>[] };
-      data: Record<string, unknown>;
-    }) => {
-      if (where !== undefined) {
-        const matching = rows.filter((row) => matches(row, where));
-        for (const row of matching) Object.assign(row, data);
-        return Promise.resolve({ docs: matching, errors: [] });
-      }
+    db: {
+      // finds and writes in one step, and answers null when nothing matched
+      updateOne: ({
+        where,
+        data,
+      }: {
+        where: { and: Condition[] };
+        data: Record<string, unknown>;
+      }) => {
+        const row = rows.find((candidate) => matches(candidate, where));
+        return Promise.resolve(row === undefined ? null : Object.assign(row, data));
+      },
+    },
+    update: ({ id, data }: { id: string; data: Record<string, unknown> }) => {
       const row = rows.find((candidate) => candidate.id === id);
       Object.assign(row ?? {}, data);
       return Promise.resolve(row);
     },
     findByID: ({ id }: { id: string }) =>
       Promise.resolve(rows.find((candidate) => candidate.id === id)),
-    find: ({ where, limit }: { where: { and: Record<string, Rule>[] }; limit: number }) =>
+    find: ({ where, limit }: { where: { and: Condition[] }; limit: number }) =>
       Promise.resolve({ docs: rows.filter((row) => matches(row, where)).slice(0, limit) }),
-    count: ({ where }: { where: { and: Record<string, Rule>[] } }) =>
+    count: ({ where }: { where: { and: Condition[] } }) =>
       Promise.resolve({ totalDocs: rows.filter((row) => matches(row, where)).length }),
   } as unknown as Payload;
   return { payload, rows };
@@ -408,6 +415,28 @@ describe('drainEmailOutbox', () => {
     }
   });
 
+  it('leaves a form mail alone that was recorded as sent since the queue looked for it', async () => {
+    const { payload, rows } = payloadDouble([
+      queuedRow('late', {
+        deliveryStatus: 'pending',
+        formSubmission: 's1',
+        queuedHeaders: {},
+        updatedAt: minutesAgo(45),
+      }),
+    ]);
+    const find = payload.find.bind(payload);
+    jest.spyOn(payload, 'find').mockImplementationOnce(async (options) => {
+      const found = await find(options);
+      Object.assign(rows[0] ?? {}, { deliveryStatus: 'success' });
+      return found;
+    });
+
+    await drainEmailOutbox(payload, 10);
+
+    expect(rows[0]?.['deliveryStatus']).toBe('success');
+    expect(mockSendTrackedEmail).not.toHaveBeenCalled();
+  });
+
   it('does nothing while the other replica is draining', async () => {
     const { payload, rows } = payloadDouble([queuedRow('a')]);
     mockRedis.set.mockResolvedValue(null);
@@ -432,7 +461,7 @@ describe('sendFormEmail', () => {
   };
 
   it('sends the mail right away', async () => {
-    const { payload } = payloadDouble([queuedRow('mail-1', { deliveryStatus: 'pending' })]);
+    const { payload } = payloadDouble([queuedRow('mail-1')]);
 
     const result = await sendFormEmail(payload, confirmation, 'submission-1', 'mail-1');
 
@@ -454,7 +483,7 @@ describe('sendFormEmail', () => {
         subject: 'Bestätigung',
         html: '<p>Danke</p>',
         formSubmission: 'submission-1',
-        deliveryStatus: 'pending',
+        deliveryStatus: 'queued',
         queuedHeaders: { replyTo: 'kernteam@example.com' },
         queuedAttachments: [expect.objectContaining({ filename: 'plan.pdf' })],
       }),
@@ -464,7 +493,7 @@ describe('sendFormEmail', () => {
   });
 
   it('reports a mail as sent when its set-aside attachments could not be released', async () => {
-    const { payload } = payloadDouble([queuedRow('mail-1', { deliveryStatus: 'pending' })]);
+    const { payload } = payloadDouble([queuedRow('mail-1')]);
     jest.spyOn(payload, 'findByID').mockRejectedValue(new Error('database is down'));
 
     const result = await sendFormEmail(payload, confirmation, 'submission-1', 'mail-1');
@@ -499,8 +528,8 @@ describe('sendFormEmail', () => {
     expect(rows[0]?.['queuedAttachments']).toHaveLength(1);
   });
 
-  it('leaves a mail the queue already took back to the queue', async () => {
-    const { payload } = payloadDouble([queuedRow('mail-1', { formSubmission: 'submission-1' })]);
+  it('leaves a mail the queue is already sending to the queue', async () => {
+    const { payload } = payloadDouble([queuedRow('mail-1', { deliveryStatus: 'pending' })]);
 
     const result = await sendFormEmail(payload, confirmation, 'submission-1', 'mail-1');
 
@@ -545,6 +574,61 @@ describe('sendFormEmail', () => {
     });
     expect(s3Calls('put')).toEqual([expect.stringMatching(/\/plan\.pdf$/)]);
     expect(mockRedis.set).toHaveBeenCalledWith('email:outbox-hold', '1', 'PX', expect.any(Number));
+  });
+});
+
+describe('deliverFormEmails', () => {
+  const mails = ['a@example.com', 'b@example.com'].map((to) => ({ to, subject: 'Danke' }));
+
+  it('answers once the mails are stored, and a shutdown waits until they have left', async () => {
+    const { payload, rows } = payloadDouble();
+    let finishSend: (() => void) | undefined;
+    mockSendTrackedEmail.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSend = (): void => resolve({ success: true, outgoingEmailId: 'mail-1' });
+        }),
+    );
+
+    await deliverFormEmails(payload, mails, 'submission-1');
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // the second one is still in the queue, which sends it should this process stop now
+    expect(rows.map((row) => row['deliveryStatus'])).toEqual(['pending', 'queued']);
+
+    let isDone = false;
+    const done = backgroundWorkDone().then(() => {
+      isDone = true;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(isDone).toBe(false);
+
+    finishSend?.();
+    await done;
+    expect(mockSendTrackedEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends each mail once when the queue runs at the same time', async () => {
+    const { payload } = payloadDouble();
+
+    await deliverFormEmails(payload, mails, 'submission-1');
+    await Promise.all([drainEmailOutbox(payload, 50), backgroundWorkDone()]);
+
+    const sentTo = (mockSendTrackedEmail.mock.calls as [unknown, { to: string }][]).map(
+      ([, email]) => email.to,
+    );
+    expect(sentTo.toSorted()).toEqual(['a@example.com', 'b@example.com']);
+  });
+
+  it('still sends a mail that could not be stored, and the ones after a failed send', async () => {
+    const { payload } = payloadDouble();
+    jest.spyOn(payload, 'create').mockRejectedValueOnce(new Error('database is down'));
+    mockSendTrackedEmail.mockRejectedValueOnce(new Error('database is down'));
+
+    await deliverFormEmails(payload, mails, 'submission-1');
+    await backgroundWorkDone();
+
+    expect(mockSendTrackedEmail).toHaveBeenCalledTimes(2);
   });
 });
 

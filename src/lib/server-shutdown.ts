@@ -1,3 +1,4 @@
+import { backgroundWorkDone } from '@/lib/background-work';
 import { drainSseStreams } from '@/lib/chat-sse-streams';
 import { createLogger } from '@/utils/server-logger';
 import { Server } from 'node:http';
@@ -5,9 +6,9 @@ import { Server } from 'node:http';
 const logger = createLogger('server-shutdown');
 
 /**
- * How long after the signal the requests still in flight may hold the flush. A large download on
- * a slow phone runs for minutes, and the container is killed 30 s after the signal
- * (`stop_grace_period`), so the rest of that time is kept for the flush.
+ * How long after the signal the requests still in flight, and the work they left running, may
+ * hold the flush. A large download on a slow phone runs for minutes, and the container is killed
+ * 30 s after the signal (`stop_grace_period`), so the rest of that time is kept for the flush.
  */
 const REQUESTS_DEADLINE_MS = 20_000;
 
@@ -109,22 +110,31 @@ const closeAppServer = (): ClosedServer | undefined => {
   return { inFlightDone };
 };
 
-/** Waits for the requests still in flight, but not longer than `ms`. */
-const waitForRequests = async ({ inFlightDone }: ClosedServer, ms: number): Promise<void> => {
+/**
+ * Waits for the requests still in flight and then for the work they left running, like the mails
+ * of a form that has answered, but not longer than `ms`.
+ */
+const waitForWork = async (closedServer: ClosedServer | undefined, ms: number): Promise<void> => {
+  const workDone = async (): Promise<void> => {
+    await closedServer?.inFlightDone;
+    await backgroundWorkDone();
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<void>((resolve): void => {
     timer = setTimeout((): void => {
-      logger.warn('Requests still in flight at the shutdown deadline, flushing without them');
+      logger.warn(
+        'Requests or background work still running at the shutdown deadline, flushing without them',
+      );
       resolve();
     }, ms);
   });
-  await Promise.race([inFlightDone, deadline]);
+  await Promise.race([workDone(), deadline]);
   clearTimeout(timer);
 };
 
 /**
  * Performs a graceful shutdown: stop accepting connections, drain the chat SSE
- * streams over a jittered window, wait for the requests still in flight until
+ * streams over a jittered window, wait for the requests and the background work until
  * {@link REQUESTS_DEADLINE_MS}, then flush the telemetry and - when this process owns the exit - exit.
  *
  * The drain comes before the flush so everything the drain records, the closes of
@@ -152,9 +162,10 @@ export const handleShutdown = async ({ flushTelemetry }: ShutdownDependencies): 
   }
 
   // The drain closed the streams, but requests that were still running when the
-  // listener closed finish on their own; their logs should reach the collector.
-  if (closedServer !== undefined) {
-    await waitForRequests(closedServer, REQUESTS_DEADLINE_MS - (Date.now() - startedAt));
+  // listener closed finish on their own, and so do the mails of the forms they answered;
+  // their logs should reach the collector.
+  if (exitOwned) {
+    await waitForWork(closedServer, REQUESTS_DEADLINE_MS - (Date.now() - startedAt));
   }
 
   try {

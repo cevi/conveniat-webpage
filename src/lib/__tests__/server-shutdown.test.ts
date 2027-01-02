@@ -1,3 +1,4 @@
+import { trackBackgroundWork } from '@/lib/background-work';
 import { drainSseStreams } from '@/lib/chat-sse-streams';
 import { handleShutdown, registerGracefulShutdown } from '@/lib/server-shutdown';
 import http from 'node:http';
@@ -237,6 +238,27 @@ describe('server-shutdown', () => {
       // request it never answered; what matters is that the shutdown held the
       // flush and the exit until the connection was really gone.
       expect(flushTelemetry).toHaveBeenCalledTimes(1);
+      expect(exit).toHaveBeenCalledWith(143);
+    });
+
+    it('waits for work that runs on after its request was answered', async () => {
+      let finishWork: (() => void) | undefined;
+      trackBackgroundWork(
+        new Promise<void>((resolve): void => {
+          finishWork = resolve;
+        }),
+      );
+      const exit = captureExit();
+      const flushTelemetry = jest.fn((): Promise<void> => Promise.resolve());
+      mockDrain.mockImplementation((): Promise<void> => Promise.resolve());
+
+      const shutdown = handleShutdown({ flushTelemetry });
+      await settle();
+      expect(flushTelemetry).not.toHaveBeenCalled();
+      expect(exit).not.toHaveBeenCalled();
+
+      finishWork?.();
+      await shutdown;
       expect(exit).toHaveBeenCalledWith(143);
     });
 

@@ -44,6 +44,7 @@ const mockPayload = {
   find: jest.fn(() => Promise.resolve({ docs: [] })),
   update: jest.fn(() => Promise.resolve({})),
   create: jest.fn(() => Promise.resolve({ id: 'mail-1' })),
+  db: { updateOne: jest.fn(() => Promise.resolve({ id: 'mail-1' })) },
   logger: { debug: jest.fn(), error: jest.fn() },
 };
 jest.mock('payload', () => ({ getPayload: (): Promise<unknown> => Promise.resolve(mockPayload) }));

@@ -1,13 +1,9 @@
-import {
-  createFormEmailRecord,
-  sendFormEmail,
-} from '@/features/payload-cms/payload-cms/utils/email-outbox';
+import { deliverFormEmails } from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import { EMAIL_SENDER_ADDRESS } from '@/features/payload-cms/payload-cms/utils/email-sender';
 import {
   escapeHTML,
   type CustomAutoLinkNode,
 } from '@/features/payload-cms/payload-cms/utils/html-utils';
-import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import { phoneLinkHTMLConverters } from '@/features/payload-cms/payload-cms/utils/phone-link-html-converter';
 import { FORM_FILE_BUCKET_NAME, s3Client } from '@/lib/s3';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
@@ -224,7 +220,7 @@ export const sendApprovalEmail: CollectionAfterChangeHook = async ({
     }
   }
 
-  // Build and send each approval email
+  const formattedEmails: FormattedEmail[] = [];
   for (const emailConfig of approvalEmails as Array<{
     emailTo?: string;
     cc?: string;
@@ -303,7 +299,7 @@ export const sendApprovalEmail: CollectionAfterChangeHook = async ({
     html = html.replaceAll('{{*}}', () => wildcardHtmlText);
     html = html.replaceAll('{{*:table}}', () => wildcardHtmlTable);
 
-    const formattedEmail = {
+    formattedEmails.push({
       to: emailTo,
       from: emailFrom ?? EMAIL_SENDER_ADDRESS,
       subject,
@@ -314,31 +310,8 @@ export const sendApprovalEmail: CollectionAfterChangeHook = async ({
       ...(emailConfig.attachFiles === true && submissionAttachments.length > 0
         ? { attachments: submissionAttachments }
         : {}),
-    } as FormattedEmail;
-
-    let outgoingEmailId: string | undefined;
-    try {
-      outgoingEmailId = await createFormEmailRecord(req.payload, formattedEmail, formSubmissionId);
-    } catch (createError) {
-      req.payload.logger.error({
-        'form_submission.id': formSubmissionId,
-        err: mailErrorForLog(createError),
-        msg: 'sendApprovalEmail: Failed to create outgoing-emails document',
-      });
-    }
-
-    // Send tracked email asynchronously in background so approval response returns immediately
-    void (async (): Promise<void> => {
-      try {
-        await sendFormEmail(req.payload, formattedEmail, formSubmissionId, outgoingEmailId);
-      } catch (sendError) {
-        req.payload.logger.error({
-          'outgoing_email.id': outgoingEmailId,
-          'form_submission.id': formSubmissionId,
-          err: mailErrorForLog(sendError),
-          msg: 'sendApprovalEmail: Failed to send approval email',
-        });
-      }
-    })();
+    } as FormattedEmail);
   }
+
+  await deliverFormEmails(req.payload, formattedEmails, formSubmissionId);
 };

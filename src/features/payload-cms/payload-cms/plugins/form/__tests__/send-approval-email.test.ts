@@ -10,10 +10,9 @@ jest.mock('@payloadcms/richtext-lexical/html', () => ({
   defaultHTMLConverters: {},
   convertLexicalToHTML: (): string => '',
 }));
-const mockSendFormEmail = jest.fn();
+const mockDeliverFormEmails = jest.fn();
 jest.mock('@/features/payload-cms/payload-cms/utils/email-outbox', () => ({
-  createFormEmailRecord: (): Promise<string> => Promise.resolve('approval-mail'),
-  sendFormEmail: (...args: unknown[]): unknown => mockSendFormEmail(...args),
+  deliverFormEmails: (...args: unknown[]): unknown => mockDeliverFormEmails(...args),
 }));
 
 import { sendApprovalEmail } from '@/features/payload-cms/payload-cms/plugins/form/hooks/send-approval-email';
@@ -36,18 +35,22 @@ const save = async (approved: boolean, wasApproved: boolean): Promise<void> => {
 
 describe('the mail a submission triggers when it is approved', () => {
   beforeEach(() => {
-    mockSendFormEmail.mockReset().mockResolvedValue({ success: true });
+    mockDeliverFormEmails.mockReset().mockResolvedValue({});
   });
 
   it('goes out although the submission already had a confirmation mail', async () => {
     await save(true, false);
 
-    expect(mockSendFormEmail).toHaveBeenCalledTimes(1);
+    expect(mockDeliverFormEmails).toHaveBeenCalledWith(
+      expect.anything(),
+      [expect.objectContaining({ to: 'uster@example.com' })],
+      'submission-1',
+    );
   });
 
   it('does not go out again when an approved submission is saved', async () => {
     await save(true, true);
 
-    expect(mockSendFormEmail).not.toHaveBeenCalled();
+    expect(mockDeliverFormEmails).not.toHaveBeenCalled();
   });
 });
