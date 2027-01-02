@@ -17,8 +17,11 @@ const WAIT_LIMIT_MS = 60_000;
  * without having logged in.
  */
 export const useLogin = (): {
-  /** Starts the login, see `handleLogin`; without `onFailed` a toast says that it failed. */
-  login: (callbackUrl?: string, onFailed?: () => void) => void;
+  /**
+   * Starts the login, see `handleLogin` for its `options`; without `onFailed` a toast says that it
+   * failed.
+   */
+  login: (callbackUrl?: string, onFailed?: () => void, options?: { adminMode?: boolean }) => void;
   /** From the tap until the browser leaves the page. */
   isConnecting: boolean;
 } => {
@@ -31,13 +34,18 @@ export const useLogin = (): {
     setIsConnecting(false);
   }, []);
 
-  const login = (callbackUrl?: string, onFailed?: () => void): void => {
+  const login = (
+    callbackUrl?: string,
+    onFailed?: () => void,
+    options?: { adminMode?: boolean },
+  ): void => {
     if (isConnecting) return;
-    const isStarting = handleLogin(callbackUrl, () => {
+    const onUnreachable = (): void => {
       stopWaiting();
-      if (onFailed === undefined) showLoginFailed(() => login(callbackUrl));
+      if (onFailed === undefined) showLoginFailed(() => login(callbackUrl, undefined, options));
       else onFailed();
-    });
+    };
+    const isStarting = handleLogin(callbackUrl, onUnreachable, options);
     // another button of the page is already on its way to Cevi.DB
     if (!isStarting) return;
     setIsConnecting(true);

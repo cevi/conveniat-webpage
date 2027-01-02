@@ -97,8 +97,8 @@ export function getCleanAppPath(pathname: string): string {
 }
 
 /**
- * Helper: consistently strips the _rsc hash to ensure cache hits.
- * Matches the logic used in caching.ts 'cacheKeyWillBeUsed'.
+ * The address the offline download stores the payload of a page under: `_rsc` without a value. Such
+ * a payload holds the whole page, so it fits a request with any hash, see `hasNeededSegments`.
  */
 function getNormalizedRscUrl(url: string): string {
   const urlObject = new URL(url);

@@ -3,6 +3,7 @@ import type {
   AlertSetting,
   AppFeatureFlag,
   AppLandingPage,
+  AppMenu,
   DonationBarometer,
   Footer,
   Header,
@@ -244,12 +245,12 @@ export const getAppFeatureFlagsCached = cache(async (): Promise<AppFeatureFlags>
 /**
  * Fetches the App Landing Page global, cached across requests.
  *
- * Returns the dashboard title, optional welcome content blocks, the
- * showActionCards toggle and the default tiles of the Schnellzugriff.
+ * Returns the dashboard title, optional welcome content blocks, the showNow and
+ * showActionCards toggles and the default tiles of the Schnellzugriff.
  */
 type AppLandingPageContent = Pick<
   AppLandingPage,
-  'title' | 'pageContent' | 'showActionCards' | 'defaultQuickAccessTiles'
+  'title' | 'pageContent' | 'showNow' | 'showActionCards' | 'defaultQuickAccessTiles'
 >;
 
 const queryAppLandingPage = async (
@@ -266,6 +267,7 @@ const queryAppLandingPage = async (
       select: {
         title: true,
         pageContent: true,
+        showNow: true,
         showActionCards: true,
         defaultQuickAccessTiles: true,
       },
@@ -305,6 +307,33 @@ export const getAppLandingPageCached = cache(
     return await readAppLandingPage(locale);
   },
 );
+
+/**
+ * Fetches the groups of the app's menu, cached across requests. A text the editors left out in a
+ * language is the German one.
+ */
+const readAppMenu = async (locale: Locale): Promise<Pick<AppMenu, 'groups'>> => {
+  'use cache';
+  cacheLife('hours');
+  cacheTag('payload', 'app-menu', 'global:app-menu');
+
+  return await withSpan('getAppMenuCached', async () => {
+    const payload = await getPayload({ config });
+    return await payload.findGlobal({
+      slug: 'app-menu',
+      locale,
+      fallbackLocale: LOCALE.DE,
+      select: { groups: true },
+    });
+  });
+};
+
+export const getAppMenuCached = cache(async (locale: Locale): Promise<Pick<AppMenu, 'groups'>> => {
+  if (isBuildPhase()) {
+    return {};
+  }
+  return await readAppMenu(locale);
+});
 
 /**
  * Fetches the Donation Barometer global, cached across requests.

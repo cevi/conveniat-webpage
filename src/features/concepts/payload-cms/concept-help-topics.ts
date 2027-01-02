@@ -5,6 +5,7 @@ import type { CollectionSlug, GlobalSlug } from 'payload';
 type AdminPage =
   | `collections/${CollectionSlug}`
   | `globals/${GlobalSlug}`
+  | 'access-overview'
   | 'forum-protocol'
   | 'material-setup'
   | 'schicht-kontingente'
@@ -25,6 +26,7 @@ const WRITING_THE_STORY: ConceptHelpTopic[] = [{ page: 'story', topic: 'schreibe
 const CONCEPT_HELP_TOPICS: Partial<Record<AdminPage, ConceptHelpTopic[]>> = {
   'collections/emergency-cards': [{ page: 'sicherheit', topic: 'anleitung' }],
   'globals/alert_settings': [{ page: 'sicherheit', topic: 'fragen-anpassen' }],
+  'access-overview': [{ page: 'zugriffsrechte', topic: 'uebersicht' }],
   'globals/app-feature-flags': [{ page: 'feature-flags', topic: 'uebersicht' }],
   'collections/piket-schedules': [
     { page: 'lvz', topic: 'piket' },

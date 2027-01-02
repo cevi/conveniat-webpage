@@ -7,28 +7,38 @@ import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type React from 'react';
 
-const searchButtonText: StaticTranslationString = {
+export const searchButtonText: StaticTranslationString = {
   de: 'Suchen',
   en: 'Search',
   fr: 'Chercher',
+};
+
+/** Opens the search page with the results for a text, and closes the menu around the field. */
+export const useMenuSearch = (
+  locale: Locale,
+  actionURL: string,
+): ((searchInput: string) => void) => {
+  const router = useRouter();
+  const close = useClose();
+
+  return (searchInput) => {
+    if (searchInput === '') return;
+    router.push(`${localizedPagePath(locale, actionURL.replace(/^\//, ''))}?q=${searchInput}`);
+    router.refresh();
+    close(); // close nav
+  };
 };
 
 export const SearchComponent: React.FC<{ locale: Locale; actionURL: string }> = ({
   locale,
   actionURL,
 }) => {
-  const router = useRouter();
-  const close = useClose();
+  const search = useMenuSearch(locale, actionURL);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const searchData = new FormData(event.currentTarget);
-    const searchInput = searchData.get('searchInput') as string;
-    if (searchInput !== '') {
-      router.push(`${localizedPagePath(locale, actionURL.replace(/^\//, ''))}?q=${searchInput}`);
-      router.refresh();
-      close(); // close nav
-    }
+    search(searchData.get('searchInput') as string);
   };
 
   return (

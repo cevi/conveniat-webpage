@@ -190,6 +190,17 @@ describe('hofDashboardRouter', () => {
     await expect(regionManager.getHofOverview()).resolves.toMatchObject({ hoefe: [] });
   });
 
+  it('tells an admin without the admin login that it is missing, and nobody else', async () => {
+    const admin = callerAs({ uuid: 'admin-1', group_ids: [], member_group_ids: [541] });
+    await expect(admin.getHofOverview()).resolves.toMatchObject({
+      isReviewer: false,
+      needsAdminMode: true,
+      hoefe: [],
+    });
+    expect(mockOverview).not.toHaveBeenCalled();
+    await expect(hofNordAdmin.getHofOverview()).resolves.toMatchObject({ needsAdminMode: false });
+  });
+
   it('lets a reviewer open any Hof, as a reviewer', async () => {
     await reviewer.getHofDashboard({ hofId: 'hof-sued' });
     expect(mockData).toHaveBeenCalledWith('hof-sued', 'de', true);
@@ -299,6 +310,7 @@ describe('hofDashboardRouter', () => {
   it("gives a Hof's own people the tabs but no overview of the Höfe", async () => {
     await expect(hofNordAdmin.getHofOverview()).resolves.toEqual({
       isReviewer: false,
+      needsAdminMode: false,
       areas: DEFAULT_HOF_DASHBOARD_AREAS,
       hoefe: [],
     });

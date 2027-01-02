@@ -196,7 +196,11 @@ export const OnboardingProcessContent: React.FC = () => {
         </OnboardingLayout>
       </div>
 
-      <OnboardingProgress currentStep={onboardingStep} onStepClick={setOnboardingStep} />
+      <OnboardingProgress
+        locale={locale}
+        currentStep={onboardingStep}
+        onStepClick={setOnboardingStep}
+      />
     </div>
   );
 };

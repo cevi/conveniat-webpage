@@ -2,6 +2,7 @@
 
 import { ForumComposer } from '@/features/chat/components/forum/forum-composer';
 import { ProblemReportForm } from '@/features/chat/components/forum/problem-report-form';
+import { useIsHydrated } from '@/hooks/use-is-hydrated';
 import { PICKED_PARAMETER } from '@/lib/problem-report-texts';
 import { usePathname, useSearchParams } from 'next/navigation';
 import type React from 'react';
@@ -61,7 +62,16 @@ const useWriting = (): {
  */
 export const NewForumPost: React.FC = () => {
   const { id, parameters, startOver } = useWriting();
+  // the draft is on the device alone: the form that hydrates is the server's empty one, and a new
+  // one with the draft takes its place
+  const isHydrated = useIsHydrated();
   const isReport = parameters.get('report') === '1' && parameters.get('private') !== '1';
   const Form = isReport ? ProblemReportForm : ForumComposer;
-  return <Form key={id} parameters={parameters} onSent={startOver} />;
+  return (
+    <Form
+      key={`${id}-${isHydrated ? 'ready' : 'hydrating'}`}
+      parameters={parameters}
+      onStartOver={startOver}
+    />
+  );
 };

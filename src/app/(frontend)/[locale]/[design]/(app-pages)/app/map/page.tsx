@@ -1,15 +1,10 @@
 import { SetHeaderActions } from '@/components/header/header-actions';
 import { CampMapComponent } from '@/features/map/components/camp-map-component';
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { ForceDynamicOnBuild } from '@/utils/is-pre-rendering';
 import type { Metadata } from 'next';
 import type React from 'react';
-
-const tabTitle: StaticTranslationString = {
-  en: 'Camp Map',
-  de: 'Lagerplatz-Karte',
-  fr: 'Carte du camp',
-};
 
 const description: StaticTranslationString = {
   en: 'Interactive map of the Cevi camp',
@@ -28,7 +23,7 @@ export const generateMetadata = async ({
   const { locale } = await params;
 
   return {
-    title: `${tabTitle[locale]}`,
+    title: APP_SCREEN_NAMES.map[locale],
     description: `${description[locale]} conveniat27`,
   };
 };

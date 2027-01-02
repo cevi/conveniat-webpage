@@ -71,7 +71,7 @@ const DashboardPreview: React.FC<{
           {pageContent.length > 0 && (
             <PageSectionsConverter locale={locale} blocks={pageContent} renderInPreviewMode />
           )}
-          <DashboardNow locale={locale} />
+          {landingPage.showNow !== false && <DashboardNow locale={locale} />}
         </DashboardLanding>
       </DashboardContentErrorBoundary>
     </article>

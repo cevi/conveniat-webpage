@@ -187,7 +187,7 @@ describe('PushNotificationSettings in the native app', () => {
 
     fireEvent.click(screen.getByRole('switch'));
 
-    expect(handleLogin).toHaveBeenCalledWith(undefined, expect.any(Function));
+    expect(handleLogin).toHaveBeenCalledWith(undefined, expect.any(Function), undefined);
   });
 
   it('asks the app for the status again every time it is shown', async () => {

@@ -17,6 +17,21 @@ export const text = {
     en: "You have no access to a Hof dashboard. It opens for a Hof's AVP, an address manager of its group in Cevi.DB. If you have several Cevi.DB accounts, sign out and back in with the right one.",
     fr: "Tu n'as accès à aucun tableau de bord de Hof. Il s'ouvre pour l'AVP d'un Hof, qui gère les adresses de son groupe dans la Cevi.DB. Si tu as plusieurs comptes Cevi.DB, déconnecte-toi et reconnecte-toi avec le bon.",
   },
+  adminModeNeeded: {
+    de: 'Das Hof-Dashboard öffnet sich für dich nur mit dem Admin-Login. Danach siehst du jeden Hof.',
+    en: 'The Hof dashboard opens for you with the admin login only. You then see every Hof.',
+    fr: "Le tableau de bord des Höfe ne s'ouvre pour toi qu'avec la connexion admin. Tu vois ensuite chaque Hof.",
+  },
+  adminModeInBrowser: {
+    de: 'Der Admin-Login geht nur im Browser. Öffne das Hof-Dashboard dort.',
+    en: 'The admin login works in the browser only. Open the Hof dashboard there.',
+    fr: 'La connexion admin ne fonctionne que dans le navigateur. Ouvre le tableau de bord là-bas.',
+  },
+  openInBrowser: {
+    de: 'Im Browser öffnen',
+    en: 'Open in the browser',
+    fr: 'Ouvrir dans le navigateur',
+  },
   loadError: {
     de: 'Das Dashboard konnte nicht geladen werden.',
     en: 'The dashboard could not be loaded.',

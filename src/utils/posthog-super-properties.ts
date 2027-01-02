@@ -76,7 +76,7 @@ export const registerPostHogSuperProperties = (client: PostHog): (() => void) =>
         is_native_app: isNative,
         // `src/build.ts` is generated at build time. `$app_version` is the property
         // PostHog's error tracking uses for "which release introduced this", and
-        // `web_commit_hash` matches the `commitHash` on the server-side OTEL logs,
+        // `web_commit_hash` matches `vcs.ref.head.revision` on the server-side OTEL logs,
         // so an issue can be lined up against a deploy.
         $app_version: build.version,
         web_commit_hash: build.git.hash,

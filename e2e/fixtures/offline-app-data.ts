@@ -126,6 +126,7 @@ const chatDetails = {
 /** Answers of every procedure the pages under test ask for; an empty list for the rest. */
 const answers: Record<string, unknown> = {
   'appContent.getDashboardConfig': {
+    showNow: true,
     showActionCards: false,
     defaultQuickAccess: [],
     featureFlags: {

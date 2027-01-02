@@ -5,7 +5,7 @@ import type React from 'react';
 const pulse = 'animate-pulse bg-quiet';
 
 /** A section label while it loads, in the height of the label it stands for. */
-const LabelSkeleton: React.FC<{ width: string }> = ({ width }) => (
+export const LabelSkeleton: React.FC<{ width: string }> = ({ width }) => (
   <div className="flex h-4 items-center">
     <div className={cn('h-3 rounded', width, pulse)} />
   </div>
@@ -32,15 +32,18 @@ export const JetztSkeleton: React.FC = () => (
       <div className="mt-1 flex h-[25px] items-center">
         <div className={cn('h-5 w-40 rounded', pulse)} />
       </div>
-      <div className="mt-1.5 flex h-[18px] items-center">
+      <div className="mt-1.5 flex h-[19.5px] items-center">
         <div className={cn('h-3.5 w-44 rounded', pulse)} />
       </div>
     </Card>
     <Card divided>
       {['w-20', 'w-28'].map((width) => (
-        <div key={width} className="flex min-h-[52px] items-center gap-3 px-4 py-2.5">
-          <div className={cn('h-4 w-12 rounded', pulse)} />
-          <div className={cn('h-4 rounded', width, pulse)} />
+        // the line between the rows is on top of the 52px, as in the list
+        <div key={width}>
+          <div className="flex min-h-[52px] items-center gap-3 px-4 py-2.5">
+            <div className={cn('h-4 w-12 rounded', pulse)} />
+            <div className={cn('h-4 rounded', width, pulse)} />
+          </div>
         </div>
       ))}
     </Card>

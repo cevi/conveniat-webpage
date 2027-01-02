@@ -3,6 +3,7 @@ import {
   shouldHideInAdminPanel,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { AdminPanelDashboardGroups } from '@/features/payload-cms/payload-cms/admin-panel-dashboard-groups';
+import { appIconOptions } from '@/features/payload-cms/payload-cms/shared-fields/app-icon-options';
 import { LinkField } from '@/features/payload-cms/payload-cms/shared-fields/link-field';
 import { flushPageCacheOnChangeGlobal } from '@/features/payload-cms/payload-cms/utils/flush-page-cache-on-change';
 import { asLocalizedGlobal } from '@/features/payload-cms/payload-cms/utils/localized-global';
@@ -14,105 +15,6 @@ import {
 import type { GlobalConfig } from 'payload';
 
 const validateFooterSponsorItem = createSponsorItemValidation('logo');
-
-const appNavBarIconOptions = [
-  {
-    label: {
-      en: 'Chats (MessageSquare)',
-      de: 'Chats (MessageSquare)',
-      fr: 'Chats (MessageSquare)',
-    },
-    value: 'MessageSquare',
-  },
-  {
-    label: { en: 'Emergency (Siren)', de: 'Notfall (Siren)', fr: 'Urgence (Siren)' },
-    value: 'Siren',
-  },
-  {
-    label: { en: 'Home (House)', de: 'Home (House)', fr: 'Accueil (House)' },
-    value: 'House',
-  },
-  {
-    label: { en: 'Map (MapIcon)', de: 'Karte (MapIcon)', fr: 'Carte (MapIcon)' },
-    value: 'MapIcon',
-  },
-  {
-    label: { en: 'Program (Calendar)', de: 'Programm (Calendar)', fr: 'Programme (Calendar)' },
-    value: 'Calendar',
-  },
-  {
-    label: { en: 'Users / Group', de: 'Personen / Gruppe', fr: 'Utilisateurs / Groupe' },
-    value: 'Users',
-  },
-  {
-    label: { en: 'Settings', de: 'Einstellungen', fr: 'Paramètres' },
-    value: 'Settings',
-  },
-  {
-    label: { en: 'Info', de: 'Information', fr: 'Information' },
-    value: 'Info',
-  },
-  {
-    label: { en: 'Bell / Notifications', de: 'Glocke / Mitteilungen', fr: 'Notifications' },
-    value: 'Bell',
-  },
-  {
-    label: { en: 'Compass', de: 'Kompass', fr: 'Boussole' },
-    value: 'Compass',
-  },
-  {
-    label: { en: 'Map Pin', de: 'Kartenstecknadel', fr: 'Repère' },
-    value: 'MapPin',
-  },
-  {
-    label: { en: 'Tent', de: 'Zelt', fr: 'Tente' },
-    value: 'Tent',
-  },
-  {
-    label: { en: 'Utensils / Food', de: 'Essen / Verpflegung', fr: 'Nourriture' },
-    value: 'Utensils',
-  },
-  {
-    label: { en: 'Flag', de: 'Flagge', fr: 'Drapeau' },
-    value: 'Flag',
-  },
-  {
-    label: { en: 'Help', de: 'Hilfe', fr: 'Aide' },
-    value: 'HelpCircle',
-  },
-  {
-    label: { en: 'Phone / Contact', de: 'Telefon / Kontakt', fr: 'Contact' },
-    value: 'Phone',
-  },
-  {
-    label: { en: 'Shield / Safety', de: 'Sonderdienst / Schutz', fr: 'Sécurité' },
-    value: 'Shield',
-  },
-  {
-    label: { en: 'Check / Tasks', de: 'Aufgaben', fr: 'Tâches' },
-    value: 'CheckSquare',
-  },
-  {
-    label: { en: 'List', de: 'Liste', fr: 'Liste' },
-    value: 'List',
-  },
-  {
-    label: { en: 'Medical', de: 'Sanität / Medizin', fr: 'Médical' },
-    value: 'BriefcaseMedical',
-  },
-  {
-    label: { en: 'Radio / News', de: 'Funk / News', fr: 'Radio' },
-    value: 'Radio',
-  },
-  {
-    label: { en: 'Sparkles', de: 'Highlights', fr: 'Points forts' },
-    value: 'Sparkles',
-  },
-  {
-    label: { en: 'Heart / Favorites', de: 'Favoriten', fr: 'Favoris' },
-    value: 'Heart',
-  },
-];
 
 export const FooterGlobal: GlobalConfig = asLocalizedGlobal({
   slug: 'footer',
@@ -136,7 +38,7 @@ export const FooterGlobal: GlobalConfig = asLocalizedGlobal({
       },
       admin: {
         description: {
-          en: 'Menu items displayed in the app bottom navigation bar. If empty, the default menu items (Chats, Emergency, Home, Map, Program) are used.',
+          en: 'Menu items displayed in the app bottom navigation bar. If empty, the default menu items (Chats, Emergency, Home, Map, Programme) are used.',
           de: 'Menüeinträge für die untere Navigationsleiste der App. Wenn leer, werden die Standard-Menüeinträge (Chats, Notfall, Home, Karte, Programm) verwendet.',
           fr: 'Éléments de menu affichés dans la barre de navigation inférieure. Si vide, les éléments par défaut sont utilisés.',
         },
@@ -156,7 +58,7 @@ export const FooterGlobal: GlobalConfig = asLocalizedGlobal({
           type: 'select',
           required: true,
           defaultValue: 'House',
-          options: appNavBarIconOptions,
+          options: appIconOptions,
           admin: {
             components: {
               Field: '@/features/payload-cms/payload-cms/components/fields/icon-select-field',

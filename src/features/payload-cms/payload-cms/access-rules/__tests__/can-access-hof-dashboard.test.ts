@@ -83,6 +83,19 @@ describe('mayOpenHof', () => {
     await expect(mayOpenHof(request, 'hof-nord')).resolves.toBe(false);
   });
 
+  it('opens the own Hof without admin mode when its group also holds a right that needs it', async () => {
+    const request = requestFor([]);
+    Object.assign(request.user as object, { member_groups: [administrator(990_002)] });
+    await expect(mayOpenHof(request, 'hof-sued')).resolves.toBe(true);
+    await expect(mayOpenHof(request, 'hof-nord')).resolves.toBe(false);
+  });
+
+  it('refuses an admin without admin mode, whose groups still name the role', async () => {
+    const request = requestFor([]);
+    Object.assign(request.user as object, { member_groups: [{ id: 541, role_class: 'admin' }] });
+    await expect(mayOpenHof(request, 'hof-nord')).resolves.toBe(false);
+  });
+
   it('refuses a member of the Hof group without the administrator role', async () => {
     await expect(
       mayOpenHof(

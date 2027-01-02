@@ -7,6 +7,7 @@ import { FetchSpanNameProcessor } from '@/lib/fetch-span-name-processor';
 import { registerGcMetrics } from '@/lib/gc-metrics';
 import { HealthCheckSampler } from '@/lib/health-check-sampler';
 import { createPrismaInstrumentation } from '@/lib/prisma-instrumentation';
+import { releaseAttributes } from '@/lib/release-attributes';
 import { replicaAttributes } from '@/lib/replica-attributes';
 import { RequestSpanProcessor } from '@/lib/request-span';
 import { registerRuntimeMemoryMetrics } from '@/lib/runtime-memory-metrics';
@@ -307,9 +308,7 @@ export const sdk = new NodeSDK({
     // Distinguishes conveniat27 production from development, which otherwise
     // report an identical service name into the same shared backend.
     'deployment.environment.name': DEPLOYMENT_ENVIRONMENT,
-    version: build.version,
-    commitHash: build.git.hash,
-    branch: build.git.branch,
+    ...releaseAttributes(build),
     // eslint-disable-next-line n/no-process-env
     ...replicaAttributes(process.env),
   }),

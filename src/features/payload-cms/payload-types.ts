@@ -231,6 +231,7 @@ export interface Config {
     SEO: SEO;
     'donation-barometer': DonationBarometer;
     'app-landing-page': AppLandingPage;
+    'app-menu': AppMenu;
     'image-submission': ImageSubmission;
     'forum-intro': ForumIntro;
     alert_settings: AlertSetting;
@@ -252,6 +253,7 @@ export interface Config {
     SEO: SEOSelect<false> | SEOSelect<true>;
     'donation-barometer': DonationBarometerSelect<false> | DonationBarometerSelect<true>;
     'app-landing-page': AppLandingPageSelect<false> | AppLandingPageSelect<true>;
+    'app-menu': AppMenuSelect<false> | AppMenuSelect<true>;
     'image-submission': ImageSubmissionSelect<false> | ImageSubmissionSelect<true>;
     'forum-intro': ForumIntroSelect<false> | ForumIntroSelect<true>;
     alert_settings: AlertSettingsSelect<false> | AlertSettingsSelect<true>;
@@ -10471,7 +10473,7 @@ export interface Footer {
   _locale: string;
   _disable_unpublishing?: boolean | null;
   /**
-   * Menu items displayed in the app bottom navigation bar. If empty, the default menu items (Chats, Emergency, Home, Map, Program) are used.
+   * Menu items displayed in the app bottom navigation bar. If empty, the default menu items (Chats, Emergency, Home, Map, Programme) are used.
    */
   appNavBarMenu?:
     | {
@@ -10668,7 +10670,7 @@ export interface DonationBarometer {
   createdAt?: string | null;
 }
 /**
- * Configure the app dashboard landing page: title, welcome content, and the action cards with their default selection.
+ * Configure the app dashboard landing page: title, welcome content, the section "Now", and the action cards with their default selection.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "app-landing-page".
@@ -10878,6 +10880,10 @@ export interface AppLandingPage {
       )[]
     | null;
   /**
+   * When enabled, Home shows what is running now and what comes next. Before the first day of the programme it shows when the programme starts.
+   */
+  showNow?: boolean | null;
+  /**
    * When enabled, the action cards (quick links to app features) are shown on the dashboard.
    */
   showActionCards?: boolean | null;
@@ -10902,6 +10908,117 @@ export interface AppLandingPage {
       )[]
     | null;
   _status?: ('draft' | 'published') | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * The groups of the menu in the app and what is in them, in the same order for every language. The language and the search always stand at the top. Saved changes are live at once.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "app-menu".
+ */
+export interface AppMenu {
+  id: string;
+  /**
+   * Drag groups and entries to sort them. A group without an entry the reader may see is left out. Without any group, the app shows its default menu.
+   */
+  groups?:
+    | {
+        heading: 'camp' | 'exchange' | 'help' | 'team' | 'custom' | 'none';
+        /**
+         * French and English fall back to German.
+         */
+        title?: string | null;
+        entries?:
+          | {
+              /**
+               * Whoever cannot use an entry does not see it: only those with the role see the Einsatzzentrale, for example.
+               */
+              entry:
+                | 'schedule'
+                | 'map'
+                | 'helperShifts'
+                | 'story'
+                | 'challenges'
+                | 'chat'
+                | 'forum'
+                | 'upload'
+                | 'photoContest'
+                | 'emergency'
+                | 'material'
+                | 'einsatzzentrale'
+                | 'wristbands'
+                | 'settings'
+                | 'webContent'
+                | 'link';
+              /**
+               * Empty: the usual text of the entry, translated. French and English fall back to German.
+               */
+              label?: string | null;
+              icon?:
+                | (
+                    | 'MessageSquare'
+                    | 'Siren'
+                    | 'House'
+                    | 'MapIcon'
+                    | 'Calendar'
+                    | 'Users'
+                    | 'Settings'
+                    | 'Info'
+                    | 'Bell'
+                    | 'Compass'
+                    | 'MapPin'
+                    | 'Tent'
+                    | 'Utensils'
+                    | 'Flag'
+                    | 'HelpCircle'
+                    | 'Phone'
+                    | 'Shield'
+                    | 'CheckSquare'
+                    | 'List'
+                    | 'BriefcaseMedical'
+                    | 'Radio'
+                    | 'Sparkles'
+                    | 'Heart'
+                  )
+                | null;
+              linkField?: {
+                type?: ('reference' | 'custom' | 'email') | null;
+                reference?:
+                  | ({
+                      relationTo: 'generic-page';
+                      value: string | GenericPage;
+                    } | null)
+                  | ({
+                      relationTo: 'images';
+                      value: string | Image;
+                    } | null)
+                  | ({
+                      relationTo: 'documents';
+                      value: string | Document;
+                    } | null)
+                  | ({
+                      relationTo: 'camp-map-annotations';
+                      value: string | CampMapAnnotation;
+                    } | null)
+                  | ({
+                      relationTo: 'camp-schedule-entry';
+                      value: string | CampScheduleEntry;
+                    } | null);
+                /**
+                 * Optional fragment / anchor (e.g. "projektleitung" for accordion block)
+                 */
+                fragment?: string | null;
+                url?: string | null;
+                email?: string | null;
+                openInNewTab?: boolean | null;
+              };
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -11943,9 +12060,44 @@ export interface AppLandingPageSelect<T extends boolean = true> {
         featuredSection?: T | FeaturedSectionBlockSelect<T>;
         tabsBlock?: T | TabsBlockSelect<T>;
       };
+  showNow?: T;
   showActionCards?: T;
   defaultQuickAccessTiles?: T;
   _status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "app-menu_select".
+ */
+export interface AppMenuSelect<T extends boolean = true> {
+  groups?:
+    | T
+    | {
+        heading?: T;
+        title?: T;
+        entries?:
+          | T
+          | {
+              entry?: T;
+              label?: T;
+              icon?: T;
+              linkField?:
+                | T
+                | {
+                    type?: T;
+                    reference?: T;
+                    fragment?: T;
+                    url?: T;
+                    email?: T;
+                    openInNewTab?: T;
+                  };
+              id?: T;
+            };
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

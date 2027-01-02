@@ -57,3 +57,26 @@ test('a page that needs a login answers 401 and asks to log in', async ({ page }
   expect(response?.status()).toBe(401);
   await expect(page.getByRole('button', { name: 'Anmelden mit Cevi.DB' })).toBeVisible();
 });
+
+/**
+ * An address below `/app/` that no page matches shows the 404 page of the app, with the tab bar
+ * and the way back to Home. The status depends on the design too: each one has its own shell.
+ */
+for (const appMode of ['true', 'false']) {
+  test(`an unknown app address answers 404 with x-app-mode ${appMode}`, async ({ request }) => {
+    for (const path of ['/app/does-not-exist', '/fr/app/does-not-exist', '/app/map/a/b']) {
+      const response = await request.get(path, { headers: { 'x-app-mode': appMode } });
+
+      expect(response.status(), path).toBe(404);
+    }
+  });
+}
+
+test('an unknown app address leads back to Home', async ({ page }) => {
+  await page.setExtraHTTPHeaders({ 'x-app-mode': 'true' });
+  await page.goto('/fr/app/does-not-exist');
+
+  await expect(page.getByText('Page introuvable')).toBeVisible();
+  await page.getByRole('link', { name: "Aller à l'accueil" }).click();
+  await expect(page).toHaveURL(/\/app\/dashboard$/);
+});

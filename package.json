@@ -25,7 +25,7 @@
     "dev-next": "pnpm run build:map-worker && pnpm run build:heic-decoder && cross-env NODE_OPTIONS=--no-deprecation next dev",
     "devsafe": "rm -rf .next/* && pnpm run build:map-worker && pnpm run build:heic-decoder && cross-env NODE_OPTIONS=--no-deprecation next dev",
     "generate:importmap": "cross-env NODE_OPTIONS=--no-deprecation payload generate:importmap",
-    "generate:types": "cross-env NODE_OPTIONS=--no-deprecation payload generate:types",
+    "generate:types": "cross-env NODE_OPTIONS=--no-deprecation NEXT_PUBLIC_ENABLED_LOCALES= payload generate:types",
     "lint": "eslint -c eslint.config.mjs --fix --fix-type problem,suggestion,layout --quiet --cache .",
     "lint:changed": "bash src/scripts/lint-changed.sh",
     "lint:check": "eslint -c eslint.config.mjs .",

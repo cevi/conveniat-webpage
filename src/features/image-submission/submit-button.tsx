@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/buttons/button';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import type { StaticTranslationString } from '@/types/types';
 import { i18nConfig, type Locale } from '@/types/types';
 import { LoaderCircle } from 'lucide-react';
@@ -13,16 +14,10 @@ interface SubmitButtonProperties {
   isLoading?: boolean;
 }
 
-const uploadButton: StaticTranslationString = {
-  en: 'Upload Images',
-  de: 'Bilder hochladen',
-  fr: 'Télécharger les images',
-};
-
 const uploadingText: StaticTranslationString = {
   en: 'Uploading …',
   de: 'Wird hochgeladen …',
-  fr: 'Téléchargement …',
+  fr: 'Envoi …',
 };
 
 export const SubmitButton: React.FC<SubmitButtonProperties> = ({
@@ -46,7 +41,7 @@ export const SubmitButton: React.FC<SubmitButtonProperties> = ({
           {uploadingText[locale]}
         </>
       ) : (
-        `${uploadButton[locale]} (${fileCount})`
+        `${APP_SCREEN_NAMES['upload-images'][locale]} (${fileCount})`
       )}
     </Button>
   );

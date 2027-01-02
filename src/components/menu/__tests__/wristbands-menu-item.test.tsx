@@ -22,7 +22,7 @@ jest.mock(
 /** renders the item with the server answering `access` for the user's wristbands */
 const renderItem = (access: unknown, enabled = true): TestTrpc => {
   const testTrpc = createTestTrpc({ 'wristband.getWristbandAccess': () => access });
-  render(<WristbandsMenuItem variant="drawer" locale="de" enabled={enabled} />, {
+  render(<WristbandsMenuItem variant="drawer" text="Armbänder" enabled={enabled} />, {
     wrapper: testTrpc.wrapper,
   });
   return testTrpc;

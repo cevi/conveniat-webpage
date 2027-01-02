@@ -11,6 +11,7 @@ import { photoContestErrorTexts } from '@/features/photo-contest/error-texts';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useImageLoad } from '@/hooks/use-image-load';
 import { useLogin } from '@/hooks/use-login';
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { isUnavailable, queryAvailability } from '@/utils/query-availability';
@@ -43,11 +44,7 @@ type ContestStatus = 'HIDDEN' | 'ACTIVE' | 'CLOSED_HIDDEN' | 'CLOSED';
 const AUTOSAVE_DELAY_MS = 600;
 
 const translations = {
-  eyebrow: {
-    de: 'Foto-Wettbewerb',
-    en: 'Photo contest',
-    fr: 'Concours photo',
-  },
+  eyebrow: APP_SCREEN_NAMES['photo-contest'],
   pointsLeftLabel: {
     de: 'Noch zu vergeben',
     en: 'Still to give',

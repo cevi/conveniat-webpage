@@ -1,5 +1,6 @@
 'use client';
 
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { useSelectedLayoutSegments } from 'next/navigation';
 import type React from 'react';
@@ -10,24 +11,8 @@ import type React from 'react';
  */
 export const DEFAULT_APP_TITLE = 'conveniat27';
 
-/** What the app's pages are called in the header, by their segment below `/app`. */
-const appPageTitles: Record<string, StaticTranslationString> = {
-  // the same words as the tabs that open them
-  schedule: { de: 'Programm', en: 'Program', fr: 'Programme' },
-  emergency: { de: 'Notfall', en: 'Emergency', fr: 'Urgence' },
-  einsatzzentrale: { de: 'Einsatzzentrale', en: 'Einsatzzentrale', fr: 'Einsatzzentrale' },
-  map: { de: 'Lagerplatz', en: 'Campsite', fr: 'Terrain du camp' },
-  chat: { de: 'Chats', en: 'Chats', fr: 'Conversations' },
-  forum: { de: 'Forum', en: 'Forum', fr: 'Forum' },
-  settings: { de: 'Einstellungen', en: 'Settings', fr: 'Paramètres' },
-  'helper-portal': { de: 'Schichteinsätze', en: 'Helper Shifts', fr: 'Services de helpers' },
-  'photo-contest': { de: 'Foto-Wettbewerb', en: 'Photo Contest', fr: 'Concours Photo' },
-  'upload-images': { de: 'Bild-Upload', en: 'Image Upload', fr: "Téléchargement d'images" },
-  material: { de: 'Materialdepot', en: 'Material depot', fr: 'Dépôt de matériel' },
-  wristbands: { de: 'Armbänder', en: 'Wristbands', fr: 'Bracelets' },
-  story: { de: 'Story', en: 'Story', fr: 'Histoire' },
-  challenges: { de: 'Challenges', en: 'Challenges', fr: 'Défis' },
-};
+/** The names by any segment the router may hand in, also one without a name. */
+const appPageTitles: Record<string, StaticTranslationString> = APP_SCREEN_NAMES;
 
 /** Pages one level further down that are called something else than their section. */
 const appSubPageTitles: Record<string, Record<string, StaticTranslationString>> = {

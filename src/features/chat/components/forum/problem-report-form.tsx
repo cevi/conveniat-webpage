@@ -10,7 +10,12 @@ import { Button } from '@/components/ui/buttons/button';
 import { textInputClassName } from '@/components/ui/field';
 import { IconTile } from '@/components/ui/icon-tile';
 import { toast } from '@/components/ui/toast';
-import { clearDraft, readDraft, saveDraft } from '@/features/chat/components/forum/composer-draft';
+import { DiscardDraft } from '@/features/chat/components/forum/discard-draft';
+import { forumText } from '@/features/chat/components/forum/forum-texts';
+import {
+  useComposerDraft,
+  useSaveComposerDraft,
+} from '@/features/chat/components/forum/use-composer-draft';
 import type { PickedLocation } from '@/features/chat/components/forum/use-composer-location';
 import {
   toPostLocation,
@@ -110,21 +115,22 @@ const PlaceCard: React.FC<{
 export const ProblemReportForm: React.FC<{
   /** the address the report is written at */
   parameters: URLSearchParams;
-  /** the report is out */
-  onSent: () => void;
-}> = ({ parameters, onSent }) => {
+  /** the report is out or discarded, and the next one starts empty */
+  onStartOver: () => void;
+}> = ({ parameters, onStartOver }) => {
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const router = useRouter();
   const goBack = useGoBack('/app/map');
   const publishPost = usePublishForumPost();
   const isShown = useIsShown();
 
-  const [draft] = useState(() => readDraft(parameters));
-  const target = useReportTopic(parameters.get('topic') ?? draft?.topicId);
+  const composerDraft = useComposerDraft(parameters);
+  const { restored } = composerDraft;
+  const target = useReportTopic(restored?.topicId ?? parameters.get('topic') ?? undefined);
   const [location] = useComposerLocation(parameters);
   const [postId] = useState(() => crypto.randomUUID());
-  const [problem, setProblem] = useState(draft?.title ?? '');
-  const [text, setText] = useState(draft?.text ?? '');
+  const [problem, setProblem] = useState(restored?.title ?? '');
+  const [text, setText] = useState(restored?.text ?? '');
   const [showsText, setShowsText] = useState(text !== '');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [isSending, setIsSending] = useState(false);
@@ -132,6 +138,12 @@ export const ProblemReportForm: React.FC<{
   const reportedHere = useReportedHere(location);
 
   const topicId = target.topic?.id;
+  useSaveComposerDraft(composerDraft, {
+    title: problem,
+    text,
+    topicId: topicId ?? restored?.topicId,
+    hasPhotos: photos.length > 0,
+  });
   const canSend = target.canReport && problem.trim() !== '' && !isSending;
 
   const send = async (): Promise<void> => {
@@ -148,16 +160,16 @@ export const ProblemReportForm: React.FC<{
         photos: photos.map(({ file }) => file),
         ...(location === undefined ? {} : { location: toPostLocation(location) }),
       });
-      clearDraft();
+      composerDraft.clear();
       if (!isShown()) {
         // whoever left meanwhile stays where they are, and hears of it there
         toast.success(problemReportText.sent[locale], { description: problem.trim() });
-        onSent();
+        onStartOver();
         return;
       }
       startTransition(() => {
         router.replace(`/app/forum/${id}?${REPORTED_PARAMETER}=1`);
-        onSent();
+        onStartOver();
       });
     } catch (error_) {
       console.error('Failed to send the problem report:', error_);
@@ -204,9 +216,7 @@ export const ProblemReportForm: React.FC<{
           <PlaceCard
             location={location}
             href={mapPickHref}
-            onLeave={() =>
-              saveDraft({ title: problem, text, topicId, address: parameters.toString() })
-            }
+            onLeave={composerDraft.carryToMap}
             locale={locale}
           />
 
@@ -219,20 +229,32 @@ export const ProblemReportForm: React.FC<{
             </section>
           )}
 
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-semibold text-green-800">
-              {problemReportText.whatIsWrong[locale]}
-            </span>
-            <textarea
-              value={problem}
-              rows={2}
-              maxLength={FORUM_TITLE_MAX_LENGTH}
-              placeholder={problemReportText.whatIsWrongPlaceholder[locale]}
-              // it becomes the title of the post, which is one line
-              onChange={(event) => setProblem(event.target.value.replaceAll(/\s*\n\s*/g, ' '))}
-              className={textInputClassName}
-            />
-          </label>
+          <div className="relative">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-semibold text-green-800">
+                {problemReportText.whatIsWrong[locale]}
+              </span>
+              <textarea
+                value={problem}
+                rows={2}
+                maxLength={FORUM_TITLE_MAX_LENGTH}
+                placeholder={problemReportText.whatIsWrongPlaceholder[locale]}
+                // it becomes the title of the post, which is one line
+                onChange={(event) => setProblem(event.target.value.replaceAll(/\s*\n\s*/g, ' '))}
+                className={textInputClassName}
+              />
+            </label>
+            {restored !== undefined && (
+              <DiscardDraft
+                disabled={isSending}
+                onDiscard={() => {
+                  composerDraft.clear();
+                  onStartOver();
+                }}
+                locale={locale}
+              />
+            )}
+          </div>
 
           <div className="flex flex-col gap-1.5">
             <p className="text-[13px] font-semibold text-green-800">
@@ -247,6 +269,11 @@ export const ProblemReportForm: React.FC<{
               onRefused={() => setError(forumChangeFailedText[locale])}
               locale={locale}
             />
+            {restored?.hasPhotos === true && photos.length === 0 && (
+              <p className="text-[13px] font-medium text-green-900">
+                {forumText.draftPhotosLost[locale]}
+              </p>
+            )}
             {photos.length < 2 && (
               <p className="text-[13px] text-green-700">{problemReportText.photoHint[locale]}</p>
             )}

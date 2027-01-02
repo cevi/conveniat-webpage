@@ -335,6 +335,27 @@ export const forumText = {
     en: 'Reported here already',
     fr: 'Déjà signalé ici',
   },
+  discardDraft: {
+    de: 'Entwurf verwerfen',
+    en: 'Discard draft',
+    fr: 'Supprimer le brouillon',
+  },
+  discardDraftQuestion: {
+    de: 'Entwurf verwerfen?',
+    en: 'Discard the draft?',
+    fr: 'Supprimer le brouillon ?',
+  },
+  discardDraftConsequence: {
+    de: 'Was du geschrieben hast, wird gelöscht.',
+    en: 'What you wrote will be deleted.',
+    fr: 'Ce que tu as écrit sera effacé.',
+  },
+  keepDraft: { de: 'Behalten', en: 'Keep', fr: 'Garder' },
+  draftPhotosLost: {
+    de: 'Fotos bleiben im Entwurf nicht gespeichert. Füge sie nochmals hinzu.',
+    en: 'Photos are not kept in the draft. Please add them again.',
+    fr: 'Les photos ne sont pas gardées dans le brouillon. Ajoute-les à nouveau.',
+  },
   sent: { de: 'Gesendet', en: 'Sent', fr: 'Envoyé' },
   publish: { de: 'Veröffentlichen', en: 'Publish', fr: 'Publier' },
   publishHint: {

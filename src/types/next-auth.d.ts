@@ -11,8 +11,9 @@ declare module 'next-auth' {
        */
       group_ids?: number[] | undefined;
       /**
-       * Every Cevi.DB group the person is in, for who belongs to a group, never for a right. A
-       * session restored from before it existed lacks it; fall back to `group_ids`.
+       * Every Cevi.DB group the person is in, for who belongs to a group. Rights come from the role
+       * checks in `roles.ts`, which read from it only the roles that need no admin mode. A session
+       * restored from before it existed lacks it; fall back to `group_ids`.
        */
       member_group_ids?: number[] | undefined;
       /** Unix seconds when admin mode ends at the latest; missing without admin mode. */

@@ -9,8 +9,7 @@ jest.mock('@/utils/server-logger', () => ({
   createLogger: (): object => ({ error: jest.fn() }),
 }));
 jest.mock('@/features/payload-cms/payload-cms/access-rules/roles', () => ({
-  getRolesOfGroups: (): string[] => ['billing-team'],
-  getUserGroups: (): object[] => [],
+  getActingRoles: (): string[] => ['billing-team'],
 }));
 
 import { auditedBillingEndpoints } from '@/features/payload-cms/payload-cms/audit-log/audited-endpoint';
