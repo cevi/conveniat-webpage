@@ -1,4 +1,5 @@
 import '@/app/globals.scss';
+import { RememberLogin } from '@/components/login/remember-login';
 import { StylesheetRecovery } from '@/components/stylesheet-recovery';
 import { TRPCProvider } from '@/trpc/client';
 import { sharedFontClassName } from '@/utils/fonts';
@@ -33,7 +34,10 @@ const ConceptLayout: React.FC<LayoutProperties> = async ({ children }) => {
       </head>
       <body suppressHydrationWarning data-app="" className="ph-no-capture bg-white">
         <TRPCProvider>
-          <SessionProvider>{children}</SessionProvider>
+          <SessionProvider>
+            <RememberLogin />
+            {children}
+          </SessionProvider>
         </TRPCProvider>
       </body>
     </html>

@@ -22,7 +22,7 @@ export interface OnboardingContext {
   /** The offline download ran to the end, so there is nothing left to offer. */
   hasDownloadedContent: boolean;
   isOnline: boolean;
-  /** The app sent the user here because their session expired, see SESSION_EXPIRED_ENTRYPOINT. */
+  /** The app sent the user here because their session expired, see `expiredSessionEntrypoint`. */
   isSessionExpired: boolean;
 }
 

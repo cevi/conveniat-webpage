@@ -284,8 +284,7 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
   // instead of also refetching whatever happens to be mounted.
   await queryClient.invalidateQueries({ ...trpc.pathFilter(), refetchType: 'none' });
 
-  // A refused call would send a guest to the login in the middle of the download, see
-  // `expiredSessionLink`. Without a clear answer everything is asked for, so that a bad
+  // The server refuses a guest what belongs to an account, so it is left out. Without a clear answer everything is asked for, so that a bad
   // connection never leaves the chats out.
   const isGuest = (await fetchSessionVerdict()) === 'expired';
 

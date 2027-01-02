@@ -1,7 +1,6 @@
 'use client';
 
 import { useNativePushSubscriptionStatus } from '@/features/onboarding/hooks/use-native-push-subscription-status';
-import { useOnboardingAuthStatus } from '@/features/onboarding/hooks/use-onboarding-auth-status';
 import { useOnboardingLocale } from '@/features/onboarding/hooks/use-onboarding-locale';
 import { useOnboardingStorage } from '@/features/onboarding/hooks/use-onboarding-storage';
 import {
@@ -13,6 +12,7 @@ import { extractTargetUrl } from '@/hooks/use-native-push';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { usePushNavigation } from '@/hooks/use-push-navigation';
 import { usePushNotificationState } from '@/hooks/use-push-notification-state';
+import { useVerifiedAuthStatus } from '@/hooks/use-verified-auth-status';
 import { forgetOnboardingComplete, rememberOnboardingComplete } from '@/lib/onboarding-complete';
 import { readPreference, writePreference } from '@/lib/preferences';
 import { useTRPC } from '@/trpc/client';
@@ -74,7 +74,7 @@ export const useOnboarding = (): UseOnboardingReturn => {
   );
   const hasEmergencyNumber = emergencyContacts.length > 0;
 
-  const { authStatus, isAsking, askAgain } = useOnboardingAuthStatus(isOnline);
+  const { authStatus, isAsking, askAgain } = useVerifiedAuthStatus(isOnline);
   const searchParameters = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();

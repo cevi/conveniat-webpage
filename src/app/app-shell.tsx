@@ -8,6 +8,7 @@ import { HeaderActionsProvider } from '@/components/header/header-actions';
 import { HeaderClientWrapper } from '@/components/header/header-client-wrapper';
 import { HideHeaderProvider } from '@/components/header/hide-header-context';
 import { PageBar, PageBarProvider } from '@/components/header/page-bar';
+import { RememberLogin } from '@/components/login/remember-login';
 import { NativePushProvider } from '@/components/native-push-provider';
 import { OfflineBanner } from '@/components/offline-banner';
 import { Toaster } from '@/components/ui/toast';
@@ -56,6 +57,7 @@ export const AppShell: React.FC<AppShellProperties> = ({
     <PostHogProvider>
       <TRPCProvider>
         <ClientProviders>
+          <RememberLogin />
           <OfflineQueueSync />
           <ForumStatusOutboxSync />
           <OnboardingRecheck locale={locale} />
