@@ -23,7 +23,6 @@ import {
 import { RoleGate } from '@/features/material/components/role-gate';
 import {
   MATERIAL_POLL_INTERVAL_MS,
-  materialQueryOptions,
   useDayEnd,
   useInvalidateMaterial,
   useMaterialLocale,
@@ -392,7 +391,7 @@ const PreparedPickups: React.FC<{
   const queue = useQuery(
     trpc.material.getCounterQueue.queryOptions(
       { dayEnd },
-      { ...materialQueryOptions, refetchInterval: MATERIAL_POLL_INTERVAL_MS },
+      { refetchInterval: MATERIAL_POLL_INTERVAL_MS },
     ),
   );
   if (!queue.data) {
@@ -478,9 +477,7 @@ const HofChoice: React.FC<{ onPick: (start: BasketStart) => void }> = ({ onPick 
   const trpc = useTRPC();
   const locale = useMaterialLocale();
   const [query, setQuery] = useState('');
-  const holders = useQuery(
-    trpc.material.getHolderList.queryOptions(undefined, materialQueryOptions),
-  );
+  const holders = useQuery(trpc.material.getHolderList.queryOptions());
   const needle = query.trim().toLowerCase();
   const hoefe = (holders.data?.hoefe ?? [])
     .filter((hof) => hof.name.toLowerCase().includes(needle))
@@ -542,7 +539,7 @@ const PersonChoice: React.FC<{ onPick: (start: BasketStart) => void }> = ({ onPi
   const people = useQuery(
     trpc.material.searchPersonList.queryOptions(
       { query: debounced },
-      { ...materialQueryOptions, enabled: debounced !== '' },
+      { enabled: debounced !== '' },
     ),
   );
   return (

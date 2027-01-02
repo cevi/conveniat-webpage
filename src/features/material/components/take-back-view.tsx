@@ -24,7 +24,6 @@ import { ReturnEditor } from '@/features/material/components/return-editor';
 import { RoleGate } from '@/features/material/components/role-gate';
 import {
   MATERIAL_POLL_INTERVAL_MS,
-  materialQueryOptions,
   useDayEnd,
   useInvalidateMaterial,
   useMaterialLocale,
@@ -194,7 +193,7 @@ const DueReturns: React.FC<{ onOpen: (holder: LoanHolder) => void }> = ({ onOpen
   const queue = useQuery(
     trpc.material.getCounterQueue.queryOptions(
       { dayEnd },
-      { ...materialQueryOptions, refetchInterval: MATERIAL_POLL_INTERVAL_MS },
+      { refetchInterval: MATERIAL_POLL_INTERVAL_MS },
     ),
   );
   if (!queue.data) return <MaterialQueryPlaceholder query={queue} />;
@@ -227,9 +226,7 @@ const HolderSearch: React.FC<{
   const trpc = useTRPC();
   const locale = useMaterialLocale();
   const [query, setQuery] = useState('');
-  const holders = useQuery(
-    trpc.material.getHolderList.queryOptions(undefined, materialQueryOptions),
-  );
+  const holders = useQuery(trpc.material.getHolderList.queryOptions());
   const needle = query.trim().toLowerCase();
   const loanNumber = /^#?(\d+)$/.exec(needle)?.[1];
   const rows = [
@@ -310,7 +307,7 @@ const HolderSearch: React.FC<{
 const ScannedLoan: React.FC<{ number: number; onClose: () => void }> = ({ number, onClose }) => {
   const trpc = useTRPC();
   const locale = useMaterialLocale();
-  const loan = useQuery(trpc.material.getLoan.queryOptions({ number }, materialQueryOptions));
+  const loan = useQuery(trpc.material.getLoan.queryOptions({ number }));
   if (loan.isLoading) return <LoadingState text={labels.loading[locale]} />;
   const holder = loan.data === undefined ? undefined : holderOf(loan.data);
   if (holder === undefined) {

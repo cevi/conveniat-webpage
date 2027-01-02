@@ -9,6 +9,7 @@ import {
   environmentManager,
   QueryClient,
 } from '@tanstack/react-query';
+import { isTRPCClientError } from '@trpc/client';
 
 /** How often a screen showing the programme or the camp map asks for edits, see below. */
 export const CAMP_CONTENT_REFRESH_INTERVAL = 2 * 60 * 1000;
@@ -49,6 +50,21 @@ class ServerQueryClient extends QueryClient {
   }
 }
 
+const MAX_RETRIES = 3;
+
+/**
+ * Retries only what can get better on its own, like a lost connection or a server fault. A 4xx,
+ * like a missing right or a chat the user has left, is the same on the next try: asking again
+ * keeps the user waiting seven seconds for the message, and costs three requests on camp wifi.
+ */
+const shouldRetryQuery = (failureCount: number, error: unknown): boolean => {
+  const { httpStatus } = (isTRPCClientError(error) ? (error.data ?? {}) : {}) as {
+    httpStatus?: number;
+  };
+  const isRefused = httpStatus !== undefined && httpStatus < 500;
+  return !isRefused && failureCount < MAX_RETRIES;
+};
+
 export const makeQueryClient = (): QueryClient => {
   const queryClient = new (environmentManager.isServer() ? ServerQueryClient : QueryClient)({
     defaultOptions: {
@@ -62,6 +78,9 @@ export const makeQueryClient = (): QueryClient => {
         refetchOnMount: true,
         refetchOnWindowFocus: false,
         refetchOnReconnect: true,
+        // TanStack tries once on the server, where every retry would hold back the page, and a
+        // default of ours would end that.
+        retry: environmentManager.isServer() ? false : shouldRetryQuery,
       },
       mutations: {
         // A mutation is something the user just did and waits for. Held while offline, it showed
@@ -80,6 +99,13 @@ export const makeQueryClient = (): QueryClient => {
       hydrate: {},
     },
   });
+
+  // Code that asks for a query itself gets the first failure and decides what to do: the offline
+  // download skips, the chat asks for everything again. TanStack does that only as long as there
+  // is no default `retry`, and `infiniteQuery` goes through here as well.
+  const runQuery = queryClient.query.bind(queryClient);
+  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- `query` is generic, its type comes from TanStack
+  queryClient.query = (options) => runQuery({ ...options, retry: options.retry ?? false });
 
   // The signed-in user's id cannot change until sign-out, which drops the whole cache. Every
   // chat message reads it, so with the default a message arriving after five minutes would have

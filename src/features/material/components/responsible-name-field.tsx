@@ -3,7 +3,6 @@ import { Card } from '@/components/ui/card';
 import { ListRow } from '@/components/ui/list-row';
 import { HolderAvatar } from '@/features/material/components/counter-ui';
 import { Field, inputClass } from '@/features/material/components/material-ui';
-import { materialQueryOptions } from '@/features/material/hooks/use-material';
 import {
   formatHofRoles,
   type HofRole,
@@ -72,7 +71,6 @@ export const ResponsibleNameField: React.FC<{
     trpc.material.searchPersonList.queryOptions(
       { query: debounced },
       {
-        ...materialQueryOptions,
         enabled: debounced !== '' && debounced !== dismissed,
         // the previous matches stay while the next are asked, so the page below does not jump
         placeholderData: keepPreviousData,

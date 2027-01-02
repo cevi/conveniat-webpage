@@ -23,7 +23,6 @@ import {
 } from '@/features/material/components/material-ui';
 import { ResponsibleNameField } from '@/features/material/components/responsible-name-field';
 import {
-  materialQueryOptions,
   useInvalidateMaterial,
   useMaterialLocale,
   useNow,
@@ -307,7 +306,7 @@ const usePeriodFree = (
             .filter((loan) => loan.item.id === line.itemId)
             .map((loan) => loan.id),
         },
-        { ...materialQueryOptions, enabled },
+        { enabled },
       ),
     ),
   });
@@ -405,12 +404,8 @@ export const BasketEditor: React.FC<{ start: BasketStart; onClose: () => void }>
   const locale = useMaterialLocale();
   const now = useNow();
   const invalidate = useInvalidateMaterial();
-  const inventory = useQuery(
-    trpc.material.getInventory.queryOptions(undefined, materialQueryOptions),
-  );
-  const holders = useQuery(
-    trpc.material.getHolderList.queryOptions(undefined, materialQueryOptions),
-  );
+  const inventory = useQuery(trpc.material.getInventory.queryOptions());
+  const holders = useQuery(trpc.material.getHolderList.queryOptions());
   const book = useMutation(trpc.material.createLoanBasket.mutationOptions());
 
   const prepared = start.prepared ?? [];
