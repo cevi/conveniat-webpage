@@ -154,7 +154,7 @@ const TopNavHeader: React.FC<{
             <div className="hidden items-center gap-3 xl:flex">
               <ConveniatLogo className="size-10 transition-transform duration-200 group-hover:scale-105" />
               {!inAppDesign && (
-                <span className="text-conveniat-green font-['Montserrat'] text-xl font-extrabold tracking-tight">
+                <span className="text-conveniat-green font-heading text-xl font-extrabold tracking-tight">
                   conveniat27
                 </span>
               )}

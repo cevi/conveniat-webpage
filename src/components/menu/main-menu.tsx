@@ -398,7 +398,7 @@ const AppMenu: React.FC<{
 
   return (
     <div className="flex w-full flex-col gap-3 pb-16 xl:mt-8 xl:h-[calc(100%-100px)] xl:overflow-x-hidden xl:overflow-y-auto xl:px-8">
-      <span className="text-conveniat-green hidden w-full font-['Montserrat'] text-[24px] leading-normal font-extrabold xl:block">
+      <span className="text-conveniat-green font-heading hidden w-full text-[24px] leading-normal font-extrabold xl:block">
         <LinkComponent key="home" href={localizedPagePath(locale, '')}>
           conveniat27
         </LinkComponent>
@@ -475,7 +475,7 @@ export const MainMenu: React.FC<{
   return (
     <div className="mt-8 flex h-[calc(100%-100px)] w-full flex-col justify-between divide-gray-100 overflow-x-hidden overflow-y-auto px-4 xl:px-8">
       <div>
-        <span className="text-conveniat-green hidden w-full font-['Montserrat'] text-[24px] leading-normal font-extrabold xl:block">
+        <span className="text-conveniat-green font-heading hidden w-full text-[24px] leading-normal font-extrabold xl:block">
           <LinkComponent key="home" href={localizedPagePath(locale, '')}>
             conveniat27
           </LinkComponent>
