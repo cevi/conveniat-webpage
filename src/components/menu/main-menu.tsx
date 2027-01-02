@@ -1,6 +1,7 @@
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import { FooterBuildInfoText } from '@/components/footer/footer-copyright-area';
 import { AppMenuTools } from '@/components/menu/app-menu-tools';
+import { LoginMenuEntry } from '@/components/menu/login-menu-entry';
 import { MainMenuLanguageSwitcher } from '@/components/menu/main-menu-language-switcher';
 import { MenuEntryLabel, MenuLinks, visibleChildren } from '@/components/menu/menu-links';
 import { PreviewMenuSwitcher } from '@/components/menu/preview-menu-switcher';
@@ -384,8 +385,8 @@ const MenuItemsList = async ({
 };
 
 /**
- * The menu of the app: the language and the search first, the app's features in groups, and the
- * entries of the website folded behind one row, since the app's own screens are what its users
+ * The menu of the app: the language and the search first, the login for a guest, the app's features
+ * in groups, and the entries of the website folded behind one row, since the app's own screens are what its users
  * come for.
  */
 const AppMenu: React.FC<{
@@ -404,6 +405,8 @@ const AppMenu: React.FC<{
       </span>
 
       <AppMenuTools locale={locale} actionURL={actionURL} />
+
+      <LoginMenuEntry locale={locale} />
 
       <AppFeatures
         locale={locale}
