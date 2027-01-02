@@ -907,8 +907,7 @@ async function cachedSessionFor(request: Request): Promise<Response | undefined>
  * The admin panel, and the concept pages: what stands there is for one person or guest and ends
  * when their access does.
  */
-const isPageWithoutWorker = (path = ''): boolean =>
-  path.startsWith('/admin') || /^\/konzepte(?:\/|$)/.test(path);
+const isPageWithoutWorker = (path = ''): boolean => /^\/(?:admin|konzepte)(?:\/|$)/.test(path);
 
 /**
  * A script or style one of those pages asks for. The precache lacks the ones only they load, see

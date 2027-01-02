@@ -69,9 +69,12 @@ describe('service worker API routing', () => {
     expect(probe.respondWith).not.toHaveBeenCalled();
   });
 
-  test('still answers a CMS page whose address only starts alike', () => {
-    expect(dispatch('/konzepte-archiv').respondWith).toHaveBeenCalledTimes(1);
-  });
+  test.each(['/konzepte-archiv', '/administration'])(
+    'still answers a CMS page whose address only starts alike: %s',
+    (path) => {
+      expect(dispatch(path).respondWith).toHaveBeenCalledTimes(1);
+    },
+  );
 
   // the router would keep them in a cache that is never emptied, a new set with every release
   test.each(['/admin', '/admin/collections/forms', '/konzepte/sicherheit'])(
@@ -82,10 +85,13 @@ describe('service worker API routing', () => {
     },
   );
 
-  test.each(['/app/dashboard', '/konzepte-archiv'])('still answers the scripts of %s', (page) => {
-    const script = dispatch('/_next/static/chunks/0abc.js', { referrer: `${ORIGIN}${page}` });
-    expect(script.respondWith).toHaveBeenCalledTimes(1);
-  });
+  test.each(['/app/dashboard', '/konzepte-archiv', '/administration'])(
+    'still answers the scripts of %s',
+    (page) => {
+      const script = dispatch('/_next/static/chunks/0abc.js', { referrer: `${ORIGIN}${page}` });
+      expect(script.respondWith).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test('still answers scripts in Safari before 17, which has no URL.canParse', () => {
     const canParse = Object.getOwnPropertyDescriptor(URL, 'canParse');
