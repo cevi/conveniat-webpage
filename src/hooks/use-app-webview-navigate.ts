@@ -48,11 +48,11 @@ export const navigateWithinApp = (url: unknown, push: (path: string) => void): b
     return false;
   }
   if (target.origin !== globalThis.location.origin) return false;
-  // The band on screen, tapped again: navigating to the URL the page is on loads it anew, which
-  // left an empty page behind its sheet.
+  if (claims.some((claim) => claim(target))) return true;
+  // The band on screen, tapped again before its sheet claims links: navigating to the URL the page
+  // is on loads it anew, which leaves an empty page behind its sheet.
   const uid = bandUidOf(target);
   if (uid !== undefined && uid === bandUidOf(new URL(globalThis.location.href))) return true;
-  if (claims.some((claim) => claim(target))) return true;
   push(`${target.pathname}${target.search}${target.hash}`);
   return true;
 };
