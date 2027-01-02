@@ -77,6 +77,14 @@ jobs:
           CHAT_DATABASE_URL: postgres://user:myTopSecretPassword@localhost:5432/conveniat27
         run: pnpm exec prisma migrate status
 
+      # `migrate status` only compares the migration files with the database. This step compares the
+      # migrated database with `prisma/schema`, and fails when a schema change has no migration.
+      - name: Check that the migrations match the Prisma schema
+        if: ${{ steps.diff.outputs.release_only != 'true' }}
+        env:
+          CHAT_DATABASE_URL: postgres://user:myTopSecretPassword@localhost:5432/conveniat27
+        run: pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema --exit-code
+
       - name: Run tests
         if: ${{ steps.diff.outputs.release_only != 'true' }}
         run: pnpm test
