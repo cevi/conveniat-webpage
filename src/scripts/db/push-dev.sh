@@ -48,7 +48,7 @@ if [ -z "$POSTGRES_ID" ]; then
 fi
 read -s -p "Enter Remote Dev PG Password: " PGPASSWORD_REMOTE; echo
 docker exec -i $POSTGRES_ID pg_dump -U $POSTGRES_USER -d $POSTGRES_DB --clean --if-exists --no-owner --no-privileges | \
-docker run -i --rm --network host -e PGPASSWORD=$PGPASSWORD_REMOTE postgres:17 \
+docker run -i --rm --network host -e PGPASSWORD=$PGPASSWORD_REMOTE postgres:18 \
   psql -h localhost -p 5433 -U conveniat27 -d conveniat27
 
 echo "INFO: Pushing MongoDB to Dev..."

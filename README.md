@@ -73,8 +73,12 @@ Ensure you have the following installed on your system:
   same way CI and the deployments do. A schema change therefore needs its migration, see
   [Migrate Production Database](#migrate-production-database). A local Postgres created by the earlier
   `prisma db push` setup has no migration history, and the container stops with Prisma's error `P3005`. Remove that
-  volume once with `docker compose down` and `docker volume rm <project>_postgress-data` (`docker volume ls` shows the
+  volume once with `docker compose down` and `docker volume rm <project>_postgres-18-data` (`docker volume ls` shows the
   name); this drops the local chat data only.
+- **Postgres Version:** Postgres cannot read the files of another major version, so the volume carries the version in its
+  name. After a move to a new major version the local Postgres starts empty; fill it with `pnpm db:seed`, which resets
+  all local databases, or with `pnpm db:pull`. `docker volume rm <project>_postgress-data` removes the data of
+  version 17.
 
 ### Observability Stack
 
@@ -411,7 +415,7 @@ SSH into the server and run the following command to execute the SQL command:
 If asked for a password for the user conveniat27, use the production database password.
 
 ```bash
-docker run --rm -it --network conveniat_backend-net postgres:17 \
+docker run --rm -it --network conveniat_backend-net postgres:18 \
   psql -h conveniat_postgres -U conveniat27 -d conveniat27 -c "ALTER DATABASE conveniat27 REFRESH COLLATION VERSION;"
 ```
 
@@ -420,7 +424,7 @@ docker run --rm -it --network conveniat_backend-net postgres:17 \
 If asked for a password for the user conveniat27, use the development database password.
 
 ```bash
-docker run --rm -it --network conveniat-dev_backend-net postgres:17 \
+docker run --rm -it --network conveniat-dev_backend-net postgres:18 \
   psql -h conveniat-dev_postgres -U conveniat27 -d conveniat27 -c "ALTER DATABASE conveniat27 REFRESH COLLATION VERSION;"
 ```
 
@@ -431,14 +435,14 @@ To open an interactive `psql` shell (instead of running a single command), simpl
 **Production:**
 
 ```bash
-docker run --rm -it --network conveniat_backend-net postgres:17 \
+docker run --rm -it --network conveniat_backend-net postgres:18 \
   psql -h conveniat_postgres -U conveniat27 -d conveniat27
 ```
 
 **Development:**
 
 ```bash
-docker run --rm -it --network conveniat-dev_backend-net postgres:17 \
+docker run --rm -it --network conveniat-dev_backend-net postgres:18 \
   psql -h conveniat-dev_postgres -U conveniat27 -d conveniat27
 ```
 
