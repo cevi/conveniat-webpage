@@ -41,6 +41,7 @@ const message = (overrides: object = {}): ChatMessage =>
 const show = (chatType: string, shown: ChatMessage = message(), isCurrentUser = false): void => {
   const { wrapper } = createTestTrpc({
     'chat.user': () => 'anna',
+    'chat.getMessageTranslation': () => ({}),
     'chat.chatDetails': () => ({
       type: chatType,
       status: 'OPEN',

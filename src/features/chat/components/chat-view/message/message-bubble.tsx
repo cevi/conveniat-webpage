@@ -24,6 +24,7 @@ import { MessageEventType, MessageType } from '@/lib/prisma/enums';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { shortQuartierName } from '@/utils/quartier-names';
 import { cn } from '@/utils/tailwindcss-override';
+import { Languages } from 'lucide-react';
 import type React from 'react';
 
 /*
@@ -134,8 +135,16 @@ const AudienceLine: React.FC<{ audience: MessageAudience; locale: Locale }> = ({
   </div>
 );
 
+const translatedText: StaticTranslationString = {
+  de: 'Automatisch übersetzt',
+  en: 'Translated automatically',
+  fr: 'Traduit automatiquement',
+};
+
 interface MessageBodyProperties {
   message: ChatMessage;
+  /** What the message says in the reader's language, by a machine; shown below its own words. */
+  translation?: string | undefined;
   isCurrentUser: boolean;
   locale: Locale;
   isFirstInGroup?: boolean;
@@ -164,6 +173,7 @@ export const MessageBody: React.FC<MessageBodyProperties> = ({
   showMeta = false,
   renderQuote,
   renderStatus,
+  translation,
 }) => {
   const isEdited = isMessageEdited(message);
   const failedClassName = message.sendFailed === true && 'ring-danger ring-2';
@@ -243,6 +253,15 @@ export const MessageBody: React.FC<MessageBodyProperties> = ({
       {content !== '' && (
         <div className="text-[15px] leading-[21px]">
           {formatMessageContent(content, locale)}
+          {translation !== undefined && (
+            <span className="border-line mt-2 block border-t pt-1.5">
+              <span className="flex items-center gap-1 text-[12px] text-green-700">
+                <Languages className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {translatedText[locale]}
+              </span>
+            </span>
+          )}
+          {translation !== undefined && formatMessageContent(translation, locale)}
           {/* keeps the end of the last line free for the time, which sits on it, or moves to a
             line of its own when the text runs to the edge */}
           {showMeta && !hasCard && (

@@ -46,6 +46,20 @@ describe('MessageBubble', () => {
     expect(container.textContent).toContain('18:42');
   });
 
+  it('keeps the original above its translation and says that a machine made it', () => {
+    const { container } = render(
+      <MessageBubble
+        message={{ ...announcement, messagePayload: { text: 'Un enfant est tombé.' } }}
+        translation="Ein Kind ist gestürzt."
+        isCurrentUser={false}
+        locale="de"
+      />,
+    );
+    expect(container.textContent).toBe(
+      'Un enfant est tombé.Automatisch übersetztEin Kind ist gestürzt.',
+    );
+  });
+
   it('says whom an announcement with a limited push is for', () => {
     const audience = { quartiere: [{ number: 3, rufname: 'Wolpertinger' }], names: ['Cevi Uster'] };
     const { container } = render(

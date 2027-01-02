@@ -380,7 +380,7 @@ export const emergencyRouter = createTRPCRouter({
               })),
             ],
           },
-          capabilities: [ChatCapability.CAN_SEND_MESSAGES],
+          capabilities: [ChatCapability.CAN_SEND_MESSAGES, ChatCapability.LIVE_TRANSLATION],
         },
       });
 

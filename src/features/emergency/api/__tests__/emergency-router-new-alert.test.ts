@@ -90,6 +90,7 @@ interface CreatedChat {
   uuid?: string;
   name: string;
   caseNumber: string;
+  capabilities: string[];
   chatMemberships: { create: { user: { connect: { uuid: string } } }[] };
   messages: { create: { type: string; contentVersions: { create: { payload: unknown } } }[] };
 }
@@ -292,6 +293,11 @@ describe('emergencyRouter.newAlert', () => {
   });
 
   describe('the case number', () => {
+    it('translates the chat for everybody in it', async () => {
+      await raiseAlert();
+      expect(database.createdWith?.capabilities).toContain('LIVE_TRANSLATION');
+    });
+
     it('numbers the alerts of one day consecutively', async () => {
       await raiseAlert();
       await raiseAlert();
