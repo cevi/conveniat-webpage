@@ -5,8 +5,9 @@
 import { ShiftEnrollmentAction } from '@/features/schedule/components/shift-enrollment-action';
 import type { ProcedureHandler, TestTrpc } from '@/trpc/test-trpc';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
+import { onlineManager } from '@tanstack/react-query';
 import type { RenderResult } from '@testing-library/react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 
 let mockIsOffline = false;
@@ -63,10 +64,21 @@ const renderAction = (
   );
 };
 
+/** the queries and `useOnlineStatus` follow the same state in the app */
+const setOnline = (isOnline: boolean): void => {
+  mockIsOffline = !isOnline;
+  onlineManager.setOnline(isOnline);
+};
+
+/** Taps "Einschreiben" and returns the button that confirms in the sheet. */
+const openSheet = async (): Promise<HTMLElement> => {
+  fireEvent.click(await screen.findByRole('button', { name: /Einschreiben/ }));
+  return screen.findByRole('button', { name: /Verbindlich anmelden/ });
+};
+
 /** Taps "Einschreiben" and confirms in the sheet that opens, the way a helper enrols. */
 const enrol = async (): Promise<void> => {
-  fireEvent.click(await screen.findByRole('button', { name: /Einschreiben/ }));
-  const confirm = await screen.findByRole('button', { name: /Verbindlich anmelden/ });
+  const confirm = await openSheet();
   await waitFor(() => expect(confirm).toBeEnabled());
   fireEvent.click(confirm);
 };
@@ -333,5 +345,40 @@ describe('ShiftEnrollmentAction enrol sheet', () => {
     await screen.findByRole('button', { name: 'Züri 11' });
 
     expect(screen.getByRole('button', { name: /Verbindlich anmelden/ })).toBeDisabled();
+  });
+
+  describe('without signal', () => {
+    const SHEET_OFFLINE_TEXT = 'Du bist offline. Anmeldung nicht möglich.';
+
+    afterEach(() => {
+      setOnline(true);
+    });
+
+    // #3299: the query for the Höfe is held offline, so it neither answers nor fails
+    it('says so instead of spinning, and goes on once the signal is back', async () => {
+      renderAction({}, {}, (t) => t.queryClient.setQueryData(statusKey(t), openStatus));
+      act(() => setOnline(false));
+
+      const confirm = await openSheet();
+      expect(screen.getByText(SHEET_OFFLINE_TEXT)).toBeVisible();
+      expect(confirm).toBeDisabled();
+      expect(confirm.querySelector('.animate-spin')).toBeNull();
+
+      act(() => setOnline(true));
+      await waitFor(() => expect(confirm).toBeEnabled());
+      expect(screen.queryByText(SHEET_OFFLINE_TEXT)).toBeNull();
+    });
+
+    it('says so as well when the phone still knows the Höfe', async () => {
+      renderAction({}, {}, (t) => {
+        t.queryClient.setQueryData(statusKey(t), openStatus);
+        t.queryClient.setQueryData(t.trpc.shifts.getMyEnrolmentHoefe.queryKey(), []);
+      });
+      act(() => setOnline(false));
+
+      const confirm = await openSheet();
+      expect(screen.getByText(SHEET_OFFLINE_TEXT)).toBeVisible();
+      expect(confirm).toBeDisabled();
+    });
   });
 });

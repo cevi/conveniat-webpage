@@ -6,13 +6,14 @@ import { FactRow } from '@/components/ui/fact-row';
 import { SectionLabel } from '@/components/ui/section-label';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
 import type { EnrolmentHof } from '@/features/schedule/api/shift-hof';
+import { enrolmentOfflineText } from '@/features/schedule/components/enrolment-unavailable';
 import { slotOf } from '@/features/schedule/utils/programme-utils';
 import { formatDuration } from '@/features/schedule/utils/time-utils';
 import { formatCampDateTime } from '@/features/schedule/utils/unenrollment-deadline';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { formatScheduleDay } from '@/utils/format-schedule-date-time';
 import { cn } from '@/utils/tailwindcss-override';
-import { Clock, Flag, Loader2, Lock, LockOpen } from 'lucide-react';
+import { Clock, Flag, Loader2, Lock, LockOpen, WifiOff } from 'lucide-react';
 import type React from 'react';
 
 const confirmLabel: StaticTranslationString = {
@@ -89,6 +90,8 @@ export const ShiftEnrolSheet: React.FC<{
   /** the instant withdrawing closes, absent when it stays open until the start */
   unenrollmentDeadline: string | undefined;
   isWithdrawalClosed: boolean;
+  /** offline the Höfe stay pending without an end, and no enrolment gets through */
+  isOffline: boolean;
   /** the Höfe the user is in; a choice is offered from two on */
   hoefe: EnrolmentHof[];
   /** until the Höfe are known, nobody can tell whether a choice is needed */
@@ -107,6 +110,7 @@ export const ShiftEnrolSheet: React.FC<{
   meetingPoint,
   unenrollmentDeadline,
   isWithdrawalClosed,
+  isOffline,
   hoefe,
   hoefeStatus,
   onRetryHoefe,
@@ -120,7 +124,10 @@ export const ShiftEnrolSheet: React.FC<{
   const date = timeslot === undefined ? '' : formatScheduleDay(locale, timeslot.date);
   const needsHofChoice = hoefe.length > 1;
   const canConfirm =
-    !isPending && hoefeStatus === 'success' && (!needsHofChoice || chosenHofId !== undefined);
+    !isPending &&
+    !isOffline &&
+    hoefeStatus === 'success' &&
+    (!needsHofChoice || chosenHofId !== undefined);
 
   return (
     <BottomSheet
@@ -135,7 +142,7 @@ export const ShiftEnrolSheet: React.FC<{
           disabled={!canConfirm}
           onClick={onConfirm}
         >
-          {(isPending || hoefeStatus === 'pending') && (
+          {(isPending || (hoefeStatus === 'pending' && !isOffline)) && (
             <Loader2 className="animate-spin" aria-hidden="true" />
           )}
           {(isWithdrawalClosed ? enrolAnywayLabel : confirmLabel)[locale]}
@@ -181,7 +188,7 @@ export const ShiftEnrolSheet: React.FC<{
           </div>
         )}
 
-        {hoefeStatus === 'error' && (
+        {hoefeStatus === 'error' && !isOffline && (
           <div className="bg-quiet flex items-center gap-3 rounded-[14px] p-3 text-[15px] text-green-700">
             <p className="flex-1">{hoefeFailedLabel[locale]}</p>
             <Button variant="outlined" size="touch" onClick={onRetryHoefe}>
@@ -210,6 +217,16 @@ export const ShiftEnrolSheet: React.FC<{
               {countsForHint[locale]}
             </p>
           </section>
+        )}
+
+        {isOffline && (
+          <div
+            role="status"
+            className="bg-quiet flex items-center gap-2 rounded-[14px] p-3 text-[15px] text-green-700"
+          >
+            <WifiOff className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <p>{enrolmentOfflineText[locale]}</p>
+          </div>
         )}
       </div>
     </BottomSheet>

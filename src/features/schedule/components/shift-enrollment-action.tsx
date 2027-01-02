@@ -490,6 +490,7 @@ export const ShiftEnrollmentAction: React.FC<{
         meetingPoint={shiftMeetingPoint}
         unenrollmentDeadline={status.unenrollmentDeadline}
         isWithdrawalClosed={isUnenrollmentWindowClosed}
+        isOffline={isOffline}
         hoefe={hoefe}
         hoefeStatus={hoefeStatus}
         onRetryHoefe={() => void refetchHoefe()}
