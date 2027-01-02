@@ -16,6 +16,7 @@ import type { ConceptPage } from '@/features/payload-cms/payload-types';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type {
   ArrayFieldValidation,
+  BasePayload,
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
   CollectionAfterErrorHook,
@@ -26,8 +27,26 @@ import type {
   CollectionConfig,
   PayloadRequest,
   TextFieldSingleValidation,
+  Where,
 } from 'payload';
 import { APIError } from 'payload';
+
+/** A page that is being created has no id yet, and no variants either. */
+const hasVariants = async (
+  payload: BasePayload,
+  id: number | string | undefined,
+): Promise<boolean> => {
+  if (id === undefined) return false;
+  const { docs } = await payload.find({
+    collection: 'concept-pages',
+    where: { variantOf: { equals: id } },
+    draft: true,
+    depth: 0,
+    limit: 1,
+    pagination: false,
+  });
+  return docs.length > 0;
+};
 
 const validateSlug: TextFieldSingleValidation = (value, { req }) =>
   (typeof value === 'string' && isConceptKey(value)) ||
@@ -357,6 +376,40 @@ export const ConceptPagesCollection: CollectionConfig = {
           en: 'Whoever has one of these roles reads and answers it. Full admins see every page.',
           de: 'Wer eine dieser Rollen hat, liest die Seite und antwortet. Admins sehen jede Seite.',
           fr: 'Qui a un de ces rôles lit la page et répond. Les admins voient toutes les pages.',
+        },
+      },
+    },
+    {
+      name: 'variantOf',
+      type: 'relationship',
+      relationTo: 'concept-pages',
+      label: { en: 'Variant of', de: 'Variante von', fr: 'Variante de' },
+      // all variants belong to one page, so a variant has none of its own, and a page that has
+      // some can not become one
+      filterOptions: async ({ id, req }): Promise<boolean | Where> =>
+        (await hasVariants(req.payload, id))
+          ? false
+          : { and: [{ variantOf: { exists: false } }, { id: { not_equals: id } }] },
+      admin: {
+        position: 'sidebar',
+        description: {
+          en: 'Both pages get a switch at the top. Each keeps its own text, questions and answers, and only those who may see both see the switch.',
+          de: 'Beide Seiten erhalten oben einen Umschalter. Jede behält ihren eigenen Text, ihre Fragen und Antworten. Den Umschalter sieht nur, wer beide Seiten sehen darf.',
+          fr: 'Les deux pages reçoivent un sélecteur en haut. Chacune garde son texte, ses questions et ses réponses. Seules les personnes qui ont accès aux deux pages voient le sélecteur.',
+        },
+      },
+    },
+    {
+      name: 'variantLabel',
+      type: 'text',
+      maxLength: 30,
+      label: { en: 'Name in the switch', de: 'Name im Umschalter', fr: 'Nom dans le sélecteur' },
+      admin: {
+        position: 'sidebar',
+        description: {
+          en: 'A few words, like “Deliveries only”. Without it the switch shows the title.',
+          de: 'Wenige Wörter, z.B. «Nur Lieferungen». Ohne Namen zeigt der Umschalter den Titel.',
+          fr: 'Quelques mots, p. ex. « Livraisons seulement ». Sans nom, le sélecteur affiche le titre.',
         },
       },
     },

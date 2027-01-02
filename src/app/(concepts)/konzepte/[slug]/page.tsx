@@ -89,7 +89,7 @@ const ConceptPageRoute: React.FC<PageProperties> = async ({ params, searchParams
   return (
     <div lang={CONCEPT_LOCALE}>
       {viewer.kind === 'guest' && <GuestLinkRenewal slug={slug} />}
-      <ConceptPageView page={await loadConceptPage(payload, access, { isPreview })} />
+      <ConceptPageView page={await loadConceptPage(payload, access, { user, isPreview })} />
     </div>
   );
 };

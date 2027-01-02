@@ -292,3 +292,9 @@ export type ConceptViewer =
       guestId: string;
       seesOthers: boolean;
     };
+
+/** One variant of a concept, as the switch at the top of its page names it. */
+export interface ConceptVariant {
+  slug: string;
+  label: string;
+}

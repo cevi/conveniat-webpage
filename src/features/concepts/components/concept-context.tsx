@@ -10,6 +10,7 @@ import type {
   ConceptQuestionFeedback,
   ConceptTask,
   ConceptTopic,
+  ConceptVariant,
   PictureDimensions,
 } from '@/features/concepts/types';
 import type { Locale } from '@/types/types';
@@ -37,6 +38,8 @@ export interface ConceptText {
 /** A page as the server hands it to the browser. */
 export interface ConceptPageData extends ConceptText {
   slug: string;
+  /** the variants to switch between, this page among them; empty when it has no other */
+  variants: ConceptVariant[];
   /** the draft of a full admin or an old state, which take no feedback */
   isReadOnly: boolean;
   locale: Locale;
