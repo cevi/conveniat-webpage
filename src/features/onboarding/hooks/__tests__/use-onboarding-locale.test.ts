@@ -10,6 +10,7 @@
 import { useOnboardingLocale } from '@/features/onboarding/hooks/use-onboarding-locale';
 import { OnboardingStep } from '@/features/onboarding/types';
 import * as localesModule from '@/features/payload-cms/payload-cms/locales';
+import { clearPersonalPreferences, readPreference } from '@/lib/preferences';
 import { act, renderHook } from '@testing-library/react';
 
 // `enabledLocales` is exposed as a getter over factory-local state: `@/types/types` reads it
@@ -82,6 +83,7 @@ describe('useOnboardingLocale', () => {
     setEnabledLocales(['de', 'fr', 'en']);
     mockCookieGet.mockReset();
     mockCookieSet.mockReset();
+    clearPersonalPreferences({ isLogout: true });
   });
 
   afterEach(() => {
@@ -136,5 +138,14 @@ describe('useOnboardingLocale', () => {
     });
 
     expect(mockCookieSet.mock.lastCall?.[1]).toBe('fr');
+    expect(readPreference('account-language')).toBe('chosen');
+  });
+
+  it('does not take the language of the phone for a choice', () => {
+    setBrowserLanguage('en-GB');
+    renderOnboardingLocale(['de', 'fr', 'en']);
+
+    expect(mockCookieSet.mock.lastCall?.[1]).toBe('en');
+    expect(readPreference('account-language')).toBe('unknown');
   });
 });

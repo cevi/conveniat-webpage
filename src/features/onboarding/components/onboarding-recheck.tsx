@@ -1,6 +1,7 @@
 'use client';
 
 import { useOnboardingRecheck } from '@/features/onboarding/hooks/use-onboarding-recheck';
+import { useAccountLanguage } from '@/hooks/use-account-language';
 import { useSavedContentLanguage } from '@/hooks/use-saved-content-language';
 import type { Locale } from '@/types/types';
 import type React from 'react';
@@ -13,5 +14,6 @@ import type React from 'react';
 export const OnboardingRecheck: React.FC<{ locale: Locale }> = ({ locale }) => {
   useOnboardingRecheck(locale);
   useSavedContentLanguage(locale);
+  useAccountLanguage();
   return <></>;
 };

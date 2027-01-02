@@ -137,7 +137,7 @@ const createDatabase = (): {
       findMany: jest.fn(({ where }: { where: { uuid: { in: string[] } } }) =>
         Promise.resolve(
           where.uuid.in.flatMap((uuid) =>
-            uuid in reminderLocales ? [{ uuid, reminderLocale: reminderLocales[uuid] }] : [],
+            uuid in storedLocales ? [{ uuid, locale: storedLocales[uuid] }] : [],
           ),
         ),
       ),
@@ -218,7 +218,7 @@ let people: { id: string; fullName: string; groupIds: number[] }[];
 let failUserLookup: boolean;
 let alertSettings: object;
 /** The language each person last chose a reminder in; someone missing has no user row. */
-let reminderLocales: Record<string, string | null>;
+let storedLocales: Record<string, string | null>;
 
 const findUsers = ({
   where,
@@ -282,7 +282,7 @@ describe('emergencyRouter.newAlert', () => {
     ];
     failUserLookup = false;
     alertSettings = { questions: [] };
-    reminderLocales = { 'piket-1': 'de' };
+    storedLocales = { 'piket-1': 'de' };
     mockEnabledLocales.splice(0, mockEnabledLocales.length, 'de', 'fr', 'en');
     mockGetActivePiketMembers.mockResolvedValue([{ id: 'piket-1', name: 'Erika Beispiel' }]);
   });
@@ -494,7 +494,7 @@ describe('emergencyRouter.newAlert', () => {
         { id: 'piket-unset', name: 'Lea Test' },
         { id: 'piket-new', name: 'Tim Neu' },
       ]);
-      reminderLocales = { 'piket-de': 'de', 'piket-en': 'en', 'piket-unset': null };
+      storedLocales = { 'piket-de': 'de', 'piket-en': 'en', 'piket-unset': null };
 
       const { chatId } = await raiseAlert('fr');
 
@@ -521,7 +521,7 @@ describe('emergencyRouter.newAlert', () => {
         { id: 'piket-en', name: 'Max Muster' },
         { id: 'piket-fr', name: 'Luc Exemple' },
       ]);
-      reminderLocales = { 'piket-en': 'en', 'piket-fr': 'fr' };
+      storedLocales = { 'piket-en': 'en', 'piket-fr': 'fr' };
 
       await raiseAlert();
 

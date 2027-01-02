@@ -4,7 +4,7 @@ import { OnboardingStep } from '@/features/onboarding/types';
 import { enabledLocales, LOCALE } from '@/features/payload-cms/payload-cms/locales';
 import type { Locale } from '@/types/types';
 import { Cookie, i18nConfig } from '@/types/types';
-import { rememberLanguageChoice } from '@/utils/switch-language';
+import { rememberLanguage, rememberLanguageChoice } from '@/utils/switch-language';
 import Cookies from 'js-cookie';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -24,6 +24,7 @@ export const useOnboardingLocale = (onboardingStep: OnboardingStep): UseOnboardi
   // `locale` starts as the server's default. Kept in the cookie, that default would count as the
   // language somebody chose, so nothing is kept before the reader's own language is known.
   const [isLanguageKnown, setIsLanguageKnown] = useState(false);
+  const [isChosen, setIsChosen] = useState(false);
 
   // Sync locale state with cookie on mount to handle hydration and browser preference
   useEffect(() => {
@@ -57,14 +58,17 @@ export const useOnboardingLocale = (onboardingStep: OnboardingStep): UseOnboardi
   const handleLanguageChange = useCallback((newLocale: string): void => {
     setLocale(newLocale as Locale);
     setIsLanguageKnown(true);
+    setIsChosen(true);
   }, []);
 
   // Set the locale cookie
   useEffect(() => {
     if (isLanguageKnown && onboardingStep >= OnboardingStep.Login) {
-      rememberLanguageChoice(locale);
+      // the language of the phone must not replace one picked on another device
+      if (isChosen) rememberLanguageChoice(locale);
+      else rememberLanguage(locale);
     }
-  }, [isLanguageKnown, locale, onboardingStep]);
+  }, [isChosen, isLanguageKnown, locale, onboardingStep]);
 
   return {
     locale,
