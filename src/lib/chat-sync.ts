@@ -3,26 +3,17 @@ import { CHAT_PAGE_SIZE } from '@/lib/chat-shared';
 import { chunkCourseIds } from '@/lib/course-status-chunks';
 import { writePreference } from '@/lib/preferences';
 import type { TrpcQueries } from '@/trpc/client';
+import { shouldRetryQuery } from '@/trpc/query-client';
 import { asOfflineFile } from '@/utils/offline-file';
 import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
 import { fetchSessionVerdict } from '@/utils/session-verdict';
-import { onlineManager } from '@tanstack/react-query';
 import { isTRPCClientError } from '@trpc/client';
-
-/** Whether the server refused a call for who is asking, not logged in or without the right. */
-const isRefusal = (error: unknown): boolean => {
-  if (!isTRPCClientError(error)) return false;
-  const { code } = (error.data ?? {}) as { code?: unknown };
-  return code === 'UNAUTHORIZED' || code === 'FORBIDDEN';
-};
 
 /**
  * For every query of the download: a bad connection drops single requests, and a query fetched
  * through the client is not tried again by itself. What it would have loaded is then missing at camp.
  */
-const retrying = {
-  retry: (failures: number, error: unknown): boolean => failures < 2 && !isRefusal(error),
-} as const;
+const retrying = { retry: shouldRetryQuery } as const;
 
 /**
  * Prefetches all chats, chat details, and recent messages (first page) for the current user.
@@ -202,6 +193,13 @@ const isSettledWithin = async (promise: Promise<unknown>, ms: number): Promise<b
   } finally {
     clearTimeout(timer);
   }
+};
+
+/** Whether the server refused a call for who is asking, not logged in or without the right. */
+const isRefusal = (error: unknown): boolean => {
+  if (!isTRPCClientError(error)) return false;
+  const { code } = (error.data ?? {}) as { code?: unknown };
+  return code === 'UNAUTHORIZED' || code === 'FORBIDDEN';
 };
 
 /**
@@ -404,6 +402,7 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
     ),
   ]);
   await essentialData;
-  // Offline, these queries are held until the connection returns.
-  if (onlineManager.isOnline()) await isSettledWithin(otherData, OTHER_DATA_WAIT_MS);
+  // While the network does not answer, these queries are held, and they go on once it does. So the
+  // wait applies then too: a short gap must not leave data out.
+  await isSettledWithin(otherData, OTHER_DATA_WAIT_MS);
 };

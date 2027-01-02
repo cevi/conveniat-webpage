@@ -22,6 +22,11 @@ afterEach(() => {
   for (const server of servers.splice(0)) server.queryClient.clear();
 });
 
+// the pictures of the emergency cards and the session are not asked for over the network
+beforeEach(() => {
+  jest.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(new Response()));
+});
+
 const createServer = (): {
   server: TestTrpc;
   handlers: Record<string, jest.Mock>;
@@ -247,23 +252,31 @@ describe('the copy of the programme the download leaves on the phone', () => {
 /** What a request without an answer fails with. */
 const noAnswer = (): Error => new TypeError('Failed to fetch');
 
-/** Runs a sync that has to fail, on a fake clock. Returns how long it took, in milliseconds. */
-const expectFailure = async (server: TestTrpc): Promise<number> => {
+/** Runs a sync to its end on a fake clock. Returns whether it failed, and after how many ms. */
+const runSync = async (server: TestTrpc): Promise<{ failed: boolean; elapsed: number }> => {
   jest.useFakeTimers();
   try {
     const startedAt = Date.now();
-    let failedAt: number | undefined;
-    void syncAllOfflineData(server).catch(() => {
-      failedAt = Date.now();
-    });
-    for (let second = 0; second < 300 && failedAt === undefined; second++) {
+    let result: { failed: boolean; elapsed: number } | undefined;
+    const end = (failed: boolean) => (): void => {
+      result = { failed, elapsed: Date.now() - startedAt };
+    };
+    void syncAllOfflineData(server).then(end(false), end(true));
+    for (let second = 0; second < 300 && result === undefined; second++) {
       await jest.advanceTimersByTimeAsync(1000);
     }
-    expect(failedAt).toBeDefined();
-    return (failedAt ?? Infinity) - startedAt;
+    if (result === undefined) throw new Error('The sync never ended');
+    return result;
   } finally {
     jest.useRealTimers();
   }
+};
+
+/** Runs a sync that has to fail. Returns how long it took, in milliseconds. */
+const expectFailure = async (server: TestTrpc): Promise<number> => {
+  const { failed, elapsed } = await runSync(server);
+  expect(failed).toBe(true);
+  return elapsed;
 };
 
 describe('whether the data counts as downloaded', () => {
@@ -274,6 +287,7 @@ describe('whether the data counts as downloaded', () => {
   });
 
   afterEach(() => {
+    onlineManager.setOnline(true);
     jest.restoreAllMocks();
   });
 
@@ -306,7 +320,7 @@ describe('whether the data counts as downloaded', () => {
     const { server, handlers } = createServer();
     handlers['schedule.getScheduleEntries']?.mockRejectedValueOnce(noAnswer());
 
-    await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
+    expect(await runSync(server)).toMatchObject({ failed: false });
   });
 
   test('asks again for the rest when a single request fails', async () => {
@@ -319,7 +333,7 @@ describe('whether the data counts as downloaded', () => {
     handlers['chat.chatDetails']?.mockRejectedValueOnce(noAnswer());
     handlers['chat.chatDetails']?.mockResolvedValue({ id: 'chat-1' });
 
-    await syncAllOfflineData(server);
+    await runSync(server);
 
     expect(queryClient.getQueryData(trpc.schedule.getHelperShifts.queryKey())).toEqual(shifts);
     expect(queryClient.getQueryData(trpc.chat.chatDetails.queryKey({ chatId: 'chat-1' }))).toEqual({
@@ -327,12 +341,41 @@ describe('whether the data counts as downloaded', () => {
     });
   });
 
+  test('waits for the rest when the network stops answering for a moment', async () => {
+    const { server, handlers } = createServer();
+    const { trpc, queryClient } = server;
+    const shifts = [{ id: 'shift-1' }];
+    // as the provider of the app does; held queries go on only then
+    queryClient.mount();
+    handlers['shifts.getShiftStatus'] = jest.fn().mockResolvedValue({});
+    handlers['schedule.getHelperShifts']?.mockImplementationOnce(() => {
+      onlineManager.setOnline(false);
+      setTimeout(() => onlineManager.setOnline(true), 10_000);
+      return Promise.reject(noAnswer());
+    });
+    handlers['schedule.getHelperShifts']?.mockResolvedValue(shifts);
+
+    expect(await runSync(server)).toMatchObject({ failed: false });
+    queryClient.unmount();
+
+    expect(queryClient.getQueryData(trpc.schedule.getHelperShifts.queryKey())).toEqual(shifts);
+  });
+
+  test('does not ask again after a refusal', async () => {
+    const { server, handlers } = createServer();
+    handlers['chat.chatDetails']?.mockRejectedValue(testTrpcError('NOT_FOUND'));
+
+    await runSync(server);
+
+    expect(handlers['chat.chatDetails']).toHaveBeenCalledTimes(1);
+  });
+
   test('does without the rest', async () => {
     const { server, handlers } = createServer();
     handlers['chat.chatDetails']?.mockRejectedValue(noAnswer());
     handlers['photoContest.getContests']?.mockRejectedValue(noAnswer());
 
-    await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
+    expect(await runSync(server)).toMatchObject({ failed: false });
   });
 
   test('takes a refusal for an answer: there is nothing to download for this person', async () => {
@@ -340,7 +383,7 @@ describe('whether the data counts as downloaded', () => {
     handlers['chat.chats']?.mockRejectedValue(testTrpcError('FORBIDDEN'));
     handlers['emergency.getEmergencyCards']?.mockRejectedValue(testTrpcError('FORBIDDEN'));
 
-    await expect(syncAllOfflineData(server)).resolves.toBeUndefined();
+    expect(await runSync(server)).toMatchObject({ failed: false });
   });
 });
 
@@ -370,7 +413,7 @@ describe('who the download is for', () => {
     jest.mocked(fetchSessionVerdict).mockResolvedValue('expired');
     const { server } = createServer();
 
-    await syncAllOfflineData(server);
+    await runSync(server);
 
     const asked = new Set(server.calls.map(({ path }) => path));
     expect(personal.filter((path) => asked.has(path))).toEqual([]);
@@ -384,7 +427,7 @@ describe('who the download is for', () => {
     jest.mocked(fetchSessionVerdict).mockResolvedValue(undefined);
     const { server } = createServer();
 
-    await syncAllOfflineData(server);
+    await runSync(server);
 
     const asked = new Set(server.calls.map(({ path }) => path));
     expect(personal.filter((path) => !asked.has(path))).toEqual([]);
