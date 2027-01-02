@@ -3,6 +3,8 @@ import type { ChatMessage } from '@/features/chat/api/types';
 import { CHAT_PAGE_SIZE } from '@/features/chat/constants';
 import { applyMessageDeletion } from '@/features/chat/hooks/use-delete-message';
 import type { ChatWithMessagePreview } from '@/features/chat/types/api-dto-types';
+import type { ReactionChange } from '@/features/chat/utils/apply-message-reaction';
+import { applyMessageReaction } from '@/features/chat/utils/apply-message-reaction';
 import {
   applyMissedMessages,
   applyRealtimeMessage,
@@ -43,6 +45,8 @@ export interface ChatRealtimeEvent {
   /** Delivery channel override (e.g. the user's own uuid for personal events); defaults to chatId. */
   channel?: string;
   message?: ChatMessage;
+  /** Set on `message_updated` when only this reaction changed, see `ReactionChange`. */
+  reaction?: ReactionChange;
   chat?: {
     status: string;
     capabilities: string[];
@@ -360,6 +364,20 @@ export const useChatSSE = (chatIds: string[]): ChatRealtimeSync => {
             messageId: message.id,
             parentId: message.parentId,
             deletedAt: Number.isNaN(deletedAt.getTime()) ? new Date() : deletedAt,
+          },
+        );
+        return;
+      }
+
+      // the forum and a server from before the reaction was sent leave it out, and refetch below
+      if (data.type === 'message_updated' && data.reaction) {
+        applyMessageReaction(
+          { trpc, queryClient },
+          {
+            chatId: data.chatId,
+            messageId: message.id,
+            parentId: message.parentId,
+            reaction: data.reaction,
           },
         );
         return;

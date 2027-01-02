@@ -148,7 +148,9 @@ export const toggleReaction = trpcBaseProcedure
     await bumpChatContentChangeSeq(prisma, message.chatId);
 
     // 5. Publish the real-time event once the reaction is committed, so clients that
-    // refetch on it read the new reaction.
+    // refetch on it read the new reaction. The forum's do: a like is a count on the post there,
+    // and not everybody the event reaches may see a hidden comment.
+    const isForum = chat.type === ChatType.FORUM || chat.type === ChatType.FORUM_CONVERSATION;
     ctx.afterTransactionCommit(() => {
       const event: ChatRealtimeEvent = {
         type: 'message_updated',
@@ -163,6 +165,16 @@ export const toggleReaction = trpcBaseProcedure
           type: message.type,
           parentId: message.parentId ?? undefined,
         },
+        ...(isForum
+          ? {}
+          : {
+              reaction: {
+                emoji,
+                userId: user.uuid,
+                userName: user.name,
+                added: existingReaction === null,
+              },
+            }),
       };
       // a restricted forum post's goes only to who sees it
       (forumVisibility !== undefined && forumThread !== undefined

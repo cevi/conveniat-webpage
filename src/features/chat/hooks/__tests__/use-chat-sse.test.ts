@@ -443,6 +443,36 @@ describe('useChatSSE', () => {
     jest.advanceTimersByTime(1);
   });
 
+  it('shows a reaction without marking the messages for a refetch', () => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const invalidations = setup(chatId);
+    const { unmount } = renderSSE([chatId]);
+    jest.advanceTimersByTime(1);
+    const reaction = { emoji: '👍', userId: 'anna', userName: 'Anna' };
+    const event = {
+      type: 'message_updated',
+      chatId,
+      senderId: 'anna',
+      message: { id: 'message-1', messagePayload: {}, status: 'STORED', type: 'TEXT_MSG' },
+    };
+
+    streamListener('message')?.({
+      data: JSON.stringify({ ...event, reaction: { ...reaction, added: true } }),
+    });
+
+    expect(testTrpc.queryClient.getQueryData(rootMessagesKey(chatId))).toMatchObject({
+      pages: [{ items: [{ id: 'message-1', reactions: [reaction] }] }],
+    });
+    expect(invalidations(rootMessagesKey(chatId))).toBe(0);
+
+    // a server from before the reaction was sent
+    streamListener('message')?.({ data: JSON.stringify(event) });
+    expect(invalidations(rootMessagesKey(chatId))).toBe(1);
+
+    unmount();
+    jest.advanceTimersByTime(1);
+  });
+
   describe('resync after a delivery gap', () => {
     const chatId = '550e8400-e29b-41d4-a716-446655440000';
     const otherChatId = '550e8400-e29b-41d4-a716-446655440001';
