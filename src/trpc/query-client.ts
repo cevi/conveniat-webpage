@@ -1,6 +1,7 @@
 import type {
   DefaultedQueryObserverOptions,
   DefaultError,
+  QueryExecuteOptions,
   QueryKey,
   QueryObserverOptions,
 } from '@tanstack/react-query';
@@ -50,6 +51,34 @@ class ServerQueryClient extends QueryClient {
   }
 }
 
+/**
+ * The query client of the browser, where code that asks for a query itself gets the first failure
+ * and decides what to do: the offline download skips, the chat asks for everything again. TanStack
+ * does that only as long as there is no default `retry`, and ours is for the screens.
+ * `infiniteQuery` goes through `query` as well.
+ */
+class BrowserQueryClient extends QueryClient {
+  override query<
+    TQueryFunctionData,
+    TError = DefaultError,
+    TData = TQueryFunctionData,
+    TQueryData = TQueryFunctionData,
+    TQueryKey extends QueryKey = QueryKey,
+    TPageParameter = never,
+  >(
+    options: QueryExecuteOptions<
+      TQueryFunctionData,
+      TError,
+      TData,
+      TQueryData,
+      TQueryKey,
+      TPageParameter
+    >,
+  ): Promise<TData> {
+    return super.query({ ...options, retry: options.retry ?? false });
+  }
+}
+
 const MAX_RETRIES = 3;
 
 /**
@@ -66,7 +95,7 @@ const shouldRetryQuery = (failureCount: number, error: unknown): boolean => {
 };
 
 export const makeQueryClient = (): QueryClient => {
-  const queryClient = new (environmentManager.isServer() ? ServerQueryClient : QueryClient)({
+  const queryClient = new (environmentManager.isServer() ? ServerQueryClient : BrowserQueryClient)({
     defaultOptions: {
       queries: {
         staleTime: 5 * 60 * 1000, // 5 minutes
@@ -99,13 +128,6 @@ export const makeQueryClient = (): QueryClient => {
       hydrate: {},
     },
   });
-
-  // Code that asks for a query itself gets the first failure and decides what to do: the offline
-  // download skips, the chat asks for everything again. TanStack does that only as long as there
-  // is no default `retry`, and `infiniteQuery` goes through here as well.
-  const runQuery = queryClient.query.bind(queryClient);
-  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- `query` is generic, its type comes from TanStack
-  queryClient.query = (options) => runQuery({ ...options, retry: options.retry ?? false });
 
   // The signed-in user's id cannot change until sign-out, which drops the whole cache. Every
   // chat message reads it, so with the default a message arriving after five minutes would have
