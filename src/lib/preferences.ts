@@ -102,20 +102,12 @@ const preferences = {
   }),
   /**
    * The user switched the language, and the saved data is still in the old one. The app loads it
-   * again on its next start with a connection (`useSavedContentLanguage`).
+   * again on its next start with a connection (`useSavedContentLanguage`). Kept when the session
+   * ends, as the programme is.
    */
   'language-switched': definePreference({
     schema: z.boolean(),
     fallback: false,
-    scope: 'session',
-  }),
-  /**
-   * When the server sent the programme kept in `scheduleEntriesCollection`, in milliseconds
-   * since the epoch, 0 while that is not known. Stays on logout, as the copy does.
-   */
-  'programme-fetched-at': definePreference({
-    schema: z.number(),
-    fallback: 0,
     scope: 'device',
   }),
   /**

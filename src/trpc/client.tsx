@@ -1,20 +1,12 @@
 'use client';
 
 import { environmentVariables } from '@/config/environment-variables';
-import { withKeyvalStore } from '@/lib/idb-keyval-store';
 import { expiredSessionLink } from '@/trpc/expired-session-link';
 import { followOnlineStatus } from '@/trpc/follow-online-status';
 import { makeQueryClient } from '@/trpc/query-client';
-import {
-  deserializePersistedClient,
-  PERSISTED_QUERY_CACHE_MAX_AGE,
-  PERSISTER_THROTTLE_MS,
-  serializePersistedClient,
-  shouldPersistMutation,
-  shouldPersistQuery,
-} from '@/trpc/query-persistence';
+import { shouldPersistMutation, shouldPersistQuery } from '@/trpc/query-persistence';
+import { createQueryPersister } from '@/trpc/query-persister';
 import type { AppRouter } from '@/trpc/routers/_app';
-import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import type { QueryClient } from '@tanstack/react-query';
 import { QueryClientContext } from '@tanstack/react-query';
 import type { Persister } from '@tanstack/react-query-persist-client';
@@ -79,34 +71,8 @@ const createHttpBatchLink = (): ReturnType<typeof httpBatchLink> => {
   });
 };
 
-/**
- * Setup static persister which falls back to no-op on Server Side Rendering.
- * This guarantees consistent component mounting during hydration and prevents warnings.
- */
-const indexedDBStorage = {
-  getItem: async (key: string): Promise<string | null> => {
-    let value: string | undefined;
-    await withKeyvalStore('readonly', (store) => {
-      const request = store.get(key);
-      request.onsuccess = (): void => {
-        value = request.result as string | undefined;
-      };
-    });
-    return value ?? null;
-  },
-  setItem: async (key: string, value: string): Promise<void> => {
-    await withKeyvalStore('readwrite', (store) => {
-      store.put(value, key);
-    });
-  },
-  removeItem: async (key: string): Promise<void> => {
-    await withKeyvalStore('readwrite', (store) => {
-      store.delete(key);
-    });
-  },
-};
-
 const persister: Persister =
+  // the server renders the same providers and has nothing to restore
   // eslint-disable-next-line unicorn/prefer-global-this
   typeof window === 'undefined'
     ? {
@@ -114,17 +80,12 @@ const persister: Persister =
         restoreClient: (): Promise<undefined> => Promise.resolve() as Promise<undefined>,
         removeClient: (): Promise<void> => Promise.resolve(),
       }
-    : createAsyncStoragePersister({
-        storage: indexedDBStorage,
-        throttleTime: PERSISTER_THROTTLE_MS,
-        serialize: serializePersistedClient,
-        deserialize: deserializePersistedClient,
-        key: 'conveniat-query-cache-idb',
-      });
+    : createQueryPersister();
 
 const persistOptions = {
   persister,
-  maxAge: PERSISTED_QUERY_CACHE_MAX_AGE,
+  // the persister drops the personal queries by their age, and the public ones never
+  maxAge: Infinity,
   dehydrateOptions: {
     shouldDehydrateQuery: shouldPersistQuery,
     shouldDehydrateMutation: shouldPersistMutation,

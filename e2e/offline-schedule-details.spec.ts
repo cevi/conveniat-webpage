@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import {
   cutTrpc,
+  deletePersonalQueries,
   downloadOfflinePages,
   mockAppBackend,
   nameOfPageCache,
@@ -73,7 +74,7 @@ test.describe('Offline Schedule Details', () => {
     await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
   });
 
-  test('should say how old the programme is offline, also once the query cache has expired', async ({
+  test('should say how old the programme is offline, also once the personal data is gone', async ({
     page,
     context,
   }) => {
@@ -94,27 +95,28 @@ test.describe('Offline Schedule Details', () => {
     await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
     await expect(page.getByText(/^Stand: (heute|gestern), \d\d:\d\d$/).last()).toBeInViewport();
 
-    // a phone not opened for longer than the query cache lasts has only the copy left; from a
-    // page without the app, which would write its cache back
-    await page.goto('/manifest.webmanifest');
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve, reject) => {
-          const open = indexedDB.open('conveniat-db');
-          open.addEventListener('error', () => reject(new Error('no database')));
-          open.addEventListener('success', () => {
-            const write = open.result.transaction('keyval', 'readwrite');
-            write.objectStore('keyval').delete('conveniat-query-cache-idb');
-            write.addEventListener('complete', () => {
-              open.result.close();
-              resolve();
-            });
-          });
-        }),
-    );
+    await deletePersonalQueries(page);
     await page.goto('/app/schedule');
     await expect(scheduleListEntry(page)).toBeVisible();
     await expect(page.getByText(/^Stand: (heute|gestern), \d\d:\d\d$/)).toBeVisible();
+  });
+
+  test('should keep the programme once the personal data is gone, also when only Home was opened', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/app/dashboard');
+    await waitForServiceWorker(page);
+    await waitForPersisted(page, 'schedule.getScheduleEntries');
+    await downloadOfflinePages(page);
+
+    await context.setOffline(true);
+    await cutTrpc(context);
+    await deletePersonalQueries(page);
+
+    await page.goto('/app/schedule');
+    await scheduleListEntry(page).click();
+    await expect(page.getByRole('heading', { level: 1, name: scheduleEntry.title })).toBeVisible();
   });
 
   test('should open the list offline when only the page of a block was saved', async ({

@@ -3,10 +3,7 @@
  */
 
 import { OfflineBanner, OfflineNoteProvider, SetOfflineNote } from '@/components/offline-banner';
-import { ScheduleEntriesProvider } from '@/context/schedule-entries-context';
 import { useProgrammeAgeText } from '@/features/schedule/hooks/use-programme-age-text';
-import { writePreference } from '@/lib/preferences';
-import { scheduleEntriesCollection } from '@/lib/tanstack-db';
 import type { TestTrpc } from '@/trpc/test-trpc';
 import { createTestTrpc } from '@/trpc/test-trpc';
 import { act, render, screen } from '@testing-library/react';
@@ -35,12 +32,10 @@ const Page: React.FC<{ blockId?: string }> = ({ blockId }) => (
 const show = async ({ wrapper: Wrapper }: TestTrpc, blockId?: string): Promise<void> => {
   render(
     <Wrapper>
-      <ScheduleEntriesProvider>
-        <OfflineNoteProvider>
-          <OfflineBanner locale="de" />
-          <Page {...(blockId === undefined ? {} : { blockId })} />
-        </OfflineNoteProvider>
-      </ScheduleEntriesProvider>
+      <OfflineNoteProvider>
+        <OfflineBanner locale="de" />
+        <Page {...(blockId === undefined ? {} : { blockId })} />
+      </OfflineNoteProvider>
     </Wrapper>,
   );
   await act(async () => {
@@ -54,15 +49,10 @@ const cacheList = ({ trpc, queryClient }: TestTrpc, updatedAt: number): void => 
   });
 };
 
-const storeCopy = async (): Promise<void> => {
-  await scheduleEntriesCollection.preload();
-  scheduleEntriesCollection.insert({ ...block, description: undefined, _syncedAt: Date.now() });
-};
-
 describe('the age of the programme in the offline banner', () => {
   let server: TestTrpc;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     jest.useFakeTimers({ now, doNotFake: ['queueMicrotask', 'nextTick', 'setImmediate'] });
     globalThis.ResizeObserver = class {
       readonly callback: ResizeObserverCallback;
@@ -75,10 +65,6 @@ describe('the age of the programme in the offline banner', () => {
     };
     isOnline = false;
     server = createTestTrpc();
-    writePreference('programme-fetched-at', 0);
-    await scheduleEntriesCollection.preload();
-    const ids = [...scheduleEntriesCollection.state.keys()];
-    if (ids.length > 0) scheduleEntriesCollection.delete(ids);
   });
 
   afterEach(() => {
@@ -93,15 +79,7 @@ describe('the age of the programme in the offline banner', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Stand: gestern, 14:05');
   });
 
-  it('takes the time of the copy once the query cache has expired', async () => {
-    await storeCopy();
-    writePreference('programme-fetched-at', at('2027-07-20T07:20:00.000Z'));
-    await show(server);
-    expect(screen.getByRole('status')).toHaveTextContent('Stand: 20. Juli, 09:20');
-  });
-
-  it('says nothing about a copy nobody noted the time of', async () => {
-    await storeCopy();
+  it('says nothing while there is no programme', async () => {
     await show(server);
     expect(screen.getByRole('status')).toHaveTextContent(/^Du bist offline$/);
   });

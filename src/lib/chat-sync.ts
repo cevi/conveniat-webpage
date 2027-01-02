@@ -298,7 +298,7 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
         queryClient.query(trpc.schedule.getScheduleEntries.queryOptions(undefined, retrying)),
       );
       if (Array.isArray(scheduleEntries) && scheduleEntries.length > 0) {
-        // when the server sent them: the blocks and the copy below are as old as the list
+        // when the server sent them: the blocks are as old as the list
         const fetchedAt =
           queryClient.getQueryState(trpc.schedule.getScheduleEntries.queryKey())?.dataUpdatedAt ??
           0;
@@ -309,13 +309,6 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
             });
           }
         }
-        try {
-          const { storeServerEntries } = await import('@/context/schedule-entries-context');
-          storeServerEntries(scheduleEntries, fetchedAt);
-        } catch (error) {
-          console.warn('[Offline Sync] Failed to update TanStack DB schedule collection:', error);
-        }
-
         // Pre-cache course statuses for enrollment display
         const courseIds = scheduleEntries
           .map((entry) => entry.id)

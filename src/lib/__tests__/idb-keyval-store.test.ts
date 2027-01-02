@@ -70,7 +70,7 @@ describe('withKeyvalStore', () => {
     const { close } = stubIndexedDatabase(workingTransaction('cached'));
 
     let read: unknown;
-    await withKeyvalStore('readonly', (store) => {
+    const isComplete = await withKeyvalStore('readonly', (store) => {
       const request = store.get('conveniat-query-cache-idb');
       request.onsuccess = (): void => {
         read = request.result;
@@ -78,6 +78,7 @@ describe('withKeyvalStore', () => {
     });
 
     expect(read).toBe('cached');
+    expect(isComplete).toBe(true);
     expect(close).toHaveBeenCalledTimes(1);
   });
 
@@ -94,7 +95,7 @@ describe('withKeyvalStore', () => {
     });
 
     const use = jest.fn();
-    await expect(withKeyvalStore('readwrite', use)).resolves.toBeUndefined();
+    await expect(withKeyvalStore('readwrite', use)).resolves.toBe(false);
 
     expect(use).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledTimes(1);
@@ -110,14 +111,14 @@ describe('withKeyvalStore', () => {
       },
     });
 
-    await expect(withKeyvalStore('readonly', jest.fn())).resolves.toBeUndefined();
+    await expect(withKeyvalStore('readonly', jest.fn())).resolves.toBe(false);
   });
 
   it('resolves when there is no IndexedDB at all', async () => {
     Reflect.deleteProperty(globalThis, 'indexedDB');
 
     const use = jest.fn();
-    await expect(withKeyvalStore('readonly', use)).resolves.toBeUndefined();
+    await expect(withKeyvalStore('readonly', use)).resolves.toBe(false);
     expect(use).not.toHaveBeenCalled();
   });
 });

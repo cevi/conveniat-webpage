@@ -1,7 +1,6 @@
 'use client';
 
 import { OfflineNoteProvider } from '@/components/offline-banner';
-import { ScheduleEntriesProvider } from '@/context/schedule-entries-context';
 import { StarProvider } from '@/context/star-context';
 import type React from 'react';
 import type { ReactNode } from 'react';
@@ -15,9 +14,7 @@ interface ClientProvidersProperties {
 export const ClientProviders: React.FC<ClientProvidersProperties> = ({ children }) => {
   return (
     <StarProvider>
-      <ScheduleEntriesProvider>
-        <OfflineNoteProvider>{children}</OfflineNoteProvider>
-      </ScheduleEntriesProvider>
+      <OfflineNoteProvider>{children}</OfflineNoteProvider>
     </StarProvider>
   );
 };

@@ -2,7 +2,6 @@
 import { SetHeaderActions } from '@/components/header/header-actions';
 import { SetOfflineNote } from '@/components/offline-banner';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
-import { useScheduleEntries } from '@/context/schedule-entries-context';
 import { DateCarouselViewWrapper } from '@/features/schedule/components/date-carousel-view-wrapper';
 import { NoProgramPlaceholder } from '@/features/schedule/components/no-program-placeholder';
 import { ProvisionalNote } from '@/features/schedule/components/provisional-mark';
@@ -37,13 +36,14 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useNow } from '@/hooks/use-now';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { useStar } from '@/hooks/use-star';
+import type { RouterOutputs } from '@/trpc/client';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
 import { campClockOf } from '@/utils/camp-clock';
 import { queryAvailability } from '@/utils/query-availability';
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -58,6 +58,9 @@ const refreshFailedText: StaticTranslationString = {
   de: 'Das Programm konnte nicht aktualisiert werden.',
   fr: 'Impossible d’actualiser le programme.',
 };
+
+/** One array for every render, so what is derived from it is not worked out again. */
+const NO_ENTRIES: RouterOutputs['schedule']['getScheduleEntries'] = [];
 
 interface ScheduleComponentProperties {
   /** the block open beside the list on a desktop, marked in it */
@@ -86,37 +89,21 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const isOnline = useOnlineStatus();
   const now = useNow();
-  const { syncFromServer, entries: localEntries } = useScheduleEntries();
   const { myQuartiere, myQuartierIds, scope, setScope } = useScheduleScope();
 
   // rendered from the persisted query cache at once, and refreshed as `query-client.ts` sets
 
   const entriesQuery = useQuery(trpc.schedule.getScheduleEntries.queryOptions());
-  const { data: scheduleEntries, dataUpdatedAt: entriesFetchedAt } = entriesQuery;
+  const { data: scheduleEntries = NO_ENTRIES } = entriesQuery;
   const availability = queryAvailability(entriesQuery);
-
-  // Sync fresh server entries into local offline storage
-  useEffect(() => {
-    if (scheduleEntries != undefined && scheduleEntries.length > 0) {
-      syncFromServer(scheduleEntries, entriesFetchedAt);
-    }
-  }, [scheduleEntries, entriesFetchedAt, syncFromServer]);
-
-  // Combine network entries with local DB offline entries fallback
-  const effectiveScheduleEntries = useMemo(() => {
-    if (scheduleEntries && scheduleEntries.length > 0) {
-      return scheduleEntries;
-    }
-    return localEntries;
-  }, [scheduleEntries, localEntries]);
 
   // The own Quartier, or the whole camp. Entries that name no Quartier are for everybody.
   const scopedEntries = useMemo(
     () =>
       scope === 'mine'
-        ? effectiveScheduleEntries.filter((entry) => isForQuartiere(entry, myQuartierIds))
-        : effectiveScheduleEntries,
-    [effectiveScheduleEntries, scope, myQuartierIds],
+        ? scheduleEntries.filter((entry) => isForQuartiere(entry, myQuartierIds))
+        : scheduleEntries,
+    [scheduleEntries, scope, myQuartierIds],
   );
 
   // "Für Leitende" is offered to the people who may read the part for Leitende
@@ -184,26 +171,24 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
   const provisional = useMemo(
     () =>
       provisionalOf(
-        effectiveScheduleEntries.filter(
-          (entry) => dayKeyOf(entry.timeslot.date) === dayKeyOf(currentDate),
-        ),
+        scheduleEntries.filter((entry) => dayKeyOf(entry.timeslot.date) === dayKeyOf(currentDate)),
         todayKey,
       ),
-    [effectiveScheduleEntries, currentDate, todayKey],
+    [scheduleEntries, currentDate, todayKey],
   );
   // In the view of the whole camp several Quartiere have something on at once, so "now" stays
   // with the user's own Quartier whenever they have one.
   const nowAndNext = useMemo(
     () =>
       findNowAndNext(
-        effectiveScheduleEntries.filter(
+        scheduleEntries.filter(
           (entry) =>
             dayKeyOf(entry.timeslot.date) === todayKey &&
             (myQuartierIds.size === 0 || isForQuartiere(entry, myQuartierIds)),
         ),
         minutesOfDay,
       ),
-    [effectiveScheduleEntries, myQuartierIds, todayKey, minutesOfDay],
+    [scheduleEntries, myQuartierIds, todayKey, minutesOfDay],
   );
   const running = nowAndNext.current ?? nowAndNext.next;
 
@@ -261,7 +246,7 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
   const ageText = useProgrammeAgeText(locale, openId ?? suggestedId);
 
   // Show loading skeleton while fetching data
-  if (availability === 'loading' && effectiveScheduleEntries.length === 0) {
+  if (availability === 'loading') {
     return (
       <>
         {headerActions}
@@ -339,7 +324,7 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
         )}
 
         {/* neither loaded nor kept on the phone: a day without programme would be a guess */}
-        {effectiveScheduleEntries.length === 0 && (
+        {scheduleEntries.length === 0 && (
           <QueryUnavailable
             query={entriesQuery}
             errorTitle={programmeLabels.loadFailed[locale]}
@@ -366,7 +351,7 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
           </ScheduleStatusProvider>
         )}
 
-        {!hasProgram && (availability === 'ready' || effectiveScheduleEntries.length > 0) && (
+        {!hasProgram && availability === 'ready' && (
           <NoProgramPlaceholder filters={filters} onFiltersChange={handleFiltersChange} />
         )}
       </DateCarouselViewWrapper>
