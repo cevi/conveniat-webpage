@@ -73,7 +73,8 @@ export const FooterAppNavBar: React.FC<FooterAppNavBarProperties> = ({
     >
       <nav
         className={cn(
-          'flex w-full items-center justify-around px-4',
+          // the sides stay narrow so the longest default name still fits on one line at 320 px
+          'flex w-full items-center justify-around px-1',
           // pinned pages can make the rail taller than a low screen, so it scrolls
           railOnDesktop &&
             'xl:flex-col xl:justify-start xl:gap-2 xl:overflow-y-auto xl:px-0 xl:py-4',

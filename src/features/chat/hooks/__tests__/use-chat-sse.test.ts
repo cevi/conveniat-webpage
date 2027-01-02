@@ -30,6 +30,23 @@ jest.mock('@/features/chat/utils/realtime-message-notification', () => ({
 const chatRow = (id: string, lastMessageSeq: number, contentChangeSeq: number): never =>
   ({ id, lastMessageSeq, contentChangeSeq }) as never;
 
+/** A reply of Anna in the thread of `message-1`, as the stream and the catch-up bring it. */
+const reply = (id: string): object => ({
+  id,
+  parentId: 'message-1',
+  messagePayload: { text: 'Bin dabei' },
+  senderId: 'anna',
+  senderName: 'Anna',
+  createdAt: '2027-07-25T12:00:00.000Z',
+  status: 'STORED',
+  type: 'TEXT_MSG',
+});
+
+/** A cached message, as far as its thread is counted. */
+interface Counted {
+  replyCount?: number;
+}
+
 describe('useChatSSE', () => {
   let mockEventSourceConstructor: jest.Mock;
   const mockAddEventListener = jest.fn();
@@ -441,6 +458,123 @@ describe('useChatSSE', () => {
 
     unmount();
     jest.advanceTimersByTime(1);
+  });
+
+  it('shows a reaction without marking the messages for a refetch', () => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const invalidations = setup(chatId);
+    const { unmount } = renderSSE([chatId]);
+    jest.advanceTimersByTime(1);
+    const reaction = { emoji: '👍', userId: 'anna', userName: 'Anna' };
+    const event = {
+      type: 'message_updated',
+      chatId,
+      senderId: 'anna',
+      message: { id: 'message-1', messagePayload: {}, status: 'STORED', type: 'TEXT_MSG' },
+    };
+
+    streamListener('message')?.({
+      data: JSON.stringify({ ...event, reaction: { ...reaction, added: true } }),
+    });
+
+    expect(testTrpc.queryClient.getQueryData(rootMessagesKey(chatId))).toMatchObject({
+      pages: [{ items: [{ id: 'message-1', reactions: [reaction] }] }],
+    });
+    expect(invalidations(rootMessagesKey(chatId))).toBe(0);
+
+    // a server from before the reaction was sent
+    streamListener('message')?.({ data: JSON.stringify(event) });
+    expect(invalidations(rootMessagesKey(chatId))).toBe(1);
+
+    unmount();
+    jest.advanceTimersByTime(1);
+  });
+
+  describe('the reply count of a thread', () => {
+    const chatId = '550e8400-e29b-41d4-a716-446655440000';
+    const deliver = (id: string): void =>
+      streamListener('message')?.({
+        data: JSON.stringify({
+          type: 'new_message',
+          chatId,
+          senderId: 'anna',
+          message: reply(id),
+        }),
+      });
+
+    /** What the chip in the chat, the head of the open thread and the chat's details count. */
+    const replyCounts = (): (number | undefined)[] => {
+      const { trpc, queryClient } = testTrpc;
+      return [
+        queryClient.getQueryData<{ pages: { items: Counted[] }[] }>(rootMessagesKey(chatId))
+          ?.pages[0]?.items[0]?.replyCount,
+        queryClient.getQueryData<Counted>(trpc.chat.getMessage.queryKey({ messageId: 'message-1' }))
+          ?.replyCount,
+        queryClient.getQueryData<{ messages: Counted[] }>(
+          trpc.chat.chatDetails.queryKey({ chatId }),
+        )?.messages[0]?.replyCount,
+      ];
+    };
+
+    /** The chat opened from the list, which stays mounted behind it. */
+    const openFromList = (): (() => void) => {
+      const { trpc, queryClient } = testTrpc;
+      setup(chatId);
+      const messageKey = trpc.chat.getMessage.queryKey({ messageId: 'message-1' });
+      queryClient.setQueryData(messageKey, { id: 'message-1' } as never);
+      queryClient.setQueryData(trpc.chat.chatDetails.queryKey({ chatId }), {
+        messages: [{ id: 'message-1' }],
+      } as never);
+      const list = renderSSE([chatId]);
+      const chat = renderSSE([chatId]);
+      jest.advanceTimersByTime(1);
+      return () => {
+        chat.unmount();
+        list.unmount();
+        jest.advanceTimersByTime(1);
+      };
+    };
+
+    it('goes up by one per reply, with the list mounted behind the chat', () => {
+      const close = openFromList();
+
+      deliver('reply-1');
+      expect(replyCounts()).toEqual([1, 1, 1]);
+      deliver('reply-2');
+      expect(replyCounts()).toEqual([2, 2, 2]);
+
+      close();
+    });
+
+    it('counts a reply once that came live and again with the catch-up after a gap', async () => {
+      testTrpc = createTestTrpc({
+        'chat.chats': () => [chatRow(chatId, 12, 3)],
+        'chat.hiddenChats': () => [],
+        // the list does not raise its position for a live message, so the first one comes again
+        'chat.getMessagesAfter': () => ({
+          items: [reply('reply-1'), reply('reply-2')],
+          hasMore: false,
+        }),
+      });
+      testTrpc.queryClient.setQueryData(testTrpc.trpc.chat.chats.queryKey({}), [
+        { ...(chatRow(chatId, 10, 3) as object), lastMessage: { id: 'reply-1' } },
+      ] as never);
+      const close = openFromList();
+      deliver('reply-1');
+
+      triggerResync();
+
+      const chatsKey = testTrpc.trpc.chat.chats.queryKey({});
+      await waitFor(() =>
+        expect(testTrpc.queryClient.getQueryData(chatsKey)).toEqual([chatRow(chatId, 12, 3)]),
+      );
+      await waitFor(() => expect(replyCounts()[0]).toBeGreaterThan(1));
+      // both screens catch up, give the second one time to
+      await jest.advanceTimersByTimeAsync(100);
+      expect(replyCounts()).toEqual([2, 2, 2]);
+
+      close();
+    });
   });
 
   describe('resync after a delivery gap', () => {

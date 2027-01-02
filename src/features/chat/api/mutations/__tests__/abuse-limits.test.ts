@@ -494,6 +494,34 @@ describe('reactions', () => {
   });
 });
 
+/** The reaction on each published event. */
+const publishedReactions = (): unknown[] =>
+  (mockPublish.mock.calls as unknown as [{ reaction?: unknown }][]).map(
+    ([event]) => event.reaction,
+  );
+
+describe('the live event of a reaction', () => {
+  it('carries the one reaction that was added or taken back', async () => {
+    await as(ANNA).toggleReaction({ messageId: THREAD_ID, emoji: '🎉' });
+    reactions = [{ uuid: 'reaction-1', userId: ANNA, emoji: '🎉' }];
+    await as(ANNA).toggleReaction({ messageId: THREAD_ID, emoji: '🎉' });
+
+    const reaction = { emoji: '🎉', userId: ANNA, userName: `Name of ${ANNA}` };
+    expect(publishedReactions()).toEqual([
+      { ...reaction, added: true },
+      { ...reaction, added: false },
+    ]);
+  });
+
+  it('leaves the reaction out in the forum, where a hidden comment is not for everybody', async () => {
+    chatType = ChatType.FORUM_CONVERSATION;
+
+    await as(ANNA).toggleReaction({ messageId: THREAD_ID, emoji: '🎉' });
+
+    expect(publishedReactions()).toEqual([undefined]);
+  });
+});
+
 describe('chat names', () => {
   const longName = 'Abteilung Uster und Abteilung Züri 11 am Scharniertag';
 

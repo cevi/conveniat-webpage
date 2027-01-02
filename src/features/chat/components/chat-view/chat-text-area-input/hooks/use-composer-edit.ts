@@ -2,9 +2,9 @@ import type { EditingMessage } from '@/features/chat/context/chat-actions-contex
 import { useChatActions } from '@/features/chat/context/chat-actions-context';
 import { useChatId } from '@/features/chat/context/chat-id-context';
 import { useEditMessage } from '@/features/chat/hooks/use-edit-message';
-import { CHAT_MESSAGE_MAX_LENGTH } from '@/features/chat/limits';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { chatErrorTexts } from '@/lib/chat-error-texts';
+import { CHAT_MESSAGE_MAX_LENGTH } from '@/lib/chat-message-limits';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { userErrorMessage } from '@/utils/user-error-message';
 import type React from 'react';

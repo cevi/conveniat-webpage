@@ -59,12 +59,15 @@ export const NavComponent: React.FC<{
 
   return (
     <>
-      <div className="h-[60px] xl:hidden">
+      {/* Centred by the row, not pushed down by a fixed offset: in the app the button's box grows
+          with the text size, its padding is in rem, so a fixed `top` let a larger icon hang below
+          the line of the title. */}
+      <div className="flex h-[60px] items-center xl:hidden">
         {!mobileMenuOpen && (
           <button
             type="button"
             onClick={handleOpen}
-            className="app:focus-visible:focus-surface app:-m-2.5 app:rounded-xl app:p-2.5 relative top-[18px] z-[105] cursor-pointer"
+            className="app:focus-visible:focus-surface app:-m-2.5 app:rounded-xl app:p-2.5 z-[105] cursor-pointer"
           >
             <span className="sr-only">{openMenuText[locale]}</span>
             <MenuIcon aria-hidden="true" className="size-6" />
@@ -74,7 +77,7 @@ export const NavComponent: React.FC<{
         {mobileMenuOpen && (
           <button
             type="button"
-            className="app:focus-visible:focus-surface app:-m-2.5 app:rounded-xl app:p-2.5 relative top-[18px] z-[105] cursor-pointer"
+            className="app:focus-visible:focus-surface app:-m-2.5 app:rounded-xl app:p-2.5 z-[105] cursor-pointer"
             onClick={handleClose}
           >
             <span className="sr-only">{closeMenuText[locale]}</span>
