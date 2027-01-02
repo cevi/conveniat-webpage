@@ -1,4 +1,5 @@
 'use client';
+import { SetOfflineDataAge } from '@/components/offline-banner';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
@@ -210,7 +211,7 @@ export const EmergencyComponent: React.FC = () => {
   // `refetchOnMount` keeps the cached value on screen while it is revalidated
   // in the background - without it the persisted cache was rendered instantly
   // but never updated again as long as the browser tab stayed alive.
-  const { data: alertSettings } = useQuery(
+  const { data: alertSettings, dataUpdatedAt: alertSettingsUpdatedAt } = useQuery(
     trpc.emergency.getAlertSettings.queryOptions(undefined, {
       refetchInterval: isOnline ? 1000 * 60 * 60 * 2 : false, // 2 hours when online
       refetchOnMount: true,
@@ -465,6 +466,10 @@ export const EmergencyComponent: React.FC = () => {
   return (
     // the room at the end is for what stands fixed at the bottom
     <article className="mx-auto w-full max-w-2xl px-4 pt-4 pb-36">
+      <SetOfflineDataAge
+        fetchedAt={[alertSettingsUpdatedAt, cardsQuery.dataUpdatedAt]}
+        locale={locale}
+      />
       <SectionLabel className="relative z-21">
         {EMERGENCY_CARD_SECTIONS[0].label[locale]}
       </SectionLabel>

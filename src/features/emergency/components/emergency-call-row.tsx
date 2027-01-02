@@ -1,5 +1,6 @@
 'use client';
 
+import { SetOfflineDataAge } from '@/components/offline-banner';
 import { Card } from '@/components/ui/card';
 import { listRowClassName } from '@/components/ui/list-row';
 import { BUILT_IN_EMERGENCY_PHONE_NUMBER } from '@/config/emergency-phone-number';
@@ -45,11 +46,14 @@ export const EmergencyCallRow: React.FC<{
 export const SavedEmergencyCallRow: React.FC<{ locale: Locale }> = ({ locale }) => {
   const trpc = useTRPC();
   // eslint-disable-next-line unicorn/no-useless-undefined
-  const { data } = useQuery(trpc.emergency.getAlertSettings.queryOptions(undefined));
+  const { data, dataUpdatedAt } = useQuery(trpc.emergency.getAlertSettings.queryOptions(undefined));
   return (
-    <EmergencyCallRow
-      operationsCentreNumber={data?.emergencyPhoneNumber ?? BUILT_IN_EMERGENCY_PHONE_NUMBER}
-      locale={locale}
-    />
+    <>
+      <SetOfflineDataAge fetchedAt={[dataUpdatedAt]} locale={locale} />
+      <EmergencyCallRow
+        operationsCentreNumber={data?.emergencyPhoneNumber ?? BUILT_IN_EMERGENCY_PHONE_NUMBER}
+        locale={locale}
+      />
+    </>
   );
 };

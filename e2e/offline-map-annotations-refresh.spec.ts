@@ -27,10 +27,11 @@ const annotationTitle = (version: string): string => `Treffpunkt Cevi Uster ${ve
 const MAP_STALE_TIME_MS = 2 * 60 * 1000;
 const OLDER_THAN_STALE_TIME_MS = MAP_STALE_TIME_MS + 60 * 1000;
 
-/** Where src/trpc/client.tsx persists the TanStack Query cache. */
+/** Where `createQueryPersister` keeps the German map annotations. */
 const IDB_DATABASE = 'conveniat-db';
 const IDB_STORE = 'keyval';
-const QUERY_CACHE_KEY = 'conveniat-query-cache-idb';
+const MAP_CACHE_KEY =
+  'conveniat-public-cache:[["map","getMapAnnotations"],{"input":{"locale":"de"},"type":"query"}]';
 
 /**
  * What the app error boundary shows. The offline banner reads "Du bist offline" too, and is
@@ -219,7 +220,7 @@ const readPersistedMap = (page: Page): Promise<PersistedMapQuery | undefined> =>
         dataUpdatedAt: query.state.dataUpdatedAt,
       };
     },
-    { database: IDB_DATABASE, store: IDB_STORE, key: QUERY_CACHE_KEY, annotationId: ANNOTATION_ID },
+    { database: IDB_DATABASE, store: IDB_STORE, key: MAP_CACHE_KEY, annotationId: ANNOTATION_ID },
   );
 
 const persistedMapTitle = async (page: Page): Promise<string | undefined> => {
@@ -228,10 +229,10 @@ const persistedMapTitle = async (page: Page): Promise<string | undefined> => {
 };
 
 /**
- * Moves every persisted query back in time, as if the app had last been open longer ago than the map trusts it.
+ * Moves the persisted map back in time, as if the app had last been open longer ago than the map trusts it.
  * Runs on a page outside the app, so no mounted query client writes the blob back meanwhile.
  */
-const agePersistedCache = async (page: Page, byMs: number): Promise<void> => {
+const agePersistedMap = async (page: Page, byMs: number): Promise<void> => {
   await page.goto('/api/auth/csrf');
   await page.evaluate(
     async ({ database, store, key, by }) => {
@@ -256,11 +257,11 @@ const agePersistedCache = async (page: Page, byMs: number): Promise<void> => {
             db.close();
             resolve();
           });
-          transaction.addEventListener('error', () => reject(new Error('cannot age the cache')));
+          transaction.addEventListener('error', () => reject(new Error('cannot age the map')));
         });
       });
     },
-    { database: IDB_DATABASE, store: IDB_STORE, key: QUERY_CACHE_KEY, by: byMs },
+    { database: IDB_DATABASE, store: IDB_STORE, key: MAP_CACHE_KEY, by: byMs },
   );
 };
 
@@ -375,7 +376,7 @@ test.describe('Map annotations edited in the CMS reach an installed app', () => 
 
     // an editor renames the annotation; the app is opened again a few minutes later
     server.mapVersion = 'v2';
-    await agePersistedCache(page, OLDER_THAN_STALE_TIME_MS);
+    await agePersistedMap(page, OLDER_THAN_STALE_TIME_MS);
     const requestsBeforeReopen = server.mapRequests;
 
     await page.goto(MAP_URL);
@@ -422,7 +423,7 @@ test.describe('Map annotations edited in the CMS reach an installed app', () => 
       .poll(() => persistedMapTitle(page), { timeout: 15_000 })
       .toBe(annotationTitle('v1'));
     server.mapVersion = 'v2';
-    await agePersistedCache(page, OLDER_THAN_STALE_TIME_MS);
+    await agePersistedMap(page, OLDER_THAN_STALE_TIME_MS);
     await page.goto(MAP_URL, { waitUntil: 'networkidle' });
     // whichever version this build ends up with online is what it has to show offline; give a
     // refetch time to land and the persister (throttled to a second) time to write it
@@ -576,7 +577,7 @@ test.describe('Map annotations edited in the CMS reach an installed app', () => 
       .poll(() => persistedMapTitle(page), { timeout: 15_000 })
       .toBe(annotationTitle('v1'));
 
-    await agePersistedCache(page, OLDER_THAN_STALE_TIME_MS);
+    await agePersistedMap(page, OLDER_THAN_STALE_TIME_MS);
     server.failTrpc = true;
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));

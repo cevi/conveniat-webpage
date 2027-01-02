@@ -21,14 +21,14 @@ const dayOf = (at: Date, daysAgo: number, locale: Locale): string => {
 };
 
 /**
- * How old the programme on the phone is: "Stand: heute, 14:05", "Stand: So, 09:20" or, from a week
- * on, "Stand: 20. Juli, 09:20". On the camp's clock, like the times of the blocks.
+ * How old the data on the phone is: "Stand: heute, 14:05", "Stand: So, 09:20" or, from a week
+ * on, "Stand: 20. Juli, 09:20". On the camp's clock, like every time in the app.
  *
  * @param fetchedAt - When the server sent it, in milliseconds since the epoch.
  * @param now - The current time.
  * @param locale - The reader's language.
  */
-export const formatProgrammeAge = (fetchedAt: number, now: Date, locale: Locale): string => {
+export const formatDataAge = (fetchedAt: number, now: Date, locale: Locale): string => {
   const at = new Date(fetchedAt);
   const { dayKey } = campClockOf(at);
   const daysAgo = Math.round(

@@ -1,5 +1,6 @@
 'use client';
 
+import { useDataAgeText } from '@/hooks/use-data-age-text';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { cn } from '@/utils/tailwindcss-override';
@@ -36,6 +37,28 @@ export const SetOfflineNote: React.FC<{ note: string | undefined }> = ({ note })
   }, [note, setNote]);
   return <></>;
 };
+
+interface DataAgeProperties {
+  /** the `dataUpdatedAt` of each answer the page shows, 0 for one that is not there */
+  fetchedAt: readonly number[];
+  locale: Locale;
+}
+
+const DataAgeNote: React.FC<DataAgeProperties> = ({ fetchedAt, locale }) => (
+  <SetOfflineNote note={useDataAgeText(locale, fetchedAt)} />
+);
+
+/**
+ * Says in the offline banner how old the data of the page is, see {@link useDataAgeText}. A component
+ * of its own, so the clock renders this again and not the page. Without data it does not read the
+ * clock: a page rendered during the build must not, and has none.
+ */
+export const SetOfflineDataAge: React.FC<DataAgeProperties> = ({ fetchedAt, locale }) =>
+  fetchedAt.some((time) => time > 0) ? (
+    <DataAgeNote fetchedAt={fetchedAt} locale={locale} />
+  ) : (
+    <></>
+  );
 
 /**
  * Sets the banner's height as `--offline-banner-height` on its parent while it is shown. The

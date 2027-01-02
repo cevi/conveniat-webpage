@@ -1,5 +1,6 @@
 'use client';
 import { MapUnavailableFallback } from '@/components/map/map-unavailable-fallback';
+import { SetOfflineDataAge } from '@/components/offline-banner';
 import { CeviLogo } from '@/components/svg-logos/cevi-logo';
 import type { ForumSpot } from '@/features/map/components/forum/forum-map-overlays';
 import { ForumMapOverlays } from '@/features/map/components/forum/forum-map-overlays';
@@ -335,6 +336,10 @@ export const MapLibreRenderer = ({
 
   return (
     <MapContextProvider map={map}>
+      {/* the Karte; a small map in another page leaves the banner to that page */}
+      {enableSearch && showsWholeCamp && (
+        <SetOfflineDataAge fetchedAt={[placesQuery.dataUpdatedAt]} locale={locale} />
+      )}
       {isPlaceOpen && (
         <AnnotationDetailsDrawer
           closeDrawer={closeDrawer}
