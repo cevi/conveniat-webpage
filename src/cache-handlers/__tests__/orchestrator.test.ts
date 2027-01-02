@@ -104,7 +104,7 @@ describe('Orchestrator', () => {
     const cache = new Orchestrator();
     await cache.updateTags([TAG]);
 
-    const render = startRender(now() + 1);
+    const render = startRender(now() + 10);
     const written = cache.set(KEY, render.entry);
     render.finish('after the edit');
     await written;
@@ -140,8 +140,9 @@ describe('Orchestrator', () => {
   it('renders an entry from right after a flush once more when the time is over', async () => {
     const clock = jest.spyOn(performance, 'now');
     const setTime = (at: number): void => void clock.mockReturnValue(at - performance.timeOrigin);
+    const flushedAt = Date.now();
+    const systemClock = jest.spyOn(Date, 'now').mockReturnValue(flushedAt);
     try {
-      const flushedAt = Date.now();
       setTime(flushedAt);
       const cache = new Orchestrator();
       await cache.updateTags([TAG]);
@@ -160,6 +161,7 @@ describe('Orchestrator', () => {
       expect(await cache.get(KEY)).toMatchObject({ revalidate: 3600 });
     } finally {
       clock.mockRestore();
+      systemClock.mockRestore();
     }
   });
 });
