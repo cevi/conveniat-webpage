@@ -1,0 +1,36 @@
+diff --git a/dist/client/components/segment-cache/cache.js b/dist/client/components/segment-cache/cache.js
+index 2e272294725f266272f447fc58ae9abf583a85a8..1d5b9ebea70e9e014852c82263052580acab9528 100644
+--- a/dist/client/components/segment-cache/cache.js
++++ b/dist/client/components/segment-cache/cache.js
+@@ -2133,9 +2133,12 @@ map) {
+     // says how far: we record the payload at the deepest stage that didn't
+     // read runtime data. We check the payload's own stage first, then the
+     // prefetch stage. If neither works, it needs a runtime request.
++    //
++    // The shell of a live render also records what a static request returns.
++    // Without Partial Prefetching, it's always the static shell.
+     let payloadStage = stage;
+     let payloadCompleteness;
+-    if (process.env.__NEXT_CACHE_COMPONENTS && response.u === undefined) {
++    if (process.env.__NEXT_CACHE_COMPONENTS && response.u === undefined && stage !== _types.AppStage.Shell) {
+         payloadCompleteness = _types.Completeness.CacheComplete;
+     } else {
+         payloadCompleteness = getStaticRequestCompleteness(navigationSeed.root.tree);
+diff --git a/dist/esm/client/components/segment-cache/cache.js b/dist/esm/client/components/segment-cache/cache.js
+index 7d13485011b42a89a604a013240e8eba031a313c..63acf16893daf9a599abb983c25a2ee07ceee285 100644
+--- a/dist/esm/client/components/segment-cache/cache.js
++++ b/dist/esm/client/components/segment-cache/cache.js
+@@ -2058,9 +2058,12 @@ map) {
+     // says how far: we record the payload at the deepest stage that didn't
+     // read runtime data. We check the payload's own stage first, then the
+     // prefetch stage. If neither works, it needs a runtime request.
++    //
++    // The shell of a live render also records what a static request returns.
++    // Without Partial Prefetching, it's always the static shell.
+     let payloadStage = stage;
+     let payloadCompleteness;
+-    if (process.env.__NEXT_CACHE_COMPONENTS && response.u === undefined) {
++    if (process.env.__NEXT_CACHE_COMPONENTS && response.u === undefined && stage !== AppStage.Shell) {
+         payloadCompleteness = Completeness.CacheComplete;
+     } else {
+         payloadCompleteness = getStaticRequestCompleteness(navigationSeed.root.tree);

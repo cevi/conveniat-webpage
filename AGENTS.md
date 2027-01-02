@@ -42,8 +42,8 @@ file in full. Where this file touches the same topic, it gives only the headline
   component that checks a role, an MCP key or tool, the audit log, whom someone may chat with, the
   piket schedule, or a procedure that handles chat messages or forum posts:
   [access-and-audit.md](docs/agents/access-and-audit.md).
-- **Payload patches.** Before you change a collection, global, block, field or plugin option, or
-  the Payload version: [payload-patches.md](docs/agents/payload-patches.md).
+- **Our patches.** Before you change a collection, global, block, field or plugin option, or the
+  Payload or the Next.js version: [payload-patches.md](docs/agents/payload-patches.md).
 - **Server code.** Before you add or change a tRPC procedure, show an error in a component, add or
   rename a metric, build a browser upload, or add, rename or remove an environment variable or a
   feature flag: [server-code.md](docs/agents/server-code.md).
