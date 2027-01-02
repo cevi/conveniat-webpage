@@ -1,3 +1,4 @@
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import type { Locale } from '@/types/types';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -80,21 +81,13 @@ export const defaultFooterNavBarMenuEntries = [
   {
     iconName: 'MessageSquare',
     icon: MessageSquare,
-    label: {
-      de: 'Chats',
-      en: 'Chats',
-      fr: 'Chats',
-    },
+    label: APP_SCREEN_NAMES.chat,
     href: '/app/chat',
   },
   {
     iconName: 'Siren',
     icon: Siren,
-    label: {
-      de: 'Notfall',
-      en: 'Emergency',
-      fr: 'Urgence',
-    },
+    label: APP_SCREEN_NAMES.emergency,
     href: '/app/emergency',
     color: 'red',
   },
@@ -111,21 +104,13 @@ export const defaultFooterNavBarMenuEntries = [
   {
     iconName: 'MapIcon',
     icon: MapIcon,
-    label: {
-      de: 'Karte',
-      en: 'Map',
-      fr: 'Carte',
-    },
+    label: APP_SCREEN_NAMES.map,
     href: '/app/map',
   },
   {
     iconName: 'Calendar',
     icon: Calendar,
-    label: {
-      de: 'Programm',
-      en: 'Program',
-      fr: 'Programme',
-    },
+    label: APP_SCREEN_NAMES.schedule,
     href: '/app/schedule',
   },
 ];

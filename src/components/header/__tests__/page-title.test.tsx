@@ -33,10 +33,10 @@ const titleAt = (
 
 describe('the title in the header', () => {
   it.each([
-    [['(app-pages)', 'app', 'schedule'], 'Programm', 'Programme', 'Program'],
-    [['(app-pages)', 'app', 'schedule', '6720a3f1c2'], 'Programm', 'Programme', 'Program'],
-    [['(app-pages)', 'app', 'map'], 'Lagerplatz', 'Terrain du camp', 'Campsite'],
-    [['(app-pages)', 'app', 'chat', '0f6c', 'details'], 'Chats', 'Conversations', 'Chats'],
+    [['(app-pages)', 'app', 'schedule'], 'Programm', 'Programme', 'Programme'],
+    [['(app-pages)', 'app', 'schedule', '6720a3f1c2'], 'Programm', 'Programme', 'Programme'],
+    [['(app-pages)', 'app', 'map'], 'Karte', 'Carte', 'Map'],
+    [['(app-pages)', 'app', 'chat', '0f6c', 'details'], 'Chats', 'Chats', 'Chats'],
     [['(app-pages)', 'app', 'emergency'], 'Notfall', 'Urgence', 'Emergency'],
     [
       ['(app-pages)', 'app', 'emergency', 'practice'],

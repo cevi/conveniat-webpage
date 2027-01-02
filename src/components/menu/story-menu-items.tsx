@@ -3,17 +3,10 @@
 import type { AppFeaturesVariant } from '@/components/menu/app-feature-menu-item';
 import { AppFeatureMenuItem } from '@/components/menu/app-feature-menu-item';
 import { useLeaderAccess } from '@/hooks/use-leader-access';
-import type { Locale, StaticTranslationString } from '@/types/types';
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
+import type { Locale } from '@/types/types';
 import { BookOpen, Swords } from 'lucide-react';
 import type React from 'react';
-
-const storyTranslation: StaticTranslationString = { de: 'Story', en: 'Story', fr: 'Histoire' };
-
-const challengesTranslation: StaticTranslationString = {
-  de: 'Challenges',
-  en: 'Challenges',
-  fr: 'Défis',
-};
 
 /**
  * The menu's ways to the story and the challenges, for Leitende only. The menu is rendered on
@@ -32,13 +25,13 @@ export const StoryMenuItems: React.FC<{
         variant={variant}
         href="/app/story"
         Icon={BookOpen}
-        text={storyTranslation[locale]}
+        text={APP_SCREEN_NAMES.story[locale]}
       />
       <AppFeatureMenuItem
         variant={variant}
         href="/app/challenges"
         Icon={Swords}
-        text={challengesTranslation[locale]}
+        text={APP_SCREEN_NAMES.challenges[locale]}
       />
     </>
   );

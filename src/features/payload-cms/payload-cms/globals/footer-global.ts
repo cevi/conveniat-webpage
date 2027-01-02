@@ -37,7 +37,7 @@ const appNavBarIconOptions = [
     value: 'MapIcon',
   },
   {
-    label: { en: 'Program (Calendar)', de: 'Programm (Calendar)', fr: 'Programme (Calendar)' },
+    label: { en: 'Programme (Calendar)', de: 'Programm (Calendar)', fr: 'Programme (Calendar)' },
     value: 'Calendar',
   },
   {
@@ -136,7 +136,7 @@ export const FooterGlobal: GlobalConfig = asLocalizedGlobal({
       },
       admin: {
         description: {
-          en: 'Menu items displayed in the app bottom navigation bar. If empty, the default menu items (Chats, Emergency, Home, Map, Program) are used.',
+          en: 'Menu items displayed in the app bottom navigation bar. If empty, the default menu items (Chats, Emergency, Home, Map, Programme) are used.',
           de: 'Menüeinträge für die untere Navigationsleiste der App. Wenn leer, werden die Standard-Menüeinträge (Chats, Notfall, Home, Karte, Programm) verwendet.',
           fr: 'Éléments de menu affichés dans la barre de navigation inférieure. Si vide, les éléments par défaut sont utilisés.',
         },

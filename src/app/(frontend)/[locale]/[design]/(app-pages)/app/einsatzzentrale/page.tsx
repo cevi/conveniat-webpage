@@ -1,16 +1,11 @@
 import { AlertConsole } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/einsatzzentrale/components/alert-console';
 import { SetHeaderActions } from '@/components/header/header-actions';
 import { initialMapPoseObergoms } from '@/features/map/components/camp-map-component';
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { ForceDynamicOnBuild } from '@/utils/is-pre-rendering';
 import type { Metadata } from 'next';
 import type React from 'react';
-
-const tabTitle: StaticTranslationString = {
-  en: 'Einsatzzentrale',
-  de: 'Einsatzzentrale',
-  fr: 'Einsatzzentrale',
-};
 
 const description: StaticTranslationString = {
   en: 'The emergency alerts of the camp, for the Einsatzzentrale, the LVZ and security',
@@ -24,7 +19,10 @@ export const generateMetadata = async ({
   params: Promise<{ locale: Locale }>;
 }): Promise<Metadata> => {
   const { locale } = await params;
-  return { title: tabTitle[locale], description: `${description[locale]} conveniat27` };
+  return {
+    title: APP_SCREEN_NAMES.einsatzzentrale[locale],
+    description: `${description[locale]} conveniat27`,
+  };
 };
 
 /**

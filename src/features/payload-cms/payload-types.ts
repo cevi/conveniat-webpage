@@ -10471,7 +10471,7 @@ export interface Footer {
   _locale: string;
   _disable_unpublishing?: boolean | null;
   /**
-   * Menu items displayed in the app bottom navigation bar. If empty, the default menu items (Chats, Emergency, Home, Map, Program) are used.
+   * Menu items displayed in the app bottom navigation bar. If empty, the default menu items (Chats, Emergency, Home, Map, Programme) are used.
    */
   appNavBarMenu?:
     | {

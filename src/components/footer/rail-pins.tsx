@@ -5,6 +5,7 @@ import { ChoiceListEditor } from '@/components/ui/choice-list-editor';
 import { useAlertAccess } from '@/hooks/use-alert-access';
 import { useRailPins } from '@/hooks/use-rail-pins';
 import { useWristbandAccess } from '@/hooks/use-wristband-access';
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import type { RailPinId } from '@/lib/rail-pins';
 import { RAIL_PIN_IDS } from '@/lib/rail-pins';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -42,12 +43,12 @@ export const RAIL_PINS: Record<RailPinId, RailPin> = {
   material: {
     href: '/app/material',
     icon: Package,
-    label: { de: 'Materialdepot', en: 'Material depot', fr: 'Dépôt de matériel' },
+    label: APP_SCREEN_NAMES.material,
   },
   wristbands: {
     href: '/app/wristbands',
     icon: Nfc,
-    label: { de: 'Armbänder', en: 'Wristbands', fr: 'Bracelets' },
+    label: APP_SCREEN_NAMES.wristbands,
   },
   qr: {
     // the chat opens its QR sheet for this parameter
@@ -58,7 +59,7 @@ export const RAIL_PINS: Record<RailPinId, RailPin> = {
   settings: {
     href: '/app/settings',
     icon: Settings,
-    label: { de: 'Einstellungen', en: 'Settings', fr: 'Paramètres' },
+    label: APP_SCREEN_NAMES.settings,
   },
 };
 
