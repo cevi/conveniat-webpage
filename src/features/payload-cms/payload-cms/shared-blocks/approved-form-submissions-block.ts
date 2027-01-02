@@ -5,7 +5,7 @@ export const approvedFormSubmissionsBlock: Block = {
   slug: 'approvedFormSubmissionsBlock',
   interfaceName: 'ApprovedFormSubmissionsBlock',
 
-  imageURL: '/admin-block-images/form-block.png',
+  imageURL: '/admin-block-images/approved-form-submissions-block.png',
   imageAltText: 'Approved Form Submissions block',
 
   labels: {

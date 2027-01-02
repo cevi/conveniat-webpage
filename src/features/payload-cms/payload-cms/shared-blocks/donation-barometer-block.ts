@@ -11,6 +11,7 @@ import type { Block } from 'payload';
 export const donationBarometerBlock: Block = {
   slug: 'donationBarometer',
   interfaceName: 'DonationBarometerBlock',
+  imageURL: '/admin-block-images/donation-barometer-block.png',
   imageAltText: 'Donation Barometer block',
   labels: {
     singular: {

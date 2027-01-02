@@ -11,6 +11,11 @@ const validateSponsorGridItem = createSponsorItemValidation('image');
 export const sponsorGridBlock: Block = {
   slug: 'sponsorGrid',
   interfaceName: 'SponsorGridBlock',
+  admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/sponsor-grid-block.png', alt: 'Sponsor grid block' },
+    },
+  },
   labels: {
     singular: {
       de: 'Sponsoren-Raster',

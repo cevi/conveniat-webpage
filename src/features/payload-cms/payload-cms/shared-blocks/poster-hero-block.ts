@@ -3,6 +3,7 @@ import type { Block } from 'payload';
 export const posterHeroBlock: Block = {
   slug: 'posterHero',
   interfaceName: 'PosterHeroBlock',
+  imageURL: '/admin-block-images/poster-hero-block.png',
   imageAltText: 'Poster Hero Block',
   labels: {
     singular: {

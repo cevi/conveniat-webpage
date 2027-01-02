@@ -2,7 +2,7 @@ import type { Block } from 'payload';
 
 export const campScheduleEntryBlock: Block = {
   slug: 'campScheduleEntryBlock',
-  imageURL: '',
+  imageURL: '/admin-block-images/camp-schedule-entry-block.png',
   imageAltText: 'Camp Schedule Entry Block',
   fields: [
     {
