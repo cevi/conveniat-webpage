@@ -161,15 +161,33 @@ const TopNavHeader: React.FC<{
             </div>
           </LinkComponent>
 
-          {/* Mobile Title; in the app also the page's title and buttons on a desktop */}
           {inAppDesign ? (
-            <AppHeaderTitle title={pageTitle(locale)} inAppDesign inlineOnDesktop />
+            /* One row for the menu and the title, so the space between them is a gap and not a
+               fixed offset the icon's rem padding outgrows. `-mr-4` ends the row half the padding
+               of the bar from its edge, where the overlay's `right-2` ended it. On a desktop the
+               row dissolves and the title takes the logo's place, see `AppHeaderTitle`. */
+            <div className="-mr-4 flex min-w-0 flex-1 items-center gap-3 xl:contents">
+              <StreamedPart fallback={<div className="h-[60px] xl:hidden" />}>
+                <NavComponent showDesktopSidePanel={false} locale={locale}>
+                  <ForceDynamicOnBuild>
+                    <MainMenu locale={locale} inAppDesign={inAppDesign} />
+                  </ForceDynamicOnBuild>
+                </NavComponent>
+              </StreamedPart>
+              <AppHeaderTitle title={pageTitle(locale)} inAppDesign inlineOnDesktop />
+            </div>
           ) : (
             <AppHeaderTitle title={pageTitle(locale)} inAppDesign={false} hiddenOnDesktop />
           )}
 
-          {/* Full Width Desktop Top Navigation, taking whatever width the logo leaves */}
-          <div className="flex min-w-0 flex-1 items-center justify-end pr-4">
+          {/* Full Width Desktop Top Navigation, taking whatever width the logo leaves; below xl
+              in the app the menu row above takes the whole bar and this one is empty there */}
+          <div
+            className={cn(
+              'flex min-w-0 flex-1 items-center justify-end pr-4',
+              inAppDesign && 'max-xl:hidden',
+            )}
+          >
             {/* The published bar is part of the prerendered shell and stays there when the
                 session read below cannot run, offline for one. */}
             <StreamedPart fallback={<TopNavContent locale={locale} inAppDesign={inAppDesign} />}>
@@ -179,16 +197,18 @@ const TopNavHeader: React.FC<{
             <GetTheAppButton className="ml-2 hidden xl:flex" />
           </div>
 
-          {/* Mobile Drawer, opened from the left in the app */}
-          <div className={cn(inAppDesign && 'order-first')}>
-            <StreamedPart fallback={<div className="h-[60px] xl:hidden" />}>
-              <NavComponent showDesktopSidePanel={false} locale={locale}>
-                <ForceDynamicOnBuild>
-                  <MainMenu locale={locale} inAppDesign={inAppDesign} />
-                </ForceDynamicOnBuild>
-              </NavComponent>
-            </StreamedPart>
-          </div>
+          {/* Mobile Drawer, on the website at the right of the bar */}
+          {!inAppDesign && (
+            <div>
+              <StreamedPart fallback={<div className="h-[60px] xl:hidden" />}>
+                <NavComponent showDesktopSidePanel={false} locale={locale}>
+                  <ForceDynamicOnBuild>
+                    <MainMenu locale={locale} inAppDesign={inAppDesign} />
+                  </ForceDynamicOnBuild>
+                </NavComponent>
+              </StreamedPart>
+            </div>
+          )}
         </div>
       </div>
     </header>
