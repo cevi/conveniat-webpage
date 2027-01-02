@@ -47,6 +47,12 @@ export const staleUntil = (flushedAt: number, at: number): number =>
   at >= flushedAt + SETTLE_MS ? flushedAt + SETTLE_MS : flushedAt;
 
 /**
+ * How long after a failed write of flush times they are written again. A timer and not the
+ * reconnect, because a Redis that refuses writes as it is full stays connected.
+ */
+export const FLUSH_RETRY_MS = 5000;
+
+/**
  * How long a command may take before ioredis rejects it. `connectTimeout` and
  * `maxRetriesPerRequest` only act when the connection drops; a Redis that stays connected but
  * stops answering would otherwise hold every `'use cache'` read, and with it the render. A read
@@ -119,10 +125,20 @@ export const readFlushedAt = async (
   return values.map((value) => (value === null ? undefined : Number(value)));
 };
 
+/**
+ * The current time, as the time of a flush. Next.js stamps the entries with the clock of the
+ * process, which falls behind the system clock when the machine was paused. The later of the two
+ * never lets an old entry pass as new.
+ */
+const flushTime = (): number => Math.max(Math.ceil(now()), Date.now());
+
 export class RedisCache extends BaseCacheHandler {
   name = 'Redis';
   private readonly entries = createClient(CACHE_REDIS_URL, true);
   private readonly flushTimes = createFlushTimesRedisClient();
+  /** The flushes Redis has not confirmed yet: each tag with the time it was flushed. */
+  private readonly pendingFlushes = new Map<string, number>();
+  private retryTimer: NodeJS.Timeout | undefined;
 
   /**
    * The entry under `key`, or `undefined` when there is none or its tags were flushed after its
@@ -168,35 +184,67 @@ export class RedisCache extends BaseCacheHandler {
    * Records that `tags` were flushed now. `get` refuses every entry of these tags rendered before,
    * so nothing has to be deleted: the next render overwrites the entry under the same key, and one
    * nobody asks for again runs out on its own.
+   *
+   * Never rejects. Flushes that Redis does not take are written again until it does; a process that
+   * ends before that loses them.
    */
   async invalidateTags(tags: string[]): Promise<void> {
     if (tags.length === 0) return;
     logger.info('Invalidating tags', { 'cache.tags': tags.join(', ') });
-    // Next.js stamps the entries with the clock of the process, which falls behind the system clock
-    // when the machine was paused. The later of the two never lets an old entry pass as new.
-    const flushedAt = Math.max(Math.ceil(now()), Date.now());
+    const flushedAt = flushTime();
+    for (const tag of tags) this.pendingFlushes.set(tag, flushedAt);
+    await this.writePendingFlushes();
+  }
+
+  /**
+   * Writes every pending flush with the current time and not with its own. Until Redis knows of a
+   * flush, a page can be rendered from a nested entry with the old content, and its timestamp is
+   * later than the flush.
+   */
+  private async writePendingFlushes({ isRetry = false } = {}): Promise<void> {
+    const flushes = [...this.pendingFlushes];
+    if (flushes.length === 0) return;
+    const tags = flushes.map(([tag]) => tag).join(', ');
+    const flushedAt = flushTime();
     try {
       await this.flushTimes.mset(
-        Object.fromEntries(tags.map((tag) => [`${FLUSHED_AT_PREFIX}${tag}`, flushedAt])),
+        Object.fromEntries(flushes.map(([tag]) => [`${FLUSHED_AT_PREFIX}${tag}`, flushedAt])),
       );
-      cacheInvalidationCounter.add(tags.length, { type: 'tag' });
     } catch (error) {
-      logger.warn('Invalidate tags failed', { 'cache.tags': tags.join(', '), error });
+      // An outage repeats this every few seconds, so only the flush itself is worth a warning.
+      logger[isRetry ? 'debug' : 'warn']('Invalidate tags failed', { 'cache.tags': tags, error });
+      this.retryTimer ??= setTimeout(() => {
+        this.retryTimer = undefined;
+        void this.writePendingFlushes({ isRetry: true });
+      }, FLUSH_RETRY_MS).unref();
+      return;
     }
+    // A tag flushed again during the write stays pending, until the write of that flush is done.
+    const written = flushes.filter(
+      ([tag, pendingAt]) => this.pendingFlushes.get(tag) === pendingAt,
+    );
+    for (const [tag] of written) this.pendingFlushes.delete(tag);
+    cacheInvalidationCounter.add(written.length, { type: 'tag' });
+    if (isRetry) logger.info('Invalidated tags after a retry', { 'cache.tags': tags });
   }
 
   /**
    * When one of the entry's tags was last flushed. Next.js stamps every entry with the time its
    * render started, so an entry older than that may hold the old content, even one whose render
    * finished after the flush.
+   *
+   * A full Redis still answers reads, so the flushes it has not taken count as well.
    */
   private async lastFlushOf(metadata: CacheEntry): Promise<number | undefined> {
     // `deserialize` does not validate the metadata.
     const tags = Array.isArray(metadata.tags) ? metadata.tags : [];
     if (tags.length === 0 || typeof metadata.timestamp !== 'number') return undefined;
 
+    // Read before the answer of Redis: a flush can be written, and no longer be pending, while an
+    // answer from before that write is still on its way.
+    const pending = tags.map((tag) => this.pendingFlushes.get(tag));
     const flushTimes = await readFlushedAt(this.flushTimes, tags);
-    const flushedAt = flushTimes.filter((value) => value !== undefined);
+    const flushedAt = [...flushTimes, ...pending].filter((value) => value !== undefined);
     return flushedAt.length === 0 ? undefined : Math.max(...flushedAt);
   }
 }
