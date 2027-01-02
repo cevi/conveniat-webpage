@@ -18,6 +18,7 @@ jest.mock('@/config/environment-variables', () => ({
 }));
 // every toggle an editor can switch on in the CMS, switched on
 jest.mock('@/features/payload-cms/api/cached-globals', () => ({
+  getAppMenuCached: (): Promise<object> => Promise.resolve({}),
   getAppFeatureFlagsCached: (): Promise<Record<string, boolean>> =>
     Promise.resolve(new Proxy({}, { get: (): boolean => true })),
 }));
@@ -25,8 +26,8 @@ jest.mock('@/components/menu/app-feature-menu-item', () => ({
   AppFeatureMenuItem: ({ href }: { href: string }): React.JSX.Element => <a href={href}>{href}</a>,
 }));
 // these ask the server whether to show themselves; their own tests cover their links
-jest.mock('@/components/menu/story-menu-items', () => ({
-  StoryMenuItems: (): undefined => undefined,
+jest.mock('@/components/menu/story-menu-item', () => ({
+  StoryMenuItem: (): undefined => undefined,
 }));
 jest.mock('@/components/menu/wristbands-menu-item', () => ({
   WristbandsMenuItem: (): undefined => undefined,

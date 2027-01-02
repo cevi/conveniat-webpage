@@ -6,6 +6,7 @@ import { AlertSettingsGlobal } from '@/features/payload-cms/payload-cms/globals/
 import { AllChatsManagement } from '@/features/payload-cms/payload-cms/globals/all-chats-management';
 import { AppFeatureFlags } from '@/features/payload-cms/payload-cms/globals/app-feature-flags';
 import { AppLandingPageGlobal } from '@/features/payload-cms/payload-cms/globals/app-landing-page-global';
+import { AppMenuGlobal } from '@/features/payload-cms/payload-cms/globals/app-menu-global';
 import { CeviDatabaseSessionGlobal } from '@/features/payload-cms/payload-cms/globals/cevidb-session-global';
 import { DonationBarometerGlobal } from '@/features/payload-cms/payload-cms/globals/donation-barometer-global';
 import { EmailSignatureGlobal } from '@/features/payload-cms/payload-cms/globals/email-signature-global';
@@ -31,6 +32,7 @@ export const globalConfig: GlobalConfig[] = [
 
   // App
   AppLandingPageGlobal,
+  AppMenuGlobal,
   ImageSubmissionGlobal,
   ForumIntroGlobal,
   AlertSettingsGlobal,

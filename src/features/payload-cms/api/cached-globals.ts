@@ -3,6 +3,7 @@ import type {
   AlertSetting,
   AppFeatureFlag,
   AppLandingPage,
+  AppMenu,
   DonationBarometer,
   Footer,
   Header,
@@ -306,6 +307,33 @@ export const getAppLandingPageCached = cache(
     return await readAppLandingPage(locale);
   },
 );
+
+/**
+ * Fetches the groups of the app's menu, cached across requests. A text the editors left out in a
+ * language is the German one.
+ */
+const readAppMenu = async (locale: Locale): Promise<Pick<AppMenu, 'groups'>> => {
+  'use cache';
+  cacheLife('hours');
+  cacheTag('payload', 'app-menu', 'global:app-menu');
+
+  return await withSpan('getAppMenuCached', async () => {
+    const payload = await getPayload({ config });
+    return await payload.findGlobal({
+      slug: 'app-menu',
+      locale,
+      fallbackLocale: LOCALE.DE,
+      select: { groups: true },
+    });
+  });
+};
+
+export const getAppMenuCached = cache(async (locale: Locale): Promise<Pick<AppMenu, 'groups'>> => {
+  if (isBuildPhase()) {
+    return {};
+  }
+  return await readAppMenu(locale);
+});
 
 /**
  * Fetches the Donation Barometer global, cached across requests.

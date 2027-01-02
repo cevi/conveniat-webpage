@@ -8,6 +8,7 @@ jest.mock('@/features/payload-cms/api/cached-globals', () => ({ getHeaderCached:
 // The menu's rendering half pulls in server-only and client-only modules this test does
 // not exercise.
 jest.mock('@/components/footer/footer-copyright-area', () => ({}));
+jest.mock('@/components/menu/app-menu-tools', () => ({}));
 jest.mock('@/components/menu/main-menu-language-switcher', () => ({}));
 jest.mock('@/components/menu/preview-menu-switcher', () => ({}));
 jest.mock('@/components/menu/search', () => ({}));

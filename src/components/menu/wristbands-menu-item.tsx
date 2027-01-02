@@ -3,8 +3,6 @@
 import type { AppFeaturesVariant } from '@/components/menu/app-feature-menu-item';
 import { AppFeatureMenuItem } from '@/components/menu/app-feature-menu-item';
 import { useWristbandAccess } from '@/hooks/use-wristband-access';
-import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
-import type { Locale } from '@/types/types';
 import { Nfc } from 'lucide-react';
 import type React from 'react';
 
@@ -15,19 +13,12 @@ import type React from 'react';
  */
 export const WristbandsMenuItem: React.FC<{
   variant: AppFeaturesVariant;
-  locale: Locale;
+  text: string;
   /** whether the deployment turned the wristbands on, `FEATURE_ENABLE_NFC_WRISTBANDS` */
   enabled: boolean;
-}> = ({ variant, locale, enabled }) => {
+}> = ({ variant, text, enabled }) => {
   const access = useWristbandAccess(enabled);
   if (access === undefined) return <></>;
 
-  return (
-    <AppFeatureMenuItem
-      variant={variant}
-      href="/app/wristbands"
-      Icon={Nfc}
-      text={APP_SCREEN_NAMES.wristbands[locale]}
-    />
-  );
+  return <AppFeatureMenuItem variant={variant} href="/app/wristbands" Icon={Nfc} text={text} />;
 };

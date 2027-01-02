@@ -36,7 +36,7 @@ export const AppFeatureLink: React.FC<{
       href={href}
       openInNewTab={openInNewTab}
       aria-current={isCurrent ? 'page' : undefined}
-      className="group/feature"
+      className="group/feature block"
     >
       {children}
     </LinkComponent>
