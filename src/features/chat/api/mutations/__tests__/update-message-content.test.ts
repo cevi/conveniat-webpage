@@ -278,6 +278,33 @@ describe('answering an emergency alert', () => {
     expect(finalResponses()).toHaveLength(1);
   });
 
+  it.each([
+    [
+      'a follow-up question the editors removed',
+      { ...alertSettings, questions: alertSettings.questions.slice(0, 1) },
+    ],
+    [
+      'an option the editors removed',
+      {
+        ...alertSettings,
+        questions: alertSettings.questions.map((question) => ({ ...question, options: [] })),
+      },
+    ],
+  ])('keeps an answer that leads to %s, and sends the number to call', async (_, settings) => {
+    mockFindGlobal.mockResolvedValue(settings);
+    const question = seedFirstQuestion();
+
+    await as(REPORTER).updateMessageContent({
+      messageId: question,
+      content: { selectedOption: 'Ja', selectedOptionId: 'o-yes' },
+    });
+
+    expect(latestPayload(question)).toMatchObject({ selectedOption: 'Ja' });
+    expect(finalResponses().map((m) => m.contents[0]?.payload)).toEqual([
+      { message: 'Die Sanität ist unterwegs.', phoneNumber: '+41 44 000 00 00' },
+    ]);
+  });
+
   it('reads the questions before it opens the transaction', async () => {
     const question = seedFirstQuestion();
     const openTransaction = jest.spyOn(prisma, '$transaction');
