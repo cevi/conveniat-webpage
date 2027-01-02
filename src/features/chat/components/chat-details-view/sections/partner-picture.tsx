@@ -2,7 +2,7 @@
 
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { ImageViewer } from '@/features/chat/components/chat-view/message/image-viewer';
-import { useImageViewerHistory } from '@/features/chat/hooks/use-image-viewer-history';
+import { useImageViewerHistory } from '@/hooks/use-image-viewer-history';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { largeProfilePictureUrl } from '@/utils/profile-picture-url';
 import type React from 'react';

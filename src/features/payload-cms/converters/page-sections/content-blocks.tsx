@@ -39,6 +39,7 @@ import {
   type LokalheldenWidgetType,
 } from '@/features/payload-cms/components/content-blocks/lokalhelden-widget';
 import { MediaText } from '@/features/payload-cms/components/content-blocks/media-text';
+import { PhotoGallery } from '@/features/payload-cms/components/content-blocks/photo-gallery/photo-gallery';
 import { ProcessSteps } from '@/features/payload-cms/components/content-blocks/process-steps';
 import { ShowForm } from '@/features/payload-cms/components/content-blocks/show-form';
 import {
@@ -58,6 +59,7 @@ import type {
   FactListBlock,
   FeaturedSectionBlock,
   MediaTextBlock,
+  PhotoGalleryBlock,
   ProcessStepsBlock,
   SectionSeparatorBlock,
   Timeline,
@@ -91,6 +93,7 @@ export type ContentBlockTypeNames =
   | 'photoContestBlock'
   | 'hofDashboardBlock'
   | 'photoCarousel'
+  | 'photoGallery'
   | 'youtubeEmbed'
   | 'instagramEmbed'
   | 'singlePicture'
@@ -494,6 +497,32 @@ export const RenderPhotoCarousel: SectionRenderer<PhotoCarouselBlock> = ({
       locale={locale}
     >
       <PhotoCarousel images={block.images} aspectRatio={block.aspectRatio} locale={locale} />
+    </SectionWrapper>
+  );
+};
+
+export const RenderPhotoGallery: SectionRenderer<PhotoGalleryBlock> = ({
+  block,
+  sectionClassName,
+  sectionOverrides,
+  locale,
+}) => {
+  return (
+    <SectionWrapper
+      block={block}
+      sectionClassName={sectionClassName}
+      sectionOverrides={sectionOverrides}
+      errorFallbackMessage={errorMessageForType(
+        {
+          de: 'Die Fotogalerie',
+          en: 'photo gallery',
+          fr: 'la galerie de photos',
+        },
+        locale,
+      )}
+      locale={locale}
+    >
+      <PhotoGallery id={block.id} images={block.images} locale={locale} />
     </SectionWrapper>
   );
 };
