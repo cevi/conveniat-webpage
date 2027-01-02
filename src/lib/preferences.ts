@@ -50,15 +50,6 @@ const preferences = {
     scope: 'account',
   }),
   /**
-   * When the user last went on without push at the reminder on Home, in milliseconds since the
-   * epoch, 0 for never. See `isPushReminderDue`.
-   */
-  'push-reminder-declined-at': definePreference({
-    schema: z.number(),
-    fallback: 0,
-    scope: 'account',
-  }),
-  /**
    * The user turned native push off on this device. Whether a token exists says nothing
    * about that: the native shell has Firebase issue a new token right after deleting one,
    * and reports it on every resume.
