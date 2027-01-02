@@ -5,7 +5,7 @@ export const instagramEmbedBlock: Block = {
   slug: 'instagramEmbed',
   interfaceName: 'InstagramEmbedding',
 
-  imageURL: '/admin-block-images/single-picture-block.png',
+  imageURL: '/admin-block-images/instagram-embed-block.png',
   imageAltText: 'Instagram Embed block',
   fields: [
     {

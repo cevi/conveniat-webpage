@@ -11,6 +11,14 @@ import type { Block } from 'payload';
 export const lokalheldenWidgetBlock: Block = {
   slug: 'lokalheldenWidget',
   interfaceName: 'LokalheldenWidgetBlock',
+  admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/lokalhelden-widget-block.png',
+        alt: 'lokalhelden.ch widget block',
+      },
+    },
+  },
   labels: {
     singular: {
       de: 'lokalhelden.ch-Widget',

@@ -7,7 +7,7 @@ import type { Block } from 'payload';
 export const hofDashboardBlock: Block = {
   slug: 'hofDashboardBlock',
   interfaceName: 'HofDashboardBlock',
-  imageURL: '/admin-block-images/form-block.png',
+  imageURL: '/admin-block-images/hof-dashboard-block.png',
   imageAltText: 'Hof dashboard block',
   labels: {
     singular: { de: 'Hof-Dashboard', en: 'Hof dashboard', fr: 'Tableau de bord du Hof' },

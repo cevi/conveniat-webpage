@@ -3,6 +3,7 @@ import type { Block } from 'payload';
 export const heroSectionBlock: Block = {
   slug: 'heroSection',
   interfaceName: 'HeroSectionBlock',
+  imageURL: '/admin-block-images/hero-section-block.png',
   imageAltText: 'Hero Section Block',
   labels: {
     singular: {

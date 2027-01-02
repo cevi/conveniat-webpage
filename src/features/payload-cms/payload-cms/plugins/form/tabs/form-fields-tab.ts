@@ -77,6 +77,9 @@ const placementField = (defaultValue: 'sidebar' | 'main' = 'sidebar'): Field => 
 const formCheckboxBlock: Block = {
   slug: 'checkbox',
   admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-checkbox-field.png', alt: 'Checkbox field' },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -133,6 +136,9 @@ const formCheckboxBlock: Block = {
 const formDateBlock: Block = {
   slug: 'date',
   admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-date-field.png', alt: 'Date field' },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -185,6 +191,9 @@ const formDateBlock: Block = {
 const formCountryBlock: Block = {
   slug: 'country',
   admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-country-field.png', alt: 'Country field' },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -237,6 +246,9 @@ const formCountryBlock: Block = {
 const formPhoneBlock: Block = {
   slug: 'phone',
   admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-phone-field.png', alt: 'Phone field' },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -285,6 +297,9 @@ const formPhoneBlock: Block = {
 const formEmailBlock: Block = {
   slug: 'email',
   admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-email-field.png', alt: 'Email field' },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -333,6 +348,11 @@ const formEmailBlock: Block = {
 
 const formRichTextBlock: Block = {
   slug: 'message',
+  admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-message-block.png', alt: 'Message block' },
+    },
+  },
   fields: [
     {
       name: 'message',
@@ -364,6 +384,9 @@ const formRichTextBlock: Block = {
 const formNumberBlock: Block = {
   slug: 'number',
   admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-number-field.png', alt: 'Number field' },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -415,6 +438,9 @@ const formNumberBlock: Block = {
 const formSelectBlock: Block = {
   slug: 'select',
   admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-select-field.png', alt: 'Select field' },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -520,6 +546,9 @@ const formSelectBlock: Block = {
 const formTextBlock: Block = {
   slug: 'text',
   admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-text-field.png', alt: 'Text field' },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -611,6 +640,9 @@ const formTextBlock: Block = {
 const formTextareaBlock: Block = {
   slug: 'textarea',
   admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-textarea-field.png', alt: 'Textarea field' },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -668,6 +700,12 @@ const formTextareaBlock: Block = {
 const formCeviDatabaseLoginBlock: Block = {
   slug: 'ceviDbLogin',
   admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/form-cevi-db-login-field.png',
+        alt: 'Cevi.DB login field',
+      },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -774,6 +812,12 @@ const formCeviDatabaseLoginBlock: Block = {
 const formJobSelectionBlock: Block = {
   slug: 'jobSelection',
   admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/form-job-selection-field.png',
+        alt: 'Job selection field',
+      },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -856,6 +900,12 @@ const formJobSelectionBlock: Block = {
 const formHofSelectionBlock: Block = {
   slug: 'hofSelection',
   admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/form-hof-selection-field.png',
+        alt: 'Hof selection field',
+      },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -906,6 +956,12 @@ const formHofSelectionBlock: Block = {
 const formVisitDaySelectionBlock: Block = {
   slug: 'visitDaySelection',
   admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/form-visit-day-selection-field.png',
+        alt: 'Visit day selection field',
+      },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -1269,6 +1325,12 @@ const formVisitDaySelectionBlock: Block = {
 const formDateSlotSelectionBlock: Block = {
   slug: 'dateSlotSelection',
   admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/form-date-slot-selection-field.png',
+        alt: 'Date slot selection field',
+      },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -1453,6 +1515,12 @@ const formDateSlotSelectionBlock: Block = {
 const formFileUploadBlock: Block = {
   slug: 'fileUpload',
   admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/form-file-upload-field.png',
+        alt: 'File upload field',
+      },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -1542,6 +1610,12 @@ const formFileUploadBlock: Block = {
 const formMaterialListBlock: Block = {
   slug: 'materialList',
   admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/form-material-list-field.png',
+        alt: 'Material list field',
+      },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -1661,6 +1735,12 @@ const formMaterialListBlock: Block = {
 const formEarlierAnswersBlock: Block = {
   slug: 'earlierAnswers',
   admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/form-earlier-answers-field.png',
+        alt: 'Earlier answers field',
+      },
+    },
     components: {
       Label: {
         path: '@/features/payload-cms/payload-cms/components/form-block-label#FormBlockLabel',
@@ -1829,6 +1909,11 @@ const formBlockOptions: NonNullable<BlocksField['filterOptions']> = () => {
 
 const conditionedBlock: Block = {
   slug: 'conditionedBlock',
+  admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/form-condition-block.png', alt: 'Conditioned block' },
+    },
+  },
   fields: [
     {
       name: 'displayCondition',

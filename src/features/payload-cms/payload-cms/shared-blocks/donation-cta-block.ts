@@ -13,6 +13,7 @@ import type { Block } from 'payload';
 export const donationCtaBlock: Block = {
   slug: 'donationCta',
   interfaceName: 'DonationCtaBlock',
+  imageURL: '/admin-block-images/donation-cta-block.png',
   imageAltText: 'Donation Call-To-Action block',
   labels: {
     singular: {

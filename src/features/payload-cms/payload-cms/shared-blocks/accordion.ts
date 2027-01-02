@@ -14,6 +14,14 @@ import type { Block, Field } from 'payload';
 const plainTextBlock: Block = {
   slug: 'accordionPlainTextBlock',
   interfaceName: 'PlainTextBlock',
+  admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/rich-text-article-block.png',
+        alt: 'Plain text block',
+      },
+    },
+  },
   fields: [
     {
       name: 'value',
@@ -86,6 +94,11 @@ const teamLeaderGroup: Field = {
 const teamMembersBlock: Block = {
   slug: 'accordionTeamMembersBlock',
   interfaceName: 'TeamMembersBlock',
+  admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/team-members-block.png', alt: 'Team members block' },
+    },
+  },
   fields: [
     LinkField(false),
     teamLeaderGroup,
@@ -137,6 +150,14 @@ const teamMembersBlock: Block = {
 const accordionTimelineElement: Block = {
   slug: 'accordionTimelineElement',
   interfaceName: 'AccordionTimelineElementBlock',
+  admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/timeline-element-block.png',
+        alt: 'Timeline element block',
+      },
+    },
+  },
   labels: {
     singular: {
       de: 'Zeitstrahl-Element',
@@ -187,6 +208,14 @@ const accordionTimelineElement: Block = {
 const titleOnlyAccordionValueBlock: Block = {
   slug: 'titleOnlyAccordionValueBlock',
   interfaceName: 'TitleOnlyAccordionValueBlock',
+  admin: {
+    images: {
+      thumbnail: {
+        url: '/admin-block-images/accordion-title-block.png',
+        alt: 'Accordion title block',
+      },
+    },
+  },
   labels: {
     singular: {
       de: 'Akkordeon-Texttitel',
@@ -216,6 +245,11 @@ const titleOnlyAccordionValueBlock: Block = {
 const nestedAccordion: Block = {
   slug: 'nestedAccordion',
   interfaceName: 'NestedAccordionBlocks',
+  admin: {
+    images: {
+      thumbnail: { url: '/admin-block-images/accordion-block.png', alt: 'Nested accordion block' },
+    },
+  },
   fields: [
     {
       type: 'array',

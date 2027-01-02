@@ -50,7 +50,7 @@ export const featuredSectionBlock: Block = {
   slug: 'featuredSection',
   interfaceName: 'FeaturedSectionBlock',
 
-  imageURL: '/admin-block-images/featured-section-block.png', // We can use a placeholder or leave it for now
+  imageURL: '/admin-block-images/featured-section-block.png',
   imageAltText: 'Featured Section block',
 
   labels: {

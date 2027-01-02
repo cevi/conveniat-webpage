@@ -4,7 +4,7 @@ export const photoContestBlock: Block = {
   slug: 'photoContestBlock',
   interfaceName: 'PhotoContestBlock',
 
-  imageURL: '/admin-block-images/form-block.png',
+  imageURL: '/admin-block-images/photo-contest-block.png',
   imageAltText: 'Photo Contest block',
 
   labels: {
