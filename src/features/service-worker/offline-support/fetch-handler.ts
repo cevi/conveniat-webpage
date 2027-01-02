@@ -16,9 +16,10 @@ import { isFailedRender } from '@/features/service-worker/offline-support/failed
 import { normalizeTileUrl } from '@/features/service-worker/offline-support/map-viewer';
 import {
   confirmNetworkFailure,
-  isNetworkUnreachable,
-  markNetworkReachable,
+  isNetworkSlow,
+  markNetworkAnswered,
   markNetworkUnreachable,
+  markRequestUnanswered,
 } from '@/features/service-worker/offline-support/network-reachability';
 import {
   isAppPage,
@@ -473,12 +474,12 @@ function recordNetworkFailure(event: FetchEvent, error: unknown, requestStartedA
 
 /** How long a request waits for the network before a cached copy answers. */
 async function networkTimeout(usual: number): Promise<number> {
-  return (await isNetworkUnreachable()) ? TIMEOUTS.UNREACHABLE_NETWORK : usual;
+  return (await isNetworkSlow()) ? TIMEOUTS.SLOW_NETWORK : usual;
 }
 
 /**
  * Records "no answer" when a request whose page is already on screen stays unanswered for as
- * long as it would have been waited for, so the offline banner shows as it does without a copy.
+ * long as it would have been waited for, as it is recorded without a copy.
  */
 async function watchForAnswer(fromNetwork: Promise<unknown>, usual: number): Promise<void> {
   const startedAt = Date.now();
@@ -489,7 +490,7 @@ async function watchForAnswer(fromNetwork: Promise<unknown>, usual: number): Pro
   });
   const first = await Promise.race([fromNetwork.then(noop, noop), slowNetwork]);
   clearTimeout(timeoutId);
-  if (first === 'slow') await markNetworkUnreachable(startedAt);
+  if (first === 'slow') await markRequestUnanswered(startedAt);
 }
 
 /**
@@ -665,7 +666,7 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
       const generation = sessionGeneration;
       const fromNetwork = fetch(requestToHandle).then(
         (networkResponse) => {
-          event.waitUntil(markNetworkReachable());
+          event.waitUntil(markNetworkAnswered(startedAt));
           // the cached page or our offline page, both of which lead on, not the proxy's error page
           if (isDocument && isGatewayError(networkResponse)) {
             throw new Error(`The server is down: HTTP ${networkResponse.status}`);
@@ -724,7 +725,7 @@ async function router(event: FetchEvent, serwist: Serwist): Promise<Response> {
         const first = await Promise.race([fromNetwork, slowNetwork]);
         clearTimeout(timeoutId);
         if (first !== 'slow') return isRsc ? sanitizeRscResponse(first) : first;
-        event.waitUntil(markNetworkUnreachable(startedAt));
+        event.waitUntil(markRequestUnanswered(startedAt));
 
         // A prefetch blocks nobody, so it waits for the network rather than getting a cached
         // navigation payload in a shape it does not expect.
@@ -996,7 +997,7 @@ export const handleFetchEvent =
           const startedAt = Date.now();
           const fromNetwork = fetch(event.request).then(
             async (networkResponse) => {
-              event.waitUntil(markNetworkReachable());
+              event.waitUntil(markNetworkAnswered(startedAt));
               // says nothing about the session, so the cached one answers
               if (networkResponse.status >= 500) {
                 throw new Error(`No session answer: HTTP ${networkResponse.status}`);
@@ -1029,7 +1030,7 @@ export const handleFetchEvent =
             const first = await Promise.race([fromNetwork, slowNetwork]);
             clearTimeout(timeoutId);
             if (first !== 'slow') return first;
-            event.waitUntil(markNetworkUnreachable(startedAt));
+            event.waitUntil(markRequestUnanswered(startedAt));
 
             const cachedSession = await cachedSessionFor(event.request);
             if (cachedSession) {
@@ -1074,7 +1075,9 @@ export const handleFetchEvent =
       event.respondWith(
         (async (): Promise<Response> => {
           const controller = isTrpcRequest ? new AbortController() : undefined;
-          const timeoutId = controller ? setTimeout(() => controller.abort(), 10_000) : undefined;
+          const timeoutId = controller
+            ? setTimeout(() => controller.abort(), TIMEOUTS.NO_ANSWER)
+            : undefined;
           const startedAt = Date.now();
 
           try {
@@ -1084,13 +1087,13 @@ export const handleFetchEvent =
                 : event.request,
             );
             if (timeoutId) clearTimeout(timeoutId);
-            event.waitUntil(markNetworkReachable());
+            event.waitUntil(markNetworkAnswered(startedAt));
             return response;
           } catch (error) {
             if (timeoutId) clearTimeout(timeoutId);
             // our own timeout is an unanswered request, the page's abort is not
             if (controller?.signal.aborted === true) {
-              event.waitUntil(markNetworkUnreachable(startedAt));
+              event.waitUntil(markRequestUnanswered(startedAt));
             } else {
               recordNetworkFailure(event, error, startedAt);
             }
