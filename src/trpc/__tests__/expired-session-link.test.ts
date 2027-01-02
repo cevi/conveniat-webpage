@@ -6,11 +6,15 @@ import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 // shared, because every page of these tests loads its modules anew
 const mockSignOut = jest.fn();
 const mockFlushPersonalData = jest.fn();
+const mockMarkPersonalDataFlushed = jest.fn();
 const mockAssignLocation = jest.fn();
 const mockIsSigningOut = jest.fn();
 const mockReadPreference = jest.fn();
 jest.mock('next-auth/react', () => ({ signOut: mockSignOut }));
-jest.mock('@/lib/flush-personal-data', () => ({ flushPersonalData: mockFlushPersonalData }));
+jest.mock('@/lib/flush-personal-data', () => ({
+  flushPersonalData: mockFlushPersonalData,
+  markPersonalDataFlushed: mockMarkPersonalDataFlushed,
+}));
 jest.mock('@/lib/preferences', () => ({ readPreference: mockReadPreference }));
 jest.mock('@/utils/assign-location', () => ({ assignLocation: mockAssignLocation }));
 jest.mock('@/utils/sign-out-on-server', () => ({ isSigningOut: mockIsSigningOut }));
@@ -36,13 +40,15 @@ const openPage = async (
 ): Promise<{
   client: ReturnType<typeof createTRPCClient<typeof router>>;
   statuses: number[];
+  isLeaving: () => boolean;
 }> => {
   Object.defineProperty(globalThis, 'location', {
     value: { pathname, search: '?tab=mine' },
     configurable: true,
   });
   jest.resetModules();
-  const { expiredSessionLink } = await import('@/trpc/expired-session-link');
+  const { expiredSessionLink, isLeavingExpiredSession } =
+    await import('@/trpc/expired-session-link');
   const statuses: number[] = [];
   const answer = async (url: string, init?: RequestInit): Promise<Response> => {
     const response = await fetchRequestHandler({
@@ -64,7 +70,7 @@ const openPage = async (
       }),
     ],
   });
-  return { client, statuses };
+  return { client, statuses, isLeaving: isLeavingExpiredSession };
 };
 
 describe('an expired session', () => {
@@ -124,6 +130,36 @@ describe('an expired session', () => {
       keepUnsentChatMessages: false,
       clearCachedPages: true,
     });
+  });
+
+  test('is being left from the refusal on, and for as long as the page is open', async () => {
+    const signOutAnswer = Promise.withResolvers<void>();
+    const signOutStarted = Promise.withResolvers<void>();
+    mockSignOut.mockImplementation(() => {
+      signOutStarted.resolve();
+      return signOutAnswer.promise;
+    });
+    const { client, isLeaving } = await openPage('/app/chat');
+    expect(isLeaving()).toBe(false);
+
+    const refused = Promise.allSettled([client.chats.query()]);
+    await signOutStarted.promise;
+    expect(isLeaving()).toBe(true);
+
+    signOutAnswer.resolve();
+    await refused;
+    expect(isLeaving()).toBe(true);
+  });
+
+  test('is over on the entrypoint after the sign out, with what came in until then', async () => {
+    const { client, isLeaving } = await openPage('/entrypoint');
+    const wasLeaving: boolean[] = [];
+    mockMarkPersonalDataFlushed.mockImplementation(() => wasLeaving.push(isLeaving()));
+
+    await Promise.allSettled([client.chats.query()]);
+
+    expect(wasLeaving).toEqual([true]);
+    expect(isLeaving()).toBe(false);
   });
 
   test('leaves the page even when the sign out fails', async () => {

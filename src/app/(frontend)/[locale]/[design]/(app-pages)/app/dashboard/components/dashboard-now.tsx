@@ -9,7 +9,6 @@ import { selectJetzt } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/
 import { Card } from '@/components/ui/card';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionLabel } from '@/components/ui/section-label';
-import { useScheduleEntries } from '@/context/schedule-entries-context';
 import { programmeLabels } from '@/features/schedule/constants/schedule-labels';
 import type { CampScheduleEntryFrontendType } from '@/features/schedule/types/types';
 import { getCategoryAccent } from '@/features/schedule/utils/category-utils';
@@ -273,17 +272,16 @@ const JetztContent: React.FC<{
  * follows it today, with the way to the whole programme. Before the camp it says when the
  * programme begins, and after it that it is over.
  *
- * It reads the same entries as Programm, from the persisted query cache and, offline, from the
- * downloaded copy, so it renders at once and without a connection.
+ * It reads the same entries as Programm, from the persisted query cache, so it renders at once and
+ * without a connection.
  */
 export const DashboardNow: React.FC<{ locale: Locale }> = ({ locale }) => {
   const trpc = useTRPC();
-  const { entries: localEntries } = useScheduleEntries();
   const { data: scheduleEntries } = useQuery(
     trpc.schedule.getScheduleEntries.queryOptions(undefined, {
       // a failed background revalidation must not throw away the cached entries, but without
-      // any entries, cached or downloaded, there is nothing to show but the error
-      throwOnError: (_error, query) => query.state.data === undefined && localEntries.length === 0,
+      // any entries there is nothing to show but the error
+      throwOnError: (_error, query) => query.state.data === undefined,
     }),
   );
   const { data: myQuartiere } = useQuery(
@@ -301,15 +299,13 @@ export const DashboardNow: React.FC<{ locale: Locale }> = ({ locale }) => {
       ),
     [myQuartiere],
   );
-  const entries =
-    Array.isArray(scheduleEntries) && scheduleEntries.length > 0 ? scheduleEntries : localEntries;
 
   return (
     <section className="space-y-2">
-      {scheduleEntries === undefined && localEntries.length === 0 ? (
+      {scheduleEntries === undefined ? (
         <JetztLoading locale={locale} />
       ) : (
-        <JetztContent entries={entries} myQuartierIds={myQuartierIds} locale={locale} />
+        <JetztContent entries={scheduleEntries} myQuartierIds={myQuartierIds} locale={locale} />
       )}
     </section>
   );

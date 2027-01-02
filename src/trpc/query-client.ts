@@ -1,3 +1,4 @@
+import { PUBLIC_QUERY_KEYS } from '@/trpc/query-persistence';
 import type {
   DefaultedQueryObserverOptions,
   DefaultError,
@@ -148,6 +149,15 @@ export const makeQueryClient = (): QueryClient => {
       staleTime: CAMP_CONTENT_REFRESH_INTERVAL,
       refetchInterval: CAMP_CONTENT_REFRESH_INTERVAL,
       refetchOnWindowFocus: true,
+    });
+  }
+
+  // An app left open offline for days keeps what is stored on the phone without an age limit.
+  for (const queryKey of PUBLIC_QUERY_KEYS) {
+    queryClient.setQueryDefaults(queryKey, {
+      // a second call for the same key replaces the first
+      ...queryClient.getQueryDefaults(queryKey),
+      gcTime: Infinity,
     });
   }
 

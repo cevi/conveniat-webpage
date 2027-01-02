@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/buttons/button';
 import { floatingButtonClassName } from '@/components/ui/buttons/floating-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { QueryUnavailable } from '@/components/ui/query-unavailable';
-import { useScheduleEntries } from '@/context/schedule-entries-context';
 import type { CampScheduleEntry } from '@/features/payload-cms/payload-types';
 import { BlockShareButton } from '@/features/schedule/components/block-share-button';
 import { RelocationSheet } from '@/features/schedule/components/relocation-sheet';
@@ -29,6 +28,7 @@ import { isProvisional } from '@/features/schedule/utils/provisional';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useMapPlaces } from '@/hooks/use-map-places';
 import { useNow } from '@/hooks/use-now';
+import type { RouterOutputs } from '@/trpc/client';
 import { useTRPC } from '@/trpc/client';
 import type { Locale } from '@/types/types';
 import { i18nConfig } from '@/types/types';
@@ -100,6 +100,9 @@ export const NoBlockSelected: React.FC = () => {
   );
 };
 
+/** One array for every render, so what is derived from it is not worked out again. */
+const NO_ENTRIES: RouterOutputs['schedule']['getScheduleEntries'] = [];
+
 interface ScheduleDetailViewProperties {
   id: string;
   /**
@@ -112,7 +115,7 @@ interface ScheduleDetailViewProperties {
 /**
  * The page of one block: its place on a map at the top, with the way back, sharing and the star
  * floating over it, and below everything the block holds. Fetches through tRPC and falls back
- * to the offline copies, so a block once seen opens without signal.
+ * to the stored list, so a block once seen opens without signal.
  */
 export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
   id: initialId,
@@ -127,14 +130,11 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
 
   const queryClient = useQueryClient();
 
-  // 1. Try to find the entry in the local TanStack DB cache first (offline support)
-  const { entries: localEntries } = useScheduleEntries();
-
-  // 2. Also check the schedule list cache from tRPC (direct cache read + query hook)
+  // 1. Look for the entry in the schedule list cache (direct cache read + query hook)
   // eslint-disable-next-line unicorn/no-useless-undefined
   const { data: scheduleList } = useQuery(trpc.schedule.getScheduleEntries.queryOptions(undefined));
   const trpcDirectEntries = queryClient.getQueryData(trpc.schedule.getScheduleEntries.queryKey());
-  const allEntries = scheduleList ?? trpcDirectEntries ?? localEntries;
+  const allEntries = scheduleList ?? trpcDirectEntries ?? NO_ENTRIES;
 
   // A link to a block, shared from another Quartier or tapped in the whole camp's list, opens
   // on the user's own slot of it. Everything below, the facts, enrolment, the star, sharing and
@@ -159,12 +159,11 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
   }
   const id = openedId ?? slotId ?? initialId;
 
-  const cachedEntry = localEntries.find((entry) => entry.id === id);
   const listCachedEntry =
     scheduleList?.find((entry) => entry.id === id) ??
     trpcDirectEntries?.find((entry) => entry.id === id);
 
-  // 3. Check direct tRPC cache for getById or run query
+  // 2. Check direct tRPC cache for getById or run query
   const directGetById = queryClient.getQueryData(trpc.schedule.getById.queryKey({ id }));
   const entryQuery = useQuery(trpc.schedule.getById.queryOptions({ id }));
   const { data: fetchedEntry } = entryQuery;
@@ -179,8 +178,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
     ? undefined
     : ((fetchedEntry as unknown as CampScheduleEntry | undefined) ??
       (directGetById as unknown as CampScheduleEntry | undefined) ??
-      (listCachedEntry as unknown as CampScheduleEntry | undefined) ??
-      (cachedEntry as unknown as CampScheduleEntry | undefined));
+      (listCachedEntry as unknown as CampScheduleEntry | undefined));
 
   // The list and the block are fetched apart, so a cancellation or its undoing can be in one of
   // the two only. The copy saved last knows. When it arrived says nothing: the server answers
@@ -193,7 +191,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
 
   const ageText = useProgrammeAgeText(locale, id);
 
-  // 4. Get course status for admin check
+  // 3. Get course status for admin check
   const { data: courseStatus } = useQuery(
     trpc.schedule.getCourseStatus.queryOptions(
       { courseId: id },
@@ -246,7 +244,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProperties> = ({
     retry: retryLeaderNotes,
   } = useLeaderNotes(id, slotEntry?.hasLeaderSection === true, !!entry);
 
-  // 5. Use shared edit hook
+  // 4. Use shared edit hook
   const { data: places } = useMapPlaces(locale, { enabled: courseStatus?.isAdmin === true });
   const {
     canEdit,

@@ -2,9 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { ScheduleEntriesProvider } from '@/context/schedule-entries-context';
 import { ScheduleDetailView } from '@/features/schedule/components/schedule-detail-view';
-import { scheduleEntriesCollection } from '@/lib/tanstack-db';
 import type { ProcedureHandler, TestTrpc } from '@/trpc/test-trpc';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { onlineManager } from '@tanstack/react-query';
@@ -77,8 +75,8 @@ const blocks = [blockAt('open', 'Ballspiele'), blockAt('other', 'Tagesschluss')]
 
 const DELETED = 'Diesen Block gibt es nicht mehr';
 
-/** Opens a block the phone holds both offline copies of, restored from an earlier visit. */
-const openStoredBlock = async (
+/** Opens a block the phone holds, restored from an earlier visit. */
+const openStoredBlock = (
   getById: ProcedureHandler,
   {
     stored = blocks,
@@ -89,12 +87,7 @@ const openStoredBlock = async (
     getScheduleEntries?: ProcedureHandler;
     myQuartiere?: { id: string; name: string }[];
   } = {},
-): Promise<TestTrpc> => {
-  await scheduleEntriesCollection.preload();
-  const known = [...scheduleEntriesCollection.state.keys()];
-  if (known.length > 0) scheduleEntriesCollection.delete(known);
-  scheduleEntriesCollection.insert(stored as never);
-
+): TestTrpc => {
   const testTrpc = createTestTrpc({
     'schedule.getById': getById,
     'schedule.getScheduleEntries': getScheduleEntries,
@@ -110,9 +103,7 @@ const openStoredBlock = async (
   queryClient.setQueryData(trpc.schedule.getMyQuartiere.queryKey(), myQuartiere as never);
   render(
     <Trpc>
-      <ScheduleEntriesProvider>
-        <ScheduleDetailView id="open" />
-      </ScheduleEntriesProvider>
+      <ScheduleDetailView id="open" />
     </Trpc>,
   );
   return testTrpc;
@@ -125,7 +116,6 @@ const expectStoredBlock = (testTrpc: TestTrpc): void => {
   expect(screen.getByRole('heading', { name: 'Ballspiele' })).toBeInTheDocument();
   expect(screen.queryByText(DELETED)).toBeNull();
   expect(listedIds(testTrpc)).toEqual(['open', 'other']);
-  expect(scheduleEntriesCollection.has('open')).toBe(true);
 };
 
 const fail = (): never => {
@@ -145,7 +135,7 @@ describe('ScheduleDetailView', () => {
 
   describe('for a block the server no longer has', () => {
     it('says so in place of the stored block, with the way to the programme', async () => {
-      await openStoredBlock(() => null);
+      openStoredBlock(() => null);
 
       expect(await screen.findByText(DELETED)).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: 'Ballspiele' })).toBeNull();
@@ -153,18 +143,17 @@ describe('ScheduleDetailView', () => {
       expect(replace).toHaveBeenCalledWith('/app/schedule');
     });
 
-    it('drops it from both offline copies, also when the list still brings it', async () => {
+    it('drops it from the stored list, also when the list still brings it', async () => {
       // the first list after an edit is the one from before it
-      const testTrpc = await openStoredBlock(() => null, { getScheduleEntries: () => blocks });
+      const testTrpc = openStoredBlock(() => null, { getScheduleEntries: () => blocks });
 
       await screen.findByText(DELETED);
       await waitFor(() => expect(listedIds(testTrpc)).toEqual(['other']));
-      expect([...scheduleEntriesCollection.state.keys()]).toEqual(['other']);
     });
 
     it('says so after the connection came back, too', async () => {
       act(() => onlineManager.setOnline(false));
-      await openStoredBlock(() => null);
+      openStoredBlock(() => null);
       expect(screen.getByRole('heading', { name: 'Ballspiele' })).toBeInTheDocument();
 
       act(() => onlineManager.setOnline(true));
@@ -177,7 +166,7 @@ describe('ScheduleDetailView', () => {
         blockAt('open', 'Ballspiele', 'einhorn'),
         blockAt('own', 'Ballspiele', 'phoenix'),
       ];
-      const testTrpc = await openStoredBlock(
+      const testTrpc = openStoredBlock(
         (input) => ((input as { id: string }).id === 'own' ? null : slots[0]),
         { stored: slots, myQuartiere: [{ id: 'phoenix', name: 'phoenix' }] },
       );
@@ -193,7 +182,7 @@ describe('ScheduleDetailView', () => {
         blockAt('own', 'Ballspiele', 'phoenix'),
       ];
       let answerOwn: (() => void) | undefined;
-      const testTrpc = await openStoredBlock(
+      const testTrpc = openStoredBlock(
         (input) =>
           (input as { id: string }).id === 'own'
             ? new Promise((resolve) => {
@@ -220,7 +209,7 @@ describe('ScheduleDetailView', () => {
       blockAt('open', 'Ballspiele', 'einhorn'),
       blockAt('own', 'Ballspiele', 'phoenix'),
     ];
-    const testTrpc = await openStoredBlock(
+    const testTrpc = openStoredBlock(
       (input) => ((input as { id: string }).id === 'own' ? slots[1] : null),
       {
         stored: slots,
@@ -244,20 +233,20 @@ describe('ScheduleDetailView', () => {
     const reinstated = { ...blocks[0], updatedAt: '2027-07-25T09:00:00.000Z' };
 
     it('believes the block when it was saved after the list', async () => {
-      await openStoredBlock(() => cancelled, { stored: [before], getScheduleEntries: never });
+      openStoredBlock(() => cancelled, { stored: [before], getScheduleEntries: never });
 
       expect(await screen.findByText('Abgesagt')).toBeInTheDocument();
     });
 
     it('takes the mark away when the newer block takes place again', async () => {
-      await openStoredBlock(() => reinstated, { stored: [cancelled], getScheduleEntries: never });
+      openStoredBlock(() => reinstated, { stored: [cancelled], getScheduleEntries: never });
       expect(screen.getByText('Abgesagt')).toBeInTheDocument();
 
       await waitFor(() => expect(screen.queryByText('Abgesagt')).toBeNull());
     });
 
     it('keeps the mark when an older list arrives after the block', async () => {
-      const { queryClient, trpc } = await openStoredBlock(() => cancelled, {
+      const { queryClient, trpc } = openStoredBlock(() => cancelled, {
         stored: [before],
         getScheduleEntries: never,
       });
@@ -276,7 +265,7 @@ describe('ScheduleDetailView', () => {
 
     it('believes the list when the stored block is older, as offline', async () => {
       act(() => onlineManager.setOnline(false));
-      const { queryClient, trpc } = await openStoredBlock(never, { stored: [cancelled] });
+      const { queryClient, trpc } = openStoredBlock(never, { stored: [cancelled] });
 
       act(() => {
         queryClient.setQueryData(trpc.schedule.getById.queryKey({ id: 'open' }), {
@@ -304,7 +293,7 @@ describe('ScheduleDetailView', () => {
       confirmationStatus: 'confirmed',
       updatedAt: '2027-05-12T07:00:00.000Z',
     };
-    await openStoredBlock(() => confirmed, { stored: [provisional], getScheduleEntries: never });
+    openStoredBlock(() => confirmed, { stored: [provisional], getScheduleEntries: never });
     expect(screen.getByText('Provisorisch')).toBeInTheDocument();
 
     await waitFor(() => expect(screen.queryByText('Provisorisch')).toBeNull());
@@ -312,7 +301,7 @@ describe('ScheduleDetailView', () => {
 
   describe('without an answer', () => {
     it('keeps the stored block when the server fails', async () => {
-      const testTrpc = await openStoredBlock(fail, { getScheduleEntries: fail });
+      const testTrpc = openStoredBlock(fail, { getScheduleEntries: fail });
       const { queryClient, trpc } = testTrpc;
       await waitFor(() =>
         expect(
@@ -324,7 +313,7 @@ describe('ScheduleDetailView', () => {
     });
 
     it('keeps the stored block while the answer is on its way', async () => {
-      const testTrpc = await openStoredBlock(never, { getScheduleEntries: never });
+      const testTrpc = openStoredBlock(never, { getScheduleEntries: never });
       await waitFor(() =>
         expect(testTrpc.calls.map(({ path }) => path)).toContain('schedule.getById'),
       );
@@ -332,9 +321,9 @@ describe('ScheduleDetailView', () => {
       expectStoredBlock(testTrpc);
     });
 
-    it('keeps the stored block offline', async () => {
+    it('keeps the stored block offline', () => {
       act(() => onlineManager.setOnline(false));
-      const testTrpc = await openStoredBlock(() => null);
+      const testTrpc = openStoredBlock(() => null);
 
       expectStoredBlock(testTrpc);
     });

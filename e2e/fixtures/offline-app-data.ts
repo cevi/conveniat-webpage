@@ -276,31 +276,55 @@ export const nameOfPageCache = async (
   return names.find((name) => name.startsWith(kind)) ?? `${kind}not-there-yet`;
 };
 
-/** The query cache as the app keeps it in IndexedDB, or an empty text when there is none. */
-export const readPersisted = async (page: Page): Promise<string> =>
+/** The records of the query cache as the app keeps them in IndexedDB, the personal one and the public ones. */
+export const readPersisted = async (page: Page): Promise<string[]> =>
   await page.evaluate(
     () =>
-      new Promise<string>((resolve) => {
+      new Promise<string[]>((resolve) => {
         const open = indexedDB.open('conveniat-db');
-        open.addEventListener('error', () => resolve(''));
+        open.addEventListener('error', () => resolve([]));
         open.addEventListener('success', () => {
           const database = open.result;
           if (!database.objectStoreNames.contains('keyval')) {
             database.close();
-            resolve('');
+            resolve([]);
             return;
           }
-          const read = database
-            .transaction('keyval')
-            .objectStore('keyval')
-            .get('conveniat-query-cache-idb');
+          const read = database.transaction('keyval').objectStore('keyval').getAll();
           read.addEventListener('success', () => {
             database.close();
-            resolve(typeof read.result === 'string' ? read.result : '');
+            resolve(read.result.filter((text) => typeof text === 'string'));
           });
         });
       }),
   );
+
+/**
+ * Deletes what the phone keeps for the user, as a logout or an expired session does, or as a phone
+ * not opened for over a week finds it, and leaves the phone offline. Leaves the app first, which would
+ * write its cache back, and does so online: offline the worker answers every address with its offline
+ * page, which loads itself again and can overtake the test's next navigation.
+ */
+export const deletePersonalQueries = async (page: Page): Promise<void> => {
+  await page.context().setOffline(false);
+  await page.goto('/manifest.webmanifest');
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('conveniat-db');
+        open.addEventListener('error', () => reject(new Error('no database')));
+        open.addEventListener('success', () => {
+          const write = open.result.transaction('keyval', 'readwrite');
+          write.objectStore('keyval').delete('conveniat-query-cache-idb');
+          write.addEventListener('complete', () => {
+            open.result.close();
+            resolve();
+          });
+        });
+      }),
+  );
+  await page.context().setOffline(true);
+};
 
 /**
  * Waits until the persisted query cache holds an answer for each of the given procedures. The app
@@ -316,12 +340,17 @@ export const waitForPersisted = async (page: Page, ...procedures: string[]): Pro
   await expect
     .poll(
       async () => {
-        const raw = await readPersisted(page);
-        if (raw === '') return procedures;
-        const persisted = JSON.parse(raw) as {
-          json: { clientState: { queries: { queryHash: string; state: { data?: unknown } }[] } };
-        };
-        const answered = persisted.json.clientState.queries
+        const records = await readPersisted(page);
+        const answered = records
+          .map(
+            (text) =>
+              JSON.parse(text) as {
+                json: {
+                  clientState: { queries: { queryHash: string; state: { data?: unknown } }[] };
+                };
+              },
+          )
+          .flatMap(({ json }) => json.clientState.queries)
           .filter((query) => query.state.data !== undefined && query.state.data !== null)
           .map((query) => query.queryHash);
         return procedures.filter((procedure) => {

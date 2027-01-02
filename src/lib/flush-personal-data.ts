@@ -2,7 +2,7 @@
 
 import { clearUnsentChatData } from '@/lib/chat-local-storage';
 import { clearAllFormDrafts } from '@/lib/form-draft-storage';
-import { withKeyvalStore } from '@/lib/idb-keyval-store';
+import { PERSONAL_QUERY_CACHE_KEY, withKeyvalStore } from '@/lib/idb-keyval-store';
 import { forgetOnboardingComplete } from '@/lib/onboarding-complete';
 import { clearPersonalPreferences } from '@/lib/preferences';
 import { reminderChangesCollection, starsCollection } from '@/lib/tanstack-db';
@@ -15,7 +15,6 @@ import { ServiceWorkerMessages } from '@/utils/service-worker-messages';
  * non-personal data so we wipe it entirely on logout.
  */
 const PERSISTED_QUERY_CACHE_KEY = 'conveniat-query-cache';
-const PERSISTED_QUERY_CACHE_IDB_KEY = 'conveniat-query-cache-idb';
 
 /** Legacy localStorage key for starred items (pre-TanStack DB migration). */
 const LEGACY_STARS_KEY = 'starredItems';
@@ -33,6 +32,15 @@ export const readPersonalDataFlushedAt = (): string | undefined => {
     return localStorage.getItem(PERSONAL_DATA_FLUSHED_AT_KEY) ?? undefined;
   } catch {
     return undefined;
+  }
+};
+
+/** Records that every personal answer received until now belongs to a session that has ended. */
+export const markPersonalDataFlushed = (): void => {
+  try {
+    localStorage.setItem(PERSONAL_DATA_FLUSHED_AT_KEY, String(Date.now()));
+  } catch {
+    // without storage a restored page cannot tell, and keeps what it showed
   }
 };
 
@@ -60,7 +68,7 @@ export const readPersonalDataFlushedAt = (): string | undefined => {
  * - With `clearCachedPages`, every notification shown, in the browser and in the native app
  *
  * What is preserved:
- * - TanStack DB `schedule-entries` collection (public, non-personal)
+ * - The public queries in IndexedDB, like the programme, see `isPublicQuery`
  * - Preferences scoped to the `device`, like a push opt-out
  *
  * An expired session (a 401) keeps the unsent chat messages: the user did not choose to
@@ -78,7 +86,7 @@ export function flushPersonalData({
   // 1. Remove persisted TanStack Query cache (mixed personal / public data) from localStorage.
   try {
     localStorage.removeItem(PERSISTED_QUERY_CACHE_KEY);
-    localStorage.removeItem(PERSISTED_QUERY_CACHE_IDB_KEY);
+    localStorage.removeItem(PERSONAL_QUERY_CACHE_KEY);
   } catch {
     // localStorage may be unavailable (e.g. private browsing quota exceeded)
   }
@@ -86,7 +94,7 @@ export function flushPersonalData({
   // Clear IndexedDB query cache. Not awaited: this runs while the page is on its way to
   // `/entrypoint`, and a store we cannot reach has nothing left to wipe anyway.
   void withKeyvalStore('readwrite', (store) => {
-    store.delete(PERSISTED_QUERY_CACHE_IDB_KEY);
+    store.delete(PERSONAL_QUERY_CACHE_KEY);
   });
 
   forgetOnboardingComplete();
@@ -162,9 +170,5 @@ export function flushPersonalData({
     }
   }
 
-  try {
-    localStorage.setItem(PERSONAL_DATA_FLUSHED_AT_KEY, String(Date.now()));
-  } catch {
-    // without storage a restored page cannot tell, and keeps what it showed
-  }
+  markPersonalDataFlushed();
 }

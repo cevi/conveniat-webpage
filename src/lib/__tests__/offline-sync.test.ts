@@ -1,6 +1,4 @@
 import { syncAllOfflineData, syncEmergencyOffline } from '@/lib/chat-sync';
-import { readPreference } from '@/lib/preferences';
-import { scheduleEntriesCollection } from '@/lib/tanstack-db';
 import type { TestTrpc } from '@/trpc/test-trpc';
 import { createTestTrpc, testTrpcError } from '@/trpc/test-trpc';
 import { fetchSessionVerdict } from '@/utils/session-verdict';
@@ -188,7 +186,7 @@ describe('syncAllOfflineData against a real query cache', () => {
   });
 });
 
-describe('the copy of the programme the download leaves on the phone', () => {
+describe('the programme the download leaves on the phone', () => {
   const blocks = ['block-1', 'block-2'].map((id) => ({
     id,
     title: id,
@@ -196,56 +194,34 @@ describe('the copy of the programme the download leaves on the phone', () => {
     timeslot: { date: '2027-07-26T12:00:00.000Z', time: '10:00 - 11:00' },
   }));
 
-  beforeEach(async () => {
+  beforeEach(() => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
-    await scheduleEntriesCollection.preload();
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  test('is as old as the answer of the server, and holds no block deleted since', async () => {
+  test('is as old as the answer of the server, each block too, and holds no block deleted since', async () => {
     const { server, handlers } = createServer();
     handlers['schedule.getCourseStatuses'] = jest.fn().mockResolvedValue({});
     handlers['schedule.getScheduleEntries']?.mockResolvedValue(blocks);
     await syncAllOfflineData(server);
-    expect([...scheduleEntriesCollection.state.keys()]).toEqual(['block-1', 'block-2']);
 
     handlers['schedule.getScheduleEntries']?.mockResolvedValue(blocks.slice(0, 1));
     await syncAllOfflineData(server);
 
-    expect([...scheduleEntriesCollection.state.keys()]).toEqual(['block-1']);
     const { trpc, queryClient } = server;
+    expect(
+      queryClient.getQueryData(trpc.schedule.getScheduleEntries.queryKey())?.map(({ id }) => id),
+    ).toEqual(['block-1']);
     const fetchedAt = queryClient.getQueryState(
       trpc.schedule.getScheduleEntries.queryKey(),
     )?.dataUpdatedAt;
     expect(fetchedAt).toBeGreaterThan(0);
-    expect(readPreference('programme-fetched-at')).toBe(fetchedAt);
     expect(
       queryClient.getQueryState(trpc.schedule.getById.queryKey({ id: 'block-1' }))?.dataUpdatedAt,
     ).toBe(fetchedAt);
-  });
-
-  // The onboarding downloads without the provider that subscribes to the copy.
-  test('replaces the copy of an earlier visit that nothing has read yet', async () => {
-    const reported = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const { server, handlers } = createServer();
-    handlers['schedule.getCourseStatuses'] = jest.fn().mockResolvedValue({});
-    handlers['schedule.getScheduleEntries']?.mockResolvedValue(blocks);
-    await syncAllOfflineData(server);
-    // back to how a fresh start finds it: stored, but not read
-    await scheduleEntriesCollection.cleanup();
-    expect(scheduleEntriesCollection.state.size).toBe(0);
-
-    const moved = { ...blocks[0], title: 'Beim Lagerplatz' };
-    handlers['schedule.getScheduleEntries']?.mockResolvedValue([moved]);
-    await syncAllOfflineData(server);
-
-    expect(reported).not.toHaveBeenCalled();
-    expect([...scheduleEntriesCollection.state.values()].map(({ title }) => title)).toEqual([
-      'Beim Lagerplatz',
-    ]);
   });
 });
 

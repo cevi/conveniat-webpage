@@ -21,7 +21,7 @@ import { isNativeAppWebView } from '@/utils/standalone-check';
 import { useSession } from 'next-auth/react';
 import { useEffect, useEffectEvent, useRef } from 'react';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsRestoring, useMutation, useQueryClient } from '@tanstack/react-query';
 
 /** How often a web app tells the server that its push subscription is still in use. */
 const PUSH_CHECK_IN_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -61,6 +61,7 @@ export const useOnboardingRecheck = (locale: Locale): void => {
   const queryClient = useQueryClient();
   const { data: session, update } = useSession();
   const isOnline = useOnlineStatus();
+  const isRestoring = useIsRestoring();
   const hasCheckedSession = useRef(false);
   const hasCheckedPushSubscription = useRef(false);
   const { mutateAsync: confirmPushSubscription } = useMutation(
@@ -73,6 +74,9 @@ export const useOnboardingRecheck = (locale: Locale): void => {
   });
 
   useEffect(() => {
+    // The way out leaves the page, and a restore cut off by that could not give the programme of an
+    // older version a record of its own, see `createQueryPersister`.
+    if (isRestoring) return;
     if (!isOnline || hasCheckedSession.current || !isOnboardingComplete()) return;
     if (isCookieTrue(Cookie.HAS_SKIPPED_AUTH)) return;
 
@@ -91,7 +95,7 @@ export const useOnboardingRecheck = (locale: Locale): void => {
     return (): void => {
       isCancelled = true;
     };
-  }, [isOnline]);
+  }, [isOnline, isRestoring]);
 
   useEffect(() => {
     if (!isOnline) return;

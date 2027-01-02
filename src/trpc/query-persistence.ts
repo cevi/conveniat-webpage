@@ -4,7 +4,27 @@ import type { PersistedClient } from '@tanstack/react-query-persist-client';
 import superjson from 'superjson';
 
 /**
- * Decides which queries go into the IndexedDB blob.
+ * The procedures whose answers outlive the session on the phone, each in a record of its own, see
+ * `createQueryPersister`. Only for an answer that is the same for everybody, also for somebody who
+ * is not logged in: on a shared phone the next person reads it. Nothing drops it for its age, so a
+ * screen that shows it offline says how old it is.
+ */
+const PUBLIC_PROCEDURES = ['schedule.getScheduleEntries'];
+
+/** The start of the query key of each public procedure, as tRPC builds it. */
+export const PUBLIC_QUERY_KEYS = PUBLIC_PROCEDURES.map((procedure) => [procedure.split('.')]);
+
+/** The key of the programme, which tRPC builds for a call without an input. */
+export const PROGRAMME_QUERY_KEY = [['schedule', 'getScheduleEntries'], { type: 'query' }];
+
+/** Whether a query is kept apart from the personal ones, see {@link PUBLIC_PROCEDURES}. */
+export const isPublicQuery = (queryKey: readonly unknown[]): boolean => {
+  const trpcPath: unknown = queryKey[0];
+  return Array.isArray(trpcPath) && PUBLIC_PROCEDURES.includes(trpcPath.join('.'));
+};
+
+/**
+ * Decides which queries go into IndexedDB.
  *
  * Only queries that hold data are worth keeping. A query that is still waiting, for example
  * one paused because the device is offline, has nothing to restore, and TanStack dehydrates a
@@ -20,13 +40,10 @@ export const shouldPersistQuery = (query: Query): boolean => {
   if (query.queryKey[0] === 'qrCodeSvgImage') {
     return false;
   }
-  // The offline sync calls schedule.getById.setData() for every entry, which duplicates the
-  // whole schedule a second time inside this blob — roughly 500 entries carrying Lexical
-  // descriptions. The blob is written and parsed as a single unit, so that duplication is
-  // paid again on every persist and on every startup, and until the parse completes no
-  // cached value is available and the schedule view loses the race to the network.
-  // Nothing is lost offline: the entry list itself is still persisted, the detail views
-  // already fall back to finding the entry in that list, and TanStack DB keeps its own copy.
+  // The offline sync sets schedule.getById for every entry, which would put the whole schedule a
+  // second time into the personal record, written and parsed as a single unit on every change
+  // and every start. Nothing is lost offline: the entry list itself is persisted, and the detail
+  // views fall back to finding the entry in that list.
   const trpcPath = Array.isArray(query.queryKey[0]) ? (query.queryKey[0] as string[]) : [];
   if (trpcPath[0] === 'schedule' && trpcPath[1] === 'getById') {
     return false;
@@ -45,12 +62,11 @@ export const shouldPersistQuery = (query: Query): boolean => {
 export const shouldPersistMutation = (): boolean => false;
 
 /**
- * How long the IndexedDB blob stays usable after it was last written.
+ * How long the personal queries in IndexedDB stay usable after they were last written.
  *
- * TanStack discards an older blob at startup, and its default is 24 hours, shorter than the
- * default `gcTime` of 72 hours and the 7 days the chat queries keep. A phone left unopened for a
- * day, on a hike or switched off overnight, started with an empty cache. This matches the
- * longest `gcTime`, so no query is dropped before its own time runs out.
+ * Long enough for a phone left unopened for days, on a hike or switched off. This matches the
+ * longest `gcTime` of a personal query, the 7 days of the chats, so none is dropped before its own
+ * time runs out.
  */
 export const PERSISTED_QUERY_CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 

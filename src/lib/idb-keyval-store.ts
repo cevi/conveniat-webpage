@@ -7,6 +7,12 @@ const DATABASE_VERSION = 1;
 /** The single object store inside {@link DATABASE_NAME}, keyed by string. */
 const STORE_NAME = 'keyval';
 
+/** The record with the persisted queries that belong to the user, deleted when a session ends. */
+export const PERSONAL_QUERY_CACHE_KEY = 'conveniat-query-cache-idb';
+
+/** What the key of a persisted public query starts with, followed by the hash of the query. */
+export const PUBLIC_QUERY_CACHE_PREFIX = 'conveniat-public-cache:';
+
 /**
  * Opens `conveniat-db` and runs `run` against its `keyval` store, resolving once the
  * transaction has finished and the connection is closed again.
@@ -28,16 +34,18 @@ const STORE_NAME = 'keyval';
  *
  * @param mode transaction mode to open the store with
  * @param run receives the store; issue requests on it and read their results in `onsuccess`
+ * @returns Whether the transaction completed, so everything written is stored. When it is `false`,
+ *   nothing of it is.
  */
 export const withKeyvalStore = (
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore) => void,
-): Promise<void> => {
-  if (!('indexedDB' in globalThis)) return Promise.resolve();
+): Promise<boolean> => {
+  if (!('indexedDB' in globalThis)) return Promise.resolve(false);
 
   return new Promise((resolve) => {
     let isSettled = false;
-    const settle = (database?: IDBDatabase): void => {
+    const settle = (database?: IDBDatabase, isComplete = false): void => {
       if (isSettled) return;
       isSettled = true;
       try {
@@ -45,7 +53,7 @@ export const withKeyvalStore = (
       } catch {
         // the connection is already gone - nothing left to release
       }
-      resolve();
+      resolve(isComplete);
     };
 
     try {
@@ -61,7 +69,7 @@ export const withKeyvalStore = (
         const database = openRequest.result;
         try {
           const transaction = database.transaction(STORE_NAME, mode);
-          transaction.oncomplete = (): void => settle(database);
+          transaction.oncomplete = (): void => settle(database, true);
           transaction.onabort = (): void => settle(database);
           transaction.onerror = (): void => {
             console.warn('[IdbKeyvalStore] Transaction failed:', transaction.error);

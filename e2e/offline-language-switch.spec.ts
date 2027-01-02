@@ -98,7 +98,13 @@ test.describe('switching the language of the app', () => {
     const translated = await savedPages(page);
     expect(translated.count).toBeGreaterThanOrEqual(downloaded.count);
     await expect
-      .poll(async () => await readPersisted(page), { timeout: 30_000 })
+      .poll(
+        async () => {
+          const records = await readPersisted(page);
+          return records.join('');
+        },
+        { timeout: 30_000 },
+      )
       .toContain(titleIn('fr'));
 
     const offline = await openProgrammeOffline(page, context);

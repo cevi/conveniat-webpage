@@ -15,7 +15,9 @@ import {
   unsubscribeFromPushNotifications,
 } from '@/utils/push-notifications/push-subscription';
 import { ANSWERED_BY_SERVICE_WORKER_HEADER } from '@/utils/service-worker-messages';
+import { IsRestoringProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
 
 // it reads the environment, which a test run does not have
 jest.mock('@/utils/service-worker-utils', () => ({ registerServiceWorker: jest.fn() }));
@@ -119,6 +121,27 @@ describe('the background session check of an app started past the onboarding', (
     );
     // the next start runs the onboarding instead of skipping it
     expect(localStorage.getItem(ONBOARDING_COMPLETE_KEY)).toBeNull();
+  });
+
+  it('first lets the phone restore what it saved', async () => {
+    globalThis.fetch = jest.fn(() => Promise.resolve(sessionAnswer(NOBODY)));
+    let isRestoring = true;
+    const { rerender } = renderHook(() => useOnboardingRecheck('fr'), {
+      wrapper: ({ children }) =>
+        createElement(
+          server.wrapper,
+          undefined,
+          createElement(IsRestoringProvider, { value: isRestoring }, children),
+        ),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(replace).not.toHaveBeenCalled();
+
+    isRestoring = false;
+    rerender();
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith('/entrypoint?session=expired&redirectTo=%2F'),
+    );
   });
 
   it('keeps a user with a valid session where they are', async () => {

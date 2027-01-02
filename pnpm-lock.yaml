@@ -150,9 +150,6 @@ importers:
       '@tanstack/db':
         specifier: ^0.15.2
         version: 0.15.2(@typescript/typescript6@6.0.2)
-      '@tanstack/query-async-storage-persister':
-        specifier: ^5.109.0
-        version: 5.109.0
       '@tanstack/react-db':
         specifier: ^0.5.12
         version: 0.5.12(@typescript/typescript6@6.0.2)(react@19.3.1)
@@ -3719,9 +3716,6 @@ packages:
   '@tanstack/pacer-lite@0.2.2':
     resolution: {integrity: sha512-eQ1MyLKCHyXiH7NbdmB80W77OhiMgGBUb+qDx/8WMGbwg5Lf/NlfD0TfNYAqY77i8V3AxoDoYdICrQE5ADw4Yw==}
     engines: {node: '>=18'}
-
-  '@tanstack/query-async-storage-persister@5.109.0':
-    resolution: {integrity: sha512-G6gyN0aETExuyb33s2YzTBLM+Upga+It2+yDyuLcE3rT0PeRpCLsm3buQc4PhNfidKZuVN8lBKpmRPfCr25GAA==}
 
   '@tanstack/query-core@5.109.0':
     resolution: {integrity: sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==}
@@ -7791,8 +7785,8 @@ packages:
   pdfkit@0.18.0:
     resolution: {integrity: sha512-NvUwSDZ0eYEzqAiWwVQkRkjYUkZ48kcsHuCO31ykqPPIVkwoSDjDGiwIgHHNtsiwls3z3P/zy4q00hl2chg2Ug==}
 
-  pdfkit@0.21.0:
-    resolution: {integrity: sha512-AMqXGfsLVac+x/OwXY7cGcRMbztphIYm1MZ4kIerVUKU9fja6pA2pxOm2bwKisutu7Gg/4YT2thz2OrNNFYmzg==}
+  pdfkit@0.22.0:
+    resolution: {integrity: sha512-a2wPYPKxgHGb1U0V/5EDMvM3KO5HVB+KWAxZfE46ypTTParm3pNK2J90RtSdFnCuxac8mAlc6dsQxatqX1m49Q==}
 
   perfect-debounce@2.1.0:
     resolution: {integrity: sha512-LjgdTytVFXeUgtHZr9WYViYSM/g8MkcTPYDlPa3cDqMirHjKiSZPYd6DoL7pK8AJQr+uWkQvCjHNdiMqsrJs+g==}
@@ -13123,11 +13117,6 @@ snapshots:
 
   '@tanstack/pacer-lite@0.2.2': {}
 
-  '@tanstack/query-async-storage-persister@5.109.0':
-    dependencies:
-      '@tanstack/query-core': 5.109.0
-      '@tanstack/query-persist-client-core': 5.109.0
-
   '@tanstack/query-core@5.109.0': {}
 
   '@tanstack/query-devtools@5.109.0':
@@ -17782,7 +17771,7 @@ snapshots:
 
   pdfkit-table@0.1.99:
     dependencies:
-      pdfkit: 0.21.0
+      pdfkit: 0.22.0
 
   pdfkit@0.18.0:
     dependencies:
@@ -17793,7 +17782,7 @@ snapshots:
       linebreak: 1.1.0
       png-js: 1.1.0
 
-  pdfkit@0.21.0:
+  pdfkit@0.22.0:
     dependencies:
       '@noble/ciphers': 2.5.0
       '@noble/hashes': 2.5.1
