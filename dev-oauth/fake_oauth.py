@@ -104,6 +104,13 @@ SELECTABLE_GROUPS = [
         "description": "Reads and answers the concept pages shared with it.",
     },
     {
+        "id": get_env_int("CEVIDB_GROUP_LOGISTICS_TEAM", 115),
+        "group_name": "Ressort Logistik",
+        "role_name": "Ressort Logistik",
+        "role_class": "editor",
+        "description": "Reads and answers the concept pages shared with it.",
+    },
+    {
         "id": 120,
         "group_name": "Regionsverantwortliche Zürich",
         "role_name": "Mitglied",

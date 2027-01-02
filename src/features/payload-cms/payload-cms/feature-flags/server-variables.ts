@@ -48,6 +48,7 @@ export const SERVER_VARIABLES: Record<ServerVariable, Visibility> = {
   CEVIDB_GROUP_EMERGENCY_CENTER: 'hidden',
   CEVIDB_GROUP_SAFETY_TEAM: 'hidden',
   CEVIDB_GROUP_INTERNATIONAL_TEAM: 'hidden',
+  CEVIDB_GROUP_LOGISTICS_TEAM: 'hidden',
   CEVI_DB_CLIENT_ID: 'hidden',
   CEVI_DB_CLIENT_SECRET: 'hidden',
   CEVI_DB_REFRESH_TOKEN_LIFETIME_DAYS: 'value',
