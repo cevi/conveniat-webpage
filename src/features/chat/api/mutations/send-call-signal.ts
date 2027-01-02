@@ -68,10 +68,10 @@ const pushInvite = async (
 ): Promise<void> => {
   const callee = await prisma.user.findUnique({
     where: { uuid: calleeId },
-    select: { reminderLocale: true },
+    select: { locale: true },
   });
   await sendNotification(
-    callingYouText[pushLocaleOf(callee?.reminderLocale)],
+    callingYouText[pushLocaleOf(callee?.locale)],
     [calleeId],
     chatId,
     undefined,

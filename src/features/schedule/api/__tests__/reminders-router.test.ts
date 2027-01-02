@@ -37,10 +37,10 @@ const prisma = {
 };
 const count = jest.fn();
 
-const callerAs = (uuid?: string, locale = 'de'): ReturnType<typeof createCaller> =>
+const callerAs = (uuid?: string): ReturnType<typeof createCaller> =>
   createCaller({
     user: uuid === undefined ? undefined : { uuid, name: 'Anna Muster' },
-    locale,
+    locale: 'de',
     prisma,
   } as unknown as Context);
 
@@ -98,7 +98,7 @@ describe('remindersRouter', () => {
   });
 
   it('stars a block when its reminder is set, for the calling user only', async () => {
-    await callerAs('anna', 'fr').setReminder({
+    await callerAs('anna').setReminder({
       entryId: 'slot-q5',
       entryKind: 'program',
       enabled: true,
@@ -112,10 +112,6 @@ describe('remindersRouter', () => {
     expect(prisma.star.createMany).toHaveBeenCalledWith({
       data: [{ userId: 'anna', courseId: 'slot-q5', courseType: 'PROGRAM' }],
       skipDuplicates: true,
-    });
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { uuid: 'anna' },
-      data: { reminderLocale: 'fr' },
     });
   });
 
@@ -143,7 +139,7 @@ describe('remindersRouter', () => {
     expect(prisma.user.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { uuid: 'anna' },
-        data: { reminderLeadMinutes: 0, reminderAtStart: false, reminderLocale: 'de' },
+        data: { reminderLeadMinutes: 0, reminderAtStart: false },
       }),
     );
   });

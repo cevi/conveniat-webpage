@@ -209,12 +209,12 @@ export const sendScheduleReminders = async (
   const userIds = [...new Set([...reminders, ...enrollments].map(({ userId }) => userId))];
   const users = await prisma.user.findMany({
     where: { uuid: { in: userIds } },
-    select: { uuid: true, reminderLeadMinutes: true, reminderAtStart: true, reminderLocale: true },
+    select: { uuid: true, reminderLeadMinutes: true, reminderAtStart: true, locale: true },
   });
   const timings = new Map<string, ReminderTiming>(
     users.map((user) => [user.uuid, reminderTimingOf(user)]),
   );
-  const localeOfUser = new Map(users.map((user) => [user.uuid, pushLocaleOf(user.reminderLocale)]));
+  const localeOfUser = new Map(users.map((user) => [user.uuid, pushLocaleOf(user.locale)]));
 
   const due = resolveDueReminders({ entries: candidates, reminders, enrollments, timings, now });
   summary.due = due.length;

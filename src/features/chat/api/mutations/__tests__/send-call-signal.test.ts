@@ -90,7 +90,7 @@ const mockPrisma = {
       return Promise.resolve(returned);
     },
   },
-  user: { findUnique: (): Promise<unknown> => Promise.resolve({ reminderLocale: 'fr' }) },
+  user: { findUnique: (): Promise<unknown> => Promise.resolve({ locale: 'fr' }) },
 };
 
 const createCaller = createCallerFactory(createTRPCRouter({ sendCallSignal }));

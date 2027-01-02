@@ -4,17 +4,26 @@ import { Cookie } from '@/types/types';
 import Cookies from 'js-cookie';
 
 /**
- * Keeps a language the reader chose, for the screens whose address names none: the app's, and
- * the homepage a returning reader types. Only a choice writes it, never opening a page, see
+ * Keeps the reader's language on this device, for the screens whose address names none: the
+ * app's, and the homepage a returning reader types. Opening a page never writes it, see
  * `@/proxy/i18n-proxy`. Two years, like any setting the reader makes once.
  *
  * The data saved for offline use is in the language before, so a switch is noted for
  * `useSavedContentLanguage`.
  */
-export const rememberLanguageChoice = (locale: Locale): void => {
+export const rememberLanguage = (locale: Locale): void => {
   const isSwitch = Cookies.get(Cookie.LOCALE_COOKIE) !== locale;
   Cookies.set(Cookie.LOCALE_COOKIE, locale, { expires: 730, path: '/' });
   if (isSwitch) writePreference('language-switched', true);
+};
+
+/**
+ * Keeps a language the reader picked themselves. Unlike one taken from their phone, it also
+ * becomes the language of their account, see `useAccountLanguage`.
+ */
+export const rememberLanguageChoice = (locale: Locale): void => {
+  rememberLanguage(locale);
+  writePreference('account-language', 'chosen');
 };
 
 /**

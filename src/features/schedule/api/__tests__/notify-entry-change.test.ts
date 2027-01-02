@@ -75,7 +75,7 @@ beforeEach(() => {
     { userId: 'both' },
   ]);
   mockDatabase.enrollment.findMany.mockResolvedValue([{ userId: 'both' }, { userId: 'no-device' }]);
-  mockDatabase.user.findMany.mockResolvedValue([{ uuid: 'both', reminderLocale: 'fr' }]);
+  mockDatabase.user.findMany.mockResolvedValue([{ uuid: 'both', locale: 'fr' }]);
 });
 
 describe('asking before a start is moved', () => {

@@ -159,7 +159,7 @@ const prisma = {
   },
   messageEvent: { createMany: jest.fn().mockResolvedValue({}) },
   user: {
-    upsert: (): Promise<unknown> => Promise.resolve({ reminderLocale: 'fr' }),
+    upsert: (): Promise<unknown> => Promise.resolve({ locale: 'fr' }),
     findUnique: jest
       .fn()
       .mockResolvedValue({ hofIds: ['hof-1'], avpHofIds: ['hof-1'], funktionIds: ['funktion-1'] }),

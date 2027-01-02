@@ -900,7 +900,7 @@ export const adminRouter = createTRPCRouter({
       }
 
       // Ensure the user exists in PostgreSQL to satisfy foreign key constraints
-      const { reminderLocale } = await prisma.user.upsert({
+      const { locale: storedLocale } = await prisma.user.upsert({
         where: { uuid: userId },
         create: {
           uuid: userId,
@@ -910,7 +910,7 @@ export const adminRouter = createTRPCRouter({
         update: {
           name: formattedName,
         },
-        select: { reminderLocale: true },
+        select: { locale: true },
       });
 
       const { count } = await prisma.chatMembership.createMany({
@@ -1000,7 +1000,7 @@ export const adminRouter = createTRPCRouter({
 
         if (userId === user.uuid) return;
         // on the regular channel: the siren is for the alert itself
-        const locale = pushLocaleOf(reminderLocale);
+        const locale = pushLocaleOf(storedLocale);
         sendNotification(addedToAlertBody[locale], [userId], chatId, undefined, {
           kind: PushNotificationKind.EMERGENCY,
           offSwitch: 'none',
