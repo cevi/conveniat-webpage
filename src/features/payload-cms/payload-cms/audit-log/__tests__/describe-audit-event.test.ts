@@ -218,6 +218,20 @@ describe('an entry in words', () => {
     });
   });
 
+  it('names an admin page and counts one person in the singular', () => {
+    const shown = event({
+      area: 'login',
+      action: 'listed',
+      entity: 'admin/sessions',
+      targetId: null,
+      details: { count: 1, ids: ['u2'] },
+    });
+    expect(describeAuditEvent(shown, context)).toMatchObject({
+      entity: 'Offene Admin-Logins',
+      summary: '1 Eintrag',
+    });
+  });
+
   it('shows what it does not know as it is stored', () => {
     const unknown = event({ area: 'x', action: 'y', channel: 'z', entity: 'collections/gone' });
     expect(describeAuditEvent(unknown, context)).toMatchObject({

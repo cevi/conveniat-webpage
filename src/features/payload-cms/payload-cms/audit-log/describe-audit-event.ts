@@ -142,7 +142,8 @@ const summarise = (action: string, details: AuditDetails, context: DescriptionCo
   if (details.refused !== undefined) {
     return `${details.refused.missing + details.refused.wrong} ${texts.requests[locale]}`;
   }
-  return details.count === undefined ? '' : `${details.count} ${texts.entries[locale]}`;
+  if (details.count === undefined) return '';
+  return `${details.count} ${(details.count === 1 ? texts.entry : texts.entries)[locale]}`;
 };
 
 const endedLabels = {

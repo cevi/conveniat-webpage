@@ -25,6 +25,7 @@ export const auditLogTexts = {
   name: { de: 'Name', en: 'Name', fr: 'Nom' },
   fields: { de: 'Felder', en: 'Fields', fr: 'Champs' },
   filteredBy: { de: 'Gefiltert nach', en: 'Filtered by', fr: 'Filtré par' },
+  entry: { de: 'Eintrag', en: 'entry', fr: 'entrée' },
   entries: { de: 'Einträge', en: 'entries', fr: 'entrées' },
   ids: { de: 'IDs', en: 'IDs', fr: 'ID' },
   groupsAdded: { de: 'Neue Gruppen', en: 'New groups', fr: 'Nouveaux groupes' },
