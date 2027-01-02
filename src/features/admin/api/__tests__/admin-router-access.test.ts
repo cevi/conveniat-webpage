@@ -83,6 +83,8 @@ const mockMessageFindFirst = jest.fn();
 const mockPhoneNumberFindUnique = jest.fn();
 const mockMessageCreate = jest.fn();
 const mockChatUpdate = jest.fn();
+/** Closing and reopening, which change a chat only from the other status. */
+const mockChatUpdateMany = jest.fn<Promise<{ count: number }>, unknown[]>();
 interface Member {
   userId: string;
   hasDeleted: boolean;
@@ -120,6 +122,7 @@ const prisma = {
     findMany: mockChatFindMany,
     count: mockChatCount,
     update: mockChatUpdate,
+    updateMany: mockChatUpdateMany,
     findUnique: jest.fn(({ where }: { where: { uuid: string } }) => {
       const type = CHAT_TYPES[where.uuid];
       return Promise.resolve(
@@ -131,6 +134,12 @@ const prisma = {
   },
   chatMembership: {
     findMany: (): Promise<unknown[]> => Promise.resolve(members.map(({ userId }) => ({ userId }))),
+    createMany: ({ data }: { data: { userId: string } }): Promise<{ count: number }> => {
+      if (members.some(({ userId }) => userId === data.userId))
+        return Promise.resolve({ count: 0 });
+      members.push({ userId: data.userId, hasDeleted: false, mutedAt: null });
+      return Promise.resolve({ count: 1 });
+    },
     updateManyAndReturn: ({
       where,
     }: {
@@ -150,6 +159,7 @@ const prisma = {
   },
   messageEvent: { createMany: jest.fn().mockResolvedValue({}) },
   user: {
+    upsert: jest.fn().mockResolvedValue({}),
     findUnique: jest
       .fn()
       .mockResolvedValue({ hofIds: ['hof-1'], avpHofIds: ['hof-1'], funktionIds: ['funktion-1'] }),
@@ -358,6 +368,7 @@ const everyWrite = (user: unknown, chatId: string): Promise<unknown>[] => {
 describe('handling an emergency alert', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockChatUpdateMany.mockResolvedValue({ count: 1 });
     mockMessageCreate.mockResolvedValue({ uuid: 'message-1', createdAt: new Date(0) });
     mockChatUpdate.mockResolvedValue({});
   });
@@ -375,26 +386,77 @@ describe('handling an emergency alert', () => {
     await expect(callerAs(user).getHofList()).rejects.toMatchObject(forbidden);
     expect(mockMessageCreate).not.toHaveBeenCalled();
     expect(mockChatUpdate).not.toHaveBeenCalled();
+    expect(mockChatUpdateMany).not.toHaveBeenCalled();
   });
 
   it('lets the Einsatzzentrale close an alert', async () => {
     await callerAs(emergencyCenter).closeChat({ chatId: ALERT_CHAT_ID });
 
-    expect(mockChatUpdate).toHaveBeenCalledWith({
-      where: { uuid: ALERT_CHAT_ID },
+    expect(mockChatUpdateMany).toHaveBeenCalledWith(
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest matcher is any
-      data: expect.objectContaining({ status: 'CLOSED' }),
-    });
+      expect.objectContaining({ data: expect.objectContaining({ status: 'CLOSED' }) }),
+    );
+    expect(mockMessageCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['closeChat', 'reopenChat'] as const)(
+    'says nothing in the chat when somebody else was first, on %s',
+    async (change) => {
+      mockChatUpdateMany.mockResolvedValue({ count: 0 });
+      await callerAs(emergencyCenter)[change]({ chatId: ALERT_CHAT_ID });
+
+      expect(mockMessageCreate).not.toHaveBeenCalled();
+      expect(mockPublish).not.toHaveBeenCalled();
+    },
+  );
+
+  it('announces nothing when a change is rolled back', async () => {
+    jest.mocked(getPayload).mockResolvedValue({
+      findByID: () => Promise.resolve({ fullName: 'Beat Beispiel' }),
+    } as never);
+    const dora = callerAs(emergencyCenter);
+    failCommit = true;
+    try {
+      for (const change of [
+        dora.closeChat({ chatId: ALERT_CHAT_ID }),
+        dora.reopenChat({ chatId: ALERT_CHAT_ID }),
+        dora.addMemberToChat({ chatId: ALERT_CHAT_ID, userId: 'participant-2' }),
+      ]) {
+        await expect(change).rejects.toBeDefined();
+      }
+    } finally {
+      failCommit = false;
+      members = [];
+    }
+
+    expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it('says that somebody joined only when they did, and brings a hidden alert back', async () => {
+    jest.mocked(getPayload).mockResolvedValue({
+      findByID: () => Promise.resolve({ fullName: 'Beat Beispiel' }),
+    } as never);
+    const add = { chatId: ALERT_CHAT_ID, userId: 'participant-2' };
+    await callerAs(emergencyCenter).addMemberToChat(add);
+    expect(mockMessageCreate).toHaveBeenCalledTimes(1);
+
+    members = members.map((member) => ({ ...member, hasDeleted: true }));
+    await callerAs(emergencyCenter).addMemberToChat(add);
+
+    expect(mockMessageCreate).toHaveBeenCalledTimes(1);
+    expect(members).toEqual([{ userId: 'participant-2', hasDeleted: false, mutedAt: null }]);
+    members = [];
   });
 
   it('reopens an alert that was archived, so its members can write again', async () => {
     await callerAs(emergencyCenter).reopenChat({ chatId: ALERT_CHAT_ID });
 
-    expect(mockChatUpdate).toHaveBeenCalledWith({
-      where: { uuid: ALERT_CHAT_ID },
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest matcher is any
-      data: expect.objectContaining({ status: 'OPEN', archivedAt: null }),
-    });
+    expect(mockChatUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest matcher is any
+        data: expect.objectContaining({ status: 'OPEN', archivedAt: null }),
+      }),
+    );
   });
 
   it.each([
@@ -406,6 +468,7 @@ describe('handling an emergency alert', () => {
     }
     expect(mockMessageCreate).not.toHaveBeenCalled();
     expect(mockChatUpdate).not.toHaveBeenCalled();
+    expect(mockChatUpdateMany).not.toHaveBeenCalled();
   });
 
   it('gives the Einsatzzentrale no list of every chat and its members', async () => {
@@ -554,12 +617,13 @@ describe('the chat oversight of the full admins', () => {
 
   it('still closes and reopens a private chat', async () => {
     mockMessageCreate.mockResolvedValue({ uuid: 'message-1', createdAt: new Date(0) });
-    mockChatUpdate.mockResolvedValue({});
+    mockChatUpdateMany.mockClear();
+    mockChatUpdateMany.mockResolvedValue({ count: 1 });
 
     await callerAs(fullAdmin).closeChat({ chatId: PRIVATE_CHAT_ID });
     await callerAs(fullAdmin).reopenChat({ chatId: PRIVATE_CHAT_ID });
 
-    expect(mockChatUpdate).toHaveBeenCalledTimes(2);
+    expect(mockChatUpdateMany).toHaveBeenCalledTimes(2);
   });
 
   it('lists every chat and its members', async () => {
@@ -583,6 +647,7 @@ describe('members who hid a chat the admin panel writes in', () => {
     jest.clearAllMocks();
     mockMessageCreate.mockResolvedValue({ uuid: 'message-1', createdAt: new Date(0) });
     mockChatUpdate.mockResolvedValue({});
+    mockChatUpdateMany.mockResolvedValue({ count: 1 });
     members = [
       { userId: 'visible', hasDeleted: false, mutedAt: null },
       { userId: 'hidden', hasDeleted: true, mutedAt: null },
