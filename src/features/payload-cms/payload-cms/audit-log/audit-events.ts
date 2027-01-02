@@ -40,13 +40,17 @@ export const AUDIT_ACTIONS = [
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /**
- * How the person came in; `login` is a login itself, or Cevi.DB changing somebody's groups at
- * their login.
+ * How the person came in: `admin` is Payload, the admin panel and its REST API, `app` one of our own
+ * routes, `login` a login itself, or Cevi.DB changing somebody's
+ * groups at their login.
  */
-export type AuditChannel = 'admin' | 'mcp' | 'login';
+export type AuditChannel = 'admin' | 'app' | 'mcp' | 'login';
 
-/** `done` for what happened, `failed` for what was announced and then failed. */
-export type AuditOutcome = 'done' | 'failed';
+/**
+ * `done` for what happened, `failed` for what was announced and then failed, `denied` for what the
+ * rules refused.
+ */
+export type AuditOutcome = 'done' | 'failed' | 'denied';
 
 /**
  * Why admin mode ended: its own button, the logout of the app session, its time or an hour
@@ -76,10 +80,22 @@ export interface AuditDetails {
   to?: string;
   /** a save: the names of the changed fields; a list: the fields it was filtered by */
   fields?: string[];
-  /** how many documents a list or an export held */
+  /** how many documents a list or an export held, or how many people a page showed */
   count?: number;
-  /** the documents of a list or of a bulk deletion */
+  /** the documents of a list or of a bulk deletion, the people a page showed; at most 1000 */
   ids?: string[];
+  /** how many documents matched the filter of a list, beyond the page it showed */
+  total?: number;
+  /** the filter of a list as it was sent, with every value replaced by a hash of it */
+  filter?: unknown;
+  /** the page of a list, how many it asked for, and the field it was sorted by */
+  page?: number;
+  limit?: number;
+  sort?: string;
+  /** a refused request: how often this person or address was refused here within the hour */
+  attempts?: number;
+  /** a refused request: the code of the error, such as `FORBIDDEN` */
+  error?: string;
   /**
    * an export or a billing action: the last part of its address, such as `export-csv`; an MCP
    * request: its tool, or its method where it calls none
@@ -188,6 +204,12 @@ export const SESSION_ENTITY = 'sessions';
 
 /** The entity the audit log's own entries are about. */
 export const AUDIT_LOG_ENTITY = 'audit-log';
+
+/** The page of the open admin sessions; its ids are users. */
+export const ADMIN_SESSIONS_ENTITY = 'admin/sessions';
+
+/** The page of the blocked people; its ids are Cevi.DB ids, a block outlives its user. */
+export const BLOCKED_PEOPLE_ENTITY = 'admin/blocked-people';
 
 /** Entries are deleted after this time; the trigger on the table refuses anything earlier. */
 export const AUDIT_RETENTION_YEARS = 2;

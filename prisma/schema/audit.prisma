@@ -1,4 +1,4 @@
-/// Who changed a right, opened or exported billing data, saved something in the admin panel,
+/// Who changed a right, read personal data, was refused it, saved something in the admin panel,
 /// logged in or used an MCP key, see `src/features/payload-cms/payload-cms/audit-log`. A trigger
 /// refuses every update, and a delete of anything younger than two years. The table, its trigger
 /// and `audit_event_delete_expired` belong to the role `audit_log_owner`; the app only inserts,
@@ -11,7 +11,8 @@ model AuditEvent {
   /// `AUDIT_AREAS` and `AUDIT_ACTIONS`; text, so a new kind of entry needs no migration
   area   String
   action String
-  /// `done`, or `failed` for the second entry of a change that was announced and then failed
+  /// `done`, `failed` for the second entry of a change that was announced and then failed,
+  /// `denied` for a request the rules refused
   outcome String @default("done")
 
   /// none when the system acted, such as Cevi.DB at a login
@@ -19,7 +20,7 @@ model AuditEvent {
   actorName  String
   /// the roles the person held at that moment
   actorRoles String[]
-  /// `admin`, `mcp` or `login`
+  /// `admin`, `app`, `mcp` or `login`
   channel    String
 
   /// `collections/<slug>`, `globals/<slug>`, `chats`, `mcp` or `audit-log`

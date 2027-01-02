@@ -10,11 +10,15 @@ import {
   PUBLIC_TITLE_COLLECTIONS,
 } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
 import { isFirstRead } from '@/features/payload-cms/payload-cms/audit-log/first-read';
+import { holdsPersonalData } from '@/features/payload-cms/payload-cms/audit-log/personal-data';
 import {
   auditActorOf,
+  queueAuditEvent,
   recordAuditEvent,
   recordAuditEventIfPossible,
+  recordFailOpen,
 } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
+import { recordDeniedAccess } from '@/features/payload-cms/payload-cms/audit-log/record-denied-access';
 import {
   FEATURE_FLAGS_ENTITY,
   switchedFlags,
@@ -27,6 +31,7 @@ import { mcpOriginOf } from '@/features/payload-cms/payload-cms/plugins/mcp/mcp-
 import { createHash } from 'node:crypto';
 import type {
   CollectionAfterChangeHook,
+  CollectionAfterErrorHook,
   CollectionAfterOperationHook,
   CollectionConfig,
   GlobalAfterChangeHook,
@@ -37,14 +42,15 @@ import type {
 } from 'payload';
 
 /*
-The audit log for every collection and global: who saved or deleted something, and who opened
-billing data. Our own code reads and writes with `overrideAccess`, which the hooks see, so only
-what a person did themselves is recorded. `payloadAPI` cannot tell the two apart, the pages of the
-admin panel use the local API as well.
+The audit log for every collection and global: who saved or deleted something, who read personal
+data, and whom the rules refused it. Our own code reads and writes with `overrideAccess`, which the
+hooks see, so only what a person did themselves is recorded. `payloadAPI` cannot tell the two apart,
+the pages of the admin panel use the local API as well. Which collections hold personal data is
+decided in `personal-data.ts`.
 */
 
-/** Most documents of a list an entry names. */
-const MAX_LISTED_IDS = 100;
+/** Most documents of a list an entry names; `count` has them all. */
+const MAX_LISTED_IDS = 1000;
 
 /** Written with every save, so they say nothing about what somebody changed. */
 const BOOKKEEPING_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'globalType']);
@@ -299,68 +305,221 @@ const recordDeletion: CollectionAfterOperationHook = async ({
   return result;
 };
 
-const recordRead: CollectionAfterOperationHook = async ({
+/** Whether a read went through the rules of whoever sent it, rather than through our own code. */
+const isReadUnderRules = ({ overrideAccess, req }: PersonalRequest): boolean =>
+  overrideAccess !== true &&
+  req.context['internal'] !== true &&
+  // every request with an MCP key is an entry of its own, see `mcp-audit-log.ts`
+  (req.payloadAPI as string) !== 'MCP';
+
+/** A value of a filter, replaced by the start of its hash: equal values stay recognisable. */
+const hashOf = (value: unknown): string =>
+  `#${createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16)}`;
+
+/** The filter of a list as it was sent, its fields and operators kept and every value hashed. */
+export const hashedFilter = (where: unknown): unknown => {
+  if (typeof where !== 'object' || where === null) return undefined;
+  return Object.fromEntries(
+    Object.entries(where as Record<string, unknown>).map(([name, condition]) => {
+      if (['and', 'or'].includes(name.toLowerCase()) && Array.isArray(condition)) {
+        return [name, condition.map((part) => hashedFilter(part))];
+      }
+      if (typeof condition !== 'object' || condition === null) return [name, hashOf(condition)];
+      return [
+        name,
+        Object.fromEntries(
+          Object.entries(condition).map(([operator, value]) => [operator, hashOf(value)]),
+        ),
+      ];
+    }),
+  );
+};
+
+const READ_OPERATIONS = new Set([
+  'find',
+  'findByID',
+  'findVersions',
+  'findVersionByID',
+  'findDistinct',
+]);
+
+/** The document a version belongs to, which is what somebody read. */
+const documentIdOf = (operation: string, document: unknown): string | undefined => {
+  if (!operation.includes('Version')) return idOf(document);
+  const parent = (document as { parent?: unknown } | null)?.parent;
+  return typeof parent === 'string' ? parent : idOf(parent);
+};
+
+/** The export of the import-export plugin reads the collection in batches with the rules of its maker. */
+const isExport = ({ pathname }: PayloadRequest): boolean => /\/exports(\/|$)/.test(pathname);
+
+const numberOf = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+/** What a list asked for and what it got, for its entry. */
+const listDetails = (args: Record<string, unknown>, result: unknown): AuditDetails => {
+  const total = numberOf((result as { totalDocs?: unknown } | null)?.totalDocs);
+  const page = numberOf(args['page']);
+  const limit = numberOf(args['limit']);
+  const { sort, where } = args;
+  const filter = hashedFilter(where);
+  return {
+    fields: filteredFields(where),
+    ...(filter === undefined ? {} : { filter }),
+    ...(total === undefined ? {} : { total }),
+    ...(page === undefined ? {} : { page }),
+    ...(limit === undefined ? {} : { limit }),
+    ...(typeof sort === 'string' ? { sort } : {}),
+  };
+};
+
+/**
+ * Records every read of personal data under somebody's rules: a document once an hour per person,
+ * every list, page by page, with how many it held, their ids and the filter, and every export.
+ */
+const recordReadOf = async ({
   args,
   collection,
   operation,
   overrideAccess,
   req,
   result,
-}) => {
-  if (operation !== 'find' && operation !== 'findByID') return result;
-  if (!isByPerson({ overrideAccess, req })) return result;
+}: Parameters<CollectionAfterOperationHook>[0]): Promise<void> => {
+  if (!READ_OPERATIONS.has(operation)) return;
+  if (!isReadUnderRules({ overrideAccess, req })) return;
   // the page behind a link the browser loads ahead is not one somebody opened
-  if (req.headers.get('next-router-prefetch') !== null) return result;
+  if (req.headers.get('next-router-prefetch') !== null) return;
   // the documents another one points to are read along with it
-  if ('currentDepth' in args && (args.currentDepth ?? 0) > 0) return result;
+  if ('currentDepth' in args && (args.currentDepth ?? 0) > 0) return;
 
   const entity = `collections/${collection.slug}`;
   const actor = auditActorOf(req);
-  const shared = { ...actor, area: areaOf(entity), entity };
-  if (operation === 'findByID') {
-    const target = targetOf(collection, result);
-    if (target.targetId === undefined) return result;
-    if (await isFirstRead(actor.actorId, `${entity}:${target.targetId}`)) {
-      await recordAuditEventIfPossible({ ...shared, action: 'opened', ...target });
+  const shared = { ...actor, area: areaOf(entity), entity, details: withKey(req, {}) };
+
+  if (operation === 'findByID' || operation === 'findVersionByID') {
+    const targetId = documentIdOf(operation, result);
+    if (targetId === undefined) return;
+    // somebody looking at their own account
+    if (collection.slug === 'users' && targetId === actor.actorId) return;
+    if (await isFirstRead(actor.actorId ?? actor.origin.ip ?? null, `${entity}:${targetId}`)) {
+      queueAuditEvent({ ...shared, action: 'opened', ...targetOf(collection, result), targetId });
     }
-    return result;
+    return;
   }
 
-  const ids = documentsOf(result).flatMap((entry) => idOf(entry) ?? []);
-  if (ids.length === 0) return result;
-  // the hash keeps a searched name out of Redis
-  const shown = createHash('sha256').update(ids.join(',')).digest('hex');
-  if (await isFirstRead(actor.actorId, `${entity}:list:${shown}`)) {
-    await recordAuditEventIfPossible({
+  const details = listDetails(args, result);
+  if (operation === 'findDistinct') {
+    const values = (result as { values?: unknown } | null)?.values;
+    const { field } = args as { field?: unknown };
+    queueAuditEvent({
       ...shared,
       action: 'listed',
       details: {
-        count: ids.length,
-        ids: ids.slice(0, MAX_LISTED_IDS),
-        fields: 'where' in args ? filteredFields(args.where) : [],
+        ...shared.details,
+        ...details,
+        operation: 'distinct',
+        count: Array.isArray(values) ? values.length : 0,
+        ...(typeof field === 'string' ? { fields: [field] } : {}),
       },
     });
+    return;
   }
-  return result;
+
+  const ids = [
+    ...new Set(documentsOf(result).flatMap((entry) => documentIdOf(operation, entry) ?? [])),
+  ];
+  if (collection.slug === 'users' && ids.length === 1 && ids[0] === actor.actorId) return;
+  queueAuditEvent({
+    ...shared,
+    action: isExport(req) ? 'exported' : 'listed',
+    details: {
+      ...shared.details,
+      ...details,
+      count: ids.length,
+      ids: ids.slice(0, MAX_LISTED_IDS),
+      ...(operation === 'findVersions' ? { operation: 'versions' } : {}),
+    },
+  });
+};
+
+const recordRead: CollectionAfterOperationHook = async (hookArguments) => {
+  const entity = `collections/${hookArguments.collection.slug}`;
+  await recordFailOpen(areaOf(entity), entity, () => recordReadOf(hookArguments));
+  return hookArguments.result;
+};
+
+const DENIED_STATUSES = new Set([401, 403]);
+
+/** What a refused request wanted, from its method and whether it named a document. */
+const attemptedAction = ({ method, routeParams }: PayloadRequest): AuditAction => {
+  const hasId = routeParams?.['id'] !== undefined;
+  switch (method?.toUpperCase()) {
+    case 'POST': {
+      return 'created';
+    }
+    case 'PATCH':
+    case 'PUT': {
+      return 'updated';
+    }
+    case 'DELETE': {
+      return 'deleted';
+    }
+    default: {
+      return hasId ? 'opened' : 'listed';
+    }
+  }
+};
+
+/** Records that the rules refused a request for personal data, over REST or for a file. */
+const recordRefusal: CollectionAfterErrorHook = async ({ collection, error, req }) => {
+  const status = (error as { status?: unknown }).status;
+  if (typeof status !== 'number' || !DENIED_STATUSES.has(status)) return;
+  const entity = `collections/${collection.slug}`;
+  const targetId = req.routeParams?.['id'];
+  await recordFailOpen(areaOf(entity), entity, () =>
+    recordDeniedAccess({
+      ...auditActorOf(req),
+      area: areaOf(entity),
+      action: attemptedAction(req),
+      entity,
+      ...(typeof targetId === 'string' ? { targetId } : {}),
+      details: { error: status === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN' },
+    }),
+  );
 };
 
 type UploadHandler = NonNullable<
   Exclude<NonNullable<CollectionConfig['upload']>, boolean>['handlers']
 >[number];
 
-/** Runs before the handler that sends the file, which is not reached when the entry fails. */
-const recordFile = (entity: string): UploadHandler =>
+/**
+ * Records a file before the handler that sends it runs. A billing file is not sent when its entry
+ * fails; any other is recorded once an hour per person and sent either way.
+ */
+const recordFile = (entity: string, isBilling: boolean): UploadHandler =>
   (async (request, { doc }): Promise<Response | undefined> => {
-    if (!request.user) return undefined;
     const targetId = idOf(doc);
-    try {
-      await recordAuditEvent({
-        ...auditActorOf(request),
-        area: areaOf(entity),
-        action: 'opened',
-        entity,
-        ...(targetId === undefined ? {} : { targetId }),
+    const eventOf = (): NewAuditEvent => ({
+      ...auditActorOf(request),
+      area: areaOf(entity),
+      action: 'opened',
+      entity,
+      ...(targetId === undefined ? {} : { targetId }),
+    });
+    if (!isBilling) {
+      await recordFailOpen(areaOf(entity), entity, async () => {
+        const event = eventOf();
+        if (
+          await isFirstRead(event.actorId ?? event.origin?.ip ?? null, `${entity}:file:${targetId}`)
+        ) {
+          queueAuditEvent(event);
+        }
       });
+      return undefined;
+    }
+    if (!request.user) return undefined;
+    try {
+      await recordAuditEvent(eventOf());
       return undefined;
     } catch {
       return Response.json({ error: 'The audit log is not available.' }, { status: 503 });
@@ -378,21 +537,23 @@ export const auditLogPlugin: Plugin = (config) => {
     };
   }
   for (const collection of config.collections ?? []) {
-    const isBilling = BILLING_COLLECTIONS.includes(collection.slug);
+    const isPersonal = holdsPersonalData(collection.slug);
     collection.hooks = {
       ...collection.hooks,
       afterChange: append(collection.hooks?.afterChange, recordCollectionSave),
       afterOperation: append(
         collection.hooks?.afterOperation,
         recordDeletion,
-        ...(isBilling ? [recordRead] : []),
+        ...(isPersonal ? [recordRead] : []),
       ),
+      ...(isPersonal ? { afterError: append(collection.hooks?.afterError, recordRefusal) } : {}),
     };
-    if (isBilling && typeof collection.upload === 'object') {
+    if (isPersonal && typeof collection.upload === 'object') {
+      const entity = `collections/${collection.slug}`;
       collection.upload = {
         ...collection.upload,
         handlers: [
-          recordFile(`collections/${collection.slug}`),
+          recordFile(entity, BILLING_COLLECTIONS.includes(collection.slug)),
           ...(collection.upload.handlers ?? []),
         ],
       };

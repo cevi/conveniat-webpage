@@ -17,22 +17,32 @@ jest.mock('@/config/environment-variables', () => ({
   },
 }));
 const create = jest.fn();
+const createMany = jest.fn();
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {
-    auditEvent: { create: (...input: unknown[]): unknown => create(...input) as unknown },
+    auditEvent: {
+      create: (...input: unknown[]): unknown => create(...input) as unknown,
+      createMany: (...input: unknown[]): unknown => createMany(...input) as unknown,
+    },
     auditAddress: { createMany: (): Promise<{ count: number }> => Promise.resolve({ count: 1 }) },
   },
 }));
 const setInRedis = jest.fn();
+const countInRedis = jest.fn();
 jest.mock('@/lib/db/redis', () => ({
-  redis: { set: (...input: unknown[]): unknown => setInRedis(...input) as unknown },
+  redis: {
+    set: (...input: unknown[]): unknown => setInRedis(...input) as unknown,
+    incr: (...input: unknown[]): unknown => countInRedis(...input) as unknown,
+    expire: (): Promise<number> => Promise.resolve(1),
+  },
 }));
 jest.mock('@/utils/server-logger', () => ({
   createLogger: (): object => ({ error: jest.fn(), info: jest.fn() }),
 }));
 
 import { auditLogPlugin } from '@/features/payload-cms/payload-cms/audit-log/audit-log-plugin';
+import { flushAuditEvents } from '@/features/payload-cms/payload-cms/audit-log/record-audit-event';
 import type { CollectionConfig, Config, GlobalConfig, PayloadRequest } from 'payload';
 
 type Hook = (input: object) => Promise<unknown>;
@@ -54,6 +64,8 @@ const places = collection({
 });
 const participants = collection({ slug: 'bill-participants', admin: { useAsTitle: 'fullName' } });
 const pdfs = collection({ slug: 'bill-pdfs', upload: { mimeTypes: ['application/pdf'] } });
+const users = collection({ slug: 'users', admin: { useAsTitle: 'fullName' } });
+const exports = collection({ slug: 'exports', upload: { mimeTypes: ['text/csv'] } });
 const settings = { slug: 'bill-settings', fields: [] } as GlobalConfig;
 const featureFlags = { slug: 'app-feature-flags', fields: [] } as GlobalConfig;
 const footer = {
@@ -117,19 +129,26 @@ const switchFlags = (saved: object, previous: object): Promise<void> =>
     req: editor,
   });
 
-/** What the audit log was given, without the id and the time. */
-const entries = (): Record<string, unknown>[] =>
-  create.mock.calls
-    .map(([{ data }]: [{ data: Record<string, unknown> }]) => data)
-    .map((entry) =>
-      Object.fromEntries(
-        Object.entries(entry).filter(([key]) => !['id', 'createdAt'].includes(key)),
-      ),
-    );
+/** What the audit log was given, written at once or waiting, without the id and the time. */
+const entries = async (): Promise<Record<string, unknown>[]> => {
+  await flushAuditEvents();
+  return [
+    ...create.mock.calls.map(([{ data }]: [{ data: Record<string, unknown> }]) => data),
+    ...createMany.mock.calls.flatMap(([{ data }]: [{ data: Record<string, unknown>[] }]) => data),
+  ].map((entry) =>
+    Object.fromEntries(Object.entries(entry).filter(([key]) => !['id', 'createdAt'].includes(key))),
+  );
+};
+
+/** The first entry, see `entries`. */
+const first = async (): Promise<Record<string, unknown> | undefined> => {
+  const all = await entries();
+  return all[0];
+};
 
 beforeAll(async () => {
   await auditLogPlugin({
-    collections: [page, places, participants, pdfs],
+    collections: [page, places, participants, pdfs, users, exports],
     globals: [settings, footer, featureFlags],
   } as unknown as Config);
 });
@@ -137,7 +156,9 @@ beforeAll(async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   create.mockResolvedValue({});
+  createMany.mockResolvedValue({ count: 1 });
   setInRedis.mockResolvedValue('OK');
+  countInRedis.mockResolvedValue(1);
 });
 
 describe('saving in the admin panel', () => {
@@ -149,7 +170,7 @@ describe('saving in the admin panel', () => {
       doc: { ...stored, title: 'Neue Packliste' },
       previousDoc: stored,
     });
-    expect(entries()).toEqual([
+    expect(await entries()).toEqual([
       {
         actorId: 'u1',
         actorName: 'Lea Muster v/o Funke',
@@ -173,8 +194,8 @@ describe('saving in the admin panel', () => {
       doc: bill,
       previousDoc: { ...bill, note: '' },
     });
-    expect(entries()[0]).toMatchObject({ area: 'billing', targetId: 'b1' });
-    expect(JSON.stringify(entries())).not.toContain('Kim');
+    expect(await first()).toMatchObject({ area: 'billing', targetId: 'b1' });
+    expect(JSON.stringify(await entries())).not.toContain('Kim');
   });
 
   it.each([
@@ -226,7 +247,7 @@ describe('saving in the admin panel', () => {
     const draft = { ...stored, _status: 'draft' };
     const published = { ...stored, _status: 'published', _locale: 'de' };
     await save(page, { data: published, doc: published, previousDoc: draft });
-    expect(entries()[0]).toMatchObject({ action: 'published', details: { fields: [] } });
+    expect(await first()).toMatchObject({ action: 'published', details: { fields: [] } });
   });
 
   it('says that an MCP key was used', async () => {
@@ -237,7 +258,7 @@ describe('saving in the admin panel', () => {
       previousDoc: {},
       req: requestOf(541, { payloadAPI: 'MCP' }),
     });
-    expect(entries()[0]).toMatchObject({ action: 'created', channel: 'mcp' });
+    expect(await first()).toMatchObject({ action: 'created', channel: 'mcp' });
   });
 
   describe('a place on the camp map', () => {
@@ -255,7 +276,7 @@ describe('saving in the admin panel', () => {
         previousDoc: place,
         req: byKey,
       });
-      expect(entries()[0]).toMatchObject({
+      expect(await first()).toMatchObject({
         action: 'updated',
         channel: 'mcp',
         targetName: 'Hauptbühne',
@@ -268,7 +289,8 @@ describe('saving in the admin panel', () => {
       await save(places, { data: trashed, doc: trashed, previousDoc: place, req: byKey });
       const restored = { ...place, deletedAt: null };
       await save(places, { data: restored, doc: restored, previousDoc: trashed });
-      expect(entries().map(({ action, channel }) => [action, channel])).toStrictEqual([
+      const all = await entries();
+      expect(all.map(({ action, channel }) => [action, channel])).toStrictEqual([
         ['trashed', 'mcp'],
         ['untrashed', 'admin'],
       ]);
@@ -281,7 +303,7 @@ describe('saving in the admin panel', () => {
         previousDoc: { ...place, title: { de: 'Hauptbühne' } },
         req: requestOf(541, { context: { isRestoringVersion: true } }),
       });
-      expect(entries()[0]).toMatchObject({ action: 'version-restored', details: {} });
+      expect(await first()).toMatchObject({ action: 'version-restored', details: {} });
     });
   });
 
@@ -300,7 +322,7 @@ describe('saving in the admin panel', () => {
       overrideAccess: false,
       req: editor,
     });
-    expect(entries()[0]).toMatchObject({
+    expect(await first()).toMatchObject({
       area: 'billing',
       entity: 'globals/bill-settings',
       details: { fields: ['iban'] },
@@ -314,7 +336,7 @@ describe('switching a feature flag', () => {
       { forumEnabled: false, voiceCallsEnabled: true },
       { forumEnabled: true, voiceCallsEnabled: false },
     );
-    expect(entries()).toMatchObject([
+    expect(await entries()).toMatchObject([
       { action: 'switched-off', targetId: 'forumEnabled', actorName: 'Lea Muster v/o Funke' },
       { action: 'switched-on', targetId: 'voiceCallsEnabled' },
     ]);
@@ -322,17 +344,19 @@ describe('switching a feature flag', () => {
 
   it('records a flag nobody saved before, whose default was on', async () => {
     await switchFlags({ forumEnabled: false }, {});
-    expect(entries()).toMatchObject([{ action: 'switched-off', targetId: 'forumEnabled' }]);
+    expect(await entries()).toMatchObject([{ action: 'switched-off', targetId: 'forumEnabled' }]);
   });
 
   it('says of a flag that hides something what the page says', async () => {
     await switchFlags({ hideHofAndQuartier: true }, { hideHofAndQuartier: false });
-    expect(entries()).toMatchObject([{ action: 'switched-off', targetId: 'hideHofAndQuartier' }]);
+    expect(await entries()).toMatchObject([
+      { action: 'switched-off', targetId: 'hideHofAndQuartier' },
+    ]);
   });
 
   it('leaves out a save that switched nothing', async () => {
     await switchFlags({ forumEnabled: true }, {});
-    expect(entries()).toEqual([]);
+    expect(await entries()).toEqual([]);
   });
 
   it('does not wait for a log that never answers', async () => {
@@ -356,8 +380,8 @@ describe('switching a feature flag', () => {
 describe('deleting', () => {
   it('records one entry for a bulk deletion', async () => {
     await operate(page, { operation: 'delete', result: { docs: [{ id: 'a' }, { id: 'b' }] } });
-    expect(entries()).toHaveLength(1);
-    expect(entries()[0]).toMatchObject({
+    expect(await entries()).toHaveLength(1);
+    expect(await first()).toMatchObject({
       action: 'deleted',
       details: { count: 2, ids: ['a', 'b'] },
     });
@@ -365,39 +389,105 @@ describe('deleting', () => {
 
   it('keeps the title of what is gone', async () => {
     await operate(page, { operation: 'deleteByID', result: { id: 'a', title: 'Packliste' } });
-    expect(entries()[0]).toMatchObject({ targetId: 'a', targetName: 'Packliste' });
+    expect(await first()).toMatchObject({ targetId: 'a', targetName: 'Packliste' });
   });
 });
 
 const openBill = (input: object = {}): Promise<void> =>
   operate(participants, { operation: 'findByID', result: { id: 'b1' }, ...input });
 
+const listUsers = (input: object = {}): Promise<void> =>
+  operate(users, {
+    operation: 'find',
+    args: { where: { fullName: { like: 'Kim' } }, page: 2, limit: 50, sort: 'fullName' },
+    result: { docs: [{ id: 'u2' }, { id: 'u3' }], totalDocs: 4000 },
+    ...input,
+  });
+
 describe('reading', () => {
   it('records an opened bill', async () => {
     await openBill();
-    expect(entries()[0]).toMatchObject({ area: 'billing', action: 'opened', targetId: 'b1' });
+    expect(await first()).toMatchObject({
+      area: 'billing',
+      action: 'opened',
+      targetId: 'b1',
+    });
   });
 
-  it('records it once an hour, and always when Redis is down', async () => {
+  it('records an opened document once an hour, and always when Redis is down', async () => {
     setInRedis.mockResolvedValue(null);
     await openBill();
-    expect(create).not.toHaveBeenCalled();
+    expect(await entries()).toEqual([]);
     setInRedis.mockRejectedValue(new Error('no Redis'));
     await openBill();
-    expect(create).toHaveBeenCalledTimes(1);
+    expect(await entries()).toHaveLength(1);
   });
 
-  it('records a list by the fields it was filtered by, not by what was searched', async () => {
+  it('records every list of people with how many it showed, of how many, and their ids', async () => {
+    await listUsers();
+    await listUsers();
+    const [one, other] = await entries();
+    expect(one).toEqual(other);
+    expect(one).toMatchObject({
+      action: 'listed',
+      entity: 'collections/users',
+      details: {
+        count: 2,
+        total: 4000,
+        ids: ['u2', 'u3'],
+        page: 2,
+        limit: 50,
+        sort: 'fullName',
+        fields: ['fullName'],
+        filter: { fullName: { like: expect.stringMatching(/^#[\da-f]{16}$/) as string } },
+      },
+    });
+  });
+
+  it('keeps what was searched for out of the log, and out of Redis', async () => {
     await operate(participants, {
       operation: 'find',
       args: { where: { and: [{ or: [{ fullName: { like: 'Kim' } }] }, { status: {} }] } },
       result: { docs: [{ id: 'b1' }, { id: 'b2' }] },
     });
-    expect(entries()[0]).toMatchObject({
+    const all = await entries();
+    expect(all[0]).toMatchObject({
       action: 'listed',
       details: { count: 2, ids: ['b1', 'b2'], fields: ['fullName', 'status'] },
     });
-    expect(JSON.stringify([entries(), setInRedis.mock.calls])).not.toContain('Kim');
+    expect(JSON.stringify([all, setInRedis.mock.calls])).not.toContain('Kim');
+  });
+
+  it('names at most 1000 of the people of a list, and counts them all', async () => {
+    const documents = Array.from({ length: 1500 }, (_, index) => ({ id: `u${index}` }));
+    await operate(users, { operation: 'find', result: { docs: documents, totalDocs: 1500 } });
+    const [entry] = await entries();
+    const details = entry?.['details'] as { count: number; ids: string[] };
+    expect(details.count).toBe(1500);
+    expect(details.ids).toHaveLength(1000);
+  });
+
+  it('records a read by somebody who cannot open the admin panel', async () => {
+    await listUsers({ req: requestOf(4242) });
+    expect(await first()).toMatchObject({ actorId: 'u1', action: 'listed' });
+  });
+
+  it('records the pages of an export as exported', async () => {
+    await listUsers({ req: requestOf(541, { pathname: '/api/exports/download' }) });
+    expect(await first()).toMatchObject({ action: 'exported', entity: 'collections/users' });
+  });
+
+  it('says where the request came from', async () => {
+    const headers = new Headers({ 'x-forwarded-for': '203.0.113.7', 'user-agent': 'Firefox' });
+    await listUsers({ req: requestOf(541, { headers }) });
+    expect(await first()).toMatchObject({
+      details: { origin: { network: '203.0.113.0/24', userAgent: 'Firefox' } },
+    });
+  });
+
+  it('leaves out somebody opening their own account', async () => {
+    await operate(users, { operation: 'findByID', result: { id: 'u1' } });
+    expect(await entries()).toEqual([]);
   });
 
   it.each([
@@ -407,22 +497,88 @@ describe('reading', () => {
       { req: requestOf(541, { headers: new Headers({ 'next-router-prefetch': '1' }) }) },
     ],
     ['a document read along with another', { args: { currentDepth: 1 } }],
+    [
+      'a request over MCP, which is an entry of its own',
+      { req: requestOf(541, { payloadAPI: 'MCP' }) },
+    ],
   ])('leaves out %s', async (_what, input) => {
     await openBill(input);
-    expect(create).not.toHaveBeenCalled();
+    expect(await entries()).toEqual([]);
   });
 
   it('does not record that content was read', async () => {
     await operate(page, { operation: 'findByID', result: { id: 'p1' } });
-    expect(create).not.toHaveBeenCalled();
+    expect(await entries()).toEqual([]);
+  });
+
+  it('lets the read go through when the log is not available', async () => {
+    createMany.mockRejectedValue(new Error('no database'));
+    await expect(listUsers()).resolves.toBeUndefined();
+    await expect(entries()).resolves.toBeDefined();
   });
 
   it('sends a bill PDF only once it is recorded', async () => {
     const { handlers } = pdfs.upload as { handlers: ((...input: unknown[]) => Promise<unknown>)[] };
     const open = (): Promise<unknown> | undefined => handlers[0]?.(editor, { doc: { id: 'f1' } });
     await expect(open()).resolves.toBeUndefined();
-    expect(entries()[0]).toMatchObject({ action: 'opened', targetId: 'f1' });
+    expect(await first()).toMatchObject({ action: 'opened', targetId: 'f1' });
     create.mockRejectedValue(new Error('no database'));
     await expect(open()).resolves.toMatchObject({ status: 503 });
+  });
+
+  it('sends any other file of a person whether or not its entry is written', async () => {
+    const { handlers } = exports.upload as {
+      handlers: ((...input: unknown[]) => Promise<unknown>)[];
+    };
+    createMany.mockRejectedValue(new Error('no database'));
+    await expect(handlers[0]?.(editor, { doc: { id: 'x1' } })).resolves.toBeUndefined();
+    expect(await first()).toMatchObject({
+      action: 'opened',
+      entity: 'collections/exports',
+      targetId: 'x1',
+    });
+  });
+});
+
+const refuse = (status: number): Promise<void> =>
+  runAll(users.hooks?.afterError, {
+    collection: users,
+    error: Object.assign(new Error('Forbidden'), { status }),
+    req: requestOf(4242, { method: 'GET', routeParams: { id: 'u9' } }),
+  });
+
+describe('refusing', () => {
+  it('records whom the rules refused what', async () => {
+    await refuse(403);
+    expect(await entries()).toEqual([
+      expect.objectContaining({
+        actorId: 'u1',
+        action: 'opened',
+        outcome: 'denied',
+        entity: 'collections/users',
+        targetId: 'u9',
+        details: { error: 'FORBIDDEN', attempts: 1 },
+      }),
+    ]);
+  });
+
+  it('writes the first, the tenth and the hundredth refusal within the hour, not the others', async () => {
+    for (const count of [1, 2, 9, 10, 11, 100]) {
+      countInRedis.mockResolvedValueOnce(count);
+      await refuse(401);
+    }
+    const all = await entries();
+    const attempts = all.map((entry) => (entry['details'] as { attempts: number }).attempts);
+    expect(attempts).toEqual([1, 10, 100]);
+  });
+
+  it('leaves out errors that are no refusal', async () => {
+    await refuse(500);
+    await refuse(404);
+    expect(await entries()).toEqual([]);
+  });
+
+  it('is not attached to content', () => {
+    expect(page.hooks?.afterError ?? []).toEqual([]);
   });
 });

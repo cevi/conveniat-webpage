@@ -2,6 +2,8 @@ import type { ListedAdminSession } from '@/features/next-auth/admin-mode/admin-s
 import { listOpenAdminSessions } from '@/features/next-auth/admin-mode/admin-sessions';
 import { countryName } from '@/features/next-auth/login-audit/login-notification-texts';
 import { getRolesOfGroups, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { ADMIN_SESSIONS_ENTITY } from '@/features/payload-cms/payload-cms/audit-log/audit-events';
+import { recordPeopleShown } from '@/features/payload-cms/payload-cms/audit-log/record-people-shown';
 import {
   adminSessionColumns,
   adminSessionsIntro,
@@ -40,7 +42,8 @@ const isCurrentSession = (session: ListedAdminSession, adminModeUntil: number): 
 /**
  * Admin view at `/admin/sessions`: the open admin sessions, each with a button that ends
  * it. Somebody in admin mode sees their own, a full admin everybody's. Without admin mode the
- * page sends to the dashboard, which then asks for it.
+ * page sends to the dashboard, which then asks for it. Whose sessions a full admin saw is an
+ * entry of the audit log.
  */
 export default async function AdminSessionsView({
   initPageResult,
@@ -60,6 +63,11 @@ export default async function AdminSessionsView({
   const locale: Locale = getAdminLocale(i18n);
   const isFullAdmin = getRolesOfGroups(session?.user.group_ids ?? []).includes(Roles.FullAdmin);
   const sessions = await listOpenAdminSessions(isFullAdmin ? undefined : userId);
+  await recordPeopleShown(req, {
+    area: 'login',
+    entity: ADMIN_SESSIONS_ENTITY,
+    ids: sessions.map((entry) => entry.userId),
+  });
 
   const dateTime = new Intl.DateTimeFormat(DATE_LOCALES[locale], {
     dateStyle: 'short',

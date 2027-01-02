@@ -128,7 +128,8 @@ const prepare = (event: NewAuditEvent, outcome: AuditOutcome): PreparedEntry => 
       createdAt: now,
       outcome,
       ...(traceId === undefined ? {} : { traceId }),
-      details: { ...details, ...originDetails },
+      // the details hold strings, numbers and lists of them, which is JSON
+      details: { ...details, ...originDetails } as Prisma.InputJsonObject,
     },
     ip: origin.ip,
   };
@@ -199,6 +200,23 @@ const write = async (event: NewAuditEvent, outcome: AuditOutcome): Promise<strin
   return entry.row.id;
 };
 
+/**
+ * Makes an entry for something that happens whether or not it is recorded, like a read or a
+ * refusal: a failure while making it is counted and logged, and never reaches the request.
+ */
+export const recordFailOpen = async (
+  area: AuditArea,
+  entity: string,
+  record: () => Promise<void> | void,
+): Promise<void> => {
+  try {
+    await record();
+  } catch (error: unknown) {
+    failedWrites.add(1, { area });
+    logger.error('Could not make an entry of the audit log', { error, 'audit.entity': entity });
+  }
+};
+
 /** Writes an entry and throws if it cannot: for what must not happen unrecorded. */
 export const recordAuditEvent = async (
   event: NewAuditEvent,
@@ -216,6 +234,62 @@ export const recordAuditEventIfPossible = async (
 /** Says that what an earlier entry announced failed, or logs that it could not. */
 export const recordFailedAuditEvent = async (event: NewAuditEvent): Promise<void> => {
   await write(event, 'failed').catch(() => {});
+};
+
+/** Entries written together; a flush writes them in batches of this size. */
+const BATCH_SIZE = 200;
+/** How long an entry waits for others before it is written. */
+const FLUSH_DELAY_MS = 250;
+/** Past this many waiting entries, a database that does not answer costs entries, not memory. */
+const MAX_WAITING = 10_000;
+
+interface AuditQueue {
+  waiting: PreparedEntry[];
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+const queue: AuditQueue = { waiting: [], timer: undefined };
+
+/** Writes every waiting entry now. A batch that fails is logged and counted, never thrown. */
+export const flushAuditEvents = async (): Promise<void> => {
+  if (queue.timer !== undefined) clearTimeout(queue.timer);
+  queue.timer = undefined;
+  while (queue.waiting.length > 0) {
+    const batch = queue.waiting.splice(0, BATCH_SIZE);
+    try {
+      await prisma.auditEvent.createMany({ data: batch.map(({ row }) => row) });
+    } catch (error: unknown) {
+      reportFailure(
+        batch.map(({ row }) => row),
+        error,
+      );
+      continue;
+    }
+    await keepAddresses(batch);
+  }
+};
+
+/**
+ * Writes an entry a moment later, together with others, without the request waiting for it: for
+ * reads and refusals, of which there are many. The copy in Loki goes out at once. Entries still
+ * waiting when the process ends are lost from the table, not from Loki.
+ */
+export const queueAuditEvent = (event: NewAuditEvent, outcome: AuditOutcome = 'done'): void => {
+  const entry = prepare(event, outcome);
+  copyToLoki(entry);
+  if (queue.waiting.length >= MAX_WAITING) {
+    reportFailure([entry.row], new Error('Too many entries of the audit log are waiting'));
+    return;
+  }
+  queue.waiting.push(entry);
+  if (queue.waiting.length >= BATCH_SIZE) {
+    void flushAuditEvents();
+    return;
+  }
+  if (queue.timer === undefined) {
+    queue.timer = setTimeout(() => void flushAuditEvents(), FLUSH_DELAY_MS);
+    queue.timer.unref();
+  }
 };
 
 /**
