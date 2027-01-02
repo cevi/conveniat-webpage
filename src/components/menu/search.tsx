@@ -51,7 +51,7 @@ export const SearchComponent: React.FC<{ locale: Locale; actionURL: string }> = 
         <input
           id="search-input"
           name="searchInput"
-          className="h-12 grow px-4 font-['Inter'] text-sm text-[#333] placeholder-[#999] focus:outline-hidden"
+          className="font-body h-12 grow px-4 text-sm text-[#333] placeholder-[#999] focus:outline-hidden"
           type="text"
           placeholder={searchButtonText[locale]}
         />

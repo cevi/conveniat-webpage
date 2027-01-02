@@ -56,7 +56,7 @@ export const Checkbox: React.FC<
           />
 
           <label
-            className="ml-3 min-w-0 flex-1 font-['Inter'] text-sm leading-relaxed font-medium break-words hyphens-auto text-amber-950 [&_div]:inline [&_p]:inline"
+            className="font-body ml-3 min-w-0 flex-1 text-sm leading-relaxed font-medium break-words hyphens-auto text-amber-950 [&_div]:inline [&_p]:inline"
             htmlFor={fieldId}
             lang={locale}
           >
@@ -96,7 +96,7 @@ export const Checkbox: React.FC<
         />
 
         <label
-          className="ml-3 min-w-0 flex-1 cursor-pointer font-['Inter'] text-sm font-medium break-words hyphens-auto text-gray-500 hover:text-gray-900 [&_div]:inline [&_p]:inline"
+          className="font-body ml-3 min-w-0 flex-1 cursor-pointer text-sm font-medium break-words hyphens-auto text-gray-500 hover:text-gray-900 [&_div]:inline [&_p]:inline"
           htmlFor={fieldId}
           lang={locale}
         >

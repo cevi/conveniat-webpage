@@ -467,10 +467,7 @@ export const FileUpload: React.FC<
 
   return (
     <div className="mb-4">
-      <label
-        className="mb-1 block font-['Inter'] text-sm font-medium text-gray-500"
-        htmlFor={fieldId}
-      >
+      <label className="font-body mb-1 block text-sm font-medium text-gray-500" htmlFor={fieldId}>
         {label}
         {isRequiredField && <Required />}
       </label>
@@ -500,7 +497,7 @@ export const FileUpload: React.FC<
 
         <div className="pointer-events-none flex flex-col items-center text-center">
           <Upload className="mb-2 h-8 w-8 text-gray-400" />
-          <p className="font-['Inter'] text-sm font-medium text-gray-700">
+          <p className="font-body text-sm font-medium text-gray-700">
             {isDragOver
               ? fileUploadTexts.dragActiveText[locale]
               : fileUploadTexts.dropzoneText[locale]}
@@ -532,7 +529,7 @@ export const FileUpload: React.FC<
                   <div className="flex min-w-0 items-center gap-3">
                     <FileText className="h-5 w-5 flex-shrink-0 text-gray-400" aria-hidden />
                     <div className="min-w-0">
-                      <p className="truncate font-['Inter'] text-sm font-medium text-gray-700">
+                      <p className="font-body truncate text-sm font-medium text-gray-700">
                         {item.name}
                       </p>
                       <p className="text-xs text-gray-400">{details.join(' · ')}</p>

@@ -58,7 +58,7 @@ export const AppHeaderTitle: React.FC<{
 
   if (actions === undefined && !offersApp && !inAppDesign) {
     return (
-      <span className="absolute top-[16px] left-0 flex w-full items-center justify-center font-['Montserrat'] text-[24px] leading-normal font-extrabold xl:hidden">
+      <span className="font-heading absolute top-[16px] left-0 flex w-full items-center justify-center text-[24px] leading-normal font-extrabold xl:hidden">
         {title}
       </span>
     );

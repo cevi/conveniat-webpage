@@ -33,15 +33,12 @@ export const Date: React.FC<
 
   return (
     <div className="mb-4">
-      <label
-        className="mb-1 block font-['Inter'] text-sm font-medium text-gray-500"
-        htmlFor={fieldId}
-      >
+      <label className="font-body mb-1 block text-sm font-medium text-gray-500" htmlFor={fieldId}>
         {label}
         {requiredFromProperties && <Required />}
       </label>
       <input
-        className={`h-10 w-full rounded-md border-0 bg-green-100 px-4 py-2 font-['Inter'] text-base text-gray-600 shadow-sm ring-1 ring-inset ${hasError ? 'bg-red-50 ring-red-500' : 'ring-transparent'} focus:ring-conveniat-green transition-all duration-200 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:outline-none focus:ring-inset`}
+        className={`font-body h-10 w-full rounded-md border-0 bg-green-100 px-4 py-2 text-base text-gray-600 shadow-sm ring-1 ring-inset ${hasError ? 'bg-red-50 ring-red-500' : 'ring-transparent'} focus:ring-conveniat-green transition-all duration-200 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:outline-none focus:ring-inset`}
         id={fieldId}
         type="date"
         placeholder={placeholder}
