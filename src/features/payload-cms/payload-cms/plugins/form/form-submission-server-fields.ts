@@ -1,3 +1,4 @@
+import { hasAdminOrWebAccess } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import { parseSmtpResultsHook } from '@/features/payload-cms/payload-cms/hooks/parse-smtp-results';
 import {
   EMAIL_SENDER_ADDRESS,
@@ -78,5 +79,26 @@ export const helperJobsField: Field = {
   admin: {
     readOnly: true,
     position: 'sidebar',
+  },
+};
+
+/**
+ * The token of the approval link. It approves the submission, so it is the server's to set, see
+ * `ensureApprovalToken`, and only the reviewers read it: whoever could choose it or read it could
+ * approve the submission.
+ */
+export const approvalTokenField: Field = {
+  name: 'approvalToken',
+  type: 'text',
+  index: true,
+  access: { ...serverWrittenAccess, read: hasAdminOrWebAccess },
+  admin: {
+    position: 'sidebar',
+    readOnly: true,
+    description: {
+      en: 'Pre-signed token for approving this submission',
+      de: 'Pre-Signed Token zur Freigabe dieser Formular-Antwort',
+      fr: 'Jeton pré-signé pour approuver cette soumission',
+    },
   },
 };

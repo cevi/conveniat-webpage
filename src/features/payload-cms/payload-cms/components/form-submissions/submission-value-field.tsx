@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@/utils/tailwindcss-override';
 import { useField } from '@payloadcms/ui';
 import { Download, ExternalLink, FileText } from 'lucide-react';
 import type React from 'react';
@@ -92,7 +93,11 @@ export const SubmissionValueField: React.FC<{
         onChange={(event) => setValue(event.target.value)}
         readOnly={readOnly}
         rows={1}
-        className="w-full rounded border border-gray-300 p-2 font-mono text-sm focus:border-blue-500 focus:outline-none"
+        className={cn(
+          'w-full rounded border border-gray-300 p-2 font-mono text-sm focus:border-blue-500 focus:outline-none',
+          // Payload's read-only look, with the text left dark: the answer is there to be read
+          readOnly && 'border-(--theme-elevation-150) bg-(--theme-elevation-100)',
+        )}
       />
 
       {documents.length > 0 && (

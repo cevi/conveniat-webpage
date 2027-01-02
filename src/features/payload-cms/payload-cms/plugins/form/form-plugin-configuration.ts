@@ -26,10 +26,12 @@ import { triggerPastWorkflowsHandler } from '@/features/payload-cms/payload-cms/
 import { excludedFromReportField } from '@/features/payload-cms/payload-cms/plugins/form/excluded-from-report-field';
 import { beforeEmailChangeHook } from '@/features/payload-cms/payload-cms/plugins/form/fix-links-in-mails';
 import {
+  approvalTokenField,
   helperJobsField,
   smtpResultsField,
   workflowResultsField,
 } from '@/features/payload-cms/payload-cms/plugins/form/form-submission-server-fields';
+import { lockHandedInFields } from '@/features/payload-cms/payload-cms/plugins/form/handed-in-fields';
 import { ensureApprovalToken } from '@/features/payload-cms/payload-cms/plugins/form/hooks/ensure-approval-token';
 import { extractEmailLinksHook } from '@/features/payload-cms/payload-cms/plugins/form/hooks/extract-email-links';
 import { linkHofSubmission } from '@/features/payload-cms/payload-cms/plugins/form/hooks/link-hof-submission';
@@ -228,7 +230,7 @@ export const formPluginConfiguration = formBuilderPlugin({
       delete: () => false, // disable delete for submissions
     },
     fields: ({ defaultFields }) => {
-      const updatedFields = defaultFields.map((field) => {
+      const updatedFields = lockHandedInFields(defaultFields).map((field) => {
         if ('name' in field && field.name === 'submissionData' && field.type === 'array') {
           return {
             ...field,
@@ -283,22 +285,7 @@ export const formPluginConfiguration = formBuilderPlugin({
             },
           },
         },
-        {
-          name: 'approvalToken',
-          type: 'text',
-          index: true,
-          // it approves the submission, so it must not come back to whoever sent it
-          access: { read: hasAdminOrWebAccess },
-          admin: {
-            position: 'sidebar' as const,
-            readOnly: true,
-            description: {
-              en: 'Pre-signed token for approving this submission',
-              de: 'Pre-Signed Token zur Freigabe dieser Formular-Antwort',
-              fr: 'Jeton pré-signé pour approuver cette soumission',
-            },
-          },
-        },
+        approvalTokenField,
         smtpResultsField,
         workflowResultsField,
         {
