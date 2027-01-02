@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.86.0](https://github.com/cevi/conveniat-webpage/compare/v1.85.1...v1.86.0) (2027-01-02)
+
+
+### Features
+
+* **concepts:** share a concept page with the Ressort Logistik ([05ae35b](https://github.com/cevi/conveniat-webpage/commit/05ae35b0bd890dd3140faedf9c16e32a6a97cd2c))
+* **schedule:** share a programme block with a QR code ([8aee4c8](https://github.com/cevi/conveniat-webpage/commit/8aee4c84418d6f413ccb1a6143c22e2b8f66b727))
+
 ## [1.85.1](https://github.com/cevi/conveniat-webpage/compare/v1.85.0...v1.85.1) (2027-01-01)
 
 
