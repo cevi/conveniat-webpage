@@ -34,7 +34,8 @@ group may hold several roles.
 The office roles need admin mode, a fresh Cevi.DB login, for what they open in the app, and every
 role of the admin panel needs it for the admin panel, see `admin-mode-groups.ts`. The duties, the
 material team, the Einsatzzentrale, the Ressort Sicherheit, the LVZ and the Helferpool, work in the
-app without it.
+app without it, and so do the roles that do not open the admin panel, like the Hof dashboard
+reviewers, whatever else their group holds.
 
 `/admin/access-overview` renders these roles against every collection and global.
 */
@@ -150,23 +151,59 @@ export const getUserGroups = (
   return user.groups as { id: number }[];
 };
 
+/** The roles whose powers in the app need admin mode, see `admin-mode-groups.ts`. */
+export const OFFICE_ROLES: readonly Roles[] = [
+  Roles.FullAdmin,
+  Roles.WebCoreTeam,
+  Roles.TranslationTeam,
+  Roles.ProgramTeam,
+  Roles.BillingTeam,
+];
+
 /**
- * Whether a user holds at least one of the roles. Takes both shapes a user comes in: the
- * Payload user with its `groups`, and the session user with its `group_ids`.
+ * A user as the role checks read one, in both shapes: the Payload user with its `groups`, and the
+ * session user with its `group_ids`. Both lack the groups that need admin mode while there is none;
+ * `member_group_ids` keeps them.
  */
-export const hasAccessToThisUser: ({
+interface RoleHolder {
+  groups?: { id: number }[];
+  group_ids?: number[];
+  member_group_ids?: number[] | undefined;
+}
+
+/**
+ * Whether a user holds a role right now. A role that needs no admin mode counts through every group
+ * of the person, so a group that also holds one that does keeps it: for the session user that is
+ * every role but `OFFICE_ROLES`, for the Payload user every role but `ADMIN_PANEL_ROLES`.
+ */
+const holdsRole = (user: RoleHolder, role: Roles): boolean => {
+  const roleGroupIds = getRoleGroupIds(role);
+  const actingGroupIds = user.groups?.map((group) => group.id) ?? user.group_ids ?? [];
+  if (roleGroupIds.some((id) => actingGroupIds.includes(id))) return true;
+  const adminModeRoles = user.groups === undefined ? OFFICE_ROLES : ADMIN_PANEL_ROLES;
+  if (adminModeRoles.includes(role)) return false;
+  return roleGroupIds.some((id) => user.member_group_ids?.includes(id) === true);
+};
+
+/** Whether a user holds at least one of the roles right now, see `holdsRole`. */
+export const hasAccessToThisUser = ({
   user,
   requiredRoles,
 }: {
-  user: { groups?: { id: number }[]; group_ids?: number[] };
+  user: RoleHolder;
   requiredRoles: Roles[];
-}) => boolean = ({ user, requiredRoles }) => {
-  const userGroupIds =
-    user.groups === undefined ? (user.group_ids ?? []) : user.groups.map((group) => group.id);
-  return requiredRoles.some((role) =>
-    getRoleGroupIds(role).some((id) => userGroupIds.includes(id)),
-  );
-};
+}): boolean => requiredRoles.some((role) => holdsRole(user, role));
+
+/** The Payload user of a request as the role checks read one. */
+const toRoleHolder = (user: ClientUser | TypedUser | null | undefined): RoleHolder => ({
+  groups: getUserGroups(user),
+  member_group_ids:
+    user && 'member_group_ids' in user ? (user['member_group_ids'] as number[]) : undefined,
+});
+
+/** The roles the Payload user of a request holds right now, in the order of `Roles`. */
+export const getActingRoles = (user: ClientUser | TypedUser | null | undefined): Roles[] =>
+  Object.values(Roles).filter((role) => holdsRole(toRoleHolder(user), role));
 
 export const hasAccessToThis: ({
   req,
@@ -175,7 +212,7 @@ export const hasAccessToThis: ({
   req: PayloadRequest;
   requiredRoles: Roles[];
 }) => boolean = ({ req: { user }, requiredRoles }) => {
-  return hasAccessToThisUser({ user: { groups: getUserGroups(user) }, requiredRoles });
+  return hasAccessToThisUser({ user: toRoleHolder(user), requiredRoles });
 };
 
 /**

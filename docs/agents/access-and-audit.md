@@ -148,7 +148,9 @@ own, a full admin everybody's, and the entry names the full admin who ended some
 Without admin mode the session and Payload leave groups out, in the two places a request learns
 them (`admin-mode-groups.ts`): `session.user.group_ids` lacks `OFFICE_ROLES` and groups given single
 entries, and Payload's `req.user.groups` lacks every group of the admin panel, so `/admin`, the REST
-and GraphQL API and Payload's endpoints need admin mode for every role. The duties, Einsatzzentrale,
+and GraphQL API and Payload's endpoints need admin mode for every role. A group is left out with the
+single entries given to it, but a role that needs no admin mode stays, because the checks in
+`roles.ts` read it from `member_group_ids`: ask a role there, never a group id. The duties, Einsatzzentrale,
 Sicherheit, LVZ, material team and Helferpool, come from their own groups and work in the app
 without it; the duty lists in `roles.ts` leave the full admins out, and a full admin with a duty is
 in its group. Read the acting person's roles from the session or `req.user`, never from a user you

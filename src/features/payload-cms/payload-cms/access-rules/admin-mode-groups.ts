@@ -13,7 +13,10 @@ leave out the groups that need admin mode while the request has none:
   for every role. `/api/users/me` answers with the same groups.
 
 A new procedure, route or rule needs nothing for it, and a case nobody thought of fails closed. A
-group is taken away whole: a group that holds an office role and a duty loses both.
+group is taken away whole, with the single entries given to it. Its roles that need no admin mode
+stay: the role checks in `roles.ts` read those from `member_group_ids`, which both users carry. So
+Infrastruktur, whose group also edits the camp map, opens the Hof dashboard and the material depot
+without admin mode, and the map with it.
 
 Who belongs to a group is another question: `session.user.member_group_ids` keeps every group, for
 the pages restricted to groups, the audiences of the concept pages and the Höfe. Who belongs to a
@@ -25,18 +28,9 @@ import { getGroupIdsGivenEntries } from '@/features/payload-cms/payload-cms/acce
 import {
   getAdminPanelGroupIds,
   getRoleGroupIds,
-  Roles,
+  OFFICE_ROLES,
 } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type { CollectionAfterMeHook } from 'payload';
-
-/** The roles whose powers in the app need admin mode, see the comment at the top. */
-export const OFFICE_ROLES: readonly Roles[] = [
-  Roles.FullAdmin,
-  Roles.WebCoreTeam,
-  Roles.TranslationTeam,
-  Roles.ProgramTeam,
-  Roles.BillingTeam,
-];
 
 const getOfficeGroupIds = (): Set<number> =>
   new Set([...OFFICE_ROLES.flatMap((role) => getRoleGroupIds(role)), ...getGroupIdsGivenEntries()]);
