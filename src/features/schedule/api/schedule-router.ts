@@ -108,7 +108,7 @@ export const scheduleRouter = createTRPCRouter({
 
   /**
    * Whether the logged-in user may read the part of a block for Leitende, by the same rule as
-   * `getLeaderNotes`. The programme offers the filter "Für Leitende" to them only.
+   * `getLeaderNotes`. A phone keeps the answer, to say offline which notes are missing.
    */
   getLeaderAccess: publicProcedure.query(async ({ ctx }) => {
     if (!ctx.user) return false;

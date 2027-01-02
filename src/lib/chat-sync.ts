@@ -337,7 +337,7 @@ export const syncAllOfflineData = async ({ trpc, queryClient }: TrpcQueries): Pr
       queryClient.query(trpc.schedule.getMyEnrollments.queryOptions(undefined, retrying)),
     ),
     // what the Programm and a block need to look the same offline: the own Quartier for the
-    // view, and whether "Für Leitende" is offered
+    // view, and whether the user may read the notes for Leitende
     safePrefetch(queryClient.query(trpc.schedule.getMyQuartiere.queryOptions(undefined, retrying))),
     safePrefetch(
       queryClient.query(trpc.schedule.getLeaderAccess.queryOptions(undefined, retrying)),

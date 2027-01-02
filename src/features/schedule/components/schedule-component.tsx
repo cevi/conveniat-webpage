@@ -119,8 +119,9 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
     [effectiveScheduleEntries, scope, myQuartierIds],
   );
 
-  // "Für Leitende" is offered to the people who may read the part for Leitende
-  const { data: leaderAccess } = useQuery(
+  // Asked for here so the phone knows the answer offline too: a block opened without signal then
+  // says that its notes for Leitende are missing
+  useQuery(
     trpc.schedule.getLeaderAccess.queryOptions(undefined, {
       staleTime: 1000 * 60 * 5,
     }),
@@ -297,7 +298,6 @@ export const ScheduleComponent: React.FC<ScheduleComponentProperties> = ({
               <ScheduleViewSummary myQuartiere={myQuartiere} scope={scope} locale={locale} />
             ) : undefined
           }
-          canFilterForLeaders={leaderAccess === true}
           shownCount={shownCount}
           isFilterOpen={isFilterOpen}
           onFilterOpenChange={setIsFilterOpen}

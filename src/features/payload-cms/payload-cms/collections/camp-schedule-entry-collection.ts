@@ -93,7 +93,7 @@ export const hideLeaderNotes: CollectionAfterReadHook<CampScheduleEntry> = ({ do
   }
 
   const publicPart: CampScheduleEntry & { hasLeaderSection?: boolean } = { ...doc };
-  // Whether there is a part for Leitende at all, for the programme's filter "Für Leitende".
+  // Whether there is a part for Leitende at all, so a block can say when its notes are missing.
   // Only a yes or no, so everybody may have it, and the cached list stays the same for all.
   // A read that did not select the notes cannot tell, so it says nothing.
   if ('leaders' in doc) publicPart.hasLeaderSection = hasLeaderNotes(doc.leaders);
