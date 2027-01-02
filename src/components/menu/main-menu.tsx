@@ -1,5 +1,6 @@
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import { FooterBuildInfoText } from '@/components/footer/footer-copyright-area';
+import { AppMenuTools } from '@/components/menu/app-menu-tools';
 import { MainMenuLanguageSwitcher } from '@/components/menu/main-menu-language-switcher';
 import { MenuEntryLabel, MenuLinks, visibleChildren } from '@/components/menu/menu-links';
 import { PreviewMenuSwitcher } from '@/components/menu/preview-menu-switcher';
@@ -17,14 +18,14 @@ import { hasPermissionsForLinkField } from '@/features/payload-cms/payload-cms/u
 import type { Header } from '@/features/payload-cms/payload-types';
 import { specialPagesTable } from '@/features/payload-cms/special-pages-table';
 import { localizedPagePath } from '@/features/payload-cms/utils/metadata-helper';
-import type { Locale, StaticTranslationString } from '@/types/types';
+import type { Locale } from '@/types/types';
 import { isBuildPhase } from '@/utils/build-phase';
 import { getBuildInfo } from '@/utils/get-build-info';
 import { isAdminSession } from '@/utils/is-admin-session';
 import { isRoutableURL } from '@/utils/is-routable-url';
 import { cn } from '@/utils/tailwindcss-override';
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Globe } from 'lucide-react';
 import { cacheLife, cacheTag } from 'next/cache';
 import type React from 'react';
 
@@ -83,12 +84,6 @@ export const getMainMenuFromPayloadCached = async (
 ): Promise<NonNullable<Header['mainMenu']>> => {
   if (isBuildPhase()) return [];
   return await readMainMenu(locale, showPreviewForMainMenu);
-};
-
-const webContentTitle: StaticTranslationString = {
-  en: 'Web Content',
-  de: 'Web Inhalte',
-  fr: 'Contenu Web',
 };
 
 const isLinkConfigured = (linkFieldData?: LinkFieldDataType): boolean => {
@@ -388,11 +383,70 @@ const MenuItemsList = async ({
   );
 };
 
+/**
+ * The menu of the app: the language and the search first, the app's features in groups, and the
+ * entries of the website folded behind one row, since the app's own screens are what its users
+ * come for.
+ */
+const AppMenu: React.FC<{
+  locale: Locale;
+  publishedMenu: NonNullable<Header['mainMenu']>;
+  actionURL: string;
+}> = async ({ locale, publishedMenu, actionURL }) => {
+  const build = await getBuildInfo(locale);
+
+  return (
+    <div className="flex w-full flex-col gap-3 pb-16 xl:mt-8 xl:h-[calc(100%-100px)] xl:overflow-x-hidden xl:overflow-y-auto xl:px-8">
+      <span className="text-conveniat-green hidden w-full font-['Montserrat'] text-[24px] leading-normal font-extrabold xl:block">
+        <LinkComponent key="home" href={localizedPagePath(locale, '')}>
+          conveniat27
+        </LinkComponent>
+      </span>
+
+      <AppMenuTools locale={locale} actionURL={actionURL} />
+
+      <AppFeatures
+        locale={locale}
+        renderWebContent={(title) => (
+          <Disclosure>
+            <DisclosureButton className="group hover:bg-quiet focus-visible:focus-row text-heading relative flex min-h-[44px] w-full cursor-pointer items-center gap-3 px-4 py-2 text-left text-[15px] leading-snug font-semibold">
+              <Globe aria-hidden="true" className="size-5 shrink-0" />
+              <span className="flex-1">{title}</span>
+              <ChevronDown
+                aria-hidden="true"
+                className="size-5 shrink-0 transition-transform group-data-open:rotate-180"
+              />
+            </DisclosureButton>
+            <DisclosurePanel className="px-4">
+              <MenuItemsList
+                locale={locale}
+                mainMenuWithFallback={publishedMenu}
+                showPreviewForMainMenu={false}
+              />
+            </DisclosurePanel>
+          </Disclosure>
+        )}
+      />
+
+      {build && (
+        <div className="flex flex-col py-6 text-center">
+          <FooterBuildInfoText>
+            Version {build.version}
+            <NativeAppVersionInfo />
+          </FooterBuildInfoText>
+          <FooterBuildInfoText>
+            Build {build.git.hash} vom {build.timestamp}
+          </FooterBuildInfoText>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const MainMenu: React.FC<{
   locale: Locale;
   inAppDesign: boolean;
 }> = async ({ locale, inAppDesign }) => {
-  const build = await getBuildInfo(locale);
   const actionURL = specialPagesTable['search']?.alternatives[locale] ?? '/suche';
 
   // Start the published-menu read before the session read, not after it. This is not a latency
@@ -403,8 +457,12 @@ export const MainMenu: React.FC<{
   // in front of it, it is always in flight. It needs no session data, so nothing is lost.
   const publishedMenu = await getMainMenuFromPayloadCached(locale, false);
 
+  if (inAppDesign) {
+    return <AppMenu locale={locale} publishedMenu={publishedMenu} actionURL={actionURL} />;
+  }
+
   // if the user is logged in as admin, we fetch both preview and published menus
-  const isAdmin = !inAppDesign && (await isAdminSession());
+  const isAdmin = await isAdminSession();
 
   let draftMenu = publishedMenu;
   if (isAdmin) {
@@ -412,12 +470,7 @@ export const MainMenu: React.FC<{
   }
 
   return (
-    <div
-      className={cn(
-        'mt-8 flex h-[calc(100%-100px)] w-full flex-col justify-between divide-gray-100 overflow-x-hidden overflow-y-auto px-4 xl:px-8',
-        { 'pb-16': inAppDesign },
-      )}
-    >
+    <div className="mt-8 flex h-[calc(100%-100px)] w-full flex-col justify-between divide-gray-100 overflow-x-hidden overflow-y-auto px-4 xl:px-8">
       <div>
         <span className="text-conveniat-green hidden w-full font-['Montserrat'] text-[24px] leading-normal font-extrabold xl:block">
           <LinkComponent key="home" href={localizedPagePath(locale, '')}>
@@ -425,13 +478,7 @@ export const MainMenu: React.FC<{
           </LinkComponent>
         </span>
 
-        {inAppDesign && <AppFeatures locale={locale} />}
-
         <div className="py-6">
-          {inAppDesign && (
-            <h3 className="text-conveniat-green mb-2 font-bold">{webContentTitle[locale]}</h3>
-          )}
-
           {isAdmin ? (
             <PreviewMenuSwitcher
               publishedMenu={
@@ -464,18 +511,6 @@ export const MainMenu: React.FC<{
       <div className="divide-y-2 divide-gray-100 pb-4">
         <MainMenuLanguageSwitcher locale={locale} />
         <SearchComponent locale={locale} actionURL={actionURL} />
-
-        {inAppDesign && build && (
-          <div className="flex flex-col py-6 text-center">
-            <FooterBuildInfoText>
-              Version {build.version}
-              <NativeAppVersionInfo />
-            </FooterBuildInfoText>
-            <FooterBuildInfoText>
-              Build {build.git.hash} vom {build.timestamp}
-            </FooterBuildInfoText>
-          </div>
-        )}
       </div>
     </div>
   );

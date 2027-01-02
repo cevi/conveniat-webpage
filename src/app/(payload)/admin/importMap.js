@@ -143,6 +143,9 @@ import { default as default_d37e91e5b9afb343d4dc268d1c9ab212 } from '@/features/
 import { default as default_b88029698d058420c6ac4a1d03de1941 } from '@/features/payload-cms/payload-cms/components/jobs-summary-banner'
 import { FolderTypeField as FolderTypeField_2b8867833a34864a02ddf429b0728a40 } from '@payloadcms/next/client'
 import { MainEntryRowLabel as MainEntryRowLabel_576220226adef27d36922a63f8de9abd } from '@/features/payload-cms/payload-cms/components/main-menu-row-label'
+import { AppMenuMissingEntries as AppMenuMissingEntries_c7bfd5dc2ba38e19b2292027c33d4f78 } from '@/features/payload-cms/payload-cms/components/app-menu-missing-entries'
+import { EntryRowLabel as EntryRowLabel_6d54360e04b539d782edbbfbfc1e3ac5 } from '@/features/payload-cms/payload-cms/components/app-menu-row-label'
+import { GroupRowLabel as GroupRowLabel_6d54360e04b539d782edbbfbfc1e3ac5 } from '@/features/payload-cms/payload-cms/components/app-menu-row-label'
 import { FieldsRowLabel as FieldsRowLabel_04168ac8bf4910d397e133871dbdd84a } from '@/features/payload-cms/payload-cms/components/fields-row-label'
 import { default as default_72094444c4748ea6819cf00010baebe6 } from '@/features/payload-cms/payload-cms/components/alert-settings-key-component'
 import { default as default_f72329dca34ac878c275d9291e68c35c } from '@/features/payload-cms/components/chat-manager/chat-list-manager-field'
@@ -335,6 +338,9 @@ export const importMap = {
   "@/features/payload-cms/payload-cms/components/jobs-summary-banner#default": default_b88029698d058420c6ac4a1d03de1941,
   "@payloadcms/next/client#FolderTypeField": FolderTypeField_2b8867833a34864a02ddf429b0728a40,
   "@/features/payload-cms/payload-cms/components/main-menu-row-label#MainEntryRowLabel": MainEntryRowLabel_576220226adef27d36922a63f8de9abd,
+  "@/features/payload-cms/payload-cms/components/app-menu-missing-entries#AppMenuMissingEntries": AppMenuMissingEntries_c7bfd5dc2ba38e19b2292027c33d4f78,
+  "@/features/payload-cms/payload-cms/components/app-menu-row-label#EntryRowLabel": EntryRowLabel_6d54360e04b539d782edbbfbfc1e3ac5,
+  "@/features/payload-cms/payload-cms/components/app-menu-row-label#GroupRowLabel": GroupRowLabel_6d54360e04b539d782edbbfbfc1e3ac5,
   "@/features/payload-cms/payload-cms/components/fields-row-label#FieldsRowLabel": FieldsRowLabel_04168ac8bf4910d397e133871dbdd84a,
   "@/features/payload-cms/payload-cms/components/alert-settings-key-component#default": default_72094444c4748ea6819cf00010baebe6,
   "@/features/payload-cms/components/chat-manager/chat-list-manager-field#default": default_f72329dca34ac878c275d9291e68c35c,

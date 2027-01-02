@@ -22,7 +22,9 @@ jest.mock(
 /** renders the item with the server answering `answer` for what the user does with alerts */
 const renderItem = (answer: unknown): TestTrpc => {
   const testTrpc = createTestTrpc({ 'admin.getAlertAccess': () => answer });
-  render(<EinsatzzentraleMenuItem variant="drawer" locale="de" />, { wrapper: testTrpc.wrapper });
+  render(<EinsatzzentraleMenuItem variant="drawer" text="Einsatzzentrale" />, {
+    wrapper: testTrpc.wrapper,
+  });
   return testTrpc;
 };
 

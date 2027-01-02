@@ -3,8 +3,6 @@
 import type { AppFeaturesVariant } from '@/components/menu/app-feature-menu-item';
 import { AppFeatureMenuItem } from '@/components/menu/app-feature-menu-item';
 import { useAlertAccess } from '@/hooks/use-alert-access';
-import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
-import type { Locale } from '@/types/types';
 import { RadioTower } from 'lucide-react';
 import type React from 'react';
 
@@ -15,8 +13,8 @@ import type React from 'react';
  */
 export const EinsatzzentraleMenuItem: React.FC<{
   variant: AppFeaturesVariant;
-  locale: Locale;
-}> = ({ variant, locale }) => {
+  text: string;
+}> = ({ variant, text }) => {
   const access = useAlertAccess();
   if (access !== 'read' && access !== 'handle') return <></>;
 
@@ -25,7 +23,7 @@ export const EinsatzzentraleMenuItem: React.FC<{
       variant={variant}
       href="/app/einsatzzentrale"
       Icon={RadioTower}
-      text={APP_SCREEN_NAMES.einsatzzentrale[locale]}
+      text={text}
     />
   );
 };
