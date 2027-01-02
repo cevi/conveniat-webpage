@@ -81,7 +81,7 @@ const pickBlockLabels = {
   title: { de: 'Wähle einen Block', en: 'Choose a block', fr: 'Choisis un bloc' },
   description: {
     de: 'Er öffnet sich hier, das Programm bleibt daneben.',
-    en: 'It opens here, next to the program.',
+    en: 'It opens here, next to the programme.',
     fr: 'Il s’ouvre ici, à côté du programme.',
   },
 } as const;

@@ -3,15 +3,10 @@
 import type { AppFeaturesVariant } from '@/components/menu/app-feature-menu-item';
 import { AppFeatureMenuItem } from '@/components/menu/app-feature-menu-item';
 import { useAlertAccess } from '@/hooks/use-alert-access';
-import type { Locale, StaticTranslationString } from '@/types/types';
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
+import type { Locale } from '@/types/types';
 import { RadioTower } from 'lucide-react';
 import type React from 'react';
-
-const einsatzzentraleTranslation: StaticTranslationString = {
-  en: 'Einsatzzentrale',
-  de: 'Einsatzzentrale',
-  fr: 'Einsatzzentrale',
-};
 
 /**
  * The menu's way to the emergency alerts, for the Einsatzzentrale, the LVZ and security; nobody
@@ -30,7 +25,7 @@ export const EinsatzzentraleMenuItem: React.FC<{
       variant={variant}
       href="/app/einsatzzentrale"
       Icon={RadioTower}
-      text={einsatzzentraleTranslation[locale]}
+      text={APP_SCREEN_NAMES.einsatzzentrale[locale]}
     />
   );
 };

@@ -1,3 +1,4 @@
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import type { StaticTranslationString } from '@/types/types';
 
 /**
@@ -24,19 +25,19 @@ export type QuickAccessTileId = (typeof QUICK_ACCESS_TILE_IDS)[number];
 
 /** The name of each tile, on Home, in the user's settings and in the CMS. */
 export const QUICK_ACCESS_TILE_LABELS: Record<QuickAccessTileId, StaticTranslationString> = {
-  upload: { de: 'Bilder hochladen', en: 'Upload pictures', fr: 'Envoyer des photos' },
+  upload: APP_SCREEN_NAMES['upload-images'],
   qr: { de: 'Mein QR-Code', en: 'My QR code', fr: 'Mon code QR' },
-  material: { de: 'Materialdepot', en: 'Material depot', fr: 'Dépôt de matériel' },
-  wristbands: { de: 'Armbänder', en: 'Wristbands', fr: 'Bracelets' },
+  material: APP_SCREEN_NAMES.material,
+  wristbands: APP_SCREEN_NAMES.wristbands,
   support: { de: 'Hilfe & Support', en: 'Help & support', fr: 'Aide & support' },
-  schedule: { de: 'Programm', en: 'Program', fr: 'Programme' },
-  map: { de: 'Karte', en: 'Map', fr: 'Carte' },
-  chat: { de: 'Chats', en: 'Chats', fr: 'Chats' },
-  helperShifts: { de: 'Schichteinsätze', en: 'Helper shifts', fr: 'Services de helpers' },
-  photoContest: { de: 'Foto-Wettbewerb', en: 'Photo contest', fr: 'Concours photo' },
-  story: { de: 'Story', en: 'Story', fr: 'Histoire' },
-  challenges: { de: 'Challenges', en: 'Challenges', fr: 'Défis' },
-  settings: { de: 'Einstellungen', en: 'Settings', fr: 'Paramètres' },
+  schedule: APP_SCREEN_NAMES.schedule,
+  map: APP_SCREEN_NAMES.map,
+  chat: APP_SCREEN_NAMES.chat,
+  helperShifts: APP_SCREEN_NAMES['helper-portal'],
+  photoContest: APP_SCREEN_NAMES['photo-contest'],
+  story: APP_SCREEN_NAMES.story,
+  challenges: APP_SCREEN_NAMES.challenges,
+  settings: APP_SCREEN_NAMES.settings,
 };
 
 /**

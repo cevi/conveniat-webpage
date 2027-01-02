@@ -36,6 +36,7 @@ import type { ChatListFilter } from '@/features/chat/utils/chat-list-filter';
 import { matchesChatListFilter } from '@/features/chat/utils/chat-list-filter';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -121,12 +122,6 @@ const showAllText: StaticTranslationString = {
   de: 'Alle Chats zeigen',
   en: 'Show all chats',
   fr: 'Afficher tous les chats',
-};
-
-const chatsFoundText: StaticTranslationString = {
-  de: 'Chats',
-  en: 'Chats',
-  fr: 'Conversations',
 };
 
 const actionsHintText: StaticTranslationString = {
@@ -526,7 +521,9 @@ export const ChatsOverviewClientComponent: React.FC<{
             <div className={cn(chatListBleedClassName, 'border-line border-t bg-white')}>
               {/* under a search the people to start a chat with follow, each part under its label */}
               {searchesContacts && (
-                <SectionLabel className="px-4 pt-4 pb-2">{chatsFoundText[locale]}</SectionLabel>
+                <SectionLabel className="px-4 pt-4 pb-2">
+                  {APP_SCREEN_NAMES.chat[locale]}
+                </SectionLabel>
               )}
               {foundChats.length > 0 && (
                 <ul className={cn(showsHiddenChatsRow && 'border-line border-b')}>

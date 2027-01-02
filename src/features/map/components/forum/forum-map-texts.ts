@@ -1,3 +1,4 @@
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
 import type { StaticTranslationString } from '@/types/types';
 
 export const forumMapText = {
@@ -48,7 +49,7 @@ export const forumMapText = {
   },
   cancel: { de: 'Abbrechen', en: 'Cancel', fr: 'Annuler' },
   locate: { de: 'Meinen Standort zeigen', en: 'Show my location', fr: 'Montrer ma position' },
-  forum: { de: 'conveniat27 Forum', en: 'conveniat27 Forum', fr: 'Forum conveniat27' },
+  forum: APP_SCREEN_NAMES.forum,
   reportHint: {
     de: 'Sag dem Kernteam, was hier nicht stimmt.',
     en: 'Tell the core team what is wrong here.',

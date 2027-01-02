@@ -3,15 +3,10 @@
 import type { AppFeaturesVariant } from '@/components/menu/app-feature-menu-item';
 import { AppFeatureMenuItem } from '@/components/menu/app-feature-menu-item';
 import { useWristbandAccess } from '@/hooks/use-wristband-access';
-import type { Locale, StaticTranslationString } from '@/types/types';
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
+import type { Locale } from '@/types/types';
 import { Nfc } from 'lucide-react';
 import type React from 'react';
-
-const wristbandsFeatureTranslation: StaticTranslationString = {
-  en: 'Wristbands',
-  de: 'Armbänder',
-  fr: 'Bracelets',
-};
 
 /**
  * The menu's way to the NFC wristbands, for the AVP who programs the bands of a Hof and for
@@ -32,7 +27,7 @@ export const WristbandsMenuItem: React.FC<{
       variant={variant}
       href="/app/wristbands"
       Icon={Nfc}
-      text={wristbandsFeatureTranslation[locale]}
+      text={APP_SCREEN_NAMES.wristbands[locale]}
     />
   );
 };

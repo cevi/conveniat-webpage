@@ -6,7 +6,8 @@ import { StoryMenuItems } from '@/components/menu/story-menu-items';
 import { WristbandsMenuItem } from '@/components/menu/wristbands-menu-item';
 import { environmentVariables } from '@/config/environment-variables';
 import { getAppFeatureFlagsCached } from '@/features/payload-cms/api/cached-globals';
-import type { Locale, StaticTranslationString } from '@/types/types';
+import { APP_SCREEN_NAMES } from '@/lib/app-screen-names';
+import type { Locale } from '@/types/types';
 import {
   Calendar,
   CalendarCheck2,
@@ -21,66 +22,6 @@ import {
 } from 'lucide-react';
 import { io } from 'next/cache';
 import type React from 'react';
-
-const chatFeatureTranslation: StaticTranslationString = {
-  en: 'Chat',
-  de: 'Chat',
-  fr: 'Chat',
-};
-
-const qaForumFeatureTranslation: StaticTranslationString = {
-  en: 'conveniat27 Forum',
-  de: 'conveniat27 Forum',
-  fr: 'Forum conveniat27',
-};
-
-const emergencyInfoFeatureTranslation: StaticTranslationString = {
-  en: 'Emergency Information',
-  de: 'Notfallinformationen',
-  fr: "Informations d'urgence",
-};
-
-const campMapFeatureTranslation: StaticTranslationString = {
-  en: 'Campsite Map',
-  de: 'Lagerplatz Karte',
-  fr: 'Carte du terrain de camp',
-};
-
-const scheduleFeatureTranslation: StaticTranslationString = {
-  en: 'Programm and Story',
-  de: 'Programm und Geschichte',
-  fr: 'Programme et histoire',
-};
-
-const helperShiftsFeatureTranslation: StaticTranslationString = {
-  en: 'Helper Shifts',
-  de: 'Schichteinsätze',
-  fr: 'Services de helpers',
-};
-
-const photoContestFeatureTranslation: StaticTranslationString = {
-  en: 'Photo Contest',
-  de: 'Foto-Wettbewerb',
-  fr: 'Concours Photo',
-};
-
-const uploadPicturesFeatureTranslation: StaticTranslationString = {
-  en: 'Upload Pictures',
-  de: 'Bilder hochladen',
-  fr: 'Télécharger des photos',
-};
-
-const materialFeatureTranslation: StaticTranslationString = {
-  en: 'Material depot',
-  de: 'Materialdepot',
-  fr: 'Dépôt de matériel',
-};
-
-const settingsFeatureTranslation: StaticTranslationString = {
-  en: 'Settings',
-  de: 'Einstellungen',
-  fr: 'Paramètres',
-};
 
 export const AppFeatures: React.FC<{
   locale: Locale;
@@ -99,41 +40,41 @@ export const AppFeatures: React.FC<{
         variant={variant}
         href="/app/chat"
         Icon={MessageSquare}
-        text={chatFeatureTranslation[locale]}
+        text={APP_SCREEN_NAMES.chat[locale]}
       />
       {featureFlags.forumEnabled !== false && (
         <AppFeatureMenuItem
           variant={variant}
           href="/app/forum"
           Icon={LucideMessageCircleQuestion}
-          text={qaForumFeatureTranslation[locale]}
+          text={APP_SCREEN_NAMES.forum[locale]}
         />
       )}
       <AppFeatureMenuItem
         variant={variant}
         href="/app/emergency"
         Icon={Siren}
-        text={emergencyInfoFeatureTranslation[locale]}
+        text={APP_SCREEN_NAMES.emergency[locale]}
       />
       <EinsatzzentraleMenuItem variant={variant} locale={locale} />
       <AppFeatureMenuItem
         variant={variant}
         href="/app/map"
         Icon={Map}
-        text={campMapFeatureTranslation[locale]}
+        text={APP_SCREEN_NAMES.map[locale]}
       />
       <AppFeatureMenuItem
         variant={variant}
         href="/app/schedule"
         Icon={Calendar}
-        text={scheduleFeatureTranslation[locale]}
+        text={APP_SCREEN_NAMES.schedule[locale]}
       />
       {featureFlags.helperShiftsEnabled !== false && (
         <AppFeatureMenuItem
           variant={variant}
           href="/app/helper-portal"
           Icon={CalendarCheck2}
-          text={helperShiftsFeatureTranslation[locale]}
+          text={APP_SCREEN_NAMES['helper-portal'][locale]}
         />
       )}
       {featureFlags.imageUploadEnabled !== false && (
@@ -141,7 +82,7 @@ export const AppFeatures: React.FC<{
           variant={variant}
           href="/app/upload-images"
           Icon={ImageUp}
-          text={uploadPicturesFeatureTranslation[locale]}
+          text={APP_SCREEN_NAMES['upload-images'][locale]}
         />
       )}
       {featureFlags.photoContestEnabled !== false && (
@@ -149,7 +90,7 @@ export const AppFeatures: React.FC<{
           variant={variant}
           href="/app/photo-contest"
           Icon={Trophy}
-          text={photoContestFeatureTranslation[locale]}
+          text={APP_SCREEN_NAMES['photo-contest'][locale]}
         />
       )}
       <StoryMenuItems
@@ -167,14 +108,14 @@ export const AppFeatures: React.FC<{
           variant={variant}
           href="/app/material"
           Icon={Package}
-          text={materialFeatureTranslation[locale]}
+          text={APP_SCREEN_NAMES.material[locale]}
         />
       )}
       <AppFeatureMenuItem
         variant={variant}
         href="/app/settings"
         Icon={Settings}
-        text={settingsFeatureTranslation[locale]}
+        text={APP_SCREEN_NAMES.settings[locale]}
       />
     </>
   );
