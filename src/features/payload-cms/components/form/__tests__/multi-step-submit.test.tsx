@@ -8,6 +8,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 
 const submitSpy = jest.fn();
+let submission = { status: 'idle', errorMessage: '' };
 
 jest.mock('@/hooks/use-current-locale', () => ({
   useCurrentLocale: (): string => 'de',
@@ -23,8 +24,7 @@ jest.mock('@/config/environment-variables', () => ({
 
 jest.mock('@/features/payload-cms/components/form/hooks/use-form-submission', () => ({
   useFormSubmission: (): Record<string, unknown> => ({
-    status: 'idle',
-    errorMessage: '',
+    ...submission,
     previewData: undefined,
     submit: submitSpy,
     reset: jest.fn(),
@@ -217,5 +217,21 @@ describe('scrolling between steps', () => {
     placeForm(-300, 400);
     await goToNextStep();
     expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a refused submission', () => {
+  afterEach(() => {
+    submission = { status: 'idle', errorMessage: '' };
+  });
+
+  it('is announced to a screen reader, with the reason', () => {
+    const { rerender } = render(<FormBlock form={config} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    submission = { status: 'error', errorMessage: 'Es sind nicht mehr genug Plätze frei.' };
+    rerender(<FormBlock form={{ ...config }} />);
+
+    expect(screen.getByRole('alert').textContent).toBe('Es sind nicht mehr genug Plätze frei.');
   });
 });
