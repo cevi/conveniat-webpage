@@ -52,13 +52,15 @@ describe('EmailStatsWidget', () => {
     ).toBeTruthy();
   });
 
-  it('says until when the queue is paused after the mail server refused for its limit', async () => {
+  it('says until when the queue is paused after the mail server took no mail', async () => {
     mockHoldEndsAt.mockResolvedValue(new Date('2026-11-16T10:35:00Z'));
 
     await renderWidget();
 
     expect(
-      screen.getByText('Warteschlange pausiert bis 11:35: Der Mailserver hat sein Limit erreicht.'),
+      screen.getByText(
+        'Warteschlange pausiert bis 11:35: Der Mailserver nimmt gerade keine Mails an.',
+      ),
     ).toBeTruthy();
   });
 

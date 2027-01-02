@@ -3,7 +3,7 @@ import type { StaticTranslationString } from '@/types/types';
 export const LOCALIZED_SMTP_LABELS = {
   en: {
     queued: 'Queued',
-    queuedTooltip: 'Waiting for room in the hourly sending limit. Sent automatically.',
+    queuedTooltip: 'Waiting until the mail server takes it. Sent automatically.',
     noResults: 'No SMTP results available.',
     sectionTitle: 'Mail Status',
     rawSmtpResults: 'Raw SMTP Results',
@@ -45,7 +45,7 @@ export const LOCALIZED_SMTP_LABELS = {
   },
   de: {
     queued: 'In Warteschlange',
-    queuedTooltip: 'Wartet auf Platz im stündlichen Versandlimit. Wird automatisch versendet.',
+    queuedTooltip: 'Wartet, bis der Mailserver sie annimmt. Wird automatisch versendet.',
     noResults: 'Keine SMTP-Ergebnisse verfügbar.',
     sectionTitle: 'Mail Status',
     rawSmtpResults: 'Raw SMTP Results',
@@ -88,7 +88,7 @@ export const LOCALIZED_SMTP_LABELS = {
   },
   fr: {
     queued: "En file d'attente",
-    queuedTooltip: "En attente de place dans la limite d'envoi horaire. Envoi automatique.",
+    queuedTooltip: "En attente jusqu'à ce que le serveur l'accepte. Envoi automatique.",
     noResults: 'Aucun résultat SMTP disponible.',
     sectionTitle: 'Statut du Courrier',
     rawSmtpResults: 'Résultats SMTP Bruts',

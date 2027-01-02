@@ -237,7 +237,7 @@ describe('sendBills hands a bulk run to the outgoing mail queue', () => {
     (sendEmailByHand as jest.Mock).mockImplementationOnce(
       async (_payload: unknown, _mail: unknown, options: { beforeQueued: () => Promise<void> }) => {
         await options.beforeQueued();
-        return { success: false, rateLimited: true, queued: true, outgoingEmailId: 'mail-1' };
+        return { success: false, serverUnavailable: true, queued: true, outgoingEmailId: 'mail-1' };
       },
     );
     mockMarkBillMailQueuedByHand.mockResolvedValueOnce({ historyEntries: [] });

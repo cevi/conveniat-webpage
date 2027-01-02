@@ -71,9 +71,11 @@ export interface OutboxDrainSummary {
   budgetExhausted: boolean;
   /** Set when the other replica was already draining. */
   duplicate?: boolean;
-  /** Set when the mail server refused a mail because its limit was reached; the queue now holds. */
-  rateLimited?: boolean;
-  /** Set when the queue was holding after such a refusal and sent nothing. */
+  /** How many mails the server put off; they are queued again. */
+  postponed?: number;
+  /** Set when the mail server took no mail, for its limit or an outage; the queue now holds. */
+  serverUnavailable?: boolean;
+  /** Set when the queue was holding after such a failure and sent nothing. */
   held?: boolean;
   /** How many form mails whose send was cut off went back into the queue. */
   requeued?: number;
@@ -91,14 +93,15 @@ const DRAIN_LOCK_KEY = 'email:outbox-drain-lock';
 /** A full hour's budget at a few seconds a mail still fits; a drain that died frees the queue after this. */
 const DRAIN_LOCK_TTL_MS = 10 * 60 * 1000;
 /**
- * Set when the mail server refused a mail because its limit of outgoing mail was reached.
- * Its limit counts every mail of the domain, the forms' confirmations and other deployments
+ * Set when the mail server took no mail, because it could not be reached or because its limit
+ * of outgoing mail was reached. Its limit counts every mail of the domain, the forms' confirmations and other deployments
  * included, so our own budget can have room while the server has none.
  */
 const HOLD_KEY = 'email:outbox-hold';
 /**
- * How long the queue waits after such a refusal before it tries one mail again. The server
- * counts the last sixty minutes, so room comes back bit by bit as the oldest mails age out.
+ * How long the queue waits after such a failure before it tries one mail again, and how long a
+ * single mail the server put off waits. The server counts its limit over the last sixty
+ * minutes, so room comes back bit by bit as the oldest mails age out.
  */
 const HOLD_MS = 10 * 60 * 1000;
 const RELEASE_SCRIPT = `
@@ -330,7 +333,7 @@ export const loadQueuedAttachments = async (
   return attachments;
 };
 
-/** Until when the queue holds after the server refused a mail for its limit; undefined when it does not. */
+/** Until when the queue holds after the server took no mail; undefined when it does not. */
 export const outboxHoldEndsAt = async (): Promise<Date | undefined> => {
   const remaining = await redis.pttl(HOLD_KEY);
   return remaining > 0 ? new Date(Date.now() + remaining) : undefined;
@@ -343,12 +346,13 @@ const formSubmissionIdOf = (email: OutgoingEmail): string | undefined => {
   return typeof submission === 'string' ? submission : submission.id;
 };
 
-/** Stops the queue for a while after the server refused a mail for its limit. */
+/** Stops the queue for a while after the server took no mail. */
 export const holdQueue = async (payload: Payload, emailId: string): Promise<void> => {
   await redis.set(HOLD_KEY, '1', 'PX', HOLD_MS);
-  payload.logger.warn(
-    `Mail server refused mail ${emailId} for its limit of outgoing mail; the outgoing queue holds for ${String(HOLD_MS / 60_000)} minutes.`,
-  );
+  payload.logger.warn({
+    'outgoing_email.id': emailId,
+    msg: 'Mail server takes no mail, for its limit or an outage; the outgoing queue holds.',
+  });
 };
 
 /** The attachments of a mail as the transport takes them, where they are files in memory. */
@@ -451,9 +455,9 @@ export const createFormEmailRecord = async (
 /**
  * Sends a mail of a form, a confirmation, a contact form or an approval mail, right away.
  *
- * Somebody just submitted the form and waits for it, so it does not wait in the queue. Only
- * when the server refuses it because its limit of outgoing mail is reached does it go into
- * the queue, with its attachments and envelope, and then ahead of every other queued mail.
+ * Somebody just submitted the form and waits for it, so it does not wait for its turn in the
+ * queue. Only when the server cannot take it right now does it stay there, with its
+ * attachments and envelope, and then ahead of every other queued mail.
  *
  * @param outgoingEmailId the row from `createFormEmailRecord`, which already carries what
  *   the queue needs; without one, a row is written here and gets it only on a refusal
@@ -482,7 +486,7 @@ export const sendFormEmail = async (
         })
       : true,
   );
-  if (result.rateLimited === true) await holdQueue(payload, result.outgoingEmailId);
+  if (result.serverUnavailable === true) await holdQueue(payload, result.outgoingEmailId);
   // Kept after a failed send, so that "resend" on the row still carries them.
   if (result.success && outgoingEmailId !== undefined && attachmentsOf(email).length > 0) {
     await releaseAttachmentsOfSentEmail(payload, outgoingEmailId);
@@ -538,8 +542,8 @@ export const deliverFormEmails = async (
 /**
  * Sends a mail a person asked for by hand in the admin panel, right away.
  *
- * When the server refuses it because its limit of outgoing mail is reached, it goes into the
- * queue, ahead of everything that was scheduled. The result then says `queued`.
+ * When the server cannot take it right now, it goes into the queue, ahead of everything that
+ * was scheduled. The result then says `queued`.
  */
 export const sendEmailByHand = async (
   payload: Payload,
@@ -571,7 +575,7 @@ export const sendEmailByHand = async (
       return { queuedAttachments, queuedHeaders: readQueuedHeaders(email), queuedByHand: true };
     },
   );
-  if (result.rateLimited === true) await holdQueue(payload, result.outgoingEmailId);
+  if (result.serverUnavailable === true) await holdQueue(payload, result.outgoingEmailId);
   return result;
 };
 
@@ -663,7 +667,10 @@ const queuePositionOf = (
   return hasValue(email.billParticipant) ? 3 : 2;
 };
 
-/** The oldest queued mails, at most as many as an hour's budget could ever send. */
+/**
+ * The oldest queued mails, at most as many as an hour's budget could ever send, without those
+ * the server put off a moment ago.
+ */
 const findQueued = async (
   payload: Payload,
   kind: QueueClause[],
@@ -671,7 +678,18 @@ const findQueued = async (
 ): Promise<OutgoingEmail[]> => {
   const found = await payload.find({
     collection: 'outgoing-emails',
-    where: { and: [{ deliveryStatus: { equals: 'queued' } }, ...kind] },
+    where: {
+      and: [
+        { deliveryStatus: { equals: 'queued' } },
+        ...kind,
+        {
+          or: [
+            { smtpReceivedAt: { exists: false } },
+            { smtpReceivedAt: { less_than: new Date(Date.now() - HOLD_MS).toISOString() } },
+          ],
+        },
+      ],
+    },
     sort: 'createdAt',
     limit,
   });
@@ -707,8 +725,8 @@ export const countQueuedAhead = async (
  * between leaves that one mail in `pending` for a person to look at, which is the better
  * failure than a participant receiving a bill twice. Form mails are the exception and go
  * back into the queue, see `requeueAbandonedFormEmails`. The other way back to `queued` is
- * a refusal because the server's limit of outgoing mail is reached: the server took nothing,
- * so the mail waits, and the whole queue holds for a while before it tries again.
+ * a failure that proves the server did not take the mail: it waits, and when the server takes
+ * no mail at all, the whole queue holds for a while before it tries again.
  *
  * @param batchSize how many mails to look at in one run; an hour's budget is the most that could go out
  */
@@ -769,11 +787,16 @@ export const drainEmailOutbox = async (
           true,
         );
         delivered = result.success;
-        if (result.rateLimited === true) {
-          // The mail is queued again with its attachments, and so is everything after it.
-          summary.rateLimited = true;
+        if (result.serverUnavailable === true) {
+          // Everything after this mail waits too. The mail itself does unless it was given up.
+          summary.serverUnavailable = true;
+          if (result.queued !== true) summary.failed += 1;
           await holdQueue(payload, email.id);
           break;
+        }
+        if (result.queued === true) {
+          summary.postponed = (summary.postponed ?? 0) + 1;
+          continue;
         }
       } catch (error) {
         payload.logger.error({

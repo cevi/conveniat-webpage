@@ -58,6 +58,15 @@ describe('deriveMailHistory', () => {
     expect(history.entries[1]).toMatchObject({ outcome: 'refused' });
   });
 
+  it('tells a server that could not be reached from a refusal', () => {
+    const history = deriveMailHistory(
+      [{ ...refused('2026-11-16T09:40:00.000Z', 'connect ECONNREFUSED'), temporary: true }],
+      '2026-11-16T09:02:00.000Z',
+    );
+
+    expect(history.entries[1]).toMatchObject({ outcome: 'postponed' });
+  });
+
   it('counts a send that left suppressed recipients out once, and names them', () => {
     const history = deriveMailHistory(
       [

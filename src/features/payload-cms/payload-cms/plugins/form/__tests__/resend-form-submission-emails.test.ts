@@ -50,7 +50,7 @@ describe('resending the mails of a form submission', () => {
   it('says how many were sent, how many wait in the queue and how many failed', async () => {
     mockSendFormEmail
       .mockResolvedValueOnce({ success: true })
-      .mockResolvedValueOnce({ success: false, rateLimited: true, queued: true })
+      .mockResolvedValueOnce({ success: false, serverUnavailable: true, queued: true })
       .mockResolvedValueOnce({ success: false, error: '550' });
 
     await expect(resend(['a', 'b', 'c'])).resolves.toEqual({

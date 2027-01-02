@@ -35,6 +35,8 @@ export interface SmtpResult {
   retriggeredAt?: string;
   /** When this send left for our mail server. Stored since v1.30. */
   sentAt?: string;
+  /** Set when the server did not take the mail but may later. Not set for its limit of mails. */
+  temporary?: boolean;
 
   // Appended in component logic
   _isPendingPlaceholder?: boolean;

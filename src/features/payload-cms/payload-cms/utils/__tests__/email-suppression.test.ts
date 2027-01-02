@@ -692,7 +692,7 @@ describe('refusals because the mail server limit is reached', () => {
       true,
     );
 
-    expect(result).toMatchObject({ success: false, rateLimited: true, queued: true });
+    expect(result).toMatchObject({ success: false, serverUnavailable: true, queued: true });
     expect(mails[0]?.['deliveryStatus']).toBe('queued');
     // the refusal stays visible on the mail
     expect(JSON.stringify(mails[0]?.['smtpResults'])).toContain('limit on the number');
@@ -707,7 +707,7 @@ describe('refusals because the mail server limit is reached', () => {
       subject: 'Bestätigung',
     });
 
-    expect(result).toMatchObject({ success: false, rateLimited: true });
+    expect(result).toMatchObject({ success: false, serverUnavailable: true });
     expect(mails[0]?.['deliveryStatus']).toBe('error');
   });
 
@@ -765,7 +765,111 @@ describe('refusals because the mail server limit is reached', () => {
       true,
     );
 
-    expect(result.rateLimited).toBeUndefined();
+    expect(result.serverUnavailable).toBeUndefined();
     expect(mails[0]?.['deliveryStatus']).toBe('error');
+  });
+});
+
+const unreachableError = (): Error =>
+  Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:587'), {
+    code: 'ESOCKET',
+    syscall: 'connect',
+  });
+const hoursAgo = (hours: number): string =>
+  new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+
+const sendQueued = async (
+  error: Error,
+  smtpResults: unknown[] = [],
+): Promise<{ result: unknown; mail: Record<string, unknown> | undefined }> => {
+  const { payload, mails, sendEmail } = world();
+  sendEmail.mockRejectedValueOnce(error);
+  mails.push({
+    id: 'queued-1',
+    to: 'eltern@example.com',
+    subject: 'Rechnung',
+    deliveryStatus: 'pending',
+    smtpResults,
+  });
+  const result = await sendTrackedEmail(
+    payload,
+    { to: 'eltern@example.com', subject: 'Rechnung' },
+    undefined,
+    undefined,
+    'queued-1',
+    true,
+  );
+  return { result, mail: mails[0] };
+};
+
+describe('a mail server that does not take the mail for now', () => {
+  it('keeps the mail in the queue while the server cannot be reached', async () => {
+    const { result, mail } = await sendQueued(unreachableError());
+
+    expect(result).toMatchObject({ success: false, serverUnavailable: true, queued: true });
+    expect(mail?.['deliveryStatus']).toBe('queued');
+  });
+
+  it('keeps a mail in the queue the server put off, without calling the server unavailable', async () => {
+    const greylisted = Object.assign(new Error('450 4.2.0 Greylisted'), {
+      code: 'EENVELOPE',
+      command: 'RCPT TO',
+      responseCode: 450,
+    });
+
+    const { result, mail } = await sendQueued(greylisted);
+
+    expect(result).toMatchObject({ queued: true });
+    expect(result).not.toHaveProperty('serverUnavailable');
+    expect(mail?.['deliveryStatus']).toBe('queued');
+  });
+
+  it('fails a mail whose connection broke, as the server may have taken it', async () => {
+    const dropped = Object.assign(new Error('Connection closed unexpectedly'), {
+      code: 'ECONNECTION',
+      command: 'CONN',
+    });
+
+    const { result, mail } = await sendQueued(dropped);
+
+    expect(result).not.toHaveProperty('queued');
+    expect(mail?.['deliveryStatus']).toBe('error');
+  });
+
+  it('fails a mail to a wrong address at once', async () => {
+    const unknown = Object.assign(new Error('550 5.1.1 User unknown'), {
+      code: 'EENVELOPE',
+      command: 'RCPT TO',
+      responseCode: 550,
+    });
+
+    const { mail } = await sendQueued(unknown);
+
+    expect(mail?.['deliveryStatus']).toBe('error');
+  });
+
+  it('gives a mail up that could not be sent for a day', async () => {
+    const attempts = [25, 12, 1].map((hours) => ({
+      success: false,
+      temporary: true,
+      sentAt: hoursAgo(hours),
+    }));
+
+    const afterADay = await sendQueued(unreachableError(), attempts);
+    const before = await sendQueued(unreachableError(), attempts.slice(1));
+
+    expect(afterADay.mail?.['deliveryStatus']).toBe('error');
+    expect(before.mail?.['deliveryStatus']).toBe('queued');
+  });
+
+  it('starts the day again when a person resends the mail', async () => {
+    const attempts = [
+      { success: false, temporary: true, sentAt: hoursAgo(30) },
+      { success: false, temporary: true, retriggeredAt: hoursAgo(2) },
+    ];
+
+    const { mail } = await sendQueued(unreachableError(), attempts);
+
+    expect(mail?.['deliveryStatus']).toBe('queued');
   });
 });

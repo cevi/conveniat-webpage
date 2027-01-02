@@ -147,6 +147,27 @@ describe('resending an outgoing email from its row', () => {
     expect(mockHoldQueue).toHaveBeenCalledTimes(1);
   });
 
+  it('queues a mail while the server cannot be reached', async () => {
+    const unreachable = Object.assign(new Error('connect ECONNREFUSED'), { syscall: 'connect' });
+
+    const { body } = await resend({}, jest.fn().mockRejectedValue(unreachable));
+
+    expect(body).toMatchObject({ success: false, queued: true });
+    expect(mockHoldQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not hold the queue when the server put off only this mail', async () => {
+    const greylisted = Object.assign(new Error('450 Greylisted'), {
+      command: 'RCPT TO',
+      responseCode: 450,
+    });
+
+    const { body } = await resend({}, jest.fn().mockRejectedValue(greylisted));
+
+    expect(body).toMatchObject({ success: false, queued: true });
+    expect(mockHoldQueue).not.toHaveBeenCalled();
+  });
+
   it('fails the mail of a bill that must not wait, such as a paid one', async () => {
     mockLoadQueuedAttachments.mockResolvedValue([
       { filename: 'rechnung.pdf', content: Buffer.from('') },

@@ -43,9 +43,9 @@ const budgetText = (sent: number, limit: number, locale: Locale): string =>
 
 const heldText = (until: string, locale: Locale): string =>
   ({
-    de: `Warteschlange pausiert bis ${until}: Der Mailserver hat sein Limit erreicht.`,
-    en: `Queue paused until ${until}: the mail server reached its limit.`,
-    fr: `File d'attente en pause jusqu'à ${until} : le serveur de messagerie a atteint sa limite.`,
+    de: `Warteschlange pausiert bis ${until}: Der Mailserver nimmt gerade keine Mails an.`,
+    en: `Queue paused until ${until}: the mail server takes no mail right now.`,
+    fr: `File d'attente en pause jusqu'à ${until} : le serveur de messagerie n'accepte pas d'e-mails pour le moment.`,
   })[locale];
 
 /** The state of the outgoing queue, or nothing when Redis cannot tell: the counts still show. */

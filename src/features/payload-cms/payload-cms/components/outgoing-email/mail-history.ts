@@ -8,10 +8,12 @@ import { isRateLimitRejection } from '@/features/payload-cms/payload-cms/utils/r
  * What became of one handover to our mail server.
  *
  * `rateLimited` is the server refusing because its hourly limit for the whole domain was
- * reached: nothing is wrong with the mail and the queue tries again. `withheld` is a recipient
+ * reached: nothing is wrong with the mail and the queue tries again. `postponed` is a server that
+ * could not be reached or put the mail off, which the queue tries again for a day. `withheld` is a recipient
  * on the list of suppressed addresses, `discarded` a queued mail that was no longer wanted.
  */
-export type AttemptOutcome = 'accepted' | 'rateLimited' | 'refused' | 'withheld' | 'discarded';
+export type AttemptOutcome =
+  'accepted' | 'rateLimited' | 'postponed' | 'refused' | 'withheld' | 'discarded';
 
 export type HistoryEntry =
   | { kind: 'created'; at: string }
@@ -52,6 +54,7 @@ const outcomeOf = (row: SmtpResult): AttemptOutcome => {
   const error = typeof row.error === 'string' ? row.error : '';
   if (SUPPRESSED.test(error)) return 'withheld';
   if (NOT_SENT.test(error)) return 'discarded';
+  if (row.temporary === true) return 'postponed';
   return isRateLimitRejection(error) ? 'rateLimited' : 'refused';
 };
 
