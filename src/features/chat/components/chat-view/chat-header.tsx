@@ -18,6 +18,7 @@ import { ChatCapability, ChatStatus, ChatType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
 import { i18nConfig } from '@/types/types';
+import { languageNameOf, otherLanguageOf } from '@/utils/account-language';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowLeft, Lock } from 'lucide-react';
 import Link from 'next/link';
@@ -176,7 +177,7 @@ interface ChatHeaderBarProperties {
   chat: HeaderChat;
   /** The way back to the chats, on a phone. */
   back: React.ReactNode;
-  /** The line under the name: who is online, or the members. */
+  /** The line under the name: who is online and their language, or the members. */
   subtitle?: React.ReactNode;
   /** Keeps room for the member line while the members load. */
   hasMemberLine: boolean;
@@ -276,11 +277,19 @@ export const ChatHeader: React.FC = () => {
   if (chatDetails !== undefined && isOneToOne) {
     // Only a partner who is online is shown, as a label saying "Offline" read as if it were
     // about the user, and while the user is offline the presence it would show is stale.
-    const isPartnerOnline = isOnline && partnerOf(chatDetails, user)?.isOnline === true;
-    subtitle = isPartnerOnline && (
-      <span className="text-conveniat-green flex items-center gap-1.5 font-semibold">
-        <span className="bg-conveniat-green h-1.5 w-1.5 rounded-full" aria-hidden="true" />
-        {onlineText[locale]}
+    const partner = partnerOf(chatDetails, user);
+    const isPartnerOnline = isOnline && partner?.isOnline === true;
+    const language = otherLanguageOf(partner?.language, locale);
+    subtitle = (isPartnerOnline || language !== undefined) && (
+      <span className="flex items-center gap-1.5">
+        {isPartnerOnline && (
+          <span className="text-conveniat-green flex items-center gap-1.5 font-semibold">
+            <span className="bg-conveniat-green h-1.5 w-1.5 rounded-full" aria-hidden="true" />
+            {onlineText[locale]}
+          </span>
+        )}
+        {isPartnerOnline && language !== undefined && <span aria-hidden="true">·</span>}
+        {language !== undefined && <span>{languageNameOf(language, locale)}</span>}
       </span>
     );
   } else if (chatDetails !== undefined && hasMemberLine) {

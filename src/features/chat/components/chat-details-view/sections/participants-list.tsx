@@ -4,6 +4,7 @@ import { PersonAvatar } from '@/components/ui/person-avatar';
 import { SectionLabel } from '@/components/ui/section-label';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { languageNameOf, otherLanguageOf } from '@/utils/account-language';
 import { cn } from '@/utils/tailwindcss-override';
 import { MoreHorizontal, UserPlus } from 'lucide-react';
 import type React from 'react';
@@ -18,6 +19,8 @@ export interface DetailsParticipant {
   /** e.g. "Cevi Uster · Quartier 2", empty for someone at no Hof */
   hofLine?: string;
   pictureUrl?: string | undefined;
+  /** the language of their account; missing when not known, and in caches from before */
+  language?: Locale | undefined;
 }
 
 interface ParticipantsListProperties {
@@ -97,7 +100,13 @@ const ParticipantBody: React.FC<{
 }> = ({ participant, isYou, locale }) => {
   const { primary, secondary } = splitDisplayName(participant.name);
   const permission = permissionText[participant.chatPermission]?.[locale];
-  const subtitle = [participant.description, participant.funktionLine, participant.hofLine]
+  const language = isYou ? undefined : otherLanguageOf(participant.language, locale);
+  const subtitle = [
+    participant.description,
+    participant.funktionLine,
+    participant.hofLine,
+    language === undefined ? undefined : languageNameOf(language, locale),
+  ]
     .filter((line): line is string => typeof line === 'string' && line !== '')
     .join(' · ');
   return (
@@ -135,7 +144,7 @@ const ParticipantBody: React.FC<{
 
 /**
  * The people of a chat in one card: the row to add someone for those who may, then everyone
- * with their Ceviname, function and Hof, and a "⋯" with what can be done about them.
+ * with their Ceviname, function, Hof and a language other than the reader's, and a "⋯" with what can be done about them.
  */
 export const ParticipantsList: React.FC<ParticipantsListProperties> = ({
   participants,

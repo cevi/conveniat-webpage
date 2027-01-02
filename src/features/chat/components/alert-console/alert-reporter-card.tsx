@@ -3,10 +3,11 @@ import { IconTile } from '@/components/ui/icon-tile';
 import { AlertHofRow } from '@/features/chat/components/alert-console/alert-hof-row';
 import { useAlertReporter } from '@/features/chat/hooks/use-alert-reporter';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { languageNameOf } from '@/utils/account-language';
 import { formatInternationalPhoneNumber } from '@/utils/international-phone-number';
 import { cn } from '@/utils/tailwindcss-override';
 import type { LucideIcon } from 'lucide-react';
-import { BriefcaseBusiness, Phone, Smartphone, Tent } from 'lucide-react';
+import { BriefcaseBusiness, Languages, Phone, Smartphone, Tent } from 'lucide-react';
 import type React from 'react';
 
 const raisedByText: StaticTranslationString = {
@@ -36,6 +37,8 @@ const noHofText: StaticTranslationString = {
   fr: 'Attribué·e à aucun Hof',
 };
 
+const languageLabel: StaticTranslationString = { de: 'Sprache', en: 'Language', fr: 'Langue' };
+
 const phoneLabel: StaticTranslationString = { de: 'Handy', en: 'Mobile', fr: 'Portable' };
 const noPhoneText: StaticTranslationString = {
   de: 'Keine Handynummer hinterlegt',
@@ -48,7 +51,7 @@ const phoneHiddenText: StaticTranslationString = {
   fr: 'Seule l’Einsatzzentrale voit le numéro de portable',
 };
 
-const Fact: React.FC<{ icon: LucideIcon; label: string; value: string; emptyText: string }> = ({
+const Fact: React.FC<{ icon: LucideIcon; label: string; value: string; emptyText?: string }> = ({
   icon,
   label,
   value,
@@ -84,7 +87,7 @@ export const AlertReporterCard: React.FC<AlertReporterProperties & { canAddMembe
   const reporter = useAlertReporter(chatId);
   if (!reporter) return <></>;
 
-  const { name, hof, funktion, phoneNumber } = reporter;
+  const { name, hof, funktion, language, phoneNumber } = reporter;
   // missing in the answer of a server that is not updated yet, which has the Hof as one line alone
   const hoefe = (reporter.hoefe as typeof reporter.hoefe | undefined) ?? [];
   let phoneText = phoneHiddenText[locale];
@@ -96,6 +99,13 @@ export const AlertReporterCard: React.FC<AlertReporterProperties & { canAddMembe
       <h3 className="font-heading text-heading mb-1 text-[15px] font-bold wrap-anywhere">
         {raisedByText[locale].replace('{name}', () => name)}
       </h3>
+      {language !== undefined && (
+        <Fact
+          icon={Languages}
+          label={languageLabel[locale]}
+          value={languageNameOf(language, locale)}
+        />
+      )}
       <Fact
         icon={BriefcaseBusiness}
         label={funktionLabel[locale]}

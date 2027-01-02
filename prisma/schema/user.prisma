@@ -28,7 +28,7 @@ model User {
 
   /// the language the user last chose for the app, on any device, or the one their app was in when
   /// none was stored yet. Pushes are written in it; null is not known and falls back to German.
-  /// It says nothing about what the person speaks. Postgres only, Payload never sees it
+  /// Chats, the contact list and the alerts show it to others. Postgres only, Payload never sees it
   locale String? @map("reminderLocale")
 
   /// which pushes the user wants, one switch each in Einstellungen, see `src/lib/push-switches.ts`.

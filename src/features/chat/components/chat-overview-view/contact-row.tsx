@@ -6,7 +6,10 @@ import type { Contact } from '@/features/chat/api/queries/list-contacts';
 import { PersonName } from '@/features/chat/components/ui/person-name';
 import { describeContact } from '@/features/chat/utils/contact-search';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
+import { useCurrentLocale } from '@/hooks/use-current-locale';
 import type { Locale, StaticTranslationString } from '@/types/types';
+import { i18nConfig } from '@/types/types';
+import { languageNameOf, otherLanguageOf } from '@/utils/account-language';
 import { getContactDisplayName, getContactShortName } from '@/utils/format-user-name';
 import { cn } from '@/utils/tailwindcss-override';
 import { ArrowLeft, Check, X } from 'lucide-react';
@@ -19,10 +22,13 @@ export const contactListName = (contact: Contact): string =>
 
 /**
  * What a contact row shows: the avatar, the Ceviname in bold with the real name beside it,
- * and one line of functions, Höfe and description under it.
+ * and one line of functions, Höfe and description under it. A chip at the end names the language
+ * of somebody whose language is not the reader's.
  */
 export const ContactRowContent: React.FC<{ contact: Contact }> = ({ contact }) => {
+  const locale = useCurrentLocale(i18nConfig) as Locale;
   const description = describeContact(contact);
+  const language = otherLanguageOf(contact.language, locale);
   return (
     <>
       <PersonAvatar
@@ -37,6 +43,12 @@ export const ContactRowContent: React.FC<{ contact: Contact }> = ({ contact }) =
           <span className="mt-0.5 block truncate text-[13px] text-green-700">{description}</span>
         )}
       </span>
+      {language !== undefined && (
+        <span className="bg-chip shrink-0 rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-bold text-green-900">
+          <span aria-hidden="true">{language.toUpperCase()}</span>
+          <span className="sr-only">{languageNameOf(language, locale)}</span>
+        </span>
+      )}
     </>
   );
 };
