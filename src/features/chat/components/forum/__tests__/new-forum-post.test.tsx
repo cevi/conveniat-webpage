@@ -24,10 +24,10 @@ jest.mock('@/components/footer/hide-footer-context', () => ({
 }));
 // the composer as far as this page is concerned: it can be written in and sent
 jest.mock('@/features/chat/components/forum/forum-composer', () => ({
-  ForumComposer: ({ onSent }: { onSent: () => void }): React.ReactNode => (
+  ForumComposer: ({ onStartOver }: { onStartOver: () => void }): React.ReactNode => (
     <>
       <input aria-label="Neuer Beitrag" />
-      <button type="button" onClick={onSent}>
+      <button type="button" onClick={onStartOver}>
         Veröffentlichen
       </button>
     </>
@@ -108,7 +108,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  sessionStorage.clear();
+  localStorage.clear();
   postsHere = [];
   isOnline = true;
   pathname = '/app/forum/new';
@@ -236,6 +236,36 @@ describe('the form for a problem', () => {
     cleanup();
     openPage('report=1&lng=8.4&lat=46.6&annotation=duschen&label=Duschen');
     expect(problemField()).toHaveValue('');
+  });
+
+  it('brings a report back after a reload, until it is discarded', () => {
+    openPage(atToilet);
+    write('Das Papier ist leer');
+    cleanup();
+    openPage(atToilet);
+    expect(problemField()).toHaveValue('Das Papier ist leer');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Entwurf verwerfen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Entwurf verwerfen' }));
+    expect(problemField()).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Entwurf verwerfen' })).toBeNull();
+
+    cleanup();
+    openPage(atToilet);
+    expect(problemField()).toHaveValue('');
+  });
+
+  it('keeps the report of one place while another one is written and sent', async () => {
+    openPage(atToilet);
+    write('Das Papier ist leer');
+    cleanup();
+    openPage('report=1&lng=8.4&lat=46.6&annotation=duschen&label=Duschen');
+    write('Kein warmes Wasser');
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(problemField()).toHaveValue(''));
+    cleanup();
+    openPage(atToilet);
+    expect(problemField()).toHaveValue('Das Papier ist leer');
   });
 
   it('keeps what was written when sending fails', async () => {
