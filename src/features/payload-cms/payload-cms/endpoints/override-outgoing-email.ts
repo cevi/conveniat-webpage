@@ -1,4 +1,5 @@
 import { hasAccessToThis, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { appendSubmissionResults } from '@/features/payload-cms/payload-cms/utils/append-submission-results';
 import { releaseQueuedAttachments } from '@/features/payload-cms/payload-cms/utils/email-outbox';
 import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import type { PayloadHandler } from 'payload';
@@ -120,21 +121,7 @@ export const overrideOutgoingEmailStatusHandler: PayloadHandler = async (request
 
     if (typeof formSubmissionId === 'string' && formSubmissionId.length > 0) {
       try {
-        const submission = (await payload.findByID({
-          collection: 'form-submissions',
-          id: formSubmissionId,
-        })) as { smtpResults?: unknown[] };
-
-        const subResults = Array.isArray(submission.smtpResults) ? [...submission.smtpResults] : [];
-        subResults.push(manualResult, manualDsnResult);
-
-        await payload.update({
-          collection: 'form-submissions',
-          id: formSubmissionId,
-          data: {
-            smtpResults: subResults,
-          },
-        });
+        await appendSubmissionResults(payload, formSubmissionId, [manualResult, manualDsnResult]);
       } catch (error) {
         payload.logger.error({
           'outgoing_email.id': id,

@@ -262,6 +262,57 @@ describe('server-shutdown', () => {
       expect(exit).toHaveBeenCalledWith(143);
     });
 
+    it('waits for work a request starts while the shutdown waits for that request', async () => {
+      let answer: (() => void) | undefined;
+      let finishWork: (() => void) | undefined;
+      let signalRequestStarted: (() => void) | undefined;
+      const requestStarted = new Promise<void>((resolve): void => {
+        signalRequestStarted = resolve;
+      });
+      const server = http.createServer((_request, response) => {
+        answer = (): void => {
+          trackBackgroundWork(
+            new Promise<void>((resolve): void => {
+              finishWork = resolve;
+            }),
+          );
+          response.end();
+        };
+        signalRequestStarted?.();
+      });
+      await new Promise<void>((resolve): void => {
+        server.listen(0, '127.0.0.1', () => resolve());
+      });
+      const port = (server.address() as AddressInfo).port;
+      // eslint-disable-next-line n/no-process-env
+      process.env['PORT'] = String(port);
+      const closed = new Promise<void>((resolve): void => {
+        server.once('close', () => resolve());
+      });
+      const answered = new Promise<void>((resolve): void => {
+        http.get({ port, host: '127.0.0.1', agent: false }, (response) => {
+          response.resume();
+          response.on('close', () => resolve());
+        });
+      });
+      await requestStarted;
+
+      const exit = captureExit();
+      const flushTelemetry = jest.fn((): Promise<void> => Promise.resolve());
+      mockDrain.mockImplementation((): Promise<void> => Promise.resolve());
+      const shutdown = handleShutdown({ flushTelemetry });
+      await settle();
+
+      answer?.();
+      await Promise.all([answered, closed]);
+      await settle();
+      expect(exit).not.toHaveBeenCalled();
+
+      finishWork?.();
+      await shutdown;
+      expect(exit).toHaveBeenCalledWith(143);
+    });
+
     it('flushes and exits at the deadline when a request never finishes', async () => {
       // A large download on a slow phone outlasts the grace period of the container.
       let signalRequestStarted: (() => void) | undefined;

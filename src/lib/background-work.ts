@@ -24,7 +24,11 @@ const registry = (): Set<Promise<void>> => {
 export const trackBackgroundWork = (work: Promise<void>): void => {
   const running = registry();
   running.add(work);
-  void work.finally(() => running.delete(work));
+  const forget = (): void => {
+    running.delete(work);
+  };
+  // `finally` would pass a rejection on to a promise nobody handles, which ends the process
+  void work.then(forget, forget);
 };
 
 /** Resolves once no registered work is running, including what was registered meanwhile. */

@@ -1,6 +1,7 @@
 import { hasAccessToThis, Roles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import {
   createFormEmailRecord,
+  isFormEmailUnderway,
   loadQueuedAttachments,
   readQueuedHeaders,
   sendFormEmail,
@@ -20,12 +21,18 @@ interface ResendRequestBody {
 /**
  * Sends a mail of a submission again, as a new row, with the sender, copies, reply address and
  * attachments stored with it. The attachments of a mail that was delivered are no longer stored.
+ *
+ * A mail that still waits in the queue is sent from its own row, as the queue would send the
+ * first one besides the new one. One that is being sent already is refused.
  */
 const resendFormEmail = async (
   payload: Payload,
   outgoingEmail: OutgoingEmail,
   formSubmissionId: string,
 ): Promise<TrackedEmailResult> => {
+  if (isFormEmailUnderway(outgoingEmail)) {
+    return { success: false, outgoingEmailId: outgoingEmail.id, error: 'The mail is being sent.' };
+  }
   const attachments = await loadQueuedAttachments(outgoingEmail);
   const email = {
     ...readQueuedHeaders(outgoingEmail.queuedHeaders),
@@ -36,7 +43,10 @@ const resendFormEmail = async (
       : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
   } as SendEmailOptions;
-  const rowId = await createFormEmailRecord(payload, email, formSubmissionId);
+  const rowId =
+    outgoingEmail.deliveryStatus === 'queued'
+      ? outgoingEmail.id
+      : await createFormEmailRecord(payload, email, formSubmissionId);
   return sendFormEmail(payload, email, formSubmissionId, rowId);
 };
 

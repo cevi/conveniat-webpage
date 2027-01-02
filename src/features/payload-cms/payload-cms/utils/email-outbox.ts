@@ -401,6 +401,14 @@ export const claimQueuedEmail = async (payload: Payload, id: string): Promise<bo
   moveIfStill(payload, id, [{ deliveryStatus: { equals: 'queued' } }], 'pending');
 
 /**
+ * Takes a mail to send it again by hand, and says whether that may happen: not while the queue,
+ * its form or another person is sending it. One that stays `pending` was cut off, and only a
+ * person who sets its status by hand can tell that it did not arrive.
+ */
+export const claimEmailForResend = async (payload: Payload, id: string): Promise<boolean> =>
+  moveIfStill(payload, id, [{ deliveryStatus: { not_equals: 'pending' } }], 'pending');
+
+/**
  * Writes the `outgoing-emails` row of a form mail before it is sent, as `queued`.
  *
  * The form answers before its mails have left, so the row carries everything the mail needs
@@ -575,6 +583,13 @@ const ABANDONED_AFTER_MS = 30 * 60 * 1000;
 /** A confirmation a day late still helps; one from last week only confuses. */
 const ABANDONED_UNTIL_MS = 24 * 60 * 60 * 1000;
 
+/** Whether a form mail is on its way, or will be taken back into the queue as cut off. */
+export const isFormEmailUnderway = (
+  email: Pick<OutgoingEmail, 'deliveryStatus' | 'updatedAt'>,
+): boolean =>
+  email.deliveryStatus === 'pending' &&
+  Date.parse(email.updatedAt) > Date.now() - ABANDONED_UNTIL_MS;
+
 /**
  * Puts form mails whose send was cut off back into the queue.
  *
@@ -732,7 +747,7 @@ export const drainEmailOutbox = async (
         break;
       }
 
-      // Somebody resent it since this run read the queue.
+      // Its form or a person has sent it since this run read the queue.
       if (!(await claimQueuedEmail(payload, email.id))) continue;
 
       let delivered = false;

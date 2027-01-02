@@ -1,4 +1,5 @@
 import { environmentVariables } from '@/config/environment-variables';
+import { appendSubmissionResults } from '@/features/payload-cms/payload-cms/utils/append-submission-results';
 import { composeEmailBody } from '@/features/payload-cms/payload-cms/utils/email-body';
 import {
   recipientAddresses,
@@ -260,21 +261,7 @@ export const sendTrackedEmail = async (
   // 5. If this is linked to a form submission, update its SMTP results as well
   if (typeof formSubmissionId === 'string' && formSubmissionId.length > 0) {
     try {
-      const submission = (await payload.findByID({
-        collection: 'form-submissions',
-        id: formSubmissionId,
-      })) as { smtpResults?: unknown[] };
-
-      const subResults = Array.isArray(submission.smtpResults) ? [...submission.smtpResults] : [];
-      subResults.push(...newResults);
-
-      await payload.update({
-        collection: 'form-submissions',
-        id: formSubmissionId,
-        data: {
-          smtpResults: subResults,
-        },
-      });
+      await appendSubmissionResults(payload, formSubmissionId, newResults);
     } catch (error) {
       payload.logger.error({
         ...logFields(),

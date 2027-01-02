@@ -78,6 +78,7 @@ const world = (): World => {
     }),
     create,
     update,
+    db: { updateOne: update },
     sendEmail,
     find: jest.fn().mockResolvedValue({ docs: [], totalDocs: 0 }),
     findGlobal: jest.fn().mockResolvedValue({}),

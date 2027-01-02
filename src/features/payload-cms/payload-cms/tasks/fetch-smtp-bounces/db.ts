@@ -1,4 +1,5 @@
 import type { RecipientBounce } from '@/features/payload-cms/payload-cms/tasks/fetch-smtp-bounces/email-parser';
+import { appendSubmissionResults } from '@/features/payload-cms/payload-cms/utils/append-submission-results';
 import { applyDeliveryReport } from '@/features/payload-cms/payload-cms/utils/email-suppression';
 import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import type { OutgoingEmail } from '@/features/payload-cms/payload-types';
@@ -223,14 +224,7 @@ export const updateTrackingRecords = async (
       return false;
     }
 
-    const subResults = Array.isArray(submission.smtpResults) ? [...submission.smtpResults] : [];
-    subResults.push(newResult);
-
-    await payload.update({
-      collection: 'form-submissions',
-      id: envelopeId,
-      data: { smtpResults: subResults },
-    });
+    await appendSubmissionResults(payload, envelopeId, [newResult]);
     return true;
   } else {
     const results = Array.isArray(outgoingEmail.smtpResults) ? [...outgoingEmail.smtpResults] : [];
@@ -299,19 +293,7 @@ export const updateTrackingRecords = async (
 
     if (typeof formSubmissionId === 'string' && formSubmissionId.length > 0) {
       try {
-        const submission = (await payload.findByID({
-          collection: 'form-submissions',
-          id: formSubmissionId,
-        })) as { smtpResults?: unknown[] };
-
-        const subResults = Array.isArray(submission.smtpResults) ? [...submission.smtpResults] : [];
-        subResults.push(newResult);
-
-        await payload.update({
-          collection: 'form-submissions',
-          id: formSubmissionId,
-          data: { smtpResults: subResults },
-        });
+        await appendSubmissionResults(payload, formSubmissionId, [newResult]);
       } catch (error: unknown) {
         payload.logger.error({
           'outgoing_email.id': envelopeId,

@@ -9,12 +9,14 @@ const databaseDown = (): Error => Object.assign(new Error('connection timed out'
 interface FakePayload {
   findByID: jest.Mock;
   update: jest.Mock;
+  db: { updateOne: jest.Mock };
   logger: { debug: jest.Mock; warn: jest.Mock; error: jest.Mock };
 }
 
 const fakePayload = (): FakePayload => ({
   findByID: jest.fn(),
   update: jest.fn().mockResolvedValue({}),
+  db: { updateOne: jest.fn().mockResolvedValue({}) },
   logger: { debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
 });
 
@@ -79,7 +81,7 @@ describe('updateTrackingRecords', () => {
       .mockResolvedValueOnce({ smtpResults: [sent] });
 
     await expect(applyBounce(payload)).resolves.toBe(true);
-    expect(payload.update).toHaveBeenCalledWith(
+    expect(payload.db.updateOne).toHaveBeenCalledWith(
       expect.objectContaining({ collection: 'form-submissions' }),
     );
   });

@@ -608,16 +608,28 @@ describe('deliverFormEmails', () => {
     expect(mockSendTrackedEmail).toHaveBeenCalledTimes(2);
   });
 
-  it('sends each mail once when the queue runs at the same time', async () => {
-    const { payload } = payloadDouble();
+  it('sends each mail once when the queue takes the second while the first is sent', async () => {
+    const { payload, rows } = payloadDouble();
+    let finishSend: (() => void) | undefined;
+    mockSendTrackedEmail.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSend = (): void => resolve({ success: true, outgoingEmailId: 'mail-1' });
+        }),
+    );
 
     await deliverFormEmails(payload, mails, 'submission-1');
-    await Promise.all([drainEmailOutbox(payload, 50), backgroundWorkDone()]);
+    await new Promise((resolve) => setImmediate(resolve));
+    const summary = await drainEmailOutbox(payload, 50);
+    expect(summary).toMatchObject({ sent: 1 });
+    expect(rows.map((row) => row['deliveryStatus'])).toEqual(['pending', 'pending']);
 
+    finishSend?.();
+    await backgroundWorkDone();
     const sentTo = (mockSendTrackedEmail.mock.calls as [unknown, { to: string }][]).map(
       ([, email]) => email.to,
     );
-    expect(sentTo.toSorted()).toEqual(['a@example.com', 'b@example.com']);
+    expect(sentTo).toEqual(['a@example.com', 'b@example.com']);
   });
 
   it('still sends a mail that could not be stored, and the ones after a failed send', async () => {
