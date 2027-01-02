@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.89.0](https://github.com/cevi/conveniat-webpage/compare/v1.88.1...v1.89.0) (2027-01-02)
+
+
+### Features
+
+* **app:** Chats, Forum and Materialdepot ask guests to log in on their own page ([06e9497](https://github.com/cevi/conveniat-webpage/commit/06e949707d02f7ba77c19317a166f6769858e6c0)), refs [#3480](https://github.com/cevi/conveniat-webpage/issues/3480)
+* **app:** the menu has a login for guests ([0d34def](https://github.com/cevi/conveniat-webpage/commit/0d34def188f0275652e2c889ec62332f166ef1f7)), refs [#3480](https://github.com/cevi/conveniat-webpage/issues/3480)
+* **concepts:** switch between two versions of a concept ([e4e6af7](https://github.com/cevi/conveniat-webpage/commit/e4e6af7d0359dcc8e1c37726775860cc72765b11))
+
+
+### Bug Fixes
+
+* **app:** the offline download asks again when a request fails ([cdf9efe](https://github.com/cevi/conveniat-webpage/commit/cdf9efe8f6f5a84508040eefbebd467508e35057))
+* **concepts:** a page that has variants can not become one ([ee58d58](https://github.com/cevi/conveniat-webpage/commit/ee58d5826531a17c1524794882658a520ed5cfc3))
+* **forum:** a reported comment leaves "Zu tun" when its author deletes it ([f803eec](https://github.com/cevi/conveniat-webpage/commit/f803eecb2ed4663c0a12065822003a18b89c81a7))
+
+
+### Performance
+
+* **app:** phones no longer download the admin panel for offline use ([e624cd6](https://github.com/cevi/conveniat-webpage/commit/e624cd603fd96a6ee748f61ed33d1522611bfb81))
+
 ## [1.88.1](https://github.com/cevi/conveniat-webpage/compare/v1.88.0...v1.88.1) (2027-01-02)
 
 
