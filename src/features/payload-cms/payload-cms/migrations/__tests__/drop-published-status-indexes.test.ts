@@ -13,9 +13,11 @@ const indexesLeft = async (
     }),
     collection: (name: string): object => ({
       indexes: (): Promise<object[]> =>
-        Promise.resolve(
-          Object.entries(stored[name] ?? {}).map(([index, key]) => ({ name: index, key })),
-        ),
+        name.startsWith('system.')
+          ? Promise.reject(new Error(`not authorized to execute listIndexes on ${name}`))
+          : Promise.resolve(
+              Object.entries(stored[name] ?? {}).map(([index, key]) => ({ name: index, key })),
+            ),
       dropIndex: (index: string): Promise<void> => {
         Reflect.deleteProperty(stored[name] ?? {}, index);
         return Promise.resolve();
@@ -56,5 +58,14 @@ describe('drop the indexes on the published status', () => {
         'generic-pages': { _status_1: { _status: 1 }, 'seo.urlSlug.de_1': { 'seo.urlSlug.de': 1 } },
       }),
     ).toEqual({ 'generic-pages': ['_status_1', 'seo.urlSlug.de_1'] });
+  });
+
+  it('leaves out the collections of MongoDB itself, which the app may not read', async () => {
+    expect(
+      await indexesLeft({
+        'system.profile': {},
+        'helper-jobs': { status: { '_localized_status.de.published': 1 } },
+      }),
+    ).toEqual({ 'system.profile': [], 'helper-jobs': [] });
   });
 });
