@@ -9,6 +9,7 @@ import type { SheetSnap } from '@/components/ui/peek-sheet';
 import {
   AlertActionBar,
   AlertMoreActions,
+  ReopenAlertButton,
 } from '@/features/chat/components/alert-console/alert-actions';
 import { AlertConnectionWarning } from '@/features/chat/components/alert-console/alert-connection-warning';
 import {
@@ -361,6 +362,7 @@ const AlertConsoleContent: React.FC<{
                       onSendMessage={sendMessage}
                       sending={sending}
                       locked={isClosed}
+                      reopenAction={<ReopenAlertButton {...actionProperties} />}
                       locale={locale}
                     />
                   ) : (

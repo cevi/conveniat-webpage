@@ -4,21 +4,19 @@ import {
   assertWriteAbilities,
 } from '@/features/chat/api/checks/assert-can-write-in-chat';
 import { isTopicAdminPermission } from '@/features/chat/api/utils/topic-admins';
-import { chatMessageContentSchema } from '@/features/chat/limits';
 import { quotedSnippetOf } from '@/features/chat/utils/quoted-snippet';
 import { Ability } from '@/lib/ability';
 import { CapabilityAction, CapabilitySubject } from '@/lib/capabilities/types';
 import { isHelpChatType } from '@/lib/chat-action-permissions';
-import {
-  chatImageDetailsSchema,
-  imageSentText,
-  isImageKeyOfChat,
-  readChatImageDetails,
-} from '@/lib/chat-images';
-import { LARGE_CHAT_THRESHOLD } from '@/lib/chat-shared';
+import { chatImageDetailsSchema, imageSentText, readChatImageDetails } from '@/lib/chat-images';
+import { chatMessageContentSchema } from '@/lib/chat-message-limits';
 import { type ChatRealtimeEvent, chatPubSub } from '@/lib/db/chat-pubsub';
 import poolPrisma from '@/lib/db/prisma';
-import { unhideMembershipsOnNewMessage } from '@/lib/db/unhide-chat-memberships';
+import {
+  type ChatMessageContent,
+  findReplayedChatMessage,
+  storeChatMessage,
+} from '@/lib/db/store-chat-message';
 import { ChatType, MessageEventType, MessageType, PushNotificationKind } from '@/lib/prisma/enums';
 import { sendNotification } from '@/lib/push/send-notification';
 import { invariantError } from '@/trpc/error-formatter';
@@ -27,7 +25,6 @@ import { databaseTransactionWrapper } from '@/trpc/middleware/database-transacti
 import { rateLimit } from '@/trpc/middleware/rate-limit';
 import { profilePictureUrlOrUndefined } from '@/utils/profile-picture-url';
 import { createLogger } from '@/utils/server-logger';
-import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 const logger = createLogger('chat:mutations');
@@ -201,15 +198,6 @@ export const createMessage = trpcBaseProcedure
         // the phone's chat details said images were allowed, or an outbox replays an older send
         throw chatError('FORBIDDEN', 'imagesDisabled');
       }
-
-      // Only an upload into this very chat, see `getUploadUrl`. Any other URL would be loaded
-      // by every member's phone, which is all a tracking pixel needs.
-      if (!isImageKeyOfChat(validatedMessage.content, validatedMessage.chatId)) {
-        throw invariantError(
-          'BAD_REQUEST',
-          'An image message must name an image uploaded to this chat.',
-        );
-      }
     }
 
     // 2. Validate that the user is part of the chat and has permission to send messages.
@@ -248,37 +236,13 @@ export const createMessage = trpcBaseProcedure
         : undefined;
 
     if (clientMessageId !== undefined) {
-      // Serialise concurrent sends of the same id (two tabs draining the same offline
-      // outbox). Without this both could pass the lookup below before either insert
-      // commits, and the loser would fail on the primary key instead of being answered
-      // with the stored message. The lock is released when this transaction ends.
-      await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${clientMessageId}, 0))`;
-
-      const alreadyStored = await prisma.message.findUnique({
-        where: { uuid: clientMessageId },
-        include: { contentVersions: { take: 1, orderBy: { revision: 'desc' } } },
+      const alreadyStored = await findReplayedChatMessage(prisma, {
+        messageId: clientMessageId,
+        chatId: validatedMessage.chatId,
+        senderId: user.uuid,
       });
 
       if (alreadyStored) {
-        // The id is client-chosen, so make sure it really is a replay of *this* user's
-        // send in *this* chat rather than an attempt to claim someone else's message. Not an
-        // invariant: outbox items queued before they carried a userId replay under whoever is
-        // signed in on the phone now.
-        if (
-          alreadyStored.senderId !== user.uuid ||
-          alreadyStored.chatId !== validatedMessage.chatId
-        ) {
-          throw new TRPCError({
-            code: 'CONFLICT',
-            message: 'A different message with this ID already exists.',
-          });
-        }
-
-        logger.debug('Duplicate send ignored, returning the stored copy', {
-          'chat.id': validatedMessage.chatId,
-          'message.id': clientMessageId,
-        });
-
         const storedPayload = extractMessagePayload(alreadyStored.contentVersions[0]?.payload);
         return {
           id: alreadyStored.uuid,
@@ -339,70 +303,24 @@ export const createMessage = trpcBaseProcedure
       }
     }
 
-    // An image key belongs to one message. Its sender can delete the message, and a deleted
-    // image is not signed again for anyone, see `getDownloadUrl`, so a resent key would let
-    // a member take someone else's image away by deleting their own copy. Our client uploads
-    // every image under a new key; a replay of the same send was answered above. The lock
-    // keeps two sends of one key from both finding it unused.
-    if (validatedMessage.type === MessageType.IMAGE_MSG) {
-      await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${validatedMessage.content}, 0))`;
-      const keyInUse = await prisma.messageContent.findFirst({
-        where: {
-          payload: { path: ['url'], equals: validatedMessage.content },
-          message: { chatId: validatedMessage.chatId },
-        },
-        select: { uuid: true },
-      });
-      if (keyInUse !== null) {
-        throw invariantError('CONFLICT', 'This image belongs to another message.');
-      }
-    }
-
-    // Create the message and its initial events within a transaction
-    const createdMessage = await prisma.message.create({
-      data: {
-        ...(clientMessageId === undefined ? {} : { uuid: clientMessageId }),
-        type: validatedMessage.type,
-        contentVersions: {
-          create: [
-            {
-              payload:
-                validatedMessage.type === MessageType.IMAGE_MSG
-                  ? { url: validatedMessage.content, ...validatedMessage.image }
-                  : {
-                      text: validatedMessage.content,
-                      quotedMessageId,
-                      quotedSnippet,
-                    },
-            },
-          ],
-        },
-        // Columns, not `connect`: the parent key includes the chat, and connecting a parent
-        // would take the chat from the parent instead of refusing one from another chat.
-        senderId: user.uuid,
-        chatId: validatedMessage.chatId,
-        ...(validatedMessage.parentId !== undefined && { parentId: validatedMessage.parentId }),
-        messageEvents: {
-          create: [
-            { type: MessageEventType.CREATED, user: { connect: { uuid: user.uuid } } },
-            { type: MessageEventType.STORED },
-          ],
-        },
-      },
-      // the sender's picture for the live event, so it shows like a message read back
-      include: { sender: { select: { profilePictureVersion: true } } },
-    });
-
-    await prisma.chat.update({
-      where: { uuid: validatedMessage.chatId },
-      data: { lastUpdate: new Date() },
-    });
-    // before the commit, so the push below already counts those it came back to
-    await unhideMembershipsOnNewMessage({
+    const content: ChatMessageContent =
+      validatedMessage.type === MessageType.IMAGE_MSG
+        ? {
+            type: validatedMessage.type,
+            payload: { url: validatedMessage.content, ...validatedMessage.image },
+          }
+        : {
+            type: validatedMessage.type,
+            payload: { text: validatedMessage.content, quotedMessageId, quotedSnippet },
+          };
+    const createdMessage = await storeChatMessage({
       prisma,
+      messageId: clientMessageId,
       chatId: validatedMessage.chatId,
       chatType: chat.type,
       senderId: user.uuid,
+      parentId: validatedMessage.parentId,
+      content,
       afterCommit: ctx.afterTransactionCommit,
     });
 
@@ -427,34 +345,6 @@ export const createMessage = trpcBaseProcedure
     if (forumThread !== undefined) {
       const { recordForumReaction } = await import('@/features/chat/api/forum/forum-zentrale');
       await recordForumReaction(prisma, user, forumThread);
-    }
-
-    logger.debug('Message created', {
-      'chat.id': validatedMessage.chatId,
-      'message.id': createdMessage.uuid,
-    });
-
-    // Record the DISTRIBUTED events, only for chats with fewer than LARGE_CHAT_THRESHOLD
-    // members, the sender included, as `markChatAsRead` and `listChats` count them: a chat
-    // they treat as large writes no READ events, so it must get no DISTRIBUTED ones either.
-    // The read stops at the threshold, so a large chat costs no more than that.
-    const members = await prisma.chatMembership.findMany({
-      where: { chatId: validatedMessage.chatId },
-      select: { userId: true },
-      take: LARGE_CHAT_THRESHOLD,
-    });
-    const distributedUserIds =
-      members.length < LARGE_CHAT_THRESHOLD
-        ? members.map(({ userId }) => userId).filter((userId) => userId !== user.uuid)
-        : [];
-    if (distributedUserIds.length > 0) {
-      await prisma.messageEvent.createMany({
-        data: distributedUserIds.map((userId) => ({
-          userId,
-          messageId: createdMessage.uuid,
-          type: MessageEventType.DISTRIBUTED,
-        })),
-      });
     }
 
     // Announce the message only once it is committed: a rolled-back send must not reach
@@ -534,7 +424,6 @@ export const createMessage = trpcBaseProcedure
             logger.debug('Message fan-out', {
               'chat.id': validatedMessage.chatId,
               'message.id': createdMessage.uuid,
-              'chat.distributed.count': distributedUserIds.length,
               'chat.push.recipient.count': pushRecipientUserIds.length,
             });
             if (pushRecipientUserIds.length === 0) return;
@@ -573,14 +462,7 @@ export const createMessage = trpcBaseProcedure
         message: {
           id: createdMessage.uuid,
           createdAt: createdMessage.createdAt,
-          messagePayload:
-            validatedMessage.type === MessageType.IMAGE_MSG
-              ? { url: validatedMessage.content, ...validatedMessage.image }
-              : {
-                  text: validatedMessage.content,
-                  quotedMessageId,
-                  quotedSnippet,
-                },
+          messagePayload: content.payload,
           senderId: user.uuid,
           senderName: user.name,
           ...(senderPictureUrl === undefined ? {} : { senderPictureUrl }),
@@ -610,14 +492,7 @@ export const createMessage = trpcBaseProcedure
       status: MessageEventType.STORED,
       type: createdMessage.type,
       parentId: validatedMessage.parentId ?? undefined,
-      messagePayload:
-        validatedMessage.type === MessageType.IMAGE_MSG
-          ? { url: validatedMessage.content, ...validatedMessage.image }
-          : {
-              text: validatedMessage.content,
-              quotedMessageId,
-              quotedSnippet,
-            },
+      messagePayload: content.payload,
       ...kernteam,
     };
   });

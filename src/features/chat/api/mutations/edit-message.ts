@@ -1,7 +1,7 @@
 import { chatError } from '@/features/chat/api/chat-errors';
 import { assertWriteAbilities } from '@/features/chat/api/checks/assert-can-write-in-chat';
 import { bumpChatContentChangeSeq } from '@/features/chat/api/utils/bump-chat-content-seq';
-import { chatMessageContentSchema } from '@/features/chat/limits';
+import { chatMessageContentSchema } from '@/lib/chat-message-limits';
 import { chatPubSub } from '@/lib/db/chat-pubsub';
 import poolPrisma from '@/lib/db/prisma';
 import { MESSAGE_EDIT_WINDOW_MS } from '@/lib/forum-shared';

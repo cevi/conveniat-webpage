@@ -47,6 +47,11 @@ export const chatErrorTexts = {
     en: 'This chat has been closed. You cannot send messages any more.',
     fr: 'Ce chat a été fermé. Tu ne peux plus envoyer de messages.',
   },
+  alertClosed: {
+    de: 'Dieser Alarm ist abgeschlossen. Öffne ihn wieder, um zu schreiben.',
+    en: 'This alert is closed. Reopen it to write.',
+    fr: 'Cette alerte est close. Rouvre-la pour écrire.',
+  },
   cannotHideAnnouncement: {
     de: 'Ankündigungen können nicht ausgeblendet werden. Du kannst sie stummschalten.',
     en: 'Announcements cannot be hidden. You can mute them instead.',
@@ -131,6 +136,11 @@ export const chatErrorTexts = {
     de: 'Du sendest zu viele Nachrichten. Warte einen Moment, sie werden danach gesendet.',
     en: 'You are sending too many messages. Wait a moment, they will be sent afterwards.',
     fr: 'Tu envoies trop de messages. Attends un instant, ils seront envoyés ensuite.',
+  },
+  tooManyAnswers: {
+    de: 'Du sendest zu viele Nachrichten. Warte einen Moment.',
+    en: 'You are sending too many messages. Wait a moment.',
+    fr: 'Tu envoies trop de messages. Attends un instant.',
   },
   tooManyChats: {
     de: 'Du hast in kurzer Zeit zu viele Chats erstellt. Versuche es in ein paar Minuten wieder.',

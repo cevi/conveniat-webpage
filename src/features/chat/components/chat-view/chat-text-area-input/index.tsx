@@ -13,7 +13,6 @@ import { useOptionalHideChatContext } from '@/features/chat/context/hide-chat-co
 import { useChatDetail } from '@/features/chat/hooks/use-chats';
 import { useImageUpload } from '@/features/chat/hooks/use-image-upload';
 import { useMessageSend } from '@/features/chat/hooks/use-message-send';
-import { CHAT_MESSAGE_MAX_LENGTH } from '@/features/chat/limits';
 import { generateMessageId } from '@/features/chat/utils';
 import { callerPermissionOf } from '@/features/chat/utils/chat-summary';
 import { isMessageDeleted } from '@/features/chat/utils/message-deletion';
@@ -26,6 +25,7 @@ import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { canHideChat } from '@/lib/chat-action-permissions';
 import { chatErrorTexts } from '@/lib/chat-error-texts';
+import { CHAT_MESSAGE_MAX_LENGTH } from '@/lib/chat-message-limits';
 import { isChatArchived } from '@/lib/chat-shared';
 
 import { ChatCapability, ChatMembershipPermission, ChatStatus, ChatType } from '@/lib/prisma/enums';

@@ -19,6 +19,10 @@ const mockPublish = jest.fn<Promise<void>, unknown[]>(() => Promise.resolve());
 jest.mock('@/lib/db/chat-pubsub', () => ({
   chatPubSub: { publish: (...arguments_: unknown[]): unknown => mockPublish(...arguments_) },
 }));
+jest.mock('@/lib/db/redis', () => ({
+  // every rate limit counter at its first call
+  redis: { eval: (): Promise<number> => Promise.resolve(1) },
+}));
 jest.mock('@/lib/s3', () => ({ S3_BUCKET_NAME: 'bucket', s3ClientPublic: {} }));
 const mockSendNotification = jest.fn<Promise<unknown>, unknown[]>(() => Promise.resolve({}));
 jest.mock('@/lib/push/send-notification', () => ({
@@ -85,10 +89,34 @@ interface Member {
   mutedAt: Date | null;
   user?: { name: string };
 }
+/** An answer the Einsatzzentrale sent before, and the images in use. */
+let storedAnswer: { uuid: string; chatId: string; senderId: string; createdAt: Date } | null = null;
+let usedImages: string[] = [];
+let alertStatus = 'OPEN';
+let failCommit = false;
 /** The members of every chat. */
 let members: Member[] = [];
 const prisma = {
+  $transaction: async <T>(callback: (tx: unknown) => Promise<T>): Promise<T> => {
+    const result = await callback(prisma);
+    if (failCommit) throw new Error('Transaction already closed');
+    return result;
+  },
+  $executeRaw: (): Promise<number> => Promise.resolve(1),
+  messageContent: {
+    findFirst: ({ where }: { where: { payload: { equals: string } } }): Promise<unknown> =>
+      Promise.resolve(usedImages.includes(where.payload.equals) ? { uuid: 'content-1' } : null),
+  },
   chat: {
+    findUniqueOrThrow: jest.fn(() =>
+      Promise.resolve({
+        type: 'EMERGENCY',
+        name: '',
+        status: alertStatus,
+        archivedAt: null,
+        chatMemberships: members.map(({ userId }) => ({ userId })),
+      }),
+    ),
     findMany: mockChatFindMany,
     count: mockChatCount,
     update: mockChatUpdate,
@@ -102,6 +130,7 @@ const prisma = {
     }),
   },
   chatMembership: {
+    findMany: (): Promise<unknown[]> => Promise.resolve(members.map(({ userId }) => ({ userId }))),
     updateManyAndReturn: ({
       where,
     }: {
@@ -128,6 +157,10 @@ const prisma = {
   emergencyPhoneNumber: { findUnique: mockPhoneNumberFindUnique },
   message: {
     findFirst: mockMessageFindFirst,
+    findUnique: ({ where }: { where: { uuid: string } }): Promise<unknown> =>
+      Promise.resolve(
+        storedAnswer?.uuid === where.uuid ? { ...storedAnswer, contentVersions: [] } : null,
+      ),
     findMany: mockMessageFindMany,
     create: mockMessageCreate,
     groupBy: jest.fn().mockResolvedValue([]),
@@ -377,6 +410,105 @@ describe('handling an emergency alert', () => {
 
   it('gives the Einsatzzentrale no list of every chat and its members', async () => {
     await expect(callerAs(emergencyCenter).getChatList()).rejects.toMatchObject(forbidden);
+  });
+});
+
+/** What the stored message says. */
+const storedPayload = (): unknown =>
+  (
+    mockMessageCreate.mock.calls[0] as [
+      { data: { contentVersions: { create: { payload: unknown }[] } } },
+    ]
+  )[0].data.contentVersions.create[0]?.payload;
+
+describe('answering an emergency alert', () => {
+  const ANSWER_ID = '0190a5b2-0000-4000-8000-0000000000aa';
+  const IMAGE = `chat-images/${ALERT_CHAT_ID}/1719830400000-k3j9x2.jpg`;
+  const answer = { chatId: ALERT_CHAT_ID, content: 'Wir kommen', uuid: ANSWER_ID };
+  const dora = callerAs(emergencyCenter);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockMessageCreate.mockResolvedValue({
+      uuid: ANSWER_ID,
+      createdAt: new Date(0),
+      senderId: 'emergency-1',
+    });
+    mockChatUpdate.mockResolvedValue({});
+    members = [{ userId: 'participant-1', hasDeleted: false, mutedAt: null }];
+  });
+  afterEach(() => {
+    storedAnswer = null;
+    usedImages = [];
+    alertStatus = 'OPEN';
+    failCommit = false;
+    members = [];
+  });
+
+  it('stores the text like a member’s, then pushes and publishes it', async () => {
+    await expect(dora.postAdminMessage(answer)).resolves.toMatchObject({ uuid: ANSWER_ID });
+
+    expect(storedPayload()).toEqual({ text: 'Wir kommen' });
+    expect(pushedTo()).toEqual(['participant-1']);
+    expect(mockPublish).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'new_message', senderId: 'emergency-1' }),
+    );
+  });
+
+  it('announces nothing when the answer is rolled back', async () => {
+    failCommit = true;
+    await expect(dora.postAdminMessage(answer)).rejects.toBeDefined();
+
+    expect(mockSendNotification).not.toHaveBeenCalled();
+    expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it('answers a resend with the stored message, also once the alert is closed', async () => {
+    storedAnswer = {
+      uuid: ANSWER_ID,
+      chatId: ALERT_CHAT_ID,
+      senderId: 'emergency-1',
+      createdAt: new Date(5),
+    };
+    alertStatus = 'CLOSED';
+    await expect(dora.postAdminMessage(answer)).resolves.toEqual({
+      uuid: ANSWER_ID,
+      createdAt: new Date(5),
+      senderId: 'emergency-1',
+    });
+
+    expect(mockMessageCreate).not.toHaveBeenCalled();
+    expect(mockSendNotification).not.toHaveBeenCalled();
+  });
+
+  it('is refused once the alert is closed, and says to reopen it', async () => {
+    alertStatus = 'CLOSED';
+    await expect(dora.postAdminMessage(answer)).rejects.toMatchObject({ reason: 'alertClosed' });
+    expect(mockMessageCreate).not.toHaveBeenCalled();
+  });
+
+  it('takes an image uploaded to this alert', async () => {
+    await dora.postAdminMessage({ ...answer, type: 'IMAGE_MSG', content: IMAGE });
+    expect(storedPayload()).toEqual({ url: IMAGE });
+  });
+
+  it.each([
+    ['a system message', { type: 'SYSTEM_MSG' }],
+    ['an alert response, with its number to call', { type: 'ALERT_RESPONSE' }],
+    ['a text longer than a message', { content: 'a'.repeat(2001) }],
+    ['an image from elsewhere', { type: 'IMAGE_MSG', content: 'https://example.test/pixel.gif' }],
+  ])('refuses %s', async (_, forged) => {
+    await expect(
+      dora.postAdminMessage({ ...answer, ...(forged as { type: 'TEXT_MSG' }) }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(mockMessageCreate).not.toHaveBeenCalled();
+  });
+
+  it('refuses an image another message shows', async () => {
+    usedImages = [IMAGE];
+    await expect(
+      dora.postAdminMessage({ ...answer, type: 'IMAGE_MSG', content: IMAGE }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 });
 
