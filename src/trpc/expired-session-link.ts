@@ -1,4 +1,4 @@
-import { flushPersonalData } from '@/lib/flush-personal-data';
+import { flushPersonalData, markPersonalDataFlushed } from '@/lib/flush-personal-data';
 import { readPreference } from '@/lib/preferences';
 import type { AppRouter } from '@/trpc/routers/_app';
 import { assignLocation } from '@/utils/assign-location';
@@ -18,6 +18,12 @@ const ENTRYPOINT_PATH = '/entrypoint';
  */
 let signOutUnderWay: Promise<void> | undefined;
 
+/**
+ * Whether this page is leaving an expired session. It stays so once the redirect has started: what
+ * the page still holds belongs to that session.
+ */
+export const isLeavingExpiredSession = (): boolean => signOutUnderWay !== undefined;
+
 const leaveExpiredSession = async (): Promise<void> => {
   // During a logout this refusal can come before the logout's own cleanup, which the redirect
   // below cuts off, so it has to drop everything a logout drops.
@@ -29,7 +35,9 @@ const leaveExpiredSession = async (): Promise<void> => {
     console.error('[TRPC] Sign out failed after an expired session:', error);
   }
   if (globalThis.location.pathname === ENTRYPOINT_PATH) {
-    // already there - allow a later refusal to run the cleanup again
+    // Already there: what came in during the sign out still belongs to the old session, and a
+    // later refusal may run the cleanup again.
+    markPersonalDataFlushed();
     signOutUnderWay = undefined;
   } else {
     assignLocation(expiredSessionEntrypoint());

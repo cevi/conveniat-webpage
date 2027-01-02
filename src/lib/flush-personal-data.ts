@@ -35,6 +35,15 @@ export const readPersonalDataFlushedAt = (): string | undefined => {
   }
 };
 
+/** Records that every personal answer received until now belongs to a session that has ended. */
+export const markPersonalDataFlushed = (): void => {
+  try {
+    localStorage.setItem(PERSONAL_DATA_FLUSHED_AT_KEY, String(Date.now()));
+  } catch {
+    // without storage a restored page cannot tell, and keeps what it showed
+  }
+};
+
 /**
  * Flush all client-side personal data.
  *
@@ -161,9 +170,5 @@ export function flushPersonalData({
     }
   }
 
-  try {
-    localStorage.setItem(PERSONAL_DATA_FLUSHED_AT_KEY, String(Date.now()));
-  } catch {
-    // without storage a restored page cannot tell, and keeps what it showed
-  }
+  markPersonalDataFlushed();
 }

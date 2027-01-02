@@ -5,13 +5,17 @@ import {
   PUBLIC_QUERY_CACHE_PREFIX,
   withKeyvalStore,
 } from '@/lib/idb-keyval-store';
+import { isLeavingExpiredSession } from '@/trpc/expired-session-link';
 import {
   deserializePersistedClient,
   isPublicQuery,
   PERSISTED_QUERY_CACHE_MAX_AGE,
   PERSISTER_THROTTLE_MS,
+  PROGRAMME_QUERY_KEY,
   serializePersistedClient,
 } from '@/trpc/query-persistence';
+import { readUnreadProgrammeCopy, removeUnreadProgrammeCopy } from '@/trpc/unread-programme-copy';
+import { hashKey } from '@tanstack/react-query';
 import type { PersistedClient, Persister } from '@tanstack/react-query-persist-client';
 
 type PersistedQuery = PersistedClient['clientState']['queries'][number];
@@ -25,25 +29,15 @@ const toPersistedClient = (queries: PersistedQuery[]): PersistedClient => ({
 /**
  * Keeps the personal queries answered since personal data was last flushed. A refused call flushes
  * it while the cache in memory still holds, or is just being filled with, what belonged to the
- * session that ended, and the page goes on saving until it has left.
+ * session that ended, and the page goes on saving until it has left. A chat message that arrives
+ * in that time makes an old chat look new, so none counts until the page has left.
  */
 const ofCurrentSession = (queries: PersistedQuery[]): PersistedQuery[] => {
+  if (isLeavingExpiredSession()) return [];
   const flushedAt = Number(readPersonalDataFlushedAt() ?? 0);
   return queries.filter(
     ({ queryKey, state }) => !isPublicQuery(queryKey) && state.dataUpdatedAt > flushedAt,
   );
-};
-
-/** Where a phone may still hold a copy of the programme that nothing reads. */
-const UNUSED_PROGRAMME_KEY = 'tanstack-db-schedule-entries';
-
-/** Frees the megabyte that copy takes from the small space stars and unsent messages share. */
-const removeUnusedProgramme = (): void => {
-  try {
-    localStorage.removeItem(UNUSED_PROGRAMME_KEY);
-  } catch {
-    // blocked storage holds no copy either
-  }
 };
 
 /**
@@ -158,7 +152,6 @@ export const createQueryPersister = (): Persister => {
     },
 
     restoreClient: async (): Promise<PersistedClient> => {
-      removeUnusedProgramme();
       const records = await readRecords();
       const shared = records.shared.flatMap(
         (text) => deserializePersistedClient(text).clientState.queries,
@@ -175,7 +168,17 @@ export const createQueryPersister = (): Persister => {
           isPublicQuery(queryKey) &&
           state.dataUpdatedAt > (saved.get(queryHash)?.dataUpdatedAt ?? -1),
       );
+
+      const programmeHash = hashKey(PROGRAMME_QUERY_KEY);
+      const hasProgramme = [...shared, ...moved].some((query) => query.queryHash === programmeHash);
+      const unread = hasProgramme ? undefined : readUnreadProgrammeCopy();
+      if (unread !== undefined) moved.push(unread);
+
       if (moved.length > 0) await write(moved);
+      // the copy goes once the phone holds the programme elsewhere, or if it is of no use
+      if (saved.has(programmeHash) || (!hasProgramme && unread === undefined)) {
+        removeUnreadProgrammeCopy();
+      }
 
       const isExpired = Date.now() - (personal?.timestamp ?? 0) > PERSISTED_QUERY_CACHE_MAX_AGE;
       return toPersistedClient([

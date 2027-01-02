@@ -19,6 +19,11 @@ import {
   persistQueryClientSave,
 } from '@tanstack/react-query-persist-client';
 
+let mockIsLeaving = false;
+jest.mock('@/trpc/expired-session-link', () => ({
+  isLeavingExpiredSession: (): boolean => mockIsLeaving,
+}));
+
 const mockRecords = new Map<string, string>();
 let mockWrites: string[] = [];
 let mockIsStorageFull = false;
@@ -124,6 +129,7 @@ describe('the query cache on the phone', () => {
     mockRecords.clear();
     mockWrites = [];
     mockIsStorageFull = false;
+    mockIsLeaving = false;
     Object.defineProperty(globalThis, 'IDBKeyRange', {
       configurable: true,
       value: { bound: (lower: string, upper: string) => ({ lower, upper }) },
@@ -229,6 +235,22 @@ describe('the query cache on the phone', () => {
     expect(await shown()).toEqual({ programme: blocks, chats: ['a chat of the next person'] });
   });
 
+  it('does not save a chat that gets a message while the session is being left', async () => {
+    const { client, save } = await startApp();
+    client.setQueryData(PROGRAMME_KEY, blocks);
+    client.setQueryData(CHATS_KEY, ['a chat']);
+    await save();
+
+    flushPersonalData({ keepUnsentChatMessages: true });
+    mockIsLeaving = true;
+    await jest.advanceTimersByTimeAsync(1);
+    client.setQueryData(CHATS_KEY, ['a chat', 'a late message']);
+    await save();
+
+    mockIsLeaving = false;
+    expect(await shown()).toEqual({ programme: blocks, chats: undefined });
+  });
+
   it('does not show what an ended session left on the phone', async () => {
     await usePhoneOnce();
     const leftBehind = mockRecords.get(PERSONAL) ?? '';
@@ -327,10 +349,55 @@ describe('the query cache on the phone', () => {
     });
   });
 
-  it('frees the space of the copy nothing reads', async () => {
-    localStorage.setItem('tanstack-db-schedule-entries', '{}');
-    await startApp();
-    expect(localStorage.getItem('tanstack-db-schedule-entries')).toBeNull();
+  describe('with a copy of the programme that no screen reads', () => {
+    const COPY = 'tanstack-db-schedule-entries';
+    const SYNCED_AT = 1_700_000_000_000;
+    const entry = {
+      id: 'block-4',
+      title: 'Lagerfeuer',
+      timeslot: { date: '2027-07-20', time: '20:00 - 21:00' },
+    };
+    const saveCopy = (): void => {
+      const stored = {
+        's:block-4': { versionKey: 'a', data: { ...entry, _syncedAt: SYNCED_AT } },
+        's:block-5': { versionKey: 'b', data: { id: 'block-5', title: 'Ohne Zeit' } },
+      };
+      localStorage.setItem(COPY, JSON.stringify(stored));
+    };
+
+    it('shows it when the phone holds no other, as old as it is', async () => {
+      saveCopy();
+      const { client } = await startApp();
+      expect(client.getQueryData(PROGRAMME_KEY)).toEqual([entry]);
+      expect(client.getQueryState(PROGRAMME_KEY)?.dataUpdatedAt).toBe(SYNCED_AT);
+      expect(localStorage.getItem(COPY)).toBeNull();
+
+      expect(await shown()).toMatchObject({ programme: [entry] });
+    });
+
+    it('keeps it until the programme is saved elsewhere', async () => {
+      saveCopy();
+      mockIsStorageFull = true;
+      expect(await shown()).toMatchObject({ programme: [entry] });
+      expect(localStorage.getItem(COPY)).not.toBeNull();
+
+      mockIsStorageFull = false;
+      expect(await shown()).toMatchObject({ programme: [entry] });
+      expect(localStorage.getItem(COPY)).toBeNull();
+    });
+
+    it('frees its space when the phone holds the programme already', async () => {
+      await usePhoneOnce();
+      saveCopy();
+      expect(await shown()).toMatchObject({ programme: blocks });
+      expect(localStorage.getItem(COPY)).toBeNull();
+    });
+
+    it.each(['{}', 'null', 'no copy'])('frees the space of a useless one: %s', async (text) => {
+      localStorage.setItem(COPY, text);
+      expect(await shown()).toMatchObject({ programme: undefined });
+      expect(localStorage.getItem(COPY)).toBeNull();
+    });
   });
 
   it('keeps the programme in memory however long the app stays open, and still refreshes it', () => {

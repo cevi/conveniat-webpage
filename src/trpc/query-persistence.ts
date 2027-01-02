@@ -14,6 +14,9 @@ const PUBLIC_PROCEDURES = ['schedule.getScheduleEntries'];
 /** The start of the query key of each public procedure, as tRPC builds it. */
 export const PUBLIC_QUERY_KEYS = PUBLIC_PROCEDURES.map((procedure) => [procedure.split('.')]);
 
+/** The key of the programme, which tRPC builds for a call without an input. */
+export const PROGRAMME_QUERY_KEY = [['schedule', 'getScheduleEntries'], { type: 'query' }];
+
 /** Whether a query is kept apart from the personal ones, see {@link PUBLIC_PROCEDURES}. */
 export const isPublicQuery = (queryKey: readonly unknown[]): boolean => {
   const trpcPath: unknown = queryKey[0];
