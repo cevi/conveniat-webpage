@@ -16,6 +16,8 @@ export async function up({ payload }: MigrateUpArgs): Promise<void> {
 
   let dropped = 0;
   for (const { name } of await db.listCollections({ type: 'collection' }).toArray()) {
+    // The login of the app may not read MongoDB's own collections, like `system.profile`.
+    if (name.startsWith('system.')) continue;
     const collection = db.collection(name);
     for (const index of await collection.indexes()) {
       if (index.name === undefined) continue;
