@@ -28,3 +28,10 @@ applies, but not when it applies and Payload now works around it.
 
 With a new version, compare the patched files with the new source, and drop a patch once Payload
 has the fix itself.
+
+## Our patch of Next.js
+
+- `next`: one link with `prefetch={true}` no longer makes other links request the same page in an
+  endless loop (#3031, vercel/next.js#104095). No test covers it. The loop only shows in a
+  production build, on the first visits after a start with empty caches. Drop the patch once a
+  release of Next.js has the fix. Until then, still add no `prefetch={true}` to a link.
