@@ -42,8 +42,8 @@ const scope = {
 const render = (
   first: ChatMessage,
   given = scope,
+  client = new QueryClient(),
 ): ReturnType<typeof renderHook<string | undefined, { shown: ChatMessage }>> => {
-  const client = new QueryClient();
   return renderHook(({ shown }) => useMessageTranslation(shown, given), {
     initialProps: { shown: first },
     wrapper: ({ children }: { children: React.ReactNode }) => (
@@ -73,6 +73,24 @@ describe('useMessageTranslation', () => {
       capabilities: undefined,
     });
     await waitFor(() => expect(result.current).toBe('Ein Kind ist gestürzt.'));
+  });
+
+  it('asks again the next time when the translation was off, and not for one it has', async () => {
+    const client = new QueryClient();
+    const open = (): ReturnType<typeof render> => render(message, scope, client);
+
+    getTranslation.mockResolvedValue({ isOff: true });
+    const first = open();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    first.unmount();
+
+    getTranslation.mockResolvedValue({ text: 'Ein Kind ist gestürzt.' });
+    const second = open();
+    await waitFor(() => expect(second.result.current).toBe('Ein Kind ist gestürzt.'));
+    second.unmount();
+
+    expect(open().result.current).toBe('Ein Kind ist gestürzt.');
+    expect(getTranslation).toHaveBeenCalledTimes(2);
   });
 
   it.each([

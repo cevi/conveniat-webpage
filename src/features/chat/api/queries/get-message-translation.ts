@@ -20,7 +20,8 @@ const TRANSLATIONS_PER_MINUTE = 300;
 
 /**
  * A message of somebody else in the language of the reader's app, in a chat with
- * `LIVE_TRANSLATION`. Without `text` there is nothing to translate.
+ * `LIVE_TRANSLATION`. Without `text` there is nothing to translate, and with `isOff` nobody looked,
+ * because the chat or the server does not translate.
  *
  * The text goes to Google, so only when it has to: not in any other chat, and not when the app of
  * the sender is in the reader's language. What language it really is in, Google says, because
@@ -43,7 +44,7 @@ export const getMessageTranslation = trpcBaseProcedure
       editedAt: z.date().optional(),
     }),
   )
-  .query(async ({ ctx, input }): Promise<{ text?: string }> => {
+  .query(async ({ ctx, input }): Promise<{ text?: string; isOff?: true }> => {
     const { prisma, user } = ctx;
     const message = await prisma.message.findUnique({
       where: { uuid: input.messageId },
@@ -74,7 +75,8 @@ export const getMessageTranslation = trpcBaseProcedure
     const isTranslated =
       message.chat.capabilities.includes(ChatCapability.LIVE_TRANSLATION) &&
       TRANSLATABLE_CHAT_TYPES.includes(message.chat.type);
-    if (!isTranslated || (environmentVariables.GOOGLE_TRANSLATE_API_KEY ?? '') === '') return {};
+    if (!isTranslated || (environmentVariables.GOOGLE_TRANSLATE_API_KEY ?? '') === '')
+      return { isOff: true };
     if (message.type !== MessageType.TEXT_MSG || message.deletedAt !== null) return {};
     if (message.senderId === null || message.senderId === user.uuid) return {};
     if (accountLanguageOf(message.sender?.locale) === input.locale) return {};

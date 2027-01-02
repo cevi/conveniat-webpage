@@ -44,7 +44,7 @@ const message = {
   },
 };
 
-const ask = (stored: unknown, locale: 'de' | 'fr' | 'en' = 'de'): Promise<{ text?: string }> =>
+const ask = (stored: unknown, locale: 'de' | 'fr' | 'en' = 'de'): Promise<object> =>
   createCallerFactory(createTRPCRouter({ getMessageTranslation }))({
     user: { uuid: 'nils', group_ids: [] },
     prisma: { message: { findUnique: () => Promise.resolve(stored) } },
@@ -87,8 +87,6 @@ describe('getMessageTranslation', () => {
   });
 
   it.each([
-    ['the chat is not translated', { chat: { ...message.chat, capabilities: [] } }],
-    ['the chat is part of the forum', { chat: { ...message.chat, type: 'FORUM' } }],
     ['the app of the sender is in the same language', { sender: { locale: 'de' } }],
     ['the reader wrote it', { senderId: 'nils' }],
     ['the app wrote it', { senderId: null, sender: null }],
@@ -99,9 +97,19 @@ describe('getMessageTranslation', () => {
     expect(sent()).toEqual([]);
   });
 
-  it('sends nothing to Google without a key', async () => {
+  it.each([
+    ['the chat is not translated', { capabilities: [] }],
+    ['the chat is part of the forum', { type: 'FORUM' }],
+  ])('sends nothing to Google and says it is off when %s', async (_reason, change) => {
+    await expect(ask({ ...message, chat: { ...message.chat, ...change } })).resolves.toEqual({
+      isOff: true,
+    });
+    expect(sent()).toEqual([]);
+  });
+
+  it('sends nothing to Google and says it is off without a key', async () => {
     delete environmentVariables['GOOGLE_TRANSLATE_API_KEY'];
-    await expect(ask(message)).resolves.toEqual({});
+    await expect(ask(message)).resolves.toEqual({ isOff: true });
     expect(sent()).toEqual([]);
   });
 
