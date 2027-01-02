@@ -5,7 +5,7 @@
 import MapCoordinatesField from '@/features/payload-cms/payload-cms/shared-fields/map-coordinates/map-coordinates-field';
 import MapPolygonField from '@/features/payload-cms/payload-cms/shared-fields/map-polygon/map-polygon-field';
 import { act, render } from '@testing-library/react';
-import type { ComponentType } from 'react';
+import { Activity, type ComponentType } from 'react';
 
 type Listener = () => void;
 
@@ -125,6 +125,23 @@ describe('the map fields while the map loads tiles', () => {
       expect(mockSetValue).toHaveBeenLastCalledWith(corners(8.4));
     },
   );
+
+  it('puts the area on the new map when the field is hidden and shown again', () => {
+    mockValues.set('polygonCoordinates', corners(8.3));
+    const FieldComponent = MapPolygonField as unknown as ComponentType<{ path: string }>;
+    const field = <FieldComponent path="polygonCoordinates" />;
+    const { rerender } = render(<Activity>{field}</Activity>);
+    act(() => mockListeners.get('load')?.());
+    expect(mockDrawn).toHaveLength(1);
+
+    rerender(<Activity mode="hidden">{field}</Activity>);
+    mockDrawn = []; // the next map comes with an empty draw tool
+    rerender(<Activity mode="visible">{field}</Activity>);
+    act(() => mockListeners.get('load')?.());
+
+    expect(mockDrawn).toHaveLength(1);
+    expect(mockSetValue).not.toHaveBeenCalled();
+  });
 
   it('empties the form when the area is deleted', async () => {
     mockValues.set('polygonCoordinates', corners(8.3));

@@ -251,6 +251,7 @@ const MapPolygonField: FieldClientComponent = ({ path }) => {
   const [mounted, setMounted] = useState(false);
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapUnavailable, setMapUnavailable] = useState(false);
+  /** Whether the saved area has been put on the current map. */
   const initialSyncReference = useRef(false);
 
   useEffect(() => {
@@ -587,6 +588,7 @@ const MapPolygonField: FieldClientComponent = ({ path }) => {
       if (mapReference.current) {
         mapReference.current.remove();
         mapReference.current = undefined;
+        initialSyncReference.current = false;
         setMapLoaded(false);
       }
     };
