@@ -85,23 +85,20 @@ export const recordForumReaction = async (
   if (moderator !== undefined) await markForumPostReacted(prisma, post.messageId);
 };
 
+/** A message with open flags or a request for review. A deleted one leaves nothing to decide. */
+const undecidedMessageWhere: Prisma.MessageWhereInput = {
+  deletedAt: null,
+  OR: [
+    { forumFlags: { some: { resolvedAt: null } } },
+    { forumRemoval: { is: { kind: 'HIDDEN', reviewRequestedAt: { not: null } } } },
+  ],
+};
+
 /** Open flags or a request for review, on a post or on one of its comments. */
 const flaggedWhere: Prisma.ForumPostWhereInput = {
   OR: [
-    { message: { forumFlags: { some: { resolvedAt: null } } } },
-    { message: { forumRemoval: { is: { kind: 'HIDDEN', reviewRequestedAt: { not: null } } } } },
-    {
-      message: {
-        replies: {
-          some: {
-            OR: [
-              { forumFlags: { some: { resolvedAt: null } } },
-              { forumRemoval: { is: { kind: 'HIDDEN', reviewRequestedAt: { not: null } } } },
-            ],
-          },
-        },
-      },
-    },
+    { message: undecidedMessageWhere },
+    { message: { replies: { some: undecidedMessageWhere } } },
   ],
 };
 
@@ -276,7 +273,10 @@ export const getForumTodoList = trpcBaseProcedure
         : ctx.prisma.forumFlag.findMany({
             where: {
               resolvedAt: null,
-              message: { OR: [{ uuid: { in: flaggedIds } }, { parentId: { in: flaggedIds } }] },
+              message: {
+                deletedAt: null,
+                OR: [{ uuid: { in: flaggedIds } }, { parentId: { in: flaggedIds } }],
+              },
             },
             select: { message: { select: { uuid: true, parentId: true } } },
           }),
@@ -286,7 +286,10 @@ export const getForumTodoList = trpcBaseProcedure
             where: {
               kind: 'HIDDEN',
               reviewRequestedAt: { not: null },
-              message: { OR: [{ uuid: { in: flaggedIds } }, { parentId: { in: flaggedIds } }] },
+              message: {
+                deletedAt: null,
+                OR: [{ uuid: { in: flaggedIds } }, { parentId: { in: flaggedIds } }],
+              },
             },
             select: { message: { select: { uuid: true, parentId: true } } },
           }),

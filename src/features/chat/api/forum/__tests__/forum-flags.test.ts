@@ -56,6 +56,7 @@ import {
   createForumFlag,
   dismissForumFlags,
   removeForumMessage,
+  requestForumReview,
 } from '@/features/chat/api/forum/forum-moderation';
 import { ChatMembershipPermission, ChatType } from '@/lib/prisma/enums';
 
@@ -80,10 +81,13 @@ const memberships: Record<string, ChatMembershipPermission> = {
 let flags: Flag[];
 let removals: Map<string, Record<string, unknown>>;
 let audit: Record<string, unknown>[];
+/** set when the author deletes the post after it was read and before it is locked */
+let deletedMeanwhile: Date | null;
 
 const prisma = {
   $transaction: <T>(callback: (tx: unknown) => Promise<T>): Promise<T> => callback(prisma),
-  $executeRaw: (): Promise<number> => Promise.resolve(0),
+  // the row as it is once the lock is held
+  $queryRaw: (): Promise<unknown[]> => Promise.resolve([{ deletedAt: deletedMeanwhile }]),
   chat: {
     findUnique: (): Promise<unknown> => Promise.resolve({ type: ChatType.FORUM }),
     // hiding a post is the content change the chat's resync sees, see `Chat.contentChangeSeq`
@@ -190,6 +194,18 @@ const prisma = {
       removals.set(create.messageId, create);
       return Promise.resolve();
     },
+    updateMany: ({
+      where,
+      data,
+    }: {
+      where: { messageId: string };
+      data: { reviewRequestedAt: Date };
+    }): Promise<{ count: number }> => {
+      const removal = removals.get(where.messageId);
+      if (removal === undefined) return Promise.resolve({ count: 0 });
+      removals.set(where.messageId, { ...removal, ...data });
+      return Promise.resolve({ count: 1 });
+    },
   },
   forumAuditEvent: {
     create: ({ data }: { data: Record<string, unknown> }): Promise<void> => {
@@ -200,7 +216,7 @@ const prisma = {
 };
 
 const createCaller = createCallerFactory(
-  createTRPCRouter({ createForumFlag, dismissForumFlags, removeForumMessage }),
+  createTRPCRouter({ createForumFlag, dismissForumFlags, removeForumMessage, requestForumReview }),
 );
 const as = (uuid: string): ReturnType<typeof createCaller> =>
   createCaller({
@@ -213,6 +229,7 @@ beforeEach(() => {
   flags = [];
   removals = new Map();
   audit = [];
+  deletedMeanwhile = null;
   shifts.clear();
 });
 
@@ -254,6 +271,36 @@ describe('flagging a forum post', () => {
       as('noah').createForumFlag({ messageId: POST, reason: 'INAPPROPRIATE' }),
     ).rejects.toMatchObject({ reason: 'ownMessage' });
     expect(flags).toEqual([]);
+  });
+
+  it('refuses a flag on a post its author deletes at the same moment', async () => {
+    deletedMeanwhile = new Date();
+
+    await expect(
+      as('sina').createForumFlag({ messageId: POST, reason: 'INAPPROPRIATE' }),
+    ).rejects.toMatchObject({ reason: 'postGone' });
+    expect(flags).toEqual([]);
+  });
+});
+
+describe('asking for a hidden post to be shown again', () => {
+  beforeEach(() => {
+    removals.set(POST, { messageId: POST, kind: 'HIDDEN', reviewRequestedAt: null });
+  });
+
+  it('puts the post before the moderators', async () => {
+    await as('noah').requestForumReview({ messageId: POST });
+
+    expect(removals.get(POST)?.['reviewRequestedAt']).toBeInstanceOf(Date);
+  });
+
+  it('is refused once the post is deleted', async () => {
+    deletedMeanwhile = new Date();
+
+    await expect(as('noah').requestForumReview({ messageId: POST })).rejects.toMatchObject({
+      reason: 'postGone',
+    });
+    expect(removals.get(POST)?.['reviewRequestedAt']).toBeNull();
   });
 });
 
