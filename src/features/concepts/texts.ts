@@ -7,6 +7,11 @@ import { formatErrorText } from '@/utils/user-error-message';
  */
 export const conceptTexts = {
   version: { de: 'Version vom {date}', en: 'Version of {date}', fr: 'Version du {date}' },
+  variants: {
+    de: 'Varianten dieses Konzepts',
+    en: 'Variants of this concept',
+    fr: 'Variantes de ce concept',
+  },
   notPublished: {
     de: 'Noch nicht veröffentlicht',
     en: 'Not published yet',

@@ -1,26 +1,27 @@
 'use client';
 
-import type { OnboardingContext } from '@/features/onboarding/state/onboarding-finite-state-machine';
 import { useAuthStatus } from '@/hooks/use-auth-status';
 import { reloadLocation } from '@/utils/assign-location';
 import { fetchSessionVerdict } from '@/utils/session-verdict';
 import { useSession } from 'next-auth/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** How long next-auth may take for the session before the onboarding stops waiting for it. */
+/** How long next-auth may take for the session before the page stops waiting for it. */
 const SESSION_TIMEOUT_MS = 3000;
 /** How often the server is asked again while it does not answer. */
 const RETRY_INTERVAL_MS = 5000;
 
+export type VerifiedAuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'unknown';
+
 /**
- * Who is using the onboarding, with `unknown` for a server that does not answer. next-auth
+ * Whether the user is logged in, with `unknown` for a server that does not answer. next-auth
  * reports a failed session request as `unauthenticated`, which would show the login to a
  * logged-in user, so that answer is checked with the server first. While it stays unknown the
  * server is asked again on its own.
  */
-export const useOnboardingAuthStatus = (
+export const useVerifiedAuthStatus = (
   isOnline: boolean,
-): { authStatus: OnboardingContext['authStatus']; isAsking: boolean; askAgain: () => void } => {
+): { authStatus: VerifiedAuthStatus; isAsking: boolean; askAgain: () => void } => {
   const status = useAuthStatus();
   const { update } = useSession();
   const [verdict, setVerdict] = useState<'unauthenticated' | 'unknown' | undefined>();
@@ -72,7 +73,7 @@ export const useOnboardingAuthStatus = (
 
   const askAgain = useCallback((): void => setAttempt((previous) => previous + 1), []);
 
-  let authStatus: OnboardingContext['authStatus'] = verdict ?? 'loading';
+  let authStatus: VerifiedAuthStatus = verdict ?? 'loading';
   if (status === 'authenticated') authStatus = 'authenticated';
   else if (verdict === undefined && status === 'unauthenticated' && !isOnline) {
     authStatus = 'unknown';

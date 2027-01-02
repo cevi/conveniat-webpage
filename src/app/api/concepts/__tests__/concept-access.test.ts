@@ -560,7 +560,7 @@ describe('guest links', () => {
     await open(slug, addLink(pageId));
     const { access, payload } = await readConceptRequest(slug);
     if (access === undefined) throw new Error('The guest should see the page');
-    const page = await loadConceptPage(payload, access, { isPreview: false });
+    const page = await loadConceptPage(payload, access, { user: undefined, isPreview: false });
     await pdfStatus();
     expect(page.locale).toBe('de');
     expect(mockRenderPdf.mock.lastCall?.[0].locale).toBe('de');
@@ -585,7 +585,7 @@ describe('guest links', () => {
     const feedback = await answer('Eine Woche');
     const { access, payload } = await readConceptRequest(slug);
     if (access === undefined) throw new Error('The guest should see the page');
-    const page = await loadConceptPage(payload, access, { isPreview: false });
+    const page = await loadConceptPage(payload, access, { user: undefined, isPreview: false });
     await pdfStatus();
     const pdf = mockRenderPdf.mock.lastCall?.[0].feedback;
 
@@ -1058,5 +1058,64 @@ describe('the history of a page', () => {
     mockUser = anna;
     expect(await pictureStatus('start', slug)).toBe(200);
     expect(await pictureStatus('entwurf', slug)).toBe(404);
+  });
+});
+
+const variantsFor = async (
+  user: typeof anna | undefined,
+  address: string,
+  isPreview = false,
+): Promise<string[]> => {
+  mockUser = user;
+  const { access, payload } = await readConceptRequest(address, { wantsDraft: isPreview });
+  if (access === undefined) throw new Error('There is no such page for this person');
+  const { variants } = await loadConceptPage(payload, access, { user, isPreview });
+  return variants.map(({ slug: variant, label }) => `${variant}: ${label}`);
+};
+const addVariant = (row: Record<string, unknown>): void => {
+  mockStore.add('concept-pages', {
+    title: 'Alles für die Ausleihe',
+    topics: TOPICS,
+    _status: 'published',
+    audience: ['material-team'],
+    variantOf: pageId,
+    ...row,
+  });
+};
+
+describe('the variants of a concept', () => {
+  const slug = 'material';
+
+  it('offers them on every one of their pages, the main one first', async () => {
+    addVariant({ slug: 'variante-b', variantLabel: 'Ganzes System' });
+    addVariant({ slug: 'variante-c' });
+    mockStore.add('concept-pages', { slug: 'andere', title: 'Andere', _status: 'published' });
+    const main = mockStore.rows('concept-pages').find(({ id }) => id === pageId);
+    const expected = [
+      `${slug}: ${String(main?.['title'])}`,
+      'variante-b: Ganzes System',
+      'variante-c: Alles für die Ausleihe',
+    ];
+    await expect(variantsFor(anna, slug)).resolves.toEqual(expected);
+    await expect(variantsFor(anna, 'variante-b')).resolves.toEqual(expected);
+  });
+
+  it('hides a variant from whoever may not open it, and the switch with the last one', async () => {
+    addVariant({ slug: 'variante-b', variantLabel: 'Ganzes System', audience: [] });
+    await expect(variantsFor(anna, slug)).resolves.toEqual([]);
+    await expect(variantsFor(admin, slug)).resolves.toHaveLength(2);
+  });
+
+  it('shows an unpublished variant in the preview of a full admin only', async () => {
+    addVariant({ slug: 'variante-b', variantLabel: 'Ganzes System', _status: 'draft' });
+    await expect(variantsFor(anna, slug)).resolves.toEqual([]);
+    await expect(variantsFor(admin, slug)).resolves.toEqual([]);
+    await expect(variantsFor(admin, slug, true)).resolves.toHaveLength(2);
+  });
+
+  it('offers a guest none, as their link opens one page', async () => {
+    addVariant({ slug: 'variante-b', variantLabel: 'Ganzes System' });
+    await open(slug, addLink(pageId));
+    await expect(variantsFor(undefined, slug)).resolves.toEqual([]);
   });
 });

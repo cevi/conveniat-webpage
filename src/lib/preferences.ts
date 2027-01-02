@@ -118,6 +118,16 @@ const preferences = {
     fallback: 0,
     scope: 'device',
   }),
+  /**
+   * Somebody is logged in on this device, or was until their session expired. With it, a call
+   * the server refuses means that the session has ended; without it, that a guest asked for
+   * something that needs a login. See `expiredSessionLink` and `LoginGate`.
+   */
+  'has-logged-in': definePreference({
+    schema: z.boolean(),
+    fallback: false,
+    scope: 'session',
+  }),
   /** The last queries of the site search, newest first, offered while its field is empty. */
   'recent-searches': definePreference({
     schema: z.array(z.string()),

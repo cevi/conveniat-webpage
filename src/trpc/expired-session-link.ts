@@ -1,6 +1,8 @@
 import { flushPersonalData } from '@/lib/flush-personal-data';
+import { readPreference } from '@/lib/preferences';
 import type { AppRouter } from '@/trpc/routers/_app';
 import { assignLocation } from '@/utils/assign-location';
+import { expiredSessionEntrypoint } from '@/utils/expired-session-entrypoint';
 import { isSigningOut } from '@/utils/sign-out-on-server';
 import type { OperationLink, TRPCLink } from '@trpc/client';
 import { observable } from '@trpc/server/observable';
@@ -30,7 +32,7 @@ const leaveExpiredSession = async (): Promise<void> => {
     // already there - allow a later refusal to run the cleanup again
     signOutUnderWay = undefined;
   } else {
-    assignLocation(ENTRYPOINT_PATH);
+    assignLocation(expiredSessionEntrypoint());
   }
 };
 
@@ -40,7 +42,10 @@ const leaveOnRefusal: OperationLink<AppRouter> = ({ op, next }) =>
       next: (value) => observer.next(value),
       complete: () => observer.complete(),
       error: (error) => {
-        if (error.data?.code !== 'UNAUTHORIZED') {
+        // A guest has no session that could have expired, see `LoginGate`. The cleanup forgets the
+        // login, so the other calls of an expired session know it by the sign out under way.
+        const isExpired = signOutUnderWay !== undefined || readPreference('has-logged-in');
+        if (error.data?.code !== 'UNAUTHORIZED' || !isExpired) {
           observer.error(error);
           return;
         }
@@ -51,8 +56,9 @@ const leaveOnRefusal: OperationLink<AppRouter> = ({ op, next }) =>
   );
 
 /**
- * Signs the user out and sends them to `/entrypoint` once the server answers a call with
- * `UNAUTHORIZED`. The call fails only after that, so no screen shows an error on the way out.
+ * Signs out a user whose session has expired and sends them to `/entrypoint`, once the server
+ * answers a call with `UNAUTHORIZED`. The call fails only after that, so no screen shows an error
+ * on the way out. For a guest the same answer is an error like any other.
  *
  * It looks at each call and not at the status of the response: a batch that also holds a call
  * anybody may make is answered with a 207, which says nothing about the expired session.

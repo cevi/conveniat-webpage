@@ -1,4 +1,9 @@
 import { serwist } from '@serwist/next/config';
+import { findOnlineOnlyFiles } from './src/features/service-worker/build/online-only-files.ts';
+
+const BUILD_DIRECTORY = '.next';
+
+const onlineOnlyFiles = findOnlineOnlyFiles(BUILD_DIRECTORY);
 
 /**
  * Config file for the serwist service worker.
@@ -19,6 +24,22 @@ export default await serwist({
     '**/maplibre-gl-worker.js',
     // read from disk by the PDF renderers only; the browser loads Montserrat through next/font
     '**/fonts/**/*',
+    // put in place of the real icons by the build of a test environment
+    '**/dev-icons/**/*',
+    // the system asks for these itself, when the app is installed or opens a link
+    '**/screenshots/**/*',
+    '**/apple-app-site-association',
+    // only on PDFs and in mails
+    '**/logo-conveniat27.png',
+  ],
+  // `entry.url` is still the path of the file on disk here
+  manifestTransforms: [
+    (entries) => ({
+      manifest: entries.filter(
+        (entry) => !onlineOnlyFiles.has(entry.url.slice(`${BUILD_DIRECTORY}/`.length)),
+      ),
+      warnings: [],
+    }),
   ],
   esbuildOptions: {
     define: {

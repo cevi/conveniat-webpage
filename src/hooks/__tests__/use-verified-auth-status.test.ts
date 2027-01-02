@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { useOnboardingAuthStatus } from '@/features/onboarding/hooks/use-onboarding-auth-status';
+import { useVerifiedAuthStatus } from '@/hooks/use-verified-auth-status';
 import { reloadLocation } from '@/utils/assign-location';
 import { fetchSessionVerdict } from '@/utils/session-verdict';
 import { act, renderHook } from '@testing-library/react';
@@ -34,7 +34,7 @@ describe('who uses the onboarding', () => {
 
   it('is nobody once the server says so', async () => {
     verdict.mockResolvedValue('expired');
-    const { result } = renderHook(() => useOnboardingAuthStatus(true));
+    const { result } = renderHook(() => useVerifiedAuthStatus(true));
     expect(result.current.authStatus).toBe('loading');
 
     await wait(0);
@@ -43,7 +43,7 @@ describe('who uses the onboarding', () => {
 
   it('is unknown during an outage, and asks on its own until the server is back', async () => {
     verdict.mockImplementation(noAnswer);
-    const { result } = renderHook(() => useOnboardingAuthStatus(true));
+    const { result } = renderHook(() => useVerifiedAuthStatus(true));
     await wait(0);
     expect(result.current.authStatus).toBe('unknown');
 
@@ -55,7 +55,7 @@ describe('who uses the onboarding', () => {
   it('is unknown, not logged out, when the session request hangs', async () => {
     mockSession.status = 'loading';
     verdict.mockImplementationOnce(noAnswer).mockResolvedValue('valid');
-    const { result } = renderHook(() => useOnboardingAuthStatus(true));
+    const { result } = renderHook(() => useVerifiedAuthStatus(true));
     await wait(3000);
     expect(result.current.authStatus).toBe('unknown');
 
@@ -65,7 +65,7 @@ describe('who uses the onboarding', () => {
   });
 
   it('asks nobody without a connection', async () => {
-    const { result } = renderHook(() => useOnboardingAuthStatus(false));
+    const { result } = renderHook(() => useVerifiedAuthStatus(false));
     await wait(20_000);
     expect(result.current.authStatus).toBe('unknown');
     expect(verdict).not.toHaveBeenCalled();

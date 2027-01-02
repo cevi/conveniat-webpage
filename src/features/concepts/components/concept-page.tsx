@@ -19,6 +19,7 @@ import { TaskList } from '@/features/concepts/components/task-list';
 import { HISTORY_BUTTON_ID, Toolbar } from '@/features/concepts/components/toolbar';
 import { TopicNotes } from '@/features/concepts/components/topic-notes';
 import { TopicSection } from '@/features/concepts/components/topic-section';
+import { VariantSwitch } from '@/features/concepts/components/variant-switch';
 import { useConceptFeedback, useConceptText } from '@/features/concepts/hooks/use-concept-feedback';
 import { useHistory, usePastPage } from '@/features/concepts/hooks/use-concept-history';
 import { useDrafts } from '@/features/concepts/hooks/use-drafts';
@@ -91,6 +92,7 @@ const PageHead: React.FC<{ isPreview: boolean }> = ({ isPreview }) => {
   const seesOthers = viewer.kind === 'user' || viewer.seesOthers;
   return (
     <>
+      <VariantSwitch />
       {isPreview && (
         <p role="status" className="bg-quiet mb-[16px] rounded-[12px] px-[14px] py-[10px]">
           {conceptText('preview', locale)}

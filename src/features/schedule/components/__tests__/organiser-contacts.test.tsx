@@ -9,6 +9,8 @@ import { render as renderWithoutTrpc, screen } from '@testing-library/react';
 import type React from 'react';
 
 // The organiser rows carry a chat button that creates the chat through tRPC.
+jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => 'authenticated' }));
+jest.mock('@/hooks/use-auth-status', () => ({ useAuthStatus: (): string => 'authenticated' }));
 jest.mock(
   '@/trpc/client',
   () =>

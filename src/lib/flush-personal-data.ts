@@ -68,9 +68,8 @@ export const readPersonalDataFlushedAt = (): string | undefined => {
  * switched. Both carry the id of their sender, so nobody else logging in on the phone sends them.
  *
  * `clearCachedPages` is for an explicit logout or a switch to another account. The other
- * callers, a 401 and skipping the login, also run for someone who was never logged in, and the
- * offline download itself triggers a 401 for them: clearing the pages there wiped the download
- * while it was running.
+ * callers, an expired session and skipping the login, keep the pages: the same person nearly
+ * always logs in again, and who skips the login may have downloaded them as a guest.
  */
 export function flushPersonalData({
   keepUnsentChatMessages = false,

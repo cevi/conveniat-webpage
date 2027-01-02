@@ -6,6 +6,7 @@ import { Suspense } from 'react';
 // These styles apply to every route in the application
 import '@/app/globals.scss';
 import { BackgroundLogo } from '@/components/background-logo';
+import { RememberLogin } from '@/components/login/remember-login';
 import { ServiceWorkerManager } from '@/components/service-worker/service-worker-manager';
 import { StylesheetRecovery } from '@/components/stylesheet-recovery';
 import { environmentVariables } from '@/config/environment-variables';
@@ -128,7 +129,10 @@ const AppEntrypointRootLayout: React.FC<LayoutProperties> = ({ children }) => {
       <AppEntrypointLayout>
         <ServiceWorkerManager>
           <TRPCProvider>
-            <SessionProvider>{children}</SessionProvider>
+            <SessionProvider>
+              <RememberLogin />
+              {children}
+            </SessionProvider>
           </TRPCProvider>
         </ServiceWorkerManager>
       </AppEntrypointLayout>

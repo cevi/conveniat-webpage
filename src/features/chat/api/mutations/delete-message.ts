@@ -21,8 +21,9 @@ const DELETABLE_TYPES: ReadonlySet<string> = new Set([
 /**
  * Deletes a message for everyone. Only its sender may, at any time, as long as they are still a
  * member of the chat. The message keeps its place, so its thread and the quotes of it stay
- * where they are, but its content is never served again and its reactions go. A second call
- * changes nothing and answers with the time of the first.
+ * where they are, but its content is never served again and its reactions go. In the forum its
+ * open flags and its request for review are settled too. A second call changes nothing and
+ * answers with the time of the first.
  *
  * A push about the message that is still queued is dropped by the push queue, see
  * `deliverNextBatch`; one already sent stays on the phone.
@@ -86,6 +87,18 @@ export const deleteMessage = trpcBaseProcedure
     }
 
     await prisma.messageReaction.deleteMany({ where: { messageId: message.uuid } });
+    // nothing is left for the moderators to decide. After the update above, which waits for a
+    // flag or a request for review that crosses this, so both are settled here as well
+    if (isForum) {
+      await prisma.forumFlag.updateMany({
+        where: { messageId: message.uuid, resolvedAt: null },
+        data: { resolvedAt: deletedAt },
+      });
+      await prisma.forumRemoval.updateMany({
+        where: { messageId: message.uuid, reviewRequestedAt: { not: null } },
+        data: { reviewRequestedAt: null },
+      });
+    }
     // a question whose marked answer is gone counts as open again
     if (isForum && message.parentId !== null) {
       await prisma.forumPost.updateMany({

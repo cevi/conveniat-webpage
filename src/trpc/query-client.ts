@@ -86,7 +86,7 @@ const MAX_RETRIES = 3;
  * like a missing right or a chat the user has left, is the same on the next try: asking again
  * keeps the user waiting seven seconds for the message, and costs three requests on camp wifi.
  */
-const shouldRetryQuery = (failureCount: number, error: unknown): boolean => {
+export const shouldRetryQuery = (failureCount: number, error: unknown): boolean => {
   const { httpStatus } = (isTRPCClientError(error) ? (error.data ?? {}) : {}) as {
     httpStatus?: number;
   };

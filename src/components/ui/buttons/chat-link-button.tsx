@@ -1,5 +1,6 @@
 'use client';
 import { Button } from '@/components/ui/buttons/button';
+import { useAuthStatus } from '@/hooks/use-auth-status';
 import { useCurrentLocale } from '@/hooks/use-current-locale';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -36,6 +37,7 @@ export const ChatLinkButton: React.FC<ChatLinkButtonProperties> = ({
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const router = useRouter();
+  const isGuest = useAuthStatus() === 'unauthenticated';
   const [isNavigating, setIsNavigating] = useState(false);
 
   const createChat = useMutation(
@@ -46,6 +48,12 @@ export const ChatLinkButton: React.FC<ChatLinkButtonProperties> = ({
       },
     }),
   );
+
+  const openChat = (): void => {
+    // the chats ask for the login and say what it is for, see `LoginGate`
+    if (isGuest) router.push('/app/chat');
+    else createChat.mutate({ members: [{ userId }] });
+  };
 
   const isBusy = createChat.isPending || isNavigating;
 
@@ -58,7 +66,7 @@ export const ChatLinkButton: React.FC<ChatLinkButtonProperties> = ({
         isBusy && 'opacity-80',
         className,
       )}
-      onClick={() => createChat.mutate({ members: [{ userId }] })}
+      onClick={openChat}
       disabled={isBusy}
     >
       {isBusy ? (

@@ -4,7 +4,7 @@ import {
   createInMemoryPayload,
   createInMemoryRedis,
 } from '@/features/concepts/test-support/in-memory-payload';
-import type { PayloadRequest } from 'payload';
+import type { PayloadRequest, RelationshipField } from 'payload';
 
 const mockStore = createInMemoryPayload();
 const mockRedis = createInMemoryRedis();
@@ -150,5 +150,24 @@ describe('saving the form of a concept page in the admin panel', () => {
     await expect(
       startSaving(createRequest({ holdsConceptLock: true }), id),
     ).resolves.toBeUndefined();
+  });
+});
+
+/** What the field "Variante von" of a page lets an editor choose from. */
+const offeredTo = async (id: string): Promise<unknown> => {
+  const field = ConceptPagesCollection.fields.find(
+    (one) => 'name' in one && one.name === 'variantOf',
+  ) as RelationshipField;
+  if (typeof field.filterOptions !== 'function') throw new Error('The field has no filter');
+  return await field.filterOptions({ id, req: createRequest() } as never);
+};
+
+describe('the page a variant belongs to', () => {
+  it('can not be chosen on a page that has variants of its own', async () => {
+    const main = addPage();
+    const other = addPage();
+    mockStore.add('concept-pages', { slug: 'variante', variantOf: main, topics: [] });
+    await expect(offeredTo(main)).resolves.toBe(false);
+    await expect(offeredTo(other)).resolves.not.toBe(false);
   });
 });

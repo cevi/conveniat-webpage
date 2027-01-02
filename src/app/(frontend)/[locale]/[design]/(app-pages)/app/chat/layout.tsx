@@ -1,3 +1,4 @@
+import { LoginGate } from '@/components/login/login-gate';
 import { CallScreen } from '@/features/chat/calls/components/call-screen';
 import {
   ChatQrCodeButton,
@@ -40,7 +41,7 @@ const Layout: React.FC<LayoutProperties> = async ({ children, params }) => {
   );
 
   return (
-    <>
+    <LoginGate page="chat">
       <SetOnlineStatus />
       <CallScreen />
       <ChatSplitView
@@ -51,7 +52,7 @@ const Layout: React.FC<LayoutProperties> = async ({ children, params }) => {
       >
         {children}
       </ChatSplitView>
-    </>
+    </LoginGate>
   );
 };
 
