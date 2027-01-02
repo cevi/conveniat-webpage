@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import { CACHE_NAMES } from '@/features/service-worker/constants';
+import { flushPersonalData } from '@/lib/flush-personal-data';
 import { makeQueryClient } from '@/trpc/query-client';
 import {
   PERSISTER_THROTTLE_MS,
@@ -119,6 +120,7 @@ const shown = async (): Promise<{ programme: unknown; chats: unknown }> => {
 describe('the query cache on the phone', () => {
   beforeEach(() => {
     jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
+    localStorage.clear();
     mockRecords.clear();
     mockWrites = [];
     mockIsStorageFull = false;
@@ -207,6 +209,31 @@ describe('the query cache on the phone', () => {
     const { client, save } = await startApp();
     client.clear();
     await save();
+
+    expect(await shown()).toEqual({ programme: blocks, chats: undefined });
+  });
+
+  it('does not write back what the ended session left in memory', async () => {
+    const { client, save } = await startApp();
+    client.setQueryData(PROGRAMME_KEY, blocks);
+    client.setQueryData(CHATS_KEY, ['a chat']);
+    await save();
+
+    flushPersonalData({ keepUnsentChatMessages: true });
+    await save();
+    expect(mockRecords.get(PERSONAL)).not.toContain('a chat');
+
+    await jest.advanceTimersByTimeAsync(1);
+    client.setQueryData(CHATS_KEY, ['a chat of the next person']);
+    await save();
+    expect(await shown()).toEqual({ programme: blocks, chats: ['a chat of the next person'] });
+  });
+
+  it('does not show what an ended session left on the phone', async () => {
+    await usePhoneOnce();
+    const leftBehind = mockRecords.get(PERSONAL) ?? '';
+    flushPersonalData({ keepUnsentChatMessages: true });
+    mockRecords.set(PERSONAL, leftBehind);
 
     expect(await shown()).toEqual({ programme: blocks, chats: undefined });
   });

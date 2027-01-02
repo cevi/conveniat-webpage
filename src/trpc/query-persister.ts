@@ -1,4 +1,5 @@
 import { CACHE_NAMES, cacheNamesOfAllBuilds } from '@/features/service-worker/constants';
+import { readPersonalDataFlushedAt } from '@/lib/flush-personal-data';
 import {
   PERSONAL_QUERY_CACHE_KEY,
   PUBLIC_QUERY_CACHE_PREFIX,
@@ -20,6 +21,18 @@ const toPersistedClient = (queries: PersistedQuery[]): PersistedClient => ({
   buster: '',
   clientState: { queries, mutations: [] },
 });
+
+/**
+ * Keeps the personal queries answered since personal data was last flushed. A refused call flushes
+ * it while the cache in memory still holds, or is just being filled with, what belonged to the
+ * session that ended, and the page goes on saving until it has left.
+ */
+const ofCurrentSession = (queries: PersistedQuery[]): PersistedQuery[] => {
+  const flushedAt = Number(readPersonalDataFlushedAt() ?? 0);
+  return queries.filter(
+    ({ queryKey, state }) => !isPublicQuery(queryKey) && state.dataUpdatedAt > flushedAt,
+  );
+};
 
 /** Where a phone may still hold a copy of the programme that nothing reads. */
 const UNUSED_PROGRAMME_KEY = 'tanstack-db-schedule-entries';
@@ -111,16 +124,15 @@ export const createQueryPersister = (): Persister => {
 
   const save = async (client: PersistedClient): Promise<void> => {
     const { queries } = client.clientState;
+    const shared = queries.filter((query) => isPublicQuery(query.queryKey));
     const isReadByAnotherBuild = await hasPagesOfAnotherBuild();
     await write(
-      queries.filter((query) => isPublicQuery(query.queryKey) && hasChanged(query)),
+      shared.filter((query) => hasChanged(query)),
       {
         ...client,
         clientState: {
           ...client.clientState,
-          queries: isReadByAnotherBuild
-            ? queries
-            : queries.filter((query) => !isPublicQuery(query.queryKey)),
+          queries: [...(isReadByAnotherBuild ? shared : []), ...ofCurrentSession(queries)],
         },
       },
     );
@@ -169,7 +181,7 @@ export const createQueryPersister = (): Persister => {
       return toPersistedClient([
         ...shared.filter(({ queryHash }) => !moved.some((query) => query.queryHash === queryHash)),
         ...moved,
-        ...(isExpired ? [] : personalQueries.filter(({ queryKey }) => !isPublicQuery(queryKey))),
+        ...(isExpired ? [] : ofCurrentSession(personalQueries)),
       ]);
     },
 
