@@ -5,13 +5,22 @@ const logger = createLogger('payload-cms:google-translate');
 
 interface TranslateResult {
   translatedText: string;
+  /** What Google took the text for, like `fr`; only when the call named no source language. */
+  detectedSourceLanguage?: string;
+}
+
+interface TranslateOptions {
+  format?: 'text' | 'html';
+  /** How long one attempt may take. */
+  timeoutMs?: number;
+  maxAttempts?: number;
 }
 
 interface GoogleTranslateResponse {
   data: {
     translations: {
       translatedText: string;
-      detectedSourceLanguage: string;
+      detectedSourceLanguage?: string;
     }[];
   };
 }
@@ -32,11 +41,16 @@ function decodeHTMLEntities(text: string): string {
     .replaceAll('&nbsp;', ' ');
 }
 
+/**
+ * Translates texts with Google.
+ *
+ * @param sourceLang - the language of the texts; Google detects it when this is undefined
+ */
 export async function translateTexts(
   texts: string[],
   targetLang: string,
-  sourceLang: string,
-  format: 'text' | 'html' = 'text',
+  sourceLang: string | undefined,
+  { format = 'text', timeoutMs = 60_000, maxAttempts = 3 }: TranslateOptions = {},
 ): Promise<TranslateResult[]> {
   const apiKey = environmentVariables.GOOGLE_TRANSLATE_API_KEY;
   if (!apiKey) {
@@ -54,7 +68,6 @@ export async function translateTexts(
 
     let lastError: Error | undefined;
     let attempt = 0;
-    const maxAttempts = 3;
     let success = false;
 
     while (attempt < maxAttempts && !success) {
@@ -63,7 +76,7 @@ export async function translateTexts(
         url.searchParams.append('key', apiKey);
 
         // Use a timeout to avoid hanging indefinitely and trigger retries
-        const signal = AbortSignal.timeout(60_000); // 60 seconds
+        const signal = AbortSignal.timeout(timeoutMs);
 
         const response = await fetch(url.toString(), {
           method: 'POST',
@@ -73,7 +86,7 @@ export async function translateTexts(
           body: JSON.stringify({
             q: batch,
             target: targetLang,
-            source: sourceLang,
+            ...(sourceLang === undefined ? {} : { source: sourceLang }),
             format: format,
           }),
           signal,
@@ -97,6 +110,9 @@ export async function translateTexts(
         const batchResults = data.data.translations.map((t) => ({
           translatedText:
             format === 'text' ? decodeHTMLEntities(t.translatedText) : t.translatedText,
+          ...(t.detectedSourceLanguage === undefined
+            ? {}
+            : { detectedSourceLanguage: t.detectedSourceLanguage }),
         }));
         results.push(...batchResults);
         success = true;
@@ -154,7 +170,7 @@ export async function translateTextsKeepingNames(
   const marked = texts.map((text) =>
     escapeHTML(text).replaceAll(pattern, '<span translate="no">$&</span>').replaceAll('\n', '<br>'),
   );
-  const results = await translateTexts(marked, targetLang, sourceLang, 'html');
+  const results = await translateTexts(marked, targetLang, sourceLang, { format: 'html' });
   return results.map(({ translatedText }) => ({
     translatedText: decodeHTMLEntities(
       translatedText.replaceAll(/ *<br ?\/?> */g, '\n').replaceAll(/<[^>]*>/g, ''),
@@ -342,7 +358,7 @@ export async function translateLexicalRichText(
   }
 
   const htmls = units.map((u) => u.html);
-  const results = await translateTexts(htmls, targetLang, sourceLang, 'html');
+  const results = await translateTexts(htmls, targetLang, sourceLang, { format: 'html' });
 
   for (const [index, unit] of units.entries()) {
     const translatedHtml = results[index]?.translatedText || '';

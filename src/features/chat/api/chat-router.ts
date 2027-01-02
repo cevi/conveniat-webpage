@@ -30,6 +30,7 @@ import { getDownloadUrl } from '@/features/chat/api/queries/get-download-url';
 import { getFeatureFlags } from '@/features/chat/api/queries/get-feature-flags';
 import { getGroupMemberLimit } from '@/features/chat/api/queries/get-group-member-limit';
 import { getMessage } from '@/features/chat/api/queries/get-message';
+import { getMessageTranslation } from '@/features/chat/api/queries/get-message-translation';
 import { getMessagesAfter } from '@/features/chat/api/queries/get-messages-after';
 import { getPendingCall } from '@/features/chat/api/queries/get-pending-call';
 import { getUnreadMarker } from '@/features/chat/api/queries/get-unread-marker';
@@ -68,6 +69,7 @@ export const chatRouter = createTRPCRouter({
   infiniteMessages: getChatMessages,
   getMessagesAfter,
   getMessage: getMessage,
+  getMessageTranslation: getMessageTranslation,
   getUnreadMarker,
   deleteMessage,
   editMessage,

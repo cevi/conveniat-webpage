@@ -38,6 +38,7 @@ import { describeQuotedMessage } from '@/features/chat/utils/quoted-snippet';
 import { splitDisplayName } from '@/features/chat/utils/split-display-name';
 import { chatErrorTexts } from '@/lib/chat-error-texts';
 
+import { useMessageTranslation } from '@/features/chat/hooks/use-message-translation';
 import { ChatCapability, ChatStatus, MessageEventType, MessageType } from '@/lib/prisma/enums';
 import { useTRPC } from '@/trpc/client';
 import type { Locale, StaticTranslationString } from '@/types/types';
@@ -180,6 +181,13 @@ export const MessageComponent: React.FC<MessageProperties> = ({
   const chatId = useChatId();
   const { data: chatDetails } = useQuery(trpc.chat.chatDetails.queryOptions({ chatId }));
   const { data: currentUserId } = useQuery(trpc.chat.user.queryOptions({}));
+
+  const translation = useMessageTranslation(message, {
+    isCurrentUser,
+    chatType,
+    capabilities: chatDetails?.capabilities,
+    locale,
+  });
 
   const currentUserPermission = callerPermissionOf(chatDetails, currentUserId);
   const isGuest = currentUserPermission === 'GUEST';
@@ -562,6 +570,7 @@ export const MessageComponent: React.FC<MessageProperties> = ({
             tabIndex={0}
             aria-describedby={actionsHintId}
             message={message}
+            translation={translation}
             isCurrentUser={isCurrentUser}
             locale={activeLocale}
             isFirstInGroup={isFirstInGroup}
