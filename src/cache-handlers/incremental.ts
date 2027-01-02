@@ -13,8 +13,12 @@
  * after a local `revalidateTag(tag, 'max')`: it serves it once more and renders it again in the
  * background, reading the fresh `'use cache'` entries from Redis.
  */
-import { createCacheRedisClient, readFlushedAt } from '@/cache-handlers/handlers/redis';
-import { recordShellTagCheck } from '@/cache-handlers/telemetry';
+import {
+  createFlushTimesRedisClient,
+  readFlushedAt,
+  staleUntil,
+} from '@/cache-handlers/handlers/redis';
+import { now, recordShellTagCheck } from '@/cache-handlers/telemetry';
 import { createLogger } from '@/utils/server-logger';
 import type Redis from 'ioredis';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
@@ -102,9 +106,10 @@ const syncFlushTimes = async (redis: Redis, tags: string[]): Promise<void> => {
   for (const [index, tag] of tags.entries()) {
     const flushed = flushedAt[index];
     if (flushed === undefined) continue;
+    const stale = staleUntil(flushed, now());
     const local = tagsManifest.get(tag);
-    if ((local?.stale ?? 0) >= flushed) continue;
-    tagsManifest.set(tag, { ...local, stale: flushed });
+    if ((local?.stale ?? 0) >= stale) continue;
+    tagsManifest.set(tag, { ...local, stale });
   }
 };
 
@@ -113,7 +118,7 @@ export default class IncrementalCache extends FileSystemCache {
   // file loads, which gives the handshake a head start on the deadline of the first shell read.
   private static readonly redis: Redis | undefined = isBuild
     ? undefined
-    : createCacheRedisClient({ lazyConnect: false });
+    : createFlushTimesRedisClient({ lazyConnect: false });
 
   override async get(...args: Parameters<CacheHandler['get']>): Promise<CacheHandlerValue | null> {
     const readStartedAt = performance.now();
