@@ -3,8 +3,12 @@ import { SubpageHeader } from '@/components/header/subpage-header';
 import { textInputClassName } from '@/components/ui/field';
 import { segmentClassName, segmentedTrackClassName } from '@/components/ui/segmented-control';
 import { toast } from '@/components/ui/toast';
-import { clearDraft, readDraft, saveDraft } from '@/features/chat/components/forum/composer-draft';
+import { DiscardDraft } from '@/features/chat/components/forum/discard-draft';
 import { forumKindExplain, forumText } from '@/features/chat/components/forum/forum-texts';
+import {
+  useComposerDraft,
+  useSaveComposerDraft,
+} from '@/features/chat/components/forum/use-composer-draft';
 import {
   type PickedLocation,
   toPostLocation,
@@ -60,9 +64,9 @@ interface PickedImage {
 export const ForumComposer: React.FC<{
   /** the address the post is written at */
   parameters: URLSearchParams;
-  /** the post is out */
-  onSent: () => void;
-}> = ({ parameters, onSent }) => {
+  /** the post is out or discarded, and the next one starts empty */
+  onStartOver: () => void;
+}> = ({ parameters, onStartOver }) => {
   const trpc = useTRPC();
   const locale = useCurrentLocale(i18nConfig) as Locale;
   const router = useRouter();
@@ -71,17 +75,17 @@ export const ForumComposer: React.FC<{
 
   const topics = useQuery(trpc.forum.getForumTopicList.queryOptions({}));
   const settings = useQuery(trpc.forum.getForumSettings.queryOptions({}));
-  const [draft] = useState(() => readDraft(parameters));
+  const composerDraft = useComposerDraft(parameters);
+  const { restored } = composerDraft;
   const [chosenTopicId, setChosenTopicId] = useState<string | undefined>(
-    parameters.get('topic') ?? draft?.topicId,
+    restored?.topicId ?? parameters.get('topic') ?? undefined,
   );
 
   const [postId] = useState(() => crypto.randomUUID());
   // the search hands over what found nothing, see the forum's "Als neuen Beitrag schreiben"
-  const [title, setTitle] = useState(
-    draft?.title ?? parameters.get('title')?.slice(0, FORUM_TITLE_MAX_LENGTH) ?? '',
-  );
-  const [text, setText] = useState(draft?.text ?? '');
+  const handedTitle = parameters.get('title')?.slice(0, FORUM_TITLE_MAX_LENGTH) ?? '';
+  const [title, setTitle] = useState(restored?.title ?? handedTitle);
+  const [text, setText] = useState(restored?.text ?? '');
   const [location, setLocation] = useComposerLocation(parameters);
   // the spot just removed, for "Rückgängig" right after
   const [removedLocation, setRemovedLocation] = useState<PickedLocation | undefined>();
@@ -93,10 +97,11 @@ export const ForumComposer: React.FC<{
   const [error, setError] = useState<string | undefined>();
   // "Kernteam privat schreiben" and the map's private link open the composer on "Privat"
   const [isPrivate, setIsPrivate] = useState(
-    parameters.get('private') === '1' || parameters.get('conversation') === '1',
+    restored?.isPrivate ??
+      (parameters.get('private') === '1' || parameters.get('conversation') === '1'),
   );
   const [kind, setKind] = useState<ForumPostKindValue>(() => {
-    const asked = parameters.get('kind');
+    const asked = restored?.kind ?? parameters.get('kind');
     return FORUM_POST_KINDS.find((candidate) => candidate === asked) ?? 'QUESTION';
   });
   // one conversation per topic: a retry after a failed upload reuses the one opened for the
@@ -119,6 +124,18 @@ export const ForumComposer: React.FC<{
   );
   const topicId =
     offeredTopics.find((candidate) => candidate.id === chosenTopicId)?.id ?? offeredTopics[0]?.id;
+  useSaveComposerDraft(
+    composerDraft,
+    {
+      title,
+      text,
+      topicId: topicId ?? chosenTopicId,
+      isPrivate,
+      kind,
+      hasPhotos: images.length > 0,
+    },
+    handedTitle,
+  );
   const topic = topics.data?.find((candidate) => candidate.id === topicId);
   // asked once the typing pauses, and the last answer stays up while the next one loads, so the
   // posts already reported do not vanish and come back with every key
@@ -177,12 +194,12 @@ export const ForumComposer: React.FC<{
         photos: images.map(({ file }) => file),
         ...(location === undefined ? {} : { location: toPostLocation(location) }),
       });
-      clearDraft();
+      composerDraft.clear();
       startTransition(() => {
         // whoever left meanwhile stays where they are, and hears of it there
         if (isShown()) router.replace(`/app/forum/${id}`);
         else toast.success(forumText.sent[locale], { description: title.trim() });
-        onSent();
+        onStartOver();
       });
     } catch (error_) {
       console.error('Failed to publish the forum post:', error_);
@@ -204,7 +221,6 @@ export const ForumComposer: React.FC<{
       ? {}
       : { lng: location.longitude.toFixed(6), lat: location.latitude.toFixed(6) }),
   }).toString()}`;
-  const keepDraft = (): void => saveDraft({ title, text, topicId, address: parameters.toString() });
   const canPublish = isOnline && title.trim() !== '' && !isBusy && topicId !== undefined;
   const matching = (suggestions.data ?? []).slice(0, 3);
   let publishHint = forumText.publishHint;
@@ -320,25 +336,37 @@ export const ForumComposer: React.FC<{
           </fieldset>
         )}
 
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold text-green-800">
-            {forumText.postTitle[locale]}
-          </span>
-          <input
-            value={title}
-            maxLength={FORUM_TITLE_MAX_LENGTH}
-            placeholder={forumText.postTitlePlaceholder[locale]}
-            onChange={(event) => setTitle(event.target.value)}
-            className={textInputClassName}
-          />
-        </label>
+        <div className="relative">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-semibold text-green-800">
+              {forumText.postTitle[locale]}
+            </span>
+            <input
+              value={title}
+              maxLength={FORUM_TITLE_MAX_LENGTH}
+              placeholder={forumText.postTitlePlaceholder[locale]}
+              onChange={(event) => setTitle(event.target.value)}
+              className={textInputClassName}
+            />
+          </label>
+          {restored !== undefined && (
+            <DiscardDraft
+              disabled={isBusy}
+              onDiscard={() => {
+                composerDraft.clear();
+                onStartOver();
+              }}
+              locale={locale}
+            />
+          )}
+        </div>
 
         {location !== undefined && (
           // the whole card changes the spot; the ✕ beside it, outside the link, removes it
           <div className="relative">
             <Link
               href={mapPickHref}
-              onClick={keepDraft}
+              onClick={composerDraft.carryToMap}
               className="border-line focus-visible:focus-surface hover:bg-quiet flex min-h-14 items-center gap-3 rounded-[14px] border bg-white py-2 pr-14 pl-3 transition-colors"
             >
               <MapPin className="text-conveniat-green h-5 w-5 shrink-0" aria-hidden="true" />
@@ -504,7 +532,7 @@ export const ForumComposer: React.FC<{
           {location === undefined && (
             <Link
               href={mapPickHref}
-              onClick={keepDraft}
+              onClick={composerDraft.carryToMap}
               className="border-line focus-visible:focus-surface hover:bg-quiet flex h-11 flex-[1.4] items-center justify-center gap-2 rounded-xl border bg-white text-[14px] font-semibold text-green-900"
             >
               <MapPin className="h-5 w-5" aria-hidden="true" />
@@ -512,6 +540,11 @@ export const ForumComposer: React.FC<{
             </Link>
           )}
         </div>
+        {restored?.hasPhotos === true && images.length === 0 && (
+          <p className="text-[13px] font-medium text-green-900">
+            {forumText.draftPhotosLost[locale]}
+          </p>
+        )}
         {/* what the Zentrale needs to judge a problem without going there */}
         {images.length < 2 && (
           <p id="forum-photo-hint" className="-mt-2 text-[13px] text-green-700">

@@ -3,7 +3,7 @@
  */
 import { ForumComposer } from '@/features/chat/components/forum/forum-composer';
 import { createTestTrpc } from '@/trpc/test-trpc';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 let topics: unknown[];
 const createPost = jest.fn<Promise<{ id: string; pending: boolean }>, [unknown]>(() =>
@@ -52,7 +52,7 @@ const renderComposer = (): { calls: { path: string; input: unknown }[] } => {
   });
   queryClient.setQueryData(trpc.forum.getForumTopicList.queryKey({}), topics as never);
   queryClient.setQueryData(trpc.forum.getForumSettings.queryKey({}), settings as never);
-  render(<ForumComposer parameters={new URLSearchParams(address)} onSent={jest.fn()} />, {
+  render(<ForumComposer parameters={new URLSearchParams(address)} onStartOver={jest.fn()} />, {
     wrapper,
   });
   return { calls };
@@ -97,6 +97,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  localStorage.clear();
   address = '';
   createPost.mockClear();
   openConversation.mockClear();
@@ -254,6 +255,32 @@ describe('the composer', () => {
     expect(screen.getByPlaceholderText<HTMLInputElement>(/Toitoi in der Mitte/).value).toBe(
       'Zeltheringe',
     );
+  });
+
+  it('brings an unsent private post back as a private one, and says that its photos are gone', () => {
+    topics = [topic, privateTopic];
+    renderComposer();
+    writeTitle();
+    fireEvent.click(segment('Privat'));
+    pickPhoto();
+    cleanup();
+    renderComposer();
+
+    expect(screen.getByPlaceholderText(/Toitoi in der Mitte/)).toHaveValue(
+      'Toitoi in der Mitte ist voll',
+    );
+    expect(segment('Privat').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/Fotos bleiben im Entwurf nicht gespeichert/)).toBeTruthy();
+  });
+
+  it('keeps no draft of a title nobody changed', () => {
+    topics = [topic];
+    address = 'title=Zeltheringe';
+    renderComposer();
+    cleanup();
+    renderComposer();
+
+    expect(screen.queryByRole('button', { name: 'Entwurf verwerfen' })).toBeNull();
   });
 
   it('brings a removed spot back with Rückgängig', () => {

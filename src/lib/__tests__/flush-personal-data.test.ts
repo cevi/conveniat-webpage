@@ -36,22 +36,26 @@ describe('flushPersonalData', () => {
     localStorage.setItem('conveniat-offline-outbox', '[]');
     localStorage.setItem('conveniat-failed-sends', '[]');
     localStorage.setItem('conveniat:chat-draft:chat-1:main', 'half a sentence');
+    localStorage.setItem('conveniat:forum-draft:topic=1', '{}');
 
     flushPersonalData();
 
     expect(localStorage.getItem('conveniat-offline-outbox')).toBeNull();
     expect(localStorage.getItem('conveniat-failed-sends')).toBeNull();
     expect(localStorage.getItem('conveniat:chat-draft:chat-1:main')).toBeNull();
+    expect(localStorage.getItem('conveniat:forum-draft:topic=1')).toBeNull();
   });
 
   it('keeps unsent chat messages when only the session expired', () => {
     localStorage.setItem('conveniat-offline-outbox', '[]');
     localStorage.setItem('conveniat:chat-draft:chat-1:main', 'half a sentence');
+    localStorage.setItem('conveniat:forum-draft:topic=1', '{}');
 
     flushPersonalData({ keepUnsentChatMessages: true });
 
     expect(localStorage.getItem('conveniat-offline-outbox')).toBe('[]');
     expect(localStorage.getItem('conveniat:chat-draft:chat-1:main')).toBe('half a sentence');
+    expect(localStorage.getItem('conveniat:forum-draft:topic=1')).toBe('{}');
   });
 
   it('clears the unsent answers of forms on logout, but not when the session expired', () => {
