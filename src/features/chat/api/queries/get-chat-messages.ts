@@ -108,10 +108,11 @@ export const getChatMessages = trpcBaseProcedure
         },
       });
 
-      let nextCursor: typeof cursor | undefined = undefined;
+      let nextCursor: string | undefined;
       if (messages.length > limit) {
-        const nextItem = messages.pop();
-        nextCursor = nextItem?.uuid;
+        messages.pop();
+        // the last message of this page, as the next one starts after its cursor
+        nextCursor = messages.at(-1)?.uuid;
       }
 
       logger.debug('Chat message page resolved', {
