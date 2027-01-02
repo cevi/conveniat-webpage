@@ -16,6 +16,7 @@ import type { ConceptPage } from '@/features/payload-cms/payload-types';
 import { formatUserFullName } from '@/utils/format-user-name';
 import type {
   ArrayFieldValidation,
+  BasePayload,
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
   CollectionAfterErrorHook,
@@ -26,8 +27,26 @@ import type {
   CollectionConfig,
   PayloadRequest,
   TextFieldSingleValidation,
+  Where,
 } from 'payload';
 import { APIError } from 'payload';
+
+/** A page that is being created has no id yet, and no variants either. */
+const hasVariants = async (
+  payload: BasePayload,
+  id: number | string | undefined,
+): Promise<boolean> => {
+  if (id === undefined) return false;
+  const { docs } = await payload.find({
+    collection: 'concept-pages',
+    where: { variantOf: { equals: id } },
+    draft: true,
+    depth: 0,
+    limit: 1,
+    pagination: false,
+  });
+  return docs.length > 0;
+};
 
 const validateSlug: TextFieldSingleValidation = (value, { req }) =>
   (typeof value === 'string' && isConceptKey(value)) ||
@@ -365,10 +384,12 @@ export const ConceptPagesCollection: CollectionConfig = {
       type: 'relationship',
       relationTo: 'concept-pages',
       label: { en: 'Variant of', de: 'Variante von', fr: 'Variante de' },
-      // all variants belong to one page, so a variant has none of its own
-      filterOptions: ({ id }) => ({
-        and: [{ variantOf: { exists: false } }, { id: { not_equals: id } }],
-      }),
+      // all variants belong to one page, so a variant has none of its own, and a page that has
+      // some can not become one
+      filterOptions: async ({ id, req }): Promise<boolean | Where> =>
+        (await hasVariants(req.payload, id))
+          ? false
+          : { and: [{ variantOf: { exists: false } }, { id: { not_equals: id } }] },
       admin: {
         position: 'sidebar',
         description: {
