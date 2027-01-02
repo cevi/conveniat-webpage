@@ -37,12 +37,6 @@ export const toggleReaction = trpcBaseProcedure
     // 1. Fetch the message to get its chatId
     const message = await prisma.message.findUnique({
       where: { uuid: messageId },
-      include: {
-        contentVersions: {
-          orderBy: { revision: 'desc' },
-          take: 1,
-        },
-      },
     });
 
     if (!message) {
@@ -153,7 +147,6 @@ export const toggleReaction = trpcBaseProcedure
     // see `Chat.contentChangeSeq`
     await bumpChatContentChangeSeq(prisma, message.chatId);
 
-    const content = message.contentVersions[0]?.payload ?? {};
     // 5. Publish the real-time event once the reaction is committed, so clients that
     // refetch on it read the new reaction.
     ctx.afterTransactionCommit(() => {
@@ -164,14 +157,14 @@ export const toggleReaction = trpcBaseProcedure
         message: {
           id: message.uuid,
           createdAt: message.createdAt,
-          messagePayload: content,
+          messagePayload: {},
           senderId: message.senderId ?? undefined,
           status: 'STORED',
           type: message.type,
           parentId: message.parentId ?? undefined,
         },
       };
-      // the event carries the message, so a restricted forum post's goes only to who sees it
+      // a restricted forum post's goes only to who sees it
       (forumVisibility !== undefined && forumThread !== undefined
         ? forumVisibility.publishForumThreadEvent(poolPrisma, forumThread, event)
         : chatPubSub.publish(event)

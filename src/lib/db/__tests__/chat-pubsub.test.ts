@@ -9,11 +9,15 @@ jest.mock('@/config/environment-variables', () => ({
 }));
 
 const mockExecuteRaw = jest.fn().mockResolvedValue(1);
+const mockContentFindFirst = jest.fn();
 jest.mock('@/lib/db/prisma', () => ({
   __esModule: true,
   default: {
     $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]): Promise<number> =>
       mockExecuteRaw(strings, ...values) as Promise<number>,
+    messageContent: {
+      findFirst: (...values: unknown[]): unknown => mockContentFindFirst(...values),
+    },
   },
 }));
 
@@ -167,6 +171,105 @@ const failCurrentConnection = (): void => {
   handler(new Error('connection terminated unexpectedly'));
 };
 
+/** Hands what was given to `pg_notify` back to the module, as Postgres does for a listener. */
+const deliverPublished = async (): Promise<void> => {
+  for (const [, payload] of mockExecuteRaw.mock.calls as [unknown, string][]) {
+    // Postgres refuses a payload of 8000 bytes or more
+    expect(Buffer.byteLength(payload, 'utf8')).toBeLessThan(8000);
+    (pgHandlers['notification'] as NotificationHandler)({ channel: 'chat_events', payload });
+  }
+  await flushPendingPromises();
+};
+
+describe('ChatPubSub events over the pg_notify limit', () => {
+  const body = 'Bitte füllt eure Flaschen am Infozelt auf. '.repeat(31).slice(0, 1300);
+  const inOneLanguage = { text: `*Hitze*\n\n${body}`, title: 'Hitze', body };
+  const announcementPayload = { de: inOneLanguage, fr: inOneLanguage, en: inOneLanguage };
+  const announcement: ChatRealtimeEvent = {
+    type: 'new_message',
+    chatId: 'chat-long',
+    senderId: 'author',
+    message: {
+      id: 'message-long',
+      createdAt: new Date('2027-07-26T08:00:00Z'),
+      messagePayload: announcementPayload,
+      senderId: 'author',
+      senderName: 'Kernteam',
+      status: 'STORED',
+      type: 'TEXT_MSG',
+    },
+  };
+
+  beforeEach(() => {
+    mockExecuteRaw.mockClear();
+    mockContentFindFirst.mockReset();
+    mockMetrics.recordPubSubPublish.mockClear();
+  });
+
+  it('delivers a long announcement in three languages with its whole text', async () => {
+    mockContentFindFirst.mockResolvedValue({ payload: announcementPayload });
+    const listener = jest.fn();
+    const unsubscribe = await chatPubSub.subscribe('chat-long', listener);
+    try {
+      await chatPubSub.publish(announcement);
+      await deliverPublished();
+
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith(expect.objectContaining(announcement));
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('keeps an event for one person on their own channel', async () => {
+    mockContentFindFirst.mockResolvedValue({ payload: announcementPayload });
+    const chatListener = jest.fn();
+    const personalListener = jest.fn();
+    const unsubscribeChat = await chatPubSub.subscribe('chat-long', chatListener);
+    const unsubscribePersonal = await chatPubSub.subscribe('user-2', personalListener);
+    try {
+      await chatPubSub.publish('user-2', announcement);
+      await deliverPublished();
+
+      expect(personalListener).toHaveBeenCalledTimes(1);
+      expect(chatListener).not.toHaveBeenCalled();
+    } finally {
+      unsubscribeChat();
+      unsubscribePersonal();
+    }
+  });
+
+  it('delivers nothing when the message was deleted in the meantime', async () => {
+    mockContentFindFirst.mockResolvedValue(null);
+    const listener = jest.fn();
+    const unsubscribe = await chatPubSub.subscribe('chat-long', listener);
+    try {
+      await chatPubSub.publish(announcement);
+      await deliverPublished();
+
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('tells the streams to refetch when the message cannot be read', async () => {
+    mockContentFindFirst.mockRejectedValue(new Error('database unavailable'));
+    const refetch = jest.fn();
+    const unsubscribe = await chatPubSub.subscribe('chat-long', jest.fn());
+    const unsubscribeRestored = chatPubSub.onConnectionRestored(refetch);
+    try {
+      await chatPubSub.publish(announcement);
+      await deliverPublished();
+
+      expect(refetch).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribeRestored();
+      unsubscribe();
+    }
+  });
+});
+
 describe('ChatPubSub LISTEN recovery', () => {
   it('keeps retrying until the LISTEN connection is back', async () => {
     const unsubscribe = await chatPubSub.subscribe('chat-recovery', jest.fn());
@@ -265,19 +368,12 @@ describe('ChatPubSub telemetry', () => {
     });
   });
 
-  it('counts a payload too large for pg_notify instead of publishing it', async () => {
+  it('counts an event too large for pg_notify that has no message instead of publishing it', async () => {
     await chatPubSub.publish({
-      type: 'new_message',
+      type: 'typing',
       chatId: 'chat-t2',
       senderId: 'user-1',
-      message: {
-        id: 'm1',
-        createdAt: new Date(0),
-        messagePayload: { text: 'x'.repeat(8000) },
-        senderId: 'user-1',
-        status: 'STORED',
-        type: 'TEXT_MSG',
-      },
+      typing: { name: 'x'.repeat(8000) },
     });
 
     expect(mockMetrics.recordPubSubPublish).toHaveBeenCalledWith('oversized');

@@ -284,7 +284,7 @@ export const updateMessageContent = trpcBaseProcedure
           message: {
             id: message.uuid,
             createdAt: message.createdAt,
-            messagePayload: content,
+            messagePayload: {},
             senderId: message.senderId ?? undefined,
             status: 'STORED',
             type: message.type,
