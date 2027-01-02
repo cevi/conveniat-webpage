@@ -48,7 +48,7 @@ export const hofDashboardProcedure = trpcBaseProcedure
         assertHofAccess,
         assertHofAdministrator,
         isReviewer: isHofDashboardReviewer(ctx.user),
-        managedRegions: getManagedRegions(ctx.user.group_ids),
+        managedRegions: getManagedRegions(ctx.user.member_group_ids ?? ctx.user.group_ids),
       },
     });
   });

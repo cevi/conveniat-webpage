@@ -1,7 +1,4 @@
-import {
-  getRolesOfGroups,
-  getUserGroups,
-} from '@/features/payload-cms/payload-cms/access-rules/roles';
+import { getActingRoles } from '@/features/payload-cms/payload-cms/access-rules/roles';
 import type {
   AuditActor,
   AuditArea,
@@ -33,7 +30,7 @@ export const auditActorOf = ({
     user && 'fullName' in user && typeof user.fullName === 'string'
       ? formatUserFullName(user.fullName, user.nickname ?? undefined)
       : '',
-  actorRoles: getRolesOfGroups(getUserGroups(user).map((group) => group.id)),
+  actorRoles: getActingRoles(user),
   // `MCP` is set by the plugin, outside the values Payload types. Our own tools write through the
   // local API, and hand the key on in the context.
   channel:

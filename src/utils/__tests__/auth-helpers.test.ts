@@ -99,6 +99,14 @@ describe('getAuthenticateUsingCeviDB', () => {
       await expect(groupsOf()).resolves.toEqual([4412, 109]);
     });
 
+    it('still names every group of the person, for the roles that need no admin mode', async () => {
+      (getCachedSession as jest.Mock).mockResolvedValue(sessionOf());
+      const find = jest.fn().mockResolvedValue({ docs: [{ id: 'u1', groups: storedGroups }] });
+      await expect(authenticate({ find })).resolves.toMatchObject({
+        member_group_ids: [541, 113, 4412, 109],
+      });
+    });
+
     it('acts with every group in admin mode', async () => {
       (getCachedSession as jest.Mock).mockResolvedValue(sessionOf(1_900_000_000));
       await expect(groupsOf()).resolves.toEqual([541, 113, 4412, 109]);
