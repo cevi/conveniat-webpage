@@ -40,7 +40,7 @@ const FormerPictures: React.FC = () => {
           className="mb-[26px] grid items-start gap-[14px] sm:grid-cols-[220px_minmax(0,1fr)] sm:gap-[20px]"
         >
           <CommentPicture picture={{ key, caption: '' }} isFormer />
-          <div className="grid gap-[6px]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-[6px]">
             {(shownPicture === undefined ? feedback.pins : [])
               .filter(({ picture }) => picture === key)
               .map((pin) => (
@@ -66,7 +66,7 @@ const FormerPassages: React.FC = () => {
   return (
     <section className={sectionClassName}>
       <h2 className={topicTitleClassName}>{conceptText('formerPassages', page.locale)}</h2>
-      <div className="grid gap-[6px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-[6px]">
         {former.map((passage) => (
           <PassageNote key={passage.id} passage={passage} />
         ))}
