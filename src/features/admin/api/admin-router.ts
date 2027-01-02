@@ -35,7 +35,7 @@ import {
   findReplayedChatMessage,
   storeChatMessage,
 } from '@/lib/db/store-chat-message';
-import { unhideAllMemberships } from '@/lib/db/unhide-chat-memberships';
+import { unhideAllMemberships, unhideMembershipForUser } from '@/lib/db/unhide-chat-memberships';
 import type { Prisma } from '@/lib/prisma/client';
 import {
   ChatCapability,
@@ -502,6 +502,7 @@ export const adminRouter = createTRPCRouter({
 
   closeChat: chatSettingsProcedure
     .input(z.object({ chatId: z.uuid() }))
+    .use(databaseTransactionWrapper)
     .mutation(async ({ ctx, input }) => {
       const { prisma, user } = ctx;
       const chat = await prisma.chat.findUnique({
@@ -548,6 +549,14 @@ export const adminRouter = createTRPCRouter({
         },
       };
 
+      // the condition is checked by the write, so of two people who close it at once only one leaves
+      // a message in the chat
+      const { count } = await prisma.chat.updateMany({
+        where: { uuid: input.chatId, status: { not: ChatStatus.CLOSED } },
+        data: { status: ChatStatus.CLOSED, lastUpdate: new Date() },
+      });
+      if (count === 0) return { success: true };
+
       // Add system message
       const systemMessage = await prisma.message.create({
         data: {
@@ -570,64 +579,59 @@ export const adminRouter = createTRPCRouter({
         },
       });
 
-      const updatedChat = await prisma.chat.update({
-        where: { uuid: input.chatId },
-        data: {
-          status: ChatStatus.CLOSED,
-          lastUpdate: new Date(),
-        },
+      ctx.afterTransactionCommit(() => {
+        // Publish real-time system message event via PostgreSQL NOTIFY
+        chatPubSub
+          .publish({
+            type: 'new_message',
+            chatId: input.chatId,
+            senderId: SYSTEM_SENDER_ID,
+            message: {
+              id: systemMessage.uuid,
+              createdAt: systemMessage.createdAt,
+              messagePayload: {
+                ...closeMessages[chat.type],
+                systemMessageType: 'CHAT_CLOSED',
+              },
+              senderId: SYSTEM_SENDER_ID,
+              status: MessageEventType.STORED,
+              type: MessageType.SYSTEM_MSG,
+              parentId: undefined,
+            },
+          })
+          .catch((error: unknown) => {
+            logger.error('Failed to publish the system message event on close', {
+              error,
+              'chat.id': input.chatId,
+              'message.id': systemMessage.uuid,
+            });
+          });
+
+        // Publish chat_updated event
+        chatPubSub
+          .publish({
+            type: 'chat_updated',
+            chatId: input.chatId,
+            senderId: SYSTEM_SENDER_ID,
+            chat: {
+              status: ChatStatus.CLOSED,
+              capabilities: chat.capabilities,
+            },
+          })
+          .catch((error: unknown) => {
+            logger.error('Failed to publish the chat_updated event on close', {
+              error,
+              'chat.id': input.chatId,
+            });
+          });
       });
 
-      // Publish real-time system message event via PostgreSQL NOTIFY
-      chatPubSub
-        .publish({
-          type: 'new_message',
-          chatId: input.chatId,
-          senderId: SYSTEM_SENDER_ID,
-          message: {
-            id: systemMessage.uuid,
-            createdAt: systemMessage.createdAt,
-            messagePayload: {
-              ...closeMessages[chat.type],
-              systemMessageType: 'CHAT_CLOSED',
-            },
-            senderId: SYSTEM_SENDER_ID,
-            status: MessageEventType.STORED,
-            type: MessageType.SYSTEM_MSG,
-            parentId: undefined,
-          },
-        })
-        .catch((error: unknown) => {
-          logger.error('Failed to publish the system message event on close', {
-            error,
-            'chat.id': input.chatId,
-            'message.id': systemMessage.uuid,
-          });
-        });
-
-      // Publish chat_updated event
-      chatPubSub
-        .publish({
-          type: 'chat_updated',
-          chatId: input.chatId,
-          senderId: SYSTEM_SENDER_ID,
-          chat: {
-            status: ChatStatus.CLOSED,
-            capabilities: chat.capabilities,
-          },
-        })
-        .catch((error: unknown) => {
-          logger.error('Failed to publish the chat_updated event on close', {
-            error,
-            'chat.id': input.chatId,
-          });
-        });
-
-      return updatedChat;
+      return { success: true };
     }),
 
   reopenChat: chatSettingsProcedure
     .input(z.object({ chatId: z.uuid() }))
+    .use(databaseTransactionWrapper)
     .mutation(async ({ ctx, input }) => {
       const { prisma, user } = ctx;
       const chat = await prisma.chat.findUnique({
@@ -675,6 +679,22 @@ export const adminRouter = createTRPCRouter({
         },
       };
 
+      // the condition is checked by the write, so of two people who reopen it at once only one
+      // leaves a message in the chat
+      const { count } = await prisma.chat.updateMany({
+        where: {
+          uuid: input.chatId,
+          OR: [{ status: { not: ChatStatus.OPEN } }, { archivedAt: { not: null } }],
+        },
+        data: {
+          status: ChatStatus.OPEN,
+          // an archived chat refuses every message, whatever its status
+          archivedAt: null,
+          lastUpdate: new Date(),
+        },
+      });
+      if (count === 0) return { success: true };
+
       // Add system message
       const systemMessage = await prisma.message.create({
         data: {
@@ -697,64 +717,62 @@ export const adminRouter = createTRPCRouter({
         },
       });
 
-      const updatedChat = await prisma.chat.update({
-        where: { uuid: input.chatId },
-        data: {
-          status: ChatStatus.OPEN,
-          // an archived chat refuses every message, whatever its status
-          archivedAt: null,
-          lastUpdate: new Date(),
-        },
+      await unhideAllMemberships({
+        prisma,
+        chatId: input.chatId,
+        actorId: SYSTEM_SENDER_ID,
+        afterCommit: ctx.afterTransactionCommit,
       });
-      await unhideAllMemberships({ prisma, chatId: input.chatId, actorId: SYSTEM_SENDER_ID });
 
-      // Publish real-time system message event via PostgreSQL NOTIFY
-      chatPubSub
-        .publish({
-          type: 'new_message',
-          chatId: input.chatId,
-          senderId: SYSTEM_SENDER_ID,
-          message: {
-            id: systemMessage.uuid,
-            createdAt: systemMessage.createdAt,
-            messagePayload: {
-              ...reopenMessages[chat.type],
-              systemMessageType: 'CHAT_REOPENED',
-            },
+      ctx.afterTransactionCommit(() => {
+        // Publish real-time system message event via PostgreSQL NOTIFY
+        chatPubSub
+          .publish({
+            type: 'new_message',
+            chatId: input.chatId,
             senderId: SYSTEM_SENDER_ID,
-            status: MessageEventType.STORED,
-            type: MessageType.SYSTEM_MSG,
-            parentId: undefined,
-          },
-        })
-        .catch((error: unknown) => {
-          logger.error('Failed to publish the system message event on reopen', {
-            error,
-            'chat.id': input.chatId,
-            'message.id': systemMessage.uuid,
+            message: {
+              id: systemMessage.uuid,
+              createdAt: systemMessage.createdAt,
+              messagePayload: {
+                ...reopenMessages[chat.type],
+                systemMessageType: 'CHAT_REOPENED',
+              },
+              senderId: SYSTEM_SENDER_ID,
+              status: MessageEventType.STORED,
+              type: MessageType.SYSTEM_MSG,
+              parentId: undefined,
+            },
+          })
+          .catch((error: unknown) => {
+            logger.error('Failed to publish the system message event on reopen', {
+              error,
+              'chat.id': input.chatId,
+              'message.id': systemMessage.uuid,
+            });
           });
-        });
 
-      // Publish chat_updated event
-      chatPubSub
-        .publish({
-          type: 'chat_updated',
-          chatId: input.chatId,
-          senderId: SYSTEM_SENDER_ID,
-          chat: {
-            status: ChatStatus.OPEN,
-            capabilities: chat.capabilities,
-            archivedAt: null,
-          },
-        })
-        .catch((error: unknown) => {
-          logger.error('Failed to publish the chat_updated event on reopen', {
-            error,
-            'chat.id': input.chatId,
+        // Publish chat_updated event
+        chatPubSub
+          .publish({
+            type: 'chat_updated',
+            chatId: input.chatId,
+            senderId: SYSTEM_SENDER_ID,
+            chat: {
+              status: ChatStatus.OPEN,
+              capabilities: chat.capabilities,
+              archivedAt: null,
+            },
+          })
+          .catch((error: unknown) => {
+            logger.error('Failed to publish the chat_updated event on reopen', {
+              error,
+              'chat.id': input.chatId,
+            });
           });
-        });
+      });
 
-      return updatedChat;
+      return { success: true };
     }),
 
   /** People to add to an alert. The email address and the notes on a person stay out of it. */
@@ -833,17 +851,15 @@ export const adminRouter = createTRPCRouter({
         userId: z.string(),
       }),
     )
-    .mutation(async ({ ctx, input }) => {
-      const { prisma } = ctx;
-      const { chatId, userId } = input;
-
+    // before the transaction, which a slow CMS must not hold open
+    .use(async ({ input, next }) => {
       const { getPayload } = await import('payload');
       const { default: config } = await import('@payload-config');
       const payload = await getPayload({ config });
 
       const userDocument = await payload.findByID({
         collection: 'users',
-        id: userId,
+        id: input.userId,
       });
 
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -855,6 +871,12 @@ export const adminRouter = createTRPCRouter({
       }
 
       const formattedName = formatUserFullName(userDocument.fullName, userDocument.nickname);
+      return next({ ctx: { formattedName } });
+    })
+    .use(databaseTransactionWrapper)
+    .mutation(async ({ ctx, input }) => {
+      const { prisma, formattedName } = ctx;
+      const { chatId, userId } = input;
 
       // Ensure the user exists in PostgreSQL to satisfy foreign key constraints
       await prisma.user.upsert({
@@ -869,22 +891,21 @@ export const adminRouter = createTRPCRouter({
         },
       });
 
-      // Add user to chat
-      await prisma.chatMembership.upsert({
-        where: {
-          userId_chatId: {
-            userId,
-            chatId,
-          },
-        },
-        create: {
-          userId,
-          chatId,
-          chatPermission: ChatMembershipPermission.MEMBER,
-        },
-        // already a member who hid the chat: it returns with the new_chat event below
-        update: { hasDeleted: false },
+      const { count } = await prisma.chatMembership.createMany({
+        data: { userId, chatId, chatPermission: ChatMembershipPermission.MEMBER },
+        skipDuplicates: true,
       });
+      if (count === 0) {
+        // a member already, who did not join just now but may have hidden the chat
+        await unhideMembershipForUser({
+          prisma,
+          chatId,
+          userId,
+          actorId: SYSTEM_SENDER_ID,
+          afterCommit: ctx.afterTransactionCommit,
+        });
+        return { success: true };
+      }
 
       // Create a SYSTEM_MSG so it gets stored in history and displayed in the UI
       const joinMessagePayload = getJoinGroupMessagePayload(formattedName);
@@ -912,47 +933,49 @@ export const adminRouter = createTRPCRouter({
         data: { lastUpdate: new Date() },
       });
 
-      // Publish the 'new_message' real-time event so frontend streams display the system message
-      // and automatically trigger invalidate('chatDetails'), which also reloads the details
-      // screen's paged member list.
-      chatPubSub
-        .publish({
-          type: 'new_message',
-          chatId,
-          senderId: SYSTEM_SENDER_ID,
-          message: {
-            id: systemMessage.uuid,
-            createdAt: systemMessage.createdAt,
-            messagePayload: joinMessagePayload,
+      ctx.afterTransactionCommit(() => {
+        // Publish the 'new_message' real-time event so frontend streams display the system message
+        // and automatically trigger invalidate('chatDetails'), which also reloads the details
+        // screen's paged member list.
+        chatPubSub
+          .publish({
+            type: 'new_message',
+            chatId,
             senderId: SYSTEM_SENDER_ID,
-            status: MessageEventType.STORED,
-            type: MessageType.SYSTEM_MSG,
-          },
-        })
-        .catch((error: unknown) => {
-          logger.error('Failed to publish the member-added event', {
-            error,
-            'chat.id': chatId,
-            'message.id': systemMessage.uuid,
+            message: {
+              id: systemMessage.uuid,
+              createdAt: systemMessage.createdAt,
+              messagePayload: joinMessagePayload,
+              senderId: SYSTEM_SENDER_ID,
+              status: MessageEventType.STORED,
+              type: MessageType.SYSTEM_MSG,
+            },
+          })
+          .catch((error: unknown) => {
+            logger.error('Failed to publish the member-added event', {
+              error,
+              'chat.id': chatId,
+              'message.id': systemMessage.uuid,
+            });
           });
-        });
 
-      // Notify the added user on their personal channel: their SSE connection is
-      // not subscribed to this chat yet, so this is the only way their open chat
-      // overview learns about the new chat without a reload.
-      chatPubSub
-        .publish(userId, {
-          type: 'new_chat',
-          chatId,
-          senderId: SYSTEM_SENDER_ID,
-        })
-        .catch((error: unknown) => {
-          logger.error('Failed to publish the new_chat event to the added member', {
-            error,
-            'chat.id': chatId,
-            'user.id': userId,
+        // Notify the added user on their personal channel: their SSE connection is
+        // not subscribed to this chat yet, so this is the only way their open chat
+        // overview learns about the new chat without a reload.
+        chatPubSub
+          .publish(userId, {
+            type: 'new_chat',
+            chatId,
+            senderId: SYSTEM_SENDER_ID,
+          })
+          .catch((error: unknown) => {
+            logger.error('Failed to publish the new_chat event to the added member', {
+              error,
+              'chat.id': chatId,
+              'user.id': userId,
+            });
           });
-        });
+      });
 
       return { success: true };
     }),
