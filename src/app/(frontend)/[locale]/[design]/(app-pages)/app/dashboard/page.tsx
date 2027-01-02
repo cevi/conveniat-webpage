@@ -1,7 +1,7 @@
 import { DashboardContentErrorBoundary } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/components/dashboard-content-error-boundary';
 import { DashboardGreeting } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/components/dashboard-greeting';
 import { DashboardLandingSection } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/components/dashboard-landing-section';
-import { DashboardNow } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/components/dashboard-now';
+import { DashboardNowSection } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/components/dashboard-now';
 import { DashboardWelcomeContent } from '@/app/(frontend)/[locale]/[design]/(app-pages)/app/dashboard/components/dashboard-welcome-content';
 import { SafeErrorBoundary } from '@/components/error-boundary/safe-error-boundary';
 import { environmentVariables } from '@/config/environment-variables';
@@ -50,7 +50,7 @@ const Dashboard: React.FC<{
             </Suspense>
           </SafeErrorBoundary>
 
-          <DashboardNow locale={locale} />
+          <DashboardNowSection locale={locale} />
 
           {environmentVariables.FEATURE_ENABLE_STORY && <StoryHighlightsCard locale={locale} />}
         </DashboardLandingSection>

@@ -244,12 +244,12 @@ export const getAppFeatureFlagsCached = cache(async (): Promise<AppFeatureFlags>
 /**
  * Fetches the App Landing Page global, cached across requests.
  *
- * Returns the dashboard title, optional welcome content blocks, the
- * showActionCards toggle and the default tiles of the Schnellzugriff.
+ * Returns the dashboard title, optional welcome content blocks, the showNow and
+ * showActionCards toggles and the default tiles of the Schnellzugriff.
  */
 type AppLandingPageContent = Pick<
   AppLandingPage,
-  'title' | 'pageContent' | 'showActionCards' | 'defaultQuickAccessTiles'
+  'title' | 'pageContent' | 'showNow' | 'showActionCards' | 'defaultQuickAccessTiles'
 >;
 
 const queryAppLandingPage = async (
@@ -266,6 +266,7 @@ const queryAppLandingPage = async (
       select: {
         title: true,
         pageContent: true,
+        showNow: true,
         showActionCards: true,
         defaultQuickAccessTiles: true,
       },

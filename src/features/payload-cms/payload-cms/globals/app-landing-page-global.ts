@@ -35,9 +35,9 @@ export const AppLandingPageGlobal: GlobalConfig = asLocalizedGlobal({
     group: AdminPanelDashboardGroups.AppContent.label,
     hidden: shouldHideInAdminPanelIfNotAdmin,
     description: {
-      en: 'Configure the app dashboard landing page: title, welcome content, and the action cards with their default selection.',
-      de: 'Konfiguriere die App-Dashboard-Startseite: Titel, Willkommensinhalt und die Aktionskarten mit ihrer Standardauswahl.',
-      fr: "Configurez la page d'accueil du tableau de bord de l'application : titre, contenu de bienvenue et les cartes d'action avec leur sélection par défaut.",
+      en: 'Configure the app dashboard landing page: title, welcome content, the section "Now", and the action cards with their default selection.',
+      de: 'Konfiguriere die App-Dashboard-Startseite: Titel, Willkommensinhalt, der Abschnitt «Jetzt» und die Aktionskarten mit ihrer Standardauswahl.',
+      fr: "Configurez la page d'accueil du tableau de bord de l'application : titre, contenu de bienvenue, la section « Maintenant » et les cartes d'action avec leur sélection par défaut.",
     },
     // The draft is previewed as Home of the app. The URL is a placeholder, `LivePreviewRestorer`
     // points it at the preview of the dashboard in the edited locale.
@@ -101,6 +101,23 @@ export const AppLandingPageGlobal: GlobalConfig = asLocalizedGlobal({
       },
       blocks: mainContentBlocks,
       filterOptions: mainContentBlockOptions,
+    },
+    {
+      name: 'showNow',
+      label: {
+        en: 'Show "Now"',
+        de: '«Jetzt» anzeigen',
+        fr: 'Afficher « Maintenant »',
+      },
+      type: 'checkbox',
+      defaultValue: true,
+      admin: {
+        description: {
+          en: 'When enabled, Home shows what is running now and what comes next. Before the first day of the programme it shows when the programme starts.',
+          de: 'Wenn aktiviert, zeigt Home, was gerade läuft und was als Nächstes kommt. Vor dem ersten Programmtag steht dort, wann das Programm beginnt.',
+          fr: "Lorsqu'activé, l'accueil montre ce qui se passe maintenant et ce qui vient ensuite. Avant le premier jour du programme, il indique quand le programme commence.",
+        },
+      },
     },
     {
       name: 'showActionCards',
