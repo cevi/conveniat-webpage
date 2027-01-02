@@ -6,8 +6,15 @@ import {
   splitSuppressedRecipients,
   suppressedReason,
 } from '@/features/payload-cms/payload-cms/utils/email-suppression';
-import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
-import { isRateLimitRejection } from '@/features/payload-cms/payload-cms/utils/rate-limit-rejection';
+import {
+  mailErrorForLog,
+  mailErrorText,
+} from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
+import {
+  isTimeToGiveUp,
+  temporaryFailureOf,
+  type TemporaryFailure,
+} from '@/features/payload-cms/payload-cms/utils/temporary-failure';
 import type { Payload } from 'payload';
 
 export type SendEmailOptions = Parameters<Payload['sendEmail']>[0];
@@ -25,11 +32,11 @@ export interface TrackedEmailResult {
   /** The SMTP error, when there was one. */
   error?: string;
   /**
-   * Set when the mail server refused the mail because its limit of outgoing mail was reached.
-   * With `deferOnRateLimit` the mail is then back in the queue rather than failed.
+   * Set when the mail server takes no mail at all right now: its limit of outgoing mail is
+   * reached, or it cannot be reached. The next mail would fail the same way.
    */
-  rateLimited?: boolean;
-  /** Set when the mail waits in the queue after such a refusal, and will be sent from there. */
+  serverUnavailable?: boolean;
+  /** Set when the mail waits in the queue after a temporary failure, and will be sent from there. */
   queued?: boolean;
 }
 
@@ -41,13 +48,14 @@ export const sendTrackedEmail = async (
   billParticipantId?: string | string[],
   existingOutgoingEmailId?: string,
   /**
-   * For the outgoing queue: a mail the server refused because its hourly limit is reached
-   * goes back to `queued` instead of turning `error`, so a bill waiting for it is not
-   * marked failed and the queue sends it once the server takes mail again. A function is
+   * For the outgoing queue: a mail the server surely did not take, and may take later, goes
+   * back to `queued` instead of turning `error`, so a bill waiting for it is not marked
+   * failed and the queue sends it once the server takes mail again. After a day of failures
+   * other than the server's limit it turns `error` all the same. A function is
    * asked for what the row needs to be sent from the queue later, like the attachments of
    * a mail that was not queued to begin with; it is written with the same update.
    */
-  deferOnRateLimit: boolean | (() => Promise<Record<string, unknown>>) = false,
+  deferOnTemporaryFailure: boolean | (() => Promise<Record<string, unknown>>) = false,
 ): Promise<TrackedEmailResult> => {
   const options = emailOptions as unknown as {
     to?: string | string[];
@@ -131,6 +139,7 @@ export const sendTrackedEmail = async (
 
   let success = false;
   let responseOrError: unknown;
+  let temporaryFailure: TemporaryFailure | undefined;
 
   try {
     // Inside the catch on purpose: a mail whose recipients could not be checked is not
@@ -177,7 +186,8 @@ export const sendTrackedEmail = async (
     }
   } catch (error: unknown) {
     success = false;
-    responseOrError = error instanceof Error ? error.message : String(error);
+    responseOrError = mailErrorText(error);
+    temporaryFailure = temporaryFailureOf(error);
     const loggedError = mailErrorForLog(error);
     payload.logger.error({
       ...logFields(),
@@ -188,19 +198,23 @@ export const sendTrackedEmail = async (
     });
   }
   const isPartlyWithheld = suppressed.length > 0 && !isWithheld;
-  const isRateLimited = !success && !isWithheld && isRateLimitRejection(responseOrError);
   let deliveryStatus: 'success' | 'queued' | 'error' = success ? 'success' : 'error';
   let deferredData: Record<string, unknown> = {};
-  if (deferOnRateLimit !== false && isRateLimited) {
+  if (deferOnTemporaryFailure !== false && temporaryFailure !== undefined) {
     try {
-      if (typeof deferOnRateLimit === 'function') deferredData = await deferOnRateLimit();
-      deliveryStatus = 'queued';
+      const row = await payload.findByID({ collection: 'outgoing-emails', id: outgoingEmailId });
+      if (temporaryFailure === 'limit' || !isTimeToGiveUp(row.smtpResults)) {
+        if (typeof deferOnTemporaryFailure === 'function') {
+          deferredData = await deferOnTemporaryFailure();
+        }
+        deliveryStatus = 'queued';
+      }
     } catch (error) {
       // Without what it needs to be sent later, the mail stays failed for a person to resend.
       payload.logger.error({
         ...logFields(),
         err: mailErrorForLog(error),
-        msg: 'Could not queue a mail after the server refused it for its limit.',
+        msg: 'Could not queue a mail the server did not take for now.',
       });
     }
   }
@@ -211,6 +225,7 @@ export const sendTrackedEmail = async (
     to: isPartlyWithheld ? deliverable.join(', ') : to,
     // A resend reuses this mail's id. The time tells its reports apart from this send's.
     sentAt: new Date().toISOString(),
+    ...(temporaryFailure === 'server' || temporaryFailure === 'mail' ? { temporary: true } : {}),
   };
   // When the mail still went to the others, the ones left out get an entry of their own.
   const newResults = isPartlyWithheld
@@ -275,7 +290,9 @@ export const sendTrackedEmail = async (
     success,
     outgoingEmailId: String(outgoingEmailId),
     ...(success ? {} : { error: String(responseOrError) }),
-    ...(isRateLimited ? { rateLimited: true } : {}),
+    ...(temporaryFailure === 'limit' || temporaryFailure === 'server'
+      ? { serverUnavailable: true }
+      : {}),
     ...(isQueued ? { queued: true } : {}),
   };
 };

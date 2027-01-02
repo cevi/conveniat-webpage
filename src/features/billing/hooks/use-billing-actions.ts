@@ -6,9 +6,9 @@ import { toast, useLocale } from '@payloadcms/ui';
 import React from 'react';
 
 const queuedMessage: StaticTranslationString = {
-  de: 'Das Limit des Mailservers ist erreicht. Die E-Mail ist in der Warteschlange und wird automatisch versendet. Bitte nicht erneut senden.',
-  en: 'The mail server has reached its limit. The email is queued and will be sent automatically. Please do not send it again.',
-  fr: "La limite du serveur de messagerie est atteinte. L'e-mail est en file d'attente et sera envoyé automatiquement. Merci de ne pas le renvoyer.",
+  de: 'Der Mailserver nimmt gerade keine E-Mails an. Die E-Mail ist in der Warteschlange und wird automatisch versendet. Bitte nicht erneut senden.',
+  en: 'The mail server is not accepting mail right now. The email is queued and will be sent automatically. Please do not send it again.',
+  fr: "Le serveur de messagerie n'accepte pas d'e-mails pour le moment. L'e-mail est en file d'attente et sera envoyé automatiquement. Merci de ne pas le renvoyer.",
 };
 
 /** The per-registration actions that ask for confirmation before they run. */

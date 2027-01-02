@@ -53,9 +53,9 @@ const t = {
     fr: "en pause jusqu'à {time}",
   },
   heldExplanation: {
-    en: 'The mail server refused a mail for its hourly limit, which counts every mail of the domain. The queue tries again after the pause.',
-    de: 'Der Mailserver hat eine Mail wegen seines Stundenlimits abgelehnt, das alle Mails der Domain zählt. Die Warteschlange versucht es nach der Pause wieder.',
-    fr: "Le serveur a refusé un e-mail pour sa limite horaire, qui compte tous les e-mails du domaine. La file d'attente réessaie après la pause.",
+    en: 'The mail server is not accepting mail right now: it cannot be reached, or its hourly limit for every mail of the domain is reached. The queue tries again after the pause.',
+    de: 'Der Mailserver nimmt gerade keine Mails an: Er ist nicht erreichbar, oder sein Stundenlimit für alle Mails der Domain ist erreicht. Die Warteschlange versucht es nach der Pause wieder.',
+    fr: "Le serveur n'accepte pas d'e-mails pour le moment : il est injoignable, ou sa limite horaire pour tous les e-mails du domaine est atteinte. La file d'attente réessaie après la pause.",
   },
   sending: {
     en: 'Being handed to the mail server. A mail that stays in this state was interrupted while sending; check whether it arrived and set its status by hand.',
@@ -100,6 +100,11 @@ const OUTCOME_TEXT: Record<AttemptOutcome, StaticTranslationString> = {
     en: 'refused, the mail server limit was reached',
     de: 'abgelehnt, Limit des Mailservers erreicht',
     fr: 'refusé, limite du serveur atteinte',
+  },
+  postponed: {
+    en: 'not possible for now',
+    de: 'vorübergehend nicht möglich',
+    fr: 'momentanément impossible',
   },
   refused: {
     en: 'refused by the mail server',
@@ -150,6 +155,7 @@ const DOT_TONES: Record<Tone, string> = {
 const OUTCOME_TONES: Record<AttemptOutcome, Tone> = {
   accepted: 'good',
   rateLimited: 'warning',
+  postponed: 'warning',
   refused: 'problem',
   withheld: 'problem',
   discarded: 'neutral',

@@ -14,9 +14,15 @@ import {
   splitSuppressedRecipients,
   suppressedReason,
 } from '@/features/payload-cms/payload-cms/utils/email-suppression';
-import { mailErrorForLog } from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
-import { isRateLimitRejection } from '@/features/payload-cms/payload-cms/utils/rate-limit-rejection';
+import {
+  mailErrorForLog,
+  mailErrorText,
+} from '@/features/payload-cms/payload-cms/utils/mail-error-for-log';
 import type { SendEmailOptions } from '@/features/payload-cms/payload-cms/utils/send-tracked-email';
+import {
+  temporaryFailureOf,
+  type TemporaryFailure,
+} from '@/features/payload-cms/payload-cms/utils/temporary-failure';
 import type { OutgoingEmail } from '@/features/payload-cms/payload-types';
 import type { Payload, PayloadHandler } from 'payload';
 
@@ -138,6 +144,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
 
     let success = false;
     let responseOrError: unknown;
+    let temporaryFailure: TemporaryFailure | undefined;
 
     try {
       const emailPromise = await payload.sendEmail(emailOptions as SendEmailOptions);
@@ -145,7 +152,8 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
       responseOrError = emailPromise;
     } catch (error: unknown) {
       success = false;
-      responseOrError = error instanceof Error ? error.message : String(error);
+      responseOrError = mailErrorText(error);
+      temporaryFailure = temporaryFailureOf(error);
       const loggedError = mailErrorForLog(error);
       payload.logger.error({
         'outgoing_email.id': id,
@@ -157,8 +165,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
     }
 
     let deliveryStatus: 'success' | 'queued' | 'error' = success ? 'success' : 'error';
-    const isRateLimited = !success && isRateLimitRejection(responseOrError);
-    if (isRateLimited) {
+    if (temporaryFailure !== undefined) {
       try {
         await markBillQueued(payload, emailDocument);
         deliveryStatus = 'queued';
@@ -166,7 +173,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
         payload.logger.error({
           'outgoing_email.id': id,
           err: mailErrorForLog(error),
-          msg: 'Could not queue a resent mail after the server refused it for its limit.',
+          msg: 'Could not queue a resent mail the server did not take for now.',
         });
       }
     }
@@ -176,6 +183,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
       to: suppressed.length > 0 ? deliverable.join(', ') : emailDocument.to,
       retriggeredBy: user.id,
       retriggeredAt: new Date().toISOString(),
+      ...(temporaryFailure === 'server' || temporaryFailure === 'mail' ? { temporary: true } : {}),
     };
 
     if (success) {
@@ -212,7 +220,7 @@ export const resendOutgoingEmailHandler: PayloadHandler = async (request) => {
       },
     });
     if (success) await releaseQueuedAttachments(payload, emailDocument);
-    if (isRateLimited) await holdQueue(payload, id);
+    if (temporaryFailure === 'limit' || temporaryFailure === 'server') await holdQueue(payload, id);
 
     // Sync with Form Submission if it exists
     const formSubmissionRelated = emailDocument.formSubmission;

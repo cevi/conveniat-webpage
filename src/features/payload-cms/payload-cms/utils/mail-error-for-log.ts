@@ -14,6 +14,18 @@ export const maskEmailAddresses = (text: string): string =>
   text.replaceAll(EMAIL_ADDRESS, '[address]');
 
 /**
+ * What an error says, for the row of the mail. When every address of the mail server failed, the
+ * error itself has no message, only the ones it holds.
+ */
+export const mailErrorText = (error: unknown): string => {
+  if (!(error instanceof Error)) return String(error);
+  if (error.message === '' && error instanceof AggregateError) {
+    return error.errors.map((inner) => mailErrorText(inner)).join('; ');
+  }
+  return error.message;
+};
+
+/**
  * The error of a failed mail as it may be logged: its type, codes, stack and the server's
  * reply, without the addresses.
  *

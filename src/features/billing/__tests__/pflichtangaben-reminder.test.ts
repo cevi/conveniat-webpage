@@ -525,7 +525,7 @@ describe('sendPflichtangabenReminders', () => {
   it('counts a reminder that waits for the limit of the mail server as on its way', async () => {
     (sendEmailByHand as jest.Mock).mockResolvedValue({
       success: false,
-      rateLimited: true,
+      serverUnavailable: true,
       queued: true,
       outgoingEmailId: 'e1',
     });

@@ -267,20 +267,71 @@ describe('drainEmailOutbox', () => {
           success: false,
           outgoingEmailId: 'a',
           error: 'limit',
-          rateLimited: true,
+          serverUnavailable: true,
+          queued: true,
         });
       },
     );
 
     const summary = await drainEmailOutbox(payload, 50);
 
-    expect(summary).toMatchObject({ sent: 0, rateLimited: true });
+    expect(summary).toMatchObject({ sent: 0, failed: 0, serverUnavailable: true });
     expect(mockSendTrackedEmail).toHaveBeenCalledTimes(1);
     // asked to defer such a refusal rather than fail the mail
     expect((mockSendTrackedEmail.mock.calls[0] as unknown[])[5]).toBe(true);
     expect(rows.map((row) => row['deliveryStatus'])).toEqual(['queued', 'queued']);
     expect(rows[0]?.['queuedAttachments']).toEqual([attachment]);
     expect(mockRedis.set).toHaveBeenCalledWith('email:outbox-hold', '1', 'PX', expect.any(Number));
+  });
+
+  it('goes on with the next mail when the server put off only this one', async () => {
+    const { payload } = payloadDouble([queuedRow('a'), queuedRow('b')]);
+    mockSendTrackedEmail.mockResolvedValueOnce({
+      success: false,
+      outgoingEmailId: 'a',
+      error: '450 greylisted',
+      queued: true,
+    });
+
+    const summary = await drainEmailOutbox(payload, 50);
+
+    expect(summary).toMatchObject({ sent: 1, failed: 0, postponed: 1 });
+    expect(mockRedis.set).not.toHaveBeenCalledWith(
+      'email:outbox-hold',
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('leaves a mail alone that was tried a moment ago', async () => {
+    const { payload } = payloadDouble([
+      queuedRow('just-tried', { smtpReceivedAt: minutesAgo(2) }),
+      queuedRow('tried-earlier', { smtpReceivedAt: minutesAgo(15) }),
+      queuedRow('new'),
+    ]);
+
+    await drainEmailOutbox(payload, 50);
+
+    expect(mockSendTrackedEmail.mock.calls.map((call) => (call as unknown[])[4])).toEqual([
+      'tried-earlier',
+      'new',
+    ]);
+  });
+
+  it('counts a mail as failed that was given up while the server is down', async () => {
+    const { payload } = payloadDouble([queuedRow('a'), queuedRow('b')]);
+    mockSendTrackedEmail.mockResolvedValue({
+      success: false,
+      outgoingEmailId: 'a',
+      error: 'connect ECONNREFUSED',
+      serverUnavailable: true,
+    });
+
+    const summary = await drainEmailOutbox(payload, 50);
+
+    expect(summary).toMatchObject({ sent: 0, failed: 1, serverUnavailable: true });
+    expect(mockSendTrackedEmail).toHaveBeenCalledTimes(1);
   });
 
   it('sends nothing while the queue holds after such a refusal', async () => {
@@ -558,7 +609,7 @@ describe('sendFormEmail', () => {
       success: false,
       outgoingEmailId: 'mail-1',
       error: 'limit',
-      rateLimited: true,
+      serverUnavailable: true,
     });
 
     // without a row written beforehand
@@ -654,7 +705,7 @@ describe('sendEmailByHand', () => {
     mockSendTrackedEmail.mockResolvedValue({
       success: false,
       outgoingEmailId: 'mail-1',
-      rateLimited: true,
+      serverUnavailable: true,
     });
     await sendEmailByHand(payloadDouble().payload, bill, {
       billParticipantId: 'p1',
