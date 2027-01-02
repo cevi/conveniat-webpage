@@ -12,30 +12,22 @@ import {
 /** A key whose read fails as if Redis had stopped answering. Hoisted into the mock below. */
 const UNREACHABLE_KEY = 'unreachable';
 
-interface FakePipeline {
-  set: (key: string, value: Buffer) => FakePipeline;
-  sadd: (key: string, member: string) => FakePipeline;
-  expire: () => FakePipeline;
-  exec: () => Promise<[]>;
-}
-
 /** Just enough of ioredis for the cache handler, held in memory. */
 jest.mock('ioredis', () => {
   class FakeRedis {
     private readonly strings = new Map<string, Buffer>();
-    private readonly sets = new Map<string, Set<string>>();
 
     on(): this {
       return this;
     }
 
     getBuffer(key: string): Promise<Buffer | null> {
-      if (key === UNREACHABLE_KEY) return Promise.reject(new Error('Command timed out'));
+      if (key.endsWith(UNREACHABLE_KEY)) return Promise.reject(new Error('Command timed out'));
       return Promise.resolve(this.strings.get(key) ?? null);
     }
 
-    set(key: string, value: Buffer | string | number): Promise<'OK'> {
-      this.strings.set(key, Buffer.isBuffer(value) ? value : Buffer.from(String(value)));
+    set(key: string, value: Buffer): Promise<'OK'> {
+      this.strings.set(key, value);
       return Promise.resolve('OK');
     }
 
@@ -43,38 +35,11 @@ jest.mock('ioredis', () => {
       return Promise.resolve(keys.map((key) => this.strings.get(key)?.toString() ?? null));
     }
 
-    smembers(key: string): Promise<string[]> {
-      return Promise.resolve([...(this.sets.get(key) ?? [])]);
-    }
-
-    unlink(...keys: string[]): Promise<number> {
-      for (const key of keys) this.strings.delete(key);
-      return Promise.resolve(keys.length);
-    }
-
-    del(key: string): Promise<number> {
-      this.sets.delete(key);
-      return Promise.resolve(1);
-    }
-
-    pipeline(): FakePipeline {
-      const commands: (() => void)[] = [];
-      const pipeline: FakePipeline = {
-        set: (key: string, value: Buffer): FakePipeline => {
-          commands.push(() => this.strings.set(key, value));
-          return pipeline;
-        },
-        sadd: (key: string, member: string): FakePipeline => {
-          commands.push(() => this.sets.set(key, (this.sets.get(key) ?? new Set()).add(member)));
-          return pipeline;
-        },
-        expire: (): FakePipeline => pipeline,
-        exec: (): Promise<[]> => {
-          for (const command of commands) command();
-          return Promise.resolve([]);
-        },
-      };
-      return pipeline;
+    mset(values: Record<string, number>): Promise<'OK'> {
+      for (const [key, value] of Object.entries(values)) {
+        this.strings.set(key, Buffer.from(String(value)));
+      }
+      return Promise.resolve('OK');
     }
   }
   return { __esModule: true, default: FakeRedis };

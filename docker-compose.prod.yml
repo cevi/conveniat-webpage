@@ -79,6 +79,8 @@ services:
     # deployment is version-controlled. These override any OTEL_* left in .env
     # (compose `environment:` beats `env_file:`).
     environment:
+      # The page cache, apart from the state in REDIS_URL.
+      CACHE_REDIS_URL: redis://redis-cache:6379
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://observability_otel-collector:4318/v1/traces
       OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://observability_loki:3100/otlp/v1/logs
       # Selects the tenant in Loki and Tempo.
@@ -351,14 +353,53 @@ services:
   redis:
     # Pinned for the same reason as mongo; `alpine` alone follows every major release.
     image: redis:8.10.5-alpine
+    # The state of the app: locks, revoked sessions, rate limits, tag flush times. It must never
+    # evict, and a crash may cost it a second of writes at most.
+    #
+    # Redis ignores an existing dump.rdb once `appendonly` is set at the start. Before this first
+    # reaches an instance without an append-only file, run `redis-cli CONFIG SET appendonly yes`
+    # on it, or it starts empty.
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - noeviction
+    deploy:
+      resources:
+        limits:
+          memory: 256M
     networks:
       backend-net:
         aliases:
           - redis
     volumes:
       - /cluster/dist_storage_insane/service_data/conveniat-prod/redis:/data
-#    logging:
-#      driver: none
+  #    logging:
+  #      driver: none
+
+  redis-cache:
+    image: redis:8.10.5-alpine
+    # Only the 'use cache' entries, which the app can always render again. It evicts the least
+    # recently used ones when it is full and keeps nothing on disk.
+    command:
+      - redis-server
+      - --save
+      - ''
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    networks:
+      backend-net:
+        aliases:
+          - redis-cache
 
 secrets:
   mongo-backup-uri:

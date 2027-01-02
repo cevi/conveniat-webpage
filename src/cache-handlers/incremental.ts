@@ -13,7 +13,7 @@
  * after a local `revalidateTag(tag, 'max')`: it serves it once more and renders it again in the
  * background, reading the fresh `'use cache'` entries from Redis.
  */
-import { createCacheRedisClient, readFlushedAt } from '@/cache-handlers/handlers/redis';
+import { createFlushTimesRedisClient, readFlushedAt } from '@/cache-handlers/handlers/redis';
 import { recordShellTagCheck } from '@/cache-handlers/telemetry';
 import { createLogger } from '@/utils/server-logger';
 import type Redis from 'ioredis';
@@ -113,7 +113,7 @@ export default class IncrementalCache extends FileSystemCache {
   // file loads, which gives the handshake a head start on the deadline of the first shell read.
   private static readonly redis: Redis | undefined = isBuild
     ? undefined
-    : createCacheRedisClient({ lazyConnect: false });
+    : createFlushTimesRedisClient({ lazyConnect: false });
 
   override async get(...args: Parameters<CacheHandler['get']>): Promise<CacheHandlerValue | null> {
     const readStartedAt = performance.now();

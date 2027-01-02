@@ -186,6 +186,10 @@ External reviewers without admin accounts can preview draft content via **signed
 
 A token is signed for one document and opens the draft of that document only. The id is read from the token, never from the URL, and every page layout compares it with the document it resolved before it renders. Any other draft answers with the "preview is not available" page.
 
+### Redis
+
+Production runs two Redis instances. `redis` (`REDIS_URL`) holds the state: locks, revoked sessions, rate limits and the time each cache tag was last flushed. It evicts nothing and writes every change to disk. `redis-cache` (`CACHE_REDIS_URL`) holds only the `'use cache'` entries, evicts the least recently used ones when it is full, and starts empty. Never store anything else there. Without `CACHE_REDIS_URL` both share `REDIS_URL`.
+
 ### Caching in Development
 
 In development mode (`NODE_ENV=development`), the custom cache handler (Redis/FileSystem) is **disabled**. Next.js uses its default in-memory cache in development.

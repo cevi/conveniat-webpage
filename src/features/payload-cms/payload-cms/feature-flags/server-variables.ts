@@ -16,6 +16,7 @@ export const SERVER_VARIABLES: Record<ServerVariable, Visibility> = {
   DATABASE_URI: 'hidden',
   CHAT_DATABASE_URL: 'hidden',
   REDIS_URL: 'hidden',
+  CACHE_REDIS_URL: 'hidden',
   PAYLOAD_SECRET: 'hidden',
   APP_HOST_URL: 'hidden',
   NODE_ENV: 'hidden',
