@@ -183,11 +183,12 @@ export const ApprovedFormSubmissionsClient: React.FC<ApprovedFormSubmissionsClie
             </span>
             <button
               onClick={() => setSelectedCategory('ALL')}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+              className={cn(
+                'rounded-lg px-3 py-2 text-xs font-semibold transition',
                 selectedCategory === 'ALL'
                   ? 'bg-conveniat-green text-white shadow-xs'
-                  : 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
-              }`}
+                  : 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-50',
+              )}
             >
               {t.allCategories} ({submissions.length})
             </button>
@@ -197,11 +198,12 @@ export const ApprovedFormSubmissionsClient: React.FC<ApprovedFormSubmissionsClie
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  className={cn(
+                    'rounded-lg px-3 py-2 text-xs font-semibold transition',
                     selectedCategory === cat
                       ? 'bg-conveniat-green text-white shadow-xs'
-                      : 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
-                  }`}
+                      : 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-50',
+                  )}
                 >
                   {cat} ({count})
                 </button>

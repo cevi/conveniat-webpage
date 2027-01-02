@@ -217,7 +217,7 @@ const Block: React.FC<{ block: ConceptBlock; topicKey: string }> = ({ block, top
       const List = block.ordered ? 'ol' : 'ul';
       return (
         <List
-          className={`mb-[10px] pl-[20px] ${block.ordered ? 'list-decimal' : 'list-disc'}`}
+          className={cn('mb-[10px] pl-[20px]', block.ordered ? 'list-decimal' : 'list-disc')}
           {...(block.ordered && block.start !== 1 ? { start: block.start } : {})}
         >
           {block.items.map((item, index) => (

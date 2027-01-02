@@ -1,4 +1,5 @@
 import { AppStatusBarMeta } from '@/components/header/app-status-bar-meta';
+import { cn } from '@/utils/tailwindcss-override';
 import type React from 'react';
 import type { ReactNode } from 'react';
 import { Suspense } from 'react';
@@ -36,7 +37,7 @@ const AppEntrypointLayout: React.FC<LayoutProperties> = async ({ children }) => 
   return (
     <html
       suppressHydrationWarning
-      className={`${sharedFontClassName} overscroll-y-none`}
+      className={cn(sharedFontClassName, 'overscroll-y-none')}
       lang={locale}
     >
       <head>

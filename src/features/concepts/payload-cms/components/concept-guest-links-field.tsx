@@ -8,6 +8,7 @@ import { formatConceptTime, formatShortDate } from '@/features/concepts/texts';
 import { ConfirmationModal } from '@/features/payload-cms/payload-cms/components/shared/confirmation-modal';
 import { resolveAdminLocale } from '@/features/payload-cms/payload-cms/components/shared/resolve-admin-locale';
 import type { Locale } from '@/types/types';
+import { cn } from '@/utils/tailwindcss-override';
 import { formatErrorText } from '@/utils/user-error-message';
 import {
   Banner,
@@ -69,7 +70,7 @@ const GuestLinkTable: React.FC<{
       <thead>
         <tr className="border-0 border-b border-solid border-(--theme-elevation-100) text-(--theme-elevation-600)">
           {(['label', 'expires', 'lastUsed', 'answers', 'state'] as const).map((key) => (
-            <th key={key} className={`${CELL} font-normal`}>
+            <th key={key} className={cn(CELL, 'font-normal')}>
               {texts[key][locale]}
             </th>
           ))}
@@ -99,7 +100,7 @@ const GuestLinkTable: React.FC<{
                   {texts[state][locale]}
                 </Pill>
               </td>
-              <td className={`${CELL} text-right`}>
+              <td className={cn(CELL, 'text-right')}>
                 {state === 'active' && (
                   <Button
                     margin={false}

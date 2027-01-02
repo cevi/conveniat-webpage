@@ -1,4 +1,5 @@
 import { useFieldId } from '@/features/payload-cms/components/form/hooks/use-field-id';
+import { cn } from '@/utils/tailwindcss-override';
 import type { TextField } from '@payloadcms/plugin-form-builder/types';
 import type React from 'react';
 import type {
@@ -43,11 +44,11 @@ export const Number: React.FC<NumberInputProperties> = ({
   if (typeof label !== 'string') return renderPreviewError('Label must be a string!');
   if (typeof name !== 'string') return renderPreviewError('Name must be a string!');
 
-  const inputClassNames = [
-    'h-10 w-full rounded-md border-0 bg-green-100 px-4 py-2 font-body text-base text-gray-600 shadow-sm ring-1 ring-inset',
+  const inputClassNames = cn(
+    'font-body h-10 w-full rounded-md border-0 bg-green-100 px-4 py-2 text-base text-gray-600 shadow-sm ring-1 ring-inset',
     hasError ? 'bg-red-50 ring-red-500' : 'ring-transparent',
     'focus:ring-conveniat-green transition-all duration-200 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:outline-none focus:ring-inset',
-  ].join(' ');
+  );
 
   const registerOptions = {
     required: requiredFromProperties ? fieldIsRequiredText[locale as Locale] : false,

@@ -1,5 +1,6 @@
 import prisma from '@/lib/db/prisma';
 import { CourseType } from '@/lib/prisma/enums';
+import { cn } from '@/utils/tailwindcss-override';
 import type { DefaultServerCellComponentProps } from 'payload';
 import type React from 'react';
 
@@ -53,7 +54,7 @@ const FilledBadge: React.FC<{
   const label = max == undefined ? String(enrolled) : `${String(enrolled)}/${String(max)}`;
 
   return (
-    <span className={`${baseClasses} ${colorClasses}`} title={`${label} enrolled`}>
+    <span className={cn(baseClasses, colorClasses)} title={`${label} enrolled`}>
       {symbol} {label}
     </span>
   );

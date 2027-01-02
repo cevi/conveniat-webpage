@@ -410,7 +410,7 @@ export const RenderSinglePicture: SectionRenderer<{
           <Image
             src={getRelativeImageUrl(imageUrl)}
             alt={block.image?.alt ?? 'copyright by conveniat27'}
-            className={cn('block w-full rounded-2xl', aspectClass && `${aspectClass} object-cover`)}
+            className={cn('block w-full rounded-2xl', aspectClass && [aspectClass, 'object-cover'])}
             width={dimensions.width}
             height={dimensions.height}
           />
