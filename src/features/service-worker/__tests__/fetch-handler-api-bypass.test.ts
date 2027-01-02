@@ -21,7 +21,8 @@ const dispatch = (path: string, init?: RequestInit): FakeFetchEvent => {
     request: new Request(`${ORIGIN}${path}`, init),
     clientId: '',
     resultingClientId: '',
-    respondWith: jest.fn(),
+    // only whether it answers counts here, and there are no caches to answer from
+    respondWith: jest.fn((answer: Promise<Response>) => void answer.catch(() => {})),
     waitUntil: jest.fn(),
   };
   handleFetchEvent({} as Serwist)(event as unknown as FetchEvent);
@@ -68,8 +69,47 @@ describe('service worker API routing', () => {
     expect(probe.respondWith).not.toHaveBeenCalled();
   });
 
-  test('still answers a CMS page whose address only starts alike', () => {
-    expect(dispatch('/konzepte-archiv').respondWith).toHaveBeenCalledTimes(1);
+  test.each(['/konzepte-archiv', '/administration'])(
+    'still answers a CMS page whose address only starts alike: %s',
+    (path) => {
+      expect(dispatch(path).respondWith).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  // the router would keep them in a cache that is never emptied, a new set with every release
+  test.each(['/admin', '/admin/collections/forms', '/konzepte/sicherheit'])(
+    'leaves the scripts of %s to the browser',
+    (page) => {
+      const script = dispatch('/_next/static/chunks/0abc.js', { referrer: `${ORIGIN}${page}` });
+      expect(script.respondWith).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(['/app/dashboard', '/konzepte-archiv', '/administration'])(
+    'still answers the scripts of %s',
+    (page) => {
+      const script = dispatch('/_next/static/chunks/0abc.js', { referrer: `${ORIGIN}${page}` });
+      expect(script.respondWith).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test('still answers scripts in Safari before 17, which has no URL.canParse', () => {
+    const canParse = Object.getOwnPropertyDescriptor(URL, 'canParse');
+    if (canParse === undefined) throw new Error('This Node has no URL.canParse');
+    Reflect.deleteProperty(URL, 'canParse');
+    try {
+      const script = dispatch('/_next/static/chunks/0abc.js', {
+        referrer: `${ORIGIN}/app/dashboard`,
+      });
+      expect(script.respondWith).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(URL, 'canParse', canParse);
+    }
+  });
+
+  test('still answers a script that names no page', () => {
+    const script = dispatch('/_next/static/chunks/0abc.js', { referrer: '' });
+    expect(script.respondWith).toHaveBeenCalledTimes(1);
   });
 
   test.each([

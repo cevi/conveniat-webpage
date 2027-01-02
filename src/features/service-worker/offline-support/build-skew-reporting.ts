@@ -145,7 +145,7 @@ async function noteServerBuild(build: string): Promise<void> {
 }
 
 /** The path of a page's address; `URL.canParse` is missing in Safari before 17. */
-function pathOf(url: string): string | undefined {
+export function pathOf(url: string): string | undefined {
   try {
     return new URL(url).pathname;
   } catch {
